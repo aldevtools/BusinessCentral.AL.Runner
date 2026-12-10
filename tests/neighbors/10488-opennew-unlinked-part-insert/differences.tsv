@@ -31,6 +31,7 @@ NB NUT ErrorVisible::Error_PartVisible	ASSUMED new-host-unlinked-part-read (corp
 NB NUT SeedVisible::Seed_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Seed_ListPlus_PartVisible)
 NB NUT PageErrorVisible::PageError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: PageError_ListPlus_PartVisible)
 NB NUT SubscriberErrorVisible::SubscriberError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: SubscriberError_Card_PartVisible)
+NB NUT BlankKeyThenKey::BlankKey_ThenKeyTyped	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartVisible_ThenKeyTyped)
 # Measured: BC inserts nothing for a part in the FactBoxes; main and the head both insert nothing, the head through the assumption.
 NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedFactBox_Card_PartVisible)
 # Measured: BC inserts nothing for a row New() started after OpenView; main and the head both insert nothing, the head
@@ -49,6 +50,12 @@ NB NUT LinkedSibling::LinkedSibling_PartVisible	REFUSED Visible() of a part with
 NB NUT DocTriggerEditable::DocumentTrigger_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT ModifyTriggerEditable::ModifyTrigger_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT TwoPartsEditable::TwoParts_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+# A page trigger whose body is not one the probes measure (it writes a row of another table): main inserts nothing, the
+# head refuses.
+NB NUT PageWritesOther::PageWritesOther_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartLastWrites::PartLastWrites_PartLast	REFUSED Last() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+# A row New() started on a page with a page trigger: the routes are measured on the plain pages alone.
+NB NUT OpenEditNewTraced::OpenEditNewTraced_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 # An insert that fails, is vetoed or gives the part rows, at a call or on a page the probes do not measure: main inserts
 # nothing, the head refuses.
 NB NUT VetoEditable::Veto_PartEditable	REFUSED the page's OnInsertRecord answered false to the insert of a new host that Editable() of a part without a link or of one of its columns tried, other than Visible() of the part
@@ -57,6 +64,20 @@ NB NUT ErrorColumnValue::Error_ColumnValue	REFUSED a failed insert of a new host
 NB NUT TestFieldVisible::TestField_PartVisible	REFUSED an error other than Dialog in the insert of a new host that Visible of its part tried (only Dialog is pinned)
 NB NUT SeedFirst::Seed_PartFirst	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
 NB NUT SeedTracedPart::SeedTracedPart_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
-NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose table has a subscriber to an event other than OnBeforeInsertEvent
-# After OpenView only Visible() of the part is measured: main inserts nothing, the head refuses.
-NB NUT OpenViewNew::OpenViewNew_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started after OpenView (only Visible() of the part is pinned)
+NB NUT SeedCalledTwoParts::SeedCalledTwoParts_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
+NB NUT SeedSibling::SeedSibling_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's table its OnInsert inserted)
+NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
+NB NUT ExtTriggerError::ExtTriggerError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
+# On a row New() started only Visible() of the part is measured (corpus PR 2062 round 8 RouteCall_ListPlus_* measures the
+# other calls; review round 3 H1 and H6). After OpenView main inserts nothing and passes, the head refuses until then.
+NB NUT OpenViewNew::OpenViewNew_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT OpenViewEmptyNewEdit::OpenViewEmptyNew_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteLast::OpenNewNew_PartLast	REFUSED Last() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteLast::OpenEditNew_PartLast	REFUSED Last() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteLast::OpenEditEmptyNew_PartLast	REFUSED Last() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteColumnValue::OpenNewNew_ColumnValue	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteColumnValue::OpenEditNew_ColumnValue	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+NB NUT RouteColumnValue::OpenEditEmptyNew_ColumnValue	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new row New() started (only Visible() of the part is pinned)
+# A host the table's OnInsert gives a key (review round 3 H3; corpus PR 2062 round 8 KeyAssigned_* measures it): main
+# inserts nothing, the head refuses.
+NB NUT KeyAssignedThenKey::KeyAssigned_ThenKeyTyped	REFUSED the insert of a new host that Visible() of a part without a link made stored it with a key its triggers assigned (what the page does with that row is not pinned)

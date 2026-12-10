@@ -115,7 +115,7 @@ page 79604 "NB NU Traced Lines"
 
     trigger OnAfterGetRecord()
     begin
-        Log.Add('L.OnAfterGetRecord');
+        Log.Add('L.OnAfterGetRecord:' + Format(Rec."Line No."));
     end;
 
     var
@@ -568,10 +568,20 @@ codeunit 79629 "NB NU Library"
         TestFieldHost: Record "NB NU TestField Host";
         SubHost: Record "NB NU Sub Host";
         AfterSubHost: Record "NB NU After Sub Host";
+        KeyHost: Record "NB NU Key Host";
+        ExtHost: Record "NB NU Ext Host";
+        SibSeedHost: Record "NB NU Sib Seed Host";
+        SibLine: Record "NB NU Sib Line";
+        Other: Record "NB NU Other";
         Line: Record "NB NU Line";
     begin
         SubHost.DeleteAll();
         AfterSubHost.DeleteAll();
+        KeyHost.DeleteAll();
+        ExtHost.DeleteAll();
+        SibSeedHost.DeleteAll();
+        SibLine.DeleteAll();
+        Other.DeleteAll();
         Host.DeleteAll();
         ErrorHost.DeleteAll();
         SeedHost.DeleteAll();
@@ -625,6 +635,42 @@ codeunit 79629 "NB NU Library"
     begin
         if Host.Count() <> Expected then
             Error('host rows: %1, expected %2', Host.Count(), Expected);
+    end;
+
+    procedure CheckKeyHost(Expected: Text)
+    var
+        Host: Record "NB NU Key Host";
+        Seen: Text;
+    begin
+        Seen := Format(Host.Count());
+        if Host.FindSet() then
+            repeat
+                Seen += '|' + Host."No.";
+            until Host.Next() = 0;
+        if Seen <> Expected then
+            Error('key host rows: %1, expected %2', Seen, Expected);
+    end;
+
+    procedure CheckHostKeys(Expected: Text)
+    var
+        Host: Record "NB NU Host";
+        Seen: Text;
+    begin
+        Seen := Format(Host.Count());
+        if Host.FindSet() then
+            repeat
+                Seen += '|' + Host."No.";
+            until Host.Next() = 0;
+        if Seen <> Expected then
+            Error('host rows: %1, expected %2', Seen, Expected);
+    end;
+
+    procedure CheckOther(Expected: Integer)
+    var
+        Other: Record "NB NU Other";
+    begin
+        if Other.Count() <> Expected then
+            Error('other rows: %1, expected %2', Other.Count(), Expected);
     end;
 
     procedure CheckNotInserted()
@@ -1131,7 +1177,7 @@ codeunit 79651 "NB NUT FieldLinkedCard"
     end;
 }
 
-// Last() of the part: a first call the probes do not measure, kept as on main (no insert).
+// Last() of the part: BC inserts as at Visible() (corpus PR 2048 NewHostUnlinkedPart_ListPlus_PartLast).
 codeunit 79652 "NB NUT PartLast"
 {
     Subtype = Test;
@@ -1153,7 +1199,7 @@ codeunit 79652 "NB NUT PartLast"
     end;
 }
 
-// Editable() of a column: a first call the probes do not measure, kept as on main (no insert).
+// Editable() of a column: BC inserts as at Visible() (corpus PR 2048 NewHostUnlinkedPart_ListPlus_ColumnEditable).
 codeunit 79653 "NB NUT ColumnEditable"
 {
     Subtype = Test;
@@ -2423,6 +2469,671 @@ codeunit 79699 "NB NUT AfterSubscriberError"
         P.OpenNew();
         P.Lines.Visible();
         Lib.CheckLog('[H.OnInsert:;S.OnAfterInsertEvent;]');
+        P.Close();
+    end;
+}
+
+table 79700 "NB NU Key Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        if "No." = '' then
+            "No." := 'K1';
+    end;
+
+    trigger OnRename()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnRename:' + xRec."No." + '>' + "No.");
+    end;
+}
+
+table 79701 "NB NU Ext Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+    end;
+}
+
+tableextension 79702 "NB NU Ext Host Ext" extends "NB NU Ext Host"
+{
+    trigger OnBeforeInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('X.OnBeforeInsert');
+        Error('NB NU extension insert failed');
+    end;
+}
+
+table 79703 "NB NU Sib Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(2; Note; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 79704 "NB NU Sib Seed Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+        SibLine: Record "NB NU Sib Line";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        SibLine."Line No." := 10000;
+        SibLine.Note := 'S';
+        SibLine.Insert();
+    end;
+}
+
+table 79705 "NB NU Other"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+page 79706 "NB NU Key ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Key Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79707 "NB NU Ext Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Ext Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79708 "NB NU Sib Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU Sib Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 79709 "NB NU Sib Seed ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Sib Seed Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(SibLines; "NB NU Sib Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79710 "NB NU Seed Two Parts LP"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Seed Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(SibLines; "NB NU Sib Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79711 "NB NU Write ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Other: Record "NB NU Other";
+    begin
+        Log.Add('P.OnInsertRecord:' + Rec."No.");
+        Other."Entry No." := 1;
+        Other.Insert();
+        exit(true);
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79712 "NB NU Write Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Other: Record "NB NU Other";
+    begin
+        Log.Add('L.OnAfterGetCurrRecord:' + Format(Rec."Line No."));
+        Other."Entry No." := Other.Count() + 1;
+        Other.Insert();
+    end;
+
+    var
+        Log: Codeunit "NB NU Log";
+}
+
+page 79713 "NB NU Write Part ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Write Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+// A row New() started after OpenView on an empty host table, then Editable() of the part (review round 3 H1; corpus PR 2062 round 8 RouteCall_ListPlus_OpenView_Empty_New_PartEditable).
+codeunit 79714 "NB NUT OpenViewEmptyNewEdit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenViewEmptyNew_PartEditable()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenView();
+        P.New();
+        Log.Take();
+        P.Lines.Editable();
+        Lib.CheckNotInserted();
+        P.Close();
+        Lib.CheckNotInserted();
+    end;
+}
+
+// An Error() of a table extension's OnBeforeInsert on the host table at Visible() of the part (review round 3 H2): not measured; the same Card shape as SubscriberErrorVisible.
+codeunit 79715 "NB NUT ExtTriggerError"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure ExtTriggerError_PartVisible()
+    var
+        P: TestPage "NB NU Ext Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        if not P.Lines.Visible() then
+            Error('Visible() answered false');
+        Lib.CheckLog('[X.OnBeforeInsert;]');
+        P.Close();
+        Lib.CheckLog('[]');
+    end;
+}
+
+// A key typed after Visible() inserted the host with its blank key: not kept (corpus PR 2048 NewHostUnlinkedPart_ListPlus_PartVisible_ThenKeyTyped; review round 3 H3).
+codeunit 79716 "NB NUT BlankKeyThenKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure BlankKey_ThenKeyTyped()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P."No.".SetValue('A1');
+        Lib.CheckLog('[]');
+        Lib.CheckHostKeys('1|');
+        if P."No.".Value() <> '' then
+            Error('shown key: %1', P."No.".Value());
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHostKeys('1|');
+    end;
+}
+
+// The host table's OnInsert assigns the key, then a key typed after Visible() (review round 3 H3; corpus PR 2062 round 8 KeyAssigned_ListPlus_PartVisible_ThenKeyTyped).
+codeunit 79717 "NB NUT KeyAssignedThenKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure KeyAssigned_ThenKeyTyped()
+    var
+        P: TestPage "NB NU Key ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckKeyHost('1|K1');
+        P."No.".SetValue('A1');
+        Lib.CheckLog('[]');
+        Lib.CheckKeyHost('1|K1');
+        if P."No.".Value() <> 'K1' then
+            Error('shown key: %1', P."No.".Value());
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckKeyHost('1|K1');
+    end;
+}
+
+// The host's OnInsert gives the called part a row while a second part shows another table (review round 3 H4): not measured.
+codeunit 79718 "NB NUT SeedCalledTwoParts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SeedCalledTwoParts_PartVisible()
+    var
+        P: TestPage "NB NU Seed Two Parts LP";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('called part note: %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+}
+
+// The host's OnInsert gives only the other part a row (review round 3 H4): not measured.
+codeunit 79719 "NB NUT SeedSibling"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SeedSibling_PartVisible()
+    var
+        P: TestPage "NB NU Sib Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.SibLines.Note.Value() <> 'S' then
+            Error('other part note: %1', P.SibLines.Note.Value());
+        P.Close();
+    end;
+}
+
+// The host page's OnInsertRecord writes a row of another table (review round 3 H5): not measured; the logging body is HostWithTrigger.
+codeunit 79720 "NB NUT PageWritesOther"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure PageWritesOther_PartVisible()
+    var
+        P: TestPage "NB NU Write ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[P.OnInsertRecord:;H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        Lib.CheckOther(1);
+        P.Close();
+    end;
+}
+
+// The part's OnAfterGetCurrRecord writes a row of another table, then Last() of the part (review round 3 H5): not measured; the logging body is PartWithTrigger.
+codeunit 79721 "NB NUT PartLastWrites"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure PartLastWrites_PartLast()
+    var
+        P: TestPage "NB NU Write Part ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Last();
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+}
+
+// Last() of the part as the first call on a row New() started (review round 3 H6; corpus PR 2062 round 8 RouteCall_ListPlus_*_PartLast).
+codeunit 79722 "NB NUT RouteLast"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_PartLast()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Last();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_PartLast()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Last();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(2);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_PartLast()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Last();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+}
+
+// Value() of a column as the first call on a row New() started (review round 3 H6; corpus PR 2062 round 8 RouteCall_ListPlus_*_ColumnValue).
+codeunit 79723 "NB NUT RouteColumnValue"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_ColumnValue()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_ColumnValue()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(2);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_ColumnValue()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+}
+
+// Visible() of the part on a row New() started after OpenEdit, on a host with a page trigger (review round 3 H6): the routes are measured on plain pages only.
+codeunit 79724 "NB NUT OpenEditNewTraced"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenEditNewTraced_PartVisible()
+    var
+        P: TestPage "NB NU Trigger ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(2);
         P.Close();
     end;
 }
