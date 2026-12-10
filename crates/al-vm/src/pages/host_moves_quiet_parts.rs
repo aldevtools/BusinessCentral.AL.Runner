@@ -7,15 +7,15 @@
 //! - a part's own GoToKey or GoToRecord onto its second row reads it as its Last does (cells 84, 85, 89, 90);
 //! - the wide hosts' moves: a const-linked part reads nothing, a part sorted descending by its own view reads in the other
 //!   order, a one-row part reads twice on the move back (cells 28-29);
-//! - a Worksheet opened with OpenView offers its new line, the measured Next onto it reads every part, and only the cells'
-//!   host calls follow (`refuse_view_line_step`; cells 32, 35);
+//! - a Worksheet opened with OpenView gets its new line for the two calls the cells measure with it, and the Next onto it
+//!   reads every part (`lend_view_line`; cells 32, 35);
 //! - and the shared predicates: the cells' part controls (`measured_part_controls`, also used by `open_new_parts.rs`), host code
 //!   (`cells_host_code`), link kind (`link_kind`) and sort (`sorted_by_primary_key`).
 //!
 //! Every other shape runs as main did. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
 //! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`), `const_link_part_keeps` and
-//! `part_reads_reversed` (from `parts.rs`), `one_row_read_twice` (from `read_backwards.rs`), `worksheet_view_new_line` (from
-//! `open/landing.rs`) and `worksheet_view_next_reads_every_part` (from `list_factbox_new_line.rs`).
+//! `part_reads_reversed` (from `parts.rs`), `one_row_read_twice` (from `read_backwards.rs`), `lend_view_line` and `end_view_line_step` (from
+//! `dirty_step.rs`) and `worksheet_view_next_reads_every_part` (from `list_factbox_new_line.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -335,7 +335,7 @@ impl Session {
         let measured = matches!(
             calls.as_deref(),
             Some([TestCall::Page(PageMethod::First), TestCall::Page(PageMethod::Last)])
-        ) && st.borrow().view_line_measured
+        ) && self.worksheet_view_new_line(st)
             && self.gate_read(|s| s.view_row_count(st))? == 1;
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
@@ -343,38 +343,36 @@ impl Session {
         Ok(measured)
     }
 
-    /// A test call `call` on page `st`: on the measured Worksheet opened with OpenView that offers its new line
-    /// (`PageState::view_line_measured`), only the cells' host calls follow, reads, part calls and Close aside: First, First
-    /// (FSP_Wks_OpenViewFirst*, FSP_Wks_PartNextFirst); Last, Last, First (FSP_Wks_LastStays, FSP_Wks_SingleRowLast); First,
-    /// Last, Next on its only row (FSP_Wks_SingleRow). Any other call there, a page method, a control's SetValue, an action
-    /// or a filter, is refused: BC offers the line (cells 32, 35) where main offered none, and no cell measures what that call
-    /// does with it.
-    pub(super) fn refuse_view_line_step(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
-        if call.is_none() || !st.borrow().view_line_measured {
-            return Ok(());
+    /// Before the test's call `call` on `st`: the measured Worksheet opened with OpenView (`worksheet_view_new_line`) gets its
+    /// new line for the calls the cells measure with it, and only for them, as BC offers it there: a Last as the first call
+    /// that moves off the first of several rows passes through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`, cell
+    /// 32), and the Next from its only row after one First and one Last goes onto it (FSP_Wks_SingleRow `next ok` Yes, cell
+    /// 35). Every other call runs as on main, without the line. Returns whether the line was lent (`end_view_line_step`).
+    pub(super) fn lend_view_line(&mut self, st: &St, call: Option<TestCall>) -> Result<bool, Signal> {
+        if call.is_none() || st.borrow().new_line || !self.worksheet_view_new_line(st) {
+            return Ok(false);
         }
-        use PageMethod::{Close, First, Last, Next};
+        use PageMethod::{First, Last, Next};
+        use TestCall::Page;
         let moves = super::pinned_shape::test_moves(&st.borrow());
-        let mut onto_line = false;
-        let measured = moves.is_some_and(|mut m| {
-            if m.last() == Some(&TestCall::Page(Close)) {
-                m.pop();
-            }
-            onto_line = m.last() == Some(&TestCall::Page(Next));
-            [&[First, First][..], &[Last, Last, First], &[First, Last, Next]]
-                .iter()
-                .any(|steps| {
-                    m.len() <= steps.len() && m.iter().zip(steps.iter()).all(|(c, want)| *c == TestCall::Page(*want))
-                })
-        });
-        // The Next is measured from the only row of the view (FSP_Wks_SingleRow).
-        let measured = measured && (!onto_line || self.gate_read(|s| s.view_row_count(st))? == 1);
-        if measured {
-            Ok(())
-        } else {
-            unsupported(
-                "a call on a Worksheet opened with OpenView that offers its new line, other than the probe's First, Last and Next (what it does with the line is not pinned)",
-            )
+        let rows = self.gate_read(|s| s.view_row_count(st))?;
+        let lend = match moves.as_deref() {
+            Some([Page(Last)]) => rows > 1,
+            Some([Page(First), Page(Last), Page(Next)]) => rows == 1,
+            _ => false,
+        };
+        if lend {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+            st.borrow_mut().new_line = true;
+        }
+        Ok(lend)
+    }
+
+    /// After a call `lend_view_line` lent the line to: a page that passed through it gives it back; one that stands on it
+    /// keeps it (FSP_Wks_SingleRow after its Next).
+    pub(super) fn end_view_line_step(st: &St, lent: bool) {
+        if lent && st.borrow().cursor != Cursor::NewLine {
+            st.borrow_mut().new_line = false;
         }
     }
 

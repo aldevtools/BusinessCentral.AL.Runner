@@ -198,6 +198,20 @@ codeunit 62640 "NB HM Tests"
     end;
 
     [Test]
+    procedure Wks_SetValueClose()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // A SetValue on the first row of the Worksheet opened with OpenView, then Close.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        asserterror Host.ParentCode.SetValue('X');
+        Host.Close();
+        Error('setvalue %1|%2', Log.Take(), GetLastErrorText());
+    end;
+
+    [Test]
     procedure List_NewPartMoveFirst()
     var
         Host: TestPage "NB HM List Host";
@@ -695,5 +709,144 @@ codeunit 62645 "NB HM Wks Refused 62645"
         Log.Take();
         Host.Filter.SetFilter("Entry No.", '2');
         Error('filter %1', Log.Take());
+    end;
+}
+
+// OpenNew on hosts whose source table runs code when the new row is stored (an OnInsert trigger, a table extension).
+codeunit 62647 "NB HM Table Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure InsCard_NewLastStays()
+    var
+        Host: TestPage "NB HM Ins Card";
+        Seen: Text;
+    begin
+        // Cell 39 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure InsListPlus_NewLastLastFirst()
+    var
+        Host: TestPage "NB HM Ins ListPlus";
+        Seen: Text;
+    begin
+        // Cell 41 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure InsList_NewDirtyFirst()
+    var
+        Host: TestPage "NB HM Ins List";
+        Seen: Text;
+    begin
+        // Cell 51 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue('NEW');
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure ExtCard_NewLastStays()
+    var
+        Host: TestPage "NB HM Ext Card";
+        Seen: Text;
+    begin
+        // Cell 39 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure ExtListPlus_NewLastLastFirst()
+    var
+        Host: TestPage "NB HM Ext ListPlus";
+        Seen: Text;
+    begin
+        // Cell 41 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure ExtList_NewDirtyFirst()
+    var
+        Host: TestPage "NB HM Ext List";
+        Seen: Text;
+    begin
+        // Cell 51 on a host whose table runs code when the row is stored.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue('NEW');
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+}
+
+// Main and head panic on the first-call GoToKey here too ("page with a source table"); a codeunit of its own.
+codeunit 62648 "NB HM Panic Tests 3"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure Wks_GoToKeyThenPrevious()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // A GoToKey and a Previous on the Worksheet opened with OpenView.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(3)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Previous()) + '|' + Log.Take();
+        Error('moves %1', Seen);
     end;
 }

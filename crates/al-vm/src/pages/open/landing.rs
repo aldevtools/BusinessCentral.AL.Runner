@@ -25,23 +25,15 @@ impl Session {
         let temp_worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
             && self.page_rec(st).borrow().temporary;
-        // So does the measured Worksheet with parts over a stored table (`host_moves_quiet_parts.rs` `worksheet_view_new_line`).
-        // Measured on a view of one and of three rows; an empty view is not.
-        let measured_worksheet_view = self.worksheet_view_new_line(st) && self.gate_read(|s| s.view_row_count(st))? > 0;
         let offered = has_repeater
             && !tree
-            && (st.borrow().mode == PageMode::Edit || temp_worksheet_view || measured_worksheet_view)
+            && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
             && !self.lookup_list(st)
             && !prop_false("Editable")
             && !flag_denied(&engine, object, "InsertAllowed")?;
         drop(engine);
         // A repeater whose Editable is false shows no line (`repeater_line`).
-        let shown = offered && self.repeater_line(st)? != RepeaterLine::Denied;
-        if shown && measured_worksheet_view {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
-            st.borrow_mut().view_line_measured = true;
-        }
-        Ok(shown)
+        Ok(offered && self.repeater_line(st)? != RepeaterLine::Denied)
     }
 
     /// Whether `st` is a List page in lookup mode. Such a list has no new-row line, pinned for each kind of lookup:

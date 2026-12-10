@@ -174,8 +174,8 @@ impl Session {
         self.save_row(st)
     }
 
-    /// `st` is a top-level List, Card, Document or ListPlus page with the measured part controls that the test opened with
-    /// OpenNew.
+    /// `st` is a top-level List, Card, Document or ListPlus page with the cells' host code and part controls, over a table that
+    /// runs no code when a row is stored, that the test opened with OpenNew and did not make read-only.
     fn open_new_host(&self, st: &St) -> bool {
         let s = st.borrow();
         let object = s.object as usize;
@@ -193,6 +193,15 @@ impl Session {
                 Some(PageType::List | PageType::Card | PageType::Document | PageType::ListPlus)
             )
             && self.measured_part_controls(object)
+            && self.source_table_runs_no_code(st)
+    }
+
+    /// The source table of `st` runs no code when its new row is stored: no table trigger, no table extension, no subscriber
+    /// (field triggers run only when a field is validated), as ALT Parent of the cells has none.
+    fn source_table_runs_no_code(&self, st: &St) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        // No field has this position, so every field trigger is allowed and every table trigger is not.
+        self.table_runs_no_code_for(table, usize::MAX)
     }
 
     /// The new row the measured OpenNew host `st` (`open_new_host`) started is stored at the point the cells store it: only

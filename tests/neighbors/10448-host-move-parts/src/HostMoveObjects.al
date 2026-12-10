@@ -129,6 +129,24 @@ codeunit 62605 "NB HM Data"
         end;
     end;
 
+    procedure SeedCodedParents()
+    var
+        Ins: Record "NB HM Ins Parent";
+        Ext: Record "NB HM Ext Parent";
+        I: Integer;
+    begin
+        Ins.DeleteAll();
+        Ext.DeleteAll();
+        for I := 1 to 3 do begin
+            Ins.Init();
+            Ins."Entry No." := I;
+            Ins.Insert();
+            Ext.Init();
+            Ext."Entry No." := I;
+            Ext.Insert();
+        end;
+    end;
+
     procedure EmptyParent(ParentNo: Integer)
     var
         Child: Record "NB HM Child";
@@ -1013,6 +1031,287 @@ page 62613 "NB HM Edit Part"
     trigger OnAfterGetCurrRecord()
     begin
         Log.Add('L.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+table 62614 "NB HM Ins Parent"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB HM Log";
+    begin
+        Log.Add('T.Ins');
+    end;
+}
+
+table 62615 "NB HM Ext Parent"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+tableextension 62616 "NB HM Ext Parent Ext" extends "NB HM Ext Parent"
+{
+    fields
+    {
+        field(62600; Extra; Text[20]) { DataClassification = SystemMetadata; }
+    }
+}
+
+page 62635 "NB HM Ins Card"
+{
+    PageType = Card;
+    SourceTable = "NB HM Ins Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62636 "NB HM Ins ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB HM Ins Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62637 "NB HM Ins List"
+{
+    PageType = List;
+    SourceTable = "NB HM Ins Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62638 "NB HM Ext Card"
+{
+    PageType = Card;
+    SourceTable = "NB HM Ext Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62639 "NB HM Ext ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB HM Ext Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62646 "NB HM Ext List"
+{
+    PageType = List;
+    SourceTable = "NB HM Ext Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
     end;
 
     var
