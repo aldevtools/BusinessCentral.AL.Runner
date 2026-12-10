@@ -1317,3 +1317,45 @@ page 62646 "NB HM Ext List"
     var
         Log: Codeunit "NB HM Log";
 }
+
+page 62649 "NB HM Wks RO Rows Host"
+{
+    PageType = Worksheet;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                Editable = false;
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}

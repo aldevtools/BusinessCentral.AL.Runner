@@ -301,7 +301,6 @@ impl Session {
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
-        let lent = self.lend_view_line(st, call)?;
         if call.is_none() {
             // Page code calls a method of the page (`CurrPage.Update`): no List-host cell does (`empty_part_rec`).
             self.end_empty_list_landing(st);
@@ -367,6 +366,7 @@ impl Session {
         }
         let card_next = name == PageMethod::Next && self.is_card(st) && st.borrow().host.is_none() && st.borrow().dirty;
         if !card_next {
+            let lent = self.lend_view_line(st, call)?;
             let r = self.test_page_op(method, st, args);
             Self::end_view_line_step(st, lent);
             return Self::journal_next_after_turn(st, name, r);

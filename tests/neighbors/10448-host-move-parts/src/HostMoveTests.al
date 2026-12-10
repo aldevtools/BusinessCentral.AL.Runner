@@ -198,6 +198,18 @@ codeunit 62640 "NB HM Tests"
     end;
 
     [Test]
+    procedure WksRoRows_ViewLast()
+    var
+        Host: TestPage "NB HM Wks RO Rows Host";
+    begin
+        // A repeater whose Editable is false shows no new line: the first-call Last of cell 32 keeps main's answer.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Error('last %1|%2', Format(Host.Last()), Log.Take());
+    end;
+
+    [Test]
     procedure Wks_SetValueClose()
     var
         Host: TestPage "NB HM Wks Host";
@@ -542,7 +554,7 @@ codeunit 62640 "NB HM Tests"
     var
         Host: TestPage "NB HM Wks Host";
     begin
-        // The Next onto the new line after one Last only (the cell has First, Last): refused, so it runs last here.
+        // The Next after one Last only (the cell has First, Last): main's answer.
         Data.Seed(1, 2);
         Host.OpenView();
         Host.Last();
@@ -665,7 +677,7 @@ codeunit 62643 "NB HM Panic Tests 2"
     end;
 }
 
-codeunit 62644 "NB HM Wks Refused 62644"
+codeunit 62644 "NB HM Wks Kept 62644"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -679,7 +691,7 @@ codeunit 62644 "NB HM Wks Refused 62644"
     var
         Host: TestPage "NB HM Wks Host";
     begin
-        // The cells' First, Last, Next, on three rows: refused.
+        // The cells' First, Last, Next, on three rows: main's answer.
         Data.Seed(3, 2);
         Host.OpenView();
         Host.First();
@@ -689,7 +701,7 @@ codeunit 62644 "NB HM Wks Refused 62644"
     end;
 }
 
-codeunit 62645 "NB HM Wks Refused 62645"
+codeunit 62645 "NB HM Wks Kept 62645"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -703,7 +715,7 @@ codeunit 62645 "NB HM Wks Refused 62645"
     var
         Host: TestPage "NB HM Wks Host";
     begin
-        // A filter on the Worksheet: refused.
+        // A filter on the Worksheet: main's answer.
         Data.Seed(3, 2);
         Host.OpenView();
         Log.Take();

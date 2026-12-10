@@ -311,10 +311,9 @@ impl Session {
         measured
     }
 
-    /// A Worksheet over a stored table that the test opened with OpenView, top-level, with the measured part controls
-    /// (`measured_part_controls`), offers its new line as one opened with OpenEdit does: its Last from the first row passes
-    /// through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`) and Next from the last row goes onto it (FSP_Wks_SingleRow
-    /// `next ok` Yes, `next log` `H.AGCR0;...`), cells 32 and 35. The callers raise the assumption where it changes the answer.
+    /// A Worksheet over a stored table that the test opened with OpenView, top-level, with the cells' host code and part
+    /// controls (`measured_part_controls`): the page `lend_view_line` lends its new line to for the calls cells 32 and 35
+    /// measure, and the Next onto it reads every part (`worksheet_view_next_reads_every_part`).
     pub(super) fn worksheet_view_new_line(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let opened = {
@@ -331,8 +330,7 @@ impl Session {
 
     /// The test's Next on the measured Worksheet opened with OpenView (`worksheet_view_new_line`) goes from its only row onto
     /// its new line after one First and one Last, and every part reads (FSP_Wks_SingleRow `next log` `H.AGCR0;S.AGCR;S.Sub;
-    /// L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;`, cell 35). Any other Next onto that line runs as on a page opened with
-    /// OpenEdit.
+    /// L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;`, cell 35); `lend_view_line` lends the line to that Next only.
     pub(super) fn worksheet_view_next_reads_every_part(&mut self, st: &St) -> Result<bool, Signal> {
         let calls = Self::calls_before(st, PageMethod::Next);
         let measured = matches!(
@@ -358,11 +356,23 @@ impl Session {
         use PageMethod::{First, Last, Next};
         use TestCall::Page;
         let moves = super::pinned_shape::test_moves(&st.borrow());
-        let rows = self.gate_read(|s| s.view_row_count(st))?;
+        let measured_calls = matches!(
+            moves.as_deref(),
+            Some([Page(Last)] | [Page(First), Page(Last), Page(Next)])
+        );
+        // The line main would offer the page in edit mode: a repeater that may show it, not a tree (`offers_new_line`).
+        if !measured_calls
+            || !self.has_repeater(st)
+            || self.tree_indentation(st).is_some()
+            || self.repeater_line(st)? != super::open::RepeaterLine::Free
+        {
+            return Ok(false);
+        }
+        let rows = self.gate_read(|s| s.view_row_count(st))? as usize;
+        // Three rows (cell 32) and one row (cell 35), within one window of rows.
         let lend = match moves.as_deref() {
-            Some([Page(Last)]) => rows > 1,
-            Some([Page(First), Page(Last), Page(Next)]) => rows == 1,
-            _ => false,
+            Some([Page(Last)]) => (2..Self::WINDOW).contains(&rows),
+            _ => rows == 1,
         };
         if lend {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
