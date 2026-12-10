@@ -1,6 +1,6 @@
 //! al-runner issue 6924: what Rec holds in the code of a ListPart that shows no row (its table has no row for the
 //! SubPageLink). Base Application page 1178 "Doc. Attachment List Factbox" exits its OpenInDetail action when
-//! `Rec."Table ID"` is 0. The objects and tests are the corpus probe's (pages/parts/EmptyPartRecLink.al, corpus pull
+//! `Rec."Table ID"` is 0. The objects and tests are the corpus probe's (corpus:"PG EPR Tests", corpus pull
 //! request 1335), the Probe Observer replaced by a text check.
 
 use al_test_cli::report::Outcome;
@@ -639,7 +639,7 @@ codeunit 75171 "PG EPR Tests"
 "#;
 
 /// The probe's OnAfterGetCurrRecord cells on a Card opened for edit: BC runs the trigger three times over the two empty parts
-/// and once for the single part (corpus pull request 1335, EmptyPartRecLink.al:604, :652); the runtime runs it on no part of a
+/// and once for the single part (corpus pull request 1335, corpus:"PG EPR Tests"/EmptyPart_CardOpenEdit_ConstField_OnAfterGetCurrRecordReadsRec, corpus:"PG EPR Tests"/EmptyPart_CardOpenEdit_FieldOnly_OnAfterGetCurrRecordReadsRec); the runtime runs it on no part of a
 /// host opened for edit yet. That is a gap of its own, not changed here.
 const EDIT_CURR_GAPS: [&str; 2] = [
     "EmptyPart_CardOpenEdit_ConstField_OnAfterGetCurrRecordReadsRec",

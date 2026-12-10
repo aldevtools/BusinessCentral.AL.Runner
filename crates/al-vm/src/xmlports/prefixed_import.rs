@@ -198,7 +198,7 @@ fn prefixed_root_and_table(xp: &ir::XmlPort, top: usize) -> bool {
         && xp.nodes.iter().any(|n| n.kind == ir::XmlNodeKind::Table && declared(n))
 }
 
-/// XpTNamespaces.al:52: the prefix in the text is empty whatever the document holds.
+/// corpus:"LT XpT Namespaces"/Import_PrefixedMatching: the prefix in the text is empty whatever the document holds.
 pub(super) fn empty_prefix_error() -> Signal {
     xerr(
         "The prefix  is not defined in the Namespaces property of the XMLPort.",
@@ -277,7 +277,7 @@ pub(super) fn row_attribute_error(schema: &Schema, node: usize, elem: &Elem) -> 
 /// Whether a Date text that FormatEvaluate = Xml does not read fails with the long text and the code Evaluate
 /// (`Session::xp_date_format_error`): in a `Prefixed` port (XpPrefixedImportWhole.al:935 Many_Fields_AllPrefixed `doc bad
 /// date`, xmlport 74156). Another port keeps its short text (only its start is pinned:
-/// TestXmlPortFormatEvaluateContracts.al:173).
+/// corpus:"Probe XmlPort FormatEvaluate"/Import_XmlPort_TakesTheXmlForms_AndRefusesTheDisplayText).
 pub(super) fn long_date_error(xp: &ir::XmlPort) -> bool {
     let prefixed = layout(xp) == Some(Layout::Prefixed);
     if prefixed {

@@ -39,7 +39,7 @@ pub(crate) enum Flow {
 /// Which kind of report trigger is running: what `CurrReport.Skip`, `Break` and `Quit` may do there.
 ///
 /// Pinned by reports/TestReportRuntimeContracts.al:322-368 (a data item's `OnAfterGetRecord`) and
-/// reports/W3ReportSkipBreakQuit.al (the others, also from a procedure the trigger calls):
+/// corpus:"W3 Flow Probe" (the others, also from a procedure the trigger calls):
 ///
 /// | trigger | Skip | Break | Quit |
 /// |---|---|---|---|
@@ -65,8 +65,8 @@ pub(crate) enum TrigKind {
 const LINK_GROUP: i32 = 4;
 
 /// The group of the filters a `DataItemTableView` gives its item. They stay in force next to the link filter (group `LINK_GROUP`),
-/// on the link field too: the child shows the rows that satisfy both (reports/F3ReportTests.al:68 `LinkFilter_InItemView`
-/// and :116 `LinkFilter_CallerViewOverItemView`). Not pinned: which group number BC gives them (nothing reads it).
+/// on the link field too: the child shows the rows that satisfy both (corpus:"LT F3 Report Probes"/LinkFilter_InItemView `LinkFilter_InItemView`
+/// and corpus:"LT F3 Report Probes"/LinkFilter_CallerViewOverItemView `LinkFilter_CallerViewOverItemView`). Not pinned: which group number BC gives them (nothing reads it).
 pub(crate) const ITEM_VIEW_GROUP: i32 = 5;
 
 /// Which method started the run: they differ in whether the request page can open.
@@ -74,10 +74,10 @@ pub(crate) const ITEM_VIEW_GROUP: i32 = 5;
 enum Entry {
     /// `Run` and `RunModal`: the request page opens unless the caller or the report switches it off.
     Run,
-    /// `Execute` never shows the request page (record/TestTxModelReportExec.al:195-210, Test09).
+    /// `Execute` never shows the request page (corpus:"Test TxModel Report Exec"/TxReportExec_Test09_ExecuteRequestPageReportWithPendingWriteRunsAndIsNotACommit, Test09).
     Execute,
     /// `Report.Print(Id, '')` of a processing-only report with UseSystemPrinter, run as an Execute (reports/
-    /// Y13ReportSystemPrinter.al:357-358). Its triggers' `UseRequestPage()` is not pinned and keeps the instance's answer
+    /// corpus:"LT Y13 SP Tests"/RunMode). Its triggers' `UseRequestPage()` is not pinned and keeps the instance's answer
     /// (`use_request_page_getter`).
     Print,
 }
@@ -112,7 +112,7 @@ impl Session {
         running: Inst,
     ) -> Result<Value, Signal> {
         // In a report extension's code the running instance is the extension's; its report is the base it belongs to
-        // (`CurrReport.` and the bare form there: reports/bare-report-member/Y36BareReportMember.al:191-302,
+        // (`CurrReport.` and the bare form there: corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, corpus:"LT Y36 BRM Tests"/WithoutRows, corpus:"LT Y36 BRM Tests"/Y36_BareSetter_ThenRun, corpus:"LT Y36 BRM Tests"/Y36_ExtBareSetter_ThenRun,
         // ExtGetUseRp, ExtCurrUseRp, ExtSetUseRpFalse).
         let report_of_running = || -> Inst {
             running
@@ -125,7 +125,7 @@ impl Session {
         self.refuse_method_after_kept_quit(id, &receiver)?;
         match id {
             // `IsReadOnly()` of the running report is No, in a procedure of a variable never run and in OnPreReport
-            // (Y36BareReportMember.al:191-247 `readonly=No/No`, a processing-only report). A report variable is not pinned.
+            // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow `readonly=No/No`, a processing-only report). A report variable is not pinned.
             ids::REPORT_ISREADONLY_1 if receiver.is_none() => Ok(Value::Boolean(false)),
             ids::REPORT_LAYOUTLISTEXPORTSTREAM_1 => self.report_layout_list_export(receiver, args),
             ids::REPORT_QUIT_1 => self.report_quit_builtin(&running),
@@ -142,7 +142,7 @@ impl Session {
             ids::REPORT_BREAK_1 => self.report_flow_builtin(&running, Flow::Break),
             ids::REPORT_SETTABLEVIEW_1 => {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
-                // next run reads only the filtered rows (Y36BareReportMember.al:328-342 Y36_BareSetTableView_ThenRun).
+                // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
@@ -150,14 +150,14 @@ impl Session {
                 Ok(Value::Null)
             }
             // `CurrReport.Language := n` and `CurrReport.Language` read it back at once
-            // (streams/TestReportCurrReportLanguage.al:58-84). Language 0 is rejected by BC with an error
+            // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). Language 0 is rejected by BC with an error
             // that names the language: `Invalid language ID supplied: 0.` / Argument, and the language stays as it
-            // was (record/ProbeClearAllSetKeyHyperlink.al:341-353, BC 27.5); another language that is not
+            // was (corpus:"Probe ClearAll Key Hyperlink"/CurrReportLanguage_BeforeSet_Zero_AndFormatEffect, BC 27.5); another language that is not
             // positive is not pinned. A language nobody set reads as the session's, 1033. The runtime's culture
             // is fixed (en-US): the language is kept and changes no formatting (dates and decimals read
             // the same after 1031, ibid.).
             // `Language` of a report variable outside a run: kept with the variable, read back, and the language of its SaveAs
-            // (reports/W3ReportObjectIdPreviewLanguage.al:893 RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
+            // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
             ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
                 let i = self.variable_culture(&inst)?;
@@ -190,7 +190,7 @@ impl Session {
                     self.saveas_language_set(*n, &running)?;
                     Ok(Value::Null)
                 }
-                // Only 99999 is pinned as an unsupported language (reports/PnC06ReportLanguage.al:Language_Invalid);
+                // Only 99999 is pinned as an unsupported language (corpus:"LT PnC Report Language"/Language_Invalid);
                 // the rest of the range above 65535 is refused (docs/probes-needed.md).
                 Some(Value::Integer(n @ 99999)) => Err(crate::transactions::al_error_code(
                     &format!(
@@ -198,7 +198,7 @@ impl Session {
                     ),
                     "ReportLanguageNotFound",
                 )),
-                // A negative language raises nothing and changes nothing (PnC06ReportLanguage.al:Language_Invalid, `-1`: no
+                // A negative language raises nothing and changes nothing (corpus:"LT PnC Report Language"/Language_Invalid, `-1`: no
                 // error, `post:1033`). That is measured for a report that had not set a language; after one it is not pinned.
                 Some(Value::Integer(n)) if *n > 0xFFFF => unsupported(format!(
                     "CurrReport.Language set to {n}: only 99999 is pinned as an unsupported language (docs/probes-needed.md)"
@@ -216,12 +216,12 @@ impl Session {
                 Some(other) => unsupported(format!("CurrReport.Language with {}", other.describe())),
             },
             // The kind a report names with `DefaultLayout`, else the kind of the layout `DefaultRenderingLayout` picks, else RDLC;
-            // a processing-only report that names none is None (metadata/platform-tables/ReportMetadata.al:272
-            // P175_DefaultLayout_PerReport; reports/runtime/YReportPropsTests.al:236 and YReportExt.al:152: the Word or
+            // a processing-only report that names none is None (corpus:"LT P175 Report Metadata"/P175_DefaultLayout_PerReport
+            // P175_DefaultLayout_PerReport; reports/runtime/YReportPropsTests.al:236 and corpus:"LT Y Report Ext Tests"/Facts: the Word or
             // RDLC layout properties alone leave RDLC). Not pinned: a processing-only report that names a kind, a kind other than
             // RDLC, Word and Excel, a number no report declares.
             // `DefaultLayout` on a report variable answers as the static form with its id (report/lt-report-requestpage-query-
-            // members/P105LytDefault.al:38-41, a processing-only report without layouts: `None`, twice). Whether it runs
+            // corpus:"LT P105 LytDef Tests"/P105_DefaultLayout_Instance, a processing-only report without layouts: `None`, twice). Whether it runs
             // OnInitReport is not pinned: a report that declares one is refused.
             ids::REPORT_DEFAULTLAYOUT_1 => {
                 let object = self.report_variable_object(&receiver, "DefaultLayout")?;
@@ -263,12 +263,12 @@ impl Session {
                             return unsupported(why);
                         }
                         if self.ret_used {
-                            // The result used: No, and nothing raises (P105LytRdlc.al:105, P105LytWord.al:105,
-                            // P105LytExcel.al:105, id 72399).
+                            // The result used: No, and nothing raises (corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_UnknownId, corpus:"LT P105 LytWord Tests"/P105_WordLayout_UnknownId,
+                            // corpus:"LT P105 LytXls Tests"/P105_ExcelLayout_UnknownId, id 72399).
                             Ok(Value::Boolean(false))
                         } else {
-                            // As a statement: the missing-object error (reports/request-page/P91Static.al:
-                            // 127-128, :140-141, :153-154, ids 0 and 71999).
+                            // As a statement: the missing-object error (corpus:"LT P91 Static Tests":
+                            // 127-128, corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports, ids 0 and 71999).
                             if self.tx.try_depth == 0 {
                                 return unsupported(format!(
                                     "Report.{kind}Layout of an id no report has, called outside a try function (only from a try function is it pinned)"
@@ -280,7 +280,7 @@ impl Session {
                 }
             }
             // Without a subscriber to SubstituteReport the id itself, also for 0 and an id no report has, with no error
-            // (reports/request-page/P91Unsure.al:80 GetSubstituteReportId_Values `own` Yes, `zero` 0,
+            // (corpus:"LT P91 Unsure Tests"/GetSubstituteReportId_Values `own` Yes, `zero` 0,
             // `unknown` 71999). With one, SubstituteReport is raised with RunMode Normal, RequestPageXml '', an unopened RecordRef
             // and NewReportId -1, and a NewReportId a subscriber set is the answer, -1 left as it was the id itself
             // (P91Unsure.al:112-170 Sq_GetSubstituteReportId_LoggingSubscriber, _PlatformSubscriberChanges, _Unbound).
@@ -317,7 +317,7 @@ impl Session {
                     .map(|i| &objects[i])
                 else {
                     // The missing-object error, its result used or not (reports/request-page/
-                    // P91Static.al:113-115, ids 0, 71999 and -1).
+                    // corpus:"LT P91 Static Tests"/DefaultLayout_Reports, ids 0, 71999 and -1).
                     if let Some(why) = self.missing_may_be_skipped("Report", i64::from(*n)) {
                         return unsupported(why);
                     }
@@ -376,12 +376,12 @@ impl Session {
             }
             // `FormatRegion` only takes effect when a Word or Excel layout renders; a run that writes the
             // dataset (an Xml export) never does, and the property reads back empty
-            // (streams/TestReportCurrReportLanguage.al:12-18, :76-83). In a report started by `Run` the region is kept,
-            // reads back, and `Format` of a date and a decimal follows it (reports/PnC06ReportLanguage.al:
+            // (the file header of corpus:"Test Report CurrReport Lang", corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). In a report started by `Run` the region is kept,
+            // reads back, and `Format` of a date and a decimal follows it (corpus:"LT PnC Report Language":
             // Language_SetAndRead, `region0:|region1:de-DE|date2:05.03.24|num2:1.234,5`).
             // A report whose FormatRegion property is set: neither the getter nor the setter is measured there.
             // `FormatRegion` of a report variable outside a run: `de-DE` is kept with the variable, read back, and the region of its
-            // SaveAs (reports/W3ReportObjectIdPreviewLanguage.al:912 RB_SaveAs_ReportVariableFormatRegionDeDE). Another region is
+            // SaveAs (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE). Another region is
             // not pinned there.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
@@ -408,14 +408,14 @@ impl Session {
                 }
             }
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
-            // OnAfterGetRecord (reports/runtime/BdRegionTests.al:120-415 `init=... region=[];pre=... region=[de-DE]`).
+            // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
             ids::REPORT_FORMATREGION_1 => self.report_format_region(args),
             // `ObjectId(UseNames)`: `Report 69730`, or with names (the default) `Report <Caption>`, the object name
-            // when the report has no Caption (recordref-fieldref/PWRefusedBuiltins.al:78-107, BC 27.5; also through a Report
+            // when the report has no Caption (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport, corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInReportWithoutCaption, corpus:"PW Refused Builtins Probe"/ReportObjectId_ReportVariable, BC 27.5; also through a Report
             // variable).
             ids::REPORT_OBJECTID_1 => {
                 // `CurrReport.ObjectId` has no receiver value: it is the running report
-                // (recordref-fieldref/PWRefusedBuiltins.al:ReportObjectId_CurrReportInCaptionedReport).
+                // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
@@ -438,9 +438,9 @@ impl Session {
                 Ok(Value::Text(format!("Report {caption}").into()))
             }
             // `CurrReport.Preview()` is false in a report run by `Report.Run` (with and without the request
-            // page) and `RunModal` (reports/TestReportRequestPageUpdateObjectIdContracts.al:
+            // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
-            // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (reports/W3ReportObjectIdPreviewLanguage.al:
+            // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (corpus:"W3 ObjId Probe":
             // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
             // preview action is refused.
             ids::REPORT_PREVIEW_1 => match self.report.report_preview_pinned.last() {
@@ -500,7 +500,7 @@ impl Session {
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
                         // variable reset: the next Execute runs OnInitReport again
-                        // (reports/PnH2UseRp.al:388, WithRP_UseFalse_Run_RunModal_Execute). An error a
+                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
                         // trigger raises is not pinned and leaves the variable as it is.
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
@@ -511,14 +511,14 @@ impl Session {
                     }
                 };
                 // "With the Run method, the variable is automatically cleared after the method is
-                // run" (reports/TestReportSetTableView.al:17-22); a global read afterwards belongs
-                // to a new instance (reports/TestReportRunWithRequestPage.al:32-36,
+                // run" (the file header of corpus:"STV Tests"); a global read afterwards belongs
+                // to a new instance (the file header of corpus:"Test Report Run RequestPage",
                 // reports/TestReportOnInitReportTimingFixtures.al:3-5).
                 // `RunModal` does not clear it: a getter called after it reads what the run collected (corpus
-                // reports/extensions/TestPrecompiledReportExtensionDataItems.al: "Run frees the variable's report
+                // corpus:"RXP Precompiled DataItems": "Run frees the variable's report
                 // instance when it ends ... RunModal keeps it", as Base Application's Reservation Worksheet relies on).
                 // The bare `Run()` in a procedure of the instance keeps it: the procedure and the variable read the globals
-                // the run set (reports/runtime/Y40BareReportRun.al:269, Y40_BareRun_InProcedure, corpus
+                // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
                 if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
                     self.report_clear(&inst);
@@ -532,7 +532,7 @@ impl Session {
             // The static forms run a fresh instance of the report with that id.
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => {
                 // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber
-                // sets runs instead, with its own request page and handler (reports/Y14ReportSubstitute.al:371
+                // sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA
                 // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
@@ -540,23 +540,23 @@ impl Session {
                 let run_args = if number.is_none() { args.len() } else { 0 };
                 let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
-                // page of a report declaring `UseRequestPage = false` (reports/PnH2UseRp.al:347-355), `false`
+                // page of a report declaring `UseRequestPage = false` (corpus:"LT PnH UseRp Tests"/NoRP_Static_Run_RunModal_ShowNoPage), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
-                // (reports/request-page/P147UseRequestPagePreGet.al:79,
-                // P147UseRequestPageProcGet.al:83). Without it the report's own property decides.
+                // (corpus:"LT P147 Urp PreGet Test"/P147_Urp_PreGet_RunWithoutRequestPage,
+                // corpus:"LT P147 Urp ProcGet Test"/P147_Urp_ProcGet_RunWithoutRequestPage). Without it the report's own property decides.
                 let explicit = match args.get(1) {
                     None => None,
                     Some(Value::Boolean(b)) => Some(*b),
                     Some(other) => return unsupported(format!("{id} with RequestWindow {}", other.describe())),
                 };
                 // SystemPrinter `true` runs as `false`: the request page with its handler, OK, Cancel, a ReportHandler, SaveAsXml
-                // (reports/layouts-saveas/Y43SystemPrinterRequestPage.al, ReportRunSystemPrinter.al:110-150; onprem reports/layouts-
-                // saveas/Y43SystemPrinterSaveAsXml.al). A run that renders output refuses it once it would print (`report_placeholder`).
+                // (corpus:"LT Y43 SP Request Page Tests", corpus:"LT RunSP Printer"/ReportRun_SystemPrinterTrue_Result, corpus:"LT RunSP Printer"/ReportRunModal_SystemPrinterFalse_Result, corpus:"LT RunSP Printer"/ReportRunModal_SystemPrinterTrue_Result; onprem reports/layouts-
+                // corpus:"LT Y43 SPX Tests"). A run that renders output refuses it once it would print (`report_placeholder`).
                 if let Some(other) = args.get(2).filter(|v| !matches!(v, Value::Boolean(_))) {
                     return unsupported(format!("{id} with SystemPrinter {}", other.describe()));
                 }
                 // For the static RunModal only `true` on a report that shows its page, and `false` hiding the page, are
-                // pinned (reports/TestReportRequestPageSaveValues.al:211, reports/runtime/TestReportRunExecution.al:152). `true` on a
+                // pinned (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_NextRunShowsTheConfirmedValue, corpus:"RRE Tests"/StaticRunModal_ExecutesTriggersAndBody). `true` on a
                 // report declaring `UseRequestPage = false` is refused, and what `CurrReport.UseRequestPage()` answers in a
                 // run of `RunModal(id, false)` is pinned in OnPreReport only (`use_request_page_getter`).
                 if id == ids::REPORT_RUNMODAL_3
@@ -597,7 +597,7 @@ impl Session {
                 };
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
-                // again (corpus master, corpus PR 886: reports/request-page/ExecuteParamsTwiceAndViews.al:146-183).
+                // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
                 if is(&self.report.report_executed) {
                     return Err(running::already_run());
                 }
@@ -608,7 +608,7 @@ impl Session {
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
                 };
                 // After an Execute the getter of a variable whose UseRequestPage was never set answers false
-                // (reports/PnH2UseRp.al:389, WithRP_UseFalse_Run_RunModal_Execute `getter`). What the triggers
+                // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute#'getter', WithRP_UseFalse_Run_RunModal_Execute `getter`). What the triggers
                 // read during the Execute, and the getter after an explicit UseRequestPage(true), are not pinned.
                 // After an explicit UseRequestPage the getter is refused.
                 let slot = schema.report().request_flag_slot;
@@ -626,7 +626,7 @@ impl Session {
                 // With parameters, SubstituteReport is raised first, RunMode Execute, the parameters as RequestPageXml; a
                 // report a subscriber sets runs instead and the parameters of the other report set nothing on it
                 // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `Sub(91650,Execute,xmlLen=155,in=-1)`,
-                // corpus master), and without parameters as well (events/platform-triggers/PeVTests.al:665
+                // corpus master), and without parameters as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_ProcessingOnlyRuns
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
                 let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
@@ -638,7 +638,7 @@ impl Session {
             }
             // `Report.Print(Id, '')` of a processing-only report that declares UseSystemPrinter runs it as `Report.Execute(Id, '')`:
             // OnInitReport, OnPreReport, the data items and OnPostReport, no request page, with UseSystemPrinter true and false
-            // (reports/Y13ReportSystemPrinter.al:357-358, :505-514, corpus master).
+            // (corpus:"LT Y13 SP Tests"/RunMode, corpus:"LT Y13 SP Tests"/Y13_SP_Proc_Print, corpus master).
             ids::REPORT_PRINT_2
                 if args.len() == 2
                     && matches!(&args[1], Value::Text(t) if t.is_empty())
@@ -659,7 +659,7 @@ impl Session {
                     self.report_by_number(id, args.first())?.1
                 };
                 // Print never shows the request page, so only the TransactionType term applies
-                // (record/TestTxModelReportExec.al:227-239, Test11).
+                // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
                 self.report_enter_world(&schema, false, ReportCall::Other)?;
                 unsupported(format!(
                     "Report.Print of \"{}\" (what printing a processing-only report does is not pinned)",
@@ -751,12 +751,12 @@ impl Session {
     /// report that declares no layout file: no rendering layout, none of the RDLCLayout, WordLayout and ExcelLayout
     /// properties and no reportextension.
     /// - The result used, on a processing-only report: No, and a stream that was never created stays so; EOS of it then
-    ///   raises NotInitialized (reports/request-page/P105LytRdlc.al:63-92, P105LytWord.al,
-    ///   P105LytExcel.al: instance and static).
+    ///   raises NotInitialized (corpus:"LT P105 LytRdlc Tests"/Failed, corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_Instance, corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_Static, corpus:"LT P105 LytWord Tests",
+    ///   corpus:"LT P105 LytXls Tests": instance and static).
     /// - As a statement on a processing-only report: ReportNoLayout for each kind (reports/request-page/
-    ///   P91Static.al:126, :139, :152 `proconly`).
+    ///   corpus:"LT P91 Static Tests"/RdlcLayout_Reports, corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports `proconly`).
     /// - As a statement on a report that is not processing-only and names `DefaultLayout = RDLC`: RdlcLayout gives an empty
-    ///   stream (:125 `nolayout eos=Yes`), WordLayout and ExcelLayout raise ReportNoLayout (:138, :151).
+    ///   stream (corpus:"LT P91 Static Tests"/RdlcLayout_Reports `nolayout eos=Yes`), WordLayout and ExcelLayout raise ReportNoLayout (corpus:"LT P91 Static Tests"/WordLayout_Reports, corpus:"LT P91 Static Tests"/ExcelLayout_Reports).
     ///
     /// Everything else (a report with a layout file, a stream that was created, another shape) is not pinned and refused.
     fn report_layout_stream(
@@ -783,23 +783,13 @@ impl Session {
             || ["RDLCLayout", "WordLayout", "ExcelLayout", "DefaultRenderingLayout"]
                 .iter()
                 .any(|p| prop(p).is_some());
-        // As a statement, RdlcLayout of a report whose DefaultRenderingLayout is an RDLC layout with a file gives the file
-        // (reports/runtime/Y6TenantReportLayoutRows.al:35-89, corpus master: Layout.ImportStream of it has a
-        // value, and Tenant Report Layout takes it as the report's layout).
-        if kind == "RDLC" && !self.ret_used && r.extensions.is_empty() {
-            if let Some(bytes) = self.default_rdlc_layout_file(object) {
-                let Some(stream) = stream else {
-                    return unsupported("Report.RdlcLayout without a stream");
-                };
-                if !al_builtins::stream::create_in_of(stream, self.rdlc_layout_stream(object, bytes)?) {
-                    return unsupported(
-                        "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
-                    );
-                }
-                return Ok(Value::Boolean(true));
-            }
+        if let Some(done) = self.default_rdlc_layout_stream(object, kind, stream) {
+            return done;
         }
         if let Some(done) = self.rendering_layout_stream(object, kind, stream) {
+            return done;
+        }
+        if let Some(done) = self.legacy_layout_stream(object, kind, stream) {
             return done;
         }
         if declares_file {
@@ -915,8 +905,8 @@ impl Session {
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
-        // pages/triggers/P84ReportSender.al:Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
-        // `init`; reports/TestProbeReportContracts.al:ReportVariable_RunTwice_GlobalsReset for the builtins).
+        // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
+        // `init`; corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset for the builtins).
         if std::mem::take(&mut inst.borrow_mut().rerun) {
             inst.borrow_mut().initialized = false;
         }
@@ -930,7 +920,7 @@ impl Session {
         // survives the run. Assumed (request-page-oninit-at-first-use) for Microsoft's tests: Library - Manufacturing
         // RefreshProdOrder calls Refresh Production Order's InitializeRequest(CalcLines = false), whose request page OnInit sets
         // CalcLines := true (Tests-SCM 137402 CapacityCostPostedToGLForTwoItemsInOneProductionOrder). A page variable's procedure
-        // before its open runs OnInit first in the same way (testpage/TestPageOnInit_Tests.al:188).
+        // before its open runs OnInit first in the same way (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
         self.request_page_init_at_first_use(inst)?;
         // A procedure the caller runs on the variable before the run (`SetParameters`) may set what the request page
         // shows (`restore_page_values`).
@@ -975,7 +965,7 @@ impl Session {
             return Ok(false);
         };
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
-        // (reports/TestReportOnInitReportTiming.al:88-98, QuitInOnInitReport_StopsPreReportAndBody).
+        // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
         let saved = self.report.report_init_depth.replace(self.depth + 1);
         self.report.report_quit = false;
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
@@ -990,7 +980,7 @@ impl Session {
         Ok(quit)
     }
 
-    /// `CurrReport.Quit`: from `OnInitReport` (reports/TestReportOnInitReportTiming.al:88-98),
+    /// `CurrReport.Quit`: from `OnInitReport` (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody),
     /// `OnPreReport` and `OnAfterGetRecord` (reports/TestReportRuntimeContracts.al:355-368); it is
     /// not pinned anywhere else.
     fn report_quit_builtin(&mut self, running: &Inst) -> Result<Value, Signal> {
@@ -1009,10 +999,10 @@ impl Session {
     /// ends and the run reads the request (`report_trigger_call`).
     /// `CurrReport.ShowOutput`, `TotalsCausedBy` and `CreateTotals` in a processing-only report, which prints no
     /// section: ShowOutput reads No and ShowOutput(Boolean) changes nothing (reports/request-page/
-    /// P105ShowOutput.al:94-130, in OnPreDataItem, OnAfterGetRecord and OnPostDataItem; report/lt-report-members-
-    /// testrequestpage/P91Inst.al:89-90 and :186 in OnPreReport), TotalsCausedBy is 0 (P91Inst.al:46, :51, :118, in
-    /// OnAfterGetRecord and OnPostDataItem; P105TotScalar.al:60), and CreateTotals in OnPreDataItem leaves the variables as
-    /// the triggers set them (P105TotScalar.al:105-150, P105TotArray.al:76-85, P91Inst.al:41). Another trigger, a report that
+    /// corpus:"LT P105 Show Tests"/RunMode, corpus:"LT P105 Show Tests"/P105_ShowOutput_Untouched, corpus:"LT P105 Show Tests"/P105_ShowOutput_SetFalseInPreDataItem, corpus:"LT P105 Show Tests"/P105_ShowOutput_SetTrueInPreDataItem, corpus:"LT P105 Show Tests"/P105_ShowOutput_SetFalseInSecondRow, in OnPreDataItem, OnAfterGetRecord and OnPostDataItem; report/lt-report-members-
+    /// corpus:report:"LT P91 NewPage"/OnPreReport, corpus:"LT P91 Inst Tests"/NewPage_ShowOutput_PrintOnlyIfDetail in OnPreReport), TotalsCausedBy is 0 (corpus:report:"LT P91 Totals", corpus:"LT P91 Inst Tests"/Totals_RunViaVariable, in
+    /// OnAfterGetRecord and OnPostDataItem; corpus:report:"LT P105 TotRep"), and CreateTotals in OnPreDataItem leaves the variables as
+    /// the triggers set them (corpus:"LT P105 Tot Tests", corpus:"LT P105 TotArr Tests"/P105_CreateTotals_Array, corpus:report:"LT P91 Totals"). Another trigger, a report that
     /// prints, and a ShowOutput(Boolean) whose result is used are not pinned and refused.
     fn report_print_section_builtin(
         &mut self,
@@ -1045,18 +1035,18 @@ impl Session {
                 ("ShowOutput", Some(TrigKind::PostItem)) => !setter,
                 ("TotalsCausedBy", Some(TrigKind::Row | TrigKind::PostItem)) => true,
                 ("CreateTotals", Some(TrigKind::PreItem)) => true,
-                // NewPage changes nothing and PageNo reads 1 in OnAfterGetRecord (P91Inst.al:79-83, :186, :209-210, also on a
-                // second Run of the variable); PrintOnlyIfDetail reads No, and back what OnPreReport set (:89-94, :186).
+                // NewPage changes nothing and PageNo reads 1 in OnAfterGetRecord (corpus:report:"LT P91 NewPage", corpus:"LT P91 Inst Tests"/NewPage_ShowOutput_PrintOnlyIfDetail, corpus:"LT P91 Inst Tests"/NewPage_RunTwice_PageNoRestarts, also on a
+                // second Run of the variable); PrintOnlyIfDetail reads No, and back what OnPreReport set (corpus:report:"LT P91 NewPage"/OnPreReport, corpus:"LT P91 Inst Tests"/NewPage_ShowOutput_PrintOnlyIfDetail).
                 ("NewPage", Some(TrigKind::Row)) => true,
                 // PaperSource(Bin) and PaperSource(Bin, Page) in OnPreDataItem change nothing, for bins 1, 2, 0 and -1
-                // (reports/request-page/P105Paper.al:33-45, :86-121).
+                // (corpus:report:"LT P105 PaperRep", corpus:"LT P105 Paper Tests"/RunMode, corpus:"LT P105 Paper Tests"/P105_PaperSource_BinOnly, corpus:"LT P105 Paper Tests"/P105_PaperSource_BinAndPage, corpus:"LT P105 Paper Tests"/P105_PaperSource_Zero, corpus:"LT P105 Paper Tests"/P105_PaperSource_Negative).
                 ("PaperSource", Some(TrigKind::PreItem)) => args.iter().all(|a| matches!(a, Value::Integer(_))),
                 ("PageNo", Some(TrigKind::Row)) => !setter,
                 ("PrintOnlyIfDetail", Some(TrigKind::Pre)) => {
                     args.is_empty() || matches!(args.first(), Some(Value::Boolean(_)))
                 }
                 // The getter outside a run (a procedure of a report variable never run) reads No
-                // (reports/bare-report-member/Y36BareReportMember.al:191-218 `onlyifdetail=No/No`).
+                // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable `onlyifdetail=No/No`).
                 ("PrintOnlyIfDetail", None) => args.is_empty() && self.report.report_trigger.is_none(),
                 _ => false,
             }
@@ -1093,7 +1083,7 @@ impl Session {
             let o = &self.engine.program.objects[object];
             o.is_kind(al_ir::ObjKind::Report) || o.is_kind(al_ir::ObjKind::ReportExtension)
         };
-        // From the trigger itself or from a procedure it calls (reports/W3ReportSkipBreakQuit.al:
+        // From the trigger itself or from a procedure it calls (corpus:"W3 Flow Probe":
         // *_InProcedureCalledFromOnAfterGetRecord); every other trigger kind is not pinned.
         let allowed = match self.report.report_trigger {
             Some((depth, kind)) if on_report && self.depth >= depth => kind != TrigKind::Other,
@@ -1149,10 +1139,10 @@ impl Session {
 
     /// The variable is reset after `Run`: its globals go back to their defaults, and
     /// `OnInitReport` does not run again (reports/TestReportRuntimeContracts.al:395-414; a global
-    /// read afterwards is a default: reports/TestReportSetTableView.al:17-22,
-    /// reports/TestReportRunWithRequestPage.al:32-36).
+    /// read afterwards is a default: the file header of corpus:"STV Tests",
+    /// the file header of corpus:"Test Report Run RequestPage").
     /// A variable after `Run` holds a new instance; whoever kept the instance that ran (a SingleInstance codeunit that stored `this`) still
-    /// reads its state (reports/runtime/P141ThisStored.al:P141_StoredAfterRun_ReadAndChange `ok:post`, _SecondRunReplaces).
+    /// reads its state (corpus:"LT P141 S Tests"/P141_StoredAfterRun_ReadAndChange `ok:post`, _SecondRunReplaces).
     pub(crate) fn report_fresh_instance(&mut self, old: &Inst) -> Inst {
         let object = old.borrow().object as usize;
         let fresh = self.instance(object);
@@ -1189,7 +1179,7 @@ impl Session {
         }
     }
 
-    /// "The <report> report does not have a DataItem that uses the table ..." (record/P136Report.al:
+    /// "The <report> report does not have a DataItem that uses the table ..." (corpus:"LT P136 Report Tests":
     /// P136_Report_ViewOverTableWithoutDataItem).
     fn report_no_data_item(&self, schema: &Schema, table: u32) -> Signal {
         let o = &self.engine.program.objects[table as usize];
@@ -1210,10 +1200,10 @@ impl Session {
 
     /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
     /// go to the one data item over its table
-    /// (reports/TestReportSetTableView.al:72-86, reports/TestReportGetFilterInTriggers.al:58-89).
+    /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
     fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
         // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
-        // (streams/TestReportSaveAsRecordRefFilter.al:TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
+        // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
         let view = match view {
             Some(Value::Record(view)) => view.clone(),
             Some(Value::Library(_, h)) => match &*h.borrow() {
@@ -1222,7 +1212,7 @@ impl Session {
             },
             other => return unsupported(format!("a table view of {}", other.describe())),
         };
-        Self::by_value_view_handed(&view, || "a report's table view of a record".into())?;
+        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
         let table = view.borrow().table;
         let items: Vec<&ir::ReportItem> = schema
             .report()
@@ -1231,13 +1221,13 @@ impl Session {
             .filter(|i| i.table == Some(table as usize))
             .collect();
         // No data item over the table is an error; with several the view filters the first
-        // (corpus record/P136Report.al:P136_Report_ViewOverTableWithoutDataItem and
+        // (corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem and
         // P136_Report_ViewWithTwoDataItemsOverTheTable: `A:a;A:b;B:a;B:b;B:c;`).
         let target = if let Some(&item) = items.first() {
             self.base_item_record(inst, item)?
         } else {
             // A data item a reportextension adds over the table: the view reaches it as it reaches a base item
-            // (reports/extension-settableview/Y17ExtSetTableViewTests.al:83, corpus master; Microsoft's Get Source Documents,
+            // (corpus:"LT Y17 Ext SetTableView Tests"/ExtItem_SetTableView_Header, corpus master; Microsoft's Get Source Documents,
             // whose Serv. Get Source Documents extension adds the Service Header and Service Line items).
             let engine = self.engine.clone();
             let added: Vec<(usize, &ir::ReportItem)> = schema
@@ -1301,12 +1291,12 @@ impl Session {
         let v = view.borrow();
 
         // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a
-        // marked-only record, its key and its direction carry over (corpus record/P136Report.al:
+        // marked-only record, its key and its direction carry over (corpus:"LT P136 Report Tests":
         // temporary, temporaryFiltered, markedOnly, markedNotOnly, keyQty, keyQtyDescending, descendingPrimary, keyQtyFiltered).
         // A view handed to SetTableView stays in force over a DataItemTableView that only sorts
         // (reports/TestReportRuntimeContracts.al:393-410 "Probe Rep Order"). Over one that filters, both apply
         // (the item's filters live in the report's own filter group); GetFilters in OnPreDataItem shows only the SetTableView
-        // filter (reports/dataset/DataItemTableView.al:117-205, real BC 29: F 1..2 view and F 2..3 given: count 1, row 2).
+        // filter (corpus:"LT DataItem View", real BC 29: F 1..2 view and F 2..3 given: count 1, row 2).
         let mut t = target.borrow_mut();
         let origin: Vec<crate::state::ViewFilterKey> = v
             .filters
@@ -1338,13 +1328,13 @@ impl Session {
         window: bool,
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
-        // ADR-062 stage 3: Execute on a report made under restricted permissions (Y24PermExecute.al tdonly_report_run).
+        // ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run).
         if self.permissions.is_some() && inst.borrow().born.0 {
             self.permission_gate_execute(schema.object)?;
         }
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
-        // back on the report's property (record/TestTxModelReportRun.al:11, :60-61: a report with a
+        // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
         // request page "defaults to true"), or a static call's RequestWindow. A report without a
         // requestpage section opens its page as well (reports/TestReportRuntimeContracts.al:416-440).
         let shows_page = entry == Entry::Run && window;
@@ -1363,7 +1353,7 @@ impl Session {
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
         self.report.print_only_if_detail = false;
-        // Only a SaveAs of a variable with a language or region is pinned (reports/W3ReportObjectIdPreviewLanguage.al:893, :912).
+        // Only a SaveAs of a variable with a language or region is pinned (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE).
         if let Some((_, language, region)) = self.variable_culture_of(inst) {
             if language.is_some() || region.is_some() {
                 return unsupported(
@@ -1376,13 +1366,13 @@ impl Session {
             Entry::Run => crate::state::ReportStart::Run,
             Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
         });
-        // The language and region a trigger sets belong to this run (PnC06ReportLanguage.al:Language_Invalid starts three
+        // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
         let outer_language = self.report.curr_report_language.take();
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
-        // Run, RunModal or Execute starts it, as a SaveAs does (reports/runtime/BdRegionTests.al:432-459
+        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
         if let Some(r) = schema
             .report()
@@ -1393,7 +1383,7 @@ impl Session {
             self.report.format_region = Some(r.to_string());
             self.report.region_property = true;
         }
-        // Only a Run or RunModal is pinned as running for a nested RunModal (Y40BareReportRun.al:362).
+        // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
         self.report.report_running.push(crate::state::RunningReport {
             inst: Rc::downgrade(inst),
             by_run: entry == Entry::Run,
@@ -1414,7 +1404,7 @@ impl Session {
 
     /// Runs `body` as the platform runs a report: a run that enters no world still begins a
     /// transaction of its own under TransactionModel::None, which ends with the run
-    /// (codeunits/TestWriteTxTestBoundary.al:259-279, Test11).
+    /// (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone, Test11).
     fn report_in_world<T>(
         &mut self,
         enters: bool,
@@ -1435,9 +1425,9 @@ impl Session {
                     }
                     self.settle_saved_row(true)?;
                     // A world that is entered commits its own writes when the run returns
-                    // (record/TestTxModelReportRun.al:177-196, Test07). That `RunRequestPage` does
+                    // (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, Test07). That `RunRequestPage` does
                     // the same is docs/probes-needed.md.
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 self.settle_saved_row(false)?;
                 Ok(v)
@@ -1445,7 +1435,7 @@ impl Session {
             Err(e) => {
                 self.settle_saved_row(false)?;
                 // A run that raises inside its world does not commit what it wrote
-                // (record/TestTxModelReportRun.al:252-269, Test12).
+                // (corpus:"Test TxModel Report Run"/TxReportRun_Test12_RequestPageReportThatFailsCommitsNothing, Test12).
                 if enters && matches!(e, Signal::Error(_)) {
                     self.rollback_failed_run();
                 }
@@ -1490,14 +1480,14 @@ impl Session {
     }
 
     /// The instances a run executes (the report, and the reportextension that changes it) with every data item's own view in
-    /// force. The views are in force before the request page opens (reports/TestReportMultiLineDataItemView.al: "the request
+    /// force. The views are in force before the request page opens (corpus:"Rpt Multi-Line DataItem View": "the request
     /// page applies those views to the data items before the handler runs") and before OnPreReport, which may refine them
-    /// (reports/TestReportGetFilterInTriggers.al:43-52 reads the view there).
+    /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
     fn report_prepare(&mut self, inst: &Inst, schema: &Schema, zero_date_pinned: bool) -> Result<Run, Signal> {
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
-        // (pages/properties/03-report-showprint.al:9, :43-45), and true, false and unset with Run, RunModal,
-        // Execute and SaveAs (reports/runtime/LtTkShowPrintStatus.al).
+        // (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport), and true, false and unset with Run, RunModal,
+        // Execute and SaveAs (corpus:"LT TK ShowPrintStatus Test").
         let report = schema.report();
         // A reportextension that changes the run gets an instance of its own for this run, whose
         // names for the base items point at the report's own records.
@@ -1526,9 +1516,9 @@ impl Session {
 
     /// A filter a procedure of the report set on a data item (`RowDi.SetFilter`) before the request page opens is not on the page: the
     /// page shows the filters of a `SetTableView` and what was stored (reports/request-page/
-    /// P147SaveValuesFilter.al:P147_Filter_ProcedureFilterVsStored, `procedure filter B* code filter = []`; the view of
+    /// corpus:"LT P147 SaveValues Filter"/P147_Filter_ProcedureFilterVsStored, `procedure filter B* code filter = []`; the view of
     /// P147_Filter_SetTableViewVsStored is shown). The page's own filters replace the item's user filters when it closes with OK, so what a
-    /// procedure set is gone for that run (Y86RequestFilters.al Y86_ProcedureFilter_*); with a cancelled page there is no run.
+    /// procedure set is gone for that run (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*); with a cancelled page there is no run.
     fn hide_procedure_filters(&mut self, run: &Run) -> Result<bool, Signal> {
         let mut any = false;
         for r in run.all_items() {
@@ -1570,7 +1560,7 @@ impl Session {
                 "Report {} does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.",
                 self.object_id_of(schema.object as u32)?
             ),
-            // The code is ReportNoLayout (pages/parts/P117NoLayout.al:57, streams/PnH6SaveAs.al:254, :389).
+            // The code is ReportNoLayout (corpus:"LT P117 NoLayout Tests"/P117_DefaultLayout_DatasetReport, corpus:"LT PnH SaveAs Tests"/Formats_NoLayout_PdfWord, corpus:"LT PnH SaveAs Tests"/NotProcessingOnly_NoLayout_Run_RunModal_Execute).
             code: "ReportNoLayout".into(),
             call_stack: String::new(),
             ..Default::default()
@@ -1579,7 +1569,7 @@ impl Session {
 
     /// `OnPreReport`, every top-level data item, `OnPostReport`; a reportextension's triggers
     /// follow the base report's own. The order of the report triggers among themselves is pinned
-    /// by reportextension/TestReportExtensionTriggers.al:244-250 (base pre, extension pre, base
+    /// by corpus:"RXT Report Extension Tests"/ReportRun_ExtPreAndPostReport_RunAfterTheBaseTriggers (base pre, extension pre, base
     /// post, extension post); the rest is the order the BC documentation gives
     /// (docs/probes-needed.md).
     ///
@@ -1602,7 +1592,7 @@ impl Session {
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
-            // Y86RequestFilters.al Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
+            // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
             // apply parameters of their own and are left as they were.
             if save_as.is_none() && execute_parameters.is_none() {
                 self.hide_procedure_filters(&run)?;
@@ -1620,17 +1610,17 @@ impl Session {
             // An Execute skips a field name no control has (WdReportExecuteParams.al:69-77 WD_ReportExecute_UnknownField).
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::Execute, record_ref)?;
             // The values land after the request page's OnInit; its OnOpenPage and OnClosePage follow (no OnQueryClosePage), and a
-            // control the parameters do not name keeps OnInit's value (reports/request-page/Y12ExecuteOnInit.al:117-143,
-            // corpus branch al-runtime-rs-staging-y12, al-runner issue 6446; RptRequestPage.al:878-893). An empty string runs
-            // neither (Y12ExecuteOnInit.al:145-156): `execute_parameters` holds no empty string. A page without OnInit runs its
-            // OnOpenPage too, also for the parameters of another report (reports/Y14ReportSubstitute.al:389
+            // control the parameters do not name keeps OnInit's value (corpus:"LT Y12 Execute OnInit"/Y12_Execute_ParamsAfterRequestPageOnInit, corpus:"LT Y12 Execute OnInit"/Y12_SetTableView_Execute_ParamsAfterRequestPageOnInit,
+            // corpus branch al-runtime-rs-staging-y12, al-runner issue 6446; corpus:"LT RpT Request Page"/RunRequestPage_ThenExecute_AppliesValues). An empty string runs
+            // neither (corpus:"LT Y12 Execute OnInit"/Y12_Execute_EmptyParameters_OnInitValues): `execute_parameters` holds no empty string. A page without OnInit runs its
+            // OnOpenPage too, also for the parameters of another report (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB
             // `B-rp-open`, `A-rp-open`, corpus master).
             self.request_page_open_close_unshown(inst, schema, ParamsCall::Execute)?;
             crate::report_no_layout_file::execute_check(self, schema)?;
         }
         // The request page opens once the items' views are in force; what the handler filters is
         // what the run reads, so the views are not applied again afterwards. A cancelled page ends
-        // the run without an error (reports/TestReportRunWithRequestPage.al:
+        // the run without an error (corpus:"Test Report Run RequestPage":
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
             self.hide_procedure_filters(&run)?;
@@ -1638,7 +1628,7 @@ impl Session {
             match self.run_request_page(inst, schema.object, None, ext, false)?.0 {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
-                // (al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:
+                // (corpus:"Probe RP SaveAsXml":
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
                 // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
@@ -1683,8 +1673,8 @@ impl Session {
     /// A run that would show the request page calls the test's `[ReportHandler]` for the report instead, when it bound one:
     /// the request page's OnInit runs (not its OnOpenPage), then the handler gets the report, and the run ends there; what
     /// the handler does with the report (Run, RunModal, SetTableView, SaveAs, UseRequestPage, an error) is its own
-    /// (reports/reporthandler/AeReportHandler.al:31-158, AeReportHandlerCalls.al). Execute, SaveAs and a run without
-    /// the page do not call it (AeReportHandler.al:85, :121, :133). Pinned for a processing-only report with a request page
+    /// (corpus:"LT AE Report Handler"/Seed, corpus:"LT AE Report Handler"/Run_StaticCall, corpus:"LT AE Report Handler"/PlainHandler, corpus:"LT AE Report Handler"/Run_VariableRun, corpus:"LT AE Report Handler"/Run_VariableRunModal, corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Run_UseRequestPageTrue, corpus:"LT AE Report Handler"/Run_Twice_HandlerCalledTwice, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler, corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler, corpus:"LT AE Report Handler Calls"). Execute, SaveAs and a run without
+    /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler). Pinned for a processing-only report with a request page
     /// only; another report, and a test that binds a [RequestPageHandler] for the same report too, are refused.
     pub(crate) fn report_handler_answers(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let object = schema.object as u32;
@@ -1710,9 +1700,9 @@ impl Session {
     pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
-        // OnPreReport, no data item (reports/layouts-saveas/ReportPreRenderingRun.al: P195_ReportRun_PreRenderingOrder,
+        // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
         // P195_ReportExecute_PreRenderingOrder; a cancelled request page ends the run first, pages/properties/
-        // P119ReportColumn.al).
+        // corpus:"LT P119 RepColumn Tests").
         if !run.dataset {
             if let Some(e) = self.no_valid_layout(schema)? {
                 return Err(Signal::Error(Box::new(e)));
@@ -1743,7 +1733,7 @@ impl Session {
             }
         }
         // The base first, then the extensions in object id order (corpus reportextensiontrigger/
-        // TestReportExtensionBaseMembersContracts.al:256, ADR-025).
+        // corpus:"Probe Report Ext Base Members"/Extensions_ShareTheBaseReportsInstance_AndRunInObjectIdOrder, ADR-025).
         for k in 0..run.exts.len() {
             let (ext_inst, e) = &run.exts[k];
             if let Some(r) = run.ext_ir(k).and_then(|x| x.on_pre) {
@@ -1755,13 +1745,13 @@ impl Session {
         for (rec, filters) in kept {
             rec.borrow_mut().filters = filters;
         }
-        for i in 0..report.items.len() {
-            if report.items[i].parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
+        for (i, item) in report.items.iter().enumerate() {
+            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
                 return Ok(false);
             }
         }
         // OnPreRendering runs once the data items are done and before OnPostReport, with an empty payload, in a run that writes the dataset
-        // (reports/layouts-saveas/ReportPreRenderingSaveAsXml.al: P195_SaveAsXml_PreRenderingOrder `OnPreRendering keys=0`). A
+        // (corpus:"LT RptPreRender Xml": P195_SaveAsXml_PreRenderingOrder `OnPreRendering keys=0`). A
         // run that renders is refused above or stops on its missing layout; the trigger of such a run is not pinned.
         if let Some(r) = report.on_pre_rendering {
             let payload = Value::Library(
@@ -1798,7 +1788,7 @@ impl Session {
     /// One data item: `OnPreDataItem`, `OnAfterGetRecord` per row with the nested items run for
     /// each row, `OnPostDataItem`. A nested item runs again for every row of its parent, over the
     /// rows its `DataItemLink` joins to that row
-    /// (reportextension/TestReportExtensionTriggers.al:253-259 for the repetition,
+    /// (corpus:"RXT Report Extension Tests"/ReportRun_AddedDataItem_RunsItsTriggersOverItsRows for the repetition,
     /// reports/dataset/TestReportNestedLinkImplicitParent.al:113-134 for the link). A reportextension's
     /// `modify` triggers bracket the base item's `OnAfterGetRecord`, row by row (:262-268), and
     /// the items it adds run after the item's own nested items.
@@ -1819,14 +1809,14 @@ impl Session {
         let mut rec = self.report_item_record(run, r)?;
         let parent_rec = explicit_parent_link::linked_parent(item.link_item, parent_rec, enclosing);
         if let Some(parent) = parent_rec {
-            // The link filter is hidden from GetFilters (reports/TestReportRuntimeContracts.al:62-90).
+            // The link filter is hidden from GetFilters (corpus:report:"Probe Rep Order").
             let table = self.table(&rec)?;
             let engine = self.engine.clone();
             let parent_def = engine.program.objects[parent.borrow().table as usize].table.as_ref();
             for &(own, other) in &item.link {
                 // A link from a FlowFilter of the parent: the child's field gets the parent's filter on the FlowFilter, hidden from
                 // the child's GetFilter like any link filter; with no filter on it, no filter (reports/request-page/
-                // RptFilters.al QP_DataItemLink_FlowFilter_NoFilter, _SingleValue, _Range, _OrFilter, _ReportRunPlain). Pinned for
+                // corpus:"LT RpT Filters" QP_DataItemLink_FlowFilter_NoFilter, _SingleValue, _Range, _OrFilter, _ReportRunPlain). Pinned for
                 // one filter on a field of the same type (Code[10]); several filter groups or another type are refused.
                 // Tests-ERM 134404 and 134429 reach it (report 1200 links "Currency Code" = field("Currency Filter")).
                 if let Some(parent_field) = parent_def.and_then(|d| d.fields.get(other)).filter(|f| f.flow_filter) {
@@ -1879,7 +1869,7 @@ impl Session {
             })
             .collect();
         // `OnPreDataItem` of the base, with the extensions' OnBefore/OnAfterPreDataItem around it,
-        // each in object id order (corpus reports/extensions/TestReportExtensionBaseMembersContracts.al:
+        // each in object id order (corpus:"Probe Report Ext Base Members":
         // "for every trigger the base runs first, then the extensions").
         for &(k, m) in &modifies {
             if let Some(t) = m.before_pre {
@@ -1902,7 +1892,7 @@ impl Session {
             }
         }
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
-        // (corpus reports/runtime/P135ClearAllReport.al:P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
+        // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
         self.ret_used = true;
         let mut more = !no_rows && matches!(self.record_op(RecordOp::FindSet, &rec, &mut [])?, Value::Boolean(true));
@@ -1916,9 +1906,9 @@ impl Session {
         'rows: while more {
             iterations += 1;
             // The CalcFields property: the listed FlowFields of the row, before its triggers. Pinned for one field of a
-            // top-level item (reports/PnH3Link.al:CalcFields_Property_CalculatesTheFlowField) and for two
-            // fields of a nested item a report extension adds (reports/AqTests.al:184 CalcFields_ExtensionDataItem_Values);
-            // a listed field that is not a FlowField fails the run (AqTests.al:197 CalcFields_NormalField_Run).
+            // top-level item (corpus:"LT PnH Link Tests"/CalcFields_Property_CalculatesTheFlowField) and for two
+            // fields of a nested item a report extension adds (corpus:"LT AQ Report Tests"/CalcFields_ExtensionDataItem_Values);
+            // a listed field that is not a FlowField fails the run (corpus:"LT AQ Report Tests"/CalcFields_NormalField_Run).
             if !item.calc_fields.is_empty() {
                 self.calc_fields(&rec, &item.calc_fields)?;
             }
@@ -1966,9 +1956,9 @@ impl Session {
                 }
             }
             // MaxIteration stops the item after that many rows, a skipped row counting (misc/lt-probes-needed-8/
-            // PnH3Link.al:MaxIteration_* for an Integer item; reports/dataset/MaxIterationZero.al:153-199 for a
+            // PnH3Link.al:MaxIteration_* for an Integer item; corpus:"LT MaxIter Zero" for a
             // record item). A record item moves to the next row first: OnPostDataItem reads row 3 after two rows
-            // (MaxIterationZero.al:160 `post at 3`). Where an Integer item stands then is not pinned; it stays.
+            // (corpus:"LT MaxIter Zero"/SG_MaxIterationTwo_TableItem_FiveRows `post at 3`). Where an Integer item stands then is not pinned; it stays.
             if item.max_iteration.is_some_and(|m| iterations >= m) {
                 let table = rec.borrow().table as usize;
                 if self.engine.program.objects[table].id != Some(INTEGER_TABLE) {
@@ -1984,7 +1974,7 @@ impl Session {
             d.item_done(since, read_any);
         }
         // `OnPostDataItem` of the base, with the extensions' OnBefore/OnAfterPostDataItem around it
-        // (reports/extensions/W3RpExtProcedures.al:SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
+        // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
         for &(k, m) in &modifies {
             if let Some(t) = m.before_post {
                 let (ext_inst, e) = &run.exts[k];
@@ -2135,7 +2125,7 @@ impl<'a> ItemTree<'a> {
                     parent.and_then(|a| item_anchor(self.report, k, a)) == Some(r)
                 })
                 .collect();
-            // Position order (reports/extensions/TestReportExtensionDataItemPlacementContracts.al):
+            // Position order (corpus:"Probe Report Ext Placement"):
             // the items added first, those before a sibling, the sibling, those after it, the items
             // added last. Items next to an item the extension added are placed once that is.
             let at = |out: &[ItemRef], a: ir::ItemAnchor| {
@@ -2341,14 +2331,14 @@ impl Session {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
-            // layout) answers false with this text (text/PnBReportSaveAs.al:387-391 OtherFormats_NoLayout;
-            // :436 SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
+            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
+            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
             // way, it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (events/platform-triggers/PeVTests.al:688 PW_RaisedEvents_SaveAsForms `saveas var xml`
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
             // `OnDocumentReady(69860,in=No);`).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
                 document_ready = true;
@@ -2361,7 +2351,7 @@ impl Session {
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
             // in=-1);B-init;` and `Report 91651 is a processing-only report.`, corpus master); without parameters too
-            // (events/platform-triggers/PeVTests.al:688 `procOnly saveas xml` `SubstituteReport(86147,SaveAs,in=-1);`).
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `procOnly saveas xml` `SubstituteReport(86147,SaveAs,in=-1);`).
             if format == "Xml"
                 && record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
@@ -2388,8 +2378,8 @@ impl Session {
             {
                 return unsupported("SubstituteReport set another report for an Html SaveAs (not pinned)");
             }
-            // With parameters or a record as well (PeVTests.al:688 `saveas static params xml`, `saveas static record xml`); the
-            // parameters are the RequestPageXml (reports/Y14ReportSubstitute.al:389 `xmlLen=155`, corpus master).
+            // With parameters or a record as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas static params xml`, `saveas static record xml`); the
+            // parameters are the RequestPageXml (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB `xmlLen=155`, corpus master).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_report(&schema, xml)? {
@@ -2418,7 +2408,7 @@ impl Session {
             None => Ok("[]".into()),
         };
         // A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-        // turns into false (reports/layouts-saveas/ReportPreRenderingSaveAsPdf.al: P195_SaveAsPdf_PreRenderingOrder and its
+        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
@@ -2519,7 +2509,7 @@ impl Session {
             }
         }
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
-        // regions reports/runtime/YReportPropsTests.al:34-148 and reports/runtime/BdRegionTests.al measure;
+        // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
         // made (`al_builtins::format::Region`).
         let region = match schema.report().format_region.as_deref() {
@@ -2624,7 +2614,7 @@ impl Session {
 
     /// Whether this `SaveAs` raises the platform's `SubstituteReport` before the run (static form only) and `OnDocumentReady`
     /// after it. Pinned for Xml to a stream of a report with an RDLC layout: the static form also with parameters or a record,
-    /// the variable form without them (events/platform-triggers/PeVTests.al:432, :483, :513, :688, reports 69860 and 69861 of
+    /// the variable form without them (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents, corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport, corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms, reports 69860 and 69861 of
     /// PeVFixtures.al). For any other SaveAs whether the events are raised is not pinned, and they are not
     /// (docs/probes-needed.md).
     fn save_as_raises_events(
@@ -2653,7 +2643,7 @@ impl Session {
     }
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` for an Xml SaveAs and
-    /// answers the report a subscriber put in its place. Pinned (PeVTests.al:432, :483): ReportId, RunMode `SaveAs`,
+    /// answers the report a subscriber put in its place. Pinned (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents, corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport): ReportId, RunMode `SaveAs`,
     /// NewReportId -1 on entry, and a NewReportId a subscriber sets runs that report. Not pinned, and passed as BC most
     /// likely does (docs/probes-needed.md): RequestPageXml empty and RecordRef unopened.
     fn raise_substitute_report(&mut self, schema: &Schema, request_page_xml: Value) -> Result<Option<i32>, Signal> {
@@ -2751,8 +2741,8 @@ impl Session {
 
     /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml
     /// dataset is made, and answers what a subscriber that set Success wrote to TargetStream: SaveAs saves that instead of
-    /// the dataset (PeVTests.al:513). ObjectId is the report that ran (PeVTests.al:483) and Success is false on entry
-    /// (:432). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
+    /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
+    /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
     /// without Success.
     fn raise_document_ready(&mut self, schema: &Schema) -> Result<Option<Vec<u8>>, Signal> {
         use al_builtins::stream::{Encoding, InState};
@@ -2843,7 +2833,7 @@ impl Session {
 
     /// The `filterviews` of the ObjectPayload of a rendered `SaveAs` with a custom layout, as JSON text, or why it is not pinned
     /// (the payload is then refused on use; the merger still runs). It is `[]` for a SaveAs with no view the caller gave: no
-    /// request parameters (reports/layouts-saveas/ReportMergerPayload.al:37-38), parameters with options only and a
+    /// request parameters (corpus:"LT RptMrg Payload"/SaveAs_Pdf_CustomLayout_PayloadText), parameters with options only and a
     /// report whose only filter is its DataItemTableView (ReportMergerUnmasked.al:336-396). With a view from SetTableView, a
     /// RecordRef or a data item element of the request parameters it holds one object per data item, `{"name","tableid","view"}`,
     /// the view written as the request parameters write it (ReportMergerUnmasked.al:262-334). Pinned only for a report with one
@@ -2872,7 +2862,7 @@ impl Session {
                     ));
                 }
             };
-            Self::by_value_view_handed(&rec, || "a report's table view of a RecordRef".into())?;
+            self.by_value_view_handed(&rec, || "a report's table view of a RecordRef".into())?;
             match items.iter().position(|i| i.table == Some(rec.borrow().table as usize)) {
                 Some(at) => given.push((at, rec)),
                 None => {
@@ -2959,9 +2949,9 @@ impl Session {
     }
 
     /// The ObjectPayload the platform hands a custom layout merger: 19 keys in this order, the same for every format but
-    /// `documenttype` (reports/layouts-saveas/ReportMergerPayload.al:37-38 Pdf, :54-55 Word, :71-72 Excel, :88-89 Html,
-    /// :172-175 the keys of all four, :199-200 a second report; ReportMergerLayoutChoice.al:30-31, :94-95 the layout's name
-    /// and mime type; ReportMergerStatic.al:93-95 the static form). `objectname` is the report's caption (`LT Merger Main`),
+    /// `documenttype` (corpus:"LT RptMrg Payload"/SaveAs_Pdf_CustomLayout_PayloadText Pdf, corpus:"LT RptMrg Payload"/SaveAs_Word_CustomLayout_PayloadText Word, corpus:"LT RptMrg Payload"/SaveAs_Excel_CustomLayout_PayloadText Excel, corpus:"LT RptMrg Payload"/SaveAs_Html_CustomLayout_PayloadText Html,
+    /// corpus:"LT RptMrg Payload"/SaveAs_PayloadKeys_SameAcrossFormats the keys of all four, corpus:"LT RptMrg Payload"/SaveAs_NoDefaultReport_PayloadText a second report; corpus:"LT RptMrg Layout"/SaveAs_Pdf_DefaultRenderingLayout_ChoosesCustomA, corpus:"LT RptMrg Layout"/SaveAs_NoDefaultRenderingLayout_TwoCustomLayouts_Choice the layout's name
+    /// and mime type; corpus:"LT RptMrg Static Tests"/SaveAs_StaticReportSaveAs_PayloadSameAsInstance the static form). `objectname` is the report's caption (`LT Merger Main`),
     /// or its object name when it has no Caption (ReportMergerUnmasked.al:398-425, Payload_ReportWithoutCaption).
     /// The values the other files mask are pinned by ReportMergerUnmasked.al: invokedby is UserSecurityId(), layoutapplicationid
     /// the app id and reportrunid a new id per call, each as lower-case GUID text without braces (:171-205, :247-263);
@@ -3132,9 +3122,9 @@ impl Session {
             sender: None,
         };
         // A SaveAs inside a TryFunction whose result is used: the merger's subscribers write without TryFunctionWrite (the
-        // static subscriber of streams/TestReportLayoutByNameMergerCapture.al:47-75 inserts a row on every render, and the
-        // SaveAs of reports/layouts-saveas/ReportMergerLabelsSM.al:54-75 and :76-95 runs inside the used TrySaveAs,
-        // ReportMergerFixtures.al:367-380, and passes on BC).
+        // static subscriber of corpus:"Report Layout ByName Capture"/CaptureEntryNo, corpus:"Report Layout ByName Capture"/OnCustomDocumentMergerEx inserts a row on every render, and the
+        // SaveAs of corpus:"LT SM RptMrg Labels"/SaveAs_Pdf_TwoRows_MergerXmlData_LabelsAndColumns, corpus:"LT SM RptMrg Labels"/SaveAs_Pdf_NoRows_MergerXmlData_LabelsAndColumns runs inside the used TrySaveAs,
+        // corpus:"LT RptMrg Helper"/TrySaveAs, and passes on BC).
         self.outside_used_tries(|s| s.raise(&call, &mut args))?;
         if matches!(args[6], Value::Boolean(true)) {
             Ok(Value::Boolean(true))
@@ -3148,10 +3138,10 @@ impl Session {
     }
 
     /// `RequestPage.Editable`, `LookupMode`, `ObjectId` and `Activate` from the code of an open request page
-    /// (reports/request-page/P105RpMembers.al:44-75, from a control's OnValidate):
-    /// Editable reads Yes and back what was set (:117), LookupMode reads No and back what was set (:138), ObjectId is
-    /// `Page <report name>` with no argument or true and `Page <report id>` with false (:159), and Activate raises
-    /// `Unhandled UI: Page <report id>` (:181-182). While Editable is false or LookupMode true, what the page does is not
+    /// (corpus:report:"LT P105 RpMem", from a control's OnValidate):
+    /// Editable reads Yes and back what was set (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Editable), LookupMode reads No and back what was set (corpus:"LT P105 RpMem Tests"/P105_RequestPage_LookupMode), ObjectId is
+    /// `Page <report name>` with no argument or true and `Page <report id>` with false (corpus:"LT P105 RpMem Tests"/P105_RequestPage_ObjectId), and Activate raises
+    /// `Unhandled UI: Page <report id>` (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Activate). While Editable is false or LookupMode true, what the page does is not
     /// pinned: every later client call on it but Close is refused.
     pub(crate) fn request_page_member(
         &mut self,
@@ -3238,7 +3228,7 @@ impl Session {
     pub(crate) fn request_page_update(&mut self, args: &[Value]) -> Result<Value, Signal> {
         match args.first() {
             // `true` shows the same: the handler reads the variables the trigger set, and the run sees them
-            // (reports/PRRequestPageUpdate.al:RequestPage_OnValidate_UpdateTrue).
+            // (corpus:"PR Rp Probe"/RequestPage_OnValidate_UpdateTrue).
             Some(Value::Boolean(_)) => Ok(Value::Null),
             other => unsupported(format!(
                 "RequestPage.Update with SaveRecord {}",
@@ -3249,7 +3239,7 @@ impl Session {
 
     /// A column bound to a FlowField of the data item's table is calculated for every row before
     /// `OnAfterGetRecord`, because a column's AutoCalcField property defaults to true
-    /// (xml/TestReportFlowFieldColumnAutoCalc.al).
+    /// (corpus:"Test Report FlowField Column").
     fn dataset_autocalc(&mut self, run: &Run, r: ItemRef, rec: &Rec) -> Result<(), Signal> {
         let table = rec.borrow().table as usize;
         let engine = self.engine.clone();
@@ -3274,7 +3264,7 @@ impl Session {
     }
 
     /// The element name of item `r` in the dataset. Items of one parent whose names give the same element get a number in dataset
-    /// order: X_Y, X_Y1, X_Y2 (ReportDatasetNames.al:SaveAsXml_Names_MappingToTheSameElement).
+    /// order: X_Y, X_Y1, X_Y2 (corpus:"LT Report Dataset Names"/SaveAsXml_Names_MappingToTheSameElement).
     fn dataset_item_name(run: &Run, r: ItemRef) -> Result<String, Signal> {
         let mut name = dataset::data_item_name(&run.item(r).name)?;
         if let ItemRef::Base(i) = r {
@@ -3294,8 +3284,8 @@ impl Session {
 
     /// The data items of a run as a SaveAsXml data file declares them: depth first in run order (the base's nested items, then
     /// those extensions add), each with its columns and the extensions' columns on it, as `dataset_begin` writes them
-    /// (al-language-onprem/reports/Y17SaveAsXmlTrees.al:644 C1 lists the nested item's columns before the second top item's). A
-    /// column's type without a row is known for a table field of a type `data_file_types::declared` knows (:726 D2, :685 D1).
+    /// (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_C1_Schema C1 lists the nested item's columns before the second top item's). A
+    /// column's type without a row is known for a table field of a type `data_file_types::declared` knows (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D2_Schema D2, corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_D1_Schema D1).
     pub(crate) fn data_file_items(&self, run: &Run) -> Result<Vec<dataset::DeclaredItem>, Signal> {
         fn walk(vm: &Session, run: &Run, r: ItemRef, out: &mut Vec<dataset::DeclaredItem>) -> Result<(), Signal> {
             let item = run.item(r);
@@ -3350,7 +3340,7 @@ impl Session {
             }
         }
         // From BC 28 each DataItem names its table and a GUID that differs per element
-        // (text/TestReportSaveAsDatasetContracts.al:253-300, `#if BC28PLUS`). Whether the GUID is the
+        // (corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_IsAbsentOrAPairOfTableIdAndGuid, corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion, `#if BC28PLUS`). Whether the GUID is the
         // record's SystemId is not pinned; the record's own is used, which is distinct per row.
         let identity = if al_version::gate_on(
             self.engine.target.as_ref(),
@@ -3361,7 +3351,7 @@ impl Session {
             None
         };
         // An item that declares nested items writes its `DataItems` element even when no row reaches them
-        // (reports/W3ReportDataset.al:Rows_ParentsWithoutChildRows, Rows_ParentsWithChildRowsAndSiblingItem).
+        // (corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows, Rows_ParentsWithChildRowsAndSiblingItem).
         let declares_children = match r {
             ItemRef::Base(i) => run.report().items.iter().any(|it| it.parent == Some(i)),
             ItemRef::Added(..) => false,
@@ -3378,17 +3368,17 @@ impl Session {
     }
 
     /// The Labels block of every data item, nested ones too, is written even when no row reaches the column
-    /// (streams/TestReportSaveAsColumnDetailsContracts.al:LabelsAreWrittenForAnEmptyDataItem,
-    /// streams/PWReportSaveAsColumns.al:Labels_NoRowAtAll, reports/PTSaveAsEmpty.al:SaveAs_NoRowAtAll_ExactLines
+    /// (corpus:"Probe SaveAs Column Details"/LabelsAreWrittenForAnEmptyDataItem,
+    /// corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll, corpus:"PT SaveAs Empty Probe"/SaveAs_NoRowAtAll_ExactLines
     /// `ParentIdColCaption` then `ChildIdColCaption`).
     fn dataset_labels(&mut self, schema: &Schema) -> Result<(), Signal> {
         let engine = self.engine.clone();
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
         // the order of its `add` blocks and then its labels (format-evaluate/
-        // P144ReportLabelsCaption.al:154 Sq_TwoDataItems_Labels_Order, :173 Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
-        // Line, Tail; `add(Line)` before `add(Head)`; reports/layouts-saveas/ReportMergerLabelsSM.al:33-93 for one data
-        // item; reports/PZReportLabels.al: Labels_AreWrittenIntoTheDataset). Two extensions that add captions or labels are not
+        // corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order, corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
+        // Line, Tail; `add(Line)` before `add(Head)`; corpus:"LT SM RptMrg Labels" for one data
+        // item; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset). Two extensions that add captions or labels are not
         // pinned (their order) and are refused when the dataset is written.
         // (label, is a caption label): a caption label is written once, a declared one as often as it is declared.
         let mut labels: Vec<((String, String), bool)> = Vec::new();
@@ -3493,7 +3483,7 @@ impl Session {
         }
         let routine = c.routine.expect("a column without a routine is unsupported");
         // An error in the source expression is wrapped with the column's name, code ReportSourceExpression
-        // (reports/dataset/QwTernaryColumns.al:506-516: a Decimal that does not convert to Integer). Only that
+        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer). Only that
         // conversion error is pinned; any other error there is refused.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
             Err(Signal::Error(mut e)) if e.code == "ConversionCast" => {
@@ -3515,7 +3505,7 @@ impl Session {
         let t = self.engine.tables[table].clone();
         if c.include_caption {
             // The caption of the field the column reads (the corpus label is the field's Caption), also of a field written
-            // with a data item's name (`IncludeCaption` sources: streams/P138ColCaptionQualified.al).
+            // with a data item's name (`IncludeCaption` sources: corpus:"LT P138 Col Caption Tests").
             let caption_table = c
                 .caption_table
                 .and_then(|t| self.engine.tables.get(t).cloned().flatten());
@@ -3539,8 +3529,8 @@ impl Session {
         let own = self.engine.program.objects[object].report.is_some();
         let (regional, media) = (region.is_some(), self.media_field(&t, c, own));
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
-        // (reports/W3ReportObjectIdPreviewLanguage.al:870, :893); an Option or Enum column is not pinned there.
-        // An Option column of a German session shows the DEU caption (record/table-properties/XTablePropsTests.al:783); in a
+        // (corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031); an Option or Enum column is not pinned there.
+        // An Option column of a German session shows the DEU caption (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage); in a
         // language only the report has (its variable or a trigger set it) that is not pinned.
         let report_language = self.report.curr_report_language.or(self.report.run_language);
         if let Some(l) = self.report.dataset.as_ref().and_then(|d| d.language.clone()) {
@@ -3583,7 +3573,7 @@ impl Session {
                 Dataset::escape_column_text(self.report.dataset.as_ref(), s, &value, own_field)?
             }
             // A SaveAsXml data file writes a Boolean as `xs:boolean`, `true` or `false`, and a Date as `xs:dateTime` at midnight
-            // UTC, leaving out a blank one (al-language-onprem/reports/AqSaveAsXml.al:247 SaveAsXml_ColumnTypes_DataFile).
+            // UTC, leaving out a blank one (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile).
             Value::Boolean(b) => {
                 schema_type = Some("xs:boolean");
                 data = dataset::DataFileText::Text(b.to_string());
@@ -3606,7 +3596,7 @@ impl Session {
             Value::DateTime(t) => dataset::datetime_text(*t)?,
             Value::Decimal(_) => {
                 // A DataSet column of type xs:decimal (dataset.rs `finish_data_set`; al-language-onprem/reports/
-                // AqSaveAsXml.al:257 `AmountC`).
+                // corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `AmountC`).
                 schema_type = Some("xs:decimal");
                 attribute = Some(("decimalformatter", self.decimal_column_formatter(&t, c)?));
                 let Value::Decimal(d) = &value else {
@@ -3615,7 +3605,7 @@ impl Session {
                 al_builtins::decimal_scale::shown(*d).to_string()
             }
             // The column's OptionCaptionML: the caption of the session language, ENU where it has none
-            // (record/table-properties/XTablePropsTests.al:741-785, `EnuOnly` shows `Only B` in 1031).
+            // (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `EnuOnly` shows `Only B` in 1031).
             Value::Option(n, _) if c.option_caption_ml.is_some() => {
                 let ml = c.option_caption_ml.as_deref().expect("checked");
                 let list =
@@ -3627,14 +3617,14 @@ impl Session {
                 }
             }
             // An Option field (`blob_column::option_field`) shows its OptionCaption (`Beta cap`), the way Format(Opt) does;
-            // its OptionCaptionML the caption of the session language (XTablePropsTests.al:741-785, `Plain` shows `Zwei` in 1031).
+            // its OptionCaptionML the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `Plain` shows `Zwei` in 1031).
             Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
                 let (t, pos) = blob_column::shown_option_field(&t, c).expect("checked");
                 match self.members_of_field_in(t, pos, true)? {
                     Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
                         Some((_, name, caption)) => {
                             // A SaveAsXml data file: `xs:string`, the member, pinned for an Option field without captions
-                            // (AqSaveAsXml.al:247 `<KindC>Gamma</KindC>`).
+                            // (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<KindC>Gamma</KindC>`).
                             if !enum_field && name == caption {
                                 schema_type = Some("xs:string");
                             }
@@ -3649,8 +3639,8 @@ impl Session {
                 dataset::escape(&al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,
-            // An empty Media or MediaSet field is an empty element (reports/layouts-saveas/BcXmlBlob.al:102); one with content holds a
-            // re-encoded picture whose bytes the runtime cannot make (:220), and is refused.
+            // An empty Media or MediaSet field is an empty element (corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText); one with content holds a
+            // re-encoded picture whose bytes the runtime cannot make (corpus:"BC Xml Blob"/Xml_MediaColumns_WithContent), and is refused.
             Value::Guid(g) if media => {
                 if g.iter().any(|b| *b != 0) {
                     return unsupported(format!(
@@ -3662,8 +3652,8 @@ impl Session {
             }
             Value::Guid(_) => {
                 let g = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
-                // Lower case, braces dropped (streams/TestReportSaveAsColumnDetailsContracts.al:
-                // UndefinedTimesGuidsHoursAndDecimalPlaces, streams/PWReportSaveAsColumns.al:
+                // Lower case, braces dropped (corpus:"Probe SaveAs Column Details":
+                // UndefinedTimesGuidsHoursAndDecimalPlaces, corpus:"PW Report SaveAs Columns Probe":
                 // Undefined_TimeDateTime_SingleDigitHour_GuidWithHexLetters); the null Guid is zeros, not blank.
                 g.trim_matches(|ch| ch == '{' || ch == '}').to_ascii_lowercase()
             }
@@ -3679,7 +3669,7 @@ impl Session {
         let target = self.engine.target.as_ref();
         let (schema_type, data) = match crate::data_file_types::of_value(&value, target) {
             Some((ty, d)) if schema_type.is_none() && !regional && !media => (Some(ty), d),
-            // An empty Media or MediaSet field: the Guid type, the element left out (Y67SaveAsXmlColumns.al:388).
+            // An empty Media or MediaSet field: the Guid type, the element left out (corpus:"LT Y67 RC Tests"/Columns_MediaAndMediaSet).
             _ if media => (Some(guid_type(target)), dataset::DataFileText::Omit),
             _ => (schema_type.or_else(|| self.data_file_member_type(&value, &text)), data),
         };

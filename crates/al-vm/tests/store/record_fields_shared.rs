@@ -2,8 +2,8 @@
 //! write (`Fields::Shared`). Sharing is invisible to AL, so these tests pin that every value a fresh record shows, and
 //! every write through every mutation path, is what it was before sharing (green guards), and that sharing happens only
 //! where the design allows it (`is_shared`: a table without a Blob or a cleared InitValue). Expected values are
-//! characterized on the unshared code (step 1); the AL shapes follow record/ACRecordIsDirty.al,
-//! record/PWTableGlobals.al:196-260 and install-upgrade/install-order/Y8InstallOrderTests.al:88-110.
+//! characterized on the unshared code (step 1); the AL shapes follow corpus:"LT AC Record Is Dirty",
+//! corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals and corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall.
 
 use al_builtins::value::Value;
 use al_testkit::{AppSource, Built, compile_apps, text};
@@ -463,13 +463,13 @@ fn insert_stamps_only_the_inserted_variables_system_id() {
     assert_eq!(plain("InsertStampsSystemId"), "NoYes");
 }
 
-// record/ACRecordIsDirty.al:31-87 AC_IsDirty_Lifecycle.
+// corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle AC_IsDirty_Lifecycle.
 #[test]
 fn is_dirty_turns_true_in_the_written_variable_only() {
     assert_eq!(plain("IsDirtyAfterWrite"), "NoNo|YesNo|3");
 }
 
-// record/PWTableGlobals.al:196-260: a table procedure's xRec stays blank after Rec is written.
+// corpus:"PW Table Globals Probe"/XRecPlainProc_ChangedInMemory_NotModified, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterGet, corpus:"PW Table Globals Probe"/XRecPlainProc_AfterModify, corpus:"PW Table Globals Probe"/XRecPlainProc_GlobalsSetThroughXRecStayVisible, corpus:"PW Table Globals Probe"/Rename_OnRenameSeesTheVariablesGlobals: a table procedure's xRec stays blank after Rec is written.
 #[test]
 fn the_blank_xrec_stays_blank_after_the_first_write() {
     assert_eq!(plain("BlankXRec"), "11/3;11/3;11");
@@ -515,7 +515,7 @@ fn a_blob_table_next_to_a_plain_one_does_not_change_the_plain_ones_sharing() {
     assert!(is_shared(&mut b, "Rf Detail"));
 }
 
-// install-upgrade/install-order/Y8InstallOrderTests.al:88-110: the InitValue of a table extension field of an app not installed
+// corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall: the InitValue of a table extension field of an app not installed
 // yet does not apply; the field holds its type's default.
 const BASE_APP: &str = r#"
 table 50220 "Rf Base"

@@ -45,10 +45,10 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "extensible",
     // Whether the client shows the print-status window. Run, RunModal, Execute and SaveAs give the same triggers, order,
     // results and handler needs with it true, false and unset (reports/runtime/
-    // LtTkShowPrintStatus.al; al-runner issue 6056); `false` with Report.Run is pinned (pages/properties/03-report-showprint.al:9, :43-45).
+    // corpus:"LT TK ShowPrintStatus Test"; al-runner issue 6056); `false` with Report.Run is pinned (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport).
     "showprintstatus",
     // Whether the client prints to the system printer. Run, RunModal, RunRequestPage, SaveAs, Execute and Print give the same
-    // triggers in the same order with it true and false (reports/Y13ReportSystemPrinter.al:289-528, corpus master,
+    // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
 ];
@@ -81,9 +81,9 @@ const FORMAT_ONLY_COLUMN_PROPERTIES: &[&str] = &[
     "autoformatexpression",
     "decimalplaces",
     "includecaption",
-    // An Option column shows the caption of the session language (record/table-properties/XTablePropsTests.al:741-785).
+    // An Option column shows the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage).
     "optioncaptionml",
-    // A pending-obsolete column is written to the dataset like any other (corpus streams/P138ColObsolete.al).
+    // A pending-obsolete column is written to the dataset like any other (corpus:"LT P138 Col Obsolete Tests").
     "obsoletestate",
     "obsoletereason",
     "obsoletetag",
@@ -162,7 +162,7 @@ pub struct Layout {
 }
 
 /// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
-/// none of which reaches the dataset; an empty text reads as the name (corpus reports/PZReportLabels.al:
+/// none of which reaches the dataset; an empty text reads as the name (corpus:"PZ Report Labels":
 /// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal.
 fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
@@ -295,7 +295,7 @@ fn default_layout_kind(obj: &ast::Object) -> String {
     }
 }
 
-/// A report with `DefaultLayout = ...` and no layout file at all (reports/PRSaveAsFormats.al: `DefaultLayout = RDLC`
+/// A report with `DefaultLayout = ...` and no layout file at all (corpus:"PR Save As Probe": `DefaultLayout = RDLC`
 /// and nothing else).
 fn layout_file_missing(obj: &ast::Object) -> bool {
     let has = |n: &str| obj.properties().any(|p| p.name().eq_ignore_ascii_case(n));
@@ -476,7 +476,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}
             // Rendering-only: how the report prints. `PreviewMode` belongs to the Base Application's
-            // G/L Register (xml/TestReportDatasetHelpLink.al runs its SaveAs).
+            // G/L Register (corpus:"Test Report Dataset HelpLink" runs its SaveAs).
             "defaultlayout"
             | "defaultrenderinglayout"
             | "rdlclayout"
@@ -489,7 +489,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                 .output
                 .push(format!("report property {name} (a layout) is not supported yet")),
             // The Schedule button of the request page: a run through `Report.Run` ignores it, true or false
-            // (reports/TestProbeReportContracts.al:AllowScheduling_TrueAndFalse_Run).
+            // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
             // The data item a Word layout is merged per record of: rendering only, by the
             // documentation (docs/probes-needed.md). Base Application's "Reference No Label" is named
@@ -528,7 +528,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     }
                 }
             }
-            // Labels feed the layouts and the dataset a SaveAs writes (reports/PZReportLabels.al); a run renders
+            // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
             "labels" => match label_entries(&top) {
                 Ok(l) => out.labels.extend(l),
@@ -572,7 +572,7 @@ const INERT_REQUEST_PAGE_PROPERTIES: &[&str] = &[
     "contextsensitivehelppage",
 ];
 
-/// Request page properties of a page with a source table that the runtime handles (reports/request-page/YRequestPageTests.al:
+/// Request page properties of a page with a source table that the runtime handles (corpus:"LT Y Request Page Tests":
 /// 72-390; the parts the corpus does not pin are refused at run time, see `al-vm/src/pages/request.rs`). AutoSplitKey and
 /// MultipleNewLines stay refused: the keys and rows they give are not settled by the corpus.
 const SOURCE_TABLE_REQUEST_PAGE_PROPERTIES: &[&str] = &[
@@ -689,7 +689,7 @@ pub fn request_layout(
             // has them is not pinned, so a literal value passes here and the test client refuses to touch a
             // data item of a page that says `false` (docs/probes-needed.md).
             let show_filter = name == "showfilter" && bool_prop(&p.value_text()).is_some();
-            // `Editable = false` makes the page and its fields read Editable No (reports/PSRequestPageEditable.al).
+            // `Editable = false` makes the page and its fields read Editable No (corpus:"PS Rp Editable Probe").
             let editable = name == "editable" && bool_prop(&p.value_text()).is_some();
             if !["caption", "savevalues", "sourcetable"].contains(&name.as_str())
                 && !SOURCE_TABLE_REQUEST_PAGE_PROPERTIES.contains(&name.as_str())
@@ -779,13 +779,13 @@ fn visit(
             let temporary_ok =
                 pn == "usetemporary" && matches!(p.value_text().trim().to_ascii_lowercase().as_str(), "true" | "false");
             if pn == "calcfields" {
-                // Read by `item_ir` (corpus reports/PnH3Link.al:CalcFields_Property_CalculatesTheFlowField).
+                // Read by `item_ir` (corpus:"LT PnH Link Tests"/CalcFields_Property_CalculatesTheFlowField).
             } else if pn == "dataitemlinkreference" {
-                // Read by `item_ir` (corpus streams/TestReportDataItemLinkReferenceContracts.al).
+                // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
                 // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
-                // MaxIterationZero.al:153-199, al-runner #6412).
+                // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
                     reasons.push(format!(
@@ -841,7 +841,7 @@ pub struct ExtLayout {
     /// The `labels` section of the extension.
     pub labels: Vec<(String, String)>,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
-    /// Report.SaveAs as Xml runs (reports/layouts-saveas/ReportExtensionSaveAs.al:194-201, :252-260).
+    /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
     /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
     /// kind (`ir::Report::extension_layouts`).
@@ -893,7 +893,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                     match kind.as_str() {
                         "modify" => {
                             for p in s.properties() {
-                                // Pinned: reports/runtime/YReportExt.al:231 (the field joins the data item's
+                                // Pinned: corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem (the field joins the data item's
                                 // request filter fields, which the Report Data Items table shows).
                                 if p.name().eq_ignore_ascii_case("RequestFilterFields") {
                                     continue;
@@ -926,7 +926,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                             out.adds.push((target, s.clone()));
                         }
                         // The compiler allows addbefore and addafter on a nested data item only; addfirst and
-                        // addlast name the parent (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+                        // addlast name the parent (corpus:"Probe Report Ext Placement").
                         "addlast" | "addfirst" | "addbefore" | "addafter" => {
                             if s.properties().next().is_some() || s.triggers().next().is_some() {
                                 out.reasons.push(format!(
@@ -956,7 +956,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
                 }
             }
             "requestpage" => {}
-            // Written after the base report's labels (reports/PZReportLabels.al: Labels_AreWrittenIntoTheDataset).
+            // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
             "labels" => match label_entries(&top) {
                 Ok(l) => out.labels.extend(l),
                 Err(why) => out.reasons.push(format!("reportextension {why}")),
@@ -1119,7 +1119,7 @@ impl<'a> Owner<'a> {
                 for p in c.properties() {
                     let value = p.value_text();
                     match p.name().to_ascii_lowercase().as_str() {
-                        // reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:222-248: `true` adds the label.
+                        // corpus:"Probe Col SaveAs"/Seed, corpus:"Probe Col SaveAs"/DatasetText, corpus:"Probe Col SaveAs"/Between: `true` adds the label.
                         "includecaption" => match value.trim().to_ascii_lowercase().as_str() {
                             "true" => include_caption = true,
                             "false" => {}
@@ -1201,8 +1201,8 @@ impl<'a> Owner<'a> {
                 };
                 let item_field = item_field.map(|(pos, _)| pos);
                 // The field whose DecimalPlaces decide the `decimalformatter`: the bare field, `Item.Field` of the own item, or
-                // `Global.Field` of a global Record variable of the object (reports/dataset/DatasetDecimalPlacesValueOrigins.al:241
-                // `Row.D05`, :365 `RecLiteral.D05`). A field of another data item keeps the default.
+                // `Global.Field` of a global Record variable of the object (corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1
+                // `Row.D05`, corpus:"RPT DecCol Tests"/Dataset_Decimal_NeverStored_GlobalRecordFields `RecLiteral.D05`). A field of another data item keeps the default.
                 let places = match (field, item_field) {
                     (Some(f), _) | (None, Some(f)) => table.map(|t| (t, f)),
                     _ => self.global_record_field(&source),
@@ -1216,7 +1216,7 @@ impl<'a> Owner<'a> {
                     include_caption,
                     stated_properties: c.properties().map(|p| p.name().to_ascii_lowercase()).collect(),
                     // A bare field or one written with the own data item's name (also one named like its table,
-                    // P138ColCaptionQualified.al:QS_Labels_DataItemNamedLikeTable); other items are resolved by `caption_sources`.
+                    // corpus:"LT P138 Col Caption Tests"/QS_Labels_DataItemNamedLikeTable); other items are resolved by `caption_sources`.
                     caption_table: field.or(item_field).and(table),
                     caption_field: field.or(item_field),
                     value_unsupported: None,
@@ -1296,7 +1296,7 @@ fn item_ir(
     };
     let mut link = Vec::new();
     // `DataItemLinkReference = Name` links the fields to the named enclosing data item's row, not the
-    // parent's (corpus streams/TestReportDataItemLinkReferenceContracts.al).
+    // parent's (corpus:"Probe DataItemLinkReference").
     let mut link_item = None;
     let mut reference_resolved = false;
     let mut parent_table = parent_table;
@@ -1354,7 +1354,7 @@ fn item_ir(
             }
         }
     }
-    // `CalcFields = A, "B C"`: the FlowFields to calculate for each row (reports/PnH3Link.al:
+    // `CalcFields = A, "B C"`: the FlowFields to calculate for each row (corpus:"LT PnH Link Tests":
     // CalcFields_Property_CalculatesTheFlowField pins one field of a top-level item).
     let mut calc_fields = Vec::new();
     if let Some(text) = prop("CalcFields") {
@@ -1398,7 +1398,7 @@ fn item_ir(
 }
 
 /// The field whose Caption an `IncludeCaption` column shows when its source is `Item.Field` of another data item: the parent, a
-/// child, or an earlier top-level item when both are top-level (streams/P138ColCaptionQualified.al:113-137,
+/// child, or an earlier top-level item when both are top-level (corpus:report:"LT QS Cap Same Name",
 /// QS_Labels_DataItemNamedLikeTable, QS_Labels_WhenNoRows; P138_Labels_OfQualifiedSources for the parent). Any other item (a
 /// grandparent, a later sibling, a nested sibling) is not pinned and keeps the column refused.
 fn caption_sources(members: &crate::members::MemberTable, raw: &[RawItem], items: &mut [ir::ReportItem]) {
@@ -1593,9 +1593,9 @@ pub(crate) fn direct_report_dependency(ws: &Workspace, consumer: usize, owner: u
 }
 
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
-/// (reports/extensions/TestReportDependencyDataItems.al:12, :26, :46): exactly two extensions change the run and the
+/// (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset): exactly two extensions change the run and the
 /// consumer's app depends directly on the owner's; the owner adds its items with addlast of a top-level base item
-/// (al-language-xapp-b/ReportDependencyB.ReportExt.al:11-36); no owner item is temporary or shares its name with another
+/// (corpus:reportextension:"RPT Dependency Adds Rows"); no owner item is temporary or shares its name with another
 /// item or a variable the consumer sees; the consumer modifies an owner top item as `measured_dependency_modify` says.
 /// Any other shape gives none, and the consumer's references to the owner's items refuse.
 pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
@@ -1668,7 +1668,7 @@ pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: u
         .collect()
 }
 
-/// A consumer's `modify` of an owner's item as pinned (al-language-xapp-c/ReportDependencyC.ReportExt.al:11-19): no
+/// A consumer's `modify` of an owner's item as pinned (corpus:reportextension:"RPT Dependency Uses Added Rows"): no
 /// property and exactly one trigger, OnAfterAfterGetRecord.
 pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
     let mut triggers = sec.triggers();
@@ -1701,9 +1701,9 @@ pub fn alias_slot(i: usize) -> usize {
     i
 }
 
-/// Whether an added item may carry `DataItemLinkReference`. Pinned (TestReportExtensionParentLink.al:46-61, :72): an item
+/// Whether an added item may carry `DataItemLinkReference`. Pinned (corpus:reportextension:"RPT Parent Link Extension", corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows): an item
 /// added with addbefore of a base sibling names its base parent, and an item nested in an added item names that item.
-/// Pinned (TestReportDependencyDataItems.al:46 `after=2`; al-language-xapp-c/ReportDependencyC.ReportExt.al:38-43): an
+/// Pinned (corpus:"RPT Dependency Tests"/AssertDependencyDataset `after=2`; corpus:reportextension:"RPT Dependency Uses Added Rows"): an
 /// item added with addafter of a nested item of a dependency's extension names that item's parent. Every other anchor
 /// refuses.
 fn pinned_link_anchor(
@@ -1727,9 +1727,9 @@ fn has_explicit_reference(raw: &RawItem) -> bool {
 }
 
 // addbefore and addafter of the owner's item nested in its top item: pinned at
-// reports/extensions/TestReportDependencyDataItems.al:46 (`before|footer|after=2`). The pinned addafter item carries
-// DataItemLinkReference (al-language-xapp-c/ReportDependencyC.ReportExt.al:38-52); one without it refuses. An addbefore
-// item with one refuses in `pinned_link_anchor` (the pinned one has none, :24-37).
+// corpus:"RPT Dependency Tests"/AssertDependencyDataset (`before|footer|after=2`). The pinned addafter item carries
+// DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it refuses. An addbefore
+// item with one refuses in `pinned_link_anchor` (the pinned one has none, corpus:reportextension:"RPT Dependency Uses Added Rows").
 fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
     let ir::ItemAnchor::Foreign(item) = anchor else {
         return true;
@@ -1925,7 +1925,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             .properties()
             .any(|p| p.name().eq_ignore_ascii_case("DataItemLink"));
         let enclosing = |name: &str| {
-            // Issue #7904 and corpus PR #1358: reports/extensions/TestReportExtensionParentLink.al:51-57.
+            // Issue #7904 and corpus PR #1358: corpus:reportextension:"RPT Parent Link Extension".
             let anchor = base_parent
                 .map(|p| (Some(p), cx.base_items[p].name.as_str()))
                 .or_else(|| parent.map(|p| (None, cx.layout.items[p].name.as_str())))
@@ -2111,7 +2111,7 @@ mod tests {
 
     #[test]
     fn procedures_next_to_added_data_items_and_variables_are_accepted() {
-        // Pinned by reports/extensions/W3RpExtProcedures.al: a procedure called through a report variable runs on the
+        // Pinned by corpus:"W3 ExtProc Probe": a procedure called through a report variable runs on the
         // extension's instance of that variable.
         let l = ext_layout_of(
             "reportextension 1 E extends R { dataset { addlast(A) { dataitem(B; Ledger) { } } } var G: Integer; procedure P() begin end; }",
@@ -2124,7 +2124,7 @@ mod tests {
         // Where `addafter` puts a column is pinned by no corpus test.
         let l = ext_layout_of("reportextension 1 E extends R { dataset { addafter(A) { column(X; No) { } } } }");
         assert!(l.reasons.join(";").contains("addafter(A)"), "{:?}", l.reasons);
-        // A data item is placed (reports/extensions/TestReportExtensionDataItemPlacementContracts.al).
+        // A data item is placed (corpus:"Probe Report Ext Placement").
         for kind in ["addfirst", "addlast", "addbefore", "addafter"] {
             let l = ext_layout_of(&format!(
                 "reportextension 1 E extends R {{ dataset {{ {kind}(A) {{ dataitem(B; Ledger) {{ }} }} }} }}"
@@ -2193,9 +2193,9 @@ mod tests {
         source_syntax(&r)
     }
 
-    /// The syntax of a column source (reports/dataset/DatasetDecimalPlacesValueOrigins.al:47 `D05`, :52 `Row.D05`, :71
-    /// `RecLiteral.D05`, :79 `VarLiteral`; :53 `D05 * 1` is an expression). The dataset no longer reads it (every shape is pinned,
-    /// reports/dataset/DatasetDecimalRoundScaleSources.al).
+    /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"
+    /// `RecLiteral.D05`, corpus:report:"RPT DecCol Memory" `VarLiteral`; corpus:report:"RPT DecCol Stored" `D05 * 1` is an expression). The dataset no longer reads it (every shape is pinned,
+    /// corpus:"RPT DecRound Source Tests").
     #[test]
     fn a_column_source_is_a_name_two_names_or_other() {
         use ir::SourceSyntax::{Member, Name, Other};

@@ -159,11 +159,11 @@ fn an_integer_code_primary_key_runs() {
     assert_eq!(text(run("PkInsertGetCount")), "b10");
     assert_eq!(int(run("PkCountAll")), 2);
     assert_eq!(int(run("PkDelete")), 1);
-    // XTablePropsTests.al:322-325: a secondary key on another field is not affected.
+    // corpus:"LT X Table Props Tests"/SQLDataType_Code_ReadRowsAndKeys: a secondary key on another field is not affected.
     assert_eq!(text(run("OtherKeyFirst")), "9");
 }
 
-// Y82PkTests.al PkInt_NumericOrder: the primary key sorts and filters by number.
+// corpus:"LT Y82 Pk Tests" PkInt_NumericOrder: the primary key sorts and filters by number.
 #[test]
 fn reading_in_the_order_of_an_integer_code_primary_key_sorts_by_number() {
     assert_eq!(text(run("PkFindFirst")), "9");
@@ -171,7 +171,7 @@ fn reading_in_the_order_of_an_integer_code_primary_key_sorts_by_number() {
     assert_eq!(int(run("PkRange")), 2);
 }
 
-// Y82InsertTests.al PkVnt_Insert_Abc: a Variant field takes any value.
+// corpus:"LT Y82 Insert Tests" PkVnt_Insert_Abc: a Variant field takes any value.
 #[test]
 fn a_variant_code_field_takes_values_and_sorts() {
     assert_eq!(text(run("VariantRows")), "2z2");

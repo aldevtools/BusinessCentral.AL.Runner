@@ -1,4 +1,4 @@
-//! `GetDocument` of a node whose document no variable references any more (xml/XmlElement.al:349, xml/XmlNodes.al:363):
+//! `GetDocument` of a node whose document no variable references any more (corpus:"LT XmT Element"/Navigation_Parent_Document, corpus:"LT XmT Nodes"/Node_Navigation):
 //! BC keeps that document alive and answers Yes, as the runtime does (a node holds its parent). A lone node and a node of a
 //! live document keep their answers.
 
@@ -15,7 +15,7 @@ fn run(body: &str) -> Result<String, Signal> {
 
 #[test]
 fn get_document_of_a_node_whose_document_variable_is_gone_answers_yes() {
-    // xml/XmlElement.al:349-351 `c_doc` Yes, `c_doc_out` the whole document.
+    // corpus:"LT XmT Element"/Navigation_Parent_Document `c_doc` Yes, `c_doc_out` the whole document.
     let r = run("Load(E); E.GetDocument(D); D.WriteTo(S); exit(Format(E.GetDocument(D)) + '|' + S);");
     assert_eq!(
         r.ok().as_deref(),
@@ -25,7 +25,7 @@ fn get_document_of_a_node_whose_document_variable_is_gone_answers_yes() {
 
 #[test]
 fn get_document_of_a_lone_node_keeps_no() {
-    // xml/XmlElement.al:353 `lone_doc`.
+    // corpus:"LT XmT Element"/Navigation_Parent_Document `lone_doc`.
     let r = run("E := XmlElement.Create('x'); exit(Format(E.GetDocument(D)));");
     assert_eq!(r.ok().as_deref(), Some("No"));
 }
