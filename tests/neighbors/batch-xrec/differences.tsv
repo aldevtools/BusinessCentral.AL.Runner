@@ -29,8 +29,6 @@ NBX T66 FromMessageHandler::FromMessageHandler	PINNED corpus:"XNV Tests"/Validat
 NBX T68 FourLevels::FourLevels	PINNED corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec the three outer Validates share (pinned); the fourth keeps main's copy, so the test fails as on main, now unflagged
 # A test procedure that also carries [Scope('OnPrem')] (issue 8974): corpus PR 1583, Caller_ScopeOnPremTest_IntegrationEvent and
 # Caller_ScopeOnPremTestWithHandler_Nested.
-NBX T26 ScopeOnPrem_Subscriber::ScopeOnPrem_Subscriber	ASSUMED xrec-table-proc-callers-subscribers (corpus PR 1583)
-NBX T27 ScopeOnPremWithHandler::ScopeOnPremWithHandler_Nested	ASSUMED xrec-table-proc-callers-subscribers (corpus PR 1583)
 # Main's copy on both (no row): a Validate without a value (T15), a temporary record (T18), a buffer from Get (T19), a record
 # never inserted (T20), a filter on the record (T21), the outer Validate in a
 # codeunit that is no test codeunit (T25), the outer Validate in a [TryFunction] through a helper (T32), a [TryFunction] table

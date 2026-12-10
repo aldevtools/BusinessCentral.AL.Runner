@@ -202,50 +202,53 @@ pub fn corpus_publish_dirs_without(app_dir: &Path, suites: &[PathBuf]) -> Result
     let main_id = app_json(app_dir)?.id;
     let id_of = |dir: &PathBuf| apps.iter().find(|(p, _)| p == dir).map(|(_, j)| j.id.clone());
     let mut added: Vec<PathBuf> = Vec::new();
-    loop {
-        let mut progress = false;
-        for (dir, json) in &apps {
-            if dirs.contains(dir) || suites.contains(&dir.canonicalize().unwrap_or_else(|_| dir.clone())) {
-                continue;
-            }
-            let ids: Vec<Option<String>> = dirs.iter().map(&id_of).collect();
-            // A dependency that no folder of `parent` holds and that is not the main app is Microsoft's: a package.
-            let is_package = |id: &str| {
-                !main_id.eq_ignore_ascii_case(id) && !apps.iter().any(|(_, j)| j.id.eq_ignore_ascii_case(id))
-            };
-            let at: Option<Vec<usize>> = json
-                .dependencies
-                .iter()
-                .filter(|d| !is_package(&d.id))
-                .map(|d| {
-                    ids.iter()
-                        .position(|i| i.as_ref().is_some_and(|i| i.eq_ignore_ascii_case(&d.id)))
-                })
-                .collect();
-            let Some(at) = at else { continue };
-            let on_packages = json.dependencies.iter().any(|d| is_package(&d.id));
-            if on_packages && at.is_empty() {
-                continue;
-            }
-            let pos = match at.into_iter().max() {
-                None => dirs.len(),
-                // The apps of a corpus fixture folder that also depend on Microsoft's apps (XApp M, F, Q, R: XApp A and the
-                // two) come last, as CI publishes them (corpus `.github/workflows/ci.yml`, `app_dirs`: after N and T).
-                Some(_) if on_packages => dirs.len(),
-                Some(last) => {
-                    let mut pos = last + 1;
-                    while dirs.get(pos).is_some_and(|d| added.contains(d)) {
-                        pos += 1;
-                    }
-                    pos
+    // The first rounds leave out the apps that depend on Microsoft's apps; the rounds after them place those last.
+    for late in [false, true] {
+        loop {
+            let mut progress = false;
+            for (dir, json) in &apps {
+                if dirs.contains(dir) || suites.contains(&dir.canonicalize().unwrap_or_else(|_| dir.clone())) {
+                    continue;
                 }
-            };
-            dirs.insert(pos, dir.clone());
-            added.push(dir.clone());
-            progress = true;
-        }
-        if !progress {
-            break;
+                let ids: Vec<Option<String>> = dirs.iter().map(&id_of).collect();
+                // A dependency that no folder of `parent` holds and that is not the main app is Microsoft's: a package.
+                let is_package = |id: &str| {
+                    !main_id.eq_ignore_ascii_case(id) && !apps.iter().any(|(_, j)| j.id.eq_ignore_ascii_case(id))
+                };
+                let at: Option<Vec<usize>> = json
+                    .dependencies
+                    .iter()
+                    .filter(|d| !is_package(&d.id))
+                    .map(|d| {
+                        ids.iter()
+                            .position(|i| i.as_ref().is_some_and(|i| i.eq_ignore_ascii_case(&d.id)))
+                    })
+                    .collect();
+                let Some(at) = at else { continue };
+                let on_packages = json.dependencies.iter().any(|d| is_package(&d.id));
+                if on_packages && (at.is_empty() || !late) {
+                    continue;
+                }
+                let pos = match at.into_iter().max() {
+                    None => dirs.len(),
+                    // The apps of a corpus fixture folder that also depend on Microsoft's apps (XApp M, F, Q, R: XApp A and the
+                    // two) come last, as CI publishes them (corpus `.github/workflows/ci.yml`, `app_dirs`: after N and T).
+                    Some(_) if on_packages => dirs.len(),
+                    Some(last) => {
+                        let mut pos = last + 1;
+                        while dirs.get(pos).is_some_and(|d| added.contains(d)) {
+                            pos += 1;
+                        }
+                        pos
+                    }
+                };
+                dirs.insert(pos, dir.clone());
+                added.push(dir.clone());
+                progress = true;
+            }
+            if !progress {
+                break;
+            }
         }
     }
     Ok(dirs)
