@@ -2,13 +2,14 @@ use super::*;
 
 pub(super) fn get_last_error_text(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText")?;
     Ok(Value::Text(e.message.into()))
 }
 
 /// `GetLastErrorText(true)`: the text with the personal data removed. Which text depends on how the error was raised; the
-/// pinned origins are in [`ErrorOrigin`]. No error pending, or an empty text, answers the empty text (P86LastError.al:60
-/// `cleared_excl`, :192 `empty_excl`, :410 `text_excl`); an origin the corpus does not pin is refused.
+/// pinned origins are in [`ErrorOrigin`]. No error pending, or an empty text, answers the empty text (corpus:"LT P86 Last Error"/ErrorInfo_CustomerContent
+/// `cleared_excl`, corpus:"LT P86 Last Error"/PlainError_Exclude#'empty_excl' `empty_excl`, corpus:"LT P86 Last Error"/CallStack_NoError#'text_excl' `text_excl`); an origin the corpus does not pin is refused.
 pub(super) fn get_last_error_text_without_customer_content(
     ctx: &mut dyn Ctx,
     r: Option<&mut Value>,
@@ -18,7 +19,13 @@ pub(super) fn get_last_error_text_without_customer_content(
         return get_last_error_text(ctx, r, &mut []);
     }
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
+    if e.stackless {
+        // RecordRef.Get of a RecordId of no table or of a blank RecordId: the text (`ErrorOrigin::SameText`), where main
+        // refused (corpus PR 1877, RecordRefGetNoTableForms.al:92-1010).
+        crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
+    }
     if e.message.is_empty() {
         return Ok(Value::Text(String::new().into()));
     }
@@ -34,6 +41,10 @@ pub(super) fn get_last_error_text_without_customer_content(
 
 pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
+    if let Some(a) = e.code_read_hit {
+        crate::assumptions::assume(a);
+    }
     refuse_unpinned(&e, "GetLastErrorCode")?;
     Ok(Value::Text(e.code.into()))
 }
@@ -46,9 +57,9 @@ pub const EXC_CALL_STACK: usize = 1;
 pub const EXC_CODE: usize = 2;
 
 /// `GetLastErrorObject()`: the last error as the .NET exception BC holds, or null when there is none.
-/// Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObject.al for `Error('literal', args)`
-/// (:138-230), `Get` without a row (:232-255) and a division by zero (:257-280); null after `ClearLastError`
-/// (:283-301), and in a page background task's worker before an error of its own (corpus PR 1516,
+/// Pinned by corpus:"LT LEO Tests" for `Error('literal', args)`
+/// (corpus:"LT LEO Tests"), `Get` without a row (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow) and a division by zero (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero); null after `ClearLastError`
+/// (corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded), and in a page background task's worker before an error of its own (corpus PR 1516,
 /// BgTaskWorkerLastErrorObject.al:91, :103). Any other error is refused, naming its code.
 pub(super) fn get_last_error_object(
     ctx: &mut dyn Ctx,
@@ -56,10 +67,11 @@ pub(super) fn get_last_error_object(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     use crate::dotnet_sigs::{
-        AL_EXCEPTION, NCL_DIALOG_EXCEPTION, NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION,
-        RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
+        AL_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION, NCL_DIALOG_EXCEPTION,
+        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
     };
     let e = ctx.last_error();
+    e.mark_read();
     refuse_unpinned(&e, "GetLastErrorObject")?;
     if e.message.is_empty() && e.code.is_empty() {
         if e.exception != ExceptionKind::Cleared && !ctx.session_without_error() {
@@ -76,15 +88,18 @@ pub(super) fn get_last_error_object(
     }
     let type_name = match e.exception {
         ExceptionKind::Dialog => NCL_DIALOG_EXCEPTION,
-        // Error(Label, ...) and Error(Variable) raise the same exception as a literal (GetLastErrorObjectKinds.al:Kind_ErrorWithLabel,
+        // Error(Label, ...) and Error(Variable) raise the same exception as a literal (corpus:"LT LEK Tests"/Kind_ErrorWithLabel,
         // _ErrorWithTextVariable, _ErrorWithErrorInfo).
         ExceptionKind::DialogComputed => NCL_DIALOG_EXCEPTION,
         ExceptionKind::RecordNotFound => RECORD_NOT_FOUND_EXCEPTION,
         ExceptionKind::DivideByZero => AL_EXCEPTION,
-        // Corpus PR 1365 (open), onprem-dotnet dotnet/dotnet/DotNetExceptionOutcome.al:305-386; set only by al-vm
+        // Corpus PR 1365 (open), onprem-dotnet corpus:"DnExc Outcome"; set only by al-vm
         // `dotnet/invoke_exception.rs` under its assumption.
         ExceptionKind::DotNetInvoke => NCL_DOTNET_INVOKE_EXCEPTION,
-        // The class follows the error code for these (GetLastErrorObjectKinds.al:Kind_FailingTestFieldWithValue, _WithoutValue,
+        // Set only by al-vm `refs.rs` `rr_get_record_id_no_table` (corpus PR 1877, RecordRefGetNoTableErrorObject.al).
+        ExceptionKind::MetadataNotFound => METADATA_NOT_FOUND_EXCEPTION,
+        ExceptionKind::MissingObject => MISSING_OBJECT_EXCEPTION,
+        // The class follows the error code for these (corpus:"LT LEK Tests"/Kind_FailingTestFieldWithValue, corpus:"LT LEK Tests"/Kind_FailingTestFieldWithoutValue,
         // _ModifyOfMissingRow, _DeleteOfMissingRow, _EvaluateWithoutReturnValue).
         ExceptionKind::Unknown if e.code == "Dialog" => NCL_DIALOG_EXCEPTION,
         ExceptionKind::Unknown if e.code == "TestField" => TEST_FIELD_EXCEPTION,
@@ -101,7 +116,8 @@ pub(super) fn get_last_error_object(
             ));
         }
     };
-    let mut state = vec![Value::Text(e.message.into()), Value::Text(e.call_stack.into())];
+    let message = e.exception_message.unwrap_or(e.message);
+    let mut state = vec![Value::Text(message.into()), Value::Text(e.call_stack.into())];
     if e.exception == ExceptionKind::DotNetInvoke {
         state.push(Value::Text(e.code.into()));
     }
@@ -119,20 +135,25 @@ pub(super) fn get_last_error_call_stack(
     _: &mut [Value],
 ) -> Result<Value, Signal> {
     let e = ctx.last_error();
+    e.mark_read();
+    if e.stackless {
+        crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
+        return Ok(Value::Text(String::new().into()));
+    }
     if e.call_stack.is_empty() && !(e.message.is_empty() && e.code.is_empty()) {
-        // BC returns the AL frames of the error (codeunits/TestCodeunitAlCallStack.al). The VM adds
+        // BC returns the AL frames of the error (corpus:"Test Codeunit Al Call Stack"). The VM adds
         // them as the error unwinds (al-vm/src/callstack.rs), so an error with no frame at all
         // (raised outside any AL routine) is the only one that gets here. The answer is non-empty,
         // as in BC, but its content is a marker that every text function refuses to read
         // ([`text_of`]), so a test that inspects the frames is not run while one that only calls
-        // the function (errors/TestGetLastError.al) still passes.
+        // the function (corpus:"Test GetLastError") still passes.
         return Ok(Value::Text(UNTRACKED_CALL_STACK.to_string().into()));
     }
     if e.call_stack.is_empty() {
         return Ok(Value::Text(String::new().into()));
     }
     // The frames are separated by a backslash and the text ends with one, the runner's frames
-    // below the test's (session-system/TestSessionInformationCallstackContracts.al:200-218).
+    // below the test's (corpus:"Probe Session Callstack"/Callstack_InTriggersCodeunitRunsAndSubscribers).
     let mut out = String::with_capacity(e.call_stack.len() + 64);
     for frame in e.call_stack.split('\n') {
         out.push_str(frame);
@@ -144,7 +165,7 @@ pub(super) fn get_last_error_call_stack(
 
 /// `CodeCoverageRefresh()`: loads what was recorded into the Code Coverage tables. While logging is on a read of the table holds
 /// nothing until this call or until logging stops; after logging stopped the call changes nothing (metadata/code-coverage/
-/// CodeCoverageRefreshLogged.al: CodeCoverageRefresh_WhileLogging_Result, _AfterLoggingStopped_Result, _NeverLogging_Result).
+/// corpus:"LT CodeCoverage Refresh": CodeCoverageRefresh_WhileLogging_Result, _AfterLoggingStopped_Result, _NeverLogging_Result).
 pub(super) fn code_coverage_refresh(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -180,8 +201,8 @@ pub(super) fn error_text_not_literal(
 }
 
 /// `Error(Label, ...)` and `Error(TextConst, ...)` of a global variable: the flag answers the text as written, before the
-/// arguments are substituted (LastErrorTextExcludeLabel.al:136, :155, :159, :266; lt-last-error-text-forms/
-/// LastErrorTextExcludeTextConst.al:57-66, :81-85).
+/// arguments are substituted (corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelNoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_AsserterrorLabelAndStackAfterwards; lt-last-error-text-forms/
+/// corpus:"LT LET TextConst"/ErrorTextConst_TryFunction_ExcludeFlag, corpus:"LT LET TextConst"/ErrorTextConst_Asserterror_ExcludeFlag).
 pub(super) fn error_text_constant(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -191,7 +212,7 @@ pub(super) fn error_text_constant(
 }
 
 /// `Error(Text, ...)` of a local Text or Code variable, a concatenation or a `StrSubstNo` call: the flag answers what it
-/// answers for a literal (LastErrorTextExcludeTextVariable.al:79-93, :131-142; LastErrorTextExcludeLabel.al:163).
+/// answers for a literal (corpus:"LT LET TextVar"/ErrorTextVariable_TryFunction_ExcludeFlag, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs).
 pub(super) fn error_text_computed(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -210,7 +231,7 @@ pub(super) fn field_error_constant(
 }
 
 /// `Record.FieldError(Field, Text)` of a local Text or Code variable, a concatenation or a literal
-/// (`ErrorTextForm::Computed`; a literal answers the same, P86LastError.al:273).
+/// (`ErrorTextForm::Computed`; a literal answers the same, corpus:"LT P86 Last Error"/FieldError_Exclude).
 pub(super) fn field_error_computed(
     ctx: &mut dyn Ctx,
     r: Option<&mut Value>,
@@ -224,9 +245,9 @@ pub(super) fn error_text_with(ctx: &mut dyn Ctx, args: &mut [Value], form: Error
     let template = text_arg(args, 0)?;
     let values = super::messages::composite_args(ctx, &args[1..])?;
     let mut message = substitute(&template, &values, ctx)?;
-    // The error text of `Error(Text)` without arguments shows a CR LF as one backslash (errors/error-texts/ErrorMessage.al:
-    // 606-618, LT_BU_Message_BackslashAndAppendLine: 17 characters), and so does a CR LF in an argument, alone, between other text
-    // or after a backslash the text holds (ErrorMessage.al:684-718, PYC_Error_CrLfAndLoneCrLf: `a\b`, `xa\by`, `p\q a\b`). A
+    // The error text of `Error(Text)` without arguments shows a CR LF as one backslash (corpus:"LT SyT Message"/LT_BU_Message_BackslashAndAppendLine:
+    // 17 characters), and so does a CR LF in an argument, alone, between other text
+    // or after a backslash the text holds (corpus:"LT SyT Message"/PYC_Error_CrLfAndLoneCrLf: `a\b`, `xa\by`, `p\q a\b`). A
     // CR LF in the text itself next to arguments is not pinned.
     if message.contains("\r\n") {
         if args.len() > 1 && template.contains("\r\n") {

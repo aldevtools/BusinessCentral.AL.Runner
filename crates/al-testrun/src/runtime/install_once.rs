@@ -10,8 +10,7 @@
 //! `Session::install_left` returned; when that is an error the session the install code ran in becomes
 //! the first codeunit's session and every later codeunit runs the install code itself).
 //! `installs_for` is the install step of `run_codeunit_inner`. `begin_pass` and `end_run` set and
-//! clear the entries' resource texts; `end_run` also gives the install-order notes of the apps under test, each
-//! codeunit's list once per run (al-runner issue 9058), and the first reason noted that the install's run cannot be
+//! clear the entries' resource texts; `end_run` also gives the first reason noted that the install's run cannot be
 //! shared (`Rerun`, the `--timings` line). Entry points: `installs_for`, `run_installs_in`, `RunInstalls`, `begin_pass`,
 //! `end_run`.
 use super::*;
@@ -21,8 +20,9 @@ use super::*;
 pub(super) fn run_installs_in(
     lowered: &Lowered,
     session: &mut Session,
-    installs: &RunInstalls,
+    scratch: &Scratch,
 ) -> Vec<al_vm::SkippedInstall> {
+    let installs = &scratch.installs;
     // As the baseline does (`baseline::run_traced`, ADR-046 amendment 4): the corpus CI database's session company is an
     // evaluation company.
     if session.engine.test_data.is_none() && session.companies().len() > 1 {
@@ -30,13 +30,8 @@ pub(super) fn run_installs_in(
     }
     installs.runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     session.set_install_scope(true);
-    let (skipped, notes) = run_install_codeunits(lowered, session);
+    let skipped = run_install_codeunits(lowered, session, scratch.perturb.install_order);
     session.set_install_scope(false);
-    // Codeunits that run the install code with the same resource texts meet the same ties: the run keeps each list once.
-    let mut lists = installs.notes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !notes.is_empty() && !lists.contains(&notes) {
-        lists.push(notes);
-    }
     skipped
 }
 
@@ -82,8 +77,8 @@ pub(super) fn installs_for(
     match baseline {
         FromBaseline::Installed(skipped) => skipped.to_vec(),
         FromBaseline::NoBaseline => start_installed(lowered, session, scratch, execute, observed, as_made_here)
-            .unwrap_or_else(|| run_installs_in(lowered, session, &scratch.installs)),
-        FromBaseline::NotInstalled => run_installs_in(lowered, session, &scratch.installs),
+            .unwrap_or_else(|| run_installs_in(lowered, session, scratch)),
+        FromBaseline::NotInstalled => run_installs_in(lowered, session, scratch),
     }
 }
 
@@ -96,9 +91,6 @@ pub(crate) struct RunInstalls {
     kept: std::sync::Mutex<Option<Installed>>,
     /// How many times the install code ran for the run's codeunits (`Phases::install_runs`).
     runs: std::sync::atomic::AtomicUsize,
-    /// The notes of the install-order proof of the apps under test, each codeunit's list once (al-runner issue 9058;
-    /// [`end_run`]).
-    notes: std::sync::Mutex<Vec<Vec<String>>>,
     /// The first reason noted that the install's run cannot be shared with a codeunit of the run, by whichever thread
     /// noted one first; the first codeunit notes one too ([`start_installed`]; `Phases::install_rerun`).
     rerun: std::sync::OnceLock<Rerun>,
@@ -197,11 +189,35 @@ struct Key {
 }
 
 /// The start of a pass: its entry's resource texts (`Engine::resource_overrides`), of which [`start_installed`] compares
-/// those of the files the install code read.
-pub(super) fn begin_pass(engine: &Engine, resources: &al_vm::ResourceOverrides) {
-    if let Ok(mut o) = engine.resource_overrides.write() {
-        o.clone_from(resources);
+/// those of the files the install code read. Returns the [`resources_digest`] of the texts as installed, where
+/// `NavApp.GetResourceAsText` reads them (`PassTime::resources_hash`).
+pub(super) fn begin_pass(engine: &Engine, resources: &al_vm::ResourceOverrides) -> Option<[u8; 32]> {
+    let mut o = engine.resource_overrides.write().ok()?;
+    o.clone_from(resources);
+    Some(resources_digest(&o))
+}
+
+/// The digest of the resource texts `o` puts in force, as the serve protocol gives it (`resourcesHash`): SHA-256 over
+/// the (name, text) pairs of every app, an app's files replaced by the same text counting once, sorted by the bytes of
+/// the name (UTF-8) and then of the text; each pair as the u64 little-endian byte length of the name, the name, the
+/// u64 little-endian byte length of the text, the text. No texts: the digest of nothing.
+pub(crate) fn resources_digest(o: &al_vm::ResourceOverrides) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut pairs: Vec<(&[u8], &[u8])> = o
+        .values()
+        .flat_map(|files| files.iter())
+        .map(|(n, t)| (n.as_bytes(), t.as_slice()))
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut h = Sha256::new();
+    for (name, text) in pairs {
+        for part in [name, text] {
+            h.update((part.len() as u64).to_le_bytes());
+            h.update(part);
+        }
     }
+    h.finalize().into()
 }
 
 /// What [`end_run`] gives of a run's install code.
@@ -210,9 +226,6 @@ pub(super) struct RunEnd {
     pub(super) runs: usize,
     /// The first reason noted that its run cannot be shared, described (`Phases::install_rerun`); `None`: none was.
     pub(super) rerun: Option<String>,
-    /// The notes of its install-order proof, every reason of every tie (al-runner issue 9058; `--verbose` prints them
-    /// as the baseline's).
-    pub(super) notes: Vec<String>,
 }
 
 /// The end of a run's passes: the resource texts of its entries are not the next run's.
@@ -220,16 +233,14 @@ pub(super) fn end_run(engine: &Engine, installs: &RunInstalls) -> RunEnd {
     if let Ok(mut o) = engine.resource_overrides.write() {
         o.clear();
     }
-    let lists = std::mem::take(&mut *installs.notes.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
     RunEnd {
         runs: installs.runs.load(std::sync::atomic::Ordering::Relaxed),
         rerun: installs.rerun.get().map(|r| r.describe()),
-        notes: lists.into_iter().flatten().collect(),
     }
 }
 
 /// The install code of the apps under test runs once per run, not once per test codeunit (al-runner issue 8144), in a
-/// session of its own, as publishing the app runs it (record/BfInstallTests.al:142-144; the install baseline does the same,
+/// session of its own, as publishing the app runs it (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; the install baseline does the same,
 /// `baseline.rs`). `session`, the codeunit's new session, starts from what it left: the data (`Baseline`) and the rest
 /// `Session::install_left` names (language, WorkDate, clock and the counters a later read compares with), which it returns
 /// only when every other field of that session still holds what a new session holds. Returned are the routines that could
@@ -329,7 +340,7 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
     }
     let mut s = Session::with_host(engine.clone(), host);
     scratch.flags.apply(&mut s);
-    let skipped = run_installs_in(lowered, &mut s, &scratch.installs);
+    let skipped = run_installs_in(lowered, &mut s, scratch);
     let read = al_vm::TextsRead::now(s.resource_reads(), engine);
     // Before the capture, which commits and clears part of what the check reads.
     let rest = match s.install_left() {
@@ -352,4 +363,44 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
     });
     let installed = Installed { key, read, left };
     (installed, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resources_digest;
+    use std::sync::Arc;
+
+    fn hex(d: [u8; 32]) -> String {
+        d.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The digest is of the texts as installed: two apps under test whose file of one name the entry replaced count it
+    /// once, in any order of the apps, and no texts give the digest of nothing.
+    #[test]
+    fn the_digest_counts_a_text_two_apps_hold_once_and_none_is_the_empty_digest() {
+        let files = |pairs: &[(&str, &str)]| {
+            Arc::new(
+                pairs
+                    .iter()
+                    .map(|(n, t)| (n.to_string(), t.as_bytes().to_vec()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let one = [(0, files(&[("other.txt", "x"), ("active.txt", "M0001")]))]
+            .into_iter()
+            .collect();
+        let two = [
+            (3, files(&[("active.txt", "M0001")])),
+            (1, files(&[("other.txt", "x"), ("active.txt", "M0001")])),
+        ]
+        .into_iter()
+        .collect();
+        let want = "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd";
+        assert_eq!(hex(resources_digest(&one)), want);
+        assert_eq!(hex(resources_digest(&two)), want);
+        assert_eq!(
+            hex(resources_digest(&Default::default())),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
 }

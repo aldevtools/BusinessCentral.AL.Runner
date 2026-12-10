@@ -3,16 +3,16 @@
 //! Two drivers start BC's tests, and the corpus pins both:
 //! - [`TestDriver::BcLinux`], the corpus Linux legs (bc-linux's runner): OnRun runs once per test codeunit, a codeunit
 //!   without handlers runs on the TestRunnerHub on BC 28 and later, and under runner 130450 what OnRun writes reaches the
-//!   later codeunits (codeunits/run-onrun/RqIsolationModes.al:300-308, :357-369 `#else`). The default.
+//!   later codeunits (corpus:"LT RQ Codeunit A"/RQ_C02_SecondTest, corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees `#else`). The default.
 //! - [`TestDriver::BcContainerHelper`], `Run-TestsInBcContainer` as AL-Go runs tests (page 130455 in one client session,
 //!   measured by the corpus Windows nightly run 43058375098, BC 28.4, and on BC 27.5, 28.5 and 29.0): there is no hub; a
 //!   discovery pass first runs the OnRun trigger of every test codeunit of the range in the test session, without test
 //!   isolation, and what it writes and the SingleInstance state it changes stay into the run
-//!   (tests/al-language-isolation-probe/src/SwOnRunRunner.al:19-23, codeunit 97013 and the reader
-//!   `OnRunWrites_DiscoveryRowAndRollback` :282-286). The run then calls OnRun again inside the runner's isolation: its
-//!   rows are rolled back after the codeunit (:21-23). A codeunit whose OnRun raised in the discovery pass gets no method
-//!   rows; the run still calls its OnRun and runs no method (:24-26, codeunit 97015 and the reader
-//!   `OnRunRaisesInDiscovery_Rows` :289-294).
+//!   (the file header of corpus:"LT SW OnRun Writes", codeunit 97013 and the reader
+//!   `OnRunWrites_DiscoveryRowAndRollback` corpus:"LT SW OnRun Reader"/OnRunWrites_DiscoveryRowAndRollback). The run then calls OnRun again inside the runner's isolation: its
+//!   rows are rolled back after the codeunit (the file header of corpus:"LT SW OnRun Writes"). A codeunit whose OnRun raised in the discovery pass gets no method
+//!   rows; the run still calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes", codeunit 97015 and the reader
+//!   `OnRunRaisesInDiscovery_Rows` corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows).
 //!
 //! This module owns every difference between the two: the hub ([`TestDriver::has_hub`]), whether the run's OnRun carries
 //! ([`TestDriver::run_onrun_carries`]), the pass ([`run_pass`], a link of the carry chain at the front of each BC
@@ -94,7 +94,7 @@ impl TestDriver {
 
     /// Whether what the run's call of OnRun writes reaches the later codeunits under runner 130450 (`chain.rs`
     /// `carry_why`, `Scratch::onrun_carry`). Under BcContainerHelper the run's OnRun runs inside the runner's isolation
-    /// and its rows are rolled back after the codeunit (SwOnRunRunner.al:21-23).
+    /// and its rows are rolled back after the codeunit (the file header of corpus:"LT SW OnRun Writes").
     pub(super) fn run_onrun_carries(self) -> bool {
         self == TestDriver::BcLinux
     }
@@ -201,7 +201,7 @@ impl Plan {
         if !self.strict {
             return None;
         }
-        let own = super::strict_taint::unit_facts(engine, lowered, oi);
+        let own = unit_facts(engine, lowered, oi);
         let objs = &lowered.program.objects;
         for (v, vid, _, f) in &self.onruns {
             let name = &objs[*v].name;
@@ -242,7 +242,7 @@ impl Plan {
 
 /// Why the runner and isolation the test codeunits of `suite` run under are not what BcContainerHelper's discovery pass was
 /// measured under; `None`: they are. Measured (an allowlist; everything else is refused):
-/// - runner 130450 "Test Runner - Isol. Codeunit", TestIsolation = Codeunit (SwOnRunRunner.al:3-6, run with
+/// - runner 130450 "Test Runner - Isol. Codeunit", TestIsolation = Codeunit (the file header of corpus:"LT SW OnRun Writes", run with
 ///   `-testRunnerCodeunitId 130450`), which al-runner's own runner and Microsoft's runner run when no runner codeunit,
 ///   `--isolation` other than `codeunit` or `--isolation required` is asked for;
 /// - the runner codeunit of a corpus harness suite whose oracle BcContainerHelper recorded through exactly that runner
@@ -319,7 +319,7 @@ pub(super) fn take_found() -> Found {
 /// Refuses the tests a discovery pass makes unknown (`ChainReport`): every test of a session whose pass changed session
 /// state the run does not carry, and without `strict` (ADR-066 amendment 12: each test codeunit starts with fresh single
 /// instances) every test of a codeunit whose reach reads a SingleInstance global the pass changed; on BC the run sees
-/// what the pass left there (SwOnRunRunner.al:19-23, the reader expects two OnRun calls).
+/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls).
 pub(super) fn refuse_after_pass(
     slots: &mut [Option<UnitResult>],
     report: &super::ChainReport,
@@ -335,7 +335,7 @@ pub(super) fn refuse_after_pass(
             super::corpus::refuse_all(&mut done.0, why);
             continue;
         }
-        if let Some(why) = unpinned_reach(report, (si, cu, oi), &done.5.read_tables, engine, lowered) {
+        if let Some(why) = unpinned_reach(report, (si, cu, oi), &done.5, engine, lowered) {
             super::corpus::refuse_all(&mut done.0, &why);
             continue;
         }
@@ -348,7 +348,7 @@ pub(super) fn refuse_after_pass(
         if strict || changed.is_empty() {
             continue;
         }
-        let reads = super::strict_taint::unit_facts(engine, lowered, oi).globals_read;
+        let reads = unit_facts(engine, lowered, oi).globals_read;
         if let Some(&(o, g)) = reads.intersection(&changed).next() {
             let why = format!(
                 "BcContainerHelper's discovery pass changed the SingleInstance global {}.{} that this codeunit reads; without --strict-order every test codeunit starts with fresh SingleInstance state",
@@ -360,9 +360,10 @@ pub(super) fn refuse_after_pass(
 }
 
 /// Why codeunit `r` cannot be run after what the discovery pass of its session changed. Only the rows and the
-/// SingleInstance state the pass leaves are pinned (SwOnRunRunner.al:19-26), and only for the codeunits the Test Runner
+/// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
-/// session language or WorkDate) and its reach can read them, whichever codeunit's OnRun changed them (its own included);
+/// session language or WorkDate) and its run made a NumberSequence or IsolatedStorage call (`Scratch::storage_calls`, as
+/// `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
 /// reach opens tables through a RecordRef or is partly unknown, one its run read (`read`, measured: every record
 /// operation, FlowField, query and TableRelation read, `Scratch::read_tables`; a part of the reach that is not compiled
@@ -371,23 +372,23 @@ pub(super) fn refuse_after_pass(
 fn unpinned_reach(
     report: &super::ChainReport,
     (si, cu, oi): (usize, u32, usize),
-    read: &BTreeSet<u32>,
+    run: &super::Scratch,
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
 ) -> Option<String> {
-    let objs = &lowered.program.objects;
+    let (objs, read) = (&lowered.program.objects, &run.read_tables);
     let session: Vec<_> = report.discovery_wrote.iter().filter(|w| w.0 == si).collect();
     if session.is_empty() {
         return None;
     }
     if let Some((_, id, _, _)) = session.iter().find(|w| w.3)
-        && super::corpus::reaches_session_storage(engine, lowered, oi)
+        && run.storage_calls
     {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
         ));
     }
-    let facts = super::strict_taint::unit_facts(engine, lowered, oi);
+    let facts = unit_facts(engine, lowered, oi);
     let table = |t: u32| objs.get(t as usize).map_or("?", |o| o.name.as_str()).to_string();
     let dynamic = facts.unknown.is_some() || facts.reads_any;
     session.iter().filter(|w| w.1 > cu).find_map(|(_, id, tables, _)| {
@@ -406,9 +407,9 @@ fn unpinned_reach(
 }
 
 /// What the run's call of a codeunit's OnRun leaves under BcContainerHelper (`run.rs`; `left` is what it left, as
-/// bc-linux carries it, `start` the state before it): its rows are rolled back with the codeunit (SwOnRunRunner.al:21-23),
+/// bc-linux carries it, `start` the state before it): its rows are rolled back with the codeunit (the file header of corpus:"LT SW OnRun Writes"),
 /// so the later codeunits start from `start`. Whether a number sequence or isolated storage it changed stays is not
-/// pinned: a later codeunit whose reach can touch them is refused (`Carried::storage_why`).
+/// pinned: a later codeunit whose run makes a NumberSequence or IsolatedStorage call is refused (`Carried::storage_why`).
 pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &str) -> Carried {
     let mut b = start.clone();
     if let Some(l) = &left.baseline {
@@ -417,6 +418,8 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     }
     left.baseline = Some(b);
     left.tables.clear();
+    left.unknown.clear();
+    left.unbounded = false;
     left.as_started = false;
     if left.everything {
         left.storage_why = Some(format!(
@@ -427,13 +430,13 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
 }
 
 /// Runs the discovery pass in `session` (opened as a test codeunit's session is, `run.rs`): the OnRun trigger of each of
-/// `objects`, in order, each committed after it (130452 has no test isolation, SwOnRunRunner.al:21-22). Sets `CARRIED` to
+/// `objects`, in order, each committed after it (130452 has no test isolation, the file header of corpus:"LT SW OnRun Writes"). Sets `CARRIED` to
 /// what the pass left and `FOUND` ([`take_found`]) to the codeunits whose OnRun raised and what else it changed. `company_open_wrote`: the session's
 /// Company Triggers subscribers wrote when it opened the company; each unit opens it again, so how those writes meet
 /// what the pass left is not pinned.
 pub(super) fn run_pass(
     session: &mut Session,
-    lowered: &Lowered,
+    (engine, lowered): (&Arc<al_vm::Engine>, &Lowered),
     objects: &[usize],
     skipped_installs: &[al_vm::SkippedInstall],
     company_open_wrote: bool,
@@ -449,6 +452,9 @@ pub(super) fn run_pass(
         "a Company Triggers subscriber writes when the test session opens the company: how its writes meet what BcContainerHelper's discovery pass left is not pinned".to_string()
     });
     let mut touched = BTreeSet::new();
+    // The Company Triggers subscribers' writes are not in `tables`, and neither are those of a refused OnRun whose reach
+    // may write a table it does not name (`Carried::unbounded`).
+    let mut unbounded = company_open_wrote;
     for &oi in objects {
         let obj = &lowered.program.objects[oi];
         let Some(r) = on_run_of(obj) else { continue };
@@ -458,11 +464,13 @@ pub(super) fn run_pass(
             Some(why) => Some(why),
             None => {
                 session.clear_stop();
-                let watchdog = limit.map(|l| super::run::Watchdog::start_paused(session.stop_flag(), l, None, None));
+                let watchdog =
+                    limit.map(|l| super::run::Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 al_builtins::assumptions::clear_hits();
                 let instance = session.codeunit_instance(oi);
-                let ran = session.call(oi, r, instance, Vec::new());
+                // The discovery pass is one of the test runner's steps (`Session::in_runner_step`).
+                let ran = session.in_runner_step(|s| s.call(oi, r, instance, Vec::new()));
                 let timed_out = watchdog.and_then(super::run::Watchdog::finish).is_some();
                 let marks = al_builtins::assumptions::take_hits();
                 match ran {
@@ -475,9 +483,9 @@ pub(super) fn run_pass(
                         Some("it ends while Consistent(false) marks a table".to_string())
                     }
                     Err(Signal::Unsupported(why)) => Some(why.to_string()),
-                    // The codeunit gets no method rows (SwOnRunRunner.al:24-26). What the pass keeps of what the OnRun
+                    // The codeunit gets no method rows (the file header of corpus:"LT SW OnRun Writes"). What the pass keeps of what the OnRun
                     // changed before it raised is not pinned; the single instances it changed stay (the reader expects
-                    // two OnRun calls, :289-294).
+                    // two OnRun calls, corpus:"LT SW OnRun Reader"/OnRunRaisesInDiscovery_Rows).
                     Err(Signal::Error(_)) => {
                         raised.push(obj.id.unwrap_or(0));
                         let wrote = session.store_mut().has_uncommitted()
@@ -502,6 +510,7 @@ pub(super) fn run_pass(
             Some(why) => {
                 session.rollback_transaction();
                 touched.extend(tables_touched(lowered, oi, r));
+                unbounded |= super::not_run_link::writes_unbounded(engine, lowered, oi, r);
                 unfinished.get_or_insert_with(|| {
                     format!(
                         "BcContainerHelper's discovery pass runs the OnRun trigger of {name}, and {why}: what the pass left for the tests is not known"
@@ -518,10 +527,18 @@ pub(super) fn run_pass(
     baseline.workspace_installs = Some(skipped_installs.to_vec());
     let carried = Carried {
         baseline: Some(baseline),
+        unknown: if unfinished.is_some() {
+            tables.clone()
+        } else {
+            BTreeSet::new()
+        },
         tables,
+        unbounded,
         storage_why: unfinished.clone().filter(|_| everything),
         unfinished,
         everything,
+        storage_by_reach: false,
+        after_refused: None,
         as_started: false,
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
@@ -545,26 +562,50 @@ pub(super) fn run_pass(
 }
 
 /// A codeunit whose OnRun raised in the discovery pass (`raised`, from `ChainReport::discovery_raised`) gets no method
-/// rows: the run calls its OnRun and runs no method (SwOnRunRunner.al:24-26).
+/// rows: the run calls its OnRun and runs no method (the file header of corpus:"LT SW OnRun Writes").
 pub(super) fn skip_methods_if_raised(u: &mut Unit, raised: &[(usize, u32)]) {
     if raised.contains(&(u.si, u.id)) {
-        u.run_only = Some(Arc::new(BTreeSet::new()));
+        u.run_only = super::RunOnly::nothing();
     }
 }
 
-/// What a discovery pass that did not run to its end (a panic) leaves: nothing known.
+/// What a discovery pass that did not run to its end (a panic) leaves: nothing known. A later codeunit counts as reading
+/// it when its run made a NumberSequence or IsolatedStorage call or its static reach can touch them
+/// ([`reach_reads_storage`]), and when it reads a table a later link changed (`Carried::unknown`).
 pub(super) fn not_known(why: &str) -> Carried {
     let why = format!(
         "BcContainerHelper's discovery pass did not run to its end ({why}): what it left for the tests is not known"
     );
     Carried {
-        baseline: None,
-        tables: BTreeSet::new(),
         unfinished: Some(why.clone()),
+        unbounded: true,
         everything: true,
+        storage_by_reach: true,
         storage_why: Some(why),
-        as_started: false,
+        ..Carried::nothing()
     }
+}
+
+/// Whether the static reach of test codeunit `oi` (its tests, their handler functions and its `OnRun`) can read or
+/// change isolated storage or a number sequence, or is not fully known: such a codeunit is refused after a discovery
+/// pass that did not run to its end ([`not_known`], `Carried::storage_by_reach`). This keeps main's answer for that
+/// carry: what the pass wrote is not known, so a run that made no storage call is not enough to run the codeunit.
+pub(super) fn reach_reads_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> bool {
+    use super::written::{ReachIndex, state, union_reach_has};
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let bits = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE | state::MAY_LEAVE;
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
+        f.unknown.is_some() || (f.state_reads | f.state_writes) & bits != 0
+    })
+}
+
+/// The reach of everything test codeunit `oi` runs: its OnRun trigger, its test methods and their handler functions, in
+/// one walk.
+pub(super) fn unit_facts(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> super::written::ReachFacts {
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let roots = super::handlers::unit_roots(lowered, oi, true);
+    super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[])
 }
 
 #[cfg(test)]

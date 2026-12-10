@@ -85,9 +85,10 @@ fn the_action_saves_the_cache_only_after_a_successful_fetch_on_a_miss() {
     assert!(save.contains("key: ${{ steps.restore.outputs.cache-primary-key }}"));
 }
 
-/// The debug tests read the BC 27 build only (`al_testfiles::MAJOR`); the step comes before the tests.
+/// The debug tests read the build of every pinned major: a `--no-deps` run loads the `System.app` of the major it runs
+/// (ADR-084), and the suite runs BC 29 as well as BC 27. The step comes before the tests.
 #[test]
-fn the_test_job_fetches_the_bc_27_build_before_the_tests() {
+fn the_test_job_fetches_every_pinned_build_before_the_tests() {
     let job = job(&read(".github/workflows/ci.yml"), "test");
     before(
         &job,
@@ -96,7 +97,7 @@ fn the_test_job_fetches_the_bc_27_build_before_the_tests() {
     );
     before(&job, USES, "name: Tests (debug, binaries side by side)");
     assert!(job.contains("binary: ./target/debug/al-test-cli"));
-    assert!(job.contains("versions: --bc-version 27"));
+    assert!(job.contains("versions: --all-versions"));
 }
 
 #[test]

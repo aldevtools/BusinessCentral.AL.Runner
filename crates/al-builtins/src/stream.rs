@@ -5,8 +5,8 @@
 //! stream that appends to that same buffer, so a write is visible through the
 //! field at once. Whether a table keeps the record's own buffer (temporary
 //! tables) or a copy (database tables) is decided by the VM at the store
-//! boundary (streams/TestBlobUncommittedWriteIsolation.al). An `InStream`
-//! is a live view of that buffer (streams/TestStreamsRuntimeContracts.al:InStream_CreatedBeforeAWrite_SeesTheWrite).
+//! boundary (corpus:"Test Blob Uncomm Isolation"). An `InStream`
+//! is a live view of that buffer (corpus:"Probe Streams Contracts"/InStream_CreatedBeforeAWrite_SeesTheWrite).
 //!
 //! `CreateOutStream` does not empty the buffer: a stream writes from the start and overwrites what
 //! was there (:BlobField_CreateOutStream_DoesNotEmptyExistingData). Text is written in
@@ -32,7 +32,7 @@ pub enum AssignedWrite {
     Other,
     /// The pinned shape: another record's content one stream WriteText wrote in memory, into the fresh Blob of a record that is
     /// not temporary and has no write. `CalcFields` of the record without filters then reads it empty
-    /// (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316); with a filter it refuses.
+    /// (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted, corpus:"LT BC4 Sequences"/CalcFields_AfterAssign_ByValueAndCopy); with a filter it refuses.
     NeverInsertedEmpties,
     /// Content a stream wrote in memory, in a shape no cell measures (a chained or repeated assignment, a target with a write,
     /// a temporary target, a source filled otherwise than by one WriteText, a field of the same record, a copy by
@@ -48,76 +48,85 @@ pub struct BlobBuf {
     pub write_pos: usize,
     /// False after the record was read from a table: the content then has to be
     /// fetched with `CalcFields` before a stream reads it
-    /// (streams/TestBlob.al Blob_Get_WithoutCalcFields_InStreamReadsEmpty).
+    /// (corpus:"Test Blob" Blob_Get_WithoutCalcFields_InStreamReadsEmpty).
     pub loaded: bool,
     /// The content is what the database holds or was saved there, or the buffer never came from a row: a stream write does not
     /// change it. `CalcFields` fetches a Blob that is not (a `Get` row written in memory is read back from the database:
-    /// record/flowfields/BlobCalcFieldsLength.al:BlobCalcFields_UnsavedContent_Result) and leaves one that is
-    /// (streams/TestBlobCalcFieldsUncommittedWrite.al:Blob_CalcFields_AfterUncommittedWriteWithoutModify_KeepsWrite).
+    /// corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result) and leaves one that is
+    /// (corpus:"Test Blob CalcFields Uncomm"/Blob_CalcFields_AfterUncommittedWriteWithoutModify_KeepsWrite).
     pub fetched: bool,
     /// The buffer is the copy a record assignment made: its bytes show, but `CalcFields` fetches the Blob from the stored
-    /// row (types/ProbeTypeFormsAndFilters.al:FormatRecord_AssignmentCopiesBlobBytes) unless a write came first.
+    /// row (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes) unless a write came first.
     pub refetch: bool,
     /// A `Modify` of a temporary record wrote this content to the row; a write through a stream clears it.
     pub persisted: bool,
     /// The buffer is the unloaded copy a Get of a temporary record handed out: its `Length` is the content's, not the
-    /// stored size of a database row (record/PnABlobLength.al:Length_InMemoryAndFindVariants `temporary-regot`).
+    /// stored size of a database row (corpus:"LT PnA Blob Length"/Length_InMemoryAndFindVariants `temporary-regot`).
     pub temp_row: bool,
     /// The Blob field of the table has `Compressed = false` (set when a read hands out the row's copy): its stored size is the
-    /// content's (record/flowfields/BlobStoredSizeSign.al StoredSize_*_Result, `U-` observations).
+    /// content's (corpus:"LT BSS Probe" StoredSize_*_Result, `U-` observations).
     pub uncompressed: bool,
     /// A stream wrote to the buffer since it was fetched or saved: `Modify` counts the Blob as changed whatever it holds now
-    /// (record/PnASystemFields.al:Modify_StampsOnlyWhenStoredFieldDiffers `same-blob-content-keeps-stamp`).
+    /// (corpus:"LT PnA SF Tests"/Modify_StampsOnlyWhenStoredFieldDiffers `same-blob-content-keeps-stamp`).
     pub written: bool,
     /// The content the buffer held when the first stream write after the last save or fetch began: what the row held then.
     /// `CalcFields` reads the row again when it holds something else now, because another variable of the row modified the
-    /// Blob since, unsaved write or not (streams/CalcFieldsBlobStaleBuffer.al:75-98 `Stale_UnsavedWriteInA_OtherModifies_CalcFields`);
-    /// it keeps the write when the row is as it was (streams/TestBlobCalcFieldsUncommittedWrite.al).
+    /// Blob since, unsaved write or not (corpus:"LT Blob CalcFields Stale"/Stale_UnsavedWriteInA_OtherModifies_CalcFields `Stale_UnsavedWriteInA_OtherModifies_CalcFields`);
+    /// it keeps the write when the row is as it was (corpus:"Test Blob CalcFields Uncomm").
     pub written_base: Option<Vec<u8>>,
     /// ADR-040: a report on the allow-list was saved to this buffer in a rendered format and nothing was written:
     /// the name of the report. Any look at the buffer is refused (`observe`); a copy of the buffer carries the mark
     /// (`copy_blob`, a record assignment, `CalcFields`); creating the stream again clears it.
     pub render_pending: Option<std::sync::Arc<str>>,
     /// The content is what an `Insert` stored, and no `Modify` or stream write came after. `Media.ImportStream` from a stream on
-    /// such a Blob of the same record is refused (streams/PnE06Media.al:66-84 against streams/
-    /// lt-stream-read-write-media/P102Media.al:24-41, see `refuse_media_import_from_own_blob` in al-vm).
+    /// such a Blob of the same record is refused (corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison against streams/
+    /// corpus:"LT P102 Media"/P102_MediaImportStreamPng, see `refuse_media_import_from_own_blob` in al-vm).
     pub inserted: bool,
     /// A temporary table's `Insert` stored this buffer, which held content then, as the row's own Blob, and no stream was
     /// created on it since: the next `CreateOutStream` on the record writes to a copy, and the row keeps its content
-    /// (xmlports/shapes-properties/QrXpContainerOccurs.al TT_ImportTwice_Direct).
+    /// (corpus:"LT QR XP Container Tests" TT_ImportTwice_Direct).
     pub temp_inserted: bool,
     /// The buffer is the unloaded copy a read of a database row handed out (`copy_blob_db_row`): the first stream write
-    /// after `CreateOutStream` replaces the stored content (record/flowfields/BlobCalcFieldsLength.al:222-350).
+    /// after `CreateOutStream` replaces the stored content (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
     pub db_row: bool,
     /// `CreateOutStream` was called on an unloaded database-row Blob and nothing was written yet: the next write empties
-    /// the buffer first (BlobCalcFieldsLength.al:222 'new' over 'a long stored value' is 'new'); until then the stored value
-    /// stays (:350 RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
+    /// the buffer first (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify 'new' over 'a long stored value' is 'new'); until then the stored value
+    /// stays (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
     pub first_write_truncates: bool,
     /// The buffer is the content of a `File` (on-premises): writes of a Record, a RecordId or a BigText raise another text
-    /// there (al-language-onprem/streams/files/file-type/FileQProbes.al:1309 `invalid stream mode: FileBinary`).
+    /// there (corpus:"LT Q File Probes"/Write_Record_RecordId_BinaryAndTextMode `invalid stream mode: FileBinary`).
     pub file: bool,
     /// The id of the `DotNet` System.IO.Stream an `OutStream` on this buffer was given to (al-vm `dotnet/blob_stream.rs`), or 0.
     /// `CreateOutStream` and `Import` set it back to 0: what the .NET stream does after that is not pinned.
     pub dotnet_view: u32,
     /// A .NET rewrite the VM served under an assumption made these bytes (al-vm `dotnet/zip_blob_writes.rs`). BC keeps the
-    /// AL and the .NET write positions apart (SgDotNetStreams.al:154-172) and no cell measures where a later write lands:
+    /// AL and the .NET write positions apart (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_MixedWithALWrites) and no cell measures where a later write lands:
     /// the next write marks the buffer ([`note_write`]), and al-vm refuses to hand a stream of it to .NET. A Clear in place
     /// and a copy drop it.
     pub dotnet_rewritten: bool,
     /// The buffer is the copy `Target.Field := Source.Blob` stored, in the measured cell (al-vm
-    /// `blob_transfer::assigned_copy`, al-runner issue 7961, tests/al-language/streams/BlobAssignThenCalcFields.al:244-256 (Assign_Ins_FromTmpIns)), and nothing saved, fetched or wrote it since:
+    /// `blob_transfer::assigned_copy`, al-runner issue 7961, corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)), and nothing saved, fetched or wrote it since:
     /// `CalcFields` keeps it as it keeps an unsaved stream write (al-vm `Session::load_blobs`). A copy does not keep it.
     pub assigned_unsaved: bool,
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
-    /// ([`unread_content_blob`]): `Format` shows `*` (text/text-methods/Y49FieldRefIntoText.al:383) and a comparison
+    /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
     pub unread_content: bool,
+    /// An Insert did not store this Blob the record never loaded (al-vm `records/blob_saves.rs`, assumption
+    /// `blob-never-loaded-not-stored`, issue 9286, corpus pull request 1631): the bytes stay, so it answers HasValue
+    /// Yes. A temporary row's buffer loads empty at `CalcFields` (T12, T13, I1); a database record's own keeps it (I4).
+    /// A stream write clears it; a copy does not keep it.
+    pub never_loaded_insert: bool,
+    /// The buffer is the unloaded copy (`temp_row`) a temporary Get, GetBySystemId or FindFirst handed out (al-vm
+    /// `Session::measured_temp_read`, BlobInsertUnloadedTemp.al:286 of corpus pull request 1670), or the unloaded Blob a
+    /// temporary Rename kept (`Session::renamed_blob`). Other temporary reads keep main's answer. A copy does not keep it.
+    pub temp_read: bool,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
-    /// reads less than StreamReadMatrix.al shows for the same bytes written through a stream of the default encoding
-    /// (streams/PnE04Streams.al:162-183 `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, :237-250 `utf16len4`
+    /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
+    /// (corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, corpus:"LT PnE Stream Read"/ReadTextLength_Encodings `utf16len4`
     /// reads `4|h` of `hey!`), and what it reads then is not pinned (`stream_read_len::utf16`). A copy keeps it.
     pub utf16_binary: bool,
     /// The encoding (UTF-8 or UTF-16) of the first `ReadText` through a UTF-8 or UTF-16 stream on this buffer since it was
@@ -128,8 +137,13 @@ pub struct BlobBuf {
     /// and each `CreateOutStream` on it: an `InStream` remembers it at its creation, so `line_break_source` sees a buffer
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
+    /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
+    /// measured writers. Any other change of the bytes leaves it behind.
+    pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
     /// The streams opened and used on this buffer since it was made or cleared (`stream_line_breaks`).
     pub line_breaks: crate::stream_line_breaks::LineBreakHistory,
+    /// What replaced this buffer under the `InStream`s that read it, and whether it replaced another (`stream_live_view`).
+    pub live_view: crate::stream_live_view::LiveView,
 }
 
 thread_local! {
@@ -141,7 +155,7 @@ thread_local! {
 }
 
 /// The mark `Media.ExportStream` puts on a buffer before BC 29: BC re-encodes an imported PNG into bytes the corpus does not pin
-/// (types/W7Media.al:141-151), and other content is not probed on those majors.
+/// (corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture), and other content is not probed on those majors.
 pub const MEDIA_REENCODED: &str = "Media.ExportStream";
 
 /// The mark `MediaSet.ExportFile` puts on the file of an item BC re-encodes (a PNG, a .jpg holding a PNG, a JPEG before BC
@@ -153,12 +167,12 @@ pub const MEDIA_SET_FILE_REENCODED: &str = "MediaSet.ExportFile";
 pub const MEDIA_DOCX_REZIPPED: &str = "a Word package in a Media";
 
 /// The mark on the Layout media of a Tenant Report Layout row of format RDLC, Word or Excel: BC rewrites the stored bytes
-/// (reports/runtime/TrlResourceRows.al `length equals the file` No for all three, version-dependent lengths), so any look at
+/// (corpus:"LT TRL Resource Rows" `length equals the file` No for all three, version-dependent lengths), so any look at
 /// them is refused.
 pub const TENANT_LAYOUT_STORED: &str = "the stored Layout of a Tenant Report Layout row";
 
 /// The mark on the Tenant Media Content of an imported PNG: BC stores the picture re-encoded (the Guided Experience Icon an
-/// app's logo is imported into, onprem session-system/UsAppLogo.al:7; an exported PNG, types/W7Media.al:141-145), bytes not pinned.
+/// app's logo is imported into, onprem the file header of corpus:"LT US App Logo"; an exported PNG, corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture), bytes not pinned.
 pub const MEDIA_PNG_STORED_REENCODED: &str = "the Tenant Media Content of an imported PNG";
 
 /// The mark on the Tenant Media Content of a .jpg file holding a PNG (`media::jpg_holding_png`): BC re-encodes it.
@@ -166,7 +180,7 @@ pub const MEDIA_JPG_HOLDING_PNG: &str = "Media.ImportFile of a .jpg holding a PN
 
 /// The mark a stream write puts on a Blob of a record read without `CalcFields` while the stored content is longer than what
 /// was written: what the Blob holds then is not pinned (AL Runner issue 5681). A write that reaches the stored content's end
-/// clears it (`write_bytes`): both readings agree then (record/flowfields/BlobCalcFieldsLength.al:
+/// clears it (`write_bytes`): both readings agree then (corpus:"LT BlobCalc":
 /// BlobCalcFields_UnsavedContent_Result, BlobCalcFields_AfterModifyAndClear_Result).
 pub const UNLOADED_WRITE: &str = "Blob.CreateOutStream without CalcFields";
 
@@ -175,13 +189,13 @@ pub const UNLOADED_WRITE: &str = "Blob.CreateOutStream without CalcFields";
 pub const UNLOADED_THEN_LOADED: &str = "Blob.CreateOutStream without CalcFields, loaded before the write";
 
 /// The mark a `DotNet` System.IO.Stream over an `OutStream` puts on the Blob when it is written to after `Close` or `Dispose`:
-/// the write succeeds (tests/al-language-onprem-dotnet/dotnet/dotnet/SgDotNetStreams.al:192, `stream write after close ok`), what
+/// the write succeeds (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite#'stream write after close ok', `stream write after close ok`), what
 /// it leaves in the Blob is not pinned (al-vm `dotnet/blob_stream.rs`).
 pub const DOTNET_WRITE_AFTER_CLOSE: &str = "System.IO.Stream write after Close";
 
 /// The mark a `DotNet` call puts on the Blob behind an `OutStream` argument when .NET wrote over bytes it had already handed back
 /// to the Blob after an earlier call, or set the stream's length below them: the call succeeds
-/// (tests/al-language-onprem-dotnet/dotnet/zip-create/Y44ZipCreateMode.al, Zip_OpenTemporaryNoCopy_SecondCreate), what the Blob
+/// (corpus:"LT Y44 Zip Create Mode", Zip_OpenTemporaryNoCopy_SecondCreate), what the Blob
 /// then holds is not pinned (al-runner issue 7947; the bridge is in tools/dotnet-sidecar/Marshal.cs).
 pub const DOTNET_BRIDGE_OVERWRITTEN: &str = "a DotNet write over bytes an OutStream had handed back";
 
@@ -193,7 +207,7 @@ fn dotnet_bytes_unknown(mark: Option<&str>) -> bool {
 /// The mark on the Metadata Blob of a query's Application Object Metadata row: the bytes hold only the query's id, for
 /// Microsoft's `QueryMetadataReader.FromStream` (al-vm `dotnet/query_metadata.rs`). What BC stores there is not pinned, so
 /// every other look at the Blob is refused; `HasValue` is Yes (ODataUtility.GetTenantWebServiceMetadata reads it before
-/// FromStream, and the reader is not null: QxDotNetDemoShapes.al:174-181).
+/// FromStream, and the reader is not null: corpus:"LT QX DotNet Demo Shapes"/QX_QueryMetadataReader_TenantWebServiceColumns).
 pub const QUERY_METADATA: &str = "Application Object Metadata.Metadata of a query";
 
 /// Whether the content behind a mark moves unread in the company build (owner decision 2026-10-23 "Carry bytes unread"): a file
@@ -228,7 +242,7 @@ fn base64_impl_asks(ctx: &dyn Ctx) -> bool {
 
 /// The mark on the Option Data of the Object Options row the runtime writes for the values a SaveValues request page's OK
 /// confirmed (al-vm `pages/open/saved_row.rs`): only that it holds the value as UTF-8 text is pinned
-/// (reports/ReportObjectOptionsSaveValues.al:197), not the text, so every look at it is refused.
+/// (corpus:"OBO Object Options Tests"/SavedRun_WritesOneRow), not the text, so every look at it is refused.
 pub const SAVED_OPTION_DATA: &str = "the Option Data of an Object Options row of saved request page values";
 
 /// Makes `blob` an opaque copy of content behind `mark`: no bytes, and any look refused with the mark.
@@ -390,7 +404,7 @@ impl BlobBuf {
     }
 
     /// The bytes a stream on the buffer sees when no render is pending: none while the content was not loaded.
-    fn visible(&self) -> &[u8] {
+    pub(crate) fn visible(&self) -> &[u8] {
         if self.loaded { &self.bytes } else { &[] }
     }
 }
@@ -431,6 +445,7 @@ pub fn new_blob() -> BlobRef {
     std::sync::Arc::new(BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -448,12 +463,15 @@ pub fn new_blob() -> BlobRef {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        never_loaded_insert: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        live_view: Default::default(),
     }))
 }
 
@@ -466,7 +484,7 @@ pub fn copy_blob_temp_row(b: &BlobRef) -> BlobRef {
 }
 
 /// The value `FieldRef.Value` hands out for a stored row's Blob with content that was not read with CalcFields: empty
-/// (`HasValue` No, `Length` 0, recordref-fieldref/recordref/RfTValues.al:QP_Blob_GetTable_ValueWithoutCalcFields), marked `unread_content`.
+/// (`HasValue` No, `Length` 0, corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields), marked `unread_content`.
 pub fn unread_content_blob() -> BlobRef {
     let b = new_blob();
     b.borrow_mut().unread_content = true;
@@ -475,46 +493,32 @@ pub fn unread_content_blob() -> BlobRef {
 
 pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
     let b = b.borrow();
+    // The marks a copy keeps; every other field starts as a buffer's default (not written, not a row's, no stream).
     std::sync::Arc::new(BlobCell::new(BlobBuf {
         bytes: b.bytes.clone(),
-        write_pos: 0,
         loaded,
         fetched: loaded,
-        refetch: false,
-        persisted: false,
-        temp_row: false,
-        uncompressed: false,
-        written: false,
-        written_base: None,
         render_pending: b.render_pending.clone(),
         inserted: b.inserted,
-        temp_inserted: false,
-        db_row: false,
-        first_write_truncates: false,
-        file: false,
-        dotnet_view: 0,
-        dotnet_rewritten: false,
-        unread_content: false,
-        assigned_unsaved: false,
-        assigned_write: AssignedWrite::No,
         utf16_binary: b.utf16_binary,
-        unicode_read: None,
-        content_edits: 0,
-        line_breaks: Default::default(),
+        ..Default::default()
     }))
 }
 
 /// The value `Target.Field := Source` stores when the source Blob is held elsewhere too (a field of another record, a
 /// Variant): a buffer of its own with everything the source shows, so a later Clear of the source or a new write to it does
-/// not reach the target, and the reverse (al-runner issue 7128): record/lt-blob-field-assign/BlobFieldAssignCopy.al:73-127
-/// RunCase, :137-152 Importer, expected at :154-176 (temporary and stored tables). A record assignment copies its Blobs as
-/// well (record/PnABlobAssignRename.al:35-66 Assign_Temporary `copy-after-source-change`).
+/// not reach the target, and the reverse (al-runner issue 7128): corpus:"LT BFA Blob Assign Copy"/RunCase
+/// RunCase, corpus:"LT BFA Blob Assign Copy"/Importer Importer, expected at corpus:"LT BFA Blob Assign Copy"/ExpectAll (temporary and stored tables). A record assignment copies its Blobs as
+/// well (corpus:"LT PnA Blob AssignRename"/Assign_Temporary Assign_Temporary `copy-after-source-change`).
 pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     let mut copy = b.borrow().clone();
     copy.dotnet_view = 0;
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
     copy.assigned_unsaved = false;
+    copy.never_loaded_insert = false;
+    copy.temp_read = false;
+    copy.shared_pos = None;
     copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
     std::sync::Arc::new(BlobCell::new(copy))
 }
@@ -560,11 +564,12 @@ pub fn note_write(buf: &mut BlobBuf) {
 /// [`write_bytes`]; answers whether the write started at the end of what the buffer held (an append). A write that is no
 /// append into a buffer a marked text was written to leaves bytes that no longer stand for what BC holds: the buffer's mark
 /// becomes `rendered_text::WRITTEN_OVER_KIND` (ADR-040 amendment 2026-11-12, A4).
-fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
+pub(crate) fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     let mut buf = b.borrow_mut();
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
+    buf.never_loaded_insert = false;
     if !buf.written {
         buf.written_base = Some(buf.bytes.clone());
     }
@@ -573,7 +578,7 @@ fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
         if buf.loaded {
             buf.render_pending = Some(UNLOADED_THEN_LOADED.into());
         } else {
-            // BlobCalcFieldsLength.al:222, :250, :270: the record held none of the stored content, the write is all of it.
+            // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify: the record held none of the stored content, the write is all of it.
             buf.bytes.clear();
             buf.write_pos = 0;
             buf.render_pending = None;
@@ -608,7 +613,7 @@ fn write_bytes_at(b: &BlobRef, bytes: &[u8]) -> bool {
     appended
 }
 
-/// How text becomes bytes in a stream. MSDos is code page 437 and the default (streams/TestStreamsRuntimeContracts.al:
+/// How text becomes bytes in a stream. MSDos is code page 437 and the default (corpus:"Probe Streams Contracts":
 /// WriteText_DefaultEncodingIsWindows1252_NotUtf8: 'é' is 82, WriteText_ExplicitEncodings_Bytes); Windows is cp1252;
 /// UTF16 is little endian without a byte order mark.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -631,8 +636,8 @@ pub(crate) const CP437_HIGH: [char; 128] = [
 ];
 
 /// What the Windows tier reads for the code page 437 bytes whose character code page 1252 does not have (corpus
-/// streams/StTEncodings.al:CrossEncodingUtf8ToOthers and CrossEncodingWindowsToOthers, streams/W7StreamRead.al:
-/// ReadTextWithLength_Utf8Sequences, types/PEOptionEnumBigText.al): and al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:FileText (EF BB BF): and streams/StTEncodings.al:RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, xmlports/PnC19XmlPort.al): only these fifteen bytes are pinned.
+/// corpus:"LT StT Encodings"/CrossEncodingUtf8ToOthers and CrossEncodingWindowsToOthers, corpus:"W7 Stream Read":
+/// ReadTextWithLength_Utf8Sequences, corpus:"PE BigText Probe"): and corpus:"Probe RP SaveAsXml"/FileText (EF BB BF): and corpus:"LT StT Encodings"/RoundTripSameEncoding (B1 is the euro sign): XmlPort byte order mark FF FE (xmlports/import, corpus:"LT PnC XmlPort Format", corpus:"LT PnC XmlPort Triggers"): only these fifteen bytes are pinned.
 const CP437_AS_READ: [(u8, char); 18] = [
     (0xFE, '\u{FE}'),
     (0xB1, '\u{20AC}'),
@@ -648,7 +653,7 @@ const CP437_AS_READ: [(u8, char); 18] = [
     (0xE4, '\u{CD}'),
     (0xE9, '\u{D2}'),
     (0xFC, '\u{FD}'),
-    // streams/instream-outstream/BigTextWriteEdges.al:Write_NonAscii_Utf8Stream (D0 reads as 168).
+    // corpus:"LT BTW Tests"/Write_NonAscii_Utf8Stream (D0 reads as 168).
     (0xD0, '\u{A8}'),
     // reports/runtime/YReportPropsTests.al:96, the UTF-8 bytes of `年` (E5 B9 B4) read as `\u00CE\u2030\u201E`.
     (0xE5, '\u{CE}'),
@@ -657,8 +662,8 @@ const CP437_AS_READ: [(u8, char); 18] = [
 ];
 
 /// The byte from 128 up an MS-DOS stream writes for a character the Byte to Char table gives (`conv::byte_char`): the
-/// byte it came from (types/text-code-char/ByteCharHigh.al:213-228, `stream_write_char200` and `stream_writetext_char200`
-/// write 200 for the Char 732 the Byte 200 gives, 139 for 239, 255 for 160; :250-255 `char8364_write` 177).
+/// byte it came from (corpus:"LT Byte Char High"/ByteChar_139_Details, corpus:"LT Byte Char High"/TryCharToByte, `stream_write_char200` and `stream_writetext_char200`
+/// write 200 for the Char 732 the Byte 200 gives, 139 for 239, 255 for 160; corpus:"LT Byte Char High"/ByteChar_CharAbove255_ToByte `char8364_write` 177).
 fn msdos_table_byte(c: char) -> Option<u8> {
     u16::try_from(c as u32)
         .ok()
@@ -687,11 +692,11 @@ impl Encoding {
                 .chars()
                 .flat_map(|c| match c {
                     c if (c as u32) < 0x80 => vec![c as u8],
-                    // The euro sign is written as 0xB1 (streams/TestStreamsRuntimeContracts.al:
-                    // WriteText_ExplicitEncodings_Bytes, streams/TestProbeStreamContracts.al `61 84 94 B1 00`).
+                    // The euro sign is written as 0xB1 (corpus:"Probe Streams Contracts":
+                    // WriteText_ExplicitEncodings_Bytes, corpus:"PA Stream Contracts" `61 84 94 B1 00`).
                     '€' => vec![0xB1],
                     // `¶` is the code page's 0x14, U+0080 has no byte and is `?`, `Ā` (U+0100) is written as `A`
-                    // (streams/instream-outstream/StreamLengthOthers.al Char_WriteReadLength_High_1, _2, Text_WriteLength_NonAscii,
+                    // (corpus:"LT Q Stream Len Oth" Char_WriteReadLength_High_1, _2, Text_WriteLength_NonAscii,
                     // corpus PR 1248; al-runner issue 7387).
                     '\u{B6}' => vec![0x14],
                     '\u{80}' => vec![b'?'],
@@ -700,10 +705,10 @@ impl Encoding {
                     // frames whose bytes are not known; what reads them is refused (`stream_call_stack`).
                     crate::native::CALL_STACK_MARK => CALL_STACK_MARK_BYTES.to_vec(),
                     c if msdos_table_byte(c).is_some() => vec![msdos_table_byte(c).expect("checked")],
-                    // π is written as `p` (streams/StTEncodings.al:UnmappableCharacters `msdos`: it reads back as `p`).
+                    // π is written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `msdos`: it reads back as `p`).
                     'π' => vec![b'p'],
                     // A character outside the BMP is two UTF-16 units and becomes two `?` (streams/instream-outstream/
-                    // StreamWrittenText.al:84,199: 'aéü€😀b' is 7 bytes on the default and the MS-DOS stream).
+                    // corpus:"LT P175 Stream Written"/P175_Written_None, corpus:"LT P175 Stream Written"/P175_Written_MsDos: 'aéü€😀b' is 7 bytes on the default and the MS-DOS stream).
                     c if (c as u32) > 0xFFFF => vec![b'?', b'?'],
                     c => vec![CP437_HIGH.iter().position(|u| *u == c).map_or(b'?', |i| 0x80 + i as u8)],
                 })
@@ -716,15 +721,15 @@ impl Encoding {
                         out.push(cp as u8);
                     } else if c == crate::native::CALL_STACK_MARK {
                         // The runtime's mark of an untracked call stack frame has no code page 1252 byte; a call stack text
-                        // written to a Windows stream reads back equal (errors/last-error/WdCallStackToBlob.al
+                        // written to a Windows stream reads back equal (corpus:"LT WD Call Stack To Blob"
                         // WD_CallStack_Collected_ToWindowsBlob, corpus branch al-runtime-rs-staging-1030c, al-runner issue
                         // 6310). Its bytes are not pinned: the mark is kept as its UTF-8 bytes, which `decode` reads back.
                         out.extend_from_slice(CALL_STACK_MARK_BYTES);
                     } else if c == 'π' {
-                        // Written as `p` (streams/StTEncodings.al:UnmappableCharacters `windows`: it reads back as `p`).
+                        // Written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `windows`: it reads back as `p`).
                         out.push(b'p');
                     } else if cp > 0xFFFF {
-                        // Two UTF-16 units, two `?` (streams/instream-outstream/StreamWrittenText.al:238: 'aéü€😀b' is 7 bytes).
+                        // Two UTF-16 units, two `?` (corpus:"LT P175 Stream Written"/P175_Written_Windows: 'aéü€😀b' is 7 bytes).
                         out.extend_from_slice(b"??");
                     } else {
                         out.push(
@@ -760,7 +765,7 @@ impl Encoding {
                         x @ 0..=0x7F => char::from(x),
                         // Every byte from 0x80 up reads as the Byte to Char table gives it (`conv::byte_char`): ReadText and BigText.Read of
                         // each byte 128 to 255 (corpus branch al-runtime-rs-staging-r6963, streams/instream-outstream/
-                        // ReadTextMsDosHighBytes.al ReadText_NoEncoding_Bytes128To159, _160To191, _192To223, _224To255).
+                        // corpus:"STR ReadText MsDos High Bytes" ReadText_NoEncoding_Bytes128To159, _160To191, _192To223, _224To255).
                         x => char::from_u32(u32::from(crate::conv::byte_char::byte_to_char(x))).unwrap_or('?'),
                     });
                     i += 1;
@@ -820,7 +825,7 @@ impl Encoding {
     pub fn encode_pinned(self, t: &str) -> bool {
         t.is_ascii()
             || match self {
-                // A call stack text with the untracked mark reads back equal from a UTF-8 stream too (WdCallStackToBlob.al
+                // A call stack text with the untracked mark reads back equal from a UTF-8 stream too (corpus:"LT WD Call Stack To Blob"
                 // WD_CallStack_Collected_ToWindowsBlob `utf8 round trip equal`); its other characters as for any text.
                 Encoding::Utf8 => {
                     t.contains(crate::native::CALL_STACK_MARK)
@@ -830,7 +835,7 @@ impl Encoding {
                     let one = c.to_string();
                     c == 'π' || self.decode(&self.encode(&one)) == one
                 }),
-                // `é` (0x82), `ÿ` (0x98), `¶`, U+0080 and `Ā` (StreamLengthOthers.al, corpus PR 1248).
+                // `é` (0x82), `ÿ` (0x98), `¶`, U+0080 and `Ā` (corpus:"LT Q Stream Len Oth", corpus PR 1248).
                 Encoding::MsDos => t.chars().all(|c| {
                     c.is_ascii()
                         || matches!(c, '€' | 'π' | 'é' | 'ÿ' | '\u{B6}' | '\u{80}' | '\u{100}')
@@ -842,9 +847,9 @@ impl Encoding {
 
     /// Whether the bytes `OutStream.Write(Text)` gives for `t` are pinned: what `encode_pinned` accepts, and also, on a UTF-8 or
     /// UTF-16 stream, every character of the Basic Multilingual Plane as its plain encoding, and on a Windows, MS-DOS or default
-    /// stream a Cyrillic or Japanese character as '?' (streams/instream-outstream/Y38Utf8Write.al UW_Write_Utf8_Cyrillic_TableBlob,
-    /// UW_Write_Cyrillic_PerEncoding; streams/P132OutStreamUnicode.al:81-83, :127-134). Other characters a
-    /// code page lacks may take a best-fit byte instead ('α' is 61 on MS-DOS, :84 `greek`): `write_best_fit` gives those the
+    /// stream a Cyrillic or Japanese character as '?' (corpus:"LT Y38 UW Tests" UW_Write_Utf8_Cyrillic_TableBlob,
+    /// UW_Write_Cyrillic_PerEncoding; corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin, corpus:"LT P132 OutStream Unicode"/P132_Write_PerEncoding_Japanese). Other characters a
+    /// code page lacks may take a best-fit byte instead ('α' is 61 on MS-DOS, corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin#'greek' `greek`): `write_best_fit` gives those the
     /// corpus measured, the others stay refused.
     pub fn write_text_pinned(self, t: &str) -> bool {
         let question_mark =
@@ -852,8 +857,8 @@ impl Encoding {
         self.encode_pinned(t)
             || match self {
                 // A character outside the Basic Multilingual Plane: its plain encoding on a UTF-8 or UTF-16 stream, two `?` on
-                // a Windows or MS-DOS stream (streams/P129StreamWriteText.al:126-141 P129_WriteText_Surrogate_PerEncoding;
-                // P132OutStreamUnicode.al:95-112 on the default stream).
+                // a Windows or MS-DOS stream (corpus:"LT P129 Stream Write"/P129_WriteText_Surrogate_PerEncoding P129_WriteText_Surrogate_PerEncoding;
+                // corpus:"LT P132 OutStream Unicode"/P132_Write_Default_Emoji_Surrogates on the default stream).
                 Encoding::Utf8 | Encoding::Utf16 => true,
                 Encoding::Windows | Encoding::MsDos => t
                     .chars()
@@ -880,9 +885,26 @@ impl Encoding {
     }
 }
 
+/// What made a snapshot stream. The ImageHandler constructor reads only the kinds corpus PR 1978 measured
+/// (ImageHandlerResourceStreams.al, ImageHandlerStreamStates.al GetImageSize_HttpContentReadAs); a snapshot of another maker is
+/// refused there ([`peek_whole`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    /// Any other maker: a report dataset, a .NET stream argument, a platform call, a rendered state.
+    Other,
+    /// `NavApp.GetResource(Name, InStream [, TextEncoding::UTF8])`.
+    Resource,
+    /// `Report.RdlcLayout` of a report with a layout file.
+    RdlcLayout,
+    /// `Report.WordLayout` of a report with a layout file.
+    WordLayout,
+    /// `HttpContent.ReadAs(InStream)`.
+    HttpContent,
+}
+
 /// Where an `InStream` reads from.
 #[derive(Debug)]
-enum Source {
+pub(crate) enum Source {
     /// Bytes taken once (a resource, a download).
     Snapshot(Vec<u8>),
     /// A Blob buffer: later writes show (the content of a buffer that was not loaded is empty).
@@ -892,11 +914,11 @@ enum Source {
 /// Read position over a source.
 #[derive(Debug)]
 pub struct InState {
-    source: Source,
+    pub(crate) source: Source,
     pub pos: usize,
     pub enc: Encoding,
-    /// A read already found the stream at its end: the next typed read there raises (streams/StTStreams.al:ReadPastEnd against
-    /// streams/media/P102ReadTyped.al `pastend`: the first one answers 0).
+    /// A read already found the stream at its end: the next typed read there raises (corpus:"LT StT Streams"/ReadPastEnd against
+    /// corpus:"LT P102 Read Typed" `pastend`: the first one answers 0).
     pub hit_end: bool,
     /// `HttpContent.WriteFrom` took the stream: only `EOS` is pinned afterwards (see [`hand_to_content`]).
     pub handed_to_content: bool,
@@ -912,6 +934,8 @@ pub struct InState {
     /// A ReadText returned the mark of untracked call stack frames: where the stream stands now is not known
     /// (`stream_call_stack::position_unknown`). Moving the position clears it.
     pub past_call_stack_mark: bool,
+    /// The record field the stream was made on and whether it followed a replaced buffer (`stream_live_view`).
+    pub view: crate::stream_live_view::View,
     /// `Base64Convert.ToBase64(InStream, true[, OutStream])` ran on the stream: where it stands now is not measured, so every
     /// use is refused, `ResetPosition` and `Position := n` too (see `stream_line_breaks`).
     pub after_line_break_call: bool,
@@ -928,6 +952,12 @@ pub struct InState {
     pub uses: u32,
     /// A `:=` gave the stream to another variable, which shares it (al-vm `exec/run.rs` `mark_assigned_stream`).
     pub shared_by_assign: bool,
+    /// What made a snapshot stream ([`Made`]); a stream on a Blob keeps `Other`.
+    pub made: Made,
+    /// `ResetPosition` or `Position := n` ran on the stream (see [`InState::moved_by_call`]).
+    pub moved_by_call: bool,
+    /// `hit_end` was set by a `ReadText(Text)` that took every byte (see [`InState::note_whole_read_text`]).
+    pub ended_by_read_text: bool,
 }
 
 impl InState {
@@ -942,6 +972,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            view: Default::default(),
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -949,6 +980,82 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
+            moved_by_call: false,
+            ended_by_read_text: false,
+        }
+    }
+
+    /// The same stream, made by `made`.
+    pub fn made_by(mut self, made: Made) -> InState {
+        self.made = made;
+        self
+    }
+
+    /// Whether a use other than a read, a copy or a position call marked the stream: a hand to `HttpContent`, an owner out of scope,
+    /// a stream never created, a call-stack mark or the line-break call of `Base64Convert`. No cell measured the rules of
+    /// `stream_resource_copy` and of [`InState::note_whole_read_text`] after one of these: they keep main's result.
+    pub(crate) fn marked_by_other_use(&self) -> bool {
+        self.handed_to_content
+            || self.owner_gone
+            || self.not_initialized
+            || self.past_call_stack_mark
+            || self.after_line_break_call
+    }
+
+    /// `ResetPosition` or `Position := n` moved the stream. A stream a `ReadText(Text)` took to its end and that goes back to its
+    /// start is no longer at the end (ImageHandlerResourceStreamsEos.al H1_Text_Ctor_ReadTextReset: the copy that follows leaves
+    /// it at Position 1 with EOS No, like a fresh stream).
+    pub fn moved_by_call(&mut self) {
+        self.moved_by_call = true;
+        if std::mem::take(&mut self.ended_by_read_text) {
+            self.hit_end = false;
+        }
+    }
+
+    /// The first typed read at the end answers 0 and sets `hit_end`; one after it raises (`in_read`, `read_fixed`). `at` is whether
+    /// the stream stands at its end, `byte` whether the read is a Byte. Only a Byte read is measured after a `ReadText(Text)` that
+    /// took every byte (`note_whole_read_text`): a read of another type answers as if that ReadText had not set `hit_end`.
+    /// A raise that only that ReadText causes serves assumption `read-text-to-end-then-read-raises`.
+    /// It takes the two fields, not the stream, so a caller that holds a borrow of the source can use it.
+    /// A read at the end that is not the served Byte read ends the stream like on main: the end is no longer the ReadText's alone.
+    fn first_read_at_end(hit_end: &mut bool, ended_by_read_text: &mut bool, at: bool, byte: bool) -> bool {
+        let served = *ended_by_read_text && byte;
+        let hit_before = *hit_end && (served || !*ended_by_read_text);
+        let first = at && !hit_before;
+        if at {
+            if served && !first {
+                crate::assumptions::hit(crate::assumptions::Assumption::ReadTextToEndThenReadRaises);
+            } else {
+                *ended_by_read_text = false;
+            }
+            *hit_end = true;
+        }
+        first
+    }
+
+    /// `ReadText(Text)` that started at `from` left the stream at `self.pos`. A read of every byte of a stream never moved by
+    /// `ResetPosition` or `Position :=` and of the MS-DOS encoding (ImageHandlerResourceStreamsEos.al, the reads of a resource
+    /// :1830 and :1849, :1870 and :1889, of a Temp Blob :1910, :1929, :1950 and :1969, of a resource that ends in a line feed,
+    /// a CR, a NUL or a CR LF :1990-2148, and through a `:=` copy :2188-2268) makes the next `Read` there raise, as one after an earlier
+    /// read at the end does: it sets `hit_end` (no matter whether a copy came before, or what the last byte is). A read that
+    /// started after the start, one with a length, another encoding or a stream moved by a call are not measured: main's result.
+    /// Only a resource stream (`Made::Resource`) and a Temp Blob stream (`temp_blob`) are measured sources; any other keeps main's.
+    fn note_whole_read_text(&mut self, from: usize, temp_blob: bool) {
+        let measured_source = match &self.source {
+            Source::Snapshot(_) => self.made == Made::Resource,
+            Source::Live(_) => temp_blob,
+        };
+        if measured_source
+            && from == 0
+            && self.pos >= self.len()
+            && !self.hit_end
+            && !self.moved_by_call
+            && self.enc == Encoding::MsDos
+            && !self.marked_by_other_use()
+        {
+            self.hit_end = true;
+            self.ended_by_read_text = true;
         }
     }
 
@@ -963,6 +1070,7 @@ impl InState {
     }
 
     pub fn live(blob: BlobRef, enc: Encoding) -> InState {
+        let view = crate::stream_live_view::View::of(&blob);
         InState {
             source: Source::Live(blob),
             pos: 0,
@@ -973,6 +1081,7 @@ impl InState {
             not_initialized: false,
             len0_over_mark: false,
             past_call_stack_mark: false,
+            view,
             after_line_break_call: false,
             on_blob_field: false,
             created_edits: 0,
@@ -980,6 +1089,9 @@ impl InState {
             text_len_reads: 0,
             uses: 0,
             shared_by_assign: false,
+            made: Made::Other,
+            moved_by_call: false,
+            ended_by_read_text: false,
         }
     }
 
@@ -1038,45 +1150,11 @@ impl InState {
         self.len() == 0
     }
 
-    /// The bytes from the read position on.
     /// Whether a Write of a value other than a Text went through a UTF-16 OutStream to the buffer (`BlobBuf::utf16_binary`).
     pub fn utf16_binary(&self) -> bool {
         match &self.source {
             Source::Snapshot(_) => false,
             Source::Live(b) => b.borrow().utf16_binary,
-        }
-    }
-
-    /// Remembers the encoding of a `ReadText` through a UTF-8 or UTF-16 stream on a Blob a stream wrote since it was last saved
-    /// or fetched, and refuses one through the other of the two encodings after it. BC then does not decode as the new stream says: on the 7 bytes of a text written with no
-    /// encoding, `ReadText` through a UTF-16 stream raises InvalidStreamData after one through a UTF-8 stream raised
-    /// (streams/instream-outstream/StreamWrittenText.al:87-88 P175_Written_None), where the same kind of bytes on a Blob read
-    /// only as UTF-16 decode with the odd byte dropped (streams/StTEncodings.al CrossEncodingWindowsToOthers
-    /// `windows-as-utf16`); 13 UTF-8 bytes read through a UTF-16 stream after a UTF-8 one give the UTF-8 text
-    /// (StreamWrittenText.al:127), and 14 UTF-16 bytes through a UTF-8 stream after a UTF-16 one the UTF-16 text (:165).
-    /// Which read decides, and whether the write's encoding counts, is not pinned.
-    fn refuse_unicode_switch(&self) -> Result<(), Signal> {
-        let Source::Live(b) = &self.source else {
-            return Ok(());
-        };
-        if !matches!(self.enc, Encoding::Utf8 | Encoding::Utf16) {
-            return Ok(());
-        }
-        let mut buf = b.borrow_mut();
-        // Once the content was saved or fetched, each stream decodes as it says: E9 00 68 00 reads `éh` through a UTF-16 stream
-        // after a UTF-8 one raised (errors/Y68Small.al Q6_ReadText_Utf8_OfUtf16Bytes `e-acute utf16`, after Insert and CalcFields).
-        if !buf.written {
-            return Ok(());
-        }
-        match buf.unicode_read {
-            Some(e) if e != self.enc => unsupported(
-                "InStream.ReadText through a UTF-8 or UTF-16 stream on a Blob that an earlier ReadText read with the other of the two encodings (not pinned)",
-            ),
-            Some(_) => Ok(()),
-            None => {
-                buf.unicode_read = Some(self.enc);
-                Ok(())
-            }
         }
     }
 
@@ -1145,9 +1223,9 @@ pub(crate) fn set_stream(slot: &Value, content: LibraryValue) -> Result<(), Sign
 fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let enc = Encoding::from_arg(a)?;
     // A Blob that held content when a temporary table's Insert stored it: the stream writes to a copy, and the stored row
-    // keeps what the Insert stored (xmlports/shapes-properties/QrXpContainerOccurs.al TT_ImportTwice_Direct:
+    // keeps what the Insert stored (corpus:"LT QR XP Container Tests" TT_ImportTwice_Direct:
     // row 1 written `A` and inserted, then written `C` under key 2 and inserted; Get(1) reads `A`). A Blob empty at the
-    // Insert stays the row's own (streams/TestBlobUncommittedWriteIsolation.al:171).
+    // Insert stays the row's own (corpus:"Test Blob Uncomm Isolation"/TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite).
     if let Some(Value::Blob(b)) = r.as_deref_mut() {
         let shared = b.borrow().temp_inserted;
         if shared {
@@ -1171,13 +1249,17 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
             // A record read from the database without CalcFields: the stream replaces the stored content at its first
-            // write, and leaves it while nothing is written (BlobCalcFieldsLength.al:222, :350). The Blob stays unloaded
-            // until then (:350 'after create' is the stored size).
+            // write, and leaves it while nothing is written (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify). The Blob stays unloaded
+            // until then (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify 'after create' is the stored size).
             buf.first_write_truncates = true;
             buf.write_pos = 0;
             buf.refetch = false;
+            crate::stream_self_copy::open(&mut buf);
             drop(buf);
-            set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
+            set_stream(
+                &a[0],
+                LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()),
+            )?;
             return Ok(Value::Null);
         }
         // That case writes over content the record holds. Another unloaded Blob (a temporary record's, a copy of an unloaded
@@ -1198,9 +1280,13 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.loaded = true;
         buf.refetch = false;
         buf.persisted = false;
+        crate::stream_self_copy::open(&mut buf);
         edits
     };
-    set_stream(&a[0], LibraryValue::OutStream(b, enc, None, Some(edits)))?;
+    set_stream(
+        &a[0],
+        LibraryValue::OutStream(b, enc, None, Some(edits), Default::default()),
+    )?;
     Ok(Value::Null)
 }
 
@@ -1218,7 +1304,11 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
     if pending.as_deref() != Some(QUERY_METADATA) && !carried && !placeholder {
         b.borrow().observe()?;
     }
-    b.borrow_mut().line_breaks.in_creates += 1;
+    {
+        let mut buf = b.borrow_mut();
+        buf.line_breaks.in_creates += 1;
+        crate::stream_self_copy::in_created(&mut buf);
+    }
     set_stream(&a[0], LibraryValue::InStream(InState::of_blob_field(b, enc)))?;
     Ok(Value::Null)
 }
@@ -1229,6 +1319,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
     let b = BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
+        shared_pos: None,
         loaded: true,
         fetched: true,
         refetch: false,
@@ -1246,12 +1337,15 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        never_loaded_insert: false,
+        temp_read: false,
         assigned_unsaved: false,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
         unicode_read: None,
         content_edits: 0,
         line_breaks: Default::default(),
+        live_view: Default::default(),
     });
     set_stream(
         &a[0],
@@ -1260,14 +1354,14 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
 }
 
 fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    // streams/TestInOutStream.al InOutStream_WriteText_BlobHasValue: true after Get without CalcFields.
+    // corpus:"Test InOutStream" InOutStream_WriteText_BlobHasValue: true after Get without CalcFields.
     let b = blob_of(r)?;
     let buf = b.borrow();
     if buf.render_pending.as_deref() == Some(QUERY_METADATA) {
         return Ok(Value::Boolean(true));
     }
-    // The stored content of an imported PNG has a value (metadata/W6TenantMedia.al:95-104,
-    // onprem streams/media/MediaFiles.al:145-146 `hascontent=Yes`); its bytes are not pinned.
+    // The stored content of an imported PNG has a value (corpus:"W6 Tenant Media Probe"/TenantMedia_RowAfterImportStream,
+    // onprem corpus:"LT S Media Files"/Media_ImportFile_ExportFile `hascontent=Yes`); its bytes are not pinned.
     if buf.render_pending.as_deref() == Some(MEDIA_PNG_STORED_REENCODED) {
         return Ok(Value::Boolean(true));
     }
@@ -1338,31 +1432,31 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
         return Ok(crate::placeholder_output::size(mark));
     }
     buf.observe()?;
-    // Only the sign is pinned for a call stack text: it is not empty (errors/last-error/WdCallStackToBlob.al:96).
+    // Only the sign is pinned for a call stack text: it is not empty (corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob).
     if !sign_only {
         crate::stream_call_stack::refuse_length(&buf.bytes, "Blob.Length")?;
     }
     if !buf.loaded {
-        // Before CalcFields the length is the stored size. An empty blob is 0 (streams/TestProbeStreamContracts.al:
-        // BlobLength_EmptyUnloaded); a temporary row's is its content's (record/PnABlobLength.al:
-        // Length_InMemoryAndFindVariants). The stored size is the content plus 6 on every major for 4 bytes (streams/StTStreams.al:640,
-        // LengthNeedsCalcFields), 5 bytes (streams/TestStreamsRuntimeContracts.al:264, Blob_Length_WithoutCalcFields_ReportsTheStoredSize),
-        // 8 bytes (record/flowfields/BlobAutoCalc.al:144, Persistent_InsertedRecord_Blob) and 12 bytes (:276, :320;
-        // record/temporary/TemporaryBlobAutoCalc.al:144), and for 1 and 2 bytes from BC 29 (misc/lt-probes-needed-1/
-        // PnABlobLength.al:49-54, Length_ByStoredSize; the test is BC 29 only). 100 bytes and more are a compressed size (:55-60:
+        // Before CalcFields the length is the stored size. An empty blob is 0 (corpus:"PA Stream Contracts":
+        // BlobLength_EmptyUnloaded); a temporary row's is its content's (corpus:"LT PnA Blob Length":
+        // Length_InMemoryAndFindVariants). The stored size is the content plus 6 on every major for 4 bytes (corpus:"LT StT Streams"/LengthNeedsCalcFields,
+        // LengthNeedsCalcFields), 5 bytes (corpus:"Probe Streams Contracts"/Blob_Length_WithoutCalcFields_ReportsTheStoredSize, Blob_Length_WithoutCalcFields_ReportsTheStoredSize),
+        // 8 bytes (corpus:"LT BAC Tests"/Persistent_InsertedRecord_Blob, Persistent_InsertedRecord_Blob) and 12 bytes (corpus:"LT BAC Tests"/Persistent_WithoutSetAutoCalcFields_Blob, corpus:"LT BAC Tests"/Persistent_CalcFields_Blob;
+        // corpus:"LT TB Temporary Blob"/RealTable_ModifyThenGet), and for 1 and 2 bytes from BC 29 (misc/lt-probes-needed-1/
+        // corpus:"LT PnA Blob Length"/Length_ByStoredSize, Length_ByStoredSize; the test is BC 29 only). 100 bytes and more are a compressed size (corpus:"LT PnA Blob Length"/Length_ByStoredSize:
         // 10, 31, 118 for 100, 10000, 100000 `x`). The other sizes are not pinned and are refused. Probe wanted (docs/probes-needed.md).
         let n = buf.bytes.len();
         if n == 0 || buf.temp_row {
             return Ok(Value::Integer(n as i32));
         }
         // A field with `Compressed = false` stores the content size on every host
-        // (record/flowfields/BlobStoredSizeSign.al:224-356 StoredSize_*_Result, the `U-` observations g, fs and mg).
+        // (corpus:"LT BSS Probe" StoredSize_*_Result, the `U-` observations g, fs and mg).
         if buf.uncompressed {
             return Ok(Value::Integer(n as i32));
         }
-        // 2 and 3 bytes on every major: record/flowfields/BlobCalcFieldsLength.al:250 ('ab' 8), :222 ('new' 9).
-        // The stored size is compressed (40 repeated digits are 19 at :470), so for longer content only the texts the corpus
-        // stored are given: 'stored' 12 (:350) and 'a long stored value' 25 (:222).
+        // 2 and 3 bytes on every major: corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify ('ab' 8), corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify ('new' 9).
+        // The stored size is compressed (40 repeated digits are 19 at corpus:"LT BlobCalc"/RF_CompanyInformationPicture_GetWithoutCalcFields_Write), so for longer content only the texts the corpus
+        // stored are given: 'stored' 12 (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify) and 'a long stored value' 25 (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify).
         let pinned = matches!(n, 2 | 3 | 4 | 5 | 8 | 12)
             || (n == 1 && c.gate(al_version::Gate::ProbedValuesDifferFrom29))
             || matches!(&buf.bytes[..], b"stored" | b"a long stored value");
@@ -1375,8 +1469,8 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
         if !pinned && sign_only {
             // The stored size of non-empty content is positive whenever HasValue is Yes, for every content measured (1 byte to 5 MB;
             // text, XML, random, zero and repeated bytes; Compressed true and false; Get, FindSet and Modify): the `g=`, `fs=` and `mg=`
-            // values of record/flowfields/BlobStoredSizeSign.al:224-356 StoredSize_*_Result (`p` = positive; Windows 27.5, 28.5). An
-            // empty or cleared blob is 0 with HasValue No (:354). Assumed until that file is in the pinned corpus
+            // values of corpus:"LT BSS Probe" StoredSize_*_Result (`p` = positive; Windows 27.5, 28.5). An
+            // empty or cleared blob is 0 with HasValue No (corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result). Assumed until that file is in the pinned corpus
             // (`blob-stored-size-positive`). Any positive number answers the comparison.
             crate::assumptions::assume(crate::assumptions::Assumption::BlobStoredSizePositive);
             return Ok(Value::Integer(n as i32 + 6));
@@ -1392,10 +1486,10 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
 }
 
 /// The stored size of a content the corpus measured whose size the other rules do not give: 40 digits `0123456789` four times
-/// are 19 (record/flowfields/BlobCalcFieldsLength.al:470-496, `before write`), `into field` is 16 (streams/DeBlobToRecordRef.al:
+/// are 19 (corpus:"LT BlobCalc"/RF_CompanyInformationPicture_GetWithoutCalcFields_Write, `before write`), `into field` is 16 (corpus:"LT DE Blob ToRecordRef":
 /// 52-60, `modified length before calcfields`); from BC 29 (`from_29`), 100, 10000 and 100000 `x` are 10, 31 and 118
-/// (record/PnABlobLength.al:41-60, Length_ByStoredSize, a BC 29 test: Linux and BC 29 compress to other sizes than Windows
-/// 27 and 28, record/flowfields/BlobStoredSizeSign.al:4).
+/// (corpus:"LT PnA Blob Length"/Length_ByStoredSize, Length_ByStoredSize, a BC 29 test: Linux and BC 29 compress to other sizes than Windows
+/// 27 and 28, the file header of corpus:"LT BSS Probe").
 fn measured_stored_size(b: &[u8], from_29: bool) -> Option<i32> {
     match b {
         b"0123456789012345678901234567890123456789" => Some(19),
@@ -1411,8 +1505,8 @@ fn measured_stored_size(b: &[u8], from_29: bool) -> Option<i32> {
 }
 
 /// The characters `OutStream.Write(Text)` on an MS-DOS (or default) stream writes as another character of code page 437 (.NET's
-/// best fit), for those streams/P132OutStreamUnicode.al:67-92 P132_Write_Default_NonLatin measured: `αβγ` is `61 E1 3F`
-/// (`a`, `ß`, `?`), `Āā` is `41 61`; and `Ω` is `O` on an MS-DOS and a Windows stream (streams/AuEdgeTests.al:257, :279, :295).
+/// best fit), for those corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin P132_Write_Default_NonLatin measured: `αβγ` is `61 E1 3F`
+/// (`a`, `ß`, `?`), `Āā` is `41 61`; and `Ω` is `O` on an MS-DOS and a Windows stream (corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream).
 /// Other encodings, and other characters, are left as they are.
 fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str> {
     let fit = |c: char| match (c, enc) {
@@ -1431,15 +1525,22 @@ fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The one large content whose stored size is pinned: 3 MB of `x` and 7 `y`, stored as 3072 bytes
-/// (streams/blob-tempblob/BlobLengthInteger.al:73-77, :95 `after_get_int`).
+/// (corpus:"LT Y57 Blob Length Integer"/BlobLength_IntoInteger `after_get_int`).
 fn is_y57_three_mb(b: &[u8]) -> bool {
     const X: usize = 3 * 1024 * 1024;
     b.len() == X + 7 && b[..X].iter().all(|c| *c == b'x') && b[X..].iter().all(|c| *c == b'y')
 }
 
-fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {
+pub(crate) fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {
     match r {
-        Some(Value::Library(_, h)) => Ok(h.borrow_mut()),
+        Some(Value::Library(_, h)) => {
+            let mut g = h.borrow_mut();
+            // The one place a use borrows a stream's state: it reads the buffer that replaced the one it was made on.
+            if let LibraryValue::InStream(s) = &mut *g {
+                crate::stream_live_view::follow(s);
+            }
+            Ok(g)
+        }
         other => unsupported(format!("InStream method on {}", other.describe())),
     }
 }
@@ -1449,9 +1550,49 @@ pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
     with_in(Some(v), |_| Ok(()))
 }
 
-/// Reads the rest of an `InStream` value and moves its position to the end.
+/// The whole content of an `InStream` for the constructor of the server class `ImageHandler` (al-vm `dotnet/image_handler.rs`,
+/// assumption `image-handler-measured-images`), whatever the stream's position, with the stream left as it was (position, EOS and
+/// the later readers of it are unchanged: ImageHandlerGetSize.al GetImageSize_Png_StreamNotAtStart, GetImageSize_ThenNextReader).
+/// So this is no use of the stream: it counts none (`uses`, `in_uses`). The refusals of [`with_in`] apply that the probe does
+/// not lift: a pending render. The states the probe measured are served: an InStream after `HttpContent.WriteFrom` and after
+/// `ToBase64(InStream, true)` (ImageHandlerStreamStates.al GetImageSize_AfterHttpContentWriteFrom, GetImageSize_AfterToBase64: 8x4),
+/// and a stream a Report layout call left uncreated raises NotInitialized like a never created one (GetImageSize_AfterRdlcLayout...,
+/// GetImageSize_AfterWordLayout...). A stream whose owner went out of scope, and a Blob a stored row did not load, stay refused.
+pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
+    let mut g = in_state(Some(v))?;
+    match &mut *g {
+        LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
+        LibraryValue::InStream(s) => {
+            if s.not_initialized {
+                return Err(crate::xml::uninitialized("InStream"));
+            }
+            if let Source::Live(b) = &s.source {
+                let buf = b.borrow();
+                if let Some(report) = &buf.render_pending {
+                    return Err(render_pending_error(report));
+                }
+                if !buf.loaded {
+                    return unsupported(
+                        "DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)",
+                    );
+                }
+            }
+            if s.owner_gone {
+                return unsupported("DotNet ImageHandler of an InStream whose owner went out of scope (not measured)");
+            }
+            if matches!(&s.source, Source::Snapshot(_)) && s.made == Made::Other {
+                return unsupported(
+                    "DotNet ImageHandler of a snapshot stream other than a resource, a report layout or HttpContent.ReadAs (not measured)",
+                );
+            }
+            Ok((s.with_data(<[u8]>::to_vec), s.made))
+        }
+        _ => unsupported("DotNet ImageHandler of a stream that is not open (not measured)"),
+    }
+}
+
 /// `HttpContent.WriteFrom(InStream)`: the bytes the stream has left, and the stream stays where it was, not at its end
-/// (http/content/DbHttpContentLeads.al:310). What a read, `Length`, `Position` or `ResetPosition` of it gives
+/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). What a read, `Length`, `Position` or `ResetPosition` of it gives
 /// afterwards is not pinned: they are refused.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| {
@@ -1466,15 +1607,18 @@ pub fn drain_in(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| Ok(s.drain()))
 }
 
-fn with_in<T>(r: Option<&mut Value>, f: impl FnOnce(&mut InState) -> Result<T, Signal>) -> Result<T, Signal> {
+pub(crate) fn with_in<T>(
+    r: Option<&mut Value>,
+    f: impl FnOnce(&mut InState) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     with_in_of(r, false, f)
 }
 
 /// `InStream.OwnerOutOfScope` (invented): the routine that created the stream on its own local (a Temp Blob, the Blob field
 /// of a temporary record) hands it back and ends. BC reads it as empty: Length 0, EOS Yes, ReadText gives '' and EOS stays
-/// Yes (streams/DcInStreamScope.al:107-126, :128-166, al-runner issue 5688). It is an empty stream for every
+/// Yes (corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempBlob, corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempRecord, corpus:"LT DC InStream Scope"/ViaLocalSource, corpus:"LT DC InStream Scope"/RH_VarInStreamFromOtherCodeunitLocalTempBlob, al-runner issue 5688). It is an empty stream for every
 /// other use too: HttpContent.WriteFrom, CopyStream into an OutStream or a Blob field, Read, ReadText with a length, Position 1,
-/// ResetPosition, Position(1) out of range, a `var` parameter and an assignment (streams/instream-outstream/Y62GoneInStream.al,
+/// ResetPosition, Position(1) out of range, a `var` parameter and an assignment (corpus:"LT Y62 Gone InStream",
 /// writer Y62). Only the DotNet uses of it stay refused (`owner_gone`, dotnet/blob_stream.rs).
 pub(crate) fn owner_out_of_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_in(r, |s| {
@@ -1503,9 +1647,9 @@ pub fn mark_not_initialized(v: &Value) -> bool {
     true
 }
 
-/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file).
-/// Answers false, and changes nothing, for a stream that was created.
-pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
+/// A stream that was never created becomes one that reads `bytes` (`Report.RdlcLayout` of a report with an RDLC layout file), made
+/// by `made`. Answers false, and changes nothing, for a stream that was created.
+pub fn create_in_of(v: &Value, bytes: Vec<u8>, made: Made) -> bool {
     let Value::Library(_, h) = v else {
         return false;
     };
@@ -1513,13 +1657,13 @@ pub fn create_in_of(v: &Value, bytes: Vec<u8>) -> bool {
     if !crate::stream_cleared::holds_no_stream(&g) {
         return false;
     }
-    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()));
+    *g = LibraryValue::InStream(InState::snapshot(bytes, Encoding::default()).made_by(made));
     true
 }
 
 /// The mark of the stream `Report.WordLayout` (or Rdlc, Excel) gives as a statement for a layout whose file the app does not
 /// hold: the AL compiler generates a missing layout file when it builds the app, and its bytes are not pinned. A Media field
-/// imports it with a value (reports/layouts-saveas/UserDefinedWordExcelLayoutRows.al:60-81 `has layout Yes`); any look at its
+/// imports it with a value (corpus:"LT UDL Tests"/UDL_UserDefinedWordLayout_ReportLayoutListRow `has layout Yes`); any look at its
 /// bytes is refused. The mark ends with the layout kind ([`layout_file_generated_mark`]).
 pub const LAYOUT_FILE_GENERATED: &str = "a report layout file the AL compiler generates";
 
@@ -1549,7 +1693,7 @@ pub fn create_in_pending(v: &Value, mark: &str) -> bool {
 }
 
 /// A `Report.RdlcLayout` call as a statement on a report whose only layout is `DefaultLayout = RDLC` without a file: a stream
-/// that was never created becomes an empty one (reports/request-page/P91Static.al:126 `eos=Yes`). Answers
+/// that was never created becomes an empty one (corpus:"LT P91 Static Tests"/RdlcLayout_Reports `eos=Yes`). Answers
 /// false, and changes nothing, for a stream that was created.
 pub fn create_empty_in(v: &Value) -> bool {
     let Value::Library(_, h) = v else {
@@ -1569,7 +1713,7 @@ fn with_in_of<T>(
     handed_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, handed_ok, false, f)
+    with_in_core(r, handed_ok, false, handed_ok, f)
 }
 
 /// A use that may reach a stream whose position a `ToBase64(InStream, true ...)` call left unknown: the call itself, and
@@ -1578,13 +1722,14 @@ pub(crate) fn with_in_unknown_ok<T>(
     r: Option<&mut Value>,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, false, true, f)
+    with_in_core(r, false, true, true, f)
 }
 
 fn with_in_core<T>(
     r: Option<&mut Value>,
     handed_ok: bool,
     unknown_ok: bool,
+    past_end_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
     let mut g = in_state(r)?;
@@ -1599,7 +1744,7 @@ fn with_in_core<T>(
                 buf.line_breaks.in_uses += 1;
             }
             s.uses += 1;
-            refuse_use(s, handed_ok, unknown_ok)?;
+            refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
             f(s)
         }
         _ => unsupported("use of an InStream that was never created"),
@@ -1607,13 +1752,14 @@ fn with_in_core<T>(
 }
 
 /// The refusals of a use of the stream, after its use counts went up (`with_in_core`, [`read_fixed`]).
-fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Signal> {
+fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool, past_end_ok: bool) -> Result<(), Signal> {
     if s.handed_to_content && !handed_ok {
         return unsupported("use of an InStream after HttpContent.WriteFrom took it (only EOS is pinned)");
     }
     if s.not_initialized {
         return unsupported("use of an InStream a Report layout call left uncreated (only EOS is pinned)");
     }
+    crate::stream_live_view::refuse_read_past_end(s, past_end_ok)?;
     if !unknown_ok && s.after_line_break_call {
         return unsupported(
             "use of an InStream after Base64Convert.ToBase64(InStream, true ...) (where it stands is not measured)",
@@ -1627,7 +1773,7 @@ fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool) -> Result<(), Sign
 /// counts go up once for a first read at the end, which answers `None`, and twice for a read, which answers the bytes.
 /// `None` outside: a value that is no created InStream, or a buffer with a pending render or a placeholder, which
 /// the general path answers.
-fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 16]>, Signal>> {
+fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<Option<[u8; 16]>, Signal>> {
     let Some(Value::Library(_, h)) = r else {
         return None;
     };
@@ -1635,6 +1781,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     let LibraryValue::InStream(s) = &mut *g else {
         return None;
     };
+    crate::stream_live_view::follow(s);
     let mut live = match &s.source {
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
@@ -1647,7 +1794,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     };
     // The end check.
     count_use(&mut live, &mut s.uses);
-    if let Err(e) = refuse_use(s, false, false) {
+    if let Err(e) = refuse_use(s, false, false, false) {
         return Some(Err(e));
     }
     let len = match (&live, &s.source) {
@@ -1657,11 +1804,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
     };
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
     let at = s.pos >= len;
-    let first = at && !s.hit_end;
-    if at {
-        s.hit_end = true;
-    }
-    if first {
+    if InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, at, byte) {
         return Some(Ok(None));
     }
     // The read.
@@ -1686,7 +1829,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize) -> Option<Result<Option<[u8; 
 }
 
 /// `BigText.Read(InStream)`: the rest of the stream as text, in the stream's encoding, and the stream
-/// is drained (corpus types/PEOptionEnumBigText.al:336-512, probed on BC 27.5). A UTF-8 stream drops a
+/// is drained (corpus:"PE BigText Probe", probed on BC 27.5). A UTF-8 stream drops a
 /// byte order mark (EF BB BF), a UTF-16 stream is little endian and drops FF FE, a Windows stream, and
 /// a stream created without an encoding (MS-DOS, code page 437) keep a mark as characters.
 /// A stream read part way, invalid UTF-8 and an odd UTF-16 length are not pinned.
@@ -1701,18 +1844,18 @@ pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
             Encoding::Utf8 if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) => &bytes[3..],
             Encoding::Utf16 if bytes.starts_with(&[0xFF, 0xFE]) => &bytes[2..],
             // The text of a stream created without an encoding ends at the first NUL byte: the UTF-16 bytes `E4 00 AC 20 16 04`
-            // read as one character (streams/instream-outstream/BigTextWriteEdges.al:Write_NonAscii_ExplicitEncodings, utf16.readlen).
+            // read as one character (corpus:"LT BTW Tests"/Write_NonAscii_ExplicitEncodings, utf16.readlen).
             Encoding::MsDos => bytes.split(|b| *b == 0).next().unwrap_or(&[]),
             _ => &bytes[..],
         };
         match enc {
             // Bytes that are no UTF-8 raise the stream data error, as ReadText does (corpus pages/pages-xmlports-upload-members/
-            // P112XpXml.al:P112_Export_TriggerOrder, af379: the UTF-16 bytes of an export read through a UTF-8 stream).
+            // corpus:"LT P112 Xml Tests"/P112_Export_TriggerOrder, af379: the UTF-16 bytes of an export read through a UTF-8 stream).
             Encoding::Utf8 if std::str::from_utf8(body).is_err() => Err(crate::stream_read_len::invalid_data()),
             Encoding::Utf16 if body.len() % 2 != 0 => {
                 unsupported("BigText.Read of a UTF-16 stream with an odd number of bytes (not pinned)")
             }
-            // Every MS-DOS byte reads as `decode` gives (ReadTextMsDosHighBytes.al, corpus branch al-runtime-rs-staging-r6963).
+            // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch al-runtime-rs-staging-r6963).
             _ => Ok(enc.decode(body)),
         }
     })
@@ -1732,7 +1875,7 @@ fn in_eos(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult 
 fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     crate::stream_cleared::refuse_uncreated(r.as_deref(), "EOS")?;
     // EOS of a stream a Report layout call found no layout for: the variable was never initialized
-    // (reports/request-page/P105LytRdlc.al:76, P105LytWord.al:76, P105LytExcel.al:76).
+    // (corpus:"LT P105 LytRdlc Tests"/P105_RdlcLayout_Instance, corpus:"LT P105 LytWord Tests"/P105_WordLayout_Instance, corpus:"LT P105 LytXls Tests"/P105_ExcelLayout_Instance).
     if let Some(Value::Library(_, h)) = r.as_deref()
         && matches!(&*h.borrow(), LibraryValue::InStream(s) if s.not_initialized)
     {
@@ -1743,7 +1886,7 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     {
         return answer;
     }
-    // A stream HttpContent.WriteFrom took is not at its end (http/content/DbHttpContentLeads.al:310): its position
+    // A stream HttpContent.WriteFrom took is not at its end (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice): its position
     // did not move.
     with_in_of(r, true, |s| {
         crate::stream_call_stack::refuse_position(s, "EOS")?;
@@ -1757,6 +1900,7 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
         s.pos = 0;
         s.past_call_stack_mark = false;
+        s.moved_by_call();
         Ok(Value::Boolean(true))
     })
 }
@@ -1771,7 +1915,7 @@ fn in_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResu
         crate::assumptions::assume(crate::assumptions::Assumption::CompanyBuildCarriedContentNotEmpty);
         return Ok(Value::BigInteger(1));
     }
-    // A cleared stream raises (Y62GoneInStream.al:GoneStream_Clear); the length of a stream WriteFrom took is its whole length
+    // A cleared stream raises (corpus:"LT Y62 Gone InStream"/GoneStream_Clear); the length of a stream WriteFrom took is its whole length
     // (GoneStream_HttpContentWriteFrom `kept stream after` len=23).
     crate::stream_cleared::refuse_cleared(r.as_deref())?;
     with_in_of(r, true, |s| {
@@ -1780,7 +1924,7 @@ fn in_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResu
     })
 }
 
-/// `Position` is 1-based: 1 at the start, the length plus one after the last byte (streams/TestProbeStreamContracts.al:
+/// `Position` is 1-based: 1 at the start, the length plus one after the last byte (corpus:"PA Stream Contracts":
 /// ReadText_LengthPositionAndTerminators). `Position := P` outside 1 to the length raises.
 fn group_thousands(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
@@ -1815,11 +1959,12 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             }
             s.pos = (p - 1) as usize;
             s.past_call_stack_mark = false;
+            s.moved_by_call();
             Ok(Value::Null)
         });
     }
     crate::stream_cleared::refuse_uncreated(r.as_deref(), "Position")?;
-    with_in(r, |s| {
+    with_in_core(r, false, false, true, |s| {
         if s.len0_over_mark && s.pos == 0 {
             return unsupported("InStream.Position after Read(Text, 0) at a UTF-8 byte order mark (not pinned)");
         }
@@ -1830,14 +1975,14 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
 
 /// Reads up to the next line feed or the end of the stream. The line feed is consumed and every
 /// carriage return in the line is dropped, so CR LF is one terminator, a lone CR is not one, and a
-/// final CR adds no line (streams/TestStreamsRuntimeContracts.al:InStream_ReadText_SplitsAtLineFeed_AndDropsALoneCarriageReturn).
+/// final CR adds no line (corpus:"Probe Streams Contracts"/InStream_ReadText_SplitsAtLineFeed_AndDropsALoneCarriageReturn).
 fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // `ReadText(Text, Length)` reads at most Length characters, and stops after a line feed
-    // (streams/TestProbeStreamContracts.al:ReadText_LengthPositionAndTerminators).
+    // (corpus:"PA Stream Contracts"/ReadText_LengthPositionAndTerminators).
     let max_chars = match a.get(1) {
         None => usize::MAX,
         Some(Value::Integer(n)) if *n > 0 => *n as usize,
-        // A length of 0 or less raises and leaves the text and the position alone (streams/StTStreams.al:
+        // A length of 0 or less raises and leaves the text and the position alone (corpus:"LT StT Streams":
         // ReadTextLengthZeroAndNegative, `An invalid length 0 was specified in stream function...` for 0 and -1).
         Some(Value::Integer(n)) => {
             return crate::native::raise(
@@ -1866,20 +2011,20 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     let text = with_in_of(r, false, |s| {
         s.refuse_unicode_switch()?;
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
-        // TestReportSaveAsDatasetContracts.al:DatasetLines); a stream with the default encoding reads it as the three
-        // characters 239, 187, 191 (al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:FileText). A UTF-16 mark
+        // corpus:"Probe Report SaveAs Dataset"/DatasetLines); a stream with the default encoding reads it as the three
+        // characters 239, 187, 191 (corpus:"Probe RP SaveAsXml"/FileText). A UTF-16 mark
         // is no mark to ReadText: the default encoding reads `FF FE` as two characters (misc/lt-probes-needed-3/
-        // PnC19XmlPort.al:Export_BothFormatEvaluates, ` þ`).
+        // corpus:"LT PnC XmlPort Format"/Export_BothFormatEvaluates, ` þ`).
         if s.pos == 0 {
             let utf8 = s.enc == Encoding::Utf8;
             let s_enc = s.enc;
             let bom = s.with_data(|d| {
                 // A stream created as UTF-8 does not take a UTF-16 mark: it reads the bytes as UTF-8 and fails on them (xmlport/
-                // lt-xmlport-query-datatransfer/XpTExportBasic.al:Export_ThreeRows).
+                // corpus:"LT XpT Export Basic"/Export_ThreeRows).
                 if utf8 && d.starts_with(&[0xEF, 0xBB, 0xBF]) {
                     Some((Encoding::Utf8, 3))
                 } else if s_enc == Encoding::Utf16 && d.starts_with(&[0xFF, 0xFE]) {
-                    // A stream created as UTF-16 skips the mark (xmlports/TestXmlPortExportImportContracts.al:ExportedText).
+                    // A stream created as UTF-16 skips the mark (corpus:"Probe XmlPort Contracts"/ExportedText).
                     Some((Encoding::Utf16, 2))
                 } else {
                     None
@@ -1894,17 +2039,19 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         let (enc, pos) = (s.enc, s.pos);
         if pos >= s.len() {
             s.hit_end = true;
+            // The end is main's now, not the whole ReadText's alone (`first_read_at_end`).
+            s.ended_by_read_text = false;
         }
         let unit = enc.unit();
         let text = s.with_data(|data| {
             let rest = &data[pos.min(data.len())..];
             let mut end = 0;
             // A NUL ends the text like a line feed does and is consumed with it: the UTF-16 bytes of an export read one
-            // character per call (xmlports/import/XpTExportBasic.al:Export_StaticWithRecordNoRows,
-            // xmlports/PnC19XmlPort.al:Export_BothFormatEvaluates, streams/StTEncodings.al:CrossEncodingMsDosAndUtf16).
+            // character per call (corpus:"LT XpT Export Basic"/Export_StaticWithRecordNoRows,
+            // corpus:"LT PnC XmlPort Format"/Export_BothFormatEvaluates, corpus:"LT StT Encodings"/CrossEncodingMsDosAndUtf16).
             let ends = |u: &[u8]| is_unit(u, b'\n') || u.iter().all(|b| *b == 0);
-            // On UTF-8 the length counts characters, a surrogate pair once (streams/instream-outstream/StreamUtf8CharsRead.al:196-197
-            // Utf8_Euro_ReadVariants `ReadText(Text,1)`, :178-179, :214-215, :250-251 the other characters); a byte that starts no
+            // On UTF-8 the length counts characters, a surrogate pair once (corpus:"LT Stream Utf8 Chars"/Utf8_Euro_ReadVariants
+            // Utf8_Euro_ReadVariants `ReadText(Text,1)`, corpus:"LT Stream Utf8 Chars"/Utf8_Euro_ReadVariants, corpus:"LT Stream Utf8 Chars"/Utf8_U4E2D_ReadVariants, corpus:"LT Stream Utf8 Chars"/Utf8_CjkRun_ThreeChars_LengthArguments the other characters); a byte that starts no
             // character steps one byte and raises below.
             let step = |b: u8| match b {
                 0xC2..=0xDF if enc == Encoding::Utf8 => 2,
@@ -1920,7 +2067,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             // Stopping on the length leaves the line feed unread.
             let at_lf = end + unit <= rest.len() && ends(&rest[end..end + unit]);
             // Stopping on the length before the end of the line after a non-ASCII character is pinned only for one character per
-            // stream (StreamUtf8CharsRead.al); with more text after it, it is not.
+            // stream (corpus:"LT Stream Utf8 Chars"); with more text after it, it is not.
             let cut_unpinned = enc == Encoding::Utf8 && end < rest.len() && !at_lf && !rest[..end].is_ascii();
             let line: Vec<u8> = rest[..end]
                 .chunks(unit)
@@ -1934,10 +2081,10 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
                 end
             };
             // Bytes that are no UTF-8 cannot be read from a stream created as UTF-8 (xmlports/import/
-            // XpTExportBasic.al:Export_ThreeRows: the UTF-16 bytes of an export).
+            // corpus:"LT XpT Export Basic"/Export_ThreeRows: the UTF-16 bytes of an export).
             let invalid_utf8 = enc == Encoding::Utf8 && std::str::from_utf8(&line).is_err();
             (
-                // Every MS-DOS byte reads as `decode` gives (ReadTextMsDosHighBytes.al, corpus branch
+                // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch
                 // al-runtime-rs-staging-r6963).
                 if invalid_utf8 { String::new() } else { enc.decode(&line) },
                 consumed,
@@ -1955,6 +2102,10 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             return Err(crate::stream_read_len::invalid_data());
         }
         s.pos = pos + consumed;
+        if max_chars == usize::MAX {
+            let temp_blob = s.live_blob().is_some_and(|b| ctx.held_by_temp_blob_impl(b));
+            s.note_whole_read_text(pos, temp_blob);
+        }
         if max_chars != usize::MAX {
             s.text_len_reads += 1;
             if s.text_len_pos == pos {
@@ -1962,7 +2113,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             }
         }
         // The line holds the mark of untracked call stack frames, which may hold line breaks: where the line ends in BC is not
-        // known (a JSON text of a call stack has none and reads back equal, WdCallStackWriteText.al:530).
+        // known (a JSON text of a call stack has none and reads back equal, corpus:"LT WD Call Stack Write Text"/WD_ReporterShapes).
         s.past_call_stack_mark |= crate::stream_call_stack::holds_mark(&text);
         enc_used = enc;
         Ok(text)
@@ -1971,7 +2122,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         crate::stream_call_stack::refuse_count("InStream.ReadText")?;
     }
     // The count is the bytes of the text in the stream's encoding, without the terminators (a UTF-16 `ab` is 4).
-    // UTF-8 counts its own bytes: `aéb` is 4 (streams/instream-outstream/StreamRawBytes.al:P175_Raw_EAcute_ReadText `utf8 utf8`).
+    // UTF-8 counts its own bytes: `aéb` is 4 (corpus:"LT P175 Stream Raw"/P175_Raw_EAcute_ReadText `utf8 utf8`).
     let n = if enc_used == Encoding::Utf8 {
         text.len() as i32
     } else {
@@ -1990,15 +2141,15 @@ fn is_unit(u: &[u8], c: u8) -> bool {
     }
 }
 
-/// `Read` into an Integer (4 bytes, little endian: streams/TestInOutStream.al
+/// `Read` into an Integer (4 bytes, little endian: corpus:"Test InOutStream"
 /// InOutStream_Write_Integer_ReadInteger) or a Byte (one byte: the HexOf helper of
-/// streams/TestStreamsRuntimeContracts.al reads a stream byte by byte). Other types are not pinned.
+/// corpus:"Probe Streams Contracts" reads a stream byte by byte). Other types are not pinned.
 fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // A type of fixed width other than a Char, on a plain stream: the end check and the read below under one borrow.
     if let [v] = &mut *a
         && !matches!(v, Value::Char(_))
         && let Ok(width) = crate::stream_read_typed::width_of(v)
-        && let Some(read) = read_fixed(r.as_deref_mut(), width)
+        && let Some(read) = read_fixed(r.as_deref_mut(), width, matches!(v, Value::Byte(_)))
     {
         return match read? {
             None => {
@@ -2019,7 +2170,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         return answer;
     }
     // A BigInteger length into a Text reads as the same Integer length, on a stream created without an encoding
-    // (streams/instream-outstream/StreamUncreatedUse.al:InStreamRead_TextWithBigIntegerLength, :139-147 and :167-178: 3, 0 and
+    // (corpus:"STR Uncreated Use Test"/InStreamRead_TextWithBigIntegerLength, corpus:"STR Uncreated Use Test"/TryReadWithLength, corpus:"STR Uncreated Use Test"/InStreamRead_TextWithBigIntegerLength: 3, 0 and
     // 10 on a six-byte stream). A Code, a negative length and another encoding are not measured and stay refused below.
     if let (2, Value::Text(_), Some(Value::BigInteger(n))) = (a.len(), &a[0], a.get(1))
         && let Ok(n) = i32::try_from(*n)
@@ -2036,17 +2187,17 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         a[0] = Value::Text(read?.into());
         return Ok(Value::Null);
     }
-    // Read(Text) of a stream that holds none raises (StreamUncreatedUse.al:UncreatedInStream_EveryMethod `in_read`).
+    // Read(Text) of a stream that holds none raises (corpus:"STR Uncreated Use Test"/UncreatedInStream_EveryMethod `in_read`).
     if a.len() == 1 && matches!(a[0], Value::Text(_) | Value::Code(_)) {
         crate::stream_cleared::refuse_uncreated(r.as_deref(), "Read")?;
     }
     // `Read(Text, Length)`: per encoding in `stream_read_len` (UTF-8 and the single-byte encodings); UTF-16 is not pinned beyond
-    // streams/W7StreamRead.al:375 ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
+    // corpus:"W7 Stream Read"/ReadTextWithLength_Utf16_WhatIsConsumed ReadTextWithLength_Utf16_WhatIsConsumed and stays refused.
     if let (2, Value::Text(_) | Value::Code(_), Some(Value::Integer(n))) = (a.len(), &a[0], a.get(1)) {
         let n = *n;
         let used = c.ret_used();
         // A stream whose owner went out of scope reads nothing: 0, and the text is empty
-        // (streams/instream-outstream/Y62GoneInStream.al:GoneStream_ReadAndPosition `step2` `0|[]`).
+        // (corpus:"LT Y62 Gone InStream"/GoneStream_ReadAndPosition `step2` `0|[]`).
         if used && with_in(r.as_deref_mut(), |s| Ok(s.owner_gone && s.rest().is_empty()))? {
             a[0] = Value::Text(String::new().into());
             return Ok(Value::Integer(0));
@@ -2082,13 +2233,13 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         let Some(width) = fixed_stream_width(&a[0], enc) else {
             return unsupported("InStream.Read with a length (not pinned)");
         };
-        // The length of the type reads as without one (streams/instream-outstream/StreamLengthIntegers.al:Integer_WriteReadLength_1
-        // `w4_rd`, :BigInteger_WriteReadLength_1 `w8_rd`, StreamLengthOthers.al `w12_rd`, `w16_rd`, `w1_rd`, `w4_rd`).
+        // The length of the type reads as without one (corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_1
+        // `w4_rd`, :BigInteger_WriteReadLength_1 `w8_rd`, corpus:"LT Q Stream Len Oth" `w12_rd`, `w16_rd`, `w1_rd`, `w4_rd`).
         if usize::try_from(n).ok() == Some(width) {
             return in_read(c, r, &mut a[..1]);
         }
         // Any other length raises before the stream is read, also on an empty stream; the position stays
-        // (StreamLengthIntegers.al:Integer_WriteReadLength_3 `r2_r`, `r2_rval` 0/No/1; :Integer_WriteReadLength_2 `w1_r`).
+        // (corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_3 `r2_r`, `r2_rval` 0/No/1; :Integer_WriteReadLength_2 `w1_r`).
         // The variable held its default value in every pinned case.
         if !is_default_fixed(&a[0]) {
             return unsupported("InStream.Read with a wrong length into a variable that holds a value (not pinned)");
@@ -2097,7 +2248,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     // A Text or Code: the inverse of `Write(Text)` (:OutStream_Write_BinaryFormsOfEachType pins the
     // characters and a zero byte). It takes the characters up to the zero byte, or to the end of the
-    // stream when there is none (streams/ProbeJsonAndInStreamBytes.al:InStreamRead_Text_OnWriteTextContent_NoTerminator,
+    // stream when there is none (corpus:"Probe Json Stream Bytes"/InStreamRead_Text_OnWriteTextContent_NoTerminator,
     // no error). The result is the number of bytes taken, the zero byte included
     // (:InStreamRead_Text_AfterWriteTextAndAfterWriteText_NonAscii returns 6 for 'hello' and for 'wörld',
     // :InStreamRead_Text_ReturnValueIsLength returns 7 for 'abcdef'). A Code variable is filled by
@@ -2111,8 +2262,8 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
                 return Ok((got.text, got.count));
             }
             // A UTF-8 byte order mark at the start of a stream created as UTF-8 is skipped (streams/
-            // DdStreamLeads.al:502 Item68_Utf8Bom `read utf8` 3 [97,98,99]). The count leaves the mark out when no zero byte
-            // follows (streams/instream-outstream/StreamReadMatrix.al:533 Matrix_Utf8Bom `u8 len -1` `2 [97]`); with one it is not pinned.
+            // corpus:"LT DD Stream Leads"/Item68_Utf8Bom#'read utf8' Item68_Utf8Bom `read utf8` 3 [97,98,99]). The count leaves the mark out when no zero byte
+            // follows (corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf8Bom `u8 len -1` `2 [97]`); with one it is not pinned.
             if s.pos == 0 && s.enc == Encoding::Utf8 && s.with_data(|d| d.starts_with(&[0xEF, 0xBB, 0xBF])) {
                 if used && s.with_data(|d| d[3..].contains(&0)) {
                     return unsupported(
@@ -2124,19 +2275,19 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             let unit = s.enc.unit();
             let rest = s.rest();
             // At the end of the stream the Text is emptied, no error. The result is 0 on a stream of the default encoding
-            // (streams/PnC20JsonStreams.al:312-318, `pastEnd`) and 1 on a UTF-8 one (misc/lt-probes-needed-5/
+            // (corpus:"LT PnC InStream Read Text"/Read_Text_EmptyAndMixed, `pastEnd`) and 1 on a UTF-8 one (misc/lt-probes-needed-5/
             // PnE04Streams.al:89 and :113, `atEnd`).
             if rest.is_empty() {
                 return Ok((String::new(), usize::from(s.enc == Encoding::Utf8)));
             }
             let end = rest.chunks_exact(unit).position(|u| u.iter().all(|b| *b == 0));
             // On a UTF-8 stream a text with no zero byte after it counts one more than its bytes as well: `hello` is 6
-            // (PnE04Streams.al:111, ReadText_Utf8_NoTerminator). On a single-byte stream the count is the bytes taken
-            // (streams/instream-outstream/StreamReadMatrix.al:145 Matrix_Abc `def len -1` `3`, :154, :157, :439 `rest 1 [98]`).
+            // (corpus:"LT PnE Stream Read"/ReadText_Utf8_NoTerminator, ReadText_Utf8_NoTerminator). On a single-byte stream the count is the bytes taken
+            // (corpus:"LT TF Stream Read Matrix"/Matrix_Abc#'def len -1' Matrix_Abc `def len -1` `3`, corpus:"LT TF Stream Read Matrix"/Matrix_Abc, corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Odd#'def len -1' `rest 1 [98]`).
             let utf8_unterminated = end.is_none() && s.enc == Encoding::Utf8;
             // Bytes that are not UTF-8 read as with an unbounded Length (`stream_read_len::utf8`): a lead byte alone at the
-            // end is dropped, FF raises (StreamReadMatrix.al:294 Matrix_EacuteLatin1 `u8 len -1` `1 []`, :353
-            // Matrix_TruncatedUtf8 `2 [97]`, :321-323 Matrix_ByteFF and :532-534 Matrix_Utf16Bom InvalidStreamData).
+            // end is dropped, FF raises (corpus:"LT TF Stream Read Matrix"/Matrix_EacuteLatin1#'u8 len -1' Matrix_EacuteLatin1 `u8 len -1` `1 []`, corpus:"LT TF Stream Read Matrix"/Matrix_TruncatedUtf8#'u8 len -1'
+            // Matrix_TruncatedUtf8 `2 [97]`, corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF Matrix_ByteFF and corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf16Bom InvalidStreamData).
             if s.enc == Encoding::Utf8 && std::str::from_utf8(&rest[..end.unwrap_or(rest.len())]).is_err() {
                 let got = crate::stream_read_len::utf8(s, i32::MAX)?;
                 return Ok((got.text, got.count));
@@ -2148,13 +2299,13 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             let counted = consumed + usize::from(utf8_unterminated);
             let body = &rest[..body_len];
             // Non-ASCII characters read as their characters on a UTF-8 stream, with and without a zero byte after them, the
-            // count in bytes as for ASCII (streams/PnE04Streams.al:118 ReadText_Utf8_NonAscii `7|wörld`; the
+            // count in bytes as for ASCII (corpus:"LT PnE Stream Read"/ReadText_Utf8_NonAscii ReadText_Utf8_NonAscii `7|wörld`; the
             // same file's TO_ReadText_NonAscii_NoTerminator `7|wörld` with no terminator,
             // `5|äö` then `5|€A`). A UTF-16 stream reads in `stream_read_len::utf16`.
-            // A call stack text reads back whole on every encoding (errors/WdCallStackWriteText.al:148-149 `read equal`).
+            // A call stack text reads back whole on every encoding (corpus:"LT WD Call Stack Write Text"/RoundTrip `read equal`).
             // Every MS-DOS byte from 128 up reads as `decode` gives it, as for ReadText: the 128 bytes in
-            // session-system/Y18NavAppResourceEncodings.al HighBytesMsDos `msdos read`, and F0 9F 98 80 through a Blob
-            // stream of the default and the MS-DOS encoding (streams/instream-outstream/StreamRawBytes.al P175_Raw_Emoji_Read
+            // corpus:"LT Y18 Res Encodings" HighBytesMsDos `msdos read`, and F0 9F 98 80 through a Blob
+            // stream of the default and the MS-DOS encoding (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read
             // `utf8 none`, `utf8 msdos`, `trunc none`).
             s.pos += consumed;
             Ok((s.enc.decode(body), counted))
@@ -2170,17 +2321,19 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     let width = crate::stream_read_typed::width_of(&a[0])?;
     // At the end of a stream that holds data nothing is read: the result is 0 and the variable takes its default value
-    // (streams/media/P102ReadTyped.al: every `pastend_*`). A stream without any data keeps the error below.
+    // (corpus:"LT P102 Read Typed": every `pastend_*`). A stream without any data keeps the error below.
+    let byte = matches!(a[0], Value::Byte(_));
     let at_end = with_in(r.as_deref_mut(), |s| {
-        // An empty stream is at its end like any other (types/variant/LTP89StreamNumbers.al:
-        // Integer_RoundTrip_PastEnd `read_empty`, with the second read raising: types/PRFileUpload.al:ReadFromUnfilledStream).
+        // An empty stream is at its end like any other (corpus:"LT P89 Stream Numbers":
+        // Integer_RoundTrip_PastEnd `read_empty`, with the second read raising: corpus:"PR File Upload Probe"/ReadFromUnfilledStream).
         let at = s.pos >= s.len();
         // The first read at the end answers 0; one after another read already hit the end raises.
-        let first = at && !s.hit_end;
-        if at {
-            s.hit_end = true;
-        }
-        Ok(first)
+        Ok(InState::first_read_at_end(
+            &mut s.hit_end,
+            &mut s.ended_by_read_text,
+            at,
+            byte,
+        ))
     })?;
     if at_end {
         a[0] = crate::stream_read_typed::default_after_end(&a[0]);
@@ -2188,7 +2341,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     // A Char: the default and MS-DOS encodings read one byte through the Byte to Char table, Windows reads it as it is, and UTF-8 and
     // UTF-16 read two bytes as one little-endian code unit, one byte left being read as 1 with the Char 0 (xmlports/shapes-properties/
-    // AyXmlPortAttributeWidth.al:295-420 ReadChar_*).
+    // corpus:"LT AY Width Tests" ReadChar_*).
     if let Value::Char(_) = a[0] {
         let (ch, count) = with_in(r, |s| {
             let pos = s.pos;
@@ -2198,7 +2351,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
                     .map(<[u8]>::to_vec)
             });
             let got = got.unwrap_or_default();
-            // Nothing left after an earlier read hit the end: the stream data error of every other type (StTStreams.al:235 ReadPastEnd).
+            // Nothing left after an earlier read hit the end: the stream data error of every other type (corpus:"LT StT Streams"/ReadPastEnd ReadPastEnd).
             if got.is_empty() {
                 return Err(crate::stream_read_len::invalid_data());
             }
@@ -2218,8 +2371,8 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     // Every width above is at most 16 bytes: the read copies into a fixed buffer, with no allocation per call.
     let read = with_in(r, |s| {
         let pos = s.pos;
-        // Fewer bytes than the type needs, also none at all: the stream data error (streams/TestProbeStreamContracts.al:
-        // Read_IntoTypes, a BigInteger or a Decimal read from 4 bytes; types/PRFileUpload.al:ReadFromUnfilledStream, a Byte).
+        // Fewer bytes than the type needs, also none at all: the stream data error (corpus:"PA Stream Contracts":
+        // Read_IntoTypes, a BigInteger or a Decimal read from 4 bytes; corpus:"PR File Upload Probe"/ReadFromUnfilledStream, a Byte).
         let got = s
             .with_data(|d| {
                 d.get(pos..pos + width).map(|b| {
@@ -2238,8 +2391,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
 
 pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Signal> {
     match r {
-        Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::OutStream(b, e, ..) => Ok((b.clone(), *e)),
+        Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
+            LibraryValue::OutStream(b, e, _, _, view) => {
+                crate::stream_live_view::follow_out(b, view)?;
+                Ok((b.clone(), *e))
+            }
             _ => unsupported("use of an OutStream that was never created"),
         },
         other => unsupported(format!("OutStream method on {}", other.describe())),
@@ -2249,27 +2405,29 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
 /// Writes serialised JSON (or other text a builtin produces) to an `OutStream` argument at its
 /// write position. The bytes are UTF-8 whatever the encoding of the stream: UTF-8, UTF-16, Windows and
 /// MS-DOS streams all receive the same bytes, and non-ASCII characters take their UTF-8 form
-/// (streams/ProbeJsonAndInStreamBytes.al:WriteTo_OutStream_Utf16_AsciiAndNonAscii, :WriteTo_OutStream_Windows_AsciiAndNonAscii,
+/// (corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Utf16_AsciiAndNonAscii, corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Windows_AsciiAndNonAscii,
 /// :WriteTo_OutStream_MsDos_AsciiAndNonAscii).
 pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<(), Signal> {
     let (b, _) = out_buf(Some(stream))?;
     // The stream does not move: a second `WriteTo` on the same stream writes over the first one's bytes, and the
-    // blob is not emptied (streams/PnC20JsonStreams.al:WriteTo_DefaultStream_And_Appending,
+    // blob is not emptied (corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending,
     // `[1,2]1}`). Pinned only for a stream nothing was written to; after other writes it is refused.
     if b.borrow().write_pos != 0 {
         return unsupported(
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
     }
-    write_bytes(&b, text.as_bytes());
-    b.borrow_mut().write_pos = 0;
-    Ok(())
+    crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+        write_bytes(&b, text.as_bytes());
+        b.borrow_mut().write_pos = 0;
+        Ok(())
+    })
 }
 
 /// `BigText.Write(OutStream)`: the text in the stream's encoding, appended at the stream's position like `WriteText`, so a stream
 /// written to before takes the text after it and a later `WriteText` or `Write` goes after it
-/// (streams/instream-outstream/BigTextWriteEdges.al:Write_AfterWriteText_SameStream, WriteText_AfterBigTextWrite_SameStream;
-/// corpus streams/StTBigText.al:WriteToStreamAndRead, :WriteReadLargeText). Pinned bytes: ASCII; for a default or MS-DOS stream
+/// (corpus:"LT BTW Tests"/Write_AfterWriteText_SameStream, WriteText_AfterBigTextWrite_SameStream;
+/// corpus:"LT StT BigText"/WriteToStreamAndRead, corpus:"LT StT BigText"/WriteReadLargeText). Pinned bytes: ASCII; for a default or MS-DOS stream
 /// `84 B1 3F` for a-umlaut, euro sign and the Cyrillic zhe, for Windows `E4 80 3F`, for UTF-8 and UTF-16 the plain encoding of
 /// the same three (BigTextWriteEdges.al:Write_NonAscii_*). A character beyond those and the characters the other stream writes
 /// pin (`Encoding::encode_pinned`) is refused.
@@ -2285,7 +2443,7 @@ fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
 pub(crate) fn write_bigtext(stream: &mut Value, text: &str) -> Result<(), Signal> {
     let (b, enc) = out_buf(Some(stream))?;
     // The characters `OutStream.Write(Text)` pins are written the same way, best fit included: é, ß, “, Ω, 中, a surrogate pair
-    // and a no-break space on a default, MS-DOS, Windows and UTF-16 stream (streams/AuEdgeTests.al:250-318,
+    // and a no-break space on a default, MS-DOS, Windows and UTF-16 stream (corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_MSDosAndUtf16Stream,
     // BigText_Write_OtherChars_*).
     let text = write_best_fit(enc, text);
     if !enc.write_text_pinned(&text) {
@@ -2330,7 +2488,7 @@ pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
 
 /// Takes what remains of an `InStream` argument as text, for a parser that reads bytes (JSON
 /// `ReadFrom`). The bytes are read as UTF-8 whatever the encoding of the stream, and a UTF-8 byte
-/// order mark is skipped (streams/ProbeJsonAndInStreamBytes.al:ReadFrom_InStream_WithBomAndWithout, on a
+/// order mark is skipped (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout, on a
 /// default, Windows-encoded stream). That is the inverse of [`write_serialised_text`]; bytes that are not
 /// UTF-8 are refused. The stream does not move.
 pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal> {
@@ -2344,8 +2502,8 @@ pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal>
                 "reading bytes with NUL characters (UTF-16 text?) from an InStream as UTF-8 (not pinned)".into(),
             ));
         }
-        // The stream does not move: `EOS` stays false after the read (streams/PnC20JsonStreams.al:
-        // ReadFrom_RestOfStream, `eosAfter` = No), as for `XmlDocument.ReadFrom`.
+        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
+        // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
         Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
     })
 }
@@ -2409,7 +2567,7 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     let text = match a.first() {
         None => "\r\n".to_string(),
         Some(v) => match crate::native::text_of_carrying_call_stack(v) {
-            // Half of a surrogate pair is written as U+FFFD on a UTF-8 and a UTF-16 stream (ADR-068; streams/StTEncodings.al:249-265
+            // Half of a surrogate pair is written as U+FFFD on a UTF-8 and a UTF-16 stream (ADR-068; corpus:"LT StT Encodings"/LoneSurrogate
             // LoneSurrogate: 'a' + D83D + 'b' is 5 bytes in UTF-8 and 6 in UTF-16, and reads back as `a,U+FFFD,b`). Other
             // encodings are not pinned.
             Some(t) if t.has_lone() => {
@@ -2424,8 +2582,8 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             None => return unsupported("OutStream.WriteText of a value that is not text"),
         },
     };
-    // A call stack text is written on every encoding (errors/WdCallStackWriteText.al:128, WD_*_Collected_WriteText); the
-    // stream holds StrLen bytes of it (:136), and StrLen of its untracked frames is not known (`stream_call_stack`).
+    // A call stack text is written on every encoding (corpus:"LT WD Call Stack Write Text"/RoundTrip, WD_*_Collected_WriteText); the
+    // stream holds StrLen bytes of it (corpus:"LT WD Call Stack Write Text"/RoundTrip), and StrLen of its untracked frames is not known (`stream_call_stack`).
     if crate::stream_call_stack::holds_mark(&text) && c.ret_used() {
         crate::stream_call_stack::refuse_count("OutStream.WriteText")?;
     }
@@ -2448,16 +2606,22 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         enc.encode(&text)
     };
-    write_text_bytes(&b, &bytes, &text);
     if a.len() == 1 {
+        // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
+            write_text_bytes(&b, &bytes, &text);
+            Ok(())
+        })?;
         b.borrow_mut().line_breaks.note_text_write(enc);
+    } else {
+        write_text_bytes(&b, &bytes, &text);
     }
     Ok(Value::Integer(bytes.len() as i32))
 }
 
 /// A Date as 4 bytes little endian: 0 for `0D`, else twice the day number (`0001-01-01` is day 1)
 /// plus 731, plus 1 for a closing date. Fits every measured value: 1753-01-01, 1900-01-01, 2000-01-01,
-/// 2024-03-05, 9999-12-31 and the closing date of 2024-12-31 (streams/TestStreamsBinaryDateDecimalContracts.al:80-90).
+/// 2024-03-05, 9999-12-31 and the closing date of 2024-12-31 (corpus:"Probe Streams Binary"/Write_Date_IsTheDayNumberAsFourBytes, corpus:"Probe Streams Binary"/Write_Decimal_IsTwelveBytes_ExponentThenPackedDigits).
 fn date_bytes(day: i32, closing: bool) -> Result<Vec<u8>, Signal> {
     let n = match (day, closing) {
         (0, false) => 0,
@@ -2467,7 +2631,7 @@ fn date_bytes(day: i32, closing: bool) -> Result<Vec<u8>, Signal> {
     Ok(n.to_le_bytes().to_vec())
 }
 
-/// A Decimal as 12 bytes (streams/TestStreamsBinaryDateDecimalContracts.al:7-12, :94-106): byte 0 holds
+/// A Decimal as 12 bytes (the file header of corpus:"Probe Streams Binary", corpus:"Probe Streams Binary"/Write_Decimal_IsTwelveBytes_ExponentThenPackedDigits, corpus:"Probe Streams Binary"/Write_Decimal_ReadsBackUnchanged): byte 0 holds
 /// the sign (0x80) and the decimal exponent of the first digit plus 0x40 (1 is 0x40, 100 is 0x42, 0.01
 /// is 0x3E); bytes 1 to 9 hold 18 digits as packed BCD, the first digit in the high nibble of byte 9, the
 /// digits after the last significant one are zero; bytes 10 and 11 are zero. Zero is twelve zero bytes.
@@ -2479,7 +2643,7 @@ fn decimal_bytes(d: &rust_decimal::Decimal) -> Result<Vec<u8>, Signal> {
     let digits = d.mantissa().unsigned_abs().to_string();
     let exponent = digits.len() as i32 - 1 - d.scale() as i32;
     let digits = digits.trim_end_matches('0');
-    // Digits after the 18th are dropped (streams/instream-outstream/PnAStreamDecimalBytes.al:Write_Decimal_Tiny, `thirds-28-places`:
+    // Digits after the 18th are dropped (corpus:"LT PnA Stream DecBytes"/Write_Decimal_Tiny, `thirds-28-places`:
     // 28 threes write 18). Whether a dropped digit of 5 or more rounds up is not pinned: refused.
     let digits = if digits.len() > 18 {
         if digits.as_bytes()[18] >= b'5' {
@@ -2511,10 +2675,13 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
     }
     let (b, enc) = out_buf(r.as_deref_mut())?;
     // A Record or a RecordId cannot be written to a stream of a Blob or a Temp Blob, with a length or without one: the error
-    // is raised and nothing is written (streams/media/P102WriteRecord.al:26 and :45, streams/instream-outstream/
-    // StreamLengthOthers.al:Record_RecordId_WriteLength, types/AjMisc.al:175-176 and :221).
+    // is raised and nothing is written (corpus:"LT P102 Write Record"/P102_RecordId, corpus:"LT P102 Write Record"/P102_Record, streams/instream-outstream/
+    // corpus:"LT Q Stream Len Oth"/Record_RecordId_WriteLength, corpus:"LT AJ Misc"/OutStream_Write_RecordId_And_Label, corpus:"LT AJ Misc"/OutStream_Write_BigText_Record_JsonObject).
     let record_kind = match &a[0] {
         Value::Record(rec) => Some(rec.try_borrow().map(|r| r.temporary).unwrap_or(true)),
+        v if crate::value::record_id_no_table(v).is_some() => {
+            return unsupported("OutStream.Write of a RecordId of a table number no table has (not pinned)");
+        }
         Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::RecordId { .. }).then_some(false),
         _ => None,
     };
@@ -2529,20 +2696,20 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         })));
     }
     // `Write(Text, Length)` writes the first Length characters (all of a shorter text) and the zero byte
-    // (streams/TestProbeStreamContracts.al:WriteText_NonAscii_Char_Byte_Length, `write_text_len3`, `write_text_len5_over`).
+    // (corpus:"PA Stream Contracts"/WriteText_NonAscii_Char_Byte_Length, `write_text_len3`, `write_text_len5_over`).
     if a.len() == 2
         && let Value::Integer(n) = a[1]
         && let Some(width) = fixed_stream_width(&a[0], enc)
     {
-        // The length of the type writes as without one (streams/instream-outstream/StreamLengthIntegers.al:Integer_WriteReadLength_1
-        // `w4_wret`, :BigInteger_WriteReadLength_1 `w8_wret`, StreamLengthOthers.al `w12_wret`, `w16_wret`, `w1_wret`, `w4_wret`).
+        // The length of the type writes as without one (corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_1
+        // `w4_wret`, :BigInteger_WriteReadLength_1 `w8_wret`, corpus:"LT Q Stream Len Oth" `w12_wret`, `w16_wret`, `w1_wret`, `w4_wret`).
         if usize::try_from(n).ok() == Some(width) {
             return out_write(c, r, &mut a[..1]);
         }
         if n < 0 {
             return unsupported("OutStream.Write with a negative length of a fixed-size value (not pinned)");
         }
-        // Any other length raises and writes nothing (StreamLengthIntegers.al:Integer_WriteReadLength_2 `w1_w`, `w1_bytes` 0:).
+        // Any other length raises and writes nothing (corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_2 `w1_w`, `w1_bytes` 0:).
         // Only the used result is pinned.
         if !c.ret_used() {
             return unsupported("OutStream.Write with a wrong length, result unused (not pinned)");
@@ -2555,7 +2722,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
                 "OutStream.Write with a length of something else than a Text and an Integer (not pinned)",
             );
         };
-        // A negative length writes the whole text (streams/media/P102WriteTextLike.al:P102_Text `lenneg_ret`).
+        // A negative length writes the whole text (corpus:"LT P102 Write TextLike"/P102_Text `lenneg_ret`).
         // A Code ignores the length and writes the whole text (:P102_Code `len2_ret` is 5).
         let take = if *n < 0 || matches!(a[0], Value::Code(_)) {
             usize::MAX
@@ -2563,7 +2730,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             usize::try_from(*n).unwrap_or(0)
         };
         let cut: String = t.chars().take(take).collect();
-        // Non-ASCII characters are written as the text without a length writes them (streams/instream-outstream/StreamLengthOthers.al
+        // Non-ASCII characters are written as the text without a length writes them (corpus:"LT Q Stream Len Oth"
         // Text_WriteLength_NonAscii, corpus PR 1248: `¶` is 14, `é` 82, `€` B1, then the terminator; al-runner issue 7387).
         let cut = if cut.is_ascii() {
             cut
@@ -2583,7 +2750,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         return unsupported("OutStream.Write with more arguments (not pinned)");
     }
     let bytes: Vec<u8> = match &a[0] {
-        // A Char is one byte in the stream's encoding (streams/TestProbeStreamContracts.al:WriteText_NonAscii_Char_Byte_Length:
+        // A Char is one byte in the stream's encoding (corpus:"PA Stream Contracts"/WriteText_NonAscii_Char_Byte_Length:
         // 65 is 41, 228 is 84 on a default stream); a Char of the Byte to Char table above 255 is its byte on an MS-DOS
         // stream (`msdos_table_byte`).
         Value::Char(c)
@@ -2593,7 +2760,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         {
             enc.encode(&char::from_u32(u32::from(*c)).expect("checked").to_string())
         }
-        // Another Char is the byte the text of that one character writes (StreamLengthOthers.al Char_WriteReadLength_High_1, _2,
+        // Another Char is the byte the text of that one character writes (corpus:"LT Q Stream Len Oth" Char_WriteReadLength_High_1, _2,
         // corpus PR 1248: 182 is 14, 128 is 3F, 255 is 98, 256 is 41, 8364 is B1; al-runner issue 7387).
         Value::Char(c)
             if char::from_u32(u32::from(*c))
@@ -2605,7 +2772,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             ))
         }
         // A Guid is written as .NET writes it: the first three groups little endian
-        // (streams/TestProbeStreamContracts.al:WriteBooleanGuidBigIntegerOthers).
+        // (corpus:"PA Stream Contracts"/WriteBooleanGuidBigIntegerOthers).
         Value::Guid(g) => {
             let mut v = g.to_vec();
             v[0..4].reverse();
@@ -2614,10 +2781,10 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             v
         }
         // One byte: the probe's blob writer builds the streams BigText.Read decodes from `Write(Byte)` alone
-        // (corpus types/PEOptionEnumBigText.al:313-333, whose results fix the bytes on BC 27.5).
+        // (corpus:"PE BigText Probe"/Blob, whose results fix the bytes on BC 27.5).
         Value::Byte(b) => vec![*b],
         Value::Integer(n) => n.to_le_bytes().to_vec(),
-        // An Option is its ordinal in 4 bytes (streams/instream-outstream/StreamLengthOthers.al:Option_WriteReadLength_1 `nb_bytes`
+        // An Option is its ordinal in 4 bytes (corpus:"LT Q Stream Len Oth"/Option_WriteReadLength_1 `nb_bytes`
         // 4:01000000 for the second member).
         Value::Option(n, _) => n.to_le_bytes().to_vec(),
         Value::Boolean(v) => i32::from(*v).to_le_bytes().to_vec(),
@@ -2629,11 +2796,11 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         Value::Date(d, closing) => date_bytes(*d, *closing)?,
         Value::Decimal(d) => decimal_bytes(d)?,
         // Non-ASCII characters are pinned only for a Windows stream, as one cp1252 byte each
-        // (streams/ProbeJsonAndInStreamBytes.al:InStreamRead_Text_AfterWriteTextAndAfterWriteText_NonAscii:
+        // (corpus:"Probe Json Stream Bytes"/InStreamRead_Text_AfterWriteTextAndAfterWriteText_NonAscii:
         // 'wörld' is 77 F6 72 6C 64 00).
-        // The text ends at its first NUL character (types/variant/LTP89StreamText.al:Text_BytesWritten `nul_char`).
+        // The text ends at its first NUL character (corpus:"LT P89 Stream Text"/Text_BytesWritten `nul_char`).
         // Cyrillic and Japanese text on every encoding: `Encoding::write_text_pinned`.
-        // A call stack text is written on every encoding (errors/WdCallStackWriteText.al:130, WD_*_Collected_Write).
+        // A call stack text is written on every encoding (corpus:"LT WD Call Stack Write Text"/RoundTrip, WD_*_Collected_Write).
         Value::Text(t) | Value::Code(t)
             if enc.write_text_pinned(
                 &write_best_fit(enc, t.split('\0').next().unwrap_or_default())
@@ -2665,7 +2832,7 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
 }
 
 /// The bytes `Write(Value)` and `Read(Value)` take for a type whose length form is pinned
-/// (streams/instream-outstream/StreamLengthIntegers.al and StreamLengthOthers.al: Integer, Boolean and Option 4, BigInteger 8,
+/// (corpus:"LT Q Stream Len Int" and corpus:"LT Q Stream Len Oth": Integer, Boolean and Option 4, BigInteger 8,
 /// Byte 1, Decimal 12, Guid 16, and Char 1 on a stream of the default encoding).
 fn fixed_stream_width(v: &Value, enc: Encoding) -> Option<usize> {
     match v {
@@ -2694,119 +2861,13 @@ fn is_default_fixed(v: &Value) -> bool {
 }
 
 /// "An invalid length 1 was specified in stream function. 4 was expected." (InvalidStreamLength,
-/// streams/instream-outstream/StreamLengthIntegers.al:Integer_WriteReadLength_2 `w1_w`).
-fn invalid_stream_length(given: i32, width: usize) -> Signal {
+/// corpus:"LT Q Stream Len Int"/Integer_WriteReadLength_2 `w1_w`).
+pub(crate) fn invalid_stream_length(given: i32, width: usize) -> Signal {
     Signal::Error(Box::new(crate::native::AlError {
         message: format!("An invalid length {given} was specified in stream function. {width} was expected."),
         code: "InvalidStreamLength".into(),
         ..Default::default()
     }))
-}
-
-/// `CopyStream(OutStream, InStream [, BytesToRead])`: copies what remains of the source.
-fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    // One side is a .NET stream: the context copies the bytes through its host (ADR-024).
-    if matches!(&a[0], Value::DotNet(_)) || matches!(&a[1], Value::DotNet(_)) {
-        let count = match a.get(2) {
-            None => None,
-            Some(Value::Integer(n)) if *n >= 0 => Some(i64::from(*n)),
-            Some(other) => return unsupported(format!("CopyStream with a byte count of {}", other.describe())),
-        };
-        return match ctx.copy_stream_dotnet(&a[0], &a[1], count) {
-            Some(r) => r.map(|()| Value::Boolean(true)),
-            None => unsupported("CopyStream with a DotNet stream needs a .NET host"),
-        };
-    }
-    if a.len() > 2 {
-        return copy_stream_count(ctx, a);
-    }
-    match (
-        crate::stream_cleared::never_created(Some(&a[0])),
-        crate::stream_cleared::never_created(Some(&a[1])),
-    ) {
-        (true, true) => return crate::stream_cleared::copy_both_uncreated(ctx.ret_used()),
-        (true, false) => {
-            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "OutStream", Value::Boolean(false));
-        }
-        (false, true) => {
-            return crate::stream_cleared::uncreated_result(ctx.ret_used(), "InStream", Value::Boolean(false));
-        }
-        (false, false) => {}
-    }
-    // Content carried unread in the company build (owner decision 2026-10-23 "Carry bytes unread", `is_carried_mark`): the
-    // target becomes an opaque copy; the source has no bytes to drain.
-    if ctx.company_build()
-        && let Some(mark) = carried_mark_of_in(&a[1])
-    {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
-        mark_carried(&out, mark);
-        return Ok(Value::Boolean(true));
-    }
-    // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
-    if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
-        let bytes = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => s.drain_placeholder(),
-            _ => unreachable!("of_in found an InStream"),
-        };
-        let appended = write_bytes_at(&out, &bytes);
-        // Another mark the target holds refuses more than this one and stays.
-        let mut buf = out.borrow_mut();
-        if crate::rendered_text::is_written(&mark) {
-            // A copy of a text with rendered content is that text only when it was appended (`rendered_text::mark_written`).
-            crate::rendered_text::mark_written(&mut buf, mark, appended);
-        } else if buf.render_pending.is_none() {
-            buf.render_pending = Some(mark);
-        }
-        return Ok(Value::Boolean(true));
-    }
-    let (out, _) = out_buf(Some(&mut a[0]))?;
-    let bytes = with_in(Some(&mut a[1]), |s| Ok(s.drain()))?;
-    write_bytes(&out, &bytes);
-    Ok(Value::Boolean(true))
-}
-
-/// `CopyStream(OutStream, InStream, BytesToRead)` (streams/StTCopyBlob.al): a count the source still holds copies that many
-/// bytes, moves the source on and answers true (:77-80 `copied` Yes, `source-pos` 5; :187 copies `ab`); 0 copies nothing and
-/// answers true (:117-122 `copied0`, `pos0` 1); from an empty source it answers false and writes nothing (:144-157). A count
-/// beyond what is left of a source with data (:81-84 answers false but leaves EOS No), a negative count and a false answer in
-/// statement form are not pinned.
-fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
-    let Value::Integer(n) = a[2] else {
-        return unsupported("CopyStream with a byte count that is not an Integer (not pinned)");
-    };
-    let Ok(n) = usize::try_from(n) else {
-        return unsupported("CopyStream with a negative byte count (not pinned)");
-    };
-    if ctx.company_build() && carried_mark_of_in(&a[1]).is_some() {
-        return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
-    }
-    let used = ctx.ret_used();
-    let (out, _) = out_buf(Some(&mut a[0]))?;
-    let bytes = with_in(Some(&mut a[1]), |s| {
-        let left = s.len().saturating_sub(s.pos);
-        if s.is_empty() && n > 0 {
-            if !used {
-                return unsupported("CopyStream with a byte count from an empty stream, result unused (not pinned)");
-            }
-            return Ok(None);
-        }
-        if s.is_empty() || n > left {
-            return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
-        }
-        let taken = s.rest()[..n].to_vec();
-        s.pos += n;
-        Ok(Some(taken))
-    })?;
-    match bytes {
-        Some(b) => {
-            if !b.is_empty() {
-                write_bytes(&out, &b);
-            }
-            Ok(Value::Boolean(true))
-        }
-        None => Ok(Value::Boolean(false)),
-    }
 }
 
 // ------------------------------------------------------- arrays and strings
@@ -2819,7 +2880,7 @@ fn array_of(v: &Value) -> Result<Rc<RefCell<Vec<Value>>>, Signal> {
 }
 
 /// `CompressArray(StringArray)`: empty strings are removed, the rest shifts left, and the tail is
-/// blank; returns the number of non-empty strings (streams/TestArrayStreamContracts.al).
+/// blank; returns the number of non-empty strings (corpus:"Test Array Stream Contracts").
 fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let arr = array_of(&a[0])?;
     let mut arr = arr.borrow_mut();
@@ -2850,7 +2911,7 @@ fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResul
     let src = src.borrow();
     let mut dst = dst.borrow_mut();
     // The length parameter is the Length given, else what is left of the source from Position on. When it is not the length of
-    // the destination, the copy raises (collections/Arrays.al:CopyArray_Forms `af30`, `af37`, `af44`, `into smaller`,
+    // the destination, the copy raises (corpus:"LT SyT Arrays"/CopyArray_Forms `af30`, `af37`, `af44`, `into smaller`,
     // `from 6`, `from 0`, `count 6`, `count -1`, `from 5 count 2`; CopyArray_Texts). Position 0 and 6 of 5 are pinned, others outside are not.
     let length = match a.get(3) {
         Some(Value::Integer(n)) => i64::from(*n),
@@ -2898,7 +2959,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("InStream", "Read", _) => in_read,
         ("OutStream", "WriteText", _) => out_write_text,
         ("OutStream", "Write", _) => out_write,
-        ("System", "CopyStream", _) => copy_stream,
+        ("System", "CopyStream", _) => crate::stream_copy::copy_stream,
         ("System", "CompressArray", _) => compress_array,
         ("System", "CopyArray", _) => copy_array,
         _ => return None,
@@ -2920,3 +2981,7 @@ mod read_fixed_tests;
 #[cfg(test)]
 #[path = "stream_blob_cell_tests.rs"]
 mod blob_cell_tests;
+
+#[cfg(test)]
+#[path = "stream_end_tests.rs"]
+mod end_tests;

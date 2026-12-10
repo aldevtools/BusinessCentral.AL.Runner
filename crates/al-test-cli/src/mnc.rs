@@ -110,31 +110,40 @@ pub fn parse_case(name: &str, text: &str) -> Result<Case, String> {
 
 /// The cases of `dir` (the `cases` folder, or the folder that holds it), in file order.
 pub fn read_cases(dir: &Path) -> Result<Vec<Case>, String> {
-    let cases = if dir.join("cases").is_dir() {
-        dir.join("cases")
-    } else {
-        dir.to_path_buf()
-    };
+    let cases = cases_folder(dir);
     let mut files: Vec<PathBuf> = std::fs::read_dir(&cases)
         .map_err(|e| format!("{}: {e}", cases.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "al"))
         .collect();
     files.sort();
+    files.iter().map(|p| read_case_file(&cases, p)).collect()
+}
+
+/// The case `<stem>.al` of `dir` (the `cases` folder, or the folder that holds it).
+pub fn read_case(dir: &Path, stem: &str) -> Result<Case, String> {
+    let cases = cases_folder(dir);
+    read_case_file(&cases, &cases.join(format!("{stem}.al")))
+}
+
+fn cases_folder(dir: &Path) -> PathBuf {
+    if dir.join("cases").is_dir() {
+        dir.join("cases")
+    } else {
+        dir.to_path_buf()
+    }
+}
+
+/// The case in file `p` of the `cases` folder `cases`, with the corpus apps it depends on.
+fn read_case_file(cases: &Path, p: &Path) -> Result<Case, String> {
+    let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut case = parse_case(&name, &text)?;
     // The corpus apps sit next to the must-not-compile folder (`tests/al-language-xapp-a`, ...).
-    let tests = cases.parent().and_then(Path::parent);
-    files
-        .iter()
-        .map(|p| {
-            let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-            let mut case = parse_case(&name, &text)?;
-            if let Some(tests) = tests {
-                case.corpus_deps = crate::deps::corpus_apps_named(tests, &case.depends)?;
-            }
-            Ok(case)
-        })
-        .collect()
+    if let Some(tests) = cases.parent().and_then(Path::parent) {
+        case.corpus_deps = crate::deps::corpus_apps_named(tests, &case.depends)?;
+    }
+    Ok(case)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -225,11 +234,19 @@ fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResul
     let major = u32::from(bc_major);
     // The case's app comes first (file 0 is the case); the corpus apps of `@depends` follow, from source. It depends
     // on the named ones only: an app sees what it declares (`al_sema::workspace`).
-    let corpus_apps: Vec<AppSource> = case
+    // Each is an app folder: its app.json says `propagateDependencies` (al-sema `Workspace::set_propagate_dependencies`).
+    let (corpus_apps, propagate): (Vec<AppSource>, Vec<Option<(String, bool)>>) = case
         .corpus_deps
         .iter()
-        .filter_map(|d| crate::runtime::load_app(d).ok())
-        .collect();
+        .filter_map(|d| {
+            let app = crate::runtime::load_app(d).ok()?;
+            let manifest = crate::runtime::load_manifest(d).ok();
+            let propagate = manifest.and_then(|m| Some((app.id.clone(), m.propagate_dependencies?)));
+            Some((app, propagate))
+        })
+        .unzip();
+    let mut propagate: Vec<(String, bool)> = propagate.into_iter().flatten().collect();
+    propagate.push(("mnc".into(), false));
     let dependencies = corpus_apps
         .iter()
         .filter(|a| case.depends.iter().any(|n| n.trim().eq_ignore_ascii_case(&a.name)))
@@ -242,7 +259,8 @@ fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResul
         files: vec![("src/case.al".into(), case.source.clone())],
     }];
     apps.extend(corpus_apps);
-    let ws = Workspace::load(apps, &case_symbols(bc_major));
+    let mut ws = Workspace::load(apps, &case_symbols(bc_major));
+    ws.set_propagate_dependencies(propagate);
     let members = al_sema::members::build(&ws);
     // The corpus apps' runtime on this leg (`oracle.toml` app_runtime): 16.1, 17.1, 18.0, unless `@appjson` names one.
     let runtime = case.appjson_runtime.or_else(|| {

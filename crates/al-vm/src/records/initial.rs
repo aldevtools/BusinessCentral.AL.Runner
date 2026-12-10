@@ -1,12 +1,13 @@
 //! The field values of a fresh record (`Session::initial_fields`): each field's `InitValue` where declared, else its type's
-//! default, worked out once per table and session (`InitialFields`), the state of a fresh record variable
+//! default, worked out once per table and session (`InitialFields`; not for a table with an InitValue at the limit of a
+//! Decimal, whose assumption each build marks), the state of a fresh record variable
 //! (`Session::fresh_record`), and a record state built around given field values (`state_with_fields`).
 //!
 //! the field values of a fresh record (moved out of `records.rs`): each field's `InitValue` where
 //! declared, else its type's default, worked out once per table and session (`InitialFields`,
 //! `Session::initial_cache`; a shared object such as a Blob is built fresh for each record, and a
 //! table without one hands out the cached values as a shared `Fields`), with the InitValue of a table
-//! extension field of an app not installed yet cleared (Y8InstallOrderTests.al:88-110). Also
+//! extension field of an app not installed yet cleared (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall). Also
 //! `state_with_fields`, a copy of a record's state around given field values. Entry points:
 //! `Session::initial_fields`, `state_with_fields`.
 
@@ -47,6 +48,13 @@ impl Session {
             return Fields::default();
         };
         let fields: Vec<Value> = t.fields.iter().map(|f| self.initial_field(f)).collect();
+        // An InitValue that is a Decimal literal at the limit is built for every record, so each test that builds one marks
+        // its assumption (`ops::held_at_limit`, as `Session::constant_cached` does for a literal in code).
+        if fields.iter().any(ops::held_at_limit) {
+            let mut fields = fields.into();
+            self.clear_uninstalled_init_values(table, &mut fields);
+            return fields;
+        }
         let fresh: Rc<[usize]> = fields
             .iter()
             .enumerate()
@@ -92,7 +100,7 @@ impl Session {
     }
 
     /// The InitValue of a table extension field of an app not installed yet does not apply: the field holds its type's
-    /// default (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, row 1 that XApp A's install writes has an empty
+    /// default (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, row 1 that XApp A's install writes has an empty
     /// "Y8 XB Mark", XApp B's InitValue 'B init' applies to B's own install row and at test time).
     /// It takes `&mut` to `fields` only for a slot it clears, so a shared buffer stays shared unless one is cleared.
     fn clear_uninstalled_init_values(&mut self, table: usize, fields: &mut Fields) {
@@ -149,6 +157,9 @@ impl Session {
             touched: false,
             assigned: false,
             inserted: false,
+            fields_from_other: false,
+            whole_write_unmeasured: false,
+            copied_in: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,
@@ -161,9 +172,13 @@ impl Session {
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,
+            buffer_assumption: None,
+            failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
+            codeunit_read: Default::default(),
+            methods: Default::default(),
         }
     }
 
@@ -198,4 +213,28 @@ pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
     };
     st.fields = fields;
     st
+}
+
+/// The record has the view a declared variable without attributes starts with (`Session::fresh_record`): filter group 0, no
+/// marks, not MarkedOnly, the primary key ascending, the session company, no buffer refused as unpinned, no RunPageLink, the
+/// default ReadIsolation, a full load, no auto-calculated fields and SecurityFiltering Validated, pinned.
+pub(crate) fn declared_view(rec: &RecordState) -> bool {
+    rec.filter_group == 0
+        && rec.marks.is_empty()
+        && !rec.marked_only
+        && rec.key == 0
+        && rec.adhoc.is_none()
+        && rec.ascending
+        && rec.field_descending == 0
+        && rec.company.is_none()
+        && rec.unpinned_buffer.is_none()
+        && rec.run_page_link.is_none()
+        && rec.read_isolation == 0
+        && rec.load.list.request().is_none()
+        && !rec.load.partial
+        && rec.auto_calc.is_empty()
+        && rec.security_filtering == 0
+        && rec.declared_security_filtering == 0
+        && !rec.security_filtering_unpinned
+        && !rec.declared_security_filtering_unpinned
 }

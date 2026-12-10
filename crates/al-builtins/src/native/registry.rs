@@ -1,18 +1,27 @@
 use super::*;
+use crate::text::Txt;
 
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
 
 pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
-    ("System.Format#1", format_1),
-    ("System.Format#2", format_2),
-    ("System.FormatVariant#1", format_variant),
+    // A Variant holding a captioned Option field formats with its captions (`conv::option_field_variant::format`).
+    ("System.Format#1", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_1, false)
+    }),
+    ("System.FormatRecordId#1", format_record_id),
+    ("System.Format#2", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_2, true)
+    }),
+    ("System.FormatVariant#1", |c, r, a| {
+        crate::conv::option_field_variant::format(c, r, a, format_variant, false)
+    }),
     ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
     }),
-    // `FieldRef.SetRange`, `FieldRef.SetFilter` and `Record.SetRange` by how their values are written (lowering picks them,
-    // al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
+    // `FieldRef.SetRange`, `FieldRef.SetFilter`, `Record.SetRange` and `Record.SetFilter` by how their values are written
+    // (lowering picks them, al-sema `setrange_written`): the VM converts a value of another type than the field's by it.
     ("FieldRef.SetRangeTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetRangeTyped#1", r, a)
     }),
@@ -25,13 +34,34 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterTyped#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterTyped#1", r, a)
     }),
+    ("FieldRef.SetFilterLabel#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterLabel#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
     }),
+    ("FieldRef.SetFilterFieldRefValue#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterFieldRefValue#1", r, a)
+    }),
+    ("FieldRef.SetRangeFieldRefValue#1", |c, r, a| {
+        c.ref_op("FieldRef.SetRangeFieldRefValue#1", r, a)
+    }),
     ("Record.SetRangeVariant#1", |c, r, a| c.record_setrange_variant(r, a)),
+    ("Record.SetRangeFieldRefValue#1", |c, r, a| {
+        c.record_setrange_fieldref_value(r, a)
+    }),
+    ("Record.SetRangeVariantFieldRefValue#1", |c, r, a| {
+        c.record_setrange_variant_fieldref_value(r, a)
+    }),
+    ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
+    ("Record.SetRangeText#1", |c, r, a| c.record_setrange_text(r, a)),
+    ("Record.SetFilterText#1", |c, r, a| c.record_setfilter_text(r, a)),
+    ("Record.SetFilterFieldRefValue#1", |c, r, a| {
+        c.record_setfilter_fieldref_value(r, a)
+    }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
-    // ordinal digits (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:532-597).
+    // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {
         c.set_value_from_variant(true);
         let out = c.page(crate::page_op::PageOp::TestFieldSetValue, r, a);
@@ -42,6 +72,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
+    ("System.FromIsolationLevel#1", from_isolation_level),
     ("System.OptionCaptionML#1", option_caption_ml),
     ("System.Evaluate#1", crate::evaluate::evaluate),
     (
@@ -60,7 +91,12 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateDateVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
+    ("System.EvaluateLocalVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateOptionField#1", crate::evaluate::evaluate_option_field),
+    (
+        "System.EvaluateIsolationLevelVariable#1",
+        crate::evaluate::evaluate_isolation_level_variable,
+    ),
     ("Blob.LengthSign#1", crate::stream::blob_length_sign),
     ("System.Abs#1", abs),
     ("System.AbsFieldValue#1", abs_field_value),
@@ -98,17 +134,19 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.Hyperlink#1", hyperlink),
     ("System.Variant2Date#1", variant_2_date),
     ("System.Variant2Time#1", variant_2_time),
-    // Whether the host can create tasks is not pinned (corpus session-system/TestTaskSchedulerCloudBehavior.al
+    // Whether the host can create tasks is not pinned (corpus:"Test TaskScheduler Behavior"
     // pins only that CreateTask returns a task id): a run that reaches the question is refused.
     // The URL of the web client depends on the server's address, which a host has not been asked for: a run that builds
-    // one is refused (session-system/TestFinalCoverage.al:105-125 asks only that GetUrl does not throw).
-    // Measured on real BC: session-system/TestEnvironmentUserTenantContracts.al:234-238.
+    // one is refused (corpus:"Test Final Coverage"/GetUrl_WithDefaultClientType_ReturnsUrl, corpus:"Test Final Coverage"/GetUrl_WithWebClientType_ReturnsUrl asks only that GetUrl does not throw).
+    // Measured on real BC: corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers.
     ("Session.CurrentExecutionMode#1", |_, _, _| {
         let members: std::sync::Arc<[String]> = crate::sysenum::option_members("ExecutionMode")
             .expect("a system option")
             .into();
         Ok(Value::Option(0, members))
     }),
+    // 'NAV' on the probed sandbox tier, so System Application's IsOnPrem() is true there together with IsSaaS():
+    // corpus:"Probe Environment Contracts"/SystemFunctions_Answers, corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers.
     ("Session.ApplicationIdentifier#1", |_, _, _| {
         Ok(Value::Text("NAV".into()))
     }),
@@ -121,7 +159,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("ProductName.Marketing#1", |_, _, _| {
         Ok(Value::Text("Microsoft Dynamics 365 Business Central".into()))
     }),
-    // False in a test: measured on real BC by session-system/TestEnvironmentUserTenantContracts.al:235
+    // False in a test: measured on real BC by corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers
     // (Assert.IsFalse(TaskScheduler.CanCreateTask())).
     ("TaskScheduler.CanCreateTask#1", |_, _, _| Ok(Value::Boolean(false))),
     // CreateTask, TaskExists, CancelTask and SetTaskReady keep the session's tasks: `Ctx::session_op` (al-vm tasks.rs).
@@ -137,16 +175,16 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.Clear#1", clear),
     ("System.ClearWithEventsTimer#1", clear_with_events_timer),
     ("System.ArrayLen#1", array_len),
-    // A progress dialog is a headless no-op in a test (ui-handlers/TestHandlersDialogProgressNoOp.al:24-110).
+    // A progress dialog is a headless no-op in a test (corpus:"Test Handlers Dialog NoOp"/ProgressDialog_OpenUpdateClose_IsNoOp_CodeAfterRuns, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_DoesNotSwallowSubsequentError, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_UpdateWithNoArguments_IsNoOp_CodeAfterRuns, corpus:"Test Handlers Dialog NoOp"/ProgressDialog_UpdateWithNoArguments_DoesNotSwallowSubsequentError, corpus:"Test Handlers Dialog NoOp"/Initialize).
     ("Dialog.Open#1", dialog_open),
     ("Dialog.Update#1", dialog_update),
     ("Dialog.Close#1", dialog_close),
     ("Dialog.HideSubsequentDialogs#1", dialog_hide_subsequent),
-    // Reading the latest committed data is what this runtime always does (session-system/TestBCDatabaseContracts.al:170-187).
-    // Unique and not null is all the corpus asks (session-system/TestSystemExtended.al:306-328).
+    // Reading the latest committed data is what this runtime always does (corpus:"Test BC Database Contracts"/Record_SelectLatestVersion_DoesNotThrow, corpus:"Test BC Database Contracts"/Record_SelectLatestVersion_WithTableId_DoesNotThrow).
+    // Unique and not null is all the corpus asks (corpus:"Test System Extended"/GuidCreateSequentialGuid_ReturnsNonNull, corpus:"Test System Extended"/GuidCreateSequentialGuid_ReturnsUnique).
     ("Guid.CreateSequentialGuid#1", |c, _, _| Ok(Value::Guid(c.new_guid()))),
     // A TextBuilder is bounded by the Integer range; the corpus needs at least a million
-    // (session-system/TestSystemExtended.al:450-473).
+    // (corpus:"Test System Extended"/TextBuilderMaxCapacity_ReturnsPositive, corpus:"Test System Extended"/TextBuilderMaxCapacity_ReturnsLargeValue).
     ("TextBuilder.MaxCapacity#1", |_, _, _| Ok(Value::Integer(i32::MAX))),
     ("Enum.AsInteger#1", enum_as_integer),
     ("Enum.Names#1", enum_names),
@@ -283,11 +321,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.CreateGuid#1", |c, _, _| Ok(Value::Guid(c.new_guid()))),
     // `IsNull(DotNet)`: an unassigned DotNet variable, or a .NET call that returned null, holds
     // `Null` (ADR-014). Microsoft's Azure AD Tenant Impl. and Json Impl. ask it
-    // (session-system/TestEnvironmentUserTenantContracts.al:201-229 reaches them).
+    // (corpus:"Probe Environment Contracts"/EnvironmentInformation_CanStartSession_AndPowerPlatformEnvironment, corpus:"Probe Environment Contracts"/EnvironmentInformation_VersionInstalled_OfTheNullAppId, corpus:"Probe Environment Contracts"/TenantAndAzureAd_Answers reaches them).
     ("System.IsNull#1", |_, _, a| {
         Ok(Value::Boolean(match a.first() {
             Some(Value::Null) => true,
-            // GetLastErrorObject without a last error (GetLastErrorObject.al:290-296).
+            // GetLastErrorObject without a last error (corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded).
             // A `var` parameter that stands for a [RunOnClient] variable (`dotnet_sigs::RUN_ON_CLIENT_NULL`).
             Some(Value::DotNet(o)) => matches!(
                 &o.kind,
@@ -328,7 +366,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `ToText` of an Integer, a BigInteger, a Guid and a Byte: no thousands separator (`1000`, `2147483647`, `-9223372036854775808`),
     // a Guid with braces in upper case whatever the argument, a Byte as `Format` shows it (format-evaluate/
-    // P93ScalarToText.al:180-300, P93Guid.al:28-102; record/PZFindDirections.al:91).
+    // P93ScalarToText.al:180-300, corpus:"LT P93 Guid"/ToText_FixedGuid, corpus:"LT P93 Guid"/ToText_NullGuid, corpus:"LT P93 Guid"/ToText_ParseForms; corpus:"PZ Find Directions"/One).
     ("Integer.ToText#1", |_, r, _| match r.as_deref() {
         Some(Value::Integer(n)) => Ok(Value::Text(n.to_string().into())),
         other => Err(Signal::unsupported(format!("Integer.ToText on {}", other.describe()))),
@@ -346,7 +384,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Byte.ToText#2", |c, r, _| byte_to_text(c, r)),
     // `Date.ToText()` and `Boolean.ToText()` (Base Application's Customer Mgt. CalcLastPaymentInfo puts them in a Dictionary
     // of [Text, Text]): Format(value) with the default format, pinned by types/operators-expressions/
-    // P142ToTextLang.al:P142_Date_Language and P142_Boolean_Language.
+    // corpus:"LT P142 ToText Lang"/P142_Date_Language and P142_Boolean_Language.
     ("Date.ToText#1", |c, r, a| primitive_to_text(c, r, "Date", a)),
     ("Boolean.ToText#1", |c, r, a| primitive_to_text(c, r, "Boolean", a)),
     ("Decimal.ToText#1", |c, r, a| primitive_to_text(c, r, "Decimal", a)),
@@ -369,7 +407,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         is(r, "tableconnectiontype")
     }),
     ("Variant.IsTextEncoding#1", |_, r, _| is(r, "textencoding")),
-    // A Char is also a wide char; nothing else is (types/variant/LTP89IsMisc.al:WideChar_Variants: Char values
+    // A Char is also a wide char; nothing else is (corpus:"LT P89 Is Misc"/WideChar_Variants: Char values
     // `WideChar,Char,`, a Byte, an Integer, a BigInteger, a Text and a two-character literal not).
     ("Variant.IsWideChar#1", |_, r, _| is(r, "Char")),
     ("Variant.IsFilterPageBuilder#1", |_, r, _| is(r, "FilterPageBuilder")),
@@ -403,7 +441,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         ))
     }),
     // The routine that created this InStream on its own local hands it back and ends: it reads as empty
-    // (streams/DcInStreamScope.al:107-166).
+    // (corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempBlob, corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempRecord, corpus:"LT DC InStream Scope"/ViaLocalSource, corpus:"LT DC InStream Scope"/RH_VarInStreamFromOtherCodeunitLocalTempBlob).
     ("InStream.OwnerOutOfScope#1", crate::stream::owner_out_of_scope),
     // A Label or an OptionCaption list of an app (value, app id, what is read): the value as it is, refused where a translation
     // file of the app could change it in the language in force (ADR-053 step 1, al-runner issue 5772). With a fourth argument,
@@ -423,18 +461,24 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                 Value::Text(source),
                 Value::Boolean(true),
                 members @ ..,
-            ] if members.len() <= 1 => {
+            ] if members.len() <= 2 => {
+                let reads = matches!(members.get(1), Some(Value::Boolean(true)));
                 let members = match members.first() {
                     Some(Value::Text(m)) => Some(m.as_str()),
                     _ => None,
                 };
-                return translated_option(c, value, (what, *table, *field, source), members);
+                return translated_option(c, value, (what, *table, *field, source), members, reads);
             }
-            [value, Value::Text(app), Value::Text(what), Value::Text(xliff)] => {
-                return Ok(match c.translated_app_text(app, what, xliff)? {
-                    Some(text) => Value::Text(text.into()),
-                    None => value.clone(),
+            [value, Value::Text(app), Value::Text(what), Value::Text(xliff), max @ ..] if max.len() <= 1 => {
+                let max = match max.first() {
+                    Some(Value::Integer(m)) => usize::try_from(*m).ok(),
+                    _ => None,
+                };
+                let text = c.translated_app_text(app, what, xliff)?.map(|text| match max {
+                    Some(max) => label_within_max_length(text, max),
+                    None => Txt::new(text),
                 });
+                return Ok(text.map_or_else(|| value.clone(), Value::Text));
             }
             _ => {}
         }
@@ -443,16 +487,16 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     // A TextConst whose text depends on the language in force (language code, text, ... in declaration order).
     ("System.TextConstText#1", |c, _, a| textconst_text(c.language(), a)),
     // An interface assigned from another interface variable: one that holds no implementation raises
-    // (codeunits/interfaces/OjT71047.al:250-251, Uninitialized_AssignedFromUninitialized `af224`).
+    // (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized, Uninitialized_AssignedFromUninitialized `af224`).
     ("Interface.AssertAssigned#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => raise("Interface not initialized", "InvalidOperation"),
         Some(v) => Ok(v.clone()),
     }),
     // A Variant assigned to an Integer: a BigInteger or a Duration beyond the Integer range raises TypeConversion:Overflow
-    // (types/variant/VaTConvert.al:183-184; types/duration/D_Duration.al:226). Everything
+    // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant). Everything
     // else converts as any value does.
     // The text of a Label or TextConst going into a Variant where the lowering says (`Lowerer::text_constant_into_variant`,
-    // a Label by a conditional expression: types/Y81LabelVariant.al): the Variant holds a TextConstant, answering
+    // a Label by a conditional expression: corpus:"LT Y81 Label Variant 1"): the Variant holds a TextConstant, answering
     // IsTextConstant and no IsText. A second argument `true` says the declaration is a TextConst.
     ("Variant.FromTextConstant#1", |_, _, a| {
         let from = match a.get(1) {
@@ -463,6 +507,10 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             Some(Value::Text(t) | Value::Code(t) | Value::TextConst(t, _)) => Ok(Value::TextConst(t.clone(), from)),
             _ => unsupported("a TextConstant from a value that is no text"),
         }
+    }),
+    // An Option field with an OptionCaption going into a Variant where the lowering says (al-sema `lower/option_field_variant.rs`).
+    ("Variant.FromOptionField#1", |_, _, a| {
+        crate::conv::option_field_variant::from_builtin(a)
     }),
     ("Variant.IntoInteger#1", |_, _, a| {
         let v = a.first().cloned().unwrap_or(Value::Null);
@@ -477,7 +525,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         crate::ops::convert(v, &crate::value::RtType::Integer)
     }),
     // A Variant assigned to an Option variable or field: a BigInteger beyond the Integer range raises TypeConversion:Overflow
-    // (types/enum-option/BigIntToEnumOption.al:353-383 QO_Variant_ToOptionVariable, QO_Variant_ToOptionField_Assign).
+    // (corpus:"LT BigInt To Option"/QO_Variant_ToOptionVariable, corpus:"LT BigInt To Option"/QO_Variant_ToOptionField_Assign QO_Variant_ToOptionVariable, QO_Variant_ToOptionField_Assign).
     // The value is handed back unchanged; the assignment converts it.
     ("Variant.IntoOption#1", |_, _, a| {
         let v = a.first().cloned().unwrap_or(Value::Null);
@@ -505,15 +553,15 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsRecordRef#1", |_, r, _| is(r, "RecordRef")),
     ("Variant.IsFieldRef#1", |_, r, _| is(r, "FieldRef")),
     // Permission enforcement is not modelled (`Permissions Mock`, docs/probes-needed.md): the session
-    // user reads every row, so the permission filter filters nothing. Record: record/TestRecordFilter.al:
+    // user reads every row, so the permission filter filters nothing. Record: corpus:"Test Record Filter":
     // 406-413 pins that it does not throw. RecordRef is the same call on the same model, not pinned itself.
     ("Record.SetPermissionFilter#1", |_, _, _| Ok(Value::Null)),
     ("RecordRef.SetPermissionFilter#1", |_, _, _| Ok(Value::Null)),
     // Kinds the value model has no variant for yet are never true.
     ("Variant.IsTextConstant#1", |_, r, _| is(r, "TextConstant")),
     ("Variant.IsAutomation#1", |_, _, _| Ok(Value::Boolean(false))),
-    // IsFile is false for a Variant of another kind (types/variant/VariantIsMatrix.al:83); one holding a File is not measured
-    // (VariantIsMatrix.al:5-6): refused.
+    // IsFile is false for a Variant of another kind (corpus:"LT VaM Is Matrix"/FlagsB); one holding a File is not measured
+    // (the file header of corpus:"LT VaM Is Matrix"): refused.
     ("Variant.IsFile#1", |_, r, _| match r {
         Some(v) if v.is("File") => {
             crate::native::unsupported("Variant.IsFile of a Variant that holds a File (not pinned)")
@@ -607,6 +655,7 @@ pub const INVENTED_IDS: &[&str] = &[
     "Media.ToVariant#1",
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
+    "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",
     "Variant.IntoInteger#1",
@@ -681,52 +730,54 @@ pub fn registered_ids() -> Vec<&'static str> {
         .collect()
 }
 
+/// The translated `text` of a Label with MaxLength `max`, from the unit of the language in force: a text of more than `max`
+/// UTF-16 units reads its first `max` units, a split surrogate pair keeping its high half (ADR-068), whatever the language.
+/// Measured under 1030 for every declaration, maxwidth and target the probes read, under 1031 with a de-DE unit and under 1043
+/// with an nl-NL unit (assumption `xliff-label-cut-to-maxlength`: corpus PR 1862 TranslatedCaptionsDa.al LabelsWithMaxLength;
+/// corpus PR 1880 LabelMaxLengthShapesDa.al:149-307; corpus PR 1896 at 425afaf5 LabelMaxLengthGeneralDa.al:483-789 for 1030,
+/// :791-802 for 1031 and :804-819 for 1043).
+pub(super) fn label_within_max_length(text: String, max: usize) -> Txt {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    match units.len() > max {
+        true => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelCutToMaxLength);
+            Txt::from_units(&units[..max])
+        }
+        false => Txt::new(text),
+    }
+}
+
 /// An OptionCaption read through `System.TranslatedText#1` with its field (ADR-053 step 2): the captions a translation file
 /// gives in the language in force come from `Ctx::translated_option_caption` (the one owner); with none, `value` stays. With
-/// one, an Option value takes the translated captions (TaXliff.al:217-218, Format `Tweede` and `Derde` under 1043); with the
+/// one, an Option value takes the translated captions (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, Format `Tweede` and `Derde` under 1043); with the
 /// field's `members`, `value` is the text an Evaluate reads: a translated caption becomes its member's name, and a member
-/// name that is also its source caption stays (TaXliff.al:219-220: `Tweede` true|1, `Alpha` true|0). Refused: a caption
-/// list of another length than the members, and any other text (a member name that is not its source caption, the source
-/// caption, an ordinal: not pinned).
+/// name that is also its source caption stays (`evaluate::translated_member_text`). With `evaluate_reads_them` (the lowering
+/// marks an Evaluate that reads the translated captions itself) the text stays under the probe language.
 fn translated_option(
     c: &mut dyn Ctx,
     value: &Value,
     (what, table, field, source): (&str, i32, i32, &str),
     members: Option<&str>,
+    evaluate_reads_them: bool,
 ) -> Result<Value, Signal> {
     let Some(list) = c.translated_option_caption(table, field)? else {
         return Ok(value.clone());
     };
     let captions: Vec<String> = list.split(',').map(str::to_string).collect();
-    let length = || {
-        unsupported(format!(
-            "{what} translated with another number of entries than the members (not pinned)"
-        ))
-    };
     match (value, members) {
         (Value::Option(o, current), None) => {
             if captions.len() != current.len() {
-                return length();
+                return unsupported(format!(
+                    "{what} translated with another number of entries than the members (not pinned)"
+                ));
             }
             Ok(Value::Option(*o, captions.into()))
         }
-        (Value::Text(text), Some(members)) => {
-            let names: Vec<&str> = members.split(',').collect();
-            let source: Vec<&str> = source.split(',').collect();
-            if captions.len() != names.len() || source.len() != names.len() {
-                return length();
-            }
-            let t = text.trim();
-            let by_caption = captions.iter().position(|c| !t.is_empty() && c.eq_ignore_ascii_case(t));
-            let by_name = names.iter().position(|n| !t.is_empty() && n.eq_ignore_ascii_case(t));
-            match (by_caption, by_name) {
-                (Some(i), None) => Ok(Value::Text(names[i].to_string().into())),
-                (None, Some(j)) if names[j].eq_ignore_ascii_case(source[j]) => Ok(value.clone()),
-                _ => unsupported(format!(
-                    "Evaluate of `{t}` into an Option field whose OptionCaption a translation file changes (only a translated caption, or a member name that is its source caption, is pinned)"
-                )),
-            }
+        // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
+        (Value::Text(_), Some(_)) if evaluate_reads_them && crate::format::under_probe_language(c.language()) => {
+            Ok(value.clone())
         }
+        (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }
 }

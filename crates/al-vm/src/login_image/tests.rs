@@ -52,7 +52,7 @@ codeunit 50100 Keeper
         Rec: Record Row; T1: Record TRow temporary; T2: Record TRow temporary;
         Items: List of [Integer]; Dict: Dictionary of [Integer, Text]; Refs: array[3] of RecordRef;
         V1: Variant; V2: Variant; J: JsonObject; Strm: InStream; TB: Record Row temporary; RR: RecordRef;
-        Builder: TextBuilder; Big: BigText;
+        Builder: TextBuilder; Big: BigText; X: XmlDocument;
 
     procedure FillTemps()
     begin
@@ -104,7 +104,7 @@ codeunit 50100 Keeper
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
     procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
-    procedure FillJson() begin J.Add('a', 1); end;
+    procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
     var O: OutStream; I: InStream; T: Text;
@@ -141,6 +141,23 @@ codeunit 50105 CopyKeeper
     SingleInstance = true;
     var Keep: Record TRow temporary;
     procedure Take() var O: Codeunit ArrOwner; begin O.ShareA1(Keep); end;
+}
+// An XmlNode global a login cleared, or that a SelectSingleNode found nothing for (al-builtins xml/emptied.rs).
+codeunit 50106 XmlKeeper
+{
+    SingleInstance = true;
+    var Cleared: XmlNode; Missing: XmlNode;
+    procedure Leave()
+    var D: XmlDocument;
+    begin
+        Clear(Cleared);
+        XmlDocument.ReadFrom('<a/>', D);
+        if D.SelectSingleNode('b', Missing) then;
+    end;
+    procedure ClearedIsText(): Boolean begin exit(Cleared.IsXmlText()); end;
+    procedure ClearedIsDocument(): Boolean begin exit(Cleared.IsXmlDocument()); end;
+    procedure MissingIsText(): Boolean begin exit(Missing.IsXmlText()); end;
+    procedure MissingIsDocument(): Boolean begin exit(Missing.IsXmlDocument()); end;
 }
 "#;
 
@@ -300,7 +317,7 @@ fn every_plain_field_the_login_may_change_comes_back() {
     s.waited_ms = 1234;
     s.encrypted.insert("plain".into(), "cipher".into());
     s.tdd_reached.insert("stub".into());
-    s.demo_written.insert(18);
+    s.demo_written.note(18);
     let mut twin = round_trip(s);
     assert_eq!(twin.global_language(), 1031);
     assert_eq!(twin.work_date, Some(738_000));
@@ -701,7 +718,7 @@ fn a_value_with_no_exact_form_refuses_with_its_path() {
 #[test]
 fn a_deferred_shape_refuses_with_its_own_reason() {
     let mut f = fx();
-    f.run("FillJson");
+    f.run("FillXml");
     match refused(&mut f) {
         NotImaged::Value { what, .. } => assert!(what.contains("(deferred)"), "{what}"),
         other => panic!("{other:?}"),
@@ -721,7 +738,7 @@ fn a_handle_held_outside_the_globals_refuses() {
 
 // The run's one login on the TestRunnerHub sets a group 1 filter in the corpus (al-testrun runtime/held_login.rs `thaw_held`): the image
 // carries it, and a later session reads it as the login's session does (here: the read another record's filter makes is
-// refused in both, FilterGroupOtherVariable.al measures no Count).
+// refused in both, corpus:"REC FG1 Other Variable" measures no Count).
 #[test]
 fn a_group_1_filter_the_login_set_comes_back() {
     let mut f = fx();
@@ -917,7 +934,7 @@ fn a_committed_row_blob_keeps_every_buffer_field() {
 }
 
 // What AL sees of a field the bytes form left out: a UTF-16 Read(Text) of bytes a Write of a Byte put through a UTF-16
-// OutStream is refused (`BlobBuf::utf16_binary`, stream_read_len.rs `utf16`; streams/PnE04Streams.al:162-183); a Get hands
+// OutStream is refused (`BlobBuf::utf16_binary`, stream_read_len.rs `utf16`; corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator); a Get hands
 // out the row's mark with the copy (`copy_blob`), so the twin refuses as the original does.
 #[test]
 fn a_committed_row_blob_mark_refuses_in_the_twin_as_in_the_original() {
@@ -1158,20 +1175,20 @@ fn the_size_counts_nodes_per_kind() {
 }
 
 // A count read only as a difference around one call (`counter` class: `calls_made`,
-// `caught_errors`, `deletes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
+// `caught_errors`, `writes`, `rollbacks`) is not imaged: the thaw keeps the target's own, and no state line renders it.
 #[test]
 fn a_difference_only_counter_is_kept_from_the_target_and_not_rendered() {
     let mut f = fx();
     f.session.calls_made = 9;
-    f.session.deletes = 7;
+    f.session.writes.delete();
     let image = image(&mut f.session);
     let mut target = new_session(&f.session);
     target.calls_made = 5;
-    target.deletes = 2;
+    target.writes.write();
     target.thaw_login_image(&image).expect("a new session takes the image");
-    assert_eq!((target.calls_made, target.deletes), (5, 2));
+    assert_eq!((target.calls_made, target.writes.mark()), (5, (1, 0)));
     let lines = target.state_lines().lines;
-    for name in ["calls_made", "caught_errors", "deletes", "rollbacks"] {
+    for name in ["calls_made", "caught_errors", "writes", "rollbacks"] {
         assert!(
             !lines.iter().any(|l| l.starts_with(&format!("field.{name} "))),
             "{name}"
@@ -1322,6 +1339,86 @@ fn a_thaw_of_an_image_with_broken_data_refuses_and_leaves_the_target_as_it_was()
     }
 }
 
+/// The image of Keeper's run with a node of `kind` named in a field value place (`place`), where the freezer writes only
+/// plain values, Blobs and RecordIds (`Walker::field_values`).
+fn image_with_field_node(f: &mut Fx, place: &str, blob: bool) -> LoginImage {
+    use arena::{Frozen, Node, NodeId};
+    let mut image = image(&mut f.session);
+    let at = NodeId(image.arena.nodes.len() as u32);
+    image.arena.nodes.push(if blob {
+        Node::Blob(Default::default())
+    } else {
+        Node::Array(Vec::new())
+    });
+    let named = Frozen::Node(at);
+    match place {
+        "fetched row" => image.arena.nodes.push(Node::Row(vec![named])),
+        "temporary row" => image.arena.nodes.push(Node::TempTable(temps::TempImage {
+            tables: vec![temps::TempTableRows {
+                company: String::new(),
+                object: 0,
+                pk_storage: Default::default(),
+                rows: vec![(Vec::new(), vec![named])],
+            }],
+            empty_blob_insert: None,
+            copy_targets: Vec::new(),
+        })),
+        _ => {
+            let record = (image.arena.nodes.iter_mut())
+                .find_map(|n| match n {
+                    Node::Record(r) => Some(r),
+                    _ => None,
+                })
+                .expect("the image holds a record");
+            record.plant(place, named);
+        }
+    }
+    image
+}
+
+// A field value place of the image names only what the freezer writes there (a Blob, a RecordId, plain values): a node
+// of another kind refuses the thaw (`NotThawed::Image`) in each place, and a Blob is taken in each (reviewer bot, PR
+// 9497, round 1).
+#[test]
+fn a_node_of_the_wrong_kind_in_a_field_value_place_refuses_the_thaw() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for place in ["field", "mark", "position", "fetched row", "temporary row"] {
+        let mut target = new_session(&f.session);
+        let wrong = image_with_field_node(&mut f, place, false);
+        assert!(
+            matches!(target.thaw_login_image(&wrong), Err(NotThawed::Image(_))),
+            "an array in a {place}"
+        );
+        let mut target = new_session(&f.session);
+        let blob = image_with_field_node(&mut f, place, true);
+        target
+            .thaw_login_image(&blob)
+            .unwrap_or_else(|why| panic!("a Blob in a {place}: {}", why.reason()));
+    }
+}
+
+// A refused thaw leaves the SQL counters as they were: the rows go on a copy of the store, and its rollback and commit
+// are store operations of this thread that the counters compare (`sqlcount.rs`, `left_inactive`). A target at rest after
+// a Commit stays at rest (reviewer bot, PR 9497, round 1).
+#[test]
+fn a_refused_thaw_leaves_the_sql_counters_of_a_committed_target_at_rest() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for (broken, how) in broken_images(&mut f) {
+        let mut target = new_session(&f.session);
+        target.commit_transaction();
+        let before = target.state_lines();
+        assert!(!before.lines.iter().all(|l| !l.starts_with("sql ")), "{how}: at rest");
+        assert!(matches!(target.thaw_login_image(&broken), Err(NotThawed::Image(_))));
+        let after = target.state_lines();
+        assert_eq!(after.lines, before.lines, "{how}");
+        assert_eq!(after.opaque.len(), before.opaque.len(), "{how}");
+    }
+}
+
 // An image that marks emptied a table the target holds no entry for (its own rows broken, issue 9016) is not thawn: the
 // thaw answers `NotThawed::Rows` before it changes anything.
 #[test]
@@ -1379,19 +1476,12 @@ fn a_table_shared_by_copy_keeps_its_copy_target_in_the_twin() {
     assert_eq!(outcome(&mut twin, owner, "ClearAllGlobals"), ours);
 }
 
-// Main's state of issue 8969 (a read of the transaction type waiting for its set back) and of issue 8912 (the var Codeunit
-// parameters of the call being made) holds a new session's value only when empty: a session holding either is not imaged,
-// and the reason names the field.
+// Main's state of issue 8912 (the var Codeunit parameters of the call being made) holds a new session's value only when
+// empty: a session holding it is not imaged, and the reason names the field.
 #[test]
-fn a_saved_transaction_type_or_a_calls_var_codeunits_refuses_the_image() {
+fn a_calls_var_codeunits_refuses_the_image() {
     let mut f = fx();
     f.keeper_instance();
-    f.session
-        .tx
-        .saved_types
-        .push(crate::transaction_type_saved::SavedType::any());
-    assert_eq!(refused(&mut f), NotImaged::Field("tx.saved_types"));
-    f.session.tx.saved_types.clear();
     f.session.events.next_var_codeunits.push(None);
     assert_eq!(refused(&mut f), NotImaged::Field("events.next_var_codeunits"));
 }
@@ -1437,4 +1527,38 @@ fn a_text_builder_keeps_a_lone_half_through_the_image() {
 #[test]
 fn a_big_text_keeps_a_lone_half_through_the_image() {
     a_lone_half_in("Big", LibraryKind::BigText);
+}
+
+/// A cleared XmlNode and one a SelectSingleNode found nothing for keep their marks through the image: IsXmlText and
+/// IsXmlDocument answer after the thaw what they answered before it (copilot review of train 9671, comment 1).
+#[test]
+fn an_emptied_xml_node_keeps_its_mark_through_the_image() {
+    let mut f = fx();
+    let at = f
+        .session
+        .engine
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == "XmlKeeper")
+        .unwrap();
+    answer(&mut f.session, at, "Leave");
+    let asks = [
+        "ClearedIsText",
+        "ClearedIsDocument",
+        "MissingIsText",
+        "MissingIsDocument",
+    ];
+    let mut twin = round_trip(&mut f.session);
+    // The login replay check sees the marks: a thaw that dropped one would differ.
+    let lines = f.session.state_lines().lines;
+    let before: Vec<String> = asks.iter().map(|r| outcome(&mut f.session, at, r)).collect();
+    let after: Vec<String> = asks.iter().map(|r| outcome(&mut twin, at, r)).collect();
+    assert!(before[0].contains("Unsupported"), "{before:?}");
+    assert_eq!(before, after);
+    assert!(lines.iter().any(|l| l.contains("XmlNode (empty) Cleared")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.contains("XmlNode (empty) NotFound")),
+        "{lines:?}"
+    );
 }

@@ -1,18 +1,18 @@
 //! Partial records: `SetLoadFields`, `AddLoadFields`, `AreFieldsLoaded`.
 //!
 //! Reading a field that was left out of the load set returns its stored value, so the only thing
-//! AL can observe is `AreFieldsLoaded` (record/TestRecordPartialLoad.al). The model, each rule
+//! AL can observe is `AreFieldsLoaded` (corpus:"Test Record Partial Load"). The model, each rule
 //! pinned by the corpus test named beside it:
 //!
 //! - `SetLoadFields(f...)` sets the request; with no arguments it resets to the default, a full
-//!   load (:61-99). `AddLoadFields` adds to a request that exists.
-//! - A record that fetched nothing reports nothing loaded, the primary key included (:102-141).
+//!   load (corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse). `AddLoadFields` adds to a request that exists.
+//! - A record that fetched nothing reports nothing loaded, the primary key included (corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue).
 //! - A fetch loads the request, the fields of the current key and the fields of every active
 //!   filter (:193-285).
 //! - Reading an omitted field loads it (:144-190).
 //! - The loaded set only grows until `Clear`: a narrower request after a full fetch keeps the
 //!   fields in hand, even across a re-fetch of the row, and a wider one loads nothing until the
-//!   next fetch (record/TestRecordPartialLoadNarrowAfterFetch.al:56-185).
+//!   next fetch (corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_NoRefetch_ReportsBufferInHand, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterNarrowFetch_WidenNoRefetch_StaysUnloaded, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_WithRefetch_KeepsTheFieldLoaded).
 //!
 //! What the corpus does not pin is refused when asked about: a primary key field under a secondary
 //! current key, a field of a row other than the one the buffer held, a field assigned without
@@ -23,10 +23,11 @@
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, Value};
+use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
@@ -47,7 +48,7 @@ fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
 
 /// `Init` on a record that holds a partial fetch: the fields it did not load now hold their initial values and are not
 /// loaded from the row afterwards; they still read as not loaded, the key as loaded (record/load-fields/
-/// R7000InitAfterLoadFields.al:Init_AfterLoadFields_KeyKept_Reads, corpus branch al-runtime-rs-staging-r6961; the reads in
+/// corpus:"LT R7000 Init After LoadFields"/Init_AfterLoadFields_KeyKept_Reads, corpus branch al-runtime-rs-staging-r6961; the reads in
 /// OnValidate and OnInsert and the inserted row: Init_AfterLoadFieldsReset_NewKey_Validate_InsertTrue,
 /// Init_StillPartial_NewKey_Validate_InsertTrue, Init_AfterLoadFields_NewKey_PlainInsert).
 pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
@@ -61,24 +62,131 @@ pub(crate) fn note_init(r: &mut al_builtins::value::RecordState) {
     }
 }
 
+/// A whole row was read into `r` (no load list, or a temporary record): every field is loaded.
+pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
+    r.load.buffer = Some(Buffer {
+        have: FieldSet::All,
+        unsure: FieldSet::Of(Vec::new()),
+        row: None,
+        cleared: false,
+        assigned: Vec::new(),
+        missing_loaded: false,
+        fetched: Default::default(),
+        init: false,
+        row_cache: Default::default(),
+    });
+    r.load.partial = false;
+}
+
+/// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
+/// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
+pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
+
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
 }
 
+/// A Blob, Media or MediaSet field.
+pub(crate) fn blob_or_media(t: &TableDef, p: usize) -> bool {
+    matches!(&t.fields[p].ty, al_builtins::value::RtType::Library(n)
+        if n.eq_ignore_ascii_case("Blob") || n.eq_ignore_ascii_case("Media") || n.eq_ignore_ascii_case("MediaSet"))
+}
+
+/// A field class whose row-cache answer is measured, in a SetLoadFields list and as the field AreFieldsLoaded reads, after a
+/// full Get of the row through another variable (assumption `load-fields-full-get-row`, al-runner issue 10301: every
+/// field reads loaded on a local BC of each supported major): a stored field the table object declares itself (the primary key field,
+/// a Normal field, Blob, Media, MediaSet); a Normal field (not Blob, Media or MediaSet) of a table extension, of the
+/// table's app or of another app; SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
+fn row_cache_field_measured(t: &TableDef, schema: Option<&al_ir::Table>, p: usize) -> bool {
+    match declared_by(schema, p) {
+        Some(Some(o)) if o == t.object => true,
+        Some(Some(_)) => !blob_or_media(t, p),
+        Some(None) => system_field(t, p),
+        None => false,
+    }
+}
+
+/// The object that declares field `p` (`Some(None)`: a platform field), `None` without a schema entry.
+fn declared_by(schema: Option<&al_ir::Table>, p: usize) -> Option<Option<u32>> {
+    schema.and_then(|s| s.fields.get(p)).map(|f| f.declared_in)
+}
+
+/// SystemId or one of the four audit fields.
+fn system_field(t: &TableDef, p: usize) -> bool {
+    (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)
+}
+
 impl Session {
+    /// A `Get` (`by_get`) of a database row into `rec`, whose buffer was `fresh` (nothing fetched before): a full one notes
+    /// the row, and one under SetLoadFields of a row a full `Get` through another variable read answers whether the row
+    /// comes back fully loaded, with what the SetLoadFields list asked for. The session company, the primary key current,
+    /// no write of the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both
+    /// in one test. Pinned for these lists of system fields (record/load-fields/P81LoadFields.al:451-481
+    /// LoadFields_SystemId_Only, :485-519 LoadFields_SystemTimestamps_Only, :521-555 LoadFields_SystemCreatedBy_Only: every
+    /// field loaded, Blob, Media, FlowField and FlowFilter too). Any other list whose every field is
+    /// [`row_cache_field_measured`], and a list of FlowFields and FlowFilters only, is assumption `load-fields-full-get-row`,
+    /// taken where `AreFieldsLoaded` answers. A list with another field, RecordRef.SetLoadFields(0) and a list that
+    /// AddLoadFields changed keep the partial buffer's answer.
+    pub(crate) fn row_cache_get(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        row: &[Value],
+        by_get: bool,
+        fresh: bool,
+    ) -> Option<RowCacheRequest> {
+        let r = rec.borrow();
+        let session_company = r.company.is_none() && !r.change_company_called;
+        let Some(&Value::BigInteger(version @ 1..)) =
+            t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i])
+        else {
+            return None;
+        };
+        if !(by_get && !r.temporary && session_company) {
+            return None;
+        }
+        let key = (t.object, version, self.commits, self.rollbacks);
+        let Some(request) = r.load.list.request() else {
+            drop(r);
+            self.full_get_rows.insert(key);
+            return None;
+        };
+        if !(fresh && r.key == 0 && self.full_get_rows.contains(&key)) {
+            return None;
+        }
+        let mut ids: Vec<u32> = request.iter().map(|&p| t.fields[p].id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        match ids.as_slice() {
+            // SetLoadFields(SystemId), (SystemCreatedAt, SystemModifiedAt), (SystemCreatedBy, SystemModifiedBy).
+            [2_000_000_000] | [2_000_000_001, 2_000_000_003] | [2_000_000_002, 2_000_000_004] => {
+                Some(RowCacheRequest::SystemFields)
+            }
+            [_, ..] if request.iter().all(|&p| row_cache_field_measured(t, schema, p)) => {
+                Some(RowCacheRequest::Assumed)
+            }
+            // SetLoadFields of FlowFields or FlowFilters only (corpus PR 1951 List_FlowFieldOnly :197-210,
+            // List_FlowFilterOnly :213-226), or an empty list RecordRef.SetTable handed on (SetTable_AfterFullGet_ItemNet_RecRefClear
+            // :430-447, _ItemAmount_RecRefClear :489-506); not the RecordRef's own SetLoadFields(0).
+            [] if r.load.list.empty_served() => Some(RowCacheRequest::Assumed),
+            _ => None,
+        }
+    }
+
     /// A row is about to be read into a record whose request is partial.
     pub(crate) fn note_partial_fetch(&mut self, rec: &Rec, row: &[Value], via_get: bool) -> Result<(), Signal> {
         let t = self.table(rec)?;
         let r = rec.borrow();
-        let mut have = r.load.request.clone().unwrap_or_default();
+        let mut have = r.load.list.request().cloned().unwrap_or_default();
         // The current key and the filters are needed to find the row (:193-285).
         let key = &t.keys[r.key.min(t.keys.len() - 1)];
         have.extend(key.iter().copied());
         have.extend(r.filters.iter().map(|f| f.field));
         // SystemId and the four audit fields are always loaded (record/load-fields/P81LoadFields.al:172-190
         // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; :1047-1120 `key_before_loaded_System*`).
-        have.extend((0..t.fields.len()).filter(|&p| (2_000_000_000..=2_000_000_004).contains(&t.fields[p].id)));
+        have.extend((0..t.fields.len()).filter(|&p| system_field(&t, p)));
         have.sort_unstable();
         have.dedup();
         // A secondary key ends in the primary key; whether that is loaded is not pinned.
@@ -97,11 +205,12 @@ impl Session {
                 missing_loaded: false,
                 fetched: Default::default(),
                 init: false,
+                row_cache: Default::default(),
             },
             // After a Clear only a whole fetched row stays in hand for a Get of the same row (session/
-            // TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded). A partial buffer does not: after FindSet and
+            // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded). A partial buffer does not: after FindSet and
             // Next under SetLoadFields(Qty), Clear, SetLoadFields(Name) and Get of the row Next fetched, Qty is not loaded
-            // (record/load-fields/AreFieldsLoadedUnfetched.al:119-162, get_qty).
+            // (corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, get_qty).
             Some(old)
                 if old.cleared
                     && (old.row.as_deref() != Some(new_row.as_str()) || !matches!(old.have, FieldSet::All)) =>
@@ -115,6 +224,7 @@ impl Session {
                     missing_loaded: false,
                     fetched: Default::default(),
                     init: false,
+                    row_cache: Default::default(),
                 }
             }
             Some(old) => {
@@ -128,12 +238,12 @@ impl Session {
                 if old_row == new_row && !via_get {
                     // A Find on the row the buffer holds reads it again and keeps only what the request names: after a full
                     // FindFirst, `SetLoadFields(Amt)` and another FindFirst, the Name is no longer loaded (recordref/
-                    // lt-recordref-fieldref-members/P92LoadFields.al:Record_LoadFields_ThenAreFieldsLoaded, `name_after_set` No). A `Get`
+                    // corpus:"LT P92 LoadFields"/Record_LoadFields_ThenAreFieldsLoaded, `name_after_set` No). A `Get`
                     // of that row keeps it (the case below).
                     next.have = FieldSet::Of(have);
                     next.unsure = FieldSet::Of(unsure);
                 } else if old_row == new_row {
-                    // The same row again by Get: nothing is evicted (record/TestRecordPartialLoadNarrowAfterFetch.al:121-185).
+                    // The same row again by Get: nothing is evicted (corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_WithRefetch_KeepsTheFieldLoaded).
                     if let FieldSet::Of(h) = &mut next.have {
                         for p in have {
                             if !h.contains(&p) {
@@ -148,9 +258,9 @@ impl Session {
                     }
                 } else {
                     // Another row: what the old buffer held is not known to carry over, except after a load of every missing
-                    // field, which carries nothing (P81LoadFields.al:1047-1120 `key_after_next_loaded_*`).
+                    // field, which carries nothing (corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich `key_after_next_loaded_*`).
                     // A Get of another row after a whole fetched row carries nothing either (record/
-                    // ResetClearsLoadFields.al:111 ResetThenGet_AfterEarlierFullGet `control without Reset`: `notes=No`).
+                    // corpus:"LT RY Reset Load Fields"/ResetThenGet_AfterEarlierFullGet `control without Reset`: `notes=No`).
                     let carried = match &old.have {
                         _ if old.missing_loaded => FieldSet::Of(Vec::new()),
                         FieldSet::All if via_get => FieldSet::Of(Vec::new()),
@@ -182,7 +292,7 @@ impl Session {
     }
 
     /// Loads what a partial buffer misses from the stored row, as BC does on a read of a field that is not loaded and on a
-    /// Modify (record/load-fields/P81LoadFields.al:1047-1243, al-runner issue 5764): every stored field
+    /// Modify (corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich, corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_LoadedFieldChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_UnloadedFieldSetHere_LoadedChangedElsewhere, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadBeforeOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere, al-runner issue 5764): every stored field
     /// that is neither loaded nor assigned takes the row's current value (`RN_StaleModify_JitReadAfterOtherChange` reads 99,
     /// `RN_StaleModify_UnloadedFieldChangedElsewhere` keeps the other variable's 99); a loaded field keeps the buffer's value, also
     /// when it is stale (`RN_StaleModify_UnloadedFieldSetHere_LoadedChangedElsewhere`), and so does an assigned one. Afterwards
@@ -194,8 +304,8 @@ impl Session {
     }
 
     /// A read of field `p`, which is not loaded, of a partial record whose row another variable deleted: the JustInTimeFieldLoad
-    /// error, naming the field, the table's caption and the key (record/load-fields/P170JitLoadGone.al header and PG_CodeKey_ReadName
-    /// onward; LoadFieldsFetched.al:232-268 for the table extension field). The key lists every primary key part in
+    /// error, naming the field, the table's caption and the key (corpus:"LT PG Jit Load Gone" header and PG_CodeKey_ReadName
+    /// onward; corpus:"LT P170 LoadFields"/P170_JitLoad_NormalField_RowDeletedByAnotherVariable_BQ, corpus:"LT P170 LoadFields"/P170_JitLoad_ExtensionField_RowDeletedByAnotherVariable_BQ for the table extension field). The key lists every primary key part in
     /// key order with its caption and its Format text, whatever was loaded (PG_Composite_*, PG_TypedKey_*).
     pub(crate) fn jit_row_gone(&self, t: &TableDef, fields: &[Value], names: &[usize]) -> Result<Signal, Signal> {
         let key = self.identification(t, fields)?;
@@ -239,7 +349,7 @@ impl Session {
         let t = self.table(rec)?;
         let fields = rec.borrow().fields.clone();
         // A key assigned after the fetch does not move the load: BC reads the missing fields from the row that was fetched
-        // (record/load-fields/XRecUnloadedFieldRead.al PartialGet_KeyAssignedAfterGet_ReadInTableMethod, `rec status` NEW,
+        // (corpus:"XL XRec Unloaded Tests" PartialGet_KeyAssignedAfterGet_ReadInTableMethod, `rec status` NEW,
         // al-runner issue 7375). A row that is gone under a changed key is not pinned.
         let key_changed = held.as_deref() != Some(row_id(&t, &fields).as_str());
         let pk = if key_changed {
@@ -248,6 +358,7 @@ impl Session {
             Self::sql_key(rec, &t, &fields)
         };
         let cx = self.cx.clone();
+        self.note_row_code_read();
         let stored = self
             .store_for(rec)?
             .get(&cx, &t, &pk)
@@ -305,8 +416,8 @@ impl Session {
                 ));
             }
             merged[p] = match (&merged[p], &stored[p]) {
-                // A Blob the record calculated or wrote keeps its content (P81LoadFields.al:664-689
-                // CalcFields_OnNotLoadedFlowAndBlob); an unread one takes the row's (:1224-1243 RN_StaleModify_BlobChangedElsewhere).
+                // A Blob the record calculated or wrote keeps its content (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob
+                // CalcFields_OnNotLoadedFlowAndBlob); an unread one takes the row's (corpus:"LT P81 LoadFields"/RN_StaleModify_JitReadAfterOtherChange, corpus:"LT P81 LoadFields"/RN_StaleModify_BlobChangedElsewhere).
                 (Value::Blob(a), _) if a.borrow().loaded || a.borrow().written => continue,
                 (_, Value::Blob(b)) => Value::Blob(self.copy_blob_db_row(&t, p, b)),
                 (_, v) => v.clone(),
@@ -329,10 +440,8 @@ impl Session {
                 }
             }
         }
-        if let (Some(p), Some(req)) = (read, &mut r.load.request) {
-            if !req.contains(&p) {
-                req.push(p);
-            }
+        if let Some(p) = read {
+            r.load.list.add([p]);
         }
         Ok(())
     }
@@ -349,24 +458,25 @@ impl Session {
         let schema = engine.program.objects[t.object as usize].table.as_ref();
         let stored = |p: usize| schema.is_some_and(|s| s.fields.get(p).is_some_and(|f| f.stored));
         match method {
-            // The request and the answers: `load_fields_request` (record/load-fields/Y67AddLoadFlow.al).
+            // The request and the answers: `load_fields_request` (corpus:"LT Y67 LF Tests").
             RecordOp::SetLoadFields | RecordOp::AddLoadFields => self.set_or_add_load_fields(method, rec, t, wanted),
             RecordOp::SetBaseLoadFields => {
                 // Only the full-load case is pinned as callable (record/TestRecordExtended.al:71-80);
                 // what the base set holds is not.
                 // After SetLoadFields(Cd), SetBaseLoadFields loads the whole row again (session/
                 // TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
-                let had = rec.borrow().load.request.is_some();
-                if had && self.ret_used {
+                // The statement form reads no list: its answer is discarded.
+                if self.ret_used && rec.borrow().load.list.request().is_some() {
                     return unsupported(
                         "the result of SetBaseLoadFields on a partial record (only the statement form is pinned)",
                     );
                 }
-                rec.borrow_mut().load.request = None;
-                if had {
-                    return Ok(Value::Null);
-                }
-                Ok(Value::Boolean(false))
+                rec.borrow_mut().load.list.replace(None);
+                Ok(if self.ret_used {
+                    Value::Boolean(false)
+                } else {
+                    Value::Null
+                })
             }
             RecordOp::AreFieldsLoaded => {
                 if wanted.is_empty() {
@@ -374,30 +484,30 @@ impl Session {
                 }
                 let wanted: Vec<usize> = wanted.into_iter().filter(|&p| stored(p)).collect();
                 // A FlowField reads as loaded on a record that fetched a partial request, whether or not it was requested
-                // (PriorityAssumptions.al:282-312 flow_only_cnt_loaded, mixed_cnt_loaded; :325-333 cnt_loaded). A
+                // (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal flow_only_cnt_loaded, mixed_cnt_loaded; corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal cnt_loaded). A
                 // FlowFilter reads the same: Yes after a partial
                 // fetch, after a read of an unloaded field and after Next (record/load-fields/
-                // P81LoadFields.al:1047-1120 RN_JitRead_UnloadedField_LoadsWhich, `_loaded_KindFilter`). After a fetch of the whole
-                // row both read as loaded too (record/load-fields/Y67AddLoadFlow.al:375-399 Record_NoRequest_SetStatement
+                // corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich, `_loaded_KindFilter`). After a fetch of the whole
+                // row both read as loaded too (corpus:"LT Y67 LF Tests"/Record_NoRequest_SetStatement
                 // `1 none` loaded=YesYesYesYesYesYes). On a record that fetched nothing they follow the stored fields: No after
                 // Clear, Init or SetLoadFields, Yes once a field was assigned (record/load-fields/Y87RecordRefLoadFields.al,
                 // codeunit 94656 Rec_Cleared, Rec_Init, Rec_KeyAssigned, Ref_*).
                 let r = rec.borrow();
                 let Some(b) = &r.load.buffer else {
-                    // Nothing was fetched (record/TestRecordPartialLoad.al:102-141). A buffer that
+                    // Nothing was fetched (corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue). A buffer that
                     // was filled by hand is not pinned.
                     // A record filled by assignment, Validate or Insert and never fetched reports every field
                     // loaded, whichever field was assigned; after Init it reports none
-                    // (record/load-fields/AreFieldsLoadedUnfetched.al:42-68 assigned,
-                    // :70-92 Init and Validate, :94-117 Insert and Modify, :174-221 temporary).
+                    // (corpus:"LT AFL Are Fields Loaded"/Seed, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AssignedNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched assigned,
+                    // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_InitNeverFetched, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert Init and Validate, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_AfterInsert, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_SetLoadFieldsThenFetch Insert and Modify, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary temporary).
                     // Any assignment counts, a field assigned its own default value too
                     // (record/load-fields/AreFieldsLoadedDefault.al:57-88, :122-137). Insert, Modify and
                     // Validate are read from the buffer differing from a fresh one.
                     return Ok(Value::Boolean(!self.untouched_since_fresh(t, &r)));
                 };
                 // A Blob reads as loaded on a record that holds a partial fetch, requested or not (record/
-                // lt-loadfields-pagesource-validate/P81LoadFields.al:172-190 LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
-                // :372-388 LoadFields_BlobNotLoaded_CalcFields `loaded_notes_before`; a Media field is not: `_loaded_Pic` No).
+                // corpus:"LT P81 LoadFields"/LoadFields_Name_Get_LoadedFlags `a_loaded_Notes`,
+                // corpus:"LT P81 LoadFields"/LoadFields_BlobNotLoaded_CalcFields `loaded_notes_before`; a Media field is not: `_loaded_Pic` No).
                 let blob = |p: usize| {
                     schema.is_some_and(|s| {
                         s.fields
@@ -406,7 +516,7 @@ impl Session {
                     })
                 };
                 let partial = !matches!(b.have, FieldSet::All);
-                // After Clear a partial buffer holds no field (errors/PnBErrorsCollections.al:640-674
+                // After Clear a partial buffer holds no field (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear
                 // SetLoadFields_ThenRead_AndClear `afterClear.name` No), and so does a whole fetched row (record/load-fields/
                 // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). Neither pin writes to the
                 // record after the Clear; any write since (an assignment, Validate, TransferFields, FieldRef.Value, Insert)
@@ -419,19 +529,33 @@ impl Session {
                         "AreFieldsLoaded after Clear of a fetched record and a write to it (not pinned)",
                     );
                 }
-                let mut all = true;
-                for &p in &wanted {
-                    if b.have.contains(p) || (partial && blob(p)) {
-                        continue;
-                    }
-                    if b.unsure.contains(p) {
-                        return unsupported(format!(
-                            "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
-                        ));
-                    }
-                    all = false;
+                let in_hand = |p: usize| b.have.contains(p) || (partial && blob(p));
+                // Fields in hand read loaded without the row cache (and without its assumption id).
+                if wanted.iter().all(|&p| in_hand(p)) {
+                    return Ok(Value::Boolean(true));
                 }
-                Ok(Value::Boolean(all))
+                // The row came fully loaded (`Session::row_cache_get`, which serves only the primary key as the current
+                // key: no field is unsure), and nothing changed the buffer since that Get.
+                let cached = b
+                    .row_cache
+                    .held_by(rec)
+                    .filter(|_| !b.init && b.assigned.is_empty() && !b.missing_loaded);
+                // P81's pinned lists read fields the table object declares and system fields (always in hand); a field of a
+                // table extension is a measured class of the assumption.
+                let own = |p: usize| matches!(declared_by(schema, p), Some(by) if by.is_none() || by == Some(t.object));
+                if cached == Some(RowCacheRequest::SystemFields) && wanted.iter().all(|&p| own(p)) {
+                    return Ok(Value::Boolean(true));
+                }
+                if cached.is_some() && wanted.iter().all(|&p| row_cache_field_measured(t, schema, p)) {
+                    assume(Assumption::LoadFieldsFullGetRow);
+                    return Ok(Value::Boolean(true));
+                }
+                if let Some(p) = wanted.iter().copied().find(|&p| !in_hand(p) && b.unsure.contains(p)) {
+                    return unsupported(format!(
+                        "AreFieldsLoaded of a field whose state the corpus does not pin (position {p})"
+                    ));
+                }
+                Ok(Value::Boolean(false))
             }
             _ => unreachable!(),
         }
@@ -447,16 +571,16 @@ impl Session {
 
     /// `Record.LoadFields(Fields)`: on a record that was never fetched it does not read the row (the buffer keeps
     /// what was assigned, the key stays as it is) and the function form answers false, with an existing and with a
-    /// missing key; on a record that holds a whole fetched row it changes nothing (types/PYLoadFindThis.al, BC 27.5 and
+    /// missing key; on a record that holds a whole fetched row it changes nothing (corpus:"PY LoadFields Probe", BC 27.5 and
     /// 29.0), and the function form answers true, after Get, FindFirst and Find('-'), over values assigned since and when the row
-    /// was deleted meanwhile (record/load-fields/LoadFieldsFetched.al:49-185). On a record that holds a partial
-    /// buffer it reads the fields asked for from the row and answers true (:104-132 P170_LoadFields_Function_AfterGetUnderSetLoadFields);
+    /// was deleted meanwhile (corpus:"LT P170 LoadFields"). On a record that holds a partial
+    /// buffer it reads the fields asked for from the row and answers true (corpus:"LT P170 LoadFields"/P170_LoadFields_Function_AfterGetUnderSetLoadFields);
     /// when one of them was assigned or changed since the fetch, what BC keeps is not pinned: refused.
     pub(crate) fn load_fields_row(&mut self, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let wanted = positions(args)?;
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref();
-        // A FlowField or a FlowFilter field in the list (record/load-fields/R6795LoadFieldsFlow.al, BC 28.5, every state
+        // A FlowField or a FlowFilter field in the list (corpus:"LT R6795 LoadFields Flow", BC 28.5, every state
         // and list of Statement_* and Function_*): on a record that holds no fetched row the call is the same as with stored fields (the
         // statement raises nothing, the function form answers No, the FlowField is not calculated); on a fetched row the function
         // form answers No and changes nothing, the statement raises DB:Ok for the first such field of the list.

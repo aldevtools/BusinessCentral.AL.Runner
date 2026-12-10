@@ -1,10 +1,10 @@
 //! `Record.AddLink`, `HasLinks`, `DeleteLink`, `DeleteLinks` and `CopyLinks`: they read and write the
 //! rows of the Record Link table (2000000068), an ordinary stored table with its real declaration.
 //!
-//! Pinned by corpus record/TestRecordLinkTable.al (rows written to the table are the links;
+//! Pinned by corpus:"Test Record Link Table" (rows written to the table are the links;
 //! `AddLink` writes one row, returns its Link ID and shares the table's sequence with direct
 //! inserts; a rolled back transaction takes the link with it; `CopyLinks` copies rows and leaves
-//! the source alone, also when source and target are one record) and TestRecordLinkColumns.al
+//! the source alone, also when source and target are one record) and corpus:"Test Record Link Columns"
 //! (`User ID` is the user without a domain, `Created` the current date and time, `Company` the
 //! company for a per-company table and empty for another, each row has its own SystemId, a copy
 //! keeps `Type`, `User ID`, `To User ID`, `Notify`, `Created`, `Company` and the note).
@@ -17,11 +17,12 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
-const RECORD_LINK: u32 = 2_000_000_068;
+/// Table "Record Link" (al-builtins platform.rs); the reach walk of al-testrun names it too.
+pub const RECORD_LINK: u32 = 2_000_000_068;
 
 impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
-    /// per-company table, every row of another table (record/TestRecordLinkColumns.al
+    /// per-company table, every row of another table (corpus:"Test Record Link Columns"
     /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`).
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
         if rec.borrow().company.is_some() && self.compiled_table(RECORD_LINK).is_some() {
@@ -142,7 +143,7 @@ impl Session {
             Ok(link)
         };
         // HasLinks and DeleteLinks look at the current company's rows of a per-company table and at
-        // every row of another table (TestRecordLinkColumns.al, `HasLinks_*`, `DeleteLinks_*`).
+        // every row of another table (corpus:"Test Record Link Columns", `HasLinks_*`, `DeleteLinks_*`).
         let own_company = self.cx.company.clone();
         let scoped = t.per_company.then_some(&*own_company);
         match method {
@@ -215,7 +216,7 @@ impl Session {
                 let from_scope = from_t.per_company.then_some(&*own_company);
                 let from_rid = self.record_op(RecordOp::RecordId, &from, &mut [])?;
                 // Copying a record's links onto itself changes nothing
-                // (TestRecordLinkTable.al `CopyLinks_SourceOntoItself_DoesNotDuplicateTheRows`).
+                // (corpus:"Test Record Link Table" `CopyLinks_SourceOntoItself_DoesNotDuplicateTheRows`).
                 if al_builtins::ops::compare(&from_rid, &rid).is_ok_and(|o| o.is_eq()) {
                     return Ok(Value::Null);
                 }

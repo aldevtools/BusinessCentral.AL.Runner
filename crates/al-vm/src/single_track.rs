@@ -2,8 +2,8 @@
 //! (ADR-066 amendment 2, al-runner issue 6924).
 //!
 //! BC runs all test codeunits of a run in one session, so the globals of a `SingleInstance = true` codeunit that
-//! test codeunit A left are still there in the next test codeunit B (al-language/codeunits/TestCuP7BReader.al:24-37,
-//! against TestCuP7ASetter.al:24-58). al-runner runs each test codeunit on a session of its own. It does not copy
+//! test codeunit A left are still there in the next test codeunit B (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft,
+//! against corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). al-runner runs each test codeunit on a session of its own. It does not copy
 //! state from session to session. It finds the codeunits that depend on such state and runs only those, with the
 //! codeunits that wrote it, in one session in BC's order (`al-testrun` `single_lane.rs`).
 //!
@@ -552,7 +552,7 @@ impl MovedSingles {
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
     pub fn take_single_instances(&mut self) -> MovedSingles {
-        // A binding BC keeps for the next test codeunit (codeunits/TestEventSingleInstanceBindingBoundary.al:98-99):
+        // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
         // that of a single instance, and that of an ordinary instance a single instance's global holds.
         let mut held: HashSet<usize> = HashSet::new();
         for inst in self.singletons.values() {
@@ -578,6 +578,7 @@ impl Session {
                 instance: b.instance.clone(),
                 // No cell measures a carried Option through a binding moved to another codeunit's session.
                 outside_subscriber: false,
+                bound_in: None,
             })
             .collect();
         MovedSingles {
@@ -600,7 +601,7 @@ impl Session {
     /// Takes over the single instances and temporary tables of the session before (see [`MovedSingles`]). The first
     /// use of a moved single instance counts as its making for the Execute check (`Instance::born`), as in a session
     /// that starts without it: BC checks Execute on Format Address (SingleInstance) called through a local variable
-    /// under a narrow set (permissions/wildcard-scope/Y93WildScope.al:439, :446-447) although an earlier test codeunit
+    /// under a narrow set (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInXapp_C_1) although an earlier test codeunit
     /// of the same session made it. Assumed for the other shapes (docs/probes-needed.md).
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);

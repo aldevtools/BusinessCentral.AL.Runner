@@ -8,7 +8,7 @@
 //!
 //! The xRec a new AutoSplitKey ListPart line hands to OnInsertRecord when SetValue on a second
 //! control inserts it below the last row of the view (al-runner issue 8050,
-//! pages/parts/PartSplitKeyInsertTiming.al): the measured shape only, every other shape keeps
+//! corpus:"PG ST Insert Timing"): the measured shape only, every other shape keeps
 //! `insert_draft`'s xRec; xRec is put back when the insert does not happen. Entry points:
 //! `insert_at_second_control` (by `activate`).
 
@@ -182,7 +182,7 @@ fn log_call(program: &ir::Program, routine: &ir::Routine, s: &ir::Stmt, formatte
                 args,
                 ..
             } => {
-                *id == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1
+                id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1
                     && matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
             }
             _ => false,

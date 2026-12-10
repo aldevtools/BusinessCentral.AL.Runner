@@ -17,7 +17,7 @@ pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     let h = recv(r)?;
     let (name, value) = (arg_text(a, 0)?, arg_text(a, 1)?);
     // `SetAttribute('xmlns:q', ..)` raises the XML name error at the colon and adds nothing
-    // (xml/XmlAttributes.al:497-507 Attribute_Xmlns_Handling `af404`, `set_xmlns_q`). Other prefixed names are not pinned.
+    // (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `af404`, `set_xmlns_q`). Other prefixed names are not pinned.
     if name.strip_prefix("xmlns:").is_some_and(is_ncname) {
         verify_ncname(&name)?;
     }
@@ -52,7 +52,7 @@ pub(super) fn remove_attribute(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
     let target = match a.first() {
         // An attribute object names the attribute to remove from the receiver by its name: one that belongs to another element
         // removes nothing there and leaves its own element alone, and one that no element holds removes the receiver's attribute of
-        // that name; removing it again is silent (recordref-fieldref/fieldref/XmlElementRemoveAttributeObject.al:
+        // that name; removing it again is silent (corpus:"LT XML RemoveAttr Obj":
         // RemoveAttribute_ByObject).
         Some(Value::Library(..)) => {
             let attr = node_of(&a[0])?;
@@ -88,10 +88,10 @@ pub(super) fn remove_attribute(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
 }
 
 /// The attribute `RemoveAttribute(Name)` or `RemoveAttribute(LocalName, NamespaceUri)` takes off `h`: the name is a local
-/// name without a prefix (`p:a` raises the XML name error, xml/AyXmlRemoveNsAttribute.al:71
-/// RemoveAttribute_ByName_PrefixedPA, :174 `ns_prefixed_local`), matched with the namespace (none for the one-argument form:
-/// `b` leaves `p:b`, :103 RemoveAttribute_ByName_LocalB; :146 `ns_a_p`, `ns_a_empty`). A name nothing matches removes nothing
-/// (xml/XmlAttributes.al:259 RemoveAttribute `remove_missing`; AyXmlRemoveNsAttribute.al:174 `ns_unknown`). Other invalid
+/// name without a prefix (`p:a` raises the XML name error, corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByName_PrefixedPA
+/// RemoveAttribute_ByName_PrefixedPA, corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByLocalNameAndNamespace_3 `ns_prefixed_local`), matched with the namespace (none for the one-argument form:
+/// `b` leaves `p:b`, corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByName_LocalB RemoveAttribute_ByName_LocalB; corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByLocalNameAndNamespace_1 `ns_a_p`, `ns_a_empty`). A name nothing matches removes nothing
+/// (corpus:"LT XmT Attributes"/RemoveAttribute RemoveAttribute `remove_missing`; corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByLocalNameAndNamespace_3 `ns_unknown`). Other invalid
 /// names are not pinned.
 pub(super) fn find_attribute_to_remove(h: &Handle, name: &str, ns: &str) -> Result<Option<Handle>, Signal> {
     if let Err(e) = verify_ncname(name) {
@@ -111,7 +111,7 @@ pub(super) fn find_attribute_to_remove(h: &Handle, name: &str, ns: &str) -> Resu
 }
 
 /// `XmlAttributeCollection.Remove`: by attribute (one this element holds: xml/xml/
-/// P104AttrCollection.al:31 P104_Remove_Attribute, its value stays readable), by name or by local name and namespace (:126
+/// corpus:"LT P104 AttrCollection"/P104_Remove_Attribute P104_Remove_Attribute, its value stays readable), by name or by local name and namespace (corpus:"LT P104 AttrCollection"/P104_Remove_ByName_Overloads
 /// P104_Remove_ByName_Overloads; a missing one removes nothing). An attribute of another element, and a name with a prefix,
 /// are not pinned.
 pub(super) fn attrs_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -169,7 +169,7 @@ pub(super) fn attrs_count(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value
 }
 
 /// `Set(Name, Value)` adds the attribute or gives the one of that name the value, as `XmlElement.SetAttribute` does
-/// (xml/XmlAttributes.al:342-361 Collection_Set `set`, `reset`; P104AttrCollection.al:74 `set_after`).
+/// (corpus:"LT XmT Attributes"/Collection_Set Collection_Set `set`, `reset`; corpus:"LT P104 AttrCollection"/P104_RemoveAll `set_after`).
 pub(super) fn attrs_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let mut owner_value = tagged("XmlElement", owner);
@@ -177,7 +177,7 @@ pub(super) fn attrs_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
 }
 
 /// `Set(Name, NamespaceUri, Value)` adds an attribute in that namespace; the writer gives it a generated prefix
-/// (xml/XmlAttributes.al:342-361 Collection_Set `set_ns`, see `Writer::element`). Pinned only on an element with no
+/// (corpus:"LT XmT Attributes"/Collection_Set Collection_Set `set_ns`, see `Writer::element`). Pinned only on an element with no
 /// namespace in scope and no other attribute in a namespace; giving an existing one a new value is not pinned.
 pub(super) fn attrs_set_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
@@ -189,7 +189,7 @@ pub(super) fn attrs_set_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
 }
 
 /// `Set(Name, '', Value)` and `SetAttribute(Name, '', Value)` are the two-argument forms: the attribute has no namespace and
-/// replaces the one of that name in place (xml/WdXmlEmptyNsAndUnassigned.al WD_XmlAttrCollection_Set_EmptyNamespace,
+/// replaces the one of that name in place (corpus:"LT WD Xml Empty Ns" WD_XmlAttrCollection_Set_EmptyNamespace,
 /// WD_XmlElement_SetAttribute_EmptyNamespace; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6303). Pinned for a
 /// plain name on an element without a namespace; a qualified name or an element in a namespace stays refused.
 pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
@@ -207,8 +207,9 @@ pub(super) fn empty_namespace_args(owner: &Handle, a: &[Value]) -> Result<Option
 }
 
 /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)`: as `XmlAttributeCollection.Set` with a namespace
-/// (xml/xml/P104AttrCollection.al:18,50 `<e a="1" p1:c="3" xmlns:p1="urn:x" />`).
+/// (corpus:"LT P104 AttrCollection"/Three, corpus:"LT P104 AttrCollection"/P104_Remove_Attribute `<e a="1" p1:c="3" xmlns:p1="urn:x" />`).
 pub(super) fn set_attribute_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let owner = recv(r)?;
     if let Some(mut plain) = empty_namespace_args(&owner, a)? {
         let mut owner_value = tagged("XmlElement", owner);
@@ -218,7 +219,7 @@ pub(super) fn set_attribute_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
 }
 
 /// `RemoveAll()` of the collection takes every attribute off its element and leaves the children
-/// (P104AttrCollection.al:P104_RemoveAll, P104_RemoveAll_KeepsChildren).
+/// (corpus:"LT P104 AttrCollection"/P104_RemoveAll, P104_RemoveAll_KeepsChildren).
 pub(super) fn attrs_remove_all(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     for a in attrs_of(&owner_of(r)?) {
         detach(&a);
@@ -234,7 +235,7 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         return unsupported("XmlAttributeCollection.Set with an empty namespace URI (not pinned)");
     }
     // On the element itself other attributes and declarations are fine: the writer resolves them as it does for `Create` and
-    // `Add` (xml/xml/XmlNsPrefixes.al:Attribute_PrefixNumbering `setattribute_ns`). The same name again replaces the value
+    // `Add` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering `setattribute_ns`). The same name again replaces the value
     // and is not pinned. An element with a namespace, or an ancestor with a namespace or declaration, is not pinned either.
     if attrs_of(&owner).iter().any(|x| {
         with(
@@ -273,21 +274,38 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     Ok(Value::Null)
 }
 
+/// The collection sizes corpus PR 1856 called `Get` on: the count is the element's attributes with its namespace declarations
+/// (`attrs_of`), whether the element was read or built. Parsed `<r a="1" b="2"/>` and `<r/>` (XmlListGetBounds.al:234, :261);
+/// built with SetAttribute, Add(XmlAttribute), SetAttribute(Name, Namespace, Value) and CreateNamespaceDeclaration (count 2,
+/// XmlListGetReceivers.al:479, :506, :533, :560); parsed with namespace declarations, counts 2, 1, 2 and 3 (:587, :609, :629, :651).
+const MEASURED_ATTR_COUNTS: [i32; 4] = [0, 1, 2, 3];
+
+/// `XmlAttributeCollection.Get(Index, var Attribute)` out of range as a statement raises the index itself as the text, with the
+/// code `IndexOutOfBounds`; the Boolean form returns false and leaves the variable. Assumed (`xml-attrs-get-out-of-range`, corpus
+/// PR 1856) for the counts [`MEASURED_ATTR_COUNTS`] and the indexes of [`is_measured_get_index`]. Every other count or index keeps
+/// its refusal.
 pub(super) fn attrs_get_index(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let Value::Integer(i) = a[0] else {
         return unsupported("attribute index that is not an Integer");
     };
-    match usize::try_from(i - 1)
-        .ok()
-        .and_then(|i| attrs_of(&owner).get(i).cloned())
-    {
+    let attrs = attrs_of(&owner);
+    match usize::try_from(i - 1).ok().and_then(|i| attrs.get(i).cloned()) {
         Some(at) => {
             a[1] = tagged("XmlAttribute", at);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        None => unsupported("XmlAttributeCollection.Get out of range, result unused (error text not pinned yet)"),
+        None => {
+            let count = i32::try_from(attrs.len()).unwrap_or(i32::MAX);
+            if !(MEASURED_ATTR_COUNTS.contains(&count) && is_measured_get_index(count, i)) {
+                return unsupported(
+                    "XmlAttributeCollection.Get out of range of a collection the corpus does not measure, result unused",
+                );
+            }
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlAttrsGetOutOfRange);
+            crate::native::raise(i.to_string(), "IndexOutOfBounds")
+        }
     }
 }
 
@@ -312,7 +330,7 @@ pub(super) fn attrs_get_name(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             "XmlAttributeCollection.Get by the plain name of an attribute in a namespace, result unused (not pinned)",
         ),
         // The statement raises XmlNodeNotFound naming the attribute (corpus master, corpus PR 886:
-        // xml/xml/AttrCollectionGetMissing.al:113 `missing, two arguments`). A qualified name is not pinned.
+        // corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement `missing, two arguments`). A qualified name is not pinned.
         None if !name.contains(':') => Err(attr_not_found(&name)),
         None => unsupported(
             "XmlAttributeCollection.Get of a missing qualified name, result unused (error text not pinned yet)",
@@ -328,10 +346,10 @@ fn namespaced_local(owner: &Handle, name: &str) -> bool {
 }
 
 /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made with a namespace and that still has no prefix:
-/// Get by its plain name does not find it (xml/XmlAttributes.al:216 with :230 SetGet_Attribute_Namespace `get_no_ns`: No). The
+/// Get by its plain name does not find it (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace with corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_no_ns' SetGet_Attribute_Namespace `get_no_ns`: No). The
 /// gate is that origin, kept on the attribute's cell: an attribute made by `XmlAttribute.Create(Name, NamespaceUri, Value)` and
 /// added, set through `XmlAttributeCollection.Set` with a namespace, or set in the xmlns namespace, is not measured and keeps
-/// main's answer (found; a default declaration `xmlns` read from text is found, :493 Attribute_Xmlns_Handling `get_xmlns`).
+/// main's answer (found; a default declaration `xmlns` read from text is found, corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `get_xmlns`).
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
@@ -343,7 +361,7 @@ fn set_by_set_attribute(h: &Handle) -> bool {
 }
 
 /// `The XML node with the name '<name>' could not be found.` (XmlNodeNotFound): `<name>` is the name for the two-argument
-/// Get and `{<namespace>}<local name>` for the three-argument one (AttrCollectionGetMissing.al:109-113).
+/// Get and `{<namespace>}<local name>` for the three-argument one (corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Expression, corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement).
 pub(super) fn attr_not_found(name: &str) -> Signal {
     error(
         format!("The XML node with the name '{name}' could not be found."),
@@ -352,17 +370,17 @@ pub(super) fn attr_not_found(name: &str) -> Signal {
 }
 
 /// `Get(LocalName, NamespaceUri, var Attr)` finds the attribute by its local name and namespace: a prefixed attribute read
-/// from text (xml/XmlAttributes.al:245 `get_p_a`), one set with a namespace (:218 `get_ns`, :577), not one in another
-/// namespace (:221 `get_wrong_ns`), and an unprefixed attribute is not in the default namespace (:496
+/// from text (corpus:"LT XmT Attributes"/Attribute_Prefixed_Read#'get_p_a' `get_p_a`), one set with a namespace (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_ns' `get_ns`, corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment), not one in another
+/// namespace (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_wrong_ns' `get_wrong_ns`), and an unprefixed attribute is not in the default namespace (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling
 /// `get_a_default_ns`). An empty namespace URI or a qualified name is not pinned.
 pub(super) fn attrs_get_name_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let (name, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
-    // An empty namespace URI finds the attribute of that name that has no namespace (xml/WdXmlEmptyNsAndUnassigned.al
+    // An empty namespace URI finds the attribute of that name that has no namespace (corpus:"LT WD Xml Empty Ns"
     // WD_XmlAttrCollection_Set_EmptyNamespace `Get with empty namespace` Yes; corpus branch al-runtime-rs-staging-1030c). When
     // there is none (also when the name is only in a namespace) it answers No and leaves the variable as it was, and the statement
     // raises XmlNodeNotFound for `{}<name>` (corpus master, corpus PR 886: xml/xml/
-    // AttrCollectionGetMissing.al:68-83 and :109-111).
+    // corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Expression).
     if uri.is_empty() && !name.contains(':') {
         let found = attrs_of(&owner).into_iter().find(|x| {
             with(
@@ -394,7 +412,7 @@ pub(super) fn attrs_get_name_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // AttrCollectionGetMissing.al:112 `missing, other ns`: `{urn:x}zz`.
+        // corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement `missing, other ns`: `{urn:x}zz`.
         None => Err(attr_not_found(&format!("{{{uri}}}{name}"))),
     }
 }

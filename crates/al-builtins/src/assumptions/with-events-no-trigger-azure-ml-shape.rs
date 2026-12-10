@@ -5,7 +5,7 @@ WithEventsNoTriggerAzureMlShape => {
     probe: "Not written yet: onprem-dotnet dotnet/ac/N4WithEventsNoTriggerOtherType.al, next to N4WithEventsNoRaise.al (which pins the Timer): a codeunit's WithEvents variable of a type that raises events (System.IO.FileSystemWatcher or System.Diagnostics.Process) with no trigger, constructed with and without arguments, members called, passed to a member of a second such variable, IsNull before and after; whether any AL code runs and what the codeunit's globals hold afterwards.",
     awaiting: Awaiting {
         issues: &[7832],
-        files: &["tests/al-language-onprem-dotnet/dotnet/ac/N4WithEventsNoTriggerOtherType.al"],
+        cases: &["no-open-probe:N4WithEventsNoTriggerOtherType"],
         since: "2026-11-15",
     },
 }

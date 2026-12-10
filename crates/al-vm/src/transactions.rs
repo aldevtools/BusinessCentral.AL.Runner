@@ -10,7 +10,7 @@
 //! Entry points: `TxModel`, `CommitBehavior`, `codeunit_run`, `commit_transaction` (every commit and
 //! what it ends).
 
-use crate::consistent_marks::{ArgRecord, RunArg, RunEnd, RunStart};
+use crate::consistent_marks::{ArgRecord, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -29,7 +29,7 @@ pub enum TxModel {
     None,
 }
 
-/// The error code of a write inside a TryFunction whose result is used (errors/CuTryTests.al:83-150).
+/// The error code of a write inside a TryFunction whose result is used (corpus:"LT CU Try Tests").
 pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
 
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
@@ -44,6 +44,13 @@ pub(crate) struct UsedTry {
     frame: usize,
     /// The TryFunction called (object, routine).
     routine: (usize, usize),
+}
+
+impl UsedTry {
+    /// The index of the TryFunction's own frame.
+    pub(crate) fn frame(&self) -> usize {
+        self.frame
+    }
 }
 
 /// The `[CommitBehavior(...)]` in force for the dynamic extent of a procedure.
@@ -71,7 +78,7 @@ impl TxModel {
 
 impl CommitBehavior {
     /// The behavior inside a procedure that declares `inner`, called where `self` is in force: an outer `Error` stays,
-    /// an inner `Error` wins over an outer `Ignore` (errors/CuCommitTests.al:217-245,
+    /// an inner `Error` wins over an outer `Ignore` (corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner,
     /// Nested_ErrorOuter_IgnoreInner and Nested_IgnoreOuter_ErrorInner).
     pub(crate) fn nested(self, inner: CommitBehavior) -> CommitBehavior {
         if self == CommitBehavior::Error {
@@ -94,7 +101,7 @@ impl CommitBehavior {
 }
 
 /// Refusal of a guarded `Codeunit.Run` while the caller holds an uncommitted write: the full text
-/// and the code `DB:Ok` are pinned by codeunits/TestCodeunitRunErrorTextsAndModels.al:75-90.
+/// and the code `DB:Ok` are pinned by corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Unguarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Guarded_FullTextAndCode.
 /// The same text refuses a guarded XmlPort
 /// import and a report run with a write pending.
 pub(crate) const TRANSACTION_STOPPED: &str =
@@ -110,17 +117,33 @@ pub(crate) fn transaction_stopped() -> Signal {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
-/// errors/TestCommitBehaviorErrorText.al:34-35: the full text, with code `DB:Ok`.
+/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit). The code
+/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:517-542 with
+/// a duplicate-key Insert still deferred; :545-682 with nothing written, after a plain Insert, from a callee, from a
+/// `[CommitBehavior(Error)]` callee, with a year-1700 Date deferred, in a TryFunction and in Codeunit.Run; on the three BC
+/// majors the corpus CI runs), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code`
+/// (`AlError::code_read_hit`).
+fn commit_under_auto_rollback() -> Signal {
+    use al_builtins::assumptions::Assumption;
+    Signal::Error(Box::new(AlError {
+        message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
+        code: "TestExplicitCommitNotAllowed".to_string(),
+        code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+        ..Default::default()
+    }))
+}
+
+/// corpus:"Probe Commit Behavior Err Text"/CommitBehaviorError_Commit_FullTextAndCode: the full text, with code `DB:Ok`.
 const COMMIT_PROHIBITED: &str =
     "Commit is prohibited in the current scope. The operation cannot continue. Contact your system administrator.";
 
-/// codeunits/TestWriteTxTestBoundary.al:WriteTxBoundary_Test09_NoneTestCannotWriteDirectly (Insert);
-/// codeunits/TestWriteTxNoneModelContracts.al:59-143 pins the same text and the code `DB:BWTMissing`
+/// corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test09_NoneTestCannotWriteDirectly (Insert);
+/// corpus:"Probe Write Tx None Model"/NoneModel_Test02_Modify_IsRefused, corpus:"Probe Write Tx None Model"/NoneModel_Test03_Delete_IsRefused, corpus:"Probe Write Tx None Model"/NoneModel_Test04_DeleteAll_IsRefused, corpus:"Probe Write Tx None Model"/NoneModel_Test05_ModifyAll_IsRefused, corpus:"Probe Write Tx None Model"/NoneModel_Test06_Rename_IsRefused, corpus:"Probe Write Tx None Model"/NoneModel_Test07_Truncate_IsRefused pins the same text and the code `DB:BWTMissing`
 /// for Modify, Delete, DeleteAll, ModifyAll, Rename and Truncate.
 pub(crate) const NO_TRANSACTION: &str = "A transaction must be started before changes can be made to the database.";
 const NO_TRANSACTION_CODE: &str = "DB:BWTMissing";
 
-/// codeunits/TestCodeunitRunErrorTextsAndModels.al:48-52 and :64-91: the two sentences joined by
+/// corpus:"Probe Codeunit Run Texts"/Count, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Unguarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Guarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode: the two sentences joined by
 /// one space, with the code `TestCodeUnitNestedInvocation`.
 fn nested_test_codeunit(id: u32, name: &str) -> Signal {
     al_error_code(
@@ -129,10 +152,6 @@ fn nested_test_codeunit(id: u32, name: &str) -> Signal {
         ),
         "TestCodeUnitNestedInvocation",
     )
-}
-
-pub(crate) fn al_error(message: &str) -> Signal {
-    al_error_code(message, "")
 }
 
 /// How far the open transaction has started (`TxState::phase`).
@@ -157,108 +176,18 @@ pub(crate) fn al_error_code(message: &str, code: &str) -> Signal {
 }
 
 impl Session {
-    /// The error BC raises when code names an object that no app declares
-    /// (codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196 for `CodeUnit`,
-    /// recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:30 for `Table`). The text names the outermost running object (the test codeunit when a
-    /// helper issues the call).
-    pub(crate) fn missing_object(&self, kind: &str, id: i64) -> Signal {
-        // The outermost running object is named, not the helper that issued the call: a test that calls a helper
-        // codeunit that runs a missing codeunit reads "from the object <the test codeunit>" (errors/W5MissingObject.al:
-        // MissingCodeunit_FromHelperCodeunit, BC 27.5 and 29.0).
-        // Under a test runner codeunit (ADR-066) its frames are below the test codeunit's and do not count.
-        let caller = self
-            .frames
-            .get(self.test_frame_base())
-            .map(|&o| self.engine.program.objects[o].name.as_str())
-            .unwrap_or_default();
-        // A page is opened by the client side of the test runner, which is what the error names
-        // (errors/last-error/P70_06RunModalField.al:RunModal_UnknownPageId: Page.RunModal and Page.Run of
-        // an unknown id, and of id 0).
-        // Inside a try function the page error names the outermost object as the other kinds do (platform/
-        // lt-xmlport-session-navapp-cookie/P94PageRun.al:211 Run_UnknownPage, errors/W5MissingObject.al:52 `run_missing_page`).
-        // A codeunit the test method runs itself, outside a try function, names the test runner too
-        // (errors/error-texts/AzErrorTexts.al:110-134 CodeunitRun_MissingId_RawText). Deeper calls from the test codeunit
-        // keep the outermost object: only a helper codeunit is pinned (MissingCodeunit_FromHelperCodeunit above).
-        // A report the test method runs itself names the test runner as well (reports/request-page/
-        // P91Run.al:117-165, Report.Run, RunModal and Execute).
-        let caller = if (kind == "Page" && self.tx.try_depth == 0)
-            || (matches!(kind, "CodeUnit" | "Report") && self.in_test_method_itself())
-        {
-            "Test Runner - Mgt"
-        } else {
-            caller
-        };
-        self.missing_object_from(kind, id, caller)
-    }
-
-    /// Whether the running code is the test method itself, outside a try function: the call stack holds only a
-    /// test codeunit.
-    pub(crate) fn in_test_method_itself(&self) -> bool {
-        self.tx.try_depth == 0
-            && self.frames.len() == self.test_frame_base() + 1
-            && self.frames.last().is_some_and(|&o| {
-                self.engine.program.objects[o]
-                    .properties
-                    .iter()
-                    .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"))
-            })
-    }
-
-    /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's
-    /// build, read from its platform artifact (`Engine::emit_version`; assumption
-    /// `missing-object-emit-version-from-artifact`: the corpus masks the number, errors/error-texts/AzErrorTexts.al:125).
-    /// When the number is not known the error is raised with its pinned code and no text, so only a read of the text is
-    /// refused.
-    pub(crate) fn missing_object_from(&self, kind: &str, id: i64, caller: &str) -> Signal {
-        if let Some(why) = self.missing_may_be_skipped(kind, id) {
-            return Signal::unsupported(why);
-        }
-        let emit_version = match self.engine.emit_version.get() {
-            Ok(n) => n,
-            Err(why) => {
-                return Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
-                    "AL:MetadataNotFound",
-                    &format!(
-                        "the missing-object text: it ends with the emit version of the run's BC build, which is not known ({why})"
-                    ),
-                )));
-            }
-        };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectEmitVersionFromArtifact);
-        al_error_code(
-            &format!(
-                "You tried to invoke the {kind} object with the ID {id} from the object {caller}. \
-                 An object with that ID does not exist in the current application compiled with emit version {emit_version}."
-            ),
-            "AL:MetadataNotFound",
-        )
-    }
-
-    /// Why an object of `kind` and `id` that no loaded app declares may still exist on BC: the run skipped a dependency
-    /// app, and the object may be one of its own (al-runner issue 5749). `None`: no app was skipped, or the id is none an
-    /// app can declare (0, or the platform's range from 2 000 000 000).
-    pub(crate) fn missing_may_be_skipped(&self, kind: &str, id: i64) -> Option<String> {
-        let skipped = &self.engine.skipped_apps;
-        ((1..2_000_000_000).contains(&id) && !skipped.is_empty()).then(|| {
-            format!(
-                "{kind} object {id} is in no app that was loaded, and the run skipped the dependency {} (no package with its AL source was found): the object may be one of its own, which BC would find",
-                skipped.join(", ")
-            )
-        })
-    }
-
     /// Whether the session holds an open write transaction
     /// (codeunits/TestWriteTxTestBoundary.al:Test02/Test03, `Database.IsInWriteTransaction`).
     ///
     /// A page background worker runs in a session of its own, outside the caller's write
     /// transaction, and cannot write to a table (`bg_refuse_write`): its transaction never holds
-    /// a change, whatever the caller has pending (testpage/TestPageBgTaskTx_Tests.al:
+    /// a change, whatever the caller has pending (corpus:"Test Page BgTask Tx Tests":
     /// RunPageBackgroundTask_WorkerIsOutsideCallersWriteTransaction).
     ///
-    /// A lock starts it too (`TxLocks::lock_tx`, codeunits/TestCodeunitRunWriteTransaction.al:211-278); after a lock whose
+    /// A lock starts it too (`TxLocks::lock_tx`, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState); after a lock whose
     /// effect is not pinned (`TxLocks::lock_unpinned`) the answer is refused unless a write or a pinned lock opened it.
     pub(crate) fn in_write_transaction(&self) -> Result<bool, Signal> {
-        // A write call starts the transaction even when it changes nothing (record/TestProbeRecordRefContracts.al:
+        // A write call starts the transaction even when it changes nothing (corpus:"PA RecordRef Contracts":
         // WriteTransaction_State: a DeleteAll or ModifyAll of no row).
         if self.pages.bg_worker.is_some() {
             return Ok(false);
@@ -271,7 +200,7 @@ impl Session {
             return Ok(true);
         }
         // Only reads under a locking isolation set in an earlier transaction whose effect is pinned: no write transaction
-        // (format-evaluate/Np4Misc.al Y9_*_SetBeforeCommit_FirstRead, corpus PR 896).
+        // (corpus:"LT NP4 Misc Tests" Y9_*_SetBeforeCommit_FirstRead, corpus PR 896).
         let unpinned = match self.tx.open.locks.lock_unpinned {
             Some(crate::state::UnpinnedLock::LockingRead) if !self.tx.open.locks.locking_read_tx_unpinned => None,
             other => other.map(crate::state::UnpinnedLock::text),
@@ -280,7 +209,7 @@ impl Session {
             Some(what) => Err(Signal::unsupported(format!(
                 "whether {what} starts a write transaction (not pinned)"
             ))),
-            // A ReadUncommitted read opens none either (record/Y70Probes.al:839-866).
+            // A ReadUncommitted read opens none either (corpus:"LT Y70 Probes"/ReadUncommitted_NoWriteTransaction, corpus:"LT Y70 Probes"/FeatureKey_Modify).
             None => Ok(false),
         }
     }
@@ -304,7 +233,7 @@ impl Session {
             return Ok(());
         }
         if self.tx_model == TxModel::AutoRollback {
-            return Err(al_error(COMMIT_UNDER_AUTO_ROLLBACK));
+            return Err(commit_under_auto_rollback());
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));
@@ -312,18 +241,18 @@ impl Session {
         // Inside a TryFunction whose result is used, after the `[CommitBehavior]` checks (misc/lt-cu-odd-leads/
         // CuCommitTests.al:203-264 TryFunction_WithCommitBehavior, :361-381 Commit_InTryFunction).
         self.gate_used_try_write("COMMIT")?;
-        // A table `Consistent(false)` marked fails the Commit (errors/CuCommitTests.al:405-419
-        // Consistent_False_ThenCommit); `Consistent(true)` lifts the mark (:422-433).
+        // A table `Consistent(false)` marked fails the Commit (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit
+        // Consistent_False_ThenCommit); `Consistent(true)` lifts the mark (corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit).
         if let Some(e) = self.commit_mark_error() {
             return Err(e);
         }
-        // A deferred duplicate-key Insert comes out here (corpus record/TestRecordRuntimeTextsAndViews.al:
+        // A deferred duplicate-key Insert comes out here (corpus:"Probe Record Texts":
         // Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_...: "raised by Commit").
         if let Some(d) = self.tx.open.deferred_insert.take() {
             return Err(Signal::Error(Box::new(d.error)));
         }
         self.commit_as(crate::CommitBy::Statement);
-        // A Commit puts LockTimeout back on (session-system/PnBRecordMisc.al:LastUsedRowVersion_AndLockTimeout
+        // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
         // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
         self.tx.lock_timeout = true;
         // The next transaction has not started (see `TxState::phase`).
@@ -334,7 +263,7 @@ impl Session {
     }
 
     /// The table of a duplicate-key `Insert` whose error is still deferred: the next access to the table or a `Commit`
-    /// raises it (record/TestRecordRuntimeTextsAndViews.al:180-209). `None` when there is none.
+    /// raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). `None` when there is none.
     pub fn deferred_insert_table(&self) -> Option<String> {
         self.tx
             .open
@@ -350,15 +279,18 @@ impl Session {
 
     /// A TryFunction call whose result is used begins: `consumer` is the frame count of the caller that uses the
     /// result. What the TryFunctionWrite error names is the caller of that procedure: the test method when a helper
-    /// of it uses the result (errors/CuTryTests.al:105-121 TryInsertThenError_IfNotForm), the test
-    /// runner's root scope when the test method uses it itself (:236-238 and corpus commit ff42e3d3: 'RunTests' under the
+    /// of it uses the result (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm), the test
+    /// runner's root scope when the test method uses it itself (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3: 'RunTests' under the
     /// classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0). Any other caller is not pinned:
     /// the error is raised with an unpinned text.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
         let base = self.test_frame_base();
         let scope = match self.call_stack.len() - base {
             // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
-            0 | 1 => al_version::test_runner_root_scope(self.engine.target.as_ref()).map(str::to_string),
+            0 | 1 => {
+                let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
+                Some(al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), name).to_string())
+            }
             // The OnRun of a guarded `Codeunit.Run` uses the result: what is named is the routine that called the run, when a
             // helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method
             // calling the run itself is not pinned.
@@ -390,7 +322,7 @@ impl Session {
     /// running.
     pub(crate) fn in_own_used_try(&self) -> bool {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
-        self.tx.assert_depth == 0
+        self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
     }
 
@@ -413,7 +345,7 @@ impl Session {
     }
 
     /// A write `function` (as BC names it, `INSERT`) inside a TryFunction whose result is used fails with
-    /// TryFunctionWrite (errors/CuTryTests.al:83-150, CuCommitTests.al:361-381); the try does not trap
+    /// TryFunctionWrite (corpus:"LT CU Try Tests", corpus:"LT CU Commit Tests"/Commit_InTryFunction); the try does not trap
     /// it (`finish_call`). Inside a `Codeunit.Run` that began in the try it is not pinned and refused.
     pub(crate) fn gate_used_try_write(&self, function: &str) -> Result<(), Signal> {
         let Some(t) = self.tx.used_tries.last() else {
@@ -423,7 +355,7 @@ impl Session {
             return r;
         }
         // Install code has no test runner around it: a Commit in a TryFunction there commits and the code goes on
-        // (metadata/CmInstallLeads.al:58-59, CmInstallObjects.al:69-70). Other writes there are not pinned.
+        // (corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction, corpus:"LT CM Install"/OnInstallAppPerCompany). Other writes there are not pinned.
         if self.install_without_client {
             if function == "COMMIT" {
                 return Ok(());
@@ -462,9 +394,9 @@ impl Session {
 
     /// An Insert or a Modify of a database table inside a TryFunction whose result is used. Whether the check comes before the
     /// table's own code is not pinned: subscribers and table-extension triggers that would see the order are refused. The
-    /// table's own trigger is kept: the pinned table has one (errors/CuFixtures.al:20-24), and refusing it would
+    /// table's own trigger is kept: the pinned table has one (corpus:table:"LT CU Row"/OnInsert), and refusing it would
     /// lose 85310 TryInsertThenError_ExpressionForm, TryInsertThenError_IfNotForm and TryInsertOnly_ExpressionForm. Insert is
-    /// named INSERT (CuTryTests.al:83-150), Modify MODIFY, also for a row that does not exist
+    /// named INSERT (corpus:"LT CU Try Tests"), Modify MODIFY, also for a row that does not exist
     /// (errors/Y68Small.al:263-267, TryModifyOnly).
     pub(crate) fn gate_used_try_row_write(
         &mut self,
@@ -472,7 +404,7 @@ impl Session {
         method: al_builtins::record_op::RecordOp,
     ) -> Result<(), Signal> {
         // NavApp.LoadPackageData inside a TryFunction whose result is used loads its rows and the try returns true (corpus
-        // install-upgrade/install-triggers/Y88PackageData.al: every load of codeunit 94682 runs in TryLoad, and the log says
+        // corpus:"LT Y88 Package Data": every load of codeunit 94682 runs in TryLoad, and the log says
         // `ok` with the rows there, Y88_Events_LoadRaisesNoTableEvent, Y88_Option_UndefinedOrdinal).
         if self.package_load {
             return Ok(());
@@ -509,9 +441,9 @@ impl Session {
     /// With DisableWriteInsideTryFunctions off (`Engine::write_in_try_allowed`, al-runner issue 7143, Business Central online)
     /// a write of a TryFunction whose result is used runs like any write: Insert, Modify, Delete, DeleteAll, ModifyAll, Rename
     /// and Commit change the rows, the TryFunction returns true, and an error after the write makes it return false without
-    /// undoing the write (corpus tests/al-language-trywrite-allowed/TryWriteAllowed.al:44-144, measured on 27.5, 28.5 and 29.0
+    /// undoing the write (corpus:"LT TW Allowed Tests"/TryWrite, corpus:"LT TW Allowed Tests"/Probe, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_ErrorAfter, measured on 27.5, 28.5 and 29.0
     /// in the corpus CI job "BC TryWrites"). The table's triggers run as for any write (the table there, LT CU Row, has OnInsert
-    /// and OnModify: errors/CuFixtures.al:20-30). The same holds in install code: OnInstallAppPerDatabase writing DataPerCompany =
+    /// and OnModify: corpus:table:"LT CU Row"/OnInsert, corpus:table:"LT CU Row"/OnModify). The same holds in install code: OnInstallAppPerDatabase writing DataPerCompany =
     /// false tables, also after NavApp.GetResource and Media.ImportStream (trywrite-allowed/TryWriteInstall.al:52-372, al-runner issue
     /// 7348). `None` in the default mode. Still refused: a write inside a `Codeunit.Run` the try started (`used_try_nested_world`).
     fn allowed_try_write(&self) -> Option<Result<(), Signal>> {
@@ -526,7 +458,7 @@ impl Session {
 
     /// Delete, DeleteAll, ModifyAll and Rename of a database table inside a TryFunction whose result is used raise
     /// TryFunctionWrite named DELETE, DELETEALL, MODIFYALL and RENAME, before any row changes; DeleteAll also on an empty
-    /// table (errors/lt-r7143-try-write/R7143TryWriteDeny.al:94-176, corpus PR 1156, measured on 27.5, 28.5 and 29.0;
+    /// table (corpus:"LT R7143 Try Write Deny", corpus PR 1156, measured on 27.5, 28.5 and 29.0;
     /// al-runner issue 7143). Whether the check comes before
     /// the table's own triggers and the subscribers is not pinned: a table that has any is refused. Other writes keep
     /// `refuse_used_try_write`.
@@ -608,8 +540,8 @@ impl Session {
     }
 
     /// A write inside an XmlPort import or a report the try function started (their own transaction world) is not a
-    /// write of the try: BC lets it happen (xmlports/TestXmlPortObject.al:234-251 TryImportUniversalXmlPort and the
-    /// tests that use it, record/P136Report.al:165-180 TryRunOne and TryRunTwo). Inside a `Codeunit.Run` the try started it
+    /// write of the try: BC lets it happen (corpus:"Test XmlPort Object"/TryImportUniversalXmlPort, corpus:"Test XmlPort Object"/TryStaticImportUniversalXmlPort, corpus:"Test XmlPort Object"/TryStaticImportUniversalXmlPortWithRecord TryImportUniversalXmlPort and the
+    /// tests that use it, corpus:"LT P136 Report Tests"/TryRunOne, corpus:"LT P136 Report Tests"/TryRunTwo TryRunOne and TryRunTwo). Inside a `Codeunit.Run` the try started it
     /// is not pinned and refused. `None` when the write is the try's own.
     fn used_try_nested_world(&self) -> Result<Option<Result<(), Signal>>, Signal> {
         let Some(t) = self.tx.used_tries.last() else {
@@ -624,8 +556,9 @@ impl Session {
     }
 
     /// A TestPage operation inside a TryFunction whose result is used is a call of the page client, not of the try:
-    /// the writes its triggers make are allowed (pages/extensions/ZPageExtProps.al:663-690
-    /// ZDeleteAllowed_1, testpage/CfPageLeads.al:373-390 FlowFieldRelation_OpenNew, baseline cases).
+    /// the writes its triggers make are allowed (corpus:"LT Z Page Ext Props Tests"/TryD1, corpus:"LT Z Page Ext Props Tests"/ZDeleteAllowed_1
+    /// ZDeleteAllowed_1, corpus:"LT CF Page Leads"/FlowFieldRelation_OpenNew, baseline cases). So are the writes
+    /// of a report merger's subscribers (`reports.rs`, the custom layout SaveAs).
     pub(crate) fn outside_used_tries<T>(
         &mut self,
         body: impl FnOnce(&mut Session) -> Result<T, Signal>,
@@ -634,9 +567,17 @@ impl Session {
             return body(self);
         }
         let saved = std::mem::take(&mut self.tx.used_tries);
+        self.tx.set_aside_tries += saved.len();
         let r = body(self);
+        self.tx.set_aside_tries -= saved.len();
         self.tx.used_tries = saved;
         r
+    }
+
+    /// Whether a TryFunction whose result is used is running, also one `outside_used_tries` set aside: it still traps
+    /// an error raised inside (a TestPage action or a report merger subscriber called from it).
+    pub(crate) fn used_try_running(&self) -> bool {
+        !self.tx.used_tries.is_empty() || self.tx.set_aside_tries > 0
     }
 
     /// `Codeunit.Run(id)` in its statement form, as the test runner's own AL code calls it (an error is not trapped).
@@ -659,7 +600,7 @@ impl Session {
             tally.note_codeunit_run();
         }
         // Only the guarded form is pinned inside a page background worker
-        // (testpage/TestPageBgTaskTx_Tests.al:RunPageBackgroundTask_WorkerIsOutsideCallersWriteTransaction).
+        // (corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_WorkerIsOutsideCallersWriteTransaction).
         if !guarded {
             self.bg_refuse_transaction_call("Codeunit.Run")?;
         }
@@ -680,9 +621,13 @@ impl Session {
                         ));
                     }
                     // The object is resolved before the run begins, so the guarded form raises
-                    // too (codeunits/TestCodeunitRunMissing.al). Text and code:
-                    // codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196.
-                    return Err(self.missing_object("CodeUnit", i64::from(*n)));
+                    // too (corpus:"Test Codeunit Run Missing"). Text and code:
+                    // corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_Guarded_SameCode.
+                    return Err(self.missing_object_of_run(
+                        crate::missing_object::RunById::CodeunitRun { guarded },
+                        i64::from(*n),
+                        args.len(),
+                    ));
                 };
                 let fresh = self.instance(object);
                 (self.shared_instance(fresh), args.get(1))
@@ -714,7 +659,7 @@ impl Session {
             }
         }
         // Codeunit.Run of a codeunit with Subtype = Upgrade fails before it runs, with or without upgrade triggers
-        // (events/platform-triggers/PUpgradeTriggers.al:PUpgrade_RunWithTriggers line 121, PUpgrade_RunWithoutTriggers line 134; both by id).
+        // (corpus:"LT P Upgrade Triggers"/PUpgrade_RunWithTriggers line 121, PUpgrade_RunWithoutTriggers line 134; both by id).
         if obj
             .properties
             .iter()
@@ -729,13 +674,13 @@ impl Session {
             ));
         }
         // A record passed to a codeunit without TableNo is not touched
-        // (codeunits/TestCodeunitRunContracts.al:Codeunit_Run_WithRecord_PassesRecord).
+        // (corpus:"Test Codeunit Run Contracts"/Codeunit_Run_WithRecord_PassesRecord).
         //
         // A codeunit with TableNo reads the record as its Rec
-        // (testpage/TestPageActionRunObjectKinds_Tests.al:ProbeControlEachTargetRecordsItsOwnExecution,
-        // :143-150, reads Rec.Descr in OnRun). The record is passed by reference: a change OnRun
+        // (corpus:"TPAROK Tests"/ProbeControlEachTargetRecordsItsOwnExecution,
+        // corpus:"TPAROK Tests"/ProbeControlEachTargetRecordsItsOwnExecution, reads Rec.Descr in OnRun). The record is passed by reference: a change OnRun
         // makes to Rec reaches the caller's variable, in the guarded and the statement form
-        // (codeunits/TestCodeunitRunErrorTextsAndModels.al:198-220). What Rec holds when no record is passed is not pinned and is refused
+        // (corpus:"Probe Codeunit Run Texts"/CodeunitRun_TableNoCodeunit_RunReceivesTheCallersRecord, corpus:"Probe Codeunit Run Texts"/AutoRollback_Test01_ClearsTheFixture). What Rec holds when no record is passed is not pinned and is refused
         // before the run (docs/probes-needed.md).
         let mut record_ref_row = None;
         let mut caller_rec = None;
@@ -748,7 +693,7 @@ impl Session {
                 ));
             };
             // A Variant that holds an open RecordRef: Rec is the RecordRef's row with its filters, and a change OnRun makes reaches
-            // the RecordRef (recordref-fieldref/recordref/RecordRefVariantToRecord.al, QP_CodeunitRun_* tests; it
+            // the RecordRef (corpus:"LT RRVar To Record", QP_CodeunitRun_* tests; it
             // compiles, a RecordRef itself does not: must-not-compile 1786/1787). Microsoft's Batch Processing Mgt. passes one.
             // Anything else a Variant holds (an unopened RecordRef included) is not pinned.
             if let Some(v) = record_arg {
@@ -779,7 +724,7 @@ impl Session {
             }
             let record_arg = record_ref_row.as_ref().or(record_arg);
             // Without a record Rec is a blank record; a temporary one is handed over by reference like any other
-            // (session-system/TestProbeSessionMiscContracts.al:CodeunitRun_TableNo_NoRecord, CodeunitRun_TableNo_TemporaryRecord).
+            // (corpus:"PA Misc Contracts"/CodeunitRun_TableNo_NoRecord, CodeunitRun_TableNo_TemporaryRecord).
             self.ensure_initialized(&inst);
             // A record of another table fails before the run, and the guarded form does not trap it
             // (session-system/isolated-storage/CuWriteTxTests.al:203-233, codeunits/TestCodeunitRunErrorTextsAndModels.al:273-297).
@@ -809,12 +754,12 @@ impl Session {
         if guarded {
             // The guarded form needs a transaction world of its own, which BC refuses to open
             // while the caller holds an uncommitted write
-            // (codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
+            // (corpus:"Test Codeunit Run Write Tx"/GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns).
             // (in_write_transaction is false in a page background worker.)
             if self.in_write_transaction()? {
                 // The same refusal under AutoRollback, and inside a TryFunction, which traps it
-                // and returns false (codeunits/TestCodeunitRunErrorTextsAndModels.al:93-160 and
-                // :248-262). With a Consistent(false) mark it is refused (consistent_marks.rs).
+                // and returns false (corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_WithPendingWrite_IsRefusedLikeAnyOther, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_WithPendingWrite_TryFunctionFailsWithTheRefusal, corpus:"Probe Codeunit Run Texts"/TryGuardedRun, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode and
+                // corpus:"Probe Codeunit Run Texts"/AutoRollback_Test03_SuccessfulGuardedRun_WritesWithoutCommitting, corpus:"Probe Codeunit Run Texts"/AutoRollback_Test04_SuccessfulGuardedRun_RowSurvivesTheTestBoundary). With a Consistent(false) mark it is refused (consistent_marks.rs).
                 self.refuse_write_and_mark_at_run_start()?;
                 return Err(transaction_stopped());
             }
@@ -827,8 +772,9 @@ impl Session {
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
         // A codeunit without an OnRun runs as a no-op and succeeds
-        // (types/TestLanguageEdgeCases.al:CodeunitRun_Success_ReturnsTrue,
-        // codeunits/TestCodeunitRunContracts.al:Codeunit_Run_SetsErrorTextOnFailure).
+        // (corpus:"Test Language Edge Cases"/CodeunitRun_Success_ReturnsTrue,
+        // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
+        self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
@@ -860,6 +806,7 @@ impl Session {
         }
         let caller_frame = self.frames.len();
         let result = self.call(object, on_run, inst, Vec::new());
+        self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();
         }
@@ -882,7 +829,12 @@ impl Session {
                 arg_record: arg_record.as_ref(),
                 marks_dropped_inside: body.as_ref().is_some_and(|b| b.marks_dropped_inside),
                 runs_inside: body.as_ref().is_some_and(|b| b.runs_inside),
+                marker_uses: body.as_ref().map_or(MarkerUses::NONE, |b| b.marker_uses),
+                microsoft_code_only: body.as_ref().is_some_and(|b| b.microsoft_code_only),
+                other_uses: body.as_ref().map(|b| &b.other_uses),
+                lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
+                run_object: object,
             };
             if let Some(e) = self.guarded_run_end_marks(start, end)? {
                 return Err(e);
@@ -892,17 +844,17 @@ impl Session {
         match result {
             Ok(_) if guarded => {
                 // A successful guarded run commits its own transaction
-                // (TestCodeunitRunWriteTransaction.al:GuardedRun_LeavingUncommittedWrite_CommitsItWithTheRunsOwnTransaction).
+                // (corpus:"Test Codeunit Run Write Tx"/GuardedRun_LeavingUncommittedWrite_CommitsItWithTheRunsOwnTransaction).
                 // Under AutoRollback it commits too: the run's row survives the test, and only the
-                // test's own writes roll back (codeunits/TestCodeunitRunErrorTextsAndModels.al:
+                // test's own writes roll back (corpus:"Probe Codeunit Run Texts":
                 // 247-275, AutoRollback_Test03/Test04).
                 // The refusal above guarantees nothing of the test's own is pending here.
                 //
                 // In a page background worker the run's transaction is the worker's own and holds
                 // no change, so there is nothing to commit: the caller's pending rows stay pending
-                // (testpage/TestPageBgTaskTx_Tests.al:RunPageBackgroundTask_WorkerCommitLeavesCallersRowsUncommitted).
+                // (corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_WorkerCommitLeavesCallersRowsUncommitted).
                 // A duplicate-key Insert that was deferred comes out of that commit: the run fails with its error
-                // (xmlports/import/XpTImportBasic.al:Import_DuplicateKeyExisting, through a guarded run).
+                // (corpus:"LT XpT Import Basic"/Import_DuplicateKeyExisting, through a guarded run).
                 if let Some(d) = self.tx.open.deferred_insert.take() {
                     let mut e = Box::new(d.error);
                     self.add_top_frame(&mut e);
@@ -923,7 +875,7 @@ impl Session {
             Ok(_) => {
                 if began_world {
                     self.refuse_inconsistent_end("Codeunit.Run")?;
-                    self.commit_transaction();
+                    self.commit_as(crate::CommitBy::Other);
                 }
                 Ok(Value::Null)
             }
@@ -936,14 +888,14 @@ impl Session {
                         .into(),
                 ))
             }
-            // The license error of a Device Insert is not trapped (al-language-onprem/metadata/PtOnPremTables.al:177-184).
+            // The license error of a Device Insert is not trapped (corpus:"LT PT OnPrem Tables"/Device_InsertModifyDelete).
             Err(Signal::Error(e)) if guarded && e.message == crate::records::DEVICE_LICENSE_ERROR => {
                 Err(Signal::Error(e))
             }
             Err(Signal::Error(mut e)) if guarded => {
                 self.add_top_frame(&mut e);
                 // The run's writes since its last Commit are undone, the error becomes the last
-                // error and the call returns false (TestCodeunitRunGuard.al:GuardedRun_TrapsInnerError_ReturnsFalse,
+                // error and the call returns false (corpus:"Test Codeunit Run Guard"/GuardedRun_TrapsInnerError_ReturnsFalse,
                 // :GuardedRun_InstanceForm_CommitThenError_KeepsCommittedRowOnly).
                 // (Nothing to undo in a page background worker: the caller's rows are not its own.)
                 if self.pages.bg_worker.is_none() {
@@ -997,7 +949,7 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_transaction();
+            self.commit_world();
         }
         r
     }
@@ -1012,6 +964,7 @@ impl Session {
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
+        self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();
         self.truncate_undo.clear();
@@ -1019,12 +972,18 @@ impl Session {
         self.tx.committed_row_version = self.next_row_version;
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
         self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
+        self.tx.last_commit = Some(crate::state::LastCommit {
+            ended: self.tx.ended + 1,
+            statement: false,
+            writes: std::mem::take(&mut self.tx.open.writes),
+        });
         self.end_open_transaction();
         self.tx.runner_tx_rolled_back = false;
         self.tx.rolled_back = false;
         self.tx.rollback_unpinned = None;
         self.tx.rollback_kind = None;
         self.isolated_committed = self.isolated_storage.clone();
+        self.demo_written.commit();
         self.pages.saved_values_committed = self.pages.saved_values.clone();
         self.tasks.commit();
         let removed = std::mem::take(&mut self.media_removed.0);
@@ -1046,7 +1005,7 @@ mod tests {
 
     #[test]
     fn a_transaction_model_attribute_names_its_model() {
-        // The three models the corpus uses (record/TestTransactionModelAutoRollback.al, codeunits/TestWriteTxTestBoundary.al).
+        // The three models the corpus uses (corpus:"Test TxModel AutoRollback", corpus:"Test Write Tx Test Boundary").
         assert_eq!(
             TxModel::from_attribute("[TransactionModel(TransactionModel::AutoCommit)]"),
             Some(TxModel::AutoCommit)

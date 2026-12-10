@@ -1,7 +1,7 @@
 //! XmlPort export with several Namespaces entries, one of them the empty prefix `""` (gap G15, the PEPPOL BIS 3.0 ports): the
 //! root declares the prefixed entries in declaration order, then `xmlns=` with the uri of `""` last; an element without a
 //! prefix is written without one; UseDefaultNamespace with a DefaultNamespace replaces the uri of `""`. Pinned by corpus
-//! tests/al-language/xmlports/shapes-properties/Y17XmlPortNamespacesTests.al:60, :71, :82, :93 (ports in
+//! corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export, corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixLast_Export, corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_UseDefault, corpus:"LT Y17 Xp Ns Tests"/XpNs_PrefixedOnly_UnprefixedRoot (ports in
 //! Y17XmlPortNamespaces.al). The AL below is my own smaller version of those ports (a table of
 //! its own with two rows in place of Integer, which the test workspace lacks).
 
@@ -74,12 +74,12 @@ fn the_empty_prefix_is_declared_last_whether_listed_first_or_last() {
     let want = format!(
         "{DECL}<Doc xmlns:a=\"urn:lt-a\" xmlns:b=\"urn:lt-b\" xmlns:u=\"urn:lt-unused\" xmlns=\"urn:lt-d\">{BODY}"
     );
-    // Y17XmlPortNamespacesTests.al:60 XpNs_EmptyPrefixAmongSeveral_Export.
+    // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export XpNs_EmptyPrefixAmongSeveral_Export.
     assert_eq!(
         export("Namespaces = \"\" = 'urn:lt-d', a = 'urn:lt-a', b = 'urn:lt-b', u = 'urn:lt-unused';"),
         want
     );
-    // :71 XpNs_EmptyPrefixLast_Export.
+    // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixLast_Export XpNs_EmptyPrefixLast_Export.
     assert_eq!(
         export("Namespaces = a = 'urn:lt-a', b = 'urn:lt-b', u = 'urn:lt-unused', \"\" = 'urn:lt-d';"),
         want
@@ -88,7 +88,7 @@ fn the_empty_prefix_is_declared_last_whether_listed_first_or_last() {
 
 #[test]
 fn a_used_default_namespace_replaces_the_uri_of_the_empty_prefix() {
-    // Y17XmlPortNamespacesTests.al:82 XpNs_EmptyPrefixAmongSeveral_UseDefault.
+    // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_UseDefault XpNs_EmptyPrefixAmongSeveral_UseDefault.
     assert_eq!(
         export(
             "Namespaces = \"\" = 'urn:lt-d', a = 'urn:lt-a', b = 'urn:lt-b', u = 'urn:lt-unused'; \
@@ -102,7 +102,7 @@ fn a_used_default_namespace_replaces_the_uri_of_the_empty_prefix() {
 
 #[test]
 fn prefixed_entries_only_declare_no_default_namespace() {
-    // Y17XmlPortNamespacesTests.al:93 XpNs_PrefixedOnly_UnprefixedRoot.
+    // corpus:"LT Y17 Xp Ns Tests"/XpNs_PrefixedOnly_UnprefixedRoot XpNs_PrefixedOnly_UnprefixedRoot.
     assert_eq!(
         export("Namespaces = a = 'urn:lt-a', b = 'urn:lt-b', u = 'urn:lt-unused';"),
         format!("{DECL}<Doc xmlns:a=\"urn:lt-a\" xmlns:b=\"urn:lt-b\" xmlns:u=\"urn:lt-unused\">{BODY}")
@@ -111,7 +111,7 @@ fn prefixed_entries_only_declare_no_default_namespace() {
 
 #[test]
 fn an_import_with_the_empty_prefix_is_refused() {
-    // The import fails on BC with a schema error (Y17XmlPortNamespacesTests.al:178); which element it names is not modelled.
+    // The import fails on BC with a schema error (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Import); which element it names is not modelled.
     let s = src("Namespaces = \"\" = 'urn:lt-d', a = 'urn:lt-a', b = 'urn:lt-b';")
         .replace("Direction = Export", "Direction = Import")
         .replace(
@@ -124,7 +124,7 @@ fn an_import_with_the_empty_prefix_is_refused() {
 
 #[test]
 fn a_text_element_with_only_text_attributes_below_a_text_element_runs_its_triggers() {
-    // Y17XmlPortNamespacesTests.al:60: `<b:EndpointID schemeID="0088">E1</b:EndpointID>` inside `<a:Party>`.
+    // corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export: `<b:EndpointID schemeID="0088">E1</b:EndpointID>` inside `<a:Party>`.
     let s = src("Namespaces = \"\" = 'urn:lt-d', a = 'urn:lt-a', b = 'urn:lt-b';").replace(
         "textelement(Plain)",
         "textelement(EndpointID) { NamespacePrefix = 'b'; \
@@ -142,7 +142,7 @@ fn a_text_element_with_only_text_attributes_below_a_text_element_runs_its_trigge
 
 #[test]
 fn skip_in_on_before_pass_variable_leaves_the_text_element_out() {
-    // Y17XmlPortNamespaces.al `Opt` (Y17XmlPortNamespacesTests.al:60): no `<b:Opt />` in the export.
+    // Y17XmlPortNamespaces.al `Opt` (corpus:"LT Y17 Xp Ns Tests"/XpNs_EmptyPrefixAmongSeveral_Export): no `<b:Opt />` in the export.
     let s = src("Namespaces = a = 'urn:lt-a', b = 'urn:lt-b';").replace(
         "textelement(Party)",
         "textelement(Opt) { NamespacePrefix = 'b'; trigger OnBeforePassVariable() begin currXMLport.Skip(); end; }\n            textelement(Party)",

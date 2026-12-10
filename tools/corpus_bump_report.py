@@ -20,6 +20,9 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
+import pass_loss_gate  # noqa: E402
+
 LIST_CAP = 60  # lines per list
 TEXT_CAP = 4000  # characters per quoted output
 
@@ -93,6 +96,20 @@ def regressions(diff):
     return out
 
 
+def pass_loss(diff):
+    """The pass-loss tables of `--baseline-diff --pass-loss-before` (pass_loss.rs): each from its
+    `Pass loss, BC` line to the blank line after it."""
+    out, inside = [], False
+    for l in diff.splitlines():
+        if l.startswith("Pass loss, BC "):
+            inside = True
+        elif not l.strip():
+            inside = False
+        if inside:
+            out.append(l)
+    return out
+
+
 def main(d):
     meta = json.loads(read(d, "meta.json", "{}") or "{}")
     sha, old, run, repo = (meta.get(k, "") for k in ("sha", "old", "run", "repo"))
@@ -103,7 +120,14 @@ def main(d):
     body.append("The bot does not merge. It changed only the corpus pin, `oracle/`, the harness counts in "
                 "`crates/al-test-cli/tests/corpus_harness.rs` and the not-passing lists `metrics/*/not-passing*.txt` "
                 "(ADR-065): lines for new oracle cases that do not pass, and the deletion of stale lines. It never "
-                "adds a line for a case the old oracle had.")
+                "adds a line for a case the old oracle had. In `crates/` and `docs/` it changed only citations by "
+                "name, rewritten to the new pin (ADR-065 amendment 2).")
+    rewrote = [l.strip()[len("rewrote "):] for l in read(d, "bump.log").splitlines()
+               if l.strip().startswith("rewrote ")]
+    if rewrote:
+        body.append("")
+        body.append("Files whose citations by name the bump rewrote:")
+        body.extend(f"- `{f}`" for f in capped(rewrote))
 
     left = []
     lost = regressions(read(d, "diff.txt"))
@@ -116,9 +140,15 @@ def main(d):
     if new:
         left.append(("Cases that fail on the new pin and did not on the old one. Each is a pin disagreement: fix "
                      "the code or refuse its path", capped(new)))
+    loss = pass_loss(read(d, "diff.txt"))
+    if any(t[1] > 0 for t in pass_loss_gate.tables("\n".join(loss))):
+        left.append(("Passes lost that the pin does not show wrong: a true pass, or a flagged pass none of whose "
+                     "assumptions the awaiting check of this bump blocks, that fails or does not run now. A bump never "
+                     "takes one (ADR-081): fix the code", [quote("\n".join(loss))]))
     if code(d, "awaiting") != 0:
-        left.append(("Assumptions whose awaited corpus pin landed: remove each one and cite the pin, or fix the "
-                     "code where the pin disagrees (`al-test-cli --root . --awaiting-assumptions`)",
+        left.append(("Assumptions whose awaited corpus pin landed (ADR-081): fix the code of each wrong value, and "
+                     "apply the printed edits of each assumption whose tests all pass "
+                     "(`al-test-cli --root . --awaiting-assumptions`)",
                      [quote(read(d, "awaiting.txt"))]))
     if code(d, "gates") != 0:
         left.append(("Version guards without a gate, or gate evidence without a guard "
@@ -136,6 +166,11 @@ def main(d):
         left.append(("Rename-map errors (ADR-065 amendment 1): a renamed or moved case that lost its pass, or a "
                      "passing case the corpus rename map sends to no oracle. Fix the code or the corpus map line",
                      capped(renames)))
+    unrewritten = [l.strip()[len("not rewritten: "):] for l in read(d, "bump.log").splitlines()
+                   if l.strip().startswith("not rewritten: ")]
+    if unrewritten:
+        left.append(("Citations by name the bump did not rewrite (ADR-065 amendment 2): a test the rename map splits "
+                     "or removes. Cite the new test by hand; the citations test fails until then", capped(unrewritten)))
     warnings = [l.strip() for l in read(d, "bump.log").splitlines() if "WARNING" in l]
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))
@@ -171,6 +206,16 @@ def main(d):
         body.append("## Oracle cases per leg, before -> after (OnPrem in brackets)")
         body.append("")
         body.append(quote("\n".join(counts)))
+    if loss:
+        body.append("")
+        body.append("## Pass loss (ADR-081; blocking losses must be 0)")
+        body.append("")
+        body.append(quote("\n".join(loss)))
+    pending = [l for l in read(d, "awaiting.txt").splitlines() if l.startswith("pending-serve ")]
+    body.append("")
+    body.append("## Serving pending, per area (ADR-081; one runner issue per area)")
+    body.append("")
+    body.extend(f"- {l}" for l in pending) if pending else body.append("none")
     summary = [l for l in read(d, "diff.txt").splitlines() if l.startswith("Baseline diff, ")]
     if summary:
         body.append("")

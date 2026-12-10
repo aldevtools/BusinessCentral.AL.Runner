@@ -282,7 +282,7 @@ fn issue_8838_reporter_repro_descending_data_item_to_codeunit_is_flagged() {
     );
 }
 
-/// The neighbors of the probe's cells, each with the value BC gave in the cell (record/filters/ByValueRecordView.al of corpus
+/// The neighbors of the probe's cells, each with the value BC gave in the cell (corpus:"BVV By Value View Tests" of corpus
 /// PR 1450) or a refusal. Rows 1 (C, Open, 30), 2 (B, Posted, 20), 3 (A, Open, 10).
 const NEIGHBORS: &str = r##"
 table 50180 "BR Row"

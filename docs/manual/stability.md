@@ -28,8 +28,8 @@ normal run, plus one compile.
 it as a starting point for your own file, then run `--stability my-config.json`.
 
 `--stability` without a value runs the preset `all`: every safe dimension this runner
-applies, one at a time (18 variants, `isolation.singleInstance` included; the data
-axes are not part of any preset). `--stability-print-preset all` prints it. The
+applies, one at a time (19 variants: the base and one for each of 18 dimensions, `isolation.singleInstance`
+and `order.installs` included; the data axes are not part of any preset). `--stability-print-preset all` prints it. The
 value after `--stability` is read as a preset when it is `microsoft` or `all`, and
 as a config file when it is an existing file, whatever its name. A folder is never a
 config file, so an app folder after `--stability` is still the app folder. A name
@@ -116,6 +116,7 @@ to run on. Every combination is a cell, and every cell runs all variants:
 | Dimension | What changes |
 |---|---|
 | `order.methods` | Order of the test methods in a codeunit: `declared`, `reverse`, `shuffle` or `shuffle:SEED` |
+| `order.installs` | Install order of the partner's apps with no dependency path between them: `declared` (the order of the sort of the app list, as a normal run), `reverse` (each such pair the other way where dependency order allows; some pairs keep their order), `shuffle` or `shuffle:SEED`. Dependency order stays; Microsoft's apps and the test-toolkit apps keep their place. When no two partner apps can change places, the variant reuses the base results and says so. In the preset `all`, not `microsoft`. |
 | `order.codeunits` | Order of the test codeunits. It changes results only with `--isolation disabled`. Otherwise every codeunit starts from the same database and the report says so. |
 | `isolation.alone` | `true` runs each test alone, on a fresh session |
 | `isolation.singleInstance` | `fresh` judges each test codeunit with fresh SingleInstance state: see "Order dependence through SingleInstance state" below. `carried` (the default) is what Business Central does. |
@@ -183,6 +184,8 @@ How to read it:
   cause.
   - `isolation.alone`: the test needs data an earlier test created.
   - `order.methods`: a test depends on the order of the others.
+  - `order.installs`: a test depends on the install order of two partner apps that do not depend on each other.
+    Any order must work in a pipeline and in a customer's environment, so fix the apps.
   - `workDate.offset` or `clock.date`: the test assumes today's date.
   - `random.librarySeed`: the test assumes a particular random value.
 - **Changed to or from not run** is listed apart. It is not a finding by itself. A

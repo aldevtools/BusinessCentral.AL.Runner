@@ -15,10 +15,11 @@ use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::{
-    cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle, output, pin, report,
-    runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
+    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -96,7 +97,7 @@ fn run() -> Result<ExitCode, String> {
         }
         Parsed::Run(a) => *a,
     };
-    args.strict_order_all = std::env::var_os("AL_STRICT_ORDER_ALL").is_some();
+    args.strict_order_all = al_test_cli::strict_not_run::switch(std::env::var_os("AL_STRICT_ORDER_ALL").as_deref())?;
     if args.strict_order_all && args.list_new_cases.is_some() {
         return Err("--list-new-cases cannot run with AL_STRICT_ORDER_ALL: new cases go to the default lists".into());
     }
@@ -121,13 +122,20 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_environment(env);
     }
     // The corpus pins that real BC's web address in its CI is http, has a port and the path /BC, and that its host is
-    // not `localhost` (session-system/session/GetUrlShape.al:283); the host name itself is masked there and stays the
-    // host setting of ADR-042. So the corpus tool runs with an address of that shape instead of al-runner's default.
+    // not `localhost` (corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole#'web alone'); the host name itself
+    // is masked there and stays the host setting of ADR-042. So the corpus tool runs with an address of that shape
+    // instead of al-runner's default.
     al_test_cli::host::set_server_url(Some(CORPUS_SERVER_URL.into()));
     if let Some(dir) = &args.files_dir {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    if args.check_citations || args.rewrite_citations.is_some() {
+        return citations(&root, args.rewrite_citations.as_deref());
+    }
+    if !args.convert_citations.is_empty() {
+        return convert_citations(&root, &args.convert_citations, args.dry_run);
+    }
     if args.assumptions_doc || args.refusals_doc {
         let path = root.join("docs/probes-needed.md");
         let text = read(&path)?;
@@ -180,9 +188,7 @@ fn run() -> Result<ExitCode, String> {
         return Err("--all-versions cannot be combined with --bc-version or --baseline".into());
     }
     let versions: Vec<&config::VersionEntry> = if args.all_versions {
-        let mut v: Vec<_> = cfg.versions.iter().collect();
-        v.sort_by_key(|v| v.major);
-        v
+        all_versions(&cfg)
     } else {
         vec![cfg.select(args.bc_version.as_deref())?]
     };
@@ -199,8 +205,12 @@ fn run() -> Result<ExitCode, String> {
     }
 
     if args.awaiting_assumptions {
-        let newest = newest_version(&versions);
-        return awaiting_assumptions(&mut args, &root, &oracle_path, &cfg, newest);
+        // Every configured version unless `--bc-version` names one: a pin may be recorded on one major only.
+        let checked: Vec<&config::VersionEntry> = match args.bc_version {
+            Some(_) => versions.clone(),
+            None => all_versions(&cfg),
+        };
+        return awaiting_assumptions(&mut args, &root, &oracle_path, &cfg, &checked);
     }
 
     let mut code = 0u8;
@@ -219,79 +229,322 @@ fn run() -> Result<ExitCode, String> {
 }
 
 /// The newest of `versions` (al-runner issue 7625): `--all-versions` sorts them by ascending major.
-fn newest_version<'a>(versions: &[&'a config::VersionEntry]) -> &'a config::VersionEntry {
-    versions
-        .iter()
-        .max_by_key(|v| v.major)
-        .expect("at least one version is selected")
+/// Every version of the oracle, the oldest major first.
+fn all_versions(cfg: &config::OracleFile) -> Vec<&config::VersionEntry> {
+    let mut v: Vec<_> = cfg.versions.iter().collect();
+    v.sort_by_key(|v| v.major);
+    v
+}
+
+/// `--check-citations` and `--rewrite-citations REV` (ADR-065 amendment 2), against the corpus checkout the oracle
+/// names.
+fn citations(root: &Path, rewrite_from: Option<&str>) -> Result<ExitCode, String> {
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    if let Some(rev) = rewrite_from {
+        let (written, notes) = al_test_cli::citation_scan::rewrite_all(root, &cfg, rev)?;
+        for p in &written {
+            println!("rewrote {}", p.display());
+        }
+        for n in &notes {
+            println!("not rewritten: {n}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (errors, read) = al_test_cli::citation_scan::check(root, &root.join(&cfg.corpus_repo))?;
+    for e in &errors {
+        eprintln!("{e}");
+    }
+    println!("{read} corpus citations by name, {} do not resolve", errors.len());
+    Ok(if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// `--convert-citations PATH` (step 3 of the corpus-detach plan): converts, or with `--dry-run` only reports, the old
+/// citations under the paths; prints the summary table, then one tab-separated row per citation.
+fn convert_citations(root: &Path, paths: &[PathBuf], dry_run: bool) -> Result<ExitCode, String> {
+    use al_test_cli::citation_convert;
+    let oracle_path = root.join("oracle/oracle.toml");
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let map = al_test_cli::base_oracle::rename_map_at_head(root, &cfg)?;
+    let rows = citation_convert::convert(
+        root,
+        &root.join(&cfg.corpus_repo),
+        &map,
+        paths,
+        citation_convert::PATH_REWRITES,
+        dry_run,
+    )?;
+    print!("{}", citation_convert::summary(&rows));
+    for r in &rows {
+        let new = r.new.as_deref().unwrap_or("-");
+        println!(
+            "{}:{}\t{}\t{}\t{new}\t{}",
+            r.path.display(),
+            r.line,
+            r.class.name(),
+            r.old,
+            r.note
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `--awaiting-assumptions`: the assumptions that wait for a corpus pin, against the pinned corpus (`awaiting.rs`).
-/// Runs the awaited files of the entries whose pin landed, on one version, and fails with one message each.
+/// Runs the codeunits the cases of the entries whose pin landed name, on every selected version, and fails with one
+/// message each.
 fn awaiting_assumptions(
     args: &mut Args,
     root: &Path,
     oracle_path: &Path,
     cfg: &config::OracleFile,
-    version: &config::VersionEntry,
+    versions: &[&config::VersionEntry],
 ) -> Result<ExitCode, String> {
-    use al_test_cli::awaiting::{self, Presence};
-    let corpus = root.join(&cfg.corpus_repo);
-    let list: Vec<(awaiting::Entry, Presence)> =
-        awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())?
-            .into_iter()
-            .map(|e| {
-                let p = awaiting::presence(&corpus, &e.awaiting);
-                (e, p)
-            })
-            .collect();
+    use al_test_cli::awaiting::{self, Landed, Presence};
+    // The pending set of some versions is not the global file's: an id may be pending on the other majors only.
+    let complete = versions.len() == cfg.versions.len();
+    if args.update_awaiting_pending && !complete {
+        return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
+    }
+    let corpus_root = root.join(&cfg.corpus_repo);
+    let pin = awaiting::Pin::at_checkout(&corpus_root)?;
+    let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
+    for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
+        let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
+        list.push((e, p));
+    }
+    let pending_path =
+        std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
+    let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
     if args.summary {
-        println!("{}", awaiting::summary(&list));
+        let oracle = oracle_case_ids(oracle_path, versions)?;
+        let mut lacking = std::collections::BTreeMap::new();
+        for (e, p) in &list {
+            if *p == Presence::Landed {
+                let keys = awaiting::keys(&pin, &e.awaiting)?;
+                let ids = oracle.iter().map(|k| (k.codeunit, k.name.as_str()));
+                lacking.insert(e.id, awaiting::without_oracle_case(&keys, ids).len());
+            }
+        }
+        println!(
+            "{}",
+            awaiting::summary(
+                &list,
+                |e| lacking.get(e.id).copied().unwrap_or(0),
+                |e| pending_file.ids.contains(e.id)
+            )
+        );
         return Ok(ExitCode::SUCCESS);
     }
     for (e, p) in &list {
         if let Presence::Partial { present, missing } = p {
             eprintln!("{}", awaiting::partial_warning(e, present, missing));
         }
+        let unopened = awaiting::without_probe(&e.awaiting);
+        if !unopened.is_empty() {
+            eprintln!("{}", awaiting::no_probe_warning(e, &unopened));
+        }
     }
-    let landed: Vec<&awaiting::Entry> = list
-        .iter()
-        .filter(|(_, p)| *p == Presence::Landed)
-        .map(|(e, _)| e)
-        .collect();
+    let mut landed: Vec<(&awaiting::Entry, Vec<Landed>, Vec<awaiting::AwaitedCompile>)> = Vec::new();
+    for (e, p) in &list {
+        if *p == Presence::Landed {
+            let keys = awaiting::keys(&pin, &e.awaiting)?;
+            let mut compiles = Vec::new();
+            for v in versions {
+                compiles.extend(awaiting::compiled(&corpus_root, &keys, v.major, &v.bc_version)?);
+            }
+            landed.push((e, keys, compiles));
+        }
+    }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        return Ok(ExitCode::SUCCESS);
+        let failed = pending_ratchet(
+            args,
+            complete,
+            &pending_path,
+            &pending_file,
+            &cfg.corpus_commit,
+            &BTreeSet::new(),
+        )?;
+        return Ok(ExitCode::from(u8::from(failed)));
     }
-    // Run exactly the awaited files of the landed entries; the verdict, not the ratchet, decides.
-    let mut files: Vec<String> = landed
+    // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
+    let mut codeunits: Vec<u32> = landed
         .iter()
-        .flat_map(|e| e.awaiting.files.iter().map(|f| awaiting::split(f).0.to_string()))
+        .flat_map(|(_, keys, _)| keys)
+        .filter_map(Landed::codeunit)
         .collect();
-    files.sort();
-    files.dedup();
+    codeunits.sort();
+    codeunits.dedup();
     args.select = select::Selection {
-        files,
+        codeunits,
         ..Default::default()
     };
     args.no_ratchet = true;
     args.prune_not_passing = false;
     args.list_new_cases = None;
     let mut cases = Vec::new();
-    run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
-    println!();
-    for e in &landed {
-        let v = awaiting::verdict(e.id, &e.awaiting, &cases);
-        println!("{}", awaiting::message(e, &v));
+    // An entry without a test codeunit (must-not-compile cases, other objects) selects no codeunit: nothing to run.
+    // Every selected version: an oracle recorded on one major only (the isolation-probe suites of BC 28) still decides.
+    if args.select.is_active() {
+        for version in versions {
+            run_version_passes(args, root, oracle_path, cfg, version, Some(&mut cases), true)?;
+        }
     }
-    Ok(ExitCode::from(1))
+    println!();
+    let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
+    let mut failed = false;
+    let mut pending = BTreeSet::new();
+    for (e, keys, compiles) in &landed {
+        let v = awaiting::verdict(e.id, keys, &cases, compiles);
+        let m = awaiting::message(e, &v, &run.join(", "));
+        match &v {
+            awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            awaiting::Verdict::PendingServe { .. } => {
+                println!("{m}");
+                pending.insert(e.id.to_string());
+            }
+            awaiting::Verdict::Remove { .. } => {
+                failed |= remove(args, root, e, &m)?;
+                continue;
+            }
+            _ => println!("{m}"),
+        }
+        failed |= v.blocks();
+    }
+    failed |= pending_ratchet(
+        args,
+        complete,
+        &pending_path,
+        &pending_file,
+        &cfg.corpus_commit,
+        &pending,
+    )?;
+    Ok(ExitCode::from(u8::from(failed)))
+}
+
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
+/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
+/// the edits and why the tool does not apply them. Whether the check fails.
+fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
+    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
+    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
+    // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
+    let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
+    match (plan, args.apply_removals) {
+        (awaiting_remove::Plan::Auto(edits), true) => {
+            println!(
+                "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
+                e.id
+            );
+            for p in awaiting_remove::apply(root, &edits)? {
+                println!("  applied: {}", p.display());
+            }
+            Ok(false)
+        }
+        (plan, _) => {
+            println!("{m}");
+            for edit in edits {
+                println!("  edit: {edit}");
+            }
+            match plan {
+                awaiting_remove::Plan::Auto(_) => {
+                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                }
+                awaiting_remove::Plan::Manual(why) => {
+                    println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
+                    why.iter().for_each(|w| println!("  cannot: {w}"));
+                }
+            }
+            Ok(true)
+        }
+    }
+}
+
+/// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
+/// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
+/// problem. Whether the check fails. Only when `complete` (every configured version ran): the pending set of a
+/// selection is no judge of the global file.
+fn pending_ratchet(
+    args: &Args,
+    complete: bool,
+    path: &Path,
+    file: &awaiting_pending::Pending,
+    pin: &str,
+    pending: &BTreeSet<String>,
+) -> Result<bool, String> {
+    if !complete {
+        return Ok(false);
+    }
+    if args.update_awaiting_pending {
+        let new = awaiting_pending::update(file, pin, pending)?;
+        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!(
+            "{}: {} serving pending at corpus pin {pin}",
+            path.display(),
+            new.ids.len()
+        );
+        return Ok(false);
+    }
+    let problems = awaiting_pending::check(file, pin, pending);
+    for p in &problems {
+        println!("{p}");
+    }
+    Ok(!problems.is_empty())
+}
+
+/// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
+/// assumptions the new pin contradicts, the BLOCK verdicts of the bump's awaiting run (`--pass-loss-awaiting`; without
+/// it none, so every lost flagged pass blocks). `None` without `--pass-loss-before`.
+fn pass_loss_before(args: &Args, major: u16) -> Result<Option<pass_loss::Before>, String> {
+    let Some(file) = &args.pass_loss_before else {
+        return Ok(None);
+    };
+    let before = pass_loss::Before::parse(&read(&per_version(file, major, true))?)?;
+    let contradicted = match &args.pass_loss_awaiting {
+        Some(a) => al_test_cli::awaiting::contradicted(&read(a)?),
+        None => Default::default(),
+    };
+    Ok(Some(before.contradicted_by_pin(contradicted)))
+}
+
+/// The cases of an oracle file of `format`.
+fn parse_oracle(text: &str, format: config::OracleFormat) -> Result<Vec<oracle::OracleCase>, oracle::OracleError> {
+    match format {
+        config::OracleFormat::Junit => oracle::parse_junit(text),
+        config::OracleFormat::Xunit => oracle::parse_xunit(text).map(|v| v.into_iter().map(|c| c.case).collect()),
+    }
+}
+
+/// The case keys of every oracle file (the main JUnit and each suite's) of `versions`.
+fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Result<Vec<al_testrun::CaseId>, String> {
+    let dir = oracle_path.parent().unwrap_or(Path::new("."));
+    let mut out = Vec::new();
+    for v in versions {
+        let files = std::iter::once((&v.junit, config::OracleFormat::Junit))
+            .chain(v.suites.iter().map(|s| (&s.oracle, s.format)));
+        for (file, format) in files {
+            let path = dir.join(file);
+            let cases = parse_oracle(&read(&path)?, format).map_err(|e| format!("{}: {e}", path.display()))?;
+            out.extend(cases.into_iter().map(|c| c.id));
+        }
+    }
+    Ok(out)
 }
 
 /// `--coverage-map`: which builtin overloads the corpus calls (`coverage.rs`).
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
-/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2).
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
+/// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
+/// for a pass the pin does not show wrong; exit 6 when a line was added for a case REV's oracle had while the corpus
+/// pin moves.
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
     let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
@@ -299,7 +552,11 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
     let mut carries = std::collections::BTreeMap::new();
+    // ADR-081: with --pass-loss-before, the old pin's flagged passes per major tell the true passes among the lines
+    // added for cases the base oracle had.
+    let mut true_lost = Vec::new();
     for v in &cfg.versions {
+        let before = pass_loss_before(args, v.major)?;
         // ADR-065 amendment 1: the base lists in head keys, through the corpus rename map and app moves.
         let carry = base.carry(root, &cfg, oracle_dir, v.major, None)?;
         let lists =
@@ -309,17 +566,23 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             let mut ids = base.oracle_ids(v.major, suite)?;
             let carried = carry.of(suite).cloned().unwrap_or_default();
             ids.extend(carried.known);
-            changes.push(not_passing::list_change(
-                rel,
-                &now,
-                &base.list(rel)?,
-                &carried.listed,
-                &ids,
-            ));
+            let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
+            if let Some(b) = &before {
+                let lost = pass_loss::blocking(suite, &change.accepted_regressions, b);
+                true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
+            }
+            changes.push(change);
         }
         carries.insert(v.major, carry);
     }
     print!("{}", not_passing::render_changes(rev, &changes));
+    if !true_lost.is_empty() {
+        println!(
+            "\n### Lines added for true passes of the old pin ({}): a true pass never becomes failed or not run (ADR-081 decision 1b)\n",
+            true_lost.len()
+        );
+        true_lost.iter().for_each(|l| println!("- {l}"));
+    }
     // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
@@ -342,36 +605,74 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let mut grown = false;
     for v in &cfg.versions {
         let rel = al_test_cli::strict_not_run::path(v.major);
-        let now = read_list(&root.join(&rel))?;
+        let path = root.join(&rel);
+        let text = read_or_empty(&path)?;
+        let now = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         // A line the bump moved to a renamed case's new key is not added (ADR-065 amendment 1).
         let base_list = match (base.list_opt(&rel)?, carries.get(&v.major)) {
             (Some(l), Some(c)) => Some(c.translate_set(&l)?),
             (l, _) => l,
         };
-        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now);
+        let added = al_test_cli::strict_not_run::added(base_list.as_ref(), &now, &text);
         if !added.is_empty() {
             grown = true;
-            println!(
-                "\n### Lines added to `{rel}` ({}): this list may only shrink\n",
-                added.len()
-            );
+            let why = match base_list {
+                Some(_) => "this list may only shrink",
+                None => "a new list's case lines need a `# not run:` paragraph that names `issue <number>`",
+            };
+            println!("\n### Lines added to `{rel}` ({}): {why}\n", added.len());
             added.iter().for_each(|c| println!("- {} {}", c.codeunit, c.name));
         }
     }
+    // ADR-081 decision 2: metrics/awaiting-pending.txt gains an id only at a new pin (exit 3 as a strict list).
+    grown |= awaiting_pending_grown(root, &base)?;
     let accepted = changes.iter().any(|c| !c.accepted_regressions.is_empty());
+    // ADR-081 decision 1b: a pull request that moves the corpus pin adds lines only for cases new in the oracle. Exit 6.
+    let pin_moves = accepted && !base.keeps_corpus_pin(&cfg)?;
+    if pin_moves {
+        println!(
+            "\n### Lines added for cases the base oracle had while the corpus pin moves: a bump never takes a lost pass; \
+             a false pass is shut off in a pull request of its own with the owner's OK (ADR-081 decision 1b)"
+        );
+    }
     Ok(ExitCode::from(match (grown, lost.is_empty()) {
+        _ if !true_lost.is_empty() => 5,
+        _ if pin_moves => 6,
         (true, _) => 3,
         (false, false) => 4,
         (false, true) => u8::from(accepted),
     }))
 }
 
+/// Whether `metrics/awaiting-pending.txt` gained an id against `base` while its pin stayed (`awaiting_pending::update`
+/// refuses that, ADR-081 decision 2); prints the ids. A base without the file adds nothing to check.
+fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) -> Result<bool, String> {
+    use awaiting_pending::{PATH, Pending};
+    let Some(was) = base.show(PATH)? else {
+        return Ok(false);
+    };
+    let was = Pending::parse(&was)?;
+    let now = Pending::parse(&read(&root.join(PATH))?)?;
+    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+        Ok(_) => Ok(false),
+        Err(e) => {
+            println!("\n### {e}\n");
+            Ok(true)
+        }
+    }
+}
+
 /// The not-passing list at `path`, empty when the file does not exist.
 fn read_list(path: &Path) -> Result<std::collections::BTreeSet<oracle::CaseId>, String> {
-    if !path.exists() {
-        return Ok(Default::default());
+    not_passing::parse(&read_or_empty(path)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The text at `path`, empty when the file does not exist.
+fn read_or_empty(path: &Path) -> Result<String, String> {
+    match path.exists() {
+        true => read(path),
+        false => Ok(String::new()),
     }
-    not_passing::parse(&read(path)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn coverage_map(root: &Path, dir: Option<&Path>) -> Result<ExitCode, String> {
@@ -569,6 +870,7 @@ fn run_version_passes(
 ) -> Result<VersionRun, String> {
     let all = passes(version);
     let multi = all.len() > 1;
+    let awaiting = awaited.is_some();
     let last = all.len() - 1;
     let mut joined: Option<VersionRun> = None;
     let mut unmatched = Vec::new();
@@ -628,6 +930,9 @@ fn run_version_passes(
                 version.bc_version,
                 args.explain.as_deref().unwrap_or_default()
             );
+            return Ok(VersionRun::empty(0));
+        }
+        if awaiting {
             return Ok(VersionRun::empty(0));
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
@@ -896,8 +1201,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
 }
 
 /// The test codeunits of a pass that run once more with `--strict-order` (ADR-066 amendment 12, owner decision of
-/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose file `metrics/strict-order-files.txt`
-/// lists.
+/// 2026-11-09; `al_test_cli::strict_order`): those of the selected cases whose codeunit
+/// `metrics/strict-order-codeunits.txt` lists.
 struct StrictOrder {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).
     only: Vec<(usize, u32)>,
@@ -917,13 +1222,13 @@ impl StrictOrder {
         suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
         suite_cases: &[Vec<oracle::OracleCase>],
     ) -> Result<StrictOrder, String> {
-        let files = al_test_cli::strict_order::load(root)?;
+        let names = al_test_cli::strict_order::load(root)?.codeunits;
         let mut s = StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
         let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&files, ix, cases.iter().map(|c| c.id.codeunit)) {
+            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
                 s.only.push((app, id));
                 s.listed.insert((run.to_string(), id));
             }
@@ -938,6 +1243,44 @@ impl StrictOrder {
         s.only.dedup();
         Ok(s)
     }
+}
+
+/// ADR-070 decision 5, second rule (al-runner issue 8943): a codeunit of `metrics/strict-order-codeunits.txt` whose every
+/// case passes in the default order and in BC's order may not be on the list. Prints one line per such codeunit; 1 when
+/// there is one. A run in BC's order (`AL_STRICT_ORDER_ALL`) adopts nothing, so it has no default outcome and decides nothing.
+fn strict_codeunits_in_both(
+    root: &Path,
+    index: &corpus::CorpusIndex,
+    main: bool,
+    all_cases: &[oracle::OracleCase],
+    version: &config::VersionEntry,
+    suite_data: &[(Vec<oracle::OracleCase>, corpus::CorpusIndex)],
+    rt: &runtime::CorpusRuntime,
+) -> Result<u8, String> {
+    let list = al_test_cli::strict_order::load(root)?;
+    let mut found = Vec::new();
+    if main {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(None, c);
+        let strict = |c: &oracle::CaseId| rt.first_recorded(c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &list, index, all_cases, &default, &strict,
+        ));
+    }
+    for (suite, (all, ix)) in version.suites.iter().zip(suite_data) {
+        let default = |c: &oracle::CaseId| rt.default_order_recorded(Some(&suite.name), c);
+        let strict = |c: &oracle::CaseId| rt.recorded_in(&suite.name, c);
+        found.extend(al_test_cli::strict_order::passing_in_both(
+            &list, ix, all, &default, &strict,
+        ));
+    }
+    found.iter().for_each(|f| {
+        eprintln!(
+            "BC {}: {}",
+            version.bc_version,
+            al_test_cli::strict_order::passing_in_both_line(f)
+        )
+    });
+    Ok(u8::from(!found.is_empty()))
 }
 
 /// The apps a pass compiles (`run_pass_compile`).
@@ -1112,11 +1455,7 @@ fn run_version_inner(
         if suite.format == config::OracleFormat::Junit {
             clocks.extend(oracle::parse_clocks(&text).map_err(|e| format!("{}: {e}", path.display()))?);
         }
-        let cases = match suite.format {
-            config::OracleFormat::Junit => oracle::parse_junit(&text),
-            config::OracleFormat::Xunit => oracle::parse_xunit(&text).map(|v| v.into_iter().map(|c| c.case).collect()),
-        }
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+        let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
         suite_data.push((cases, suite_index));
     }
@@ -1170,7 +1509,8 @@ fn run_version_inner(
             version.bc_version,
             args.select.describe()
         );
-        if multi {
+        // `--awaiting-assumptions`: an oracle without the landed codeunits is the verdict's warning, not an error.
+        if multi || awaited.is_some() {
             return Ok(VersionRun {
                 unmatched: Some(why),
                 ..VersionRun::empty(0)
@@ -1225,8 +1565,7 @@ fn run_version_inner(
     // fixture D, which the main app does not depend on), in CI's order, then the main app (corpus
     // `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`).
     let corpus_deps = publish_dirs(root, cfg, &version.suites)?;
-    // So the apps under test install in that order, also two that do not depend on each other (`install::InstallView`).
-    al_test_cli::host::set_publish_order_known(true);
+    // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
     let main_app = corpus_deps.len();
     let mut app_dirs = corpus_deps.clone();
     app_dirs.push(root.join(&cfg.corpus_app));
@@ -1248,24 +1587,25 @@ fn run_version_inner(
         .map(|d| runtime::load_manifest(d))
         .collect::<Result<Vec<_>, _>>()?;
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
-    let mut dependency_summary = Vec::new();
-    let (mut skipped_dependencies, mut layout_sources) = (Vec::new(), Vec::new());
     let mut bc_build = None;
-    // ADR-060: the license of the BC artifacts the run uses; none without them (`--no-deps`, or every dependency on disk).
+    // ADR-060: the license of the BC artifacts the run uses; none without them (every dependency on disk).
     let mut license = al_testrun::license::LicenseUse::none("no BC artifact is used by this run");
     let mut emit_version = al_vm::emit_version::EmitVersion::default();
-    if !args.no_deps {
-        // Dependencies go after the corpus apps, so the corpus objects keep their positions.
-        // ADR-013 Layer A: the oracle leg is the explicit `--bc-version`, so the Microsoft build
-        // is the newest cached (else newest published) build of that minor.
-        let provision = deps::Provision {
-            cache_dir: args.cache_dir.clone(),
-            download: !args.no_download,
-            query: target::build_query(Some(&leg.to_string()), &chosen, &app_versions),
-            local_artifacts: None,
-            country: String::new(),
-        };
-        // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
+    // Dependencies go after the corpus apps, so the corpus objects keep their positions.
+    // ADR-013 Layer A: the oracle leg is the explicit `--bc-version`, so the Microsoft build
+    // is the newest cached (else newest published) build of that minor.
+    let provision = deps::Provision {
+        cache_dir: args.cache_dir.clone(),
+        download: !args.no_download,
+        query: target::build_query(Some(&leg.to_string()), &chosen, &app_versions),
+        local_artifacts: None,
+        country: String::new(),
+    };
+    // ADR-084: `--no-deps` drops the app layers, never the platform layer (`deps::load_platform`).
+    // ADR-013 amendment of 2026-11-10: the corpus tree's `.alpackages` is not searched (`deps::load_corpus`).
+    let deps = if args.no_deps {
+        deps::load_platform(Some(&provision))?
+    } else {
         let deps = deps::load_corpus(
             &root.join(&cfg.corpus_app),
             &corpus_deps,
@@ -1273,23 +1613,34 @@ fn run_version_inner(
             Some(&provision),
             &pass.extra_apps,
         )?;
-        deps.log.iter().for_each(|line| eprintln!("{line}"));
-        match &deps.build {
-            Some(u) => {
-                println!("bc build: {} ({})", u.build, origin_word(u.origin));
-                chosen.target.bc.resolved_to(&u.build.to_string())?;
-                bc_build = Some(u.build.to_string());
-                (license, emit_version) = build_facts(&u.build, &provision, args.cache_dir.as_deref())?;
+        // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
+        runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &app_dirs)?);
+        deps
+    };
+    deps.log.iter().for_each(|line| eprintln!("{line}"));
+    deps::require_platform(&deps)?;
+    match &deps.build {
+        Some(u) => {
+            println!("bc build: {} ({})", u.build, origin_word(u.origin));
+            chosen.target.bc.resolved_to(&u.build.to_string())?;
+            bc_build = Some(u.build.to_string());
+            let run_emit_version;
+            (license, run_emit_version) = build_facts(&u.build, &provision, args.cache_dir.as_deref())?;
+            // ADR-084: `--no-deps` keeps main's missing-object text, whose emit version the run does not know (a reader of
+            // the text refuses, al-vm missing_object.rs). It never takes the number through assumption
+            // `missing-object-emit-version-from-artifact`, which only a run with the app layers did before.
+            if !args.no_deps {
+                emit_version = run_emit_version;
             }
-            None => println!("bc build: none needed (every dependency came from --deps)"),
         }
-        kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
-        layout_sources = deps.layout_sources();
-        manifests.extend(deps.manifests);
-        dependency_summary = deps.summary;
-        skipped_dependencies = deps.skipped;
-        apps.extend(deps.apps);
+        None => println!("bc build: none needed (every dependency came from --deps)"),
     }
+    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
+    let layout_sources = deps.layout_sources();
+    manifests.extend(deps.manifests);
+    let dependency_summary = deps.summary;
+    let skipped_dependencies = deps.skipped;
+    apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
         return fetch_deps_done(args, root, version.major, &chosen.target.bc, bc_build.as_deref());
@@ -1408,7 +1759,7 @@ fn run_version_inner(
         // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
         // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
         // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
+        // the platform (the file header of corpus:"LT QU Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
@@ -1453,7 +1804,7 @@ fn run_version_inner(
     // The suite apps of this pass alone: the other passes have every other app of this one.
     let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
-    // ADR-066 amendment 12: the order probes of `metrics/strict-order-files.txt` run once more in BC's order.
+    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
     let strict = StrictOrder::of(
         root,
         index,
@@ -1603,21 +1954,22 @@ fn run_version_inner(
         rep.suites.push(sr);
         suite_cases.push(cases);
     }
-    // `--awaiting-assumptions`: every selected case with its file relative to the corpus root.
+    // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
-        let corpus = root.join(&cfg.corpus_repo);
         let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
             for c in cases {
                 let Some(cu) = ix.codeunits.get(&c.id.codeunit) else {
                     continue;
                 };
-                let file = cu.file.strip_prefix(&corpus).unwrap_or(&cu.file);
                 out.push(al_test_cli::awaiting::AwaitedCase {
-                    file: file.to_string_lossy().replace('\\', "/"),
+                    bc_version: version.bc_version.clone(),
+                    codeunit: c.id.codeunit,
+                    codeunit_name: cu.name.clone(),
                     name: c.id.name.clone(),
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,
                     marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
+                    area: cu.area.clone(),
                 });
             }
         };
@@ -1764,7 +2116,7 @@ fn run_version_inner(
         cases: &cases,
         all: &all_cases,
         recorded: Box::new(|c| rt.first_recorded(c)),
-        area_of: Box::new(|cu| index.area_of(cu).map(str::to_string)),
+        index,
         selected: Box::new(|c| match &explained {
             Some((_, e)) => *c == e.id,
             None => !args.select.is_active() || args.select.matches(c, index),
@@ -1787,7 +2139,7 @@ fn run_version_inner(
             cases: suite_cases,
             all: suite_all,
             recorded: Box::new(|c| rt.recorded_in(&suite.name, c)),
-            area_of: Box::new(|cu| suite_index.area_of(cu).map(str::to_string)),
+            index: suite_index,
             selected: Box::new(|c| match &explained {
                 Some((_, e)) => *c == e.id,
                 None => !args.select.is_active() || args.select.matches(c, suite_index),
@@ -1799,7 +2151,7 @@ fn run_version_inner(
             let in_scope = |id: &oracle::CaseId| {
                 args.top_refusals_area
                     .as_ref()
-                    .is_none_or(|a| (t.area_of)(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
+                    .is_none_or(|a| t.index.area_of(id.codeunit).is_some_and(|x| x.eq_ignore_ascii_case(a)))
             };
             let outcome = |c: &oracle::CaseId| {
                 (t.recorded)(c).unwrap_or_else(|| {
@@ -1819,13 +2171,20 @@ fn run_version_inner(
     } else {
         check_lists(args, root, &targets, Some((&renderer, render_note)))?
     };
+    let both = strict_codeunits_in_both(root, index, pass.main, &all_cases, version, &suite_data, &rt)?;
     Ok(VersionRun {
-        code: if args.no_ratchet { 0 } else { code },
+        code: version_code(args.no_ratchet, code, both),
         oracle: oracle_ok,
         passing,
         rep: Some(rep),
         unmatched: None,
     })
+}
+
+/// The exit code of a version's run: `lists` is `check_lists`' (under `--no-ratchet` it is 1 only for a blocking pass loss,
+/// which ADR-081 decision 1b keeps failing; the ratchet failures are skipped there) and `both` the strict-order check's.
+fn version_code(no_ratchet: bool, lists: u8, both: u8) -> u8 {
+    if no_ratchet { lists } else { lists.max(both) }
 }
 
 /// Before the diff of a pass, on stderr like the other notes about the machine: the report renderer's own reason when a
@@ -1856,7 +2215,8 @@ struct Target<'a> {
     all: &'a [oracle::OracleCase],
     /// The outcome the run recorded, `None` when it recorded none.
     recorded: Box<Recorded<'a>>,
-    area_of: Box<dyn Fn(u32) -> Option<String> + 'a>,
+    /// The corpus index of the app (areas and files of its codeunits).
+    index: &'a corpus::CorpusIndex,
     /// Whether the selection picks a case (every case when nothing is selected).
     selected: Box<dyn Fn(&oracle::CaseId) -> bool + 'a>,
 }
@@ -1886,7 +2246,7 @@ fn check_lists(
     let mut writes: Vec<(PathBuf, String, Vec<String>)> = Vec::new();
     for t in targets {
         let Some(path) = &t.list_path else { continue };
-        let text = if path.exists() { read(path)? } else { String::new() };
+        let text = read_or_empty(path)?;
         let mut list = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut notes = Vec::new();
         if let Some(base) = &base {
@@ -1940,8 +2300,27 @@ fn check_lists(
         if args.baseline_diff {
             println!(
                 "\n{}",
-                not_passing::render_diff(&format!("BC {}", t.label), c, &*t.area_of)
+                not_passing::render_diff(&format!("BC {}", t.label), c, &|cu| t
+                    .index
+                    .area_of(cu)
+                    .map(str::to_string))
             );
+            if let Some(before) = pass_loss_before(args, t.major)? {
+                // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
+                // losses among the regressions.
+                let area_of = |cu| t.index.area_of(cu).map(str::to_string);
+                let (lost, table) = pass_loss::table(
+                    &t.label,
+                    t.suite.as_deref(),
+                    &pass_loss::lost_passes(c, &list),
+                    &before,
+                    &area_of,
+                );
+                println!("{table}");
+                // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
+                // --no-ratchet.
+                failed |= lost > 0;
+            }
         }
         if args.no_ratchet {
             continue;
@@ -2089,6 +2468,8 @@ struct StrictList {
     path: PathBuf,
     text: String,
     check: al_test_cli::strict_not_run::StrictCheck,
+    /// `metrics/strict-order-codeunits.txt`, for the note on a default-list case that passes here.
+    strict_list: al_test_cli::strict_order::List,
 }
 
 impl StrictList {
@@ -2100,7 +2481,13 @@ impl StrictList {
         };
         let strict = not_passing::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         let check = al_test_cli::strict_not_run::check(list, &strict, t.all, &*t.selected, &*t.recorded);
-        Ok(StrictList { path, text, check })
+        let strict_list = al_test_cli::strict_order::load(root)?;
+        Ok(StrictList {
+            path,
+            text,
+            check,
+            strict_list,
+        })
     }
 
     /// The lists a case may be on, for the regression line.
@@ -2120,7 +2507,10 @@ impl StrictList {
                 t.label,
                 passing.len()
             );
-            passing.iter().for_each(|x| eprintln!("  {} {}", x.codeunit, x.name));
+            for x in passing {
+                let note = al_test_cli::strict_order::default_passing_note(&self.strict_list, t.index, x.codeunit);
+                eprintln!("  {} {}{note}", x.codeunit, x.name);
+            }
         }
     }
 }
@@ -2341,19 +2731,6 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// al-runner issue 7625: under `--all-versions` the versions are sorted ascending; the newest is the last.
-    #[test]
-    fn the_newest_version_is_the_highest_major() {
-        let cfg = config::OracleFile::parse(
-            &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../oracle/oracle.toml")).unwrap(),
-        )
-        .unwrap();
-        let mut v: Vec<&config::VersionEntry> = cfg.versions.iter().collect();
-        v.sort_by_key(|v| v.major);
-        let top = cfg.versions.iter().map(|v| v.major).max().unwrap();
-        assert_eq!(newest_version(&v).major, top);
-    }
-
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
     /// that suite's target red; the main app's target reports only its own.
     #[test]
@@ -2393,7 +2770,7 @@ mod tests {
                 cases: &[],
                 all: &[],
                 recorded: Box::new(|_| None),
-                area_of: Box::new(|_| None),
+                index: &corpus::CorpusIndex::default(),
                 selected: Box::new(|_| true),
             };
             let (mut list, mut notes, mut writes) = Default::default();
@@ -2406,6 +2783,16 @@ mod tests {
         };
         assert!(red(Some("iso")));
         assert!(!red(None));
+    }
+
+    /// ADR-081 decision 1b: `--no-ratchet` suppresses the ratchet failures only; a blocking pass loss (`check_lists`'
+    /// 1 under it) stays the version's exit code, and the strict-order check stays out of it.
+    #[test]
+    fn no_ratchet_keeps_a_pass_loss_failing() {
+        assert_eq!(version_code(true, 1, 0), 1);
+        assert_eq!(version_code(true, 0, 1), 0);
+        assert_eq!(version_code(false, 0, 1), 1);
+        assert_eq!(version_code(false, 0, 0), 0);
     }
 
     /// al-runner issue 7625: an error on a later list leaves every list file as it was, also one an earlier target
@@ -2424,6 +2811,7 @@ mod tests {
             },
             bc_failed: false,
         }];
+        let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {
             label: "27.5".into(),
             major: 27,
@@ -2432,7 +2820,7 @@ mod tests {
             cases: &all,
             all: &all,
             recorded: Box::new(|_| Some(report::Outcome::Pass)),
-            area_of: Box::new(|_| None),
+            index: &index,
             selected: Box::new(|_| true),
         };
         let args = Args {

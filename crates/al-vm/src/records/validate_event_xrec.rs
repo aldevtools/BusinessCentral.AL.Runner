@@ -8,7 +8,7 @@
 //! OnBeforeValidateEvent or OnAfterValidateEvent of a Validate calls on its Rec: the xRec the
 //! Validate hands the event, shared in the facts the pinned cells share (the subscriber, the field,
 //! the Validate's caller, the record untouched since the Validate started: `ValidateRun::touched`,
-//! noted by `record_op`) (al-runner issue 8306, record/validate/XRecTableProcThroughSubscriber.al);
+//! noted by `record_op`) (al-runner issue 8306, corpus:"XRS Tests");
 //! any other procedure called on the record while the event is raised refuses a read of xRec. Entry
 //! points: `validate_event` (by `validate_hooks` in `records.rs`, notes `Session::validate_events`),
 //! `validate_event_xrec` (by `table_proc_xrec`), `raised_validate_event_xrec` (by
@@ -85,9 +85,13 @@ impl Session {
         let r = self.table_event(t, event, rec, Some(xrec), false, Some(&field.name));
         self.validate_events.pop();
         if before && r.is_ok() {
+            // The innermost Validate of the record: a nested one too (`cell_facts` in `running_call_xrec.rs` reads it).
             let kept = no_ext_validate
                 && self
-                    .sole_validate_run(handle)
+                    .validate_sites
+                    .iter()
+                    .rev()
+                    .find(|v| v.handle == handle)
                     .is_some_and(|run| Self::same_values(&rec.borrow().fields, &run.entered));
             self.note_kept_by_before_event(handle, kept);
         }
@@ -104,9 +108,9 @@ impl Session {
 
     /// The xRec a procedure of table `object` (or of one of its table extensions) runs with when the subscriber in frame `f`
     /// of the validate event being raised calls it on `rc`: the Validate's xRec, shared, so an assignment to it shows in the
-    /// subscriber's xRec parameter and in the trigger (record/validate/XRecTableProcThroughSubscriber.al:633
-    /// OnAfterValidateEvent after Insert, :935 after Get, :952 on a fresh record, :1011 on a temporary record, :1025 after
-    /// FindFirst, :969 the assignment, :983 OnBeforeValidateEvent, :1326 its assignment the trigger reads, :997 and :1312 a
+    /// subscriber's xRec parameter and in the trigger (corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_AfterInsert
+    /// OnAfterValidateEvent after Insert, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_AfterGet after Get, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_FreshRecord on a fresh record, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_TemporaryRecord on a temporary record, corpus:"XRS Tests"/AfterValidateEventSubscriber_RecProcs_ReadByFindFirst after
+    /// FindFirst, corpus:"XRS Tests"/AfterValidateEventSubscriber_ExtProcAssignsXRec_SubscriberReadsAfter the assignment, corpus:"XRS Tests"/BeforeValidateEventSubscriber_RecProcs_AfterInsert OnBeforeValidateEvent, corpus:"XRS Tests"/BeforeValidateEvent_ProcedureAssignsXRecTriggerReads its assignment the trigger reads, corpus:"XRS Tests"/AfterValidateEventSubscriberWithoutXRec_RecProcs_AfterInsert, corpus:"XRS Tests"/BeforeValidateEvent_RecOnly a
     /// subscriber that does not declare xRec), pinned at corpus 8fcde9a6. Every fact by equality:
     /// - the innermost event being raised is a validate event of `rc`, and the subscriber's frame is the one the event put
     ///   right above the code that called the Validate (table events put no frame of their own between them); `f` is that
@@ -206,7 +210,13 @@ impl Session {
     fn through_helper(&self, sub_o: usize, rc: &Rec, xrec: &Rec, table: usize, f: &Frame) -> bool {
         let n = self.frames.len();
         let cf = self.call_stack[n - 1];
-        let r = &self.engine.program.objects[sub_o].routines[cf.routine];
+        // A frame of another codeunit is no helper of the subscriber's; its routine index is not one of `sub_o`'s routines
+        // (al-runner issue 9609: indexing first panicked).
+        let of_subscriber_codeunit = self.frames[n - 1] == sub_o && f.object == sub_o;
+        if !of_subscriber_codeunit {
+            return false;
+        }
+        let (_, r) = self.routine_at(n - 1);
         let is_rec = |i: usize, of: &Rec| matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, of));
         let xrec_param = || {
             r.by_var.get(1) == Some(&true)
@@ -223,9 +233,7 @@ impl Session {
             }
             _ => false,
         };
-        self.frames[n - 1] == sub_o
-            && f.object == sub_o
-            && cf.routine == f.routine
+        cf.routine == f.routine
             && !cf.event
             && !self.iface_frames.contains(&(n - 1))
             && !r.is_trigger
@@ -247,6 +255,20 @@ impl Session {
     /// TransferFields), and a change of a field that is no Normal field (CalcFields of a FlowField). Also read by `cell_facts`
     /// in `running_call_xrec.rs`.
     pub(super) fn changed_after_before_event(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        !run.touched() && self.changed_by_measured_writers(run, rc)
+    }
+
+    /// [`Session::changed_after_before_event`] but for the record methods that ran (`ValidateRun::touches`), which the caller
+    /// checks: no other record's fields put into the record, the OnBeforeValidateEvent returned with the fields the Validate
+    /// started with, the field has no table extension validate trigger, every changed field is a Normal field, and the buffer
+    /// holds no lock-only read. Also read by `record_since` in `xrec_route_cells.rs`.
+    pub(super) fn changed_by_measured_writers(&self, run: &ValidateRun, rc: &Rec) -> bool {
+        !run.whole_write && self.fields_changed_by_assignment(run, rc)
+    }
+
+    /// [`Session::changed_by_measured_writers`] but for the writes of other records' fields (`ValidateRun::whole_write`), which
+    /// the caller checks: `record_since` in `xrec_route_cells.rs` checks them on the Validate's own level only.
+    pub(super) fn fields_changed_by_assignment(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
         let facts = &self.engine.field_facts[r.table as usize];
         let normal_changes = r
@@ -258,9 +280,7 @@ impl Session {
                 Self::same_values(std::slice::from_ref(now), std::slice::from_ref(then))
                     || facts.get(i).is_some_and(|f| f.class == al_ir::FieldClass::Normal)
             });
-        !run.touched
-            && !run.whole_write
-            && run.kept_by_before_event
+        run.kept_by_before_event
             && r.fields.len() == run.entered.len()
             && normal_changes
             && r.row_origin.is_none_or(|o| !o.lock_only)
@@ -271,7 +291,7 @@ impl Session {
     /// `running_call_xrec.rs`.
     pub(super) fn untouched_since(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
-        !run.touched && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
+        !run.touched() && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
     }
 
     /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
@@ -290,6 +310,7 @@ impl Session {
                 ValidateSite::FieldRef
                 | ValidateSite::TestPageControl {
                     new_line_of_trapped_static_card: false,
+                    ..
                 },
             ) => test_code(),
             _ => false,
@@ -323,7 +344,7 @@ impl Session {
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on
     /// `rc` while it is raised outside `validate_event_xrec`'s shape (through other code, from a subscriber bound manually or
     /// declaring xRec by value, a Validate called from the record's own code, at another call site) is not measured; the
-    /// probe's neighbors read this xRec (record/validate/XRecTableProcThroughSubscriber.al:1280 through a table extension
+    /// probe's neighbors read this xRec (corpus:"XRS Tests"/AfterValidateEvent_DescendantThroughCodeunit through a table extension
     /// procedure and a codeunit), never the blank one of a plain call.
     pub(super) fn raised_validate_event_xrec(&self, rc: &Rec) -> Option<Rec> {
         let handle = Rc::as_ptr(rc) as usize;

@@ -7,7 +7,7 @@ use al_syntax::ast::NodeText;
 impl<'a> Checker<'a> {
     /// AL0122 for an enum assigned to an enum of another type whose TARGET does not state
     /// `AssignmentCompatibility = true` (the source's property does not help): corpus must-not-compile
-    /// 0074 and 0075, and types/PXEnumRecordRef.al:7-10 for the target that
+    /// 0074 and 0075, and the file header of corpus:"PX Enum Probe" for the target that
     /// states it. An enum the front end cannot resolve is not judged. Reported for the workspace only.
     pub(crate) fn al_enum_assignment(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty, source: &Ty) {
         let (Ty::Enum(t), Ty::Enum(s)) = (target, source) else {
@@ -101,12 +101,7 @@ impl<'a> Checker<'a> {
                 else {
                     return;
                 };
-                let text = tok.text();
-                let inner = text
-                    .get(1..text.len().saturating_sub(1))
-                    .unwrap_or("")
-                    .replace("''", "'");
-                if inner.chars().count() <= 1 {
+                if al_syntax::ast::string_lit_text(tok.text()).chars().count() <= 1 {
                     return;
                 }
                 format!(
@@ -121,6 +116,114 @@ impl<'a> Checker<'a> {
             _ => return,
         };
         self.diag(sc, rhs, "AL0122", message);
+    }
+
+    /// AL0122 for two call results under `:=` (`exit` and the other contexts are not pinned): the platform caption read
+    /// through `CurrPage`, with or without parentheses, into an Integer (must-not-compile 3211, 3212: beside an own
+    /// `Caption(): Integer` the read is still the platform caption, a Text), and a call without arguments of an own
+    /// procedure that returns an Integer into a Text (3214, `S := Caption()` beside an own `Caption(): Integer`; Text[N]
+    /// is not pinned).
+    pub(crate) fn al_call_result_assignment(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty, source: &Ty) {
+        if self.ws.is_dependency(sc.oi) {
+            return;
+        }
+        let message = match (target, source) {
+            (Ty::Integer, _) if self.currpage_caption_read(sc, rhs) => {
+                "Cannot implicitly convert type 'Text' to 'Integer'"
+            }
+            (Ty::Text(None), Ty::Integer) if self.own_parameterless_call(sc, rhs) => {
+                "Cannot implicitly convert type 'Integer' to 'Text'"
+            }
+            _ => return,
+        };
+        self.diag(sc, rhs, "AL0122", message.to_string());
+    }
+
+    /// Whether the bare name `target` in a page's code names only the page's own parameterless `Caption(): Text`: the
+    /// target of `Caption := 'X'` there is that procedure, not the page caption (must-not-compile 3210, AL0129).
+    fn own_text_caption_named(&self, sc: &Scope, target: &SyntaxNode, visible: &[&Cand]) -> bool {
+        self.ws.objects[sc.oi].kind == ObjKind::Page
+            && name_of(target).eq_ignore_ascii_case("Caption")
+            && !visible.is_empty()
+            && visible.iter().all(|c| match c.target {
+                Res::Proc { object, offset } => {
+                    object == sc.oi
+                        && self.members[object]
+                            .procedure_at(offset)
+                            .is_some_and(|p| p.params.is_empty() && p.ret == Some(Ty::Text(None)))
+                }
+                _ => false,
+            })
+    }
+
+    /// The resolution the checker stored for `node`.
+    pub(crate) fn res_at(&self, sc: &Scope, node: &SyntaxNode) -> Option<&Res> {
+        let r = node.text_range();
+        self.resolutions
+            .get(&(sc.file, r.start().into(), r.end().into()))
+            .map(Res::inner)
+    }
+
+    /// Whether `rhs` is `CurrPage.Caption` or `CurrPage.Caption()` and names the platform method `Page.Caption`.
+    fn currpage_caption_read(&self, sc: &Scope, rhs: &SyntaxNode) -> bool {
+        let (member_expr, args) = match rhs.kind() {
+            SyntaxKind::CallExpr => (rhs.first_child(), crate::own_named_page_methods::call_args(rhs)),
+            SyntaxKind::MemberExpr => (Some(rhs.clone()), None),
+            _ => return false,
+        };
+        let Some(member_expr) = member_expr.filter(|m| m.kind() == SyntaxKind::MemberExpr) else {
+            return false;
+        };
+        let (Some(recv), Some(member)) = (member_expr.first_child(), member_expr.children().nth(1)) else {
+            return false;
+        };
+        let platform = |n: &SyntaxNode| matches!(self.res_at(sc, n), Some(Res::Builtin(id)) if id == "Page.Caption#1");
+        matches!(args, None | Some(0))
+            && is_currpage(sc, &recv)
+            && (platform(rhs) || platform(&member_expr) || platform(&member))
+    }
+
+    /// Whether `rhs` is a bare call without arguments of a procedure of the object whose code holds it, in code with no
+    /// implicit Rec (`no_implicit_rec`), under a name whose binding is measured: `Caption` in a page's code
+    /// (must-not-compile 3214:4-17), or a name no builtin has. There no table procedure is in scope, so the checker binds
+    /// the own procedure as 3214 does.
+    fn own_parameterless_call(&self, sc: &Scope, rhs: &SyntaxNode) -> bool {
+        let Some(callee) = (rhs.kind() == SyntaxKind::CallExpr)
+            .then(|| rhs.first_child())
+            .flatten()
+            .filter(|c| c.kind() == SyntaxKind::NameRef)
+        else {
+            return false;
+        };
+        let name = name_of(&callee);
+        let measured = (name.eq_ignore_ascii_case("Caption") && self.ws.objects[sc.oi].kind == ObjKind::Page)
+            || self.only_own_can_bind(&name);
+        measured
+            && self.no_implicit_rec(sc)
+            && crate::own_named_page_methods::call_args(rhs) == Some(0)
+            && matches!(self.res_at(sc, rhs), Some(Res::Proc { object, .. }) if *object == sc.self_obj)
+    }
+
+    /// Whether no builtin of any type or version has a method or function called `name`: no builtin can bind a call of
+    /// that name. A procedure of an implicit Rec's table still can; `no_implicit_rec` excludes that code.
+    fn only_own_can_bind(&self, name: &str) -> bool {
+        !self.catalog.knows_name(name)
+    }
+
+    /// Whether the code of `sc` has no implicit Rec and no `with` record: a page with no SourceTable (the shape of
+    /// must-not-compile 3214:4-6) or a codeunit with no TableNo. Every other object kind, a SourceTable page, a TableNo
+    /// codeunit (also outside OnRun) and report data items are not measured for 3214 and keep main's answer.
+    fn no_implicit_rec(&self, sc: &Scope) -> bool {
+        let obj = &self.ws.objects[sc.oi];
+        let table_no = || {
+            self.ws
+                .object_ast(sc.oi)
+                .properties()
+                .any(|p| p.name().eq_ignore_ascii_case("TableNo"))
+        };
+        sc.rec.is_none()
+            && sc.withs.is_empty()
+            && (obj.kind == ObjKind::Page || (obj.kind == ObjKind::Codeunit && !table_no()))
     }
 
     /// The message of AL0122 for an Integer sum into a Text: `T := I + 1` (must-not-compile 1250), also two integer literals
@@ -173,12 +276,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let tok = al_syntax::ast::significant_green_tokens(right).find(|t| t.kind() == SyntaxKind::StringLit)?;
-        let text = tok.text();
-        let chars = text
-            .get(1..text.len().saturating_sub(1))?
-            .replace("''", "'")
-            .chars()
-            .count();
+        let chars = al_syntax::ast::string_lit_text(tok.text()).chars().count();
         match (op_token(bin).as_str(), target) {
             ("-", Ty::Text(len)) if chars == 1 => {
                 let t = len.map_or("Text".to_string(), |n| format!("Text[{n}]"));
@@ -216,7 +314,7 @@ impl<'a> Checker<'a> {
     /// AL0398 for Decimal constants where an Option ordinal is expected: the labels of `case O of 1.0:` (corpus
     /// tests/must-not-compile/cases/2008-case-option-decimal-label.al:1) and the list of `O in [0.0, 1.5]`
     /// (2009-option-in-decimal-list.al:1-2), `O` an Option variable. Only plain Decimal literals are judged; a
-    /// Decimal variable label and `O = 1.5` compile (types/PROptionInteger.al:175-178, :308-322). In a list, only
+    /// Decimal variable label and `O = 1.5` compile (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_Case_OptionSelector_DecimalVariableLabel). In a list, only
     /// one of Decimal literals alone (the pinned shape). Reported for the workspace only.
     pub(crate) fn al_option_decimal_constants(
         &mut self,
@@ -309,14 +407,7 @@ impl<'a> Checker<'a> {
                 }
                 let chars = al_syntax::ast::significant_green_tokens(rhs)
                     .find(|t| t.kind() == SyntaxKind::StringLit)
-                    .map(|tok| {
-                        let text = tok.text();
-                        text.get(1..text.len().saturating_sub(1))
-                            .unwrap_or("")
-                            .replace("''", "'")
-                            .chars()
-                            .count()
-                    });
+                    .map(|tok| al_syntax::ast::string_lit_text(tok.text()).chars().count());
                 match (target, chars) {
                     (Ty::Enum(_), Some(1)) => Some("Char".to_string()),
                     (Ty::Boolean, Some(n)) if n > 1 => Some("Text".to_string()),
@@ -387,15 +478,21 @@ impl<'a> Checker<'a> {
         {
             return;
         }
-        let Some(callee) = rhs.children().next().filter(|c| c.kind() == SyntaxKind::NameRef) else {
+        let Some(callee) = rhs.children().next() else { return };
+        if callee.kind() == SyntaxKind::MemberExpr {
+            return self.al_no_result_page_variable_call(sc, rhs, &callee, target);
+        }
+        if callee.kind() != SyntaxKind::NameRef {
             return;
-        };
+        }
         let name = name_of(&callee);
         let own = self.members[sc.self_obj].procedures_named(&name);
-        // A TryFunction returns a Boolean without declaring one (corpus errors/error-texts/ErTTryBasics.al:81).
-        let try_function = self.ws.object_ast(sc.self_obj).routines().any(|r| {
-            r.name().eq_ignore_ascii_case(&name) && r.attributes().any(|a| a.name().eq_ignore_ascii_case("TryFunction"))
-        });
+        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
+        let try_function = self
+            .ws
+            .object_ast(sc.self_obj)
+            .routines()
+            .any(|r| r.name().eq_ignore_ascii_case(&name) && r.is_try_function());
         if try_function || own.is_empty() || own.iter().any(|p| p.ret.is_some()) || sc_has_var(sc, &name.to_lowercase())
         {
             return;
@@ -406,6 +503,47 @@ impl<'a> Checker<'a> {
             "AL0122",
             format!("Cannot implicitly convert type 'None' to '{target}'"),
         );
+    }
+
+    /// AL0122 (corpus must-not-compile 3215): `P.M()` on a local Page variable names a procedure of the page that
+    /// returns nothing (`S := P.Caption()` beside an own `Caption()`). Other receivers, a procedure with an access
+    /// modifier and a name a builtin shares other than `Caption` are not judged: which method BC binds there is not measured.
+    fn al_no_result_page_variable_call(&mut self, sc: &Scope, rhs: &SyntaxNode, callee: &SyntaxNode, target: &Ty) {
+        let Some(recv) = callee.first_child() else { return };
+        let r = recv.text_range();
+        let page_local = matches!(self.res_at(sc, &recv), Some(Res::Local(_)))
+            && matches!(
+                self.types.get(&(sc.file, r.start().into(), r.end().into())),
+                Some(Ty::Object(ObjKind::Page, _))
+            );
+        let Some(&Res::Proc { object, offset }) = self.res_at(sc, rhs).filter(|_| page_local) else {
+            return;
+        };
+        let Some(proc) = self.members[object].procedure_at(offset) else {
+            return;
+        };
+        let Some(routine) = self
+            .ws
+            .object_ast(object)
+            .routines()
+            .find(|r| usize::from(r.syntax().text_range().start()) == offset)
+        else {
+            return;
+        };
+        // Measured: `Caption`, or a name no builtin has, on a procedure of the page itself without an access modifier
+        // (3215:4-18).
+        let public = !routine.is_local() && !routine.is_internal() && !routine.is_protected();
+        let measured = public
+            && self.ws.objects[object].kind == ObjKind::Page
+            && (proc.name.eq_ignore_ascii_case("Caption") || self.only_own_can_bind(&proc.name));
+        if measured && proc.ret.is_none() && !routine.is_try_function() {
+            self.diag(
+                sc,
+                rhs,
+                "AL0122",
+                format!("Cannot implicitly convert type 'None' to '{target}'"),
+            );
+        }
     }
 
     /// AL0122 (corpus must-not-compile 0324): a codeunit variable is assigned to an interface variable and the codeunit
@@ -448,6 +586,70 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// AL0122 (assumption `interface-multi-extends`; alc 18 on BC 27, 28 and 29): an interface variable is assigned to an
+    /// interface variable of an interface that is neither it nor one of its bases, where one of the two has a family with a
+    /// base list of two or more (the interface assigned to a base, also a base of a base or a diamond's top, compiles).
+    /// The compile matrix does not judge two interfaces, so `check/object.rs` calls this for every `:=` of two.
+    pub(crate) fn al_interface_to_interface(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty, source: &Ty) {
+        let (Ty::Object(ObjKind::Interface, tname), Ty::Object(ObjKind::Interface, sname)) = (target, source) else {
+            return;
+        };
+        let (target, source) = ((target, &tname[..]), (source, &sname[..]));
+        if rhs.kind() != SyntaxKind::NameRef || self.ws.is_dependency(sc.oi) {
+            return;
+        }
+        let (Some(ti), Some(si)) = (
+            self.resolve(sc, ObjKind::Interface, target.1),
+            self.resolve(sc, ObjKind::Interface, source.1),
+        ) else {
+            return;
+        };
+        if ti == si
+            || self.ws.interface_bases(si).contains(&ti)
+            || !(self.ws.interface_multi_extends(ti) || self.ws.interface_multi_extends(si))
+        {
+            return;
+        }
+        self.diag(
+            sc,
+            rhs,
+            "AL0122",
+            format!(
+                "Cannot implicitly convert type '{}' to '{}'",
+                capitalized_kind(source.0),
+                capitalized_kind(target.0)
+            ),
+        );
+    }
+
+    /// AL0132 (assumption `interface-multi-extends`): `V.Name(...)` on an interface variable whose interface and the interfaces
+    /// it extends declare no procedure `Name`, where its family has a base list of two or more (a procedure of a sibling base
+    /// is not a member of it). An interface of a dependency app is not judged.
+    pub(crate) fn al_unknown_interface_member(&mut self, sc: &Scope, node: &SyntaxNode, base: &Ty, name: &str) {
+        let Ty::Object(ObjKind::Interface, iname) = base else {
+            return;
+        };
+        let Some(ii) = self.resolve(sc, ObjKind::Interface, iname) else {
+            return;
+        };
+        if self.ws.is_dependency(sc.oi)
+            || self.ws.is_dependency(ii)
+            || !self.ws.interface_multi_extends(ii)
+            || std::iter::once(ii)
+                .chain(self.ws.interface_bases(ii))
+                .any(|k| self.ws.is_dependency(k) || !self.members[k].procedures_named(name).is_empty())
+        {
+            return;
+        }
+        let shown = crate::alcodes::quoted_if_needed(&self.ws.objects[ii].name);
+        self.diag(
+            sc,
+            node,
+            "AL0132",
+            format!("'Interface {shown}' does not contain a definition for '{name}'"),
+        );
+    }
+
     /// AL0161 (corpus must-not-compile 0356, 0358, 0359): `C.Name` on a codeunit variable of another codeunit, where `Name`
     /// is only declared `local` or is a global variable (never reachable through a variable).
     /// A member of a test page that is itself the receiver of another member: the control of that name (see `infer`).
@@ -472,7 +674,7 @@ impl<'a> Checker<'a> {
     /// `CurrReport.RequestOptionsPage` is AL0161 anywhere in the report except inside its `requestpage` section: in a
     /// report procedure, a report trigger or a data item trigger (must-not-compile 2514, 2580-2584). The bare
     /// `RequestOptionsPage` is the report's request page (reports/runtime/Y40BareReportRun.al:156). Request
-    /// page code compiles (reports/request-page/RequestOptionsPageAccess.al, al-runner #6631).
+    /// page code compiles (corpus:"LT ROP Access Compiles", al-runner #6631).
     fn currreport_request_options_page(
         &mut self,
         sc: &Scope,
@@ -499,7 +701,7 @@ impl<'a> Checker<'a> {
 
     /// AL0161 for `Break`, `BreakUnbound`, `Quit` and `Skip` on an XmlPort variable: they exist only inside the XmlPort, through
     /// `currXMLport` (corpus must-not-compile 2642-xmlport-variable-break-quit-skip.al; the members a variable has:
-    /// xmlports/shapes-properties/Y66XmlPortVarMembers.al). Judged for a variable of another XmlPort than the code's own.
+    /// corpus:"LT Y66 XmlPort Var Members"). Judged for a variable of another XmlPort than the code's own.
     pub(crate) fn al_xmlport_access(&mut self, sc: &Scope, node: &SyntaxNode, base: &Ty, name: &str) {
         let Some(recv) = node.children().next() else { return };
         let Ty::Object(ObjKind::XmlPort, xname) = base else {
@@ -661,7 +863,7 @@ impl<'a> Checker<'a> {
     /// The target of `Proc := value` where `Proc` is a procedure of the workspace that takes one parameter and none takes
     /// none: AL reads it as the call `Proc(value)` (Base Application's Service Statistics writes
     /// `CurrPage.SubForm.PAGE.SetParentControl := PAGE::"Service Statistics"`). The call is picked with the value's type
-    /// and recorded on the target; the type of the target is unknown (pinned by codeunits/procedures/AssignIsCallRule.al).
+    /// and recorded on the target; the type of the target is unknown (pinned by corpus:"CU AssignCall Rule").
     ///
     /// `plain` is false for a compound assignment (`X.M += v`), which only reports AL0129 for a builtin method `M`.
     pub(crate) fn assign_target_ty(
@@ -675,7 +877,7 @@ impl<'a> Checker<'a> {
         if let E::Callable(c) = &e {
             let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
-            // record/ProbePropertyAssignmentForms.al:564); a bare procedure name keeps its own resolution (lowering).
+            // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
             if target.kind() == SyntaxKind::NameRef
                 && !(plain
                     && !visible.is_empty()
@@ -684,6 +886,9 @@ impl<'a> Checker<'a> {
                             .is_some_and(|s| crate::lower::is_assign_call(&s.receiver, &s.name)))
                     }))
             {
+                if plain && !self.ws.is_dependency(sc.oi) && self.own_text_caption_named(sc, target, &visible) {
+                    self.diag(sc, target, "AL0129", AL0129_TEXT.to_string());
+                }
                 return self.ty_of_inferred(sc, target, e);
             }
             let builtins = !visible.is_empty() && visible.iter().all(|c| matches!(c.target, Res::Builtin(_)));
@@ -720,7 +925,7 @@ impl<'a> Checker<'a> {
                 return Ty::Unknown;
             }
             // A builtin whose only form takes the value is assigned as a property too when lowering knows it as a setter
-            // (`Client.UseResponseCookies := b`: http/client/HttpClientPropertyAssign.al:16-74).
+            // (`Client.UseResponseCookies := b`: corpus:"LT SC HttpClient Prop Assign"/UseServerCertificateValidation_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/UseResponseCookies_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField).
             let setter = |c: &Cand| match &c.target {
                 Res::Proc { .. } => true,
                 Res::Builtin(id) => self.catalog.by_id(id).is_some_and(|s| {
@@ -913,7 +1118,7 @@ impl<'a> Checker<'a> {
         }
         let name = name_of(node);
         let kind = self.ws.objects[sc.oi].kind;
-        // AL0161 (corpus must-not-compile 0001, 0002; pages/extensions/TestPageExtensionBaseAccessContracts.al,
+        // AL0161 (corpus must-not-compile 0001, 0002; corpus:"Probe Page Ext Base Access",
         // header): a page extension names a base page variable that is not `protected`, or calls a
         // `local` base procedure. The extension's own variables and parameters were looked up first.
         let base_kind = match kind {
@@ -1472,7 +1677,7 @@ impl<'a> Checker<'a> {
                     let field_pos = cands.iter().any(|c| c.is_field_pos(i));
                     // `Page.FindFirstField(Code, 'x')`: a bare name in a field position of a test page
                     // method is a control of that page (corpus
-                    // testpage/TestPagePlatformPageSourceTable_Tests.al:66).
+                    // corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow).
                     if field_pos && a.kind() == NameRef {
                         if let Some(t @ (Ty::TestPage(_) | Ty::TestRequestPage(_) | Ty::TestPart(_))) = receiver.clone()
                         {
@@ -1504,7 +1709,7 @@ impl<'a> Checker<'a> {
                                 }
                             }
                             // A `TestPage.Filter` field is a field of the page's source table
-                            // (corpus testpage/filters/TestTestFilter.al:1-30).
+                            // (corpus the file header of corpus:"Test TestFilter").
                             let table_idx = match &receiver {
                                 Some(Ty::Record { table, .. } | Ty::TestFilter(table)) => {
                                     self.resolve(sc, ObjKind::Table, table)
@@ -1516,7 +1721,7 @@ impl<'a> Checker<'a> {
                                     let id = f.id;
                                     // `--tdd`: `CalcFields` of a stub field is refused (ADR-051 decision 10).
                                     if !self.tdd_calcfields_stub(sc, a, &kids[0], ti, id) {
-                                        self.record(sc, a, Res::Field { table: ti, id });
+                                        self.record(sc, a, self.table_field(ti, id));
                                     }
                                 }
                             }
@@ -1563,7 +1768,9 @@ impl<'a> Checker<'a> {
                                 .map(|p| p.params.iter().map(|q| (q.ty.clone(), q.by_var)).collect());
                             if let Some(params) = params.filter(|p| p.len() == args.len()) {
                                 for (i, ((a, t), (p, by_var))) in args.iter().zip(&arg_tys).zip(&params).enumerate() {
-                                    self.conv_argument(sc, i, a, t, p, *by_var);
+                                    if !(*by_var && self.al_codeunit_to_var_interface(sc, object, a, t, p)) {
+                                        self.conv_argument(sc, i, a, t, p, *by_var);
+                                    }
                                 }
                             }
                         }
@@ -1612,7 +1819,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 // `CurrPage.<protected var of the base page>` in a page extension: the base page's variable, as the plain name
-                // is (pages/extensions/UpPageExt.al:62 with :143-152, a read; corpus PR 808 at branch commit 910da83e;
+                // is (corpus:pageextension:"LT UP Protected Var Ext"/OnOpenPage with corpus:"LT UP Page Ext Tests"/UP_PageExt_AssignsProtectedVarUnqualified, a read; corpus PR 808 at branch commit 910da83e;
                 // al-runner issue 6219). Lowering refuses it as an assignment target (not pinned).
                 if self.ws.objects[sc.oi].kind == ObjKind::PageExtension
                     && kids[0].kind() == NameRef
@@ -1640,7 +1847,7 @@ impl<'a> Checker<'a> {
                             E::TypeName(Ty::Enum(qualified.into()))
                         }
                         Resolution::Found(i) => {
-                            self.reach_named_object(sc, node, k, i);
+                            self.use_named_object(sc, node, k, parts.last().map_or("", String::as_str), i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -1714,6 +1921,7 @@ impl<'a> Checker<'a> {
                         self.al_unknown_member(sc, node, &kids[0], &base_ty, &mname);
                         // alc reports it at the member name (issue 5917: `(10,18)` for `Logic.NoSuch(1, 1)`).
                         self.al_unknown_codeunit_member(sc, kids.get(1).unwrap_or(node), &base_ty, &mname);
+                        self.al_unknown_interface_member(sc, kids.get(1).unwrap_or(node), &base_ty, &mname);
                         E::Val(Ty::Unknown)
                     }
                 }
@@ -1740,7 +1948,7 @@ impl<'a> Checker<'a> {
                     E::ObjKeyword(k) => match self.resolve_quiet(sc.file, k, &rhs) {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
-                            self.reach_named_object(sc, node, k, i);
+                            self.use_named_object(sc, node, k, &rhs, i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -1771,7 +1979,7 @@ impl<'a> Checker<'a> {
                         // `Kinds::Purchase` with `Kinds: array[3] of Option ...` names a member of
                         // the element's option (Microsoft's SCM Supply Planning tests).
                         // The member is then a plain Integer, not an Option: `Format(Kinds::Released)` is `1`
-                        // (types/arrays/PnC14OptionArray.al:OptionArray_MemberOnArrayName).
+                        // (corpus:"LT PnC Option Array Name"/OptionArray_MemberOnArrayName).
                         let (t, via_array) = match t {
                             Ty::Array(_, el) if matches!(*el, Ty::Option(_)) => (*el, true),
                             t => (t, false),
@@ -1980,9 +2188,24 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
+    /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
+    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is a syntax error on
+    /// BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does not report (al-runner issue
+    /// 10318): no AL0797.
+    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
+        self.reach_named_object(sc, node, k, i);
+        if k == ObjKind::Table
+            && name.parse::<u32>().is_err()
+            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+        {
+            self.diag(sc, node, "AL0797", message);
+        }
+    }
+
     /// `Codeunit::"X"`, `Page::"X"`, ...: the object's id is used. A codeunit named so can run. A test
     /// hands `Report::"X"` to a helper that runs it
-    /// (xml/TestReportDatasetHelpLink.al:RenderDataset(Report::"G/L Register")), so the call that
+    /// (corpus:"Test Report Dataset HelpLink"/RenderDataset(Report::"G/L Register")), so the call that
     /// runs it names no constant: code of the workspace that passes a report's id to a call may run it. A
     /// dependency's mention (a report id in a setup table) does not, except in the app of a company data codeunit, which
     /// the install baseline runs as a root (the DemoTool's `RunReport(Report::"Create Conts. from Customers")`).
@@ -2151,8 +2374,6 @@ fn alc_param_type(t: &Ty) -> Option<String> {
     })
 }
 
-/// Whether `node` is inside the `requestpage` section of a report: its control, action and page triggers and its
-/// procedures.
 /// Whether `recv` is the bare name `CurrPage` and no variable of that name hides it.
 fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
     recv.kind() == SyntaxKind::NameRef
@@ -2160,6 +2381,8 @@ fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))
 }
 
+/// Whether `node` is inside the `requestpage` section of a report: its control, action and page triggers and its
+/// procedures.
 pub(crate) fn in_request_page(node: &SyntaxNode) -> bool {
     node.ancestors().any(|a| {
         a.kind() == SyntaxKind::Section

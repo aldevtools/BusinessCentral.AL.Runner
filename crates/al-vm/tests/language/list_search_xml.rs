@@ -112,15 +112,6 @@ codeunit 50332 T
         L.Add(2);
         exit(Format(L.Contains(2)) + '|' + Format(L.IndexOf(2)) + '|' + Format(L.LastIndexOf(3)) + '|' + Format(L.Remove(1)) + '|' + Format(L.Count()));
     end;
-
-    procedure JsonObjects(): Text
-    var
-        L: List of [JsonObject];
-        J: JsonObject;
-    begin
-        L.Add(J);
-        exit(Format(L.Contains(J)) + '|' + Format(L.IndexOf(J)));
-    end;
 }
 "#;
 
@@ -156,14 +147,4 @@ fn a_search_of_a_list_of_xml_values_refuses() {
 fn a_search_of_a_list_of_other_values_keeps_its_answer() {
     assert_eq!(text(run_in(SRC, "T", "Texts")), "Yes|2|3|Yes|No|2");
     assert_eq!(text(run_in(SRC, "T", "Integers")), "Yes|2|0|Yes|1");
-}
-
-// al-runner issue 8173: a JsonObject compare is not measured either (a filled object just added was not found), so the
-// search refuses (al-vm tests/language/unmeasured_compare.rs has every JSON type).
-#[test]
-fn a_search_of_a_list_of_json_objects_refuses() {
-    match run_in(SRC, "T", "JsonObjects") {
-        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("JsonObject"), "{why}"),
-        other => panic!("{other:?}"),
-    }
 }

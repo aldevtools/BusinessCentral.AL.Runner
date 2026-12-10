@@ -13,10 +13,10 @@ pub(super) fn port_with_root_holding_table(schema: &Schema) -> bool {
 }
 
 /// An Xml port with Direction not set (Both), FormatEvaluate = Xml, no namespaces and no PreserveWhiteSpace whose root is a table element without triggers, LinkTable, fields of its
-/// own or MinOccurs = Zero, with MaxOccurs = Once or no MaxOccurs, that holds exactly one `header_table` (XpRootTableNested.al:81-186 xmlport
-/// "XP Root Table Full" with a temporary root, :267-313 "XP Root Table Real" with a real one, :336-352 "XP Root Table Min";
-/// XpRootTableNestedVariants.al:249-403 "XP RTV Undeclared" without MinOccurs or MaxOccurs on the root, pinned by :1443, :1457).
-/// Its row is stored after every header (the root's key stays blank: :482 `roots 1:0;`, :671-672 `real root rows 1`, `id 0`).
+/// own or MinOccurs = Zero, with MaxOccurs = Once or no MaxOccurs, that holds exactly one `header_table` (corpus:xmlport:"XP Root Table Full" xmlport
+/// "XP Root Table Full" with a temporary root, corpus:xmlport:"XP Root Table Real" "XP Root Table Real" with a real one, corpus:xmlport:"XP Root Table Min" "XP Root Table Min";
+/// corpus:xmlport:"XP RTV Undeclared" "XP RTV Undeclared" without MinOccurs or MaxOccurs on the root, pinned by corpus:"XP RTV Tests"/RTV_Undeclared_IssueDoc_Import, corpus:"XP RTV Tests"/RTV_Undeclared_TwoHeaders_Import).
+/// Its row is stored after every header (the root's key stays blank: corpus:xmlport:"XP RTV Line Min Zero" `roots 1:0;`, corpus:xmlport:"XP RTV Wrap First" `real root rows 1`, `id 0`).
 pub(super) fn root_holding_table(schema: &Schema, top: usize) -> bool {
     let xp = schema.xp();
     let n = schema.node(top);
@@ -59,10 +59,10 @@ fn stores_plainly(n: &ir::XmlNode, allowed: &[&str]) -> bool {
 
 /// The header table element: temporary, MaxOccurs = Unbounded declared or not, OnAfterInitRecord and OnAfterInsertRecord its only
 /// triggers, its nodes leaf field elements of its own record and leaf text elements without triggers (some MinOccurs = Zero), and
-/// at most one text element that wraps a `line_table` (XpRootTableNested.al:88-185 with the wrapper last). The wrapper may stand
-/// anywhere among the header's nodes: first (XpRootTableNestedVariants.al:593 "XP RTV Wrap First", pinned by :1499, :1513, :1615),
-/// in the middle (:781 "XP RTV Wrap Middle", :1527, :1541) or last (:61 "XP RTV Wrap Last", :1415); the header's fields and text
-/// elements are read in document order, so a line sees only those read before the wrapper (:1499 `kind=[]/cust=[]`).
+/// at most one text element that wraps a `line_table` (corpus:xmlport:"XP Root Table Full" with the wrapper last). The wrapper may stand
+/// anywhere among the header's nodes: first (corpus:xmlport:"XP RTV Wrap First" "XP RTV Wrap First", pinned by corpus:"XP RTV Tests"/RTV_WrapFirst_IssueDoc_Import, corpus:"XP RTV Tests"/RTV_WrapFirst_TwoHeaders_Import, corpus:"XP RTV Tests"/RTV_WrapFirst_BodyLastInDoc_Import),
+/// in the middle (corpus:xmlport:"XP RTV Wrap Middle" "XP RTV Wrap Middle", corpus:"XP RTV Tests"/RTV_WrapMiddle_IssueDoc_Import, corpus:"XP RTV Tests"/RTV_WrapMiddle_TwoHeaders_Import) or last (corpus:xmlport:"XP RTV Wrap Last" "XP RTV Wrap Last", corpus:"XP RTV Tests"/RTV_WrapLast_IssueDoc_Import); the header's fields and text
+/// elements are read in document order, so a line sees only those read before the wrapper (corpus:"XP RTV Tests"/RTV_WrapFirst_IssueDoc_Import `kind=[]/cust=[]`).
 fn header_table(schema: &Schema, head: usize) -> bool {
     let h = schema.node(head);
     let kids = schema.children(head);
@@ -77,7 +77,7 @@ fn header_table(schema: &Schema, head: usize) -> bool {
             .all(|&k| header_leaf(schema, head, k) || line_wrap(schema, k))
 }
 
-/// A leaf field element of `table`'s own record, or a leaf text element, without triggers (XpRootTableNested.al:94-128).
+/// A leaf field element of `table`'s own record, or a leaf text element, without triggers (corpus:xmlport:"XP Root Table Full").
 fn header_leaf(schema: &Schema, table: usize, k: usize) -> bool {
     let m = schema.node(k);
     schema.children(k).is_empty()
@@ -90,7 +90,7 @@ fn header_leaf(schema: &Schema, table: usize, k: usize) -> bool {
         }
 }
 
-/// A text element without triggers or MinOccurs = Zero whose only node is a `line_table` (XpRootTableNested.al:129-172 `Lines`).
+/// A text element without triggers or MinOccurs = Zero whose only node is a `line_table` (corpus:xmlport:"XP Root Table Full" `Lines`).
 fn line_wrap(schema: &Schema, w: usize) -> bool {
     let m = schema.node(w);
     let [line] = schema.children(w)[..] else {
@@ -104,9 +104,9 @@ fn line_wrap(schema: &Schema, w: usize) -> bool {
 }
 
 /// The line table element: temporary, OnBeforeInsertRecord its only trigger, its nodes leaf field elements of its own record
-/// without triggers (XpRootTableNested.al:134-171, MinOccurs and MaxOccurs not declared). MaxOccurs = Unbounded may be declared
-/// (XpRootTableNestedVariants.al:122-127, pinned by :1415), and MinOccurs = Once or Zero: with Zero a wrapper without lines stores
-/// the header without lines (:466-470, pinned by :1471, :1485, :1587, :1601); with Once it fails the schema check (:1555, :1571).
+/// without triggers (corpus:xmlport:"XP Root Table Full", MinOccurs and MaxOccurs not declared). MaxOccurs = Unbounded may be declared
+/// (corpus:xmlport:"XP RTV Wrap Last", pinned by corpus:"XP RTV Tests"/RTV_WrapLast_IssueDoc_Import), and MinOccurs = Once or Zero: with Zero a wrapper without lines stores
+/// the header without lines (corpus:xmlport:"XP RTV Line Min Zero", pinned by corpus:"XP RTV Tests"/RTV_LineMinZero_IssueDoc_Import, corpus:"XP RTV Tests"/RTV_LineMinZero_TwoHeaders_Import, corpus:"XP RTV Tests"/RTV_LineMinZero_EmptyBody_Import, corpus:"XP RTV Tests"/RTV_LineMinZero_SelfClosingBody_Import); with Once it fails the schema check (corpus:"XP RTV Tests"/RTV_WrapLast_EmptyBody_Import, corpus:"XP RTV Tests"/RTV_Undeclared_EmptyBody_Import).
 fn line_table(schema: &Schema, line: usize) -> bool {
     let l = schema.node(line);
     let kids = schema.children(line);
@@ -121,7 +121,7 @@ fn line_table(schema: &Schema, line: usize) -> bool {
 
 impl Session {
     /// Imports document `root` into a `root_holding_table` port through `xp_import_record`. In BC a failed import leaves every
-    /// temporary table of the port empty (XpRootTableNested.al:593 RT_Full_DecimalWithComma_Import, :612, :630: the failures there
+    /// temporary table of the port empty (corpus:"XP Root Table Tests"/RT_Full_DecimalWithComma_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutLines_Import, corpus:"XP Root Table Tests"/RT_Full_HeaderWithoutReference_Import: the failures there
     /// come before any row is stored); a failure after a row was stored in one is not pinned and is refused.
     pub(super) fn xp_import_root_holding_table(
         &mut self,
@@ -130,7 +130,9 @@ impl Session {
         top: usize,
         root: &Elem,
     ) -> Result<(), Signal> {
-        let result = self.xp_import_record(inst, schema, top, root, true, false);
+        let result = self
+            .xp_import_record(inst, schema, top, root, RowAt::new(true))
+            .map(|_| ());
         if let Err(Signal::Error(_)) = &result {
             for node in schema.xp().nodes.iter().filter(|n| n.kind == ir::XmlNodeKind::Table) {
                 let rec = self.xp_record(inst, node)?;

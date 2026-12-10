@@ -1,10 +1,10 @@
 //! al-runner issue 8249: Field.RelationFieldNo of a TableRelation that names a table and no field is 0, not the target's first key
-//! field (metadata/platform-tables/FieldRelationFieldNo.al). The shapes the probe did not measure refuse a read of RelationFieldNo
+//! field (corpus:"RFN Relation Field No Tests"). The shapes the probe did not measure refuse a read of RelationFieldNo
 //! while the row's other columns read as on main.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
-use super::field_extension_package_ids::run;
+use super::field_extension_package_ids::run_alone;
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::AppKind;
 use al_test_cli::report::Outcome;
@@ -289,6 +289,18 @@ pub(super) fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names:
     }
 }
 
+pub(super) fn assert_assumed(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    assert_assumed_by(o, names, Assumption::RelationFieldNoKeyShapes);
+}
+
+pub(super) fn assert_assumed_by(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str], a: Assumption) {
+    for n in names {
+        let (_, r, hits) = outcome(o, n);
+        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
+        assert_eq!(hits, &[a], "{n}");
+    }
+}
+
 pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
     for n in names {
         let r = &outcome(o, n).1;
@@ -303,7 +315,7 @@ pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[
 #[test]
 fn issue_8249_relation_without_field_reads_field_no_zero() {
     let src = format!("{TABLES}{TESTS}");
-    let o = run(&[(APP_ID, AppKind::Workspace, &src)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, &src)]);
     assert_refused(
         &o,
         &[
@@ -327,9 +339,10 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
             "GuidToUserWithWhere",
             "IntegerKeyWithWhere",
             "TemporarySource",
-            "FieldIsPrimaryKey",
         ],
     );
+    // A field that is its table's whole Code[20] key: corpus PR 1688, through the assumption.
+    assert_assumed(&o, &["FieldIsPrimaryKey"]);
     assert_clean_pass(
         &o,
         &[
@@ -403,7 +416,7 @@ codeunit 50120 T
             Error('table %1', F.RelationTableNo);
     end;
 }"#;
-    let o = run(&[
+    let o = run_alone(&[
         (OTHER_ID, AppKind::Workspace, TABLES),
         (APP_ID, AppKind::Workspace, test),
     ]);
@@ -411,7 +424,7 @@ codeunit 50120 T
     assert_clean_pass(&o, &["OtherAppTargetTableNo"]);
 }
 
-/// A target named after its namespace reads as the same relation named alone (FieldRelationFieldNo.al:88, :161-180).
+/// A target named after its namespace reads as the same relation named alone (corpus:table:"RFN Source", corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField).
 #[test]
 fn issue_8249_namespace_qualified_target_reads_field_no_zero() {
     let src = r#"namespace Review.Rfn;
@@ -442,6 +455,6 @@ codeunit 50142 T
             Error('row %1/%2', F.RelationTableNo, F.RelationFieldNo);
     end;
 }"#;
-    let o = run(&[(APP_ID, AppKind::Workspace, src)]);
+    let o = run_alone(&[(APP_ID, AppKind::Workspace, src)]);
     assert_clean_pass(&o, &["QualifiedTarget"]);
 }

@@ -11,12 +11,14 @@
 //! `report_placeholder`.
 //!
 //! `facts.rs` the fact vector and its words; one owner per group: `fact_report.rs` (default layout,
-//! declaration, data items, triggers, extensions), `fact_selection.rs` (layout selection, the stored
+//! declaration, data items, triggers, extensions, a sole layout, init triggers), `fact_selection.rs` (layout selection, the stored
 //! row, rows naming the report and the temporary selection of A7, from the answers of
 //! SelectReportLayoutCode and SelectedBuiltinLayoutType raised to Base Application's
 //! ReportManagement; no read of table 9651), `fact_run.rs` (rows, `rgba(` in the dataset); `cell.rs`
 //! the row shape; `cells.rs` the rows with their corpus lines; `cells_decl.rs` the rows of a report
-//! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381);
+//! whose `WordLayout` and `RDLCLayout` properties declare its layouts (corpus pull request 1381); `cells_items.rs` the
+//! rows of two or three top-level data items, or nested items whose top item breaks, with no row; `cells_platform_first.rs` the rows where the platform's check
+//! comes before any trigger (corpus pull request 1579);
 //! `lookup.rs` the exact lookup (overlapping rows nest, the most specific answers), the miss reason
 //! (facts never measured, nearest rows) and the rgba reason; `events.rs` the layout-event subscribers
 //! that refuse; `errors.rs` the error texts; `mod.rs` `save_before_run` (called by `reports.rs`
@@ -27,6 +29,7 @@ mod cell;
 mod cells;
 mod cells_decl;
 mod cells_items;
+mod cells_platform_first;
 mod errors;
 mod events;
 mod fact_report;
@@ -49,8 +52,8 @@ use crate::{Session, Signal};
 use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
-pub(crate) use facts::{AnswerForm, Call};
-use facts::{Facts, Selection, Target};
+pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
+pub(crate) use facts::{AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
 
 /// A save that runs: its facts, to look up again after the run.
 #[derive(Clone, Debug)]
@@ -58,9 +61,16 @@ pub(crate) struct Plan {
     facts: Facts,
     /// The layout a temporary selection named.
     selected: Option<Arc<str>>,
+    /// The data items of a run that writes no dataset row, when they differ (`fact_report::ReportFacts::empty_tree`).
+    empty_tree: Option<DataItems>,
 }
 
 impl Plan {
+    /// The fact vector of the save before the run.
+    pub(crate) fn facts(&self) -> &Facts {
+        &self.facts
+    }
+
     pub(crate) fn format(&self) -> Format {
         self.facts.format
     }
@@ -135,7 +145,7 @@ impl Session {
         (target, call): (&SaveTarget, Call),
         answer: AnswerForm,
         custom: bool,
-    ) -> Result<(Facts, Option<Arc<str>>), Signal> {
+    ) -> Result<Plan, Signal> {
         let r = fact_report::report_facts(&self.engine.program, schema);
         let target = target_fact(target);
         // A save that reaches the layout selection raises SelectReportLayoutCode (`fact_selection`).
@@ -155,6 +165,9 @@ impl Session {
             data_items: r.data_items,
             extensions: r.extensions,
             triggers: r.triggers,
+            sole_layout: r.sole_layout,
+            own_layout: r.own_layout,
+            init_triggers: r.init_triggers,
             custom,
             company_build: self.company_build,
             listed: self.output_is_ignored(schema),
@@ -164,7 +177,11 @@ impl Session {
             rows: None,
             dataset_rgba: None,
         };
-        Ok((facts, sel.selected))
+        Ok(Plan {
+            facts,
+            selected: sel.selected,
+            empty_tree: r.empty_tree,
+        })
     }
 
     /// What a save as `format` (not Xml) does before the report runs.
@@ -176,7 +193,8 @@ impl Session {
         answer: AnswerForm,
         custom: bool,
     ) -> Result<BeforeRun, Signal> {
-        let (facts, selected) = self.save_facts(schema, format, how, answer, custom)?;
+        let plan = self.save_facts(schema, format, how, answer, custom)?;
+        let facts = plan.facts;
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
             lookup::Before::Answer(row) => {
@@ -201,10 +219,10 @@ impl Session {
                 refuse_unmeasured_data_items_before_false(&all, &facts, schema, &self.engine.tables)?;
                 // When every row the run can end in marks the same assumption (a stored selection, a temporary
                 // selection), it is marked now, as main did; otherwise the row the run ends in marks it.
-                if let Some(a) = lookup::one_mark_after_any_run(table, &facts) {
+                if let Some(a) = lookup::one_mark_after_any_run(table, &facts, plan.empty_tree) {
                     al_builtins::assumptions::assume(a);
                 }
-                Ok(BeforeRun::Run(Plan { facts, selected }))
+                Ok(BeforeRun::Run(plan))
             }
             lookup::Before::Miss(miss) => {
                 // A save the table has no row about keeps the ADR-040 allow-list's answer (`Session::output_is_ignored`).
@@ -242,7 +260,7 @@ impl Session {
                 BeforeRun::Run(plan) => SaveOutput::Rendered(Box::new(plan)),
                 BeforeRun::Dataset => SaveOutput::Dataset,
                 BeforeRun::Discard => SaveOutput::Discard,
-                // A statement raises the error (reports/html-email-body/RxdDeclLayoutTests.al:284, :409).
+                // A statement raises the error (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel).
                 BeforeRun::False(e) if answer == AnswerForm::Statement => return Err(Signal::Error(Box::new(e))),
                 BeforeRun::False(e) => return Ok(Err(e)),
             },
@@ -257,7 +275,7 @@ impl Session {
         dataset: &[u8],
         rows: usize,
     ) -> Result<AfterRun, Signal> {
-        let facts = self.after_run_facts(&plan.facts, schema, dataset, rows)?;
+        let facts = self.after_run_facts(plan, schema, dataset, rows)?;
         let row = lookup::after_run(&cells::CELLS, &facts)
             .map_err(|miss| Signal::unsupported(miss.reason(&what(&facts, schema))))?;
         mark(row);
@@ -272,7 +290,7 @@ impl Session {
                 } else {
                     al_builtins::rendered_text::RgbaReplace::NotMeasured(lookup::rgba_reason(&cells::CELLS, &facts))
                 },
-                html_cell: facts == html_cell::HTML_HASH_CELL && plan.selected.is_none(),
+                html_cell: html_cell::is_hash_cell(&facts) && plan.selected.is_none(),
             }),
             Answer::Empty if used => {
                 self.last_error = empty();
@@ -307,8 +325,8 @@ impl Session {
     }
 
     /// Whether a static SaveAs as `format` is one the default layout cannot give, so it raises SubstituteReport and nothing
-    /// after it (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused `SubstituteReport(79256,SaveAs,req=Yes);`;
-    /// AMReportOutputTests.al:221 and :257 `SubstituteReport(7925N,SaveAs,req=Yes);`): a row of the table answers it with
+    /// after it (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused `SubstituteReport(79256,SaveAs,req=Yes);`;
+    /// corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel, corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf `SubstituteReport(7925N,SaveAs,req=Yes);`): a row of the table answers it with
     /// `ReportUnsupportedFormat` without reading the selection.
     pub(crate) fn format_unsupported_by_layout(&self, schema: &Schema, format: &str) -> bool {
         let Some(format) = Format::from_name(format) else {

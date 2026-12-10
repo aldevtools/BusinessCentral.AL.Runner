@@ -10,7 +10,6 @@
 
 use crate::Session;
 
-mod install_orders;
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
 
@@ -44,10 +43,9 @@ pub struct Baseline {
     pub full_copies: Vec<String>,
     /// The rows whose SystemRowVersion is the Insert's, not BC's (`Session::restamped_rows`).
     restamped_rows: Vec<crate::state::RestampedRows>,
-    /// The data holds what the run's one login wrote: a codeunit under RequiredTestIsolation = Disabled on the
-    /// TestRunnerHub left it after its session's login (`Session::hold_login`). Not part of the bytes; a frozen copy
-    /// keeps it.
-    pub login_held: Option<std::sync::Arc<crate::HeldLogin>>,
+    /// The logins whose writes the data holds ([`crate::HeldLogins`]: `Session::hold_login`, `Session::hold_runner_login`).
+    /// Not part of the bytes; a frozen copy keeps them.
+    pub held_logins: crate::HeldLogins,
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
@@ -141,7 +139,7 @@ impl Baseline {
         for company in &deleted {
             put_str(&mut out, company);
         }
-        let written = self.store.written_tables();
+        let written = self.store.committed_written_tables();
         put_u32(&mut out, written.len() as u32);
         for object in &written {
             put_u32(&mut out, *object);
@@ -344,7 +342,7 @@ impl Baseline {
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
-            login_held: None,
+            held_logins: Default::default(),
             codeunit_left: false,
             company_unknown,
             full_copies,
@@ -430,7 +428,7 @@ impl Session {
             last_stamp: self.last_stamp,
             workspace_installs: None,
             company_built: self.company_built,
-            login_held: self.login_held.clone(),
+            held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
@@ -465,10 +463,11 @@ impl Session {
     /// be accessed.
     pub fn set_company(&mut self, company: &str) -> String {
         let old = std::mem::replace(&mut self.cx.company, company.into()).to_string();
-        if old != company && !self.events.global_setups.is_empty() {
+        if old != company {
             // The per-company part of an install asks for the setup again in each company
-            // (install-upgrade/install-triggers/UgInstallTests.al:59 "asked once for each company").
+            // (corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart "asked once for each company").
             self.events.global_setups.clear();
+            self.events.failed_asks.clear();
         }
         old
     }
@@ -573,6 +572,7 @@ impl Session {
         self.store = b.store.clone().attached(provider).as_database();
         self.next_guid = b.next_guid;
         self.next_row_version = b.next_row_version;
+        self.full_get_rows.clear();
         self.tx.committed_row_version = b.committed_row_version;
         self.autoinc = b.autoinc.clone();
         self.isolated_storage = b.isolated_storage.clone();
@@ -584,12 +584,12 @@ impl Session {
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
-        // first test would otherwise be stamped hours after CurrentDateTime (corpus record/TestSystemFieldStampsContracts.al:
+        // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
         self.last_stamp = b.last_stamp.min(self.now_millis());
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
-        self.login_held = b.login_held.clone();
+        self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
         self.company_unknown = b
             .company_unknown
@@ -620,9 +620,6 @@ impl Session {
 
 #[cfg(test)]
 mod blob_tests;
-
-#[cfg(test)]
-mod install_order_tests;
 
 #[cfg(test)]
 mod tests {
@@ -671,7 +668,7 @@ mod tests {
                 why: "why".to_string(),
             }]),
             company_built: true,
-            login_held: None,
+            held_logins: Default::default(),
             codeunit_left: false,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
@@ -733,23 +730,28 @@ mod tests {
     #[test]
     fn the_held_login_survives_a_freeze_but_not_the_bytes() {
         let mut b = sample();
-        b.login_held = Some(std::sync::Arc::new(crate::HeldLogin {
+        b.held_logins.hub = Some(std::sync::Arc::new(crate::HeldLogin {
             image: Err("none".into()),
             singles: vec![3],
             opened: Box::new(()),
-            own_logins: Default::default(),
+            own_session_starts: Default::default(),
+            ran_on: None,
         }));
+        b.held_logins.runner = b.held_logins.hub.clone();
         assert!(
             b.freeze()
                 .unwrap()
                 .thaw(None)
-                .login_held
+                .held_logins
+                .hub
                 .is_some_and(|h| h.singles == [3])
         );
+        assert!(b.freeze().unwrap().thaw(None).held_logins.runner.is_some());
         assert!(
             Baseline::from_bytes(&b.to_bytes().unwrap())
                 .unwrap()
-                .login_held
+                .held_logins
+                .hub
                 .is_none()
         );
         b.codeunit_left = true;
@@ -924,7 +926,7 @@ mod tests {
 
     // Issue 9233: install code that deletes a company the test data holds rows of (`MemStore::drop_company`) leaves a
     // company that holds none: a company inserted again under that name starts empty
-    // (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456). A baseline read back from its bytes
+    // (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty). A baseline read back from its bytes
     // and the thawed shared one hold what the captured one holds, so the test data's rows stay gone there too.
     #[test]
     fn a_baseline_read_back_from_bytes_keeps_the_companies_install_code_deleted() {
@@ -995,7 +997,7 @@ mod tests {
         assert!(ordered_read_refused(&thawed), "the shared baseline");
     }
 
-    // corpus record/TestSystemFieldStampsContracts.al:Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
+    // corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
     // the install ran on a clock its Sleep calls had moved forward; a session restored from its baseline stamps on the real clock.
     #[test]
     fn a_restored_session_does_not_stamp_ahead_of_the_clock() {

@@ -9,15 +9,15 @@ use al_builtins::page_op::{PageMethod, PageOp};
 impl Session {
     /// `TestField.SetValue`: activates the control, turns the value into what the control would
     /// have been typed with, validates the field (the table's OnValidate, then the page control's),
-    /// and records a refusal in the control's ledger (corpus testpage/TestPageValidationError_Tests.al,
-    /// TestPageReadOnlySetValue.al:1-30, TestPageBooleanSpelling_Tests.al).
+    /// and records a refusal in the control's ledger (corpus:"TestPage ValidationError Tests",
+    /// the file header of corpus:"RSV Tests", corpus:"TPB Bool Tests").
     pub(super) fn control_set_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
-        if let Some(v) = args.first() {
-            self.refuse_text_entry_with_relation(st, idx, v)?;
-        }
+        // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
+        // (`relation_text_entry.rs`).
+        self.relation_text_entry(st, idx, args)?;
         if st.borrow().lookup_setting_value {
             st.borrow_mut().lookup_left.value_written();
         }
@@ -39,9 +39,19 @@ impl Session {
         let held_row =
             (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
         st.borrow_mut().row_before_write = held_row;
-        let r = self.control_set_value_now(st, idx, args);
+        let writes_before = self.write_mark().0;
+        let r = match (
+            self.control_set_value_now(st, idx, args),
+            self.pages.set_value_insert_error.take(),
+        ) {
+            (Ok(_), Some(failed_insert)) => Err(failed_insert),
+            (r, _) => r,
+        };
         if let (Ok(_), Some(held)) = (&r, refill_held) {
-            if !st.borrow().refresh.asked() && self.temp_refill_shape_or_tree(st) && self.held_rows_changed(st)? {
+            if !st.borrow().refresh.asked()
+                && self.temp_refill_shape_or_tree(st)
+                && self.held_rows_changed(st, writes_before)?
+            {
                 self.reread_after_refill_by_validate(st, &held, expanded)?;
             }
         }
@@ -56,9 +66,9 @@ impl Session {
     }
 
     /// The ordinals the control's own ValuesAllowed lets through, or `None` without one. Pinned for an Enum or Option control
-    /// whose list names values by name or ordinal (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al: a ConfirmationDialog
+    /// whose list names values by name or ordinal (corpus:"LT Y37 VA Tests": a ConfirmationDialog
     /// field over a global record's Enum field and an Option variable, request page Enum variables, a list's Rec field;
-    /// pages/extensions/PageFieldValuesAllowed.al, a card's Rec field). Other shapes are refused.
+    /// corpus:"LT P123 PValuesAllowed Tests", a card's Rec field). Other shapes are refused.
     pub(super) fn values_allowed(&self, st: &St, idx: usize, ty: &RtType) -> Result<Option<Vec<i32>>, Signal> {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
@@ -78,7 +88,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|f| f.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(n)))
         };
-        // An Enum control's list replaces the field's (Y65ValuesAllowedTableField.al:292-306, `table_values_allowed`).
+        // An Enum control's list replaces the field's (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList, `table_values_allowed`).
         if field_prop("ValuesAllowed") && !matches!(ty, RtType::Enum(_)) {
             return unsupported(format!(
                 "SetValue on control {name}, with ValuesAllowed over a field with ValuesAllowed (not pinned)"
@@ -112,7 +122,7 @@ impl Session {
 
     /// The type of the record field a control of a page with no source table is bound to, when it names a field of a global
     /// record: Code, Text, Integer, Decimal, Boolean, Date, BigInteger, Time and Option are pinned (testpage/no-source-controls/
-    /// NoSourceGlobalRecordSetValue.al:180; al-runner issue 6918). An Option field there
+    /// corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack; al-runner issue 6918). An Option field there
     /// shows and takes its member names (27.5, 28.5 and 29.0).
     /// On a request page see `request_record_choice_type`.
     fn global_record_field_type(&self, st: &St, idx: usize, no_source_expr: bool) -> Result<Option<RtType>, Signal> {
@@ -130,8 +140,8 @@ impl Session {
     }
 
     /// The validation message of an entry longer than the control's Text or Code field allows, if it is one: a Text variable
-    /// given too many characters (errors/TestPageVariableMinMaxContracts.al:119), a table field's overlong text
-    /// (P81PageValidateEvents.al:TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
+    /// given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError), a table field's overlong text
+    /// (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
     /// says the same (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_TextThatDoesNotFit_Errors :258 `railcar 21
     /// chars`, an upper-case entry). Whether it shows a lower-case entry upper-cased
     /// is not pinned.
@@ -159,8 +169,8 @@ impl Session {
     }
 
     /// A Time control bound to a field of a global record, on a page with no source table, takes `10:30:00` without AM or PM and
-    /// shows `10:30:00 AM` (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_EveryKind_TextArgs_ValueReadBack
-    /// :180 `tm`). Measured for an hour below 12 only; other entries read as before.
+    /// shows `10:30:00 AM` (corpus:"TP NoSource GlobalRec SetValue" SetValue_EveryKind_TextArgs_ValueReadBack
+    /// corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack `tm`). Measured for an hour below 12 only; other entries read as before.
     fn time_entry(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> String {
         let global_rec = page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st);
         let parts: Vec<&str> = text.split(':').collect();
@@ -180,11 +190,66 @@ impl Session {
     }
 
     /// On a control bound to a field of a global record of a page with no source table the refused-entry texts of an Integer,
-    /// Boolean, Date and Option field are pinned (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al:258
+    /// Boolean, Date and Option field are pinned (corpus:"TP NoSource GlobalRec SetValue"/SetValue_TextThatDoesNotFit_Errors
     /// SetValue_TextThatDoesNotFit_Errors).
     fn refused_entry_text_pinned(&self, st: &St, idx: usize, ty: &RtType) -> bool {
         page_of(&self.engine(), st).controls[idx].var_field.is_some()
             && matches!(ty, RtType::Integer | RtType::Boolean | RtType::Date | RtType::Option(_))
+    }
+
+    /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
+    /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
+    /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
+    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let writes = self.write_mark();
+        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
+        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
+        if inserted_by_trigger {
+            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
+        }
+        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
+            return Err(self.insert_trigger_error(st, e, writes)?);
+        }
+        match activated {
+            Err(Signal::Error(e)) => match self.set_value_insert_hits_onopenpage_row(st, &e)? {
+                Some(signal) => {
+                    self.pages.set_value_insert_error = Some(signal);
+                    Ok(())
+                }
+                None => Err(Signal::Error(e)),
+            },
+            other => other,
+        }
+    }
+
+    /// The refresh after a SetValue of a control of `st` validated without an error: the page's own refresh (or its host's, after
+    /// a part's CurrPage.Update), the parts' rows again after the host's CurrPage.SaveRecord, and, when the control's own
+    /// OnValidate ran (`own_onvalidate`), the parts' link again (`part_kept_view.rs` `link_again_after_host_validate`). A list
+    /// that showed no row before the OnValidate of control `idx` (`empty_view`) may be filled instead
+    /// (`refresh_after_control_validate`).
+    fn refresh_after_validate(
+        &mut self,
+        st: &St,
+        idx: usize,
+        rec_bound: bool,
+        own_onvalidate: bool,
+        empty_view: bool,
+    ) -> Result<(), Signal> {
+        let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
+        let update_asked = st.borrow().refresh.asked();
+        if update_asked && st.borrow().lookup_setting_value {
+            self.defer_lookup_refresh(st);
+        }
+        let part_updates = Self::part_updates_in_validate(st);
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        if own_onvalidate {
+            self.link_again_after_host_validate(st)?;
+            self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
+        }
+        if saved && !update_asked && rec_bound {
+            self.reread_parts_after_host_save_record(st)?;
+        }
+        self.refresh_caption_classes(st)
     }
 
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
@@ -235,11 +300,11 @@ impl Session {
             }
         }
         // SetValue through a part whose control says Editable = false writes anyway
-        // (testpage/parts/TestPartCloseLinkEditableContracts.al:
+        // (corpus:"Probe Part Close Link":
         // Parts_EnabledReadsTheControl_EditableFalseDoesNotBlockWrites). New() and Next() onto the
         // new-row line of such a part are not pinned and stay refused.
         // A validation through the page starts on fresh table globals, also when the line is saved
-        // first because the focus leaves the key control (corpus record/PWTableGlobals.al:392-405,
+        // first because the focus leaves the key control (corpus:"PW Table Globals Probe"/PageInsert_NewThenSetTxtThenClose_ValidationBeforeInsert,
         // PageInsert_NewThenSetTxtThenClose_ValidationBeforeInsert: OnInsert reads Counter 0 though
         // OnNewRecord set 9).
         if st.borrow().host.is_some() {
@@ -268,16 +333,7 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        let writes = self.write_mark();
-        let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
-        let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
-        if inserted_by_trigger {
-            return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
-        }
-        if let (Err(Signal::Error(e)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
-            return Err(self.insert_trigger_error(st, e, writes)?);
-        }
-        activated?;
+        self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();
@@ -285,16 +341,16 @@ impl Session {
         let ctl = &page.controls[idx];
         let current = self.control_value(st, idx)?;
         // A control bound to an expression that can be written, on a page with no source table: the write itself is pinned
-        // (testpage/PnGTempControl.al, pages/W1Controls.al:424 TempRecordControl_SetValue `set_log`, `c_after`;
+        // (corpus:"LT PnG Temp Control", corpus:"W1 Controls Tests"/TempRecordControl_SetValue `set_log`, `c_after`;
         // pages/array-element-fields/PageArrayPathSetValue.al:91-200 ArrayElementField_*), with the type of the value it gives now
         // (as `control_type` on a page with a source table; a Decimal, a Text or a Date). The page also refreshes after a later action
-        // there (AGCR, W1Controls.al:453 `buf_log`), which `action_invoke` serves for the page types whose refresh is pinned.
+        // there (AGCR, corpus:"W1 Controls Tests"/TempRecordControl_SetValue#'buf_log' `buf_log`), which `action_invoke` serves for the page types whose refresh is pinned.
         let no_source_expr = matches!(ctl.binding, ir::Binding::Expr(_))
             && ctl.trigger("__sourceset").is_some()
             && !self.has_source(st)
             && !self.is_request_page(st);
         // A Decimal (the array element), a Text (the temporary record's field) and an Enum field of a global record on a
-        // ConfirmationDialog (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al:179-189, :226) are pinned.
+        // ConfirmationDialog (corpus:"LT Y37 VA Tests"/DialogHandler, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField) are pinned.
         let var_field_ty = self.global_record_field_type(st, idx, no_source_expr)?;
         let ty = var_field_ty
             .or_else(|| self.control_type(st, idx, &current))
@@ -302,7 +358,7 @@ impl Session {
                 Value::Decimal(_) if no_source_expr => Some(RtType::Decimal),
                 Value::Text(_) if no_source_expr => Some(RtType::Text(None)),
                 Value::Enum(id, _) if no_source_expr => Some(RtType::Enum(*id)),
-                // A Date array element (testpage/no-source-controls/NoSourceArrayAndWizard.al:259 `date control, Date`).
+                // A Date array element (corpus:"PNL No Source Array Wizard"/InputDialogHandler `date control, Date`).
                 Value::Date(..) if no_source_expr => Some(RtType::Date),
                 _ => None,
             });
@@ -321,14 +377,15 @@ impl Session {
         let allowed = self.values_allowed(st, idx, &ty)?;
         let rec_bound = matches!(ctl.binding, ir::Binding::Field(_));
         // A SetValue on a host control while one of its parts holds a typed row that is not saved: the part saves that row
-        // first, as it does when the host moves (testpage/PnGPartRows.al:130-163
-        // PendingPartRowSavedWhenHostMoves) and when it closes (testpage/parts/TestOkPartRow.al); for a SetValue on a Document host
-        // testpage/parts/QiHostSaveParts.al:500, :554 pin it (other hosts: assumption part-row-saved-before-host-set-value).
+        // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
+        // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
+        // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
         self.save_parts_before_host_edit(st)?;
         self.save_host_before_part_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
-        // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate alone (6651, Y64LocalProcNames.al:445);
-        // on a variable-bound control of a Card both (`ext_validate_on_variable_pinned`).
+        // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
+        // request page `unpinned_ext_validate` names;
+        // on a variable-bound control of the page types and routes `ext_validate_on_variable_served` names both.
         let ext_validate = |name: &str| -> Vec<(usize, usize)> {
             ctl.ext_triggers
                 .iter()
@@ -338,17 +395,17 @@ impl Session {
         };
         let (ext_before, ext_after) = (ext_validate("onbeforevalidate"), ext_validate("onaftervalidate"));
         if !rec_bound
-            && !self.ext_validate_on_variable_pinned(st)
-            && unpinned_ext_validate(&ext_before, &ext_after, self.is_request_page(st))
+            && self.unpinned_ext_validate(st, &ext_before, &ext_after)
+            && !self.ext_validate_on_variable_served(st, idx, &ty)
         {
             return unsupported("OnBeforeValidate/OnAfterValidate on a control bound to a variable (not pinned)");
         }
         // With a table OnValidate: the table's validation (its events and OnValidate) first, then the page's
         // OnBeforeValidateEvent, OnBeforeValidate, the control's OnValidate, OnAfterValidate, the page's OnAfterValidateEvent
-        // (testpage/PnBPages.al:185 ModifyValidateTriggers_AroundTableOnValidate `Name.OnValidate:2,E1.Name.Before,
-        // E1.Name.After`; corpus writer TT's branch al-runtime-rs-staging-tt, pages/extensions/TestModifiedControlValidateTriggers_Tests.al
+        // (corpus:"LT PnB Page Ext"/ModifyValidateTriggers_AroundTableOnValidate `Name.OnValidate:2,E1.Name.Before,
+        // E1.Name.After`; corpus writer TT's branch al-runtime-rs-staging-tt, corpus:"MCV Validate Trigger Tests"
         // TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents; former assumption `page-ext-validate-table-onvalidate` (pinned on corpus master since bump 1030)).
-        // Pinned by pages/extensions/TestModifiedControlValidateTriggers_Tests.al TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
+        // Pinned by corpus:"MCV Validate Trigger Tests" TT_TableOnValidate_Order, TT_TableOnValidate_Order_WithEvents (was assumption `page-ext-validate-table-onvalidate`).
         let caption = self.control_caption(st, idx)?;
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
@@ -365,17 +422,17 @@ impl Session {
         }
         // An Integer on an Enum control selects the value of that ordinal, also when its caption is blank (all spaces), although
         // that caption trims to '' and the empty text is refused: on a card with a row, for a control bound to a table field
-        // and one bound to a page variable (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:502-528
-        // SetValue_FCompat_VariantInts_FromBlank, :635 IntVars, :2366 SetValue_VCompat_VariantInts_FromBlank; controls/
-        // W2ValueControls.al:Enum_VariableControl_OtherSpellings `empty`). A variable control on a list, a page without a source
+        // and one bound to a page variable (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank
+        // SetValue_FCompat_VariantInts_FromBlank, corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_IntVars_FromBlank IntVars, corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank; controls/
+        // corpus:"W2 Value Tests"/Enum_VariableControl_OtherSpellings `empty`). A variable control on a list, a page without a source
         // table or without a row
         // keeps assumption testpage-setvalue-blank-enum-member (Tests-ERM ERM Budget 134922 and ERM Budget UI 134927 call
         // `Budget.GLAccCategory.SetValue(0)` on page 113); a table-field control there is not pinned and refused.
-        // The blank-captioned value itself handed in (a Variant holding it, `member0` at BeEnumSetValueBlank.al:541-597) and a
-        // Text of spaces (`space`, :600-611; `litSpace`) select it the same way.
+        // The blank-captioned value itself handed in (a Variant holding it, `member0` at corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank) and a
+        // Text of spaces (`space`, corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank, corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_TextVars_FromBlank; `litSpace`) select it the same way.
         let pinned_card = self.has_source(st) && !self.is_list(st) && !self.shows_no_row(st, idx);
         // On a list, a table-field control over an Enum field with NotBlank (not the control's) takes a Text of spaces and the
-        // Integer 0 for its blank-captioned value " " as a card does, and shows ' ' (BeEnumSetValueBlank.al:4021
+        // Integer 0 for its blank-captioned value " " as a card does, and shows ' ' (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
         // QZ_NotBlankEnum_SetValueBlank_List, `notblank after space`, `notblank after ordinal 0`). Without NotBlank it is not pinned.
         let pinned_list_not_blank = self.list_not_blank_control(st, idx, rec_bound);
         if let RtType::Enum(id) = &ty
@@ -391,8 +448,8 @@ impl Session {
         if let (RtType::Enum(id), Value::Text(t) | Value::Code(t)) = (&ty, &arg) {
             if !t.is_empty() && t.chars().all(|c| c == ' ') {
                 let o = &engine.program.objects[*id as usize];
-                // A value without a Caption shows its name (the `" "` member of QzNotBlankEnumList.al, BeEnumSetValueBlank.al:4021);
-                // pinned in that list shape and on a card with a row (pages/enum-setvalue-blank/BlankMemberCaptionForms.al:181
+                // A value without a Caption shows its name (the `" "` member of QzNotBlankEnumList.al, corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List);
+                // pinned in that list shape and on a card with a row (corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs
                 // BlankMember_NoCaption_ValueAndSetValueInputs `Value := Format(member)` accepted, shows `[ ]/0`).
                 let blank = o
                     .enum_captions
@@ -425,7 +482,7 @@ impl Session {
         if let (RtType::Enum(id), Value::Enum(eid, _)) = (&ty, &arg) {
             if id == eid {
                 let shown = self.control_text(st, idx, &arg)?;
-                // A request page's Enum variable takes it too and shows ' ' (Y37ValuesAllowedSetValue.al:247-248, :276).
+                // A request page's Enum variable takes it too and shows ' ' (corpus:"LT Y37 VA Tests"/ReportHandler, corpus:"LT Y37 VA Tests"/LT_C315_RequestPage_EnumVariables).
                 if !shown.is_empty() && shown.trim().is_empty() {
                     if !pinned_card && !blank_list_rows && !(self.is_request_page(st) && !rec_bound) {
                         return unsupported(
@@ -454,9 +511,9 @@ impl Session {
             }
         }
         // An Integer that is no value of the Enum is refused naming the ordinal the control held before, on a card with a row
-        // (BeEnumSetValueBlank.al:523-525 `int5` from blank names '0', :742-744 from Beta names '2'; a variable control :2384).
+        // (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank `int5` from blank names '0', corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBeta from Beta names '2'; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VCompat_VariantInts_FromBlank).
         // Elsewhere it is not pinned.
-        // An Option control does the same (:1907 from blank, :2138 from Beta; a variable control :3580).
+        // An Option control does the same (corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBlank from blank, corpus:"LT BE Enum SetValue Tests"/SetValue_FOpt_VariantInts_FromBeta from Beta; a variable control corpus:"LT BE Enum SetValue Tests"/SetValue_VOpt_VariantInts_FromBlank).
         let mut old_ordinal = None;
         let not_a_value = match (&arg, &ty, &current) {
             (Value::Integer(n), RtType::Enum(id), Value::Enum(_, held)) => {
@@ -472,7 +529,7 @@ impl Session {
             _ => None,
         };
         // So does a request page control bound to an Option or Enum field of a global record, and Value then shows the held
-        // ordinal (RequestPageOptionFieldOfGlobalRecord.al:272-283, :398-409).
+        // ordinal (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused, corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused).
         if let Some(held) = not_a_value {
             if !pinned_card && self.request_record_choice_type(st, idx).is_none() {
                 return unsupported(
@@ -501,8 +558,8 @@ impl Session {
             }
         };
         // An Enum control that holds a refused entry shows the ordinal (see PageMethod::Value); an empty entry then is that
-        // ordinal's text, which is refused as any ordinal is (pages/controls/PageEnumControlCaptionless.al:107,
-        // :109: `Your entry of '0'` after two refusals, on a table field of a card). Not pinned for a control bound to a
+        // ordinal's text, which is refused as any ordinal is (corpus:"LT P161 Enum Control"/P161_EnumControl_SetValueSpellings_Captionless,
+        // corpus:"LT P161 Enum Control"/P161_EnumControl_SetValueSpellings_Captionless: `Your entry of '0'` after two refusals, on a table field of a card). Not pinned for a control bound to a
         // variable or for an Option control.
         let holds_error = st.borrow().errors.iter().any(|(i, _)| *i == idx);
         let text = if text.is_empty() && holds_error && matches!(ty, RtType::Enum(_) | RtType::Option(_)) {
@@ -536,15 +593,15 @@ impl Session {
             let o = &enum_engine.program.objects[id as usize];
             // The client's list takes the first entry that matches, its spaces trimmed (` with bonus` for `with bonus`,
             // testpage/CvEnumCaptionComma.al:155-159; ` ` selects position 0 of ' ,c1,,,c4,c5',
-            // testpage/TestPageEnumField_Tests.al:245-246), and the value at that position; an entry past the last value is
-            // refused (`c4`, :240).
+            // corpus:"Test Page Enum Field Tests"/Enum_SparseOrdinals_PageOptionCaption_SetValue), and the value at that position; an entry past the last value is
+            // refused (`c4`, corpus:"Test Page Enum Field Tests"/Enum_SparseOrdinals_PageOptionCaption_SetValue).
             if let Some(list) = &enum_list {
                 let at = list.iter().position(|x| x.trim().eq_ignore_ascii_case(t))?;
                 return o.enum_values.get(at).map(|(v, _)| *v);
             }
             // An enum control resolves by caption only; a value without a caption shows its name.
             // The bare member name of a captioned value is rejected, as on a real service tier
-            // (ui-handlers/TestPageEnumVariableControl_Tests.al:50-56,86-90,137-140).
+            // (corpus:"Test Page Enum Var Tests"/RunModal_EnumGlobalControl_ProcedureReadsBackTheHandlerChosenValue, corpus:"Test Page Enum Var Tests"/RunModal_EnumGlobalControl_SetValueRejectsTheBareMemberName, corpus:"Test Page Enum Var Tests"/KindHandlerRejectsMemberName).
             o.enum_values
                 .iter()
                 .find(|(v, name)| {
@@ -555,8 +612,8 @@ impl Session {
         };
         // Without a row on the page there is nothing to refresh (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_*).
         let no_row = self.shows_no_row(st, idx);
-        // A list shows no Refresh hint (testpage/PnC07TestPage.al:GetValidationError_AfterFailedValidation, ValueAssign_Number_FromText_And_Decimal);
-        // a card does (testpage/TestPageErrTeardown_Tests.al, TestPageBooleanSpelling_Tests.al:210).
+        // A list shows no Refresh hint (corpus:"LT PnC TestPage Validation"/GetValidationError_AfterFailedValidation, ValueAssign_Number_FromText_And_Decimal);
+        // a card does (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused).
         let suffix = self.validation_suffix(st, idx, rec_bound);
         let frame = self.validation_frame(st, idx, &caption);
         let refuse_code = |msg: String, code: &str| -> Signal {
@@ -571,21 +628,21 @@ impl Session {
                 super::validation_text::validation_signal(&engine, st, idx, msg, suffix, code, entry_frame)
             };
         // The bounds and the length of a Text variable raise a TestValidation error
-        // (errors/TestPageVariableMinMaxContracts.al:15-16, :119).
+        // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
-        // (pages/properties/P119PageFields.al:P119_NotBlankPageField; Tests-SCM-Planning
+        // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
         // without a row it is not.
         // NotBlank on the page control does the same for a table field (P119PageFields.al:205-206, `Note must be filled in`), also
-        // on a list, where the text has no Refresh hint (testpage/ApTestPageTests.al:944, Ap17_NotBlank_List). On a
-        // card without a row the entry is not checked: the row is missing (:962, Ap17_NotBlank_CardOnEmptyTable).
+        // on a list, where the text has no Refresh hint (corpus:"LT AP TestPage Tests"/Ap17_NotBlank_List, Ap17_NotBlank_List). On a
+        // card without a row the entry is not checked: the row is missing (corpus:"LT AP TestPage Tests"/Ap17_NotBlank_CardOnEmptyTable, Ap17_NotBlank_CardOnEmptyTable).
         let control_not_blank = matches!(
             page_of(&engine, st).controls[idx].prop("notblank"),
             Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true")
         );
         // A control bound to a variable names no caption and has no Refresh hint, on a request page (pages/
-        // lt-page-presentation-properties/P119ReportFields.al:158-159) and on a page without a source table (ApTestPageTests.al:977,
+        // corpus:"LT P119 RepFields Tests"/P119_ReportNotBlank) and on a page without a source table (corpus:"LT AP TestPage Tests"/Ap17_NotBlank_PageWithoutSourceTable,
         // Ap17_NotBlank_PageWithoutSourceTable). On a page with a source table it is not pinned.
         if !rec_bound && control_not_blank && text.is_empty() {
             if !self.is_request_page(st) && self.has_source(st) {
@@ -601,7 +658,7 @@ impl Session {
                 .any(|(k, v)| k.eq_ignore_ascii_case("NotBlank") && v.trim().eq_ignore_ascii_case("true"))
         });
         // An Enum field with NotBlank on a list does not check the empty entry for NotBlank: it is refused as the same field
-        // without NotBlank refuses it, an entry that is not a member (pages/enum-setvalue-blank/BeEnumSetValueBlank.al:4021
+        // without NotBlank refuses it, an entry that is not a member (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
         // QZ_NotBlankEnum_SetValueBlank_List, `Your entry of '' is not an acceptable value for 'KindNB'.`, no Refresh hint).
         let list_enum_field_not_blank =
             rec_bound && !no_row && !control_not_blank && self.is_list(st) && matches!(ty, RtType::Enum(_));
@@ -618,7 +675,7 @@ impl Session {
             }
             return Err(refuse_bound(format!("{caption} must be filled in. Enter a value.")));
         }
-        // A Numeric page field takes digits only (pages/properties/P119PageNumeric.al:P119_PageNumericSetValue:
+        // A Numeric page field takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue:
         // letters are refused with a TestValidation error). Other non-digits are not pinned.
         if matches!(ty, RtType::Text(_) | RtType::Code(_))
             && matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
@@ -634,7 +691,7 @@ impl Session {
             )));
         }
         // CharAllowed on a page field or on the table field it shows: a Text or Code entry may hold only the characters from the first to
-        // the second of the property's two characters, case sensitive (pages/controls/AaFieldProps.al:AA_CharAllowed_PageField
+        // the second of the property's two characters, case sensitive (corpus:"LT AA Field Tests"/AA_CharAllowed_PageField
         // line 67 `az` and `09`, AA_CharAllowed_TableField line 100). The error names the first character outside it. The table field's
         // property restricts the page only: Validate and assignment in code accept anything (same file, `validate-upper`, `assign`).
         // Pinned on a card with a row and a two-character property only.
@@ -650,7 +707,7 @@ impl Session {
                     .map(|(_, v)| unquote(v))
             });
             // On a list the table field's property is pinned as on a card, with no Refresh hint in the text
-            // (record/table-properties/XTablePropsTests.al:928 QZ_CharAllowed_TestPage_List); the page control's property there and
+            // (corpus:"LT X Table Props Tests"/QZ_CharAllowed_TestPage_List); the page control's property there and
             // a part are not.
             let list_pinned = rec_bound && page_prop.is_none() && st.borrow().host.is_none();
             if let Some(allowed) = page_prop.or(field_prop) {
@@ -673,7 +730,7 @@ impl Session {
                 }
                 let takes = |c: char| ranges.iter().any(|(a, b)| (*a..=*b).contains(&c));
                 // A Code control upper-cases the entry first: the refused character is named upper-cased
-                // (record/table-properties/XTablePropsTests.al:104, `4x6` against `09` names `X`). Where upper-casing changes
+                // (corpus:"LT X Table Props Tests"/CharAllowed_TestPage_AllowedAndDisallowed, `4x6` against `09` names `X`). Where upper-casing changes
                 // whether a character is taken (a range of lower-case letters), what BC does is not pinned.
                 let checked: String = if matches!(ty, RtType::Code(_)) {
                     if text.chars().any(|c| takes(c) != c.to_uppercase().all(takes)) {
@@ -707,7 +764,7 @@ impl Session {
             Ok(v) => v,
             Err(al_builtins::pagefmt::ParseError::Invalid) => {
                 // A control bound to a writable expression of a page with no source table says it too
-                // (pages/array-element-fields/PageArrayPathSetValue.al:148 ArrayElementField_SetValueUnconvertible_IsRefused).
+                // (corpus:"LT P167 Page Array SetValue"/ArrayElementField_SetValueUnconvertible_IsRefused).
                 let no_source_expr = {
                     let engine = self.engine();
                     let ctl = &page_of(&engine, st).controls[idx];
@@ -722,7 +779,7 @@ impl Session {
                     );
                 }
                 // The message names an entry of up to 19 characters whole (pages/parts/
-                // P106TestFieldAsDateTime.al:61, pages/controls/W2ValueControls.al:456); an Enum entry of 25 keeps its first and last 8 around `...`
+                // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Card, corpus:"W2 Value Tests"/Duration_MoreOtherSpellings); an Enum entry of 25 keeps its first and last 8 around `...`
                 // (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`). Other lengths are not pinned.
                 let n = text.chars().count();
                 let named: String = if n <= 19 {
@@ -740,11 +797,11 @@ impl Session {
                     ));
                 };
                 let mut msg = format!("Your entry of '{named}' is not an acceptable value for '{caption}'.");
-                // A Date adds how the client reads one (pages/controls/W2ValueControls.al:Date_IsoSpellings and
-                // session-system/W5WorkDateShorthand.al, BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
+                // A Date adds how the client reads one (corpus:"W2 Value Tests"/Date_IsoSpellings and
+                // corpus:"W5 WorkDate Tests", BC 27.5 and 29.0); the text holds a CR, a backslash, a CR and
                 // a backslash where one would expect line breaks.
-                // An Integer variable adds why (pages/controls/W2FindFieldAssign.al:ValueAssign_IntegerControl_TextAndNonNumber).
-                // A table field on a card does too (testpage/AhPageTests.al:112, pages/run-modal/P82TestField.al:296).
+                // An Integer variable adds why (corpus:"W2 Assign Tests"/ValueAssign_IntegerControl_TextAndNonNumber).
+                // A table field on a card does too (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT P82 TestField"/SetValue_Invalid).
                 // A table field on a list is not pinned.
                 let card_field = rec_bound && !no_row && !self.is_list(st);
                 if matches!(ty, RtType::Integer) {
@@ -756,11 +813,11 @@ impl Session {
                     msg.push_str(&format!(" The value \"{text}\" can't be evaluated into type Integer."));
                 }
                 // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
-                // testpage/AhPageTests.al:133 and P82TestField.al:302, a card).
+                // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
                 if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
                     msg.push_str(&format!(" '{text}' is not a part of a valid decimal expression."));
                 }
-                // The number conversion of a table field on a card is a TestValidation error (AhPageTests.al:113, :134).
+                // The number conversion of a table field on a card is a TestValidation error (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion).
                 if card_field && matches!(ty, RtType::Integer | RtType::Decimal) {
                     return Err(refuse_bound(msg));
                 }
@@ -769,23 +826,26 @@ impl Session {
                         " The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
                     ));
                 }
-                // A DateTime adds that the date is not valid (pages/parts/P106TestFieldAsDateTime.al:
+                // A DateTime adds that the date is not valid (corpus:"LT P106 TestField AsDateTime":
                 // P106_AsDateTime_Card, an ISO text on a table field).
                 if matches!(ty, RtType::DateTime) {
                     msg.push_str(" The date is not valid.");
                 }
-                // A control bound to a variable raises TestValidation (pages/controls/W2ValueControls.al:Date_IsoSpellings,
+                // A control bound to a variable raises TestValidation (corpus:"W2 Value Tests"/Date_IsoSpellings,
                 // Enum_VariableControl_*); one bound to a table field keeps the empty code.
                 // An Enum control raises TestValidation on a card with a row too (pages/controls/
-                // PageEnumControlCaptionless.al:P161_EnumControl_SetValueSpellings_Captionless `spaceOrdinal`).
+                // corpus:"LT P161 Enum Control"/P161_EnumControl_SetValueSpellings_Captionless `spaceOrdinal`).
                 // A refused text on an Option control is a TestValidation error on a card with a row: the empty text (testpage/
-                // TestPageAssertEqualsOption.al:SetValue_BlankOption_AsEmptyText) and `Nope`, `5`, `2`, `Tw` (testpage/N582TestPageEdges.al:156-186).
+                // corpus:"LT TAO Tests"/SetValue_BlankOption_AsEmptyText) and `Nope`, `5`, `2`, `Tw` (corpus:"LT N582 Test Page Edges"/N582_SetValue_OptionText_NotAMember).
                 let empty_code = rec_bound
                     && !no_row
                     && !matches!(ty, RtType::DateTime | RtType::Enum(_))
                     && !matches!(ty, RtType::Option(_))
                     && !self.is_list(st);
-                return Err(refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" }));
+                // A refused number may blank the new-row line (`failed_step_blank.rs`).
+                let refused = refuse_entry_parse(msg, if empty_code { "" } else { "TestValidation" });
+                self.mark_failed_entry(st, idx, &ty)?;
+                return Err(refused);
             }
             Err(al_builtins::pagefmt::ParseError::Unsupported) => {
                 return unsupported(format!(
@@ -796,18 +856,18 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
+            return Err(row_not_found());
         }
         if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
             return Err(refuse_bound(msg));
         }
         let parsed = ops::convert(parsed, &ty)?;
         // A value outside the control's ValuesAllowed is a TestValidation error; the entry it names is the text typed, and for an
-        // Enum or an Integer handed over the ordinal the control holds (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al:
-        // 214 `'3'` for Planned over Released, :217 `'Simulated'`, :222 an Option variable, :270-278 request page Enum variables,
-        // :325-328 a list; a card adds the Refresh hint, pages/extensions/PageFieldValuesAllowed.al:69). The
-        // control's OnValidate does not run (Y37ValuesAllowedSetValue.al:226) and Value then shows the held ordinal (:216, :224).
+        // Enum or an Integer handed over the ordinal the control holds (corpus:"LT Y37 VA Tests":
+        // 214 `'3'` for Planned over Released, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField `'Simulated'`, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField an Option variable, corpus:"LT Y37 VA Tests"/LT_C315_RequestPage_EnumVariables request page Enum variables,
+        // corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField a list; a card adds the Refresh hint, corpus:"LT P123 PValuesAllowed Tests"/P123_PageFieldValuesAllowed). The
+        // control's OnValidate does not run (corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField) and Value then shows the held ordinal (corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField).
         if let Some(allowed) = &allowed {
             let ordinal = match &parsed {
                 Value::Enum(_, o) | Value::Option(o, _) => *o,
@@ -844,13 +904,13 @@ impl Session {
         // A table field's ValuesAllowed is checked by the client (`table_values_allowed_value`).
         self.table_values_allowed_value(st, idx, &ty, &text, &parsed, rec_bound, &refuse_bound)?;
         // MinValue / MaxValue are enforced on a control write, not on Rec.Validate (corpus
-        // testpage/TestPageFieldMinMaxValue_Tests.al:20-110). A control bound to a variable has
+        // corpus:"Test Page Field MinMaxValue"/Seed, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxDecimal_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_BelowMinInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_AboveMaxInteger_Refuses, corpus:"Test Page Field MinMaxValue"/SetValue_WithinBounds_Succeeds). A control bound to a variable has
         // its own bounds, with the same texts; a table field's adds the "Select Refresh" suffix
         // (errors/TestPageVariableMinMaxContracts.al:60-130). The value shows as typed for an
         // integer and with two decimals for a decimal (2.60, 0.40; more decimals are not pinned).
         {
             // The page field's own MinValue / MaxValue count on a control bound to a table field too (pages/
-            // lt-page-presentation-properties/P119PageNumeric.al:P119_PageMinMax); then the value shows as the control shows it.
+            // corpus:"LT P119 PgProps Tests"/P119_PageMinMax); then the value shows as the control shows it.
             let page_bound = |n: &str| match page_of(&engine, st).controls[idx].prop(n) {
                 Some(ir::PropVal::Lit(v)) => Some(v.trim().to_string()),
                 _ => None,
@@ -923,17 +983,20 @@ impl Session {
         }
         // A value equal to the one held still validates: OnValidate runs again (corpus
         // testpage/TestPageRuntimeContracts.al:179-194 TestPage_SetValue_OfTheValueAlreadyHeld_StillRunsOnValidate).
+        if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
+            return answer;
+        }
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
+        let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
-        // testpage/TestPageSaveRecordInOnValidate_Tests.al:SaveRecordInOnValidatePersistsBeforeThePageCloses).
+        // corpus:"Save Record OnValidate Tests"/SaveRecordInOnValidatePersistsBeforeThePageCloses).
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        if rec_bound {
-            st.borrow_mut().dirty = true;
-        }
+        st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
@@ -942,23 +1005,7 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    // The field's OnValidate sees its own number as CurrFieldNo
-                    // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
-                    let number = {
-                        let table = rec.borrow().table as usize;
-                        self.engine.tables[table]
-                            .as_ref()
-                            .map_or(0, |t| t.fields[pos].id as i32)
-                    };
-                    self.pages.curr_field_no.push((Rc::downgrade(&rec), number));
-                    // A validation through the page runs the table's OnValidate on fresh table
-                    // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
-                    // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
-                    self.reset_table_globals(&rec);
-                    let validated = self.platform_validate(self.test_page_control_site(st), &rec, pos, parsed.clone());
-                    self.reset_table_globals(&rec);
-                    self.pages.curr_field_no.pop();
-                    validated?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -970,7 +1017,7 @@ impl Session {
                 }
                 // A control bound to an expression that is a place (`Totals[1]."Inv. Discount Amount"`) is written through the
                 // routine `pages::expand` made; the value is converted to the type the path holds, then the control's OnValidate runs
-                // (pages/array-element-fields/PageArrayPathSetValue.al ArrayElementField_SetValueNumber_RunsOnValidate,
+                // (corpus:"LT P167 Page Array SetValue" ArrayElementField_SetValueNumber_RunsOnValidate,
                 // _SetValueText_ConvertsToDecimal, _SetValueUnconvertible_IsRefused).
                 ir::Binding::Expr(_) if ctl.trigger("__sourceset").is_some() => {
                     let w = ctl.trigger("__sourceset").expect("checked");
@@ -979,7 +1026,7 @@ impl Session {
                 }
                 _ => return unsupported("SetValue on a read-only control"),
             }
-            // The page's events around the control's own trigger (corpus P81PageValidateEvents.al); OnBeforeValidate of `modify`
+            // The page's events around the control's own trigger (corpus:"LT P81 Page Validate"); OnBeforeValidate of `modify`
             // blocks runs after the page's OnBeforeValidateEvent (TT_TableOnValidate_Order_WithEvents on writer TT's branch).
             let element = page_of(&self.engine(), st).controls[idx].name.clone();
             if rec_bound {
@@ -1016,24 +1063,13 @@ impl Session {
             Ok(discard) => {
                 self.validated_row_typed(st, rec_bound, discard)?;
                 clear_refused_entries(st, idx);
-                let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
-                let update_asked = st.borrow().refresh.asked();
-                if update_asked && st.borrow().lookup_setting_value {
-                    self.defer_lookup_refresh(st);
-                }
-                if !(update_asked && self.host_after_part_update(st)?) {
-                    self.run_refresh(st)?;
-                }
-                if saved && !update_asked && rec_bound {
-                    self.reread_parts_after_host_save_record(st)?;
-                }
-                self.refresh_caption_classes(st)?;
+                self.refresh_after_validate(st, idx, rec_bound, ctl.trigger("onvalidate").is_some(), empty_view)?;
                 Ok(Value::Null)
             }
             Err(Signal::Error(e)) => {
                 st.borrow_mut().refresh.cancel();
                 st.borrow_mut().dirty = was_dirty;
-                // The refused edit does not stay (corpus testpage/TestPageBooleanSpelling_Tests.al,
+                // The refused edit does not stay (corpus:"TPB Bool Tests",
                 // SetValue_TrueFalseSpelling_IsRefused: the stored value is untouched).
                 if let (Some(rec), Some(before)) = (&rec, before) {
                     rec.borrow_mut().fields = before;
@@ -1044,15 +1080,15 @@ impl Session {
                     let _ = self.owner_routine_with(st, ctl.owner, w, vec![current.clone()]);
                 }
                 // An error of the write through an expression source (a text too long for the field) is a TestValidation
-                // error, as for a variable (testpage/PnGTempControl.al:SetValueTooLongAndInvalid).
+                // error, as for a variable (corpus:"LT PnG Temp Control"/SetValueTooLongAndInvalid).
                 // The text goes into a TestValidation error or the page's error list.
                 // An error with an empty text (`Error('')`) out of a card control's own OnValidate ends the SetValue quietly: the
                 // test goes on, the entry does not stay, the last error has the empty text and code NSValidateField:Dialog, and
-                // the rows the trigger wrote stay (pages/empty-error-text/QiEmptyErrorPages.al:253
+                // the rows the trigger wrote stay (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror
                 // QI_EE_EmptyValidate_NoAsserterror). The same on a List and a Worksheet page opened on its own, and on a card part
                 // of a card (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet, :248
                 // _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
-                // or a Document page (corpus PR 896, Np4EmptyError.al Y9_EE_ControlValidate_ListPartInCard,
+                // or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
                 // Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
                 // are not pinned.
                 if from_page_trigger.get() && e.message.is_empty() {
@@ -1074,20 +1110,17 @@ impl Session {
                             "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
                         );
                     }
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
-                // pinned (P81PageValidateEvents.al below); for `Error('')` the corpus pins the card control's trigger alone
-                // (QiEmptyErrorPages.al:253). Corpus issue 712 queues the probe.
+                // pinned (corpus:"LT P81 Page Validate" below); for `Error('')` the corpus pins the card control's trigger alone
+                // (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror). Corpus issue 712 queues the probe.
                 // Out of the table field's OnValidate of a control bound to a field of Rec, on a control without its own OnValidate,
                 // it ends the SetValue quietly as well, on a List and a Card, directly and after a Confirm answered No: the test goes
                 // on, the last error has the empty text and code NSValidateField:Dialog, the control shows the old value and the
-                // stored row keeps it (QiEmptyErrorPages.al:342 QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, :367 _Asserterror,
-                // :390 _Direct_List_NoAsserterror, :414 _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
-                // later edit of the control is stored (testpage/Y13PageTriage.al:350-374, corpus master).
+                // stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
+                // corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
+                // later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
                 let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
                 let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
                 let pinned_shape = match &host {
@@ -1099,13 +1132,10 @@ impl Session {
                     }
                 };
                 if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
-                    let mut e = e;
-                    e.code = format!("NSValidateField:{}", e.code);
-                    self.hold_error(*e)?;
-                    return Ok(Value::Null);
+                    return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
-                // is, not as a validation error (reports/request-page/P105RpMembers.al:171-184).
+                // is, not as a validation error (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Activate).
                 if e.code == "ClientPageAbort:FormAbort"
                     && self.is_request_page(st)
                     && e.message.starts_with("Unhandled UI: Page ")
@@ -1119,7 +1149,7 @@ impl Session {
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "A page validation error built from an error")?;
                 // A control add-in call in a card control's own OnValidate (the add-in is never created in a test session) raises
-                // the add-in's error with NSValidationFailed: in front of its code (testpage/ACControlAddIn.al:99
+                // the add-in's error with NSValidationFailed: in front of its code (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger
                 // AC_ControlAddIn_ProcedureCallFromFieldTrigger, BC28PLUS). On another page type, or out of the table's OnValidate,
                 // it is not pinned.
                 if e.code == crate::control_add_in::NOT_CREATED {
@@ -1134,12 +1164,11 @@ impl Session {
                     return Err(refuse_bound(e.message));
                 }
                 // An error of a control's own OnValidate on a list is the bare message, with no Refresh hint (misc/lt-probes-needed-3/
-                // PnC07TestPage.al:GetValidationError_AfterFailedValidation and ValueAssign_ValidationError); on a card it carries it
-                // (testpage/TestPageErrTeardown_Tests.al, codeunit 60836). Whether the list or something else in that page decides is
+                // corpus:"LT PnC TestPage Validation"/GetValidationError_AfterFailedValidation and ValueAssign_ValidationError); on a card it carries it
+                // (corpus:"TestPage ErrTeardown Tests", codeunit 60836). Whether the list or something else in that page decides is
                 // not probed (docs/probes-needed.md).
                 if from_page_trigger.get() && self.is_list(st) {
-                    note_refusal(st, idx, e.message.clone())?;
-                    st.borrow_mut().trigger_errors.push((idx, e.message.clone()));
+                    self.note_list_trigger_error(st, idx, &e.message)?;
                     return Err(error_code(
                         format!(
                             "Validation error for Field: {},  Message = '{}'",
@@ -1150,7 +1179,7 @@ impl Session {
                     ));
                 }
                 // An error of the table's validation (its trigger, the length of the text) carries TestValidation
-                // (record/load-fields/P81PageValidateEvents.al:TestPage_SetValue_NegativeQty_TableTriggerRaises,
+                // (corpus:"LT P81 Page Validate"/TestPage_SetValue_NegativeQty_TableTriggerRaises,
                 // TestPage_SetValue_NameTooLong).
                 let refusal = refuse_bound(e.message.clone());
                 if matches!(refusal, Signal::Error(_)) {
@@ -1160,6 +1189,14 @@ impl Session {
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// A control's own OnValidate on a list raised `message`: the page notes it as the control's error, and the failed step
+    /// may blank the new-row line (`mark_failed_step_blank`).
+    fn note_list_trigger_error(&mut self, st: &St, idx: usize, message: &str) -> Result<(), Signal> {
+        note_refusal(st, idx, message.to_string())?;
+        st.borrow_mut().trigger_errors.push((idx, message.to_string()));
+        self.mark_failed_step_blank(st, idx)
     }
 
     fn entry_validation_facts(
@@ -1209,7 +1246,7 @@ impl Session {
 
     /// Whether control `idx` is bound to an expression that is no place (no routine writes it), on a Card without a source table
     /// that is no request page, and declares no Editable: the shape QZ_NoSourceTable_SetValue_OnExpressionControls pins
-    /// (testpage/P146PageExprSetValue.al:506, `editable = No|No|No|Yes`).
+    /// (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls, `editable = No|No|No|Yes`).
     pub(super) fn read_only_expression_control(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
@@ -1226,7 +1263,7 @@ impl Session {
     }
 
     /// The built-in Edit or View action switches the open page to `mode`; the parts follow the host (corpus
-    /// testpage/TestPageControlEditableRoutes.al: Part_HostOpenEdit_ThenViewAction).
+    /// corpus:"CER Tests": Part_HostOpenEdit_ThenViewAction).
     pub(super) fn switch_mode(&mut self, st: &St, mode: PageMode) -> Result<Value, Signal> {
         st.borrow_mut().mode = mode;
         st.borrow_mut().mode_switched_since_open = true;
@@ -1253,16 +1290,12 @@ impl Session {
         // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (PartLineBeforeHostKey.al:
         // 2116 QH_BlankRows_ReadHostControl, :1939 QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it
         // inserts the host as without the rows, and the part then links to the new key; of the key field it does nothing
-        // (pages/activate-field-blank-host-rows/Y17ActivateNewHost.al:382 QH_BlankRows_ActivateHostField, :473 _ActivateKeyControl,
-        // :521 _CardHost). Nothing else.
+        // (corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField, corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl _ActivateKeyControl,
+        // corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_CardHost _CardHost). Nothing else.
         if st.borrow().new_host_part_rows && st.borrow().host.is_none() {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
             let activate = m == PageMethod::Activate && matches!(c.target, ControlTarget::Control(_));
             let host_field_read = field_read && matches!(c.target, ControlTarget::Control(_));
-            // After the measured SetValue only a read of a host field follows (`trapped_card_blank_part.rs`).
-            if st.borrow().trapped_blank_part_edit && !host_field_read {
-                return blank_part_host_refusal(m);
-            }
             let trapped_card_edit = if m == PageMethod::SetValue
                 && let ControlTarget::Control(index) = c.target
             {
@@ -1270,7 +1303,9 @@ impl Session {
             } else {
                 false
             };
-            if !host_field_read && !ok && !activate && !trapped_card_edit {
+            // A second edit may move focus and save the measured two-part draft. The single-part shape is read/Close only.
+            let guarded_edit = st.borrow().trapped_blank_part_edit;
+            if !host_field_read && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
                 return blank_part_host_refusal(m);
             }
         }
@@ -1285,10 +1320,10 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.require_open(&c.page)?;
         if c.page.borrow().link_validate_failed {
-            // QjPartPropagation.al:3766 QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
-            // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; :3825 QT_ValPartPlain_.
+            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
+            // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_.
             if method.method() == PageMethod::SetValue {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+                return Err(row_not_found());
             }
             return unsupported(format!(
                 "TestField.{} on a part whose link value failed its validation as the host opened (not pinned)",
@@ -1299,7 +1334,7 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();
-        self.first_part_access(st, m, Some(&c.target), field_read)?;
+        self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action
         // after them reads the row twice (pages/list-order/QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead `no_log`,
@@ -1310,7 +1345,7 @@ impl Session {
         if m != PageMethod::Invoke && st.borrow().after_goto.active() {
             // AsBoolean and AsInteger of a field, Visible, Editable and Caption of a field and Enabled of an action read
             // nothing either, and the action after them reads the row twice as after a Value read (pages/lt-wd/
-            // WdGoToKeyTypedReads.al:124-247, corpus branch al-runtime-rs-staging-1030c, al-runner issue 6304). Pinned on a
+            // corpus:"LT WD GoToKey Typed Reads", corpus branch al-runtime-rs-staging-1030c, al-runner issue 6304). Pinned on a
             // page that is not a lookup; OK of a lookup after them is not pinned, so there they still mark the doubt.
             let kind = match &c.target {
                 ControlTarget::Control(i) => Some(page_of(&self.engine(), st).controls[*i].kind.clone()),
@@ -1365,7 +1400,7 @@ impl Session {
             st.borrow_mut().settled_first_row = false;
         }
         // A card whose OnNewRecord inserted its new row: reading a control and writing a field outside the key are pinned
-        // (corpus testpage/CfPageLeads.al:241-289 Card_OnNewRecordInserts_OpenNewSetClose); the rest is refused.
+        // (corpus:"LT CF Page Leads"/TryCloseNewCard, corpus:"LT CF Page Leads"/Card_OnNewRecordInserts_OpenNewSetClose, corpus:"LT CF Page Leads"/List_FlowFilterColumn_PageAndExtension Card_OnNewRecordInserts_OpenNewSetClose); the rest is refused.
         if st.borrow().new_row_inserted_by_trigger {
             let pinned = match (&c.target, m) {
                 (ControlTarget::Control(_), PageMethod::Value) => true,
@@ -1388,8 +1423,8 @@ impl Session {
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
                 // OK of a lookup-mode page after a GoToKey that moved it (a list without OnAfterGetCurrRecord) reads the row once,
-                // also after a Value read between them (pages/list-order/QgGoToKeyNextCall.al:404
-                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, :426 Plain_LookupHandler_GoToKey_ValueRead_ThenOK, :629 Nav_LookupHandler_GoToKey_ThenOK).
+                // also after a Value read between them (corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK
+                // Plain_LookupHandler_GoToKey_ThenOK `H:goto;R:R1003;H:ok`, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK, corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK).
                 // Other built-in actions after it are not pinned.
                 let taken = st.borrow_mut().after_goto.take();
                 if let Some(left) = taken {
@@ -1405,13 +1440,13 @@ impl Session {
                     }
                 }
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
-                // (corpus testpage/lifecycle/TestPageClosingActions.al).
+                // (corpus:"TPC Closing Action Tests").
                 if name == "Cancel" {
                     self.cancel_reads(st)?;
                 }
                 // Yes on a ConfirmationDialog whose control still holds a refused entry closes it as Cancel; the values it took stay
-                // (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al:193-196, :225-226; without a refused entry Yes reports Yes,
-                // ui-handlers/PnGActionOrdinals.al:104). With an OnQueryClosePage what it sees is not pinned.
+                // (corpus:"LT Y37 VA Tests"/DialogHandler, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField; without a refused entry Yes reports Yes,
+                // corpus:"LT PnG Action Ordinals"/ModalResultsOfAConfirmationDialog). With an OnQueryClosePage what it sees is not pinned.
                 let dialog =
                     self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "confirmationdialog";
                 if name == "Yes" && dialog && !st.borrow().errors.is_empty() {
@@ -1424,7 +1459,7 @@ impl Session {
                 }
                 return self.close_with(st, name, true, true);
             }
-            // The built-in OK and Cancel are visible (reports/TestProbeReportContracts.al:RequestPage_InvokeActionNotFound).
+            // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
             _ => return unsupported(format!("{method} on a built-in control")),
         };
@@ -1434,7 +1469,7 @@ impl Session {
             match kind {
                 ir::ControlKind::DataItem => return self.request_item_op(method, st, idx, args),
                 // Visible and Enabled do not find the action either, whatever its own Visible and Enabled say
-                // (reports/W3ReportActions.al:186); the other members of an action are not pinned.
+                // (corpus:"W3 Action Probe"/Actions_InvokeVisibleEnabled_AndTheRunAfterwards); the other members of an action are not pinned.
                 ir::ControlKind::Action
                     if matches!(m, PageMethod::Invoke | PageMethod::Visible | PageMethod::Enabled) =>
                 {
@@ -1448,7 +1483,7 @@ impl Session {
         }
         // The compiler emits no call for a `Value()` whose result is thrown away: nothing is
         // evaluated, on a control that is on the page or not (corpus
-        // pages/application-area/TestPageDiscardedFieldValueCall.al: RemovedControl_DiscardedValueCall_RaisesNothing,
+        // corpus:"PDV Discarded Value Tests": RemovedControl_DiscardedValueCall_RaisesNothing,
         // FoundControl_DiscardedValueCall_RaisesNothing).
         if m == PageMethod::Value && args.is_empty() && !self.ret_used {
             return Ok(Value::Null);
@@ -1458,7 +1493,7 @@ impl Session {
         // Neither is one that application areas removed.
         self.access_by_permission_check(st, idx, m)?;
         // From BC 28 a page extension's control whose source is a bare quoted name of a table extension's field is not found
-        // by a TestPage read of its Value (testpage/WdBareQuotedField.al:185-198 WD_BareNameExt_ValueReadError, `The field
+        // by a TestPage read of its Value (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, `The field
         // with ID = n is not found on the page.`, TestFieldNotFound). Its other methods are not pinned (Editable() raises the
         // same error on real BC, the file's header; not asserted).
         let bare_ext = self.has(al_version::Gate::ExtControlBareQuotedSourceNotFoundFrom28)
@@ -1483,10 +1518,10 @@ impl Session {
             };
             // The id in the text is generated from the declaring object and the control name
             // (see `control_id`); it matches the ids the corpus pins for Base Application controls
-            // (pages/application-area/TestPageApplicationAreaPrecompiledControlRemoval.al:57, :92, :124)
-            // and for a part (testpage/parts/TestTestPart.al:233). The code of a field is pinned by
-            // testpage/TestPageRuntimeContracts.al:260; that of an action is TestActionNotFound
-            // (testpage/TestPageLabelControlContracts.al:141-145).
+            // (corpus:"PAA Precompiled Area Tests"/PrecompiledExtControl_OwnAreaNotEnabled_IsNotFound, corpus:"PAA Precompiled Area Tests"/PrecompiledPageControl_PageAreaNotEnabled_IsNotFound, corpus:"PAA Precompiled Area Tests"/PrecompiledPageControl_NoAreaAnywhere_IsNotFoundWhenAreasAreSet)
+            // and for a part (corpus:"Test TestPart"/TestPart_Visible_AnswersTrueForAReachablePart). The code of a field is pinned by
+            // corpus:"Probe TestPage Contracts"/TestPage_FieldNotOnThePage_FullTextShapeAndCode; that of an action is TestActionNotFound
+            // (corpus:"Probe Page Label Control"/ActionWithoutAnOnActionTrigger_IsNotOnTheTestPage).
             let ctl_name = ctl.name.clone();
             let owner = ctl.owner;
             let object = st.borrow().object as usize;
@@ -1519,7 +1554,7 @@ impl Session {
                 if m == PageMethod::Visible && target_plain && ctl.prop("visible").is_none() {
                     return Ok(Value::Boolean(true));
                 }
-                // testpage/TestPageRunObjectContracts.al:392-404: Visible and Enabled of an actionref answer Yes.
+                // corpus:"Probe RunObject Contracts"/RunObject_Actionref_InvokeRunsTheAction_VisibleAndEnabledAnswerYes: Visible and Enabled of an actionref answer Yes.
                 let target_enabled_plain = match action_ref {
                     ir::ActionRef::Target(t) => page.controls[*t].prop("enabled").is_none(),
                     ir::ActionRef::Unresolved(_) => false,
@@ -1532,7 +1567,7 @@ impl Session {
         }
         match m {
             // `Ctl.Value := x` is the setter form of the property, and does what SetValue does
-            // (corpus testpage/ProbeTestPageForms.al:109-131: OnValidate runs with the assigned text).
+            // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
@@ -1550,10 +1585,10 @@ impl Session {
                 if let Some(shown) = self.cue_value_shown(st, idx, &v)? {
                     return Ok(shown);
                 }
-                // An Enum control that refused an entry shows the ordinal, not the caption (pages/controls/W2ValueControls.al:
+                // An Enum control that refused an entry shows the ordinal, not the caption (corpus:"W2 Value Tests":
                 // Enum_VariableControl_*, `value` 0 after a refused `Alpha`, BC 27.5 and 29.0).
                 // An Option control does the same after the empty text was refused (testpage/
-                // TestPageAssertEqualsOption.al:SetValue_BlankOption_AsEmptyText, `afterEmpty` [1]); other refused option texts are not pinned.
+                // corpus:"LT TAO Tests"/SetValue_BlankOption_AsEmptyText, `afterEmpty` [1]); other refused option texts are not pinned.
                 if let Value::Enum(_, ordinal) | Value::Option(ordinal, _) = &v {
                     if st.borrow().errors.iter().any(|(i, _)| *i == idx) {
                         let refused_at = st.borrow().values_allowed_refused_row.clone();
@@ -1584,7 +1619,7 @@ impl Session {
             PageMethod::Caption => Ok(Value::Text(self.control_caption(st, idx)?.into())),
             PageMethod::OptionCount | PageMethod::GetOption => {
                 // ValuesAllowed on an Enum control, or on the table field it shows, leaves only the allowed values as options, in
-                // the enum's order (testpage/Y13PageTriage.al:197-243, corpus master: `Open, Released` on the control
+                // the enum's order (corpus:"LT Y13 PG Tests"/Options, corpus:"LT Y13 PG Tests"/TableOptions, corpus:"LT Y13 PG Tests"/Y13_PG_OptionCount_ValuesAllowed, corpus master: `Open, Released` on the control
                 // and `Open, Closed` on the field, 2 options each). On an Option control, and with the property on both, it is
                 // not pinned.
                 let control_allowed = match page_of(&self.engine(), st).controls[idx].prop("valuesallowed") {
@@ -1672,16 +1707,16 @@ impl Session {
                 };
                 let engine = self.engine();
                 match page_of(&engine, st).controls[idx].prop(name) {
-                    // ShowMandatory is true when the page says nothing (testpage/TestProbePageHandlerContracts.al:
+                    // ShowMandatory is true when the page says nothing (corpus:"PA Page Handler Contracts":
                     // TestPage_Members_ShowMandatoryHideValue_Defaults); HideValue is false.
-                    // A label shows no mandatory mark (testpage/PnGControlKinds.al:LabelValueAndCaption `label-mandatory = No`).
+                    // A label shows no mandatory mark (corpus:"LT PnG Control Kinds"/LabelValueAndCaption `label-mandatory = No`).
                     None if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) => {
                         Ok(Value::Boolean(false))
                     }
                     // ShowMandatory without the property is Yes when another control of the page shows the same table field with
-                    // ShowMandatory = true, else No (testpage/PnGFindField.al:HideValueAndShowMandatoryLiterals:
-                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; pages/run-modal/P82TestField.al:
-                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; testpage/TestProbePageHandlerContracts.al:
+                    // ShowMandatory = true, else No (corpus:"LT PnG Find Field"/HideValueAndShowMandatoryLiterals:
+                    // `PlainGrpCtl` Yes next to `MandatoryCtl` on the same field, `NameCtl` No; corpus:"LT P82 TestField":
+                    // Properties_DynamicVisible_And_ShowMandatory `no-showmandatory` No; corpus:"PA Page Handler Contracts":
                     // TestPage_Members_ShowMandatoryHideValue_Defaults `name_showmandatory` Yes next to `ShowMandatoryField`). For
                     // a control bound to something else than a table field the answer is not pinned.
                     None if m == PageMethod::ShowMandatory => {
@@ -1728,10 +1763,10 @@ impl Session {
             PageMethod::Invoke => self.action_invoke(st, idx),
             PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup => self.navigate_settled(st, idx, m),
             // SetValue on a field of a cuegroup does nothing and raises nothing
-            // (testpage/TestPageCueGroupFixedGridContracts.al:CueGroup_SetValue_IsSilentlyIgnored).
+            // (corpus:"Probe Cue Fixed Grid"/CueGroup_SetValue_IsSilentlyIgnored).
             PageMethod::SetValue if self.in_cue_group(st, idx) => Ok(Value::Null),
             // A control bound to an expression that is no place, on a card without a source table, is not editable, and SetValue
-            // on it raises nothing and leaves the value as it was (testpage/P146PageExprSetValue.al:506
+            // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
             PageMethod::SetValue => {
@@ -1780,7 +1815,7 @@ impl Session {
                 let s = st.borrow();
                 let mine: Vec<&String> = s.errors.iter().filter(|(c, _)| *c == idx).map(|(_, t)| t).collect();
                 // An index past the control's ledger escapes AL as an untrappable CLR exception
-                // (corpus testpage/TestPageValidationError_Tests.al:1-40), so it is not modelled.
+                // (corpus the file header of corpus:"TestPage ValidationError Tests"), so it is not modelled.
                 match usize::try_from(i - 1).ok().and_then(|n| mine.get(n)) {
                     Some(t) => Ok(Value::Text((*t).clone().into())),
                     None => unsupported("GetValidationError past the ledger"),
@@ -1792,11 +1827,11 @@ impl Session {
 }
 
 /// Records a refused entry of control `idx` in the page's ledger. A second refusal on the control replaces its first
-/// (testpage/AhPageTests.al:444-535, GVE_TwoOnOne_*: two refusals on QtyCtl count once and the later text stays,
-/// and reports/request-page/P105RpValid.al:135). Where another control's refusal came in between,
+/// (corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_count, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_no_index, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_1, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_2, corpus:"LT AH Card Tests"/GVE_TwoOnOne_qty_count, corpus:"LT AH Card Tests"/GVE_TwoOnOne_qty_1, GVE_TwoOnOne_*: two refusals on QtyCtl count once and the later text stays,
+/// and corpus:"LT P105 RpValid Tests"/P105_ValidationError_TwiceThenValid). Where another control's refusal came in between,
 /// the order the client then keeps is not pinned: refused.
 /// The ordinals a list such as `ValuesAllowed = 0, None, Partial` names: each entry a value name (ignoring case and double
-/// quotes) or the ordinal of a value, in any order (pages/values-allowed-set-value/Y37ValuesAllowedSetValue.al:132). `None` when an
+/// quotes) or the ordinal of a value, in any order (corpus:report:"LT Y37 VA Report"). `None` when an
 /// entry names no value.
 pub(super) fn allowed_ordinals(list: &str, values: &[(i32, String)]) -> Option<Vec<i32>> {
     list.split(',')
@@ -1889,26 +1924,167 @@ pub(super) fn note_refusal(st: &St, idx: usize, text: String) -> Result<(), Sign
     Ok(())
 }
 
-/// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable are a
-/// shape nothing pins: any OnBeforeValidate, and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
-/// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
-/// after `base MyProc<-base validate`).
-fn unpinned_ext_validate(before: &[(usize, usize)], after: &[(usize, usize)], request_page: bool) -> bool {
-    !before.is_empty() || (!after.is_empty() && !request_page)
-}
-
 impl Session {
+    /// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable
+    /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
+    /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
+    /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
+    /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
+    /// after `base MyProc<-base validate`).
+    fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {
+        let ext_triggers_page = self.request_ext_triggers(st.borrow().object as usize);
+        (!before.is_empty() && !ext_triggers_page) || (!after.is_empty() && !self.is_request_page(st))
+    }
+
     /// The validate site of a control written on the TestPage `st`.
+    /// The table's validation of field `pos` of the page's record `rec` with `value`, as a TestPage SetValue runs it.
+    pub(super) fn validate_table_field(&mut self, st: &St, rec: &Rec, pos: usize, value: Value) -> Result<(), Signal> {
+        // The field's OnValidate sees its own number as CurrFieldNo
+        // (testpage/TestPageCurrFieldNo_Tests.al:36-60); the page's save later sees 0 (:105-123).
+        let number = {
+            let table = rec.borrow().table as usize;
+            self.engine.tables[table]
+                .as_ref()
+                .map_or(0, |t| t.fields[pos].id as i32)
+        };
+        self.pages.curr_field_no.push((Rc::downgrade(rec), number));
+        // A validation through the page runs the table's OnValidate on fresh table
+        // globals, and leaves the page's record with fresh globals (ADR-021 decision 8;
+        // corpus probes TableGlobals_PageFieldValidate_*, TableGlobals_PageRec_ActionGlobalsAreLostAfterPageFieldValidation).
+        self.reset_table_globals(rec);
+        let validated = self.platform_validate(self.test_page_control_site(st), rec, pos, value);
+        self.reset_table_globals(rec);
+        self.pages.curr_field_no.pop();
+        validated.map(drop)
+    }
+
+    /// An error with an empty text out of a validation ends the SetValue quietly: the test goes on and the last error has the
+    /// empty text and code `NSValidateField:<code>` (pages/empty-error-text/QiEmptyErrorPages.al:253, :342-414).
+    pub(super) fn end_set_value_quietly(&mut self, mut e: al_builtins::native::AlError) -> Result<Value, Signal> {
+        e.code = format!("NSValidateField:{}", e.code);
+        self.hold_error(e)?;
+        Ok(Value::Null)
+    }
+
     fn test_page_control_site(&self, st: &St) -> ValidateSite {
         ValidateSite::TestPageControl {
             new_line_of_trapped_static_card: self.new_line_of_trapped_static_card(st),
+            trapped_multi_part_card_new_edit: self.trapped_card_with_linked_parts(st)
+                && {
+                    let page = st.borrow();
+                    page.new_by_call && !page.draft && page.cursor == Cursor::Row
+                }
+                && matches!(self.trapped_card_blank_part_shape(st, false), Ok(true))
+                && Self::test_calls_all_succeeded(st).is_some_and(|calls| {
+                    matches!(calls.split_first(), Some((TestCall::Page(PageMethod::New), edits))
+                        if edits.iter().all(|edit| matches!(edit, TestCall::Read | TestCall::Write(_))))
+                }),
+            after_go_to_key_on_card: self.write_after_go_to_key_on_card(st),
+            trapped_static_list_line: self.trapped_static_list_line(st),
         }
+    }
+
+    /// The control written is on a line of a List page that AL code opened with a static `Page.Run(Id, Rec)` and
+    /// `TestPage.Trap()` caught, at the top level, the test's calls since the open being exactly `New()` or `First()` and
+    /// then this write, on a page whose own code is no more than the pinned shapes' (cells `R04` and `R05`, and `P01` to `P03`
+    /// of the local probe, assumption `by-value-hand-on-view`; the page of `P01` to `P03` has no code, that of `R04` and `R05`
+    /// an OnOpenPage that sets a group 2 filter and a DataCaptionFields property). The page call form of
+    /// `ValidateSite::TestPageControl` that `by_value_view/hand_on.rs` `own_rec_hand_on` takes.
+    fn trapped_static_list_line(&self, st: &St) -> bool {
+        const NO_CODE: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: Some(&[]),
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        const OPEN_PAGE_ONLY: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &["onopenpage"],
+            properties: &["datacaptionfields"],
+            // The page of cells `R04` and `R05` of probe3 has the action of Base Application's page 7501 (`RunObject`,
+            // `RunPageLink` on two fields, a promoted action reference): the readings equal those of the page without it.
+            action_props: Some(&["runpagelink"]),
+            action_groups: true,
+            ..NO_CODE
+        };
+        let trapped_static = {
+            let s = st.borrow();
+            s.caught_by_trap && s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord) && !s.modal
+        };
+        let line = matches!(
+            Self::test_calls_all_succeeded_over_inserts(st).as_deref(),
+            Some([TestCall::Page(PageMethod::New | PageMethod::First), TestCall::Write(_)])
+        );
+        trapped_static
+            && line
+            && self.is_list_page(st)
+            && (self.page_own_code_is(st, &NO_CODE)
+                || (self.page_own_code_is(st, &OPEN_PAGE_ONLY) && self.open_page_reads_as_cells(st)))
+    }
+
+    /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
+    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
+    /// `Attribute ID` of the source table, the first field of its primary key (as in the cells' table `BTS Value`, :75, and in
+    /// table 7502), copied into filter group 2, calling no procedure. Any other body or table keeps main's answer (review of
+    /// PR 9888, round 1).
+    fn open_page_reads_as_cells(&self, st: &St) -> bool {
+        const CELL_OPEN_PAGE: &str = "var AttributeID: Integer; begin if (Rec.GetFilter(«F») <> '') then begin AttributeID := \
+            Rec.GetRangeMin(«F»); end; if (AttributeID <> 0) then begin Rec.FilterGroup(2); Rec.SetRange(«F», AttributeID); \
+            Rec.FilterGroup(0); end; end";
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let o = &engine.program.objects[object];
+        let table = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
+            RtType::Record(t, _) => engine.program.objects.get(t as usize)?.table.as_ref(),
+            _ => None,
+        });
+        let attribute_id = table.and_then(|t| {
+            let first = *t.keys.first()?.first()?;
+            let f = t.fields.get(first)?;
+            (f.name == "Attribute ID" && f.ty == RtType::Integer).then_some(first)
+        });
+        let (Some(page), Some(field)) = (o.page.as_ref(), attribute_id) else {
+            return false;
+        };
+        let mut callees = Vec::new();
+        let text = page
+            .triggers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case("onopenpage"))
+            .and_then(|&(_, r)| super::pinned_body::routine_text(&engine.program, object, r, &mut callees));
+        text.as_deref() == Some(CELL_OPEN_PAGE.replace("«F»", &format!("field#{field}")).as_str()) && callees.is_empty()
+    }
+
+    /// The control written is on a Card the test opened with its own `OpenEdit` (`PageState::test_open_edit`), right after
+    /// `GoToKey`: the test's calls since the open are exactly GoToKey, then this write; the page runs no code of its own and
+    /// declares no other property than the pin's card (record/validate/XRecTableProcThroughCodeunit.al:454-457
+    /// `Way3_TestPageSetValue`, page "XTC Item Card" :233-251). The page call form of `ValidateSite::TestPageControl` that
+    /// `running_call_xrec.rs` `validate_of_own_procedure_chain` takes.
+    fn write_after_go_to_key_on_card(&self, st: &St) -> bool {
+        const XTC_ITEM_CARD: super::pinned_shape::PinnedCode = super::pinned_shape::PinnedCode {
+            triggers: &[],
+            control_triggers: &[],
+            properties: &[],
+            action_props: None,
+            part_props: None,
+            table_triggers: &[],
+            action_groups: false,
+        };
+        matches!(
+            Self::test_calls_all_succeeded(st).as_deref(),
+            Some([TestCall::Page(PageMethod::GoToKey), TestCall::Write(_)])
+        ) && st.borrow().test_open_edit()
+            && self.is_card(st)
+            && self.page_own_code_is(st, &XTC_ITEM_CARD)
     }
 
     /// The control written is the second SetValue on the line `New()` started, the first one being the key, on a Card that AL code
     /// opened with a static `Page.Run(Id, Rec)` and `TestPage.Trap()` caught, at the top level: the test's calls since the open
-    /// are exactly New, a SetValue of the one primary key field, then this one (record/filters/TestRecordEnumFlowFilterGroup.al:
-    /// 74-75, :88-89, :110-119). The page call form of `ValidateSite::TestPageControl` that `relations.rs` `group_two_enum_pinned`
+    /// are exactly New, a SetValue of the one primary key field, then this one (corpus:"REC Enum Group Tests":
+    /// 74-75, corpus:"REC Enum Group Tests"/TestField_SetValue_GroupTwoEnumMismatch_RejectsTarget, corpus:"REC Enum Group Tests"/OpenFilteredNewCard). The page call form of `ValidateSite::TestPageControl` that `relations.rs` `group_two_enum_pinned`
     /// takes.
     fn new_line_of_trapped_static_card(&self, st: &St) -> bool {
         let trapped_static = {
@@ -1935,32 +2111,162 @@ impl Session {
         trapped_static && key_field && self.is_card(st)
     }
 
-    /// OnBeforeValidate and OnAfterValidate of `modify` blocks on a control bound to a page variable, on a Card opened as a
-    /// TestPage: the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the
-    /// extensions' OnAfterValidate (corpus pages/extensions/W2ExtModify.al:367-386 Validate_VariableControl `low.before.VarName(first);
-    /// high.before.VarName(first);page.VarName(first);low.after.VarName(first);high.after.VarName(first);`, :388-401
-    /// Validate_VariableControlWithoutOwnTrigger; BC 27.5, 28.5 and 29.0; al-runner issue 7372). The same order on a
-    /// StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with OpenEdit
-    /// (pages/extensions/ModifyVariableControlOnDialog.al:188-190, :207, :232, :258, :282-284). A part and every other page
-    /// type are not pinned yet.
-    fn ext_validate_on_variable_pinned(&self, st: &St) -> bool {
-        let page_type = {
+    /// Whether OnBeforeValidate and OnAfterValidate of `modify` blocks run on a control bound to a page variable of this page:
+    /// the extensions' OnBeforeValidate in extension order, the control's own OnValidate when it has one, then the extensions'
+    /// OnAfterValidate. Pinned on a Card that is not modal (corpus:"W2 Ext Tests":
+    /// 367-386 Validate_VariableControl `low.before.VarName(first);high.before.VarName(first);page.VarName(first);
+    /// low.after.VarName(first);high.after.VarName(first);`, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger; al-runner issue
+    /// 7372), and on a StandardDialog page with no source table, run modally and set from a ModalPageHandler or opened with
+    /// OpenEdit (corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenOk, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ControlWithoutOwnTrigger, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_ExtensionControlsBeforeAndAfter, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_SetValueThenCancel, corpus:"PAG ModVar Tests"/ModifyVariableControl_Dialog_OpenEdit). The cells corpus PR
+    /// 1822 measures (pages/extensions/ModifyVariableControlPageTypes.al, al-runner issue 9956) run through assumption
+    /// `ext-validate-variable-control-page-types` (`ext_validate_on_variable_assumed`). A part, and every other page type are
+    /// not measured.
+    fn ext_validate_on_variable_served(&self, st: &St, idx: usize, ty: &RtType) -> bool {
+        let (page_type, modal) = {
             let s = st.borrow();
             if s.host.is_some() {
                 return false;
             }
             (self.engine.object_facts[s.object as usize].page_type.clone(), s.modal)
         };
-        match page_type {
+        match (&page_type, modal) {
             (Some(al_ir::PageType::Card), false) => true,
-            (Some(al_ir::PageType::StandardDialog), _) => !self.has_source(st),
-            _ => false,
+            (Some(al_ir::PageType::StandardDialog), _) if !self.has_source(st) => true,
+            _ => match self.ext_validate_on_variable_assumed(st, idx, ty, page_type.as_ref()) {
+                Some(reads) => {
+                    use al_builtins::assumptions::{Assumption, hit};
+                    hit(Assumption::ExtValidateVariableControlPageTypes)
+                        && (!reads.property || hit(Assumption::ExtValidateVariableControlAfterPropertyReads))
+                        && (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
+                }
+                None => false,
+            },
         }
+    }
+
+    /// Whether the SetValue of control `idx` (of type `ty`) on this page, which is not a part and has a source table, equals a
+    /// cell of corpus PR 1822 (ModifyVariableControlPageTypes.al): `Some` when it does, holding which reads the test made
+    /// before it (`ReadsBefore`). In every cell the control is the page's own, bound to a page variable
+    /// and outside a repeater, and the test made no other call on the page since it opened than reads and writes of such
+    /// controls (`PageState::tree_calls`). The `Editable()` and `Visible()` reads of such a control are the cells of corpus PR
+    /// 1917 (the tests ModifyVariableControl_AfterReads_* of the same file, al-runner issue 10254: one cell on every page type
+    /// and route below, the read control the other one or the one set; assumption
+    /// `ext-validate-variable-control-after-property-reads`). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
+    /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
+    /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
+    /// assumption `ext-validate-variable-control-after-part-reads`). The
+    /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
+    /// page type and route:
+    /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
+    ///   Option, with or without an OnValidate of its own (:647, :674, :839, :1100);
+    /// - a ListPlus page on another route of `opened_by_a_validate_cell_route` (:695-:867); a Card run by `Page.RunModal(Id, Rec)`
+    ///   under a ModalPageHandler (:1037; its `Page.Run` under a PageHandler, :1020, is not modal and takes the pinned arm); a
+    ///   List, Document, Worksheet, NavigatePage, ConfirmationDialog or StandardDialog page the test opened with OpenEdit, its
+    ///   mode never switched since (:885-:995): an Enum control with an OnValidate of its own.
+    fn ext_validate_on_variable_assumed(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        page_type: Option<&al_ir::PageType>,
+    ) -> Option<ReadsBefore> {
+        use al_ir::PageType as T;
+        if !self.has_source(st) || self.in_repeater(st, idx) {
+            return None;
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let var_control = |i: usize| matches!(page.controls[i].binding, ir::Binding::Var(_));
+        // `Editable()` or `Visible()` of the page's own control bound to a page variable, outside a repeater (corpus PR 1917:
+        // ModifyVariableControl_AfterReads_* read such controls, never a control of Rec, of an extension, of a part or an action).
+        // The read control may declare Editable or Visible in every form AL allows there (a literal, a variable, an expression;
+        // a procedure call does not compile): the Props cells measure a literal and a variable on the page, and a literal, an
+        // expression and a variable of the extension from its modify(), each answering false and running no trigger. The one
+        // read that raises is measured too: `Visible()` of the control the page declares `Visible = false`, which is not on the
+        // TestPage (TestFieldNotFound, ModifyVariableControl_AfterReads_Props_VisibleFalseOnPage); every other failed call
+        // refuses.
+        let property_read = |c: &super::pinned_shape::TreeCall| {
+            matches!(c.call, TestCall::Other(PageMethod::Editable | PageMethod::Visible))
+                && c.control
+                    .is_some_and(|i| var_control(i) && page.controls[i].owner.is_none() && !self.in_repeater(st, i))
+        };
+        let failed_as_measured = |c: &super::pinned_shape::TreeCall| {
+            c.call == TestCall::Other(PageMethod::Visible) && c.control.is_some_and(|i| {
+                matches!(page.controls[i].prop("visible"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("false"))
+                    && !page.controls[i].ext_replaced.iter().any(|p| p == "visible")
+            })
+        };
+        let list_plus = matches!(page_type, Some(T::ListPlus));
+        let s = st.borrow();
+        // A part read on a page the test opened with OpenNew inserts the new host on BC at the read (ModifyVariableControlPartReads.al
+        // ModifyVariableControl_AfterPartReads_ListPlus_OpenNew_VisibleOfPart `rows after read = 2`), which the test client here
+        // does not do: refused.
+        let new_host = s.mode == PageMode::New;
+        let calls_measured = super::pinned_shape::tree_calls_all_kept(&s)
+            && s.tree_calls.iter().all(|c| match c.part {
+                Some(_) => list_plus && !new_host && self.part_read_measured(page, c),
+                None => {
+                    (!c.failed || property_read(c) && failed_as_measured(c))
+                        && match c.call {
+                            TestCall::Read => true,
+                            TestCall::Write(i) => var_control(i),
+                            _ => property_read(c),
+                        }
+                }
+            });
+        let reads = ReadsBefore {
+            property: s.tree_calls.iter().any(|c| c.part.is_none() && property_read(c)),
+            part: s.tree_calls.iter().any(|c| c.part.is_some()),
+        };
+        // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
+        // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
+        let objects = &engine.program.objects;
+        let mut extensions: Vec<usize> = page.controls[idx]
+            .ext_triggers
+            .iter()
+            .filter(|(name, _, _)| name == "onbeforevalidate" || name == "onaftervalidate")
+            .map(|(_, e, _)| *e)
+            .collect();
+        extensions.sort_unstable();
+        extensions.dedup();
+        let page_app = objects[s.object as usize].app;
+        let extensions_measured = match extensions.as_slice() {
+            [_] => true,
+            [a, b] => objects[*a].app == page_app && objects[*b].app == page_app,
+            _ => false,
+        };
+        if !var_control(idx) || !calls_measured || !extensions_measured {
+            return None;
+        }
+        let test_open_edit = s.test_open_edit() && s.still_as_opened();
+        if list_plus && test_open_edit {
+            return matches!(
+                ty,
+                RtType::Enum(_)
+                    | RtType::Text(_)
+                    | RtType::Boolean
+                    | RtType::Integer
+                    | RtType::Decimal
+                    | RtType::Date
+                    | RtType::Code(_)
+                    | RtType::Option(_)
+            )
+            .then_some(reads);
+        }
+        let route = match page_type {
+            Some(T::ListPlus) => s.opened_by_a_validate_cell_route(),
+            Some(T::Card) => s.modal && s.opened_by_a_cell_route(),
+            Some(
+                T::List | T::Document | T::Worksheet | T::NavigatePage | T::ConfirmationDialog | T::StandardDialog,
+            ) => test_open_edit,
+            _ => false,
+        };
+        (route && matches!(ty, RtType::Enum(_)) && page.controls[idx].trigger("onvalidate").is_some()).then_some(reads)
     }
 
     /// Cancel of a list with OnFindRecord that the static Page.RunModal opened in lookup mode finds the current row again (`=`) and
     /// reads it before it closes; the record is left on that row (corpus branch al-runtime-rs-staging-r6962,
-    /// pages/run-modal/StaticRunModalFindRecordLookup.al StaticRunModalZero_FilteredNotPositioned_Cancel
+    /// corpus:"LT SRF Tests" StaticRunModalZero_FilteredNotPositioned_Cancel
     /// `...;H:opened=V2;F:==Yes;R:V2;H:cancel;`, `selected` V2; issue 6992).
     fn cancel_refinds_static_lookup_row(&mut self, st: &St) -> Result<(), Signal> {
         let shape = {
@@ -1987,7 +2293,7 @@ impl Session {
 
     /// Before Cancel the client reads the row of a card.
     fn cancel_reads_card_row(&mut self, st: &St) -> Result<(), Signal> {
-        // The client reads the row of a card before Cancel, as before any action (pages/run-modal/P82PageRun.al:
+        // The client reads the row of a card before Cancel, as before any action (corpus:"LT P82 Page Run":
         // RunModal_NumberAndRecord_Cancel `OnAfterGetRecord(C);OnAfterGetRecord(C);OnQueryClosePage(LookupCancel)`); OK reads nothing
         // (RunModal_Number_OnCard).
         if self.has_source(st)
@@ -1998,7 +2304,7 @@ impl Session {
             && self.declares(st, "onaftergetrecord")
         {
             self.populate_current(st)?;
-            // A page with OnAfterGetCurrRecord runs it after that read (ui-handlers/P129Handlers.al:
+            // A page with OnAfterGetCurrRecord runs it after that read (corpus:"LT P129 Handlers":
             // P129_TwoTestPageHandlers_SecondPageOpenedByAnActionOfTheFirstHandler: `card AGR 1;card AGCR 1;card OnQueryClosePage`).
             if self.declares(st, "onaftergetcurrrecord") {
                 self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
@@ -2007,4 +2313,14 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The reads a test made on the page before a SetValue that `Session::ext_validate_on_variable_assumed` serves: each kind runs
+/// through an assumption of its own.
+#[derive(Clone, Copy)]
+struct ReadsBefore {
+    /// `Editable()` or `Visible()` of the page's own control bound to a page variable (corpus PR 1917).
+    property: bool,
+    /// `Editable()` or `Visible()` of a part or of a column of a part (`part_read_measured`, corpus PR 2006).
+    part: bool,
 }

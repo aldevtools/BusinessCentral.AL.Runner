@@ -121,6 +121,40 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 
 /// Least privilege: nothing is granted at the top, the job reads contents and writes only pull requests, and the
 /// branch is pushed over SSH with a deploy key (still named after the retired regen bot). No other secret is used.
+/// ADR-081 decision 2: the area issues move only for a bump that committed and opened its pull request, after
+/// `gh pr create`, with the new pin; the bump itself (tools/corpus_bump_bot.sh) writes no issue.
+#[test]
+fn the_area_issues_follow_only_an_opened_bump_pull_request() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    assert!(at("gh pr create") < issues, "{w}");
+    assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    let bot = read("tools/corpus_bump_bot.sh");
+    assert!(
+        !bot.contains("corpus_bump_area_issues.py"),
+        "the bump writes no issue before it commits"
+    );
+}
+
+/// The close pass reads the registry of main: the binary built from the main checkout, before the bump runs (the
+/// bump edits the tree), and it is the only closer of area issues.
+#[test]
+fn the_area_issues_are_closed_only_by_the_registry_of_main() {
+    let w = code(&workflow());
+    let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
+    let close = at(r#"python3 -I tools/corpus_bump_area_issues.py --close-served "$RUNNER_TEMP/registry.txt""#);
+    assert!(
+        at("cargo build --release -p al-test-cli") < at("--list-assumptions > "),
+        "{w}"
+    );
+    assert!(
+        at("--list-assumptions > ") < close && close < at("tools/corpus_bump_bot.sh bump"),
+        "{w}"
+    );
+    assert_eq!(w.matches("--close-served").count(), 1, "{w}");
+}
+
 #[test]
 fn no_workflow_token_gets_contents_write() {
     let w = workflow();
@@ -130,7 +164,12 @@ fn no_workflow_token_gets_contents_write() {
         .map(str::trim)
         .filter(|l| l.ends_with(": write") || l.ends_with(": read"))
         .collect();
-    assert_eq!(grants, ["contents: read", "pull-requests: write"], "{w}");
+    // `issues: write` only for the area issues of ADR-081 decision 2 (tools/corpus_bump_area_issues.py).
+    assert_eq!(
+        grants,
+        ["contents: read", "pull-requests: write", "issues: write"],
+        "{w}"
+    );
     assert!(
         w.contains("ssh-key: ${{ secrets.REGEN_BOT_DEPLOY_KEY }}"),
         "the push uses the deploy key:\n{w}"
@@ -269,6 +308,7 @@ fn fake_gh_by_event(dir: &Path, push: &[(u64, &str, bool)], schedule: &[(u64, &s
 case "$*" in
   *"run list"*"--event push"*) echo "$*" >> {d}/list-args; cat {d}/list-push.json ;;
   *"run list"*"--event schedule"*) echo "$*" >> {d}/list-args; cat {d}/list-schedule.json ;;
+  *"run list"*"--event workflow_dispatch"*) echo "$*" >> {d}/list-args; echo '[]' ;;
   *"run view"*) cat {d}/view-$3.json ;;
   */zip*) cat {d}/plain.zip ;;
   *"/artifacts?"*) id=${{2#*runs/}}; cat {d}/arts-${{id%%/*}}.json ;;
@@ -308,9 +348,10 @@ fn find_picks_the_newest_green_run_after_the_pin() {
 
 /// A pull request run of the corpus tests only the changed files (run 41182315237: 27 cases where the oracle
 /// has 19831), and its commit can be on master with the files of the merge. The bot lists the green push runs and
-/// the green nightly (schedule) runs on master (owner, 2026-11-18), nothing else.
+/// the green nightly (schedule) runs on master (owner, 2026-11-18) and the green full runs started by hand on master
+/// (workflow_dispatch, owner 2026-12-02), nothing else.
 #[test]
-fn find_asks_only_for_push_and_schedule_runs_on_master() {
+fn find_asks_only_for_push_schedule_and_by_hand_runs_on_master() {
     let c = corpus();
     let g = tempfile::tempdir().unwrap();
     let gh = fake_gh(g.path(), &[(2, &c.b, true)]);
@@ -318,13 +359,14 @@ fn find_asks_only_for_push_and_schedule_runs_on_master() {
     assert!(o.status.success(), "{}", text(&o));
     let args = std::fs::read_to_string(g.path().join("list-args")).unwrap();
     let calls: Vec<&str> = args.lines().collect();
-    assert_eq!(calls.len(), 2, "{args}");
+    assert_eq!(calls.len(), 3, "{args}");
     for call in &calls {
         assert!(call.contains("--branch master"), "{args}");
         assert!(call.contains("--status success"), "{args}");
     }
     assert!(calls.iter().any(|l| l.contains("--event push")), "{args}");
     assert!(calls.iter().any(|l| l.contains("--event schedule")), "{args}");
+    assert!(calls.iter().any(|l| l.contains("--event workflow_dispatch")), "{args}");
 }
 
 /// When master does not move after a run the bump checks refuse, the nightly on master is the only run left to bump
@@ -466,10 +508,23 @@ fn commit(r: &Runner, sha: &str) -> Output {
 /// `commit`, with a stand-in for `al-test-cli --list-changes HEAD` that exits with `cli_code` (1: a list gained a
 /// line for a case the base oracle had).
 fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
+    commit_in(r, sha, cli_code, None)
+}
+
+/// `commit_with`, run as the end of `bump` runs it: `out` is the bump's output folder (the script reads `$out`).
+fn commit_in(r: &Runner, sha: &str, cli_code: i32, out: Option<&Path>) -> Output {
     // Inside .git, so the status of the repository does not see it.
     let cli = r.dir.path().join(".git/fake-cli.sh");
     std::fs::write(&cli, format!("#!/bin/sh\necho \"list changes $*\"\nexit {cli_code}\n")).unwrap();
-    Command::new("chmod").arg("+x").arg(&cli).status().unwrap();
+    // A stand-in for the generator test of a corpus table (`tools/corpus_tables.sh check`): it passes only when
+    // the Windows language table holds what the "generator" writes.
+    let cargo = r.dir.path().join(".git/fake-cargo.sh");
+    std::fs::write(
+        &cargo,
+        "#!/bin/sh\ncase \"$*\" in *\"--test windows_language_rows\"*) grep -qx generated crates/al-vm/src/platform/windows_language_rows.rs ;; *) exit 1 ;; esac\n",
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&cli).arg(&cargo).status().unwrap();
     run(|| {
         let mut cmd = Command::new("bash");
         cmd.arg(root().join("tools/corpus_bump_bot.sh"))
@@ -477,6 +532,8 @@ fn commit_with(r: &Runner, sha: &str, cli_code: i32) -> Output {
             .arg(r.dir.path())
             .args([sha, "77"])
             .env("CORPUS_BUMP_BOT_CLI", &cli)
+            .env("CORPUS_TABLES_CARGO", &cargo)
+            .envs(out.map(|o| ("out", o)))
             .env("CORPUS_BUMP_BOT_NAME", "t")
             .env("CORPUS_BUMP_BOT_EMAIL", "t@t")
             .env("GIT_CONFIG_COUNT", "1")
@@ -643,6 +700,314 @@ fn commit_refuses_a_pin_that_is_not_the_target() {
     assert!(!o.status.success());
     assert!(text(&o).contains("corpus"), "{}", text(&o));
     assert_eq!(commits(&r), 1);
+}
+
+/// ADR-065 amendment 2, step 3: the bump rewrites the citations by name of `crates/` and `docs/` (`al-test-cli
+/// --rewrite-citations`), and the bot commits a file there only when every changed line holds a citation token.
+#[test]
+fn commit_takes_rewritten_citation_lines_and_refuses_other_code_changes() {
+    let token = |name: &str| format!("{}:\"{name}\"/A", "corpus");
+    let r = runner();
+    let p = r.dir.path();
+    let shapes = format!("{}:table:\"S\", {}:\"LT Old\"/A#'x'", "corpus", "corpus");
+    put(
+        p,
+        "crates/x/src/a.rs",
+        &format!("fn a() {{}}\n// pinned ({}) and {shapes}\n", token("LT Old")),
+    );
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "cite"]);
+    bump_files(&r);
+    // Every shape of the token: a kind, a quoted member, a cell with a doubled quote.
+    let shapes = format!("{}:table:\"T\", {}:\"LT New\"/\"A B\"#'it''s'", "corpus", "corpus");
+    put(
+        p,
+        "crates/x/src/a.rs",
+        &format!("fn a() {{}}\n// pinned ({}) and {shapes}\n", token("LT New")),
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.lines().any(|l| l == "crates/x/src/a.rs"), "{files}");
+    // Code changed on a line that holds a token is no rewrite either: refused (review r1 of PR 9454, L2). So is a token
+    // line added or removed, not rewritten.
+    for (before, after) in [("let x = 1; // ", "let x = 2; // "), ("", "fn evil() {}\n// ")] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, "crates/x/src/c.rs", &format!("{before}{}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "cite"]);
+        bump_files(&r);
+        put(p, "crates/x/src/c.rs", &format!("{after}{}\n", token("LT New")));
+        let o = commit(&r, &r.corpus.c.clone());
+        assert!(!o.status.success(), "{after}: {}", text(&o));
+        assert!(text(&o).contains("crates/x/src/c.rs"), "{}", text(&o));
+    }
+    // A change of a line without a token is no rewrite: refused.
+    let r = runner();
+    let p = r.dir.path();
+    bump_files(&r);
+    put(p, "crates/x/src/b.rs", "fn b() {}\n");
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success());
+    assert!(text(&o).contains("crates/x/src/b.rs"), "{}", text(&o));
+}
+
+/// Corpus-detach step 4: the strict-order list names codeunits by token (`al_test_cli::strict_order`), so the bump
+/// rewrites it too; the bot commits it when every changed line holds a token, and refuses any other change of it.
+#[test]
+fn commit_takes_a_rewritten_strict_order_list_and_refuses_other_changes() {
+    let list = al_test_cli::strict_order::LIST;
+    let token = |name: &str| format!("{}:\"{name}\"", "corpus");
+    for (after, takes) in [
+        (token("LT New"), true),
+        (format!("{}\n{}", token("LT Old"), token("LT Added")), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, list, &format!("# order probes\n{}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "list"]);
+        bump_files(&r);
+        put(p, list, &format!("# order probes\n{after}\n"));
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{after}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == list), "{files}");
+        } else {
+            assert!(text(&o).contains(list), "{}", text(&o));
+        }
+    }
+}
+
+/// Corpus-detach step 4c: a neighbor folder's `differences.tsv` names its PINNED cases by token, so the bump rewrites
+/// it too (review r1 of PR 9588, MED 2); the bot commits it when every changed line holds a token, and refuses any
+/// other change of it.
+#[test]
+fn commit_takes_a_rewritten_neighbor_entry_and_refuses_other_changes() {
+    let tsv = "tests/neighbors/topic/differences.tsv";
+    let token = |name: &str| format!("{}:\"{name}\"/T", "corpus");
+    for (after, takes) in [
+        (format!("P::A\tPINNED {}\n", token("LT New")), true),
+        (format!("P::A\tPINNED {}\nP::B\tREFUSED x\n", token("LT Old")), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, tsv, &format!("P::A\tPINNED {}\n", token("LT Old")));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "neighbor"]);
+        bump_files(&r);
+        put(p, tsv, &after);
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{after}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == tsv), "{files}");
+        } else {
+            assert!(text(&o).contains(tsv), "{}", text(&o));
+        }
+    }
+    // Any other file of a neighbor folder is no rewrite: refused.
+    let r = runner();
+    let p = r.dir.path();
+    bump_files(&r);
+    put(p, "tests/neighbors/topic/src/a.al", "codeunit 50100 X { }\n");
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success(), "{}", text(&o));
+}
+
+/// The citation guard reads the whole change against HEAD, as the bot commits the whole file: a staged code change
+/// under an unstaged citation rewrite is refused, and a fully staged citation rewrite is taken (review of PR 9614).
+#[test]
+fn the_citation_guard_reads_staged_changes_too() {
+    let token = |name: &str| format!("{}:\"{name}\"/A", "corpus");
+    let setup = || {
+        let r = runner();
+        let p = r.dir.path().to_path_buf();
+        put(
+            &p,
+            "crates/x/src/c.rs",
+            &format!("fn c() {{}}\n// {}\n", token("LT Old")),
+        );
+        git(&p, &["add", "-A"]);
+        git(&p, &["commit", "-qm", "cite"]);
+        bump_files(&r);
+        (r, p)
+    };
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT Old")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn evil() {{}}\n// {}\n", token("LT New")),
+    );
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("crates/x/src/c.rs"), "{}", text(&o));
+    let (r, p) = setup();
+    put(
+        &p,
+        "crates/x/src/c.rs",
+        &format!("fn c() {{}}\n// {}\n", token("LT New")),
+    );
+    git(&p, &["add", "--", "crates/x/src/c.rs"]);
+    let o = commit(&r, &r.corpus.c.clone());
+    assert!(o.status.success(), "{}", text(&o));
+    let files = git(&p, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.lines().any(|l| l == "crates/x/src/c.rs"), "{files}");
+}
+
+#[test]
+fn the_bump_rewrites_the_citations_from_the_old_pin() {
+    let script = read("tools/corpus_bump.sh");
+    assert!(script.contains("--rewrite-citations \"$old\""), "tools/corpus_bump.sh");
+}
+
+/// The tables the runtime derives from corpus files (`tools/corpus_tables.sh`) change in a bump: the bot commits
+/// one only when its generator test passes without `UPDATE_GOLDEN` (the file is what the new pin generates), and
+/// refuses a hand edit of it, even one that holds a citation token.
+#[test]
+fn commit_takes_a_regenerated_corpus_table_and_refuses_a_hand_edit_of_it() {
+    const TABLE: &str = "crates/al-vm/src/platform/windows_language_rows.rs";
+    for (now, takes) in [
+        ("generated\n", true),
+        ("hand edit\n", false),
+        (&*format!("// {}:\"LT New\"/A\n", "corpus"), false),
+    ] {
+        let r = runner();
+        let p = r.dir.path();
+        put(p, TABLE, &format!("// {}:\"LT Old\"/A\n", "corpus"));
+        git(p, &["add", "-A"]);
+        git(p, &["commit", "-qm", "table"]);
+        bump_files(&r);
+        put(p, TABLE, now);
+        let o = commit(&r, &r.corpus.c.clone());
+        assert_eq!(o.status.success(), takes, "{now}: {}", text(&o));
+        if takes {
+            let files = git(p, &["show", "--name-only", "--format=", "HEAD"]);
+            assert!(files.lines().any(|l| l == TABLE), "{files}");
+        } else {
+            assert!(text(&o).contains(TABLE), "{}", text(&o));
+            assert_eq!(commits(&r), 2, "nothing committed");
+        }
+    }
+}
+
+/// The bot's diff run measures with the tables of the new pin: `tools/corpus_bump.sh` regenerates them in its
+/// step 6 for both callers (outside the `CORPUS_BUMP_LISTS` block the bot turns off), and the bot runs it before
+/// its diff run.
+#[test]
+fn the_bot_regenerates_the_corpus_tables_before_its_diff_run() {
+    let bot = read("tools/corpus_bump_bot.sh");
+    let bump = bot
+        .find("bash \"$here/corpus_bump.sh\" \"$run\"")
+        .expect("the bot runs the bump script");
+    let diff = bot.find("keep diff ").expect("the diff run");
+    assert!(bump < diff);
+    let script = read("tools/corpus_bump.sh");
+    let finish = script.find("finish() {").unwrap();
+    let regen = script
+        .find("bash \"$here/corpus_tables.sh\" regenerate \"$root\"")
+        .expect("step 6 regenerates");
+    let guard = script
+        .find("if [ \"${CORPUS_BUMP_LISTS:-1}\" != 0 ]; then\n  # Microsoft")
+        .unwrap();
+    assert!(
+        finish < regen && regen < guard,
+        "regenerated in finish, before the lists block"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// `tools/corpus_tables.sh`: the one list of the tables derived from corpus files.
+
+/// A stand-in cargo that logs its arguments and `UPDATE_GOLDEN`, in a git repository.
+fn tables_repo() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    let cargo = dir.path().join(".git/fake-cargo.sh");
+    std::fs::write(
+        &cargo,
+        "#!/bin/sh\necho \"${UPDATE_GOLDEN:-check} $*\" >> \"$(git rev-parse --git-dir)/cargo.log\"\n",
+    )
+    .unwrap();
+    Command::new("chmod").arg("+x").arg(&cargo).status().unwrap();
+    (dir, cargo)
+}
+
+fn tables(args: &[&str], cargo: &Path) -> Output {
+    run(|| {
+        let mut cmd = Command::new("bash");
+        cmd.arg(root().join("tools/corpus_tables.sh"))
+            .args(args)
+            .env("CORPUS_TABLES_CARGO", cargo);
+        cmd
+    })
+}
+
+/// Every table generated from a corpus file, in the order they depend on each other: the builtin catalog
+/// (`corpus/scripts/al-surface.json`) before the builtin ids made from it, then the Windows language rows and
+/// the conversion matrix.
+#[test]
+fn the_corpus_tables_regenerate_every_corpus_derived_file_in_order() {
+    let (dir, cargo) = tables_repo();
+    let o = tables(&["files"], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let files = String::from_utf8_lossy(&o.stdout).to_string();
+    let files: Vec<&str> = files.lines().collect();
+    assert_eq!(
+        files,
+        [
+            "crates/al-builtins/catalog/signatures.txt",
+            "crates/al-builtins/src/builtin_ids.rs",
+            "crates/al-vm/src/platform/windows_language_rows.rs",
+            "crates/al-builtins/src/conv/rows.rs",
+        ]
+    );
+    for f in &files {
+        assert!(root().join(f).is_file(), "{f}");
+    }
+    let o = tables(&["regenerate", dir.path().to_str().unwrap()], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let log = std::fs::read_to_string(dir.path().join(".git/cargo.log")).unwrap();
+    let log: Vec<&str> = log.lines().collect();
+    assert_eq!(
+        log,
+        [
+            "1 test --release -q -p al-builtins --test catalog_generated -- --exact signatures_file_is_up_to_date_with_the_pinned_corpus",
+            "check run --release -q -p al-builtins --example gen_builtin_ids",
+            "1 test --release -q -p al-test-cli --test windows_language_rows",
+            "1 test --release -q -p al-builtins --test conv_matrix_rows",
+        ]
+    );
+    assert!(
+        text(&o).contains("add to the bump commit: crates/al-builtins/catalog/signatures.txt"),
+        "{}",
+        text(&o)
+    );
+}
+
+/// `check REPO PATH` runs the generator test of PATH without `UPDATE_GOLDEN`, in REPO; a path that is no table
+/// exits 2, so the bot's other rules decide it.
+#[test]
+fn the_corpus_tables_check_runs_the_generator_test_without_update_golden() {
+    let (dir, cargo) = tables_repo();
+    let repo = dir.path().to_str().unwrap();
+    let o = tables(&["check", repo, "crates/al-builtins/src/builtin_ids.rs"], &cargo);
+    assert!(o.status.success(), "{}", text(&o));
+    let log = std::fs::read_to_string(dir.path().join(".git/cargo.log")).unwrap();
+    assert_eq!(
+        log.trim(),
+        "check test --release -q -p al-builtins --test builtin_ids_current -- --exact the_checked_in_table_is_what_the_generator_writes"
+    );
+    let o = tables(&["check", repo, "crates/x/src/a.rs"], &cargo);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -817,6 +1182,21 @@ fn report_quotes_the_rename_map_error_lines() {
     );
 }
 
+/// The citations the bump could not rewrite (a split or removed test) are left for a person.
+#[test]
+fn report_lists_the_citations_the_bump_did_not_rewrite() {
+    let d = clean_inputs();
+    let p = d.path();
+    put(
+        p,
+        "bump.log",
+        "citations by name:\n  rewrote crates/x/src/a.rs\n  not rewritten: crates/x/src/b.rs: the test was removed at the new pin\n",
+    );
+    let body = report(p);
+    assert!(body.contains("crates/x/src/b.rs: the test was removed"), "{body}");
+    assert!(body.contains("crates/x/src/a.rs"), "names the rewritten files: {body}");
+}
+
 #[test]
 fn report_stays_under_the_pull_request_body_limit() {
     let d = clean_inputs();
@@ -842,4 +1222,121 @@ fn report_stays_under_the_pull_request_body_limit() {
         "says how many there are: {}",
         &body[..2000.min(body.len())]
     );
+}
+
+/// The bump's output folder: the old pin's report of BC 27 (`--all-versions` names it pass-rate-<major>.json) and the
+/// diff run's text and exit code, which `keep` stores whatever it was.
+fn bump_out(table: &str, diff_code: i32, before: bool) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("before")).unwrap();
+    if before {
+        std::fs::write(d.path().join("before/pass-rate-27.json"), "{}").unwrap();
+    }
+    std::fs::write(d.path().join("diff.txt"), table).unwrap();
+    std::fs::write(d.path().join("diff.code"), format!("{diff_code}\n")).unwrap();
+    d
+}
+
+/// The table line of version `v` as `pass_loss::table` prints it, with `n` blocking losses.
+fn loss_table(v: &str, n: u32) -> String {
+    let rows = if n > 0 {
+        "| case | area | before | after |\n| --- | --- | --- | --- |\n| 100 A | x | true pass | not run: r |\n"
+    } else {
+        ""
+    };
+    format!(
+        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 pass(es) the pin does not show wrong; must be 0), 0 flagged pass(es) of an assumption the pin contradicts\n{rows}\n"
+    )
+}
+
+/// The diff run's output of a bump of BC 27, 28 and 29, `n29` blocking losses in the 29 table.
+fn loss_text(n29: u32) -> String {
+    [loss_table("27.5", 0), loss_table("28.3", 0), loss_table("29.1", n29)].concat()
+}
+
+/// Owner rule: a true pass never becomes not run in a bump. A blocking loss changes no list line, so `--list-changes`
+/// cannot see it; the diff run's table (exit 1, which `keep` swallows) stops the commit.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_the_diff_run_with_no_list_change() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(&loss_text(1), 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("Pass loss, BC 29.1: 1 blocking"), "{}", text(&o));
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+/// A suite's table is headed `Pass loss, BC <version> <suite>: ...` (the target label is the version and the suite
+/// name): its blocking loss stops the commit like the main app's.
+#[test]
+fn commit_refuses_a_blocking_pass_loss_of_a_suite_table() {
+    let r = runner();
+    bump_files(&r);
+    let text_in = [loss_text(0), loss_table("29.1 onprem", 1)].concat();
+    let out = bump_out(&text_in, 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("Pass loss, BC 29.1 onprem: 1 blocking"),
+        "{}",
+        text(&o)
+    );
+    assert_eq!(commits(&r), 1, "nothing committed");
+}
+
+#[test]
+fn commit_takes_a_bump_whose_diff_run_has_no_blocking_loss() {
+    let r = runner();
+    bump_files(&r);
+    let out = bump_out(&loss_text(0), 1, true);
+    let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+    assert!(o.status.success(), "{}", text(&o));
+    assert_eq!(commits(&r), 2);
+}
+
+/// Without the old pin's report the pass-loss check would silently not run: the commit stops.
+#[test]
+fn commit_refuses_a_bump_without_the_old_pin_report_or_with_a_setup_error_diff() {
+    for (code, before) in [(1, false), (2, true)] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&loss_text(0), code, before);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// The check needs a table line for each of BC 27, 28 and 29 (the pattern is tools/pass-loss-line.ere): a diff output
+/// with one version missing, or none (the table's wording changed), cannot show that nothing is lost.
+#[test]
+fn commit_refuses_a_diff_run_without_a_pass_loss_line_for_each_version() {
+    for text_in in [
+        loss_table("29.1", 0),
+        [loss_table("27.5", 0), loss_table("29.1", 0)].concat(),
+        "BC 29.1: 1 regression\n".to_string(),
+    ] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&text_in, 1, true);
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{}", text(&o));
+        assert!(text(&o).contains("Pass loss"), "{}", text(&o));
+        assert_eq!(commits(&r), 1, "nothing committed");
+    }
+}
+
+/// `keep` always writes diff.txt and diff.code: one missing is a broken run, not a clean one.
+#[test]
+fn commit_refuses_a_bump_with_a_missing_diff_code_or_diff_text() {
+    for gone in ["diff.code", "diff.txt"] {
+        let r = runner();
+        bump_files(&r);
+        let out = bump_out(&loss_text(0), 1, true);
+        std::fs::remove_file(out.path().join(gone)).unwrap();
+        let o = commit_in(&r, &r.corpus.c.clone(), 0, Some(out.path()));
+        assert!(!o.status.success(), "{gone}: {}", text(&o));
+        assert_eq!(commits(&r), 1, "{gone}: nothing committed");
+    }
 }

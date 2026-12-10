@@ -1,10 +1,10 @@
-//! Stale buffers by where their row version came from (corpus record/crud/Y76StaleBuffers.al); the rule itself is
+//! Stale buffers by where their row version came from (corpus:"LT Y76 Stale Buffers"); the rule itself is
 //! `records/stale_rule.rs`.
 
 use crate::Session;
 use crate::records::StaleVerdict;
 use al_builtins::native::Signal;
-use al_builtins::value::{RowOrigin, Value};
+use al_builtins::value::{ReadBy, RowOrigin, Value};
 use al_data::TableDef;
 
 use crate::records::same_key;
@@ -45,31 +45,42 @@ impl Session {
         self.stamp_own_write(t, rec, al_builtins::value::VersionHow::OwnInsert, None);
     }
 
-    /// The origin of a row version a load just read. `how` is [Get, GetBySystemId, a Find].
+    /// The origin of a row version a load into `rec` just read, with the end of the write log then. `how` is [Get,
+    /// GetBySystemId, a Find].
     /// A version written in the open transaction (above the last Commit's) read by Get, GetBySystemId or a Find follows the
-    /// rule of the buffer that wrote it (record/crud/SbStaleOwnModify.al:467-640; record/crud/StaleRuleMatrix.al
+    /// rule of the buffer that wrote it (record/crud/SbStaleOwnModify.al:467-640; corpus:"REC StaleMx Probe"
     /// GetUncommitted_2C). A Get after the Commit that followed the write keeps a Get origin
-    /// (record/TestRecordStaleBufferWrite.al:604-660).
-    pub(crate) fn load_origin(&self, version: Option<&Value>, how: [bool; 3]) -> Option<RowOrigin> {
+    /// (corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify).
+    pub(crate) fn load_origin(&self, rec: &Rec, version: Option<&Value>, how: [bool; 3]) -> Option<RowOrigin> {
         let [via_get, via_sysid, via_find] = how;
+        let read_by = if via_get {
+            ReadBy::Get
+        } else if via_find && self.is_al_record_call(al_builtins::record_op::RecordOp::FindFirst, rec) {
+            ReadBy::AlFindFirst
+        } else {
+            ReadBy::OtherRead
+        };
+        let read_at = Some(self.tx.write_log_mark());
         match version {
             Some(Value::BigInteger(v)) if (via_get || via_sysid || via_find) && *v > self.tx.committed_row_version => {
                 Some(RowOrigin {
                     read_in_write_tx: true,
-                    by_get: via_get,
+                    read_by,
+                    read_at,
                     ..RowOrigin::new(true, *v, self.commits)
                 })
             }
             Some(Value::BigInteger(v)) if via_get || via_find => Some(RowOrigin {
                 from_find: !via_get,
-                by_get: via_get,
+                read_by,
+                read_at,
                 ..RowOrigin::new(false, *v, self.commits)
             }),
             _ => None,
         }
     }
 
-    /// A buffer that only got TransferFields from a record read by Get or Find (Y76StaleBuffers.al
+    /// A buffer that only got TransferFields from a record read by Get or Find (corpus:"LT Y76 Stale Buffers"
     /// Y76_Part1_Copy_TransferFromRecord, `transfer_from_record/*`): written after a LockTable and Get of the row and nothing else the
     /// new transaction did to it; every write to the row (changed or not, a Delete after it) is refused. Writes beside, other Commit
     /// counts and a rollback are not pinned.

@@ -5,7 +5,7 @@ LookupMoveErrorDropsRefresh => {
     probe: "Corpus pull request 1467 (merged, not pinned yet), tests/al-language/testpage/LookupLeftMoveStops.al:368 (Next_MoveReadFails), :450 (First_MoveReadFails).",
     awaiting: Awaiting {
         issues: &[8503],
-        files: &["tests/al-language/testpage/LookupLeftMoveStops.al"],
+        cases: &[r#"corpus-pr1467:"LLM Lookup Move Stops""#],
         since: "2026-11-20",
     },
 }

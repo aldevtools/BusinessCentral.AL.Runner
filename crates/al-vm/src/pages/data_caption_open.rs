@@ -1,19 +1,19 @@
 //! When the DataCaptionExpression of a Worksheet, or of a Card with DelayedInsert, runs as AL code opens the page with
 //! `Page.Run(Id, Rec)` or `Page.RunModal(Id, Rec)` and a TestPage handler answers it (al-runner issue 6924). Measured by
-//! pages/properties/DataCaptionExprWorksheet.al (the cells below cite its lines). A page in no cell here may be in a cell of
-//! DataCaptionGetOpen.al (`data_caption_get_open.rs`). Such a Worksheet in another shape or run (`data_caption_open_neighbor`)
+//! corpus:"DCW Tests" (the cells below cite its lines). A page in no cell here may be in a cell of
+//! corpus:"DCG Tests" (`data_caption_get_open.rs`). Such a Worksheet in another shape or run (`data_caption_open_neighbor`)
 //! refuses at the open: BC runs its expression there and main does not, and no corpus test measures that shape (the reads of
-//! DataCaptionExprPureOpen.al refuse with it), except the two opens of Microsoft's pages `data_caption_kept_open.rs` keeps under
+//! corpus:"CPO Tests" refuse with it), except the two opens of Microsoft's pages `data_caption_kept_open.rs` keeps under
 //! an assumption. Every other page keeps main's path (`data_caption_run.rs`, `caption_expr_list.rs`).
 //!
 //! The DataCaptionExpression of a Worksheet or a Card with DelayedInsert that AL code's static
 //! Page.Run or RunModal opens for a TestPage handler: how often it runs before the handler, in the
-//! cells DataCaptionExprWorksheet.al measured, then only the caption, reads of page-variable controls
+//! cells corpus:"DCW Tests" measured, then only the caption, reads of page-variable controls
 //! and the close (`refuse_rec_control_after_open`, by `dirty_step.rs`); a Worksheet of the cells'
 //! neighborhood (any run with a handler or a Trap, any rows) in no cell refuses at the open, naming
 //! the missed fact and what the expression can do (`data_caption_open_neighbor`,
 //! `Engine::caption_open_risk` in `effects/open_risk.rs`); the page variable's RunModal() that
-//! Y50ListCaptionExpr.al pins keeps main's path (`data_caption_read_pinned`). Entry points:
+//! corpus:"LT Y50 DC Tests" pins keeps main's path (`data_caption_read_pinned`). Entry points:
 //! `data_caption_handed` before the open and `data_caption_at_handled_open` after it (by `open_page`,
 //! also for a trapped page), `data_caption_open_caption` (by `caption_expr_list.rs`).
 
@@ -23,8 +23,8 @@ use crate::ui::UiKind;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 
-/// What the handler may do after the measured open: read the caption and the controls (DataCaptionExprWorksheet.al:627, :633,
-/// :639, :645), and the page closes.
+/// What the handler may do after the measured open: read the caption and the controls (corpus:"DCW Tests"/WsDiHandler, corpus:"DCW Tests"/WsDiModalHandler,
+/// corpus:"DCW Tests"/WsHandler, corpus:"DCW Tests"/CardHandler), and the page closes.
 const OPENED_END: PinnedEnd = PinnedEnd {
     reason: "a call of the test on a page whose DataCaptionExpression ran at the open as DataCaptionExprWorksheet.al measured, \
              other than Caption, a control's value read or Close (not pinned)",
@@ -42,12 +42,12 @@ const OPENED_END: PinnedEnd = PinnedEnd {
     walk: false,
 };
 
-/// The page of a measured cell (`DataCaptionExprWorksheet.al`).
+/// The page of a measured cell (`corpus:"DCW Tests"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Shape {
-    /// PageType = Worksheet with DelayedInsert = true (:106-112).
+    /// PageType = Worksheet with DelayedInsert = true (corpus:page:"DCW Worksheet DI").
     WorksheetDelayedInsert,
-    /// PageType = Worksheet without DelayedInsert (:177-182).
+    /// PageType = Worksheet without DelayedInsert (corpus:page:"DCW Worksheet").
     Worksheet,
     /// PageType = Card with DelayedInsert = true (:247-253).
     CardDelayedInsert,
@@ -109,22 +109,22 @@ pub(super) struct HandedRecord {
     pub(super) filters: Vec<FieldFilter>,
     /// The store's change counter before OnInit.
     writes: u64,
-    /// The filters are one SetRange of group 0 to one Code value that is not empty (DataCaptionExprWorksheet.al:349, :357-359).
+    /// The filters are one SetRange of group 0 to one Code value that is not empty (corpus:"DCW Subscriber"/OpenLines).
     one_code_value: bool,
 }
 
 impl Session {
     /// The record `record` that AL code hands to page `st`, when it is the probes': AL code's static run with a record and no
-    /// field number (DataCaptionExprWorksheet.al:362-368; DataCaptionGetOpen.al:334, :353, :373-374, also after a
+    /// field number (corpus:"DCW Subscriber"/OpenLines; corpus:"DCG Tests"/Get_None_Run, corpus:"DCG Tests"/Get_None_RunModal, corpus:"DCG Tests"/Get_None_Trap, also after a
     /// TestPage Trap), the test did not open the page; a stored record with no marks, the primary key in ascending order, filter
     /// group 0 active; every field holding the value a fresh record variable of the table holds (the probes hand a fresh variable
-    /// after Reset, DataCaptionExprWorksheet.al:341-359, DataCaptionGetOpen.al:299-312, and the expressions read Rec's fields,
-    /// DataCaptionExprWorksheet.al:146, DataCaptionGetOpen.al:191). Its filters are checked by each family of cells.
+    /// after Reset, corpus:"DCW Subscriber"/OpenLines, corpus:"DCG Tests"/Seed, and the expressions read Rec's fields,
+    /// corpus:page:"DCW Worksheet DI"/GetRecFilters, corpus:page:"DCG WS Own"/Cap). Its filters are checked by each family of cells.
     pub(super) fn data_caption_handed(&mut self, st: &St, record: Option<&Rec>) -> Result<HandedRecord, Miss> {
         let Some(r) = record.map(|r| r.borrow()) else {
             return Err("AL code handed no record");
         };
-        // A Trap caught the run: `trapped_run` is the static `Page.Run(Page::X, Rec)` (DataCaptionGetOpen.al:373-374).
+        // A Trap caught the run: `trapped_run` is the static `Page.Run(Page::X, Rec)` (corpus:"DCG Tests"/Get_None_Trap).
         let static_run = {
             let s = st.borrow();
             s.static_run_record_only
@@ -180,7 +180,7 @@ impl Session {
             Ok(runs) => runs,
             Err(_) if self.data_caption_read_pinned(st, bind) => return Ok(()),
             Err(_) if self.data_caption_get_open(st, bind, handed.as_ref().ok())? => return Ok(()),
-            Err(_) if self.data_caption_open_kept(st, bind) => return Ok(()),
+            Err(_) if self.data_caption_open_kept(st, bind)? => return Ok(()),
             Err(miss) if self.data_caption_open_neighbor(st, bind) => {
                 let does = self.data_caption_expression_risk(st).map_or_else(String::new, |risk| {
                     format!("; the expression can raise an error or leave something behind ({risk})")
@@ -229,7 +229,7 @@ impl Session {
 
     /// A call of the test on the control at index `control` of page `st` after the open of a measured cell (`OPENED_END`): a
     /// control bound to a field of Rec refuses, as the probe's handlers read only the two page-variable controls
-    /// (DataCaptionExprWorksheet.al:627, :633, :639, :645).
+    /// (corpus:"DCW Tests"/WsDiHandler, corpus:"DCW Tests"/WsDiModalHandler, corpus:"DCW Tests"/WsHandler, corpus:"DCW Tests"/CardHandler).
     pub(super) fn refuse_rec_control_after_open(&self, st: &St, control: Option<usize>) -> Result<(), Signal> {
         let Some(i) = control else {
             return Ok(());
@@ -267,13 +267,13 @@ impl Session {
         })
     }
 
-    /// The measured cell `st` is in, every fact required as DataCaptionExprWorksheet.al has it:
-    /// - the run: a PageHandler bound to AL code's static `Page.Run(Id, Rec)` (:362, :364, :366, :550; page 0 and the page's id
-    ///   alike, both measured: :412 and :439 with 0, :515 and :528 with the page's id), or a ModalPageHandler to `Page.RunModal(0,
-    ///   Rec)` as a statement (:368); a top-level page; the record as `data_caption_handed` requires;
+    /// The measured cell `st` is in, every fact required as corpus:"DCW Tests" has it:
+    /// - the run: a PageHandler bound to AL code's static `Page.Run(Id, Rec)` (corpus:"DCW Subscriber"/OpenLines, corpus:"DCW Tests"/WsDi_Run0_Direct_EmptyView_ItemFilter; page 0 and the page's id
+    ///   alike, both measured: corpus:"DCW Tests"/WsDi_Run0_Subscriber_EmptyView_ItemFilter, corpus:"DCW Tests"/WsDi_Run0_Subscriber_OneRow_ItemFilter with 0, corpus:"DCW Tests"/WsDi_RunPageId_Subscriber_EmptyView_ItemFilter, corpus:"DCW Tests"/WsDi_RunPageId_Subscriber_OneRow_ItemFilter with the page's id), or a ModalPageHandler to `Page.RunModal(0,
+    ///   Rec)` as a statement (corpus:"DCW Subscriber"/OpenLines); a top-level page; the record as `data_caption_handed` requires;
     /// - the page: a `Shape`, its own DataCaptionExpression, no property but the plain ones, DataCaptionExpression and
-    ///   DelayedInsert; triggers OnInit, OnOpenPage and OnQueryClosePage only (:154-174); no extension, no subscriber; controls
-    ///   bound to fields of Rec or to page variables, no control trigger (:120-130);
+    ///   DelayedInsert; triggers OnInit, OnOpenPage and OnQueryClosePage only (corpus:page:"DCW Worksheet DI"/OnInit, corpus:page:"DCW Worksheet DI"/OnOpenPage, corpus:page:"DCW Worksheet DI"/OnQueryClosePage); no extension, no subscriber; controls
+    ///   bound to fields of Rec or to page variables, no control trigger (corpus:page:"DCW Worksheet DI");
     /// - what OnInit and OnOpenPage did (`data_caption_open_left`);
     /// - 0 or 1 rows in the view; main's own state: on the Card the expression ran once and is due again; on the Worksheet it has
     ///   not run.
@@ -369,10 +369,10 @@ impl Session {
             .any(|(k, _)| k.eq_ignore_ascii_case("DataCaptionExpression"))
     }
 
-    /// Whether the open of page `st` is the one pages/properties/Y50ListCaptionExpr.al pins main's caption for: a page
-    /// variable's `RunModal()` with no other call of AL code on the page (no SetRecord, no SetTableView: :381-382 calls only a
-    /// procedure of the page first) and a ModalPageHandler (:458-465), where the caption is the expression evaluated at each
-    /// read (:383-385). Main's path answers it.
+    /// Whether the open of page `st` is the one corpus:"LT Y50 DC Tests" pins main's caption for: a page
+    /// variable's `RunModal()` with no other call of AL code on the page (no SetRecord, no SetTableView: corpus:"LT Y50 DC Tests"/G518_Worksheet_ProcExpr calls only a
+    /// procedure of the page first) and a ModalPageHandler (corpus:"LT Y50 DC Tests"/WorksheetHandler), where the caption is the expression evaluated at each
+    /// read (corpus:"LT Y50 DC Tests"/G518_Worksheet_ProcExpr). Main's path answers it.
     fn data_caption_read_pinned(&self, st: &St, bind: Option<UiKind>) -> bool {
         let s = st.borrow();
         bind == Some(UiKind::ModalPage) && s.code_calls.as_slice() == [PageMethod::RunModal]

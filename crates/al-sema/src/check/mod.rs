@@ -6,6 +6,13 @@
 //! `CheckResult`, `Res`, `Roots`, the checker state and the entry points; `lean_left_out` (the
 //! workspace objects a lean compile of a selection leaves out, `Roots::lean`, `LEFT_OUT`). Entry
 //! points: `check_with`, `Checker`, `CheckResult`, `Res`, `Roots`.
+//!
+//! Files: `mod.rs` (this), `object.rs` (the statement walk), `infer.rs` (expression types), `calls.rs` (overloads,
+//! AL0666), `member.rs`, `protected_member.rs`, `fit.rs` (argument fit), `conv.rs` (the implicit-conversion matrix),
+//! `field_enum.rs`, `enum_overload.rs`, `blank_member.rs`, `variant_args.rs`, `diag_index.rs`, `posmap.rs`,
+//! `demand.rs` and `demand/` (demand-driven compile), `tdd.rs` and `tdd_decl.rs` (`--tdd`), `recordref_record_arg.rs`
+//! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `builtin_args.rs` (builtin arguments the AL compiler
+//! rejects: AL0130, AL0133), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
 
 use crate::members::{MemberTable, ProcSig};
 use crate::types::Ty;
@@ -180,6 +187,14 @@ pub enum Res {
         table: usize,
         id: u32,
     },
+    /// Field `id` of the Moved stub `stub` on a Record that binds the stub (`Workspace::binds_moved_stub`), when the live
+    /// table has no field of that id or the stub's field is not one the run time serves as the live one
+    /// (`Checker::moved_stub_field`). Lowering raises BC's error for a plain assignment of a field the live table lacks
+    /// and refuses every other use.
+    MovedStubField {
+        stub: usize,
+        id: u32,
+    },
     /// A procedure: declaring object and the offset of its routine node.
     Proc {
         object: usize,
@@ -201,7 +216,7 @@ pub enum Res {
         name: String,
     },
     /// `this.<protected variable of the base>` in an extension, by lower-case name: BC compiles it and raises when it
-    /// runs (types/PYThisExtensions.al:ReportExtension_ThisBaseVariable_ReadInATrigger).
+    /// runs (corpus:"PY This Probe"/ReportExtension_ThisBaseVariable_ReadInATrigger).
     ThisBaseGlobal(String),
     /// A catalog builtin overload id (ADR-008).
     Builtin(String),
@@ -226,7 +241,7 @@ pub enum Res {
     /// assumption `NamespacedEnumReceiver`; `infer.rs` `member_receiver`).
     NamespacedEnumReceiver(usize),
     /// A bare name that the record of a `with` statement supplied (corpus events/binding-senders/
-    /// WithStatementAmbiguous.al, WithStatementNested.al): `with` is the offset of the `WithStmt` node in its
+    /// corpus:"LT WithAmb", corpus:"LT WithN"): `with` is the offset of the `WithStmt` node in its
     /// file, `inner` what the name resolved to as a member of that record. Lowering reads `inner` through
     /// [`Res::inner`] and takes the record from the statement.
     With {
@@ -275,7 +290,8 @@ pub struct Roots {
     /// The install baseline: the install codeunits of the dependency apps and Base Application's
     /// `Company-Initialize` (codeunit 2).
     pub baseline: bool,
-    /// Company Triggers raised by dependency installs in selected backup companies (ADR-046 amendment 9).
+    /// Company Triggers raised by dependency installs: in selected backup companies (ADR-046 amendment 9), and in a
+    /// partner dependency app's install session (al-testrun `baseline_roots.rs`).
     pub company_install_events: bool,
     /// With `baseline`: dependency codeunits (by id) whose `OnRun` the install baseline runs after `Company-Initialize`
     /// to build the company's data (`--company-data demotool`: the DemoTool's `Create Demo Data from Config`). Empty: none.
@@ -1176,7 +1192,7 @@ pub(crate) struct Checker<'a> {
     panicked: HashMap<(usize, usize), String>,
     /// For the next `pick`: the arguments that are a bare field name of the receiver's table where no value of that name
     /// is in scope (`Row.Validate(Note, 'x')` in a codeunit). Such an argument fits a built-in's field parameter only, not
-    /// a procedure's (record/builtin-name-procedures/Y36BuiltinNameSameArity.al:214-236).
+    /// a procedure's (corpus:"LT Y36 SameArity"/Y36_SameArity_Validate_FieldAndValue, corpus:"LT Y36 SameArity"/Y36_SameArity_Insert_InsideTable).
     field_only_args: Vec<usize>,
     /// For the next `pick`: the arguments that are a `FieldRef.Value()` call, which fit a procedure's Variant parameter only
     /// (`is_fieldref_value`).
@@ -1226,7 +1242,7 @@ pub(crate) struct ObjCtx {
 
 /// The `this` keyword: the object whose code is running (Microsoft Learn, "this keyword"). Only the unquoted spelling
 /// is the keyword, and it is always the keyword, even where a variable is declared as `this` or `"this"`; the quoted
-/// `"this"` is a plain variable (types/operators-expressions/Y73ThisCodeunit.al, al-runner issue 6750).
+/// `"this"` is a plain variable (corpus:"LT Y73 Tests", al-runner issue 6750).
 pub(crate) fn is_this_keyword(node: &SyntaxNode) -> bool {
     node.kind() == SyntaxKind::NameRef
         && ast::significant_green_tokens(node)
@@ -1239,9 +1255,33 @@ pub(crate) fn is_this_keyword(node: &SyntaxNode) -> bool {
             .is_some_and(|t| t.kind == SyntaxKind::Ident && t.text.eq_ignore_ascii_case("this"))
 }
 
+/// Whether `node` sits in a procedure (no trigger) of a codeunit, with no `with` statement around it: the call site that
+/// must-not-compile 2628, 2640 and 3833 measure.
+fn in_codeunit_procedure_without_with(ws: &Workspace, sc: &Scope, node: &SyntaxNode) -> bool {
+    ws.objects[sc.oi].kind == ObjKind::Codeunit
+        && sc.withs.is_empty()
+        && node
+            .ancestors()
+            .find_map(ast::Routine::cast)
+            .is_some_and(|r| r.syntax().kind() == SyntaxKind::Procedure)
+}
+
 /// Whether a variable of this name is in scope, whatever frame.
 fn sc_has_var(sc: &Scope, name: &str) -> bool {
     sc.globals.contains_key(name) || sc.vars.iter().any(|frame| frame.contains_key(name))
+}
+
+/// Whether `node` is a bare name of a variable the enclosing routine declares in its own `var` section (not a parameter,
+/// a return value or a global).
+fn is_local_var_ref(node: &SyntaxNode) -> bool {
+    if node.kind() != SyntaxKind::NameRef || is_this_keyword(node) {
+        return false;
+    }
+    let name = name_of(node);
+    node.ancestors().find_map(ast::Routine::cast).is_some_and(|r| {
+        r.local_var_decls()
+            .any(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(&name)))
+    })
 }
 
 fn name_of(node: &SyntaxNode) -> String {
@@ -1287,7 +1327,7 @@ fn first_token(node: &SyntaxNode) -> String {
 }
 
 /// A text literal of exactly one character (`'A'`), as written. Next to a Char under `+` or `-` it is read as a Char and
-/// the result is an Integer (corpus types/text-code-char/AfCharLiteralArithmetic.al:22-58: `Ch - 'A'` is 2, `'A' + Ch` 132;
+/// the result is an Integer (corpus:"LT AF Char Literal Arithmetic"/AF_Char_Literal_Arithmetic: `Ch - 'A'` is 2, `'A' + Ch` 132;
 /// `Ch + 'AB'` and `Ch + ''` stay texts).
 pub(crate) fn one_char_literal(node: &SyntaxNode) -> bool {
     if node.kind() != SyntaxKind::Literal {
@@ -1296,9 +1336,7 @@ pub(crate) fn one_char_literal(node: &SyntaxNode) -> bool {
     let Some(tok) = al_syntax::ast::significant_green_tokens(node).find(|t| t.kind() == SyntaxKind::StringLit) else {
         return false;
     };
-    let text = tok.text();
-    text.get(1..text.len().saturating_sub(1))
-        .is_some_and(|inner| inner.replace("''", "'").chars().count() == 1)
+    al_syntax::ast::string_lit_text(tok.text()).chars().count() == 1
 }
 
 /// The `for` loops over a Char or an Integer variable whose bounds are one-character literals, the shapes language/ForCharBounds.al
@@ -1345,10 +1383,10 @@ pub(crate) fn for_one_char_literal_bounds(
 }
 
 /// `Ch + 'X'`, `'X' - Ch` and the like: a Char variable and a one-character literal under `+` or `-` ([`one_char_literal`];
-/// AfCharLiteralArithmetic.al:22-43). A character taken by index from a Text or Code variable counts too (`S[1] - '0'`,
+/// corpus:"LT AF Char Literal Arithmetic"/AF_Char_Literal_Arithmetic). A character taken by index from a Text or Code variable counts too (`S[1] - '0'`,
 /// `'A' + C[1]`: format-evaluate/AtTextCharLiteral.al:15-112), and so does such a sum or difference followed by
-/// another one-character literal (`'a' + S[1] + 'b'` is 250, AtTextCharLiteral.al:67-80). A character of another text
-/// expression joins a literal as text (json/TestJsonXmlDeepContracts.al:71, `'line1' + Format(10, 0, '<Integer>')[1] +
+/// another one-character literal (`'a' + S[1] + 'b'` is 250, corpus:"LT AT Text Char Literal"/AT_TextIndex_Chains). A character of another text
+/// expression joins a literal as text (corpus:"Test Json Xml Deep Contracts"/JsonObject_EscapeChars_RoundTrip, `'line1' + Format(10, 0, '<Integer>')[1] +
 /// 'line2'`, a longer literal), and other Char expressions are not pinned.
 pub(crate) fn char_and_one_char_literal(
     op: &str,
@@ -1385,7 +1423,7 @@ pub(crate) fn char_and_one_char_literal(
 }
 
 /// `Num + '-'`, `'A' - Num`, `Num = '-'` and `Num > '-'`: an Integer next to a one-character literal under `+`, `-`, `=` or `>`.
-/// The literal is a Char, so the two add, subtract and compare as numbers (types/text-code-char/WcIntegerCharLiteral.al:13-57: a literal
+/// The literal is a Char, so the two add, subtract and compare as numbers (corpus:"LT WC Int Char Literal"/WC_Integer_Plus_CharLiteral, corpus:"LT WC Int Char Literal"/WC_Integer_CharLiteral_Compare: a literal
 /// Integer, an Integer variable and an earlier such sum on the left, a variable on the right). Other operators and other number
 /// types are not pinned.
 pub(crate) fn integer_and_one_char_literal(op: &str, kids: &[SyntaxNode], l: &Ty, r: &Ty) -> bool {
@@ -1453,7 +1491,7 @@ fn is_numeric(t: &Ty) -> bool {
 
 fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
     // An Enum operand of `+ - * / div mod` is its ordinal, an Integer (warning AL0603 in alc), next to a number or another Enum
-    // (types/enum-option/UfEnumArithmetic.al:41-62, :80-90, :146-152 `Usage / 2` is a Decimal; al-runner issue 6156).
+    // (corpus:"LT UF Enum Arithmetic"/Variable_Operators, corpus:"LT UF Enum Arithmetic"/Field_Operators, corpus:"LT UF Enum Arithmetic"/ResultIntoOtherTypes `Usage / 2` is a Decimal; al-runner issue 6156).
     if matches!(op, "+" | "-" | "*" | "/" | "div" | "mod")
         && (matches!(l, Ty::Enum(_)) || matches!(r, Ty::Enum(_)))
         && [l, r].iter().all(|t| matches!(t, Ty::Enum(_)) || is_numeric(t))
@@ -1469,12 +1507,12 @@ fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
     }
     match op {
         "=" | "<>" | "<" | "<=" | ">" | ">=" | "in" | "and" | "or" | "xor" => Ty::Boolean,
-        // Duration div / mod a number is a Decimal18 (corpus types/duration/DurationDivIntegerOverflow.al: it formats as
+        // Duration div / mod a number is a Decimal18 (corpus:"LT Dur Div Int Overflow": it formats as
         // '2,160,000,000' and an assignment to an Integer overflows with the Decimal18 text).
         "div" | "mod" if matches!(l, Ty::Duration) => Ty::Decimal,
         // The type the operator gives at run time (al-builtins `ops.rs`), so `:=` into an Integer converts it (al-runner issue
-        // 6660): a BigInteger operand makes a BigInteger (types/PBinaryUnaryExpressions.al:141, :180
-        // `Big div 2` is `BigInteger 2`), and a Decimal mod keeps its fraction (types/decimal-integer/ScT70058.al:28, :37
+        // 6660): a BigInteger operand makes a BigInteger (corpus:"LT P Binary Unary Expressions"/PBinary_ResultTypes
+        // `Big div 2` is `BigInteger 2`), and a Decimal mod keeps its fraction (corpus:"LT ScT Dec Arith"/Decimal_Basic
         // `mod_int` is 1.5).
         "mod" if matches!(l, Ty::Decimal) || matches!(r, Ty::Decimal) => Ty::Decimal,
         "div" | "mod" if matches!(l, Ty::BigInteger) || matches!(r, Ty::BigInteger) => Ty::BigInteger,
@@ -1495,14 +1533,14 @@ fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
             (Ty::DateTime, Ty::DateTime) if op == "-" => Ty::Duration,
             (Ty::DateTime, _) => Ty::DateTime,
             // Time - Time is a number of milliseconds, not a Duration (types/operators-expressions/
-            // ExpressionBinaryDateTimeOperands.al:P195_Binary_TimeAndDateTimeOperands: `Format(T1 - T2, 0, 9)` is `-9000000`); the result is an Integer
+            // corpus:"LT Binary DateTime Ops"/P195_Binary_TimeAndDateTimeOperands: `Format(T1 - T2, 0, 9)` is `-9000000`); the result is an Integer
             // (types/PBinaryUnaryExpressions.al:147, TypeOf is Integer; a Time is under 86 400 000 so it always fits).
             (Ty::Time, Ty::Time) if op == "-" => Ty::Integer,
             (Ty::Time, _) => Ty::Time,
-            // Duration +/- Duration is a BigInteger of milliseconds (corpus types/duration/DurationAddDuration.al).
+            // Duration +/- Duration is a BigInteger of milliseconds (corpus:"LT DurAdd Arithmetic").
             (Ty::Duration, Ty::Duration) if op == "+" || op == "-" => Ty::BigInteger,
             // So is Duration +/- a whole number and a whole number +/- Duration (corpus types/duration/
-            // DurationPlusInteger.al:DurationPlusInteger_ResultType_Result, IntegerPlusDuration.al, IntegerMinusDuration.al).
+            // corpus:"LT DurInt DurPlusInt"/DurationPlusInteger_ResultType_Result, corpus:"LT DurInt IntPlusDur", corpus:"LT DurInt IntMinusDur").
             (Ty::Duration, n) | (n, Ty::Duration) if (op == "+" || op == "-") && is_numeric(n) => Ty::BigInteger,
             // Duration * a whole number is a BigInteger and Duration / a number a Decimal (P195_Binary_DurationOperands: `A * 2` formats
             // `180000`, `A / 4` `22500`); a Duration variable takes either back.
@@ -1579,6 +1617,9 @@ fn system_option_of_property(base: &SyntaxNode, member: &str) -> Option<(&'stati
 mod blank_member;
 mod calls;
 pub(crate) use calls::BARE_REPORT_MEMBERS;
+mod builtin_args;
+#[cfg(test)]
+mod compile_parity_tests;
 mod conv;
 mod diag_index;
 mod enum_overload;
@@ -1586,15 +1627,19 @@ mod field_enum;
 pub(crate) use enum_overload::EnumFit;
 pub(crate) use infer::in_request_page;
 mod fit;
+mod fold_overflow;
 mod infer;
+mod joker_compound;
 mod member;
 mod object;
 pub(crate) mod posmap;
 mod protected_member;
+mod recordref_record_arg;
 pub mod tdd;
 pub mod tdd_decl;
 #[cfg(test)]
 mod tests;
+mod unused_return;
 mod variant_args;
 
 pub(crate) use self::fit::*;

@@ -4,12 +4,54 @@
 //! whole bucket before anything is compiled (to choose what to compile for a test filter).
 //!
 //! Finds `Subtype = Test` codeunits and their `[Test]` procedure names in AL text, without a syntax
-//! tree.
+//! tree. `objects.rs`: every object a text declares, with its members (what a corpus citation names).
+
+pub mod objects;
 
 /// `(codeunit id, [Test] procedure names)` for every `Subtype = Test` codeunit in `src`
 /// (comments are ignored).
 pub fn test_codeunits(src: &str) -> Vec<(u32, Vec<String>)> {
-    scan(src).into_iter().map(|c| (c.0, c.1)).collect()
+    scan(src).into_iter().map(|c| (c.0, names(c.1))).collect()
+}
+
+/// A `[Test]` procedure of a `Subtype = Test` codeunit ([`test_procedures`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestProcedure {
+    pub codeunit: u32,
+    pub codeunit_name: String,
+    /// As [`test_codeunits`] names it: a quoted name without its quotes.
+    pub name: String,
+    /// Where the name starts (its opening quote, for a quoted name), from 1. The column counts bytes, as every
+    /// position of the program does (`al_ir::SrcPos`).
+    pub line: u32,
+    pub column: u32,
+}
+
+/// Every `[Test]` procedure of the `Subtype = Test` codeunits in `src`, in the order of the text: the tests
+/// [`test_codeunits`] finds, with where each name starts (`al-runner serve` `listTests`, al-runner issue 10245).
+pub fn test_procedures(src: &str) -> Vec<TestProcedure> {
+    let line_starts: Vec<usize> = std::iter::once(0)
+        .chain(src.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let mut out = Vec::new();
+    for (codeunit, tests, _, _, codeunit_name) in scan(src) {
+        for (name, at) in tests {
+            let line = line_starts.partition_point(|&s| s <= at);
+            out.push(TestProcedure {
+                codeunit,
+                codeunit_name: codeunit_name.clone(),
+                name,
+                line: line as u32,
+                column: (at - line_starts[line - 1] + 1) as u32,
+            });
+        }
+    }
+    out
+}
+
+/// The names of scanned tests, without where they start.
+fn names(tests: Vec<(String, usize)>) -> Vec<String> {
+    tests.into_iter().map(|t| t.0).collect()
 }
 
 /// The ids of the `Subtype = Test` codeunits in `src` that set `RequiredTestIsolation = Disabled`. Microsoft's recipe
@@ -33,11 +75,12 @@ pub fn test_codeunit_types(src: &str) -> Vec<(u32, Option<String>)> {
 /// `(codeunit id, codeunit name, [Test] procedure names)` for every `Subtype = Test` codeunit in `src`: the tests a run
 /// stopped at its memory limit before its compile ended reports as not run (ADR-066 amendment 10, decision 6).
 pub fn test_codeunits_named(src: &str) -> Vec<(u32, String, Vec<String>)> {
-    scan(src).into_iter().map(|c| (c.0, c.4, c.1)).collect()
+    scan(src).into_iter().map(|c| (c.0, c.4, names(c.1))).collect()
 }
 
-/// One test codeunit of [`scan`]: id, `[Test]` procedures, `TestType`, `RequiredTestIsolation` (as written), name.
-type Scanned = (u32, Vec<String>, Option<String>, Option<String>, String);
+/// One test codeunit of [`scan`]: id, `[Test]` procedures (name, byte offset where it starts), `TestType`,
+/// `RequiredTestIsolation` (as written), name.
+type Scanned = (u32, Vec<(String, usize)>, Option<String>, Option<String>, String);
 
 /// Blanks `//` line comments, `/* */` block comments, directive lines and the text of string
 /// literals, so a `//` inside quotes is not mistaken for a comment and words in a string are not code.
@@ -148,12 +191,21 @@ fn attribute_is(w: &str, name: &str) -> bool {
         .eq(name.chars())
 }
 
-/// Returns `(codeunit id, [Test] procedure names)` for every test codeunit in `src`.
-fn scan(original: &str) -> Vec<Scanned> {
-    let stripped = strip_comments(original);
-    let src = stripped.as_str();
-    debug_assert_eq!(src.len(), original.len());
-    // The words of the code with their byte offsets (the same in `original`).
+/// Whether word `w` and the word after it say `Subtype = Test` (the `=` is no word). The one reader of a test codeunit's
+/// subtype, for `scan` and `objects.rs`.
+fn says_test_subtype(w: &str, next: Option<&str>) -> bool {
+    w.eq_ignore_ascii_case("subtype") && next.is_some_and(|v| v.eq_ignore_ascii_case("test"))
+}
+
+/// Whether bracket word `w` marks a test procedure: `[Test]`, or `[TestDataSource(..)]` on a data-driven procedure that
+/// has no `[Test]` (al-runner issue 7180; corpus:"LT BI DD Only" and its file header). The one reader, for `scan` and
+/// `objects.rs`.
+fn is_test_attribute(w: &str) -> bool {
+    attribute_is(w, "[test]") || attribute_is(w, "[testdatasource")
+}
+
+/// The words of comment-stripped code with their byte offsets (the same in the original text).
+fn words(src: &str) -> Vec<(usize, &str)> {
     let mut spans: Vec<(usize, &str)> = Vec::new();
     let mut start = None;
     for (i, c) in src.char_indices() {
@@ -179,6 +231,15 @@ fn scan(original: &str) -> Vec<Scanned> {
     if let Some(s) = start {
         spans.push((s, &src[s..]));
     }
+    spans
+}
+
+/// Returns `(codeunit id, [Test] procedure names)` for every test codeunit in `src`.
+fn scan(original: &str) -> Vec<Scanned> {
+    let stripped = strip_comments(original);
+    let src = stripped.as_str();
+    debug_assert_eq!(src.len(), original.len());
+    let spans = words(src);
     let words: Vec<&str> = spans.iter().map(|w| w.1).collect();
     // Each codeunit as scanned, and whether it says `Subtype = Test`.
     let mut out: Vec<(Scanned, bool)> = Vec::new();
@@ -197,7 +258,7 @@ fn scan(original: &str) -> Vec<Scanned> {
         }
         if let Some((cur, is_test)) = out.last_mut() {
             if w.eq_ignore_ascii_case("subtype") {
-                if words.get(i + 1).is_some_and(|v| v.eq_ignore_ascii_case("test")) {
+                if says_test_subtype(w, words.get(i + 1).copied()) {
                     *is_test = true;
                 }
             } else if w.eq_ignore_ascii_case("testtype") {
@@ -208,14 +269,14 @@ fn scan(original: &str) -> Vec<Scanned> {
                 if let Some(v) = words.get(i + 1) {
                     cur.3.get_or_insert_with(|| v.to_string());
                 }
-            } else if attribute_is(w, "[test]") || attribute_is(w, "[testdatasource") {
-                // A data-driven procedure carries `[TestDataSource(...)]` and no `[Test]` (al-runner issue 7180; corpus
-                // al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandlerDefault.al:12, :257-291).
+            } else if is_test_attribute(w) {
                 if let Some(pos) = words[i + 1..].iter().position(|w| w.eq_ignore_ascii_case("procedure")) {
                     // The name is read from the original text: a quoted name is blanked in `src` (issue 5572).
                     let (at, kw) = spans[i + 1 + pos];
                     if let Some(name) = name_at(original, at + kw.len()) {
-                        cur.1.push(name.to_string());
+                        let rest = &original[at + kw.len()..];
+                        let start = at + kw.len() + rest.len() - rest.trim_start().len();
+                        cur.1.push((name.to_string(), start));
                     }
                 }
             }
@@ -228,6 +289,20 @@ fn scan(original: &str) -> Vec<Scanned> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Al-runner issue 10245: each test with where its name starts, over CRLF lines, a quoted name at its quote.
+    #[test]
+    fn test_procedures_say_where_each_name_starts() {
+        let src = "codeunit 50100 \"My Tests\"\r\n{\r\n Subtype = Test;\r\n [Test]\r\n procedure   A()\r\n begin end;\r\n [Test] procedure \"B c\"()\r\n begin end;\r\n}\r\n";
+        let at = |name: &str, line, column| TestProcedure {
+            codeunit: 50100,
+            codeunit_name: "My Tests".into(),
+            name: name.into(),
+            line,
+            column,
+        };
+        assert_eq!(test_procedures(src), vec![at("A", 5, 14), at("B c", 7, 19)]);
+    }
 
     #[test]
     fn the_name_of_a_test_codeunit_is_read_quoted_or_plain() {

@@ -122,43 +122,98 @@ fn with_rows(body: &str) -> String {
 const ROWS: &str = "table 60900 S { fields { field(1; K; Code[10]) { } } }
         codeunit 60910 Inserter { trigger OnRun() var R: Record S; begin R.K := 'RUN'; R.Insert(); end; }";
 
-#[test]
-fn a_failure_after_a_test_that_was_refused_mid_run_is_not_trusted() {
-    // A refused test stops half way: it may have set globals the next tests rely on (an
-    // "initialized" flag whose setup was rolled back). A failure that reads what it can change
-    // is then not BC's answer, and is reported as not run; passes are kept, and a failure that
-    // reads nothing the refused test can change stays a failure.
-    let src = "table 60901 T9 { fields { field(1; K; Code[10]) { } } }
-            codeunit 60103 T { Subtype = Test; var Flag: Boolean; Count: Integer;
-                [Test] procedure T1() var R: Record T9; begin Flag := true; R.LockTable(true, true); Count += 1; end;
-                [Test] procedure T2() begin if not Flag then Error('flag lost'); end;
-                [Test] procedure T3() begin if Count = 0 then Error('real failure'); end;
-                [Test] procedure T4() begin Error('real failure'); end; }
-            codeunit 60104 U { Subtype = Test;
-                [Test] procedure U1() begin Error('real failure'); end; }";
-    let o = outcomes_of(src, "T");
-    let by = |n: &str| o.iter().find(|(x, _)| x == n).map(|(_, x)| x.clone()).unwrap();
-    assert!(matches!(by("T1"), Outcome::NotRun(_)), "{:?}", by("T1"));
-    assert_eq!(by("T2"), Outcome::Pass);
-    assert!(
-        matches!(by("T3"), Outcome::NotRun(r) if r.contains("earlier test") && r.contains("LockTable") && r.contains("Count")),
-        "{:?}",
-        by("T3")
+/// Runs codeunit `codeunit` of `src` and gives each test's outcome, its assumption ids and its reporter line (ADR-083).
+pub(super) fn after_refused_of(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>, Option<String>)> {
+    let (l, engine) = engine_for(src);
+    let oi = l.program.objects.iter().position(|o| o.name == codeunit).unwrap();
+    let (mut stacks, mut times, mut hits) = (Vec::new(), Vec::new(), Vec::new());
+    let mut scratch = Scratch::new(crate::host::RunClock::begin());
+    let out = run_codeunit_core(
+        &engine,
+        &l,
+        oi,
+        None,
+        TestIsolation::Codeunit,
+        None,
+        &mut stacks,
+        &mut times,
+        &mut hits,
+        &mut scratch,
+        None,
+        false,
     );
-    assert_eq!(by("T4"), Outcome::Fail("real failure".into()));
-    let u = outcomes_of(src, "U");
-    assert_eq!(u[0].1, Outcome::Fail("real failure".into()));
+    out.into_iter()
+        .map(|(n, o)| {
+            let ids = hits
+                .iter()
+                .find(|(t, _)| *t == n)
+                .map(|(_, h)| h.clone())
+                .unwrap_or_default();
+            let line = super::after_refused::line_of(&scratch.after_refused, &n);
+            (n, o, ids, line)
+        })
+        .collect()
+}
+
+/// ADR-083 decision 1: a test after a test refused while it ran still runs. A pass is flagged `ran-after-refused-step`
+/// and names the refused test; a failure stays a failure with the reporter line; a test of another codeunit is clean.
+#[test]
+fn a_test_after_a_test_refused_mid_run_runs_and_is_flagged() {
+    // A temporary record of a TableType = CRM table makes `LockTable(true, true)` a mid-run refusal (`lock_table_wait.rs`:
+    // corpus PR 1858 measures CRM tables only through their connection). A probe of that shape turns this test red.
+    let src = "table 60901 T9 { TableType = CRM; fields { field(1; K; Code[10]) { } } }
+            codeunit 60103 T { Subtype = Test; var Flag: Boolean; Count: Integer;
+                [Test] procedure T1() var R: Record T9 temporary; begin Flag := true; R.LockTable(true, true); Count += 1; end;
+                [Test] procedure T2() begin if not Flag then Error('flag lost'); end;
+                [Test] procedure T3() begin if Count = 0 then Error('real failure'); end; }
+            codeunit 60104 U { Subtype = Test;
+                [Test] procedure U1() begin end; }";
+    let o = after_refused_of(src, "T");
+    let by = |n: &str| o.iter().find(|(x, ..)| x == n).cloned().unwrap();
+    assert!(matches!(by("T1").1, Outcome::NotRun(_)), "{:?}", by("T1"));
+    assert!(by("T1").3.is_none(), "{:?}", by("T1"));
+    let t2 = by("T2");
+    assert_eq!(t2.1, Outcome::Pass);
+    assert!(t2.2.contains(&Assumption::RanAfterRefusedStep), "{t2:?}");
+    let line = t2.3.expect("a reporter line");
+    assert!(
+        line.starts_with("ran after refused test T1 (") && line.ends_with("); the missing state may cause this"),
+        "{line}"
+    );
+    let t3 = by("T3");
+    assert!(
+        matches!(&t3.1, Outcome::Fail(m) if m.starts_with("real failure\nran after refused test T1 (")),
+        "{t3:?}"
+    );
+    assert!(t3.2.contains(&Assumption::RanAfterRefusedStep), "{t3:?}");
+    let u = after_refused_of(src, "U");
+    assert_eq!(u[0].1, Outcome::Pass);
+    assert!(u[0].2.is_empty() && u[0].3.is_none(), "{:?}", u[0]);
+}
+
+/// ADR-083 decision 1: a failed test that was not refused is no refused step. A pass after it stays clean.
+#[test]
+fn a_pass_after_a_failed_test_stays_clean() {
+    let src = "codeunit 60107 T { Subtype = Test;
+                [Test] procedure A() begin Error('fails'); end;
+                [Test] procedure B() begin end; }";
+    let o = after_refused_of(src, "T");
+    assert_eq!(o[0].1, Outcome::Fail("fails".into()));
+    assert_eq!(o[1].1, Outcome::Pass);
+    assert!(o[1].2.is_empty() && o[1].3.is_none(), "{:?}", o[1]);
 }
 
 /// A test refused while it ran leaves the session language and WorkDate as they were when it started, as its database
-/// writes are rolled back: corpus reports/runtime/BdRegionTests.al BdSummaryML_1040 sets GlobalLanguage(1040) and
+/// writes are rolled back: corpus:"BD Region Tests" BdSummaryML_1040 sets GlobalLanguage(1040) and
 /// is refused before its own `GlobalLanguage(Original)`; the BdSetterLanguage_* tests after it must not run in 1040.
 #[test]
 fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() {
-    let src = "table 60902 T8 { fields { field(1; K; Code[10]) { } } }
+    // A temporary record of a TableType = CRM table makes `LockTable(true, true)` a mid-run refusal (`lock_table_wait.rs`:
+    // corpus PR 1858 measures CRM tables only through their connection). A probe of that shape turns this test red.
+    let src = "table 60902 T8 { TableType = CRM; fields { field(1; K; Code[10]) { } } }
             codeunit 60106 T { Subtype = Test; var Saved: Date; Lang: Integer;
                 [Test] procedure Remember() begin Saved := WorkDate(); Lang := GlobalLanguage(); end;
-                [Test] procedure Refused() var R: Record T8; begin GlobalLanguage(1040); WorkDate(Saved + 1); R.LockTable(true, true); end;
+                [Test] procedure Refused() var R: Record T8 temporary; begin GlobalLanguage(1040); WorkDate(Saved + 1); R.LockTable(true, true); end;
                 [Test] procedure Reads() begin
                     if GlobalLanguage() <> Lang then Error('language %1', GlobalLanguage());
                     if WorkDate() <> Saved then Error('work date %1', WorkDate());
@@ -167,6 +222,55 @@ fn a_test_refused_while_it_ran_leaves_no_session_language_or_work_date_behind() 
     let by = |n: &str| o.iter().find(|(x, _)| x == n).map(|(_, x)| x.clone()).unwrap();
     assert!(matches!(by("Refused"), Outcome::NotRun(_)), "{:?}", by("Refused"));
     assert_eq!(by("Reads"), Outcome::Pass);
+}
+
+/// ADR-083 decision 2: a refused OnRun of the test codeunit is a refused step, whether lowering refused it before it ran
+/// or the runtime refused it while it ran. Its tests run: a pass is marked and names it, a failure gets the line; what the
+/// refused OnRun set (a global, the session language) is not left for them. A test codeunit of its own stays clean.
+#[test]
+fn the_tests_of_a_codeunit_whose_on_run_is_refused_run_marked() {
+    // A temporary record of a TableType = CRM table makes `LockTable(true, true)` a mid-run refusal (`lock_table_wait.rs`:
+    // corpus PR 1858 measures CRM tables only through their connection). A probe of that shape turns this test red.
+    let src = "table 60903 T7 { TableType = CRM; fields { field(1; K; Code[10]) { } } }
+            codeunit 60108 Before { Subtype = Test; var Flag: Boolean;
+                trigger OnRun() begin Flag := true; Debugger.Deactivate(); end;
+                [Test] procedure Passes() begin if Flag then Error('flag set'); end;
+                [Test] procedure Fails() begin Error('x'); end; }
+            codeunit 60109 While { Subtype = Test; var Lang: Integer;
+                trigger OnRun() var R: Record T7 temporary; begin Lang := GlobalLanguage(); GlobalLanguage(1040); R.LockTable(true, true); end;
+                [Test] procedure Passes() begin if GlobalLanguage() = 1040 then Error('language left'); end;
+                [Test] procedure Fails() begin Error('x'); end; }
+            codeunit 60110 Clean { Subtype = Test;
+                [Test] procedure Passes() begin end; }";
+    for codeunit in ["Before", "While"] {
+        let o = after_refused_of(src, codeunit);
+        let by = |n: &str| o.iter().find(|(x, ..)| x == n).cloned().unwrap();
+        let passes = by("Passes");
+        assert_eq!(passes.1, Outcome::Pass, "{codeunit}: {passes:?}");
+        assert!(
+            passes.2.contains(&Assumption::RanAfterRefusedStep),
+            "{codeunit}: {passes:?}"
+        );
+        assert!(
+            passes
+                .3
+                .as_deref()
+                .is_some_and(|l| l.starts_with("ran after refused OnRun (")),
+            "{codeunit}: {passes:?}"
+        );
+        let fails = by("Fails");
+        assert!(
+            matches!(&fails.1, Outcome::Fail(m) if m.starts_with("x\nran after refused OnRun (")),
+            "{codeunit}: {fails:?}"
+        );
+        assert!(
+            fails.2.contains(&Assumption::RanAfterRefusedStep),
+            "{codeunit}: {fails:?}"
+        );
+    }
+    let clean = after_refused_of(src, "Clean");
+    assert_eq!(clean[0].1, Outcome::Pass);
+    assert!(clean[0].2.is_empty() && clean[0].3.is_none(), "{:?}", clean[0]);
 }
 
 /// al-runner issue 5610: a test refused at an HttpClient call can change only what an HTTP server received, which a later
@@ -432,8 +536,8 @@ fn outcomes_of_apps(apps: &[(&str, &[&str], &str)], codeunit: &str) -> Vec<(Stri
 }
 
 // ADR-046 decision 1: an ordinary codeunit's subscribers to "Extension Triggers" run at its app's install
-// (events/platform-triggers/PeVFixtures.al:395-407, PeVTests.al:284-285): the per-company one in the session company,
-// the per-database one with CompanyName() empty (record/BfInstallTests.al:138-140, `blank`).
+// (corpus:"LT V Subs"/ExtInstallPerCompany, corpus:"LT V Subs"/ExtInstallPerDatabase, corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted): the per-company one in the session company,
+// the per-database one with CompanyName() empty (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, `blank`).
 #[test]
 fn an_extension_triggers_subscriber_of_the_app_runs_per_company_then_per_database() {
     let o = outcomes(
@@ -499,13 +603,13 @@ fn tables_whose_install_rows_depend_on_the_order_of_the_routines_follow_ascendin
     for (n, r) in &o {
         assert_eq!(*r, Outcome::Pass, "{n}: {o:?}");
     }
-    // The order is pinned (install-upgrade/install-order/UrBlockOrderTests.al:59-81): no pass rests on an assumption.
+    // The order is pinned (corpus:"LT UR Block Order Tests"/MainApp_InstallRoutines_OrderAcrossIdBlocks): no pass rests on an assumption.
     for (n, h) in &hits {
         assert!(h.is_empty(), "{n}: {hits:?}");
     }
 }
 
-// ADR-046 amendment 3: ids above 99999 could not be published on the sandbox (UrBlockOrderTests.al:9-11), so the order of
+// ADR-046 amendment 3: ids above 99999 could not be published on the sandbox (the file header of corpus:"LT UR Block Order Tests"), so the order of
 // a routine with such an id against another is the same integer comparison, under assumption
 // `install-order-ids-above-probed-range`.
 #[test]
@@ -546,7 +650,7 @@ fn a_table_two_install_subscribers_of_one_codeunit_write_is_not_known() {
 }
 
 // ADR-046 amendment 1, A2 d (kept by amendment 3 where the order is not pinned): SystemRowVersion orders rows across tables
-// (record/BfInstallTests.al:8-9), so in an app with two install routines in one part in different
+// (the file header of corpus:"LT BF Install Tests"), so in an app with two install routines in one part in different
 // blocks of 65536 ids, the row version of a row install code wrote shows their order. A row
 // the test wrote itself is answered.
 #[test]
@@ -575,8 +679,8 @@ fn the_row_version_of_an_install_row_is_refused_when_the_order_of_the_routines_i
 // ADR-046 amendment 3: install codeunits of one app run in ascending object id in each company and in the per-database
 // part, whatever their names and source order, and a SingleInstance codeunit's state carries from one to the next and
 // starts again per part (corpus PR 807, writer UM, branch al-runtime-rs-staging-pub-um e3b2eedf,
-// tests/al-language/install-upgrade/install-order/UmInstallOrder.al:120-125; fact 5 for subscribers between them,
-// record/BfInstallTests.al:239). Until that file is in the pinned corpus a test that reads what
+// corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart; fact 5 for subscribers between them,
+// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder). Until that file is in the pinned corpus a test that reads what
 // they wrote is a flagged pass.
 #[test]
 fn install_routines_of_one_app_run_in_ascending_object_id_and_share_single_instance_state() {
@@ -616,16 +720,16 @@ fn install_routines_of_one_app_run_in_ascending_object_id_and_share_single_insta
     for (n, r) in &o {
         assert_eq!(*r, Outcome::Pass, "{n}: {o:?}");
     }
-    // The order is pinned (install-upgrade/install-order/UrBlockOrderTests.al:59-81): no pass rests on an assumption.
+    // The order is pinned (corpus:"LT UR Block Order Tests"/MainApp_InstallRoutines_OrderAcrossIdBlocks): no pass rests on an assumption.
     for (n, h) in &hits {
         assert!(h.is_empty(), "{n}: {hits:?}");
     }
 }
 
 // ADR-046 amendment 1, A4 items 1 and 2: the install runs in a session of its own, not the test session
-// (record/BfInstallTests.al:142-144), and a SingleInstance codeunit starts again in each company and in
-// the per-database part (`counter=1` in rows #1, #4 and #7, BfInstallTests.al:125-140); the test session does not see the
-// install run's SingleInstance state (events/platform-triggers/PeVTests.al:297).
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder), and a SingleInstance codeunit starts again in each company and in
+// the per-database part (`counter=1` in rows #1, #4 and #7, corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder); the test session does not see the
+// install run's SingleInstance state (corpus:"LT V Platform Event Tests"/EventLog_RowsWrittenBeforeTheTestSessionStarted).
 #[test]
 fn the_install_session_is_its_own_and_single_instance_state_starts_again_per_part() {
     let o = outcomes(
@@ -647,7 +751,7 @@ fn the_install_session_is_its_own_and_single_instance_state_starts_again_per_par
 }
 
 // ADR-046 amendment 1, A3: one app's whole install (per company, then per database) ends before the next app's begins
-// (record/BfInstallTests.al:239, the fixture app's three rows come first), in dependency order.
+// (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, the fixture app's three rows come first), in dependency order.
 #[test]
 fn two_apps_under_test_install_one_after_the_other() {
     let dep = "table 60900 DbA { DataPerCompany = false; fields { field(1; K; Code[10]) { } } }
@@ -664,8 +768,8 @@ fn two_apps_under_test_install_one_after_the_other() {
 
 // ADR-046 amendment 1, A4 item 4: the install session raises Company Triggers OnCompanyOpen and OnCompanyOpenCompleted in
 // each company before the install routines run there, and not in the per-database part
-// (record/BfInstallTests.al:125-140, `company open calls=2` and `=0`, subscribers at
-// events/platform-triggers/BfCompanyOpenFixtures.al:51-71).
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, `company open calls=2` and `=0`, subscribers at
+// corpus:"LT BF Company Open Subs").
 #[test]
 fn company_triggers_run_in_the_install_session_before_the_per_company_routines() {
     let o = outcomes(
@@ -720,11 +824,11 @@ fn company_triggers_of_other_installed_apps_run_in_the_install_session_as_an_ass
 }
 
 // ADR-046 amendment 1, A4 item 4: when a Company Triggers subscriber of any installed app cannot run in this runtime, the
-// install session stops there as for the app's own subscribers: what the subscribers did is rolled back, the app's
-// per-company install routines do not run, and a test that touches what they or the subscribers write is not run. The
-// per-database part, which raises no Company Triggers, still runs.
+// install session stops there as for the app's own subscribers: what the subscribers did is rolled back. ADR-083 decision
+// 2: the app's per-company install routines run after it, and a test that touches what they or the subscribers write runs
+// marked. The per-database part, which raises no Company Triggers, runs clean.
 #[test]
-fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_install_stops() {
+fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_install_runs_marked() {
     let dep = "table 60900 Feature { fields { field(1; K; Code[10]) { } } }
         codeunit 60901 DepOpen {
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
@@ -743,22 +847,26 @@ fn when_another_apps_company_triggers_subscriber_cannot_run_the_per_company_inst
             [Test] procedure ReadsWhatTheSubscriberWrote() var F: Record Feature; begin F.FindFirst(); end;
             [Test] procedure ReadsTheOtherRow() var O: Record Other; begin O.Get('O'); end; }";
     let (o, hits) = outcomes_and_hits_of_apps(&[("dep", &[], dep), ("main", &["dep"], main)], "T");
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("Company Triggers before it")),
-        "{o:?}"
+    let of = |n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert_eq!(
+        of("ReadsWhatTheInstallWrote"),
+        Some(vec!["ran-after-refused-step"]),
+        "{hits:?}"
     );
     assert!(
-        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("Company Triggers") && r.contains("DepOpenLater.Open")),
+        matches!(&o[1].1, Outcome::Fail(m) if m.starts_with("The Feature table is empty.\nran after refused install code (Company Triggers subscriber codeunit \"DepOpen\".Open")
+            && m.contains("DepOpenLater.Open")),
         "{o:?}"
     );
     assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
-    assert!(hits.is_empty(), "{hits:?}");
+    assert_eq!(of("ReadsTheOtherRow"), None, "{hits:?}");
 }
 
 // Al-runner issue 5751: install code runs without a client. A plain Message does not stop it, GuiAllowed() is false,
 // CurrentClientType() is SOAP, StrMenu, Confirm and Page.Run raise CallbackNotAllowed, Dialog, Hyperlink and
-// Notification.Send do nothing (errors/RlInstallUi.al:210-241; Confirm, Page.RunModal with a write open and
-// a Commit in a TryFunction: metadata/CmInstallLeads.al:54-61).
+// Notification.Send do nothing (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage; Confirm, Page.RunModal with a write open and
+// a Commit in a TryFunction: corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction).
 #[test]
 fn install_code_runs_without_a_client() {
     let o = outcomes(
@@ -810,7 +918,7 @@ fn install_code_runs_without_a_client() {
 }
 
 // The reporter's shape of al-runner issue 5751: an install codeunit writes its setup row, then shows a Message, plain or
-// behind `if GuiAllowed()` (pins as above, RlInstallUi.al:214-218).
+// behind `if GuiAllowed()` (pins as above, corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi).
 #[test]
 fn an_install_codeunit_that_shows_a_message_keeps_its_setup_row() {
     let o = outcomes(
@@ -831,8 +939,8 @@ fn an_install_codeunit_that_shows_a_message_keeps_its_setup_row() {
 
 // Al-runner issue 5743: when the test session opens the company, Base Application's LogInManagement sets WorkDate to
 // GetDefaultWorkDate() (the last G/L entry's date in a demo company), so OnRun and the first test see that date
-// (test-framework/RlWorkDateAtStart.al:47-52); install code still sees today (errors/
-// RlInstallUi.al:212). Here codeunit 40 stands in for Base Application's.
+// (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart); install code still sees today (errors/
+// corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi). Here codeunit 40 stands in for Base Application's.
 #[test]
 fn the_test_session_starts_on_the_login_work_date() {
     let o = outcomes(
@@ -989,7 +1097,7 @@ fn login_code_that_may_change_a_record_global_is_not_replayed() {
 }
 
 // ADR-046 amendment 1, A5: in the per-database part, IsEmpty and FindFirst of a per-company table fail with the text BC
-// gives (record/BfInstallTests.al:138-139; reads in TryFunctions at BfInstallFixtures.al:131-146).
+// gives (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; reads in TryFunctions at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst).
 // The code BC gave (DB:Ok) is not pinned yet, so a read of it is refused.
 #[test]
 fn a_per_company_read_in_the_per_database_part_fails_with_the_pinned_text() {
@@ -1015,10 +1123,10 @@ fn a_per_company_read_in_the_per_database_part_fails_with_the_pinned_text() {
 
 // install-upgrade/TestInstallSeeder.al: OnInstallAppPerDatabase seeds one table, OnInstallAppPerCompany
 // is one the runtime cannot run. The per-database seed ran and stays; only the trigger that
-// could not run is skipped, with its tables.
+// could not run is skipped, with its tables: a test that reads them runs marked (ADR-083 decision 2).
 #[test]
 fn an_installer_trigger_that_ran_keeps_its_rows_when_the_next_one_cannot_run() {
-    let o = outcomes(
+    let o = after_refused_of(
             "table 60900 Db { DataPerCompany = false; fields { field(1; K; Code[10]) { } } }
             table 60901 Co { fields { field(1; K; Code[10]) { } } }
             codeunit 60901 Inst { Subtype = Install;
@@ -1027,17 +1135,33 @@ fn an_installer_trigger_that_ran_keeps_its_rows_when_the_next_one_cannot_run() {
             codeunit 60102 T { Subtype = Test;
                 [Test] procedure SeededByTheTriggerThatRan() var R: Record Db; begin if not R.Get('DB') then Error('the per-database seed was rolled back'); end;
                 [Test] procedure SeededByTheTriggerThatDidNot() var R: Record Co; begin if R.Count() = 0 then Error('unseeded'); end; }",
+            "T",
         );
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    assert!(matches!(&o[1].1, Outcome::NotRun(r) if r.contains("install")), "{o:?}");
+    assert!(o[0].2.is_empty(), "{o:?}");
+    assert!(
+        matches!(&o[1].1, Outcome::Fail(m) if m.starts_with("unseeded\nran after refused install code (install routine")),
+        "{o:?}"
+    );
+    assert!(o[1].2.contains(&Assumption::RanAfterRefusedStep), "{o:?}");
+}
+
+/// Whether the only test of `o` passed marked `ran-after-refused-step`, after refused install code (ADR-083 decision 2).
+fn passed_after_install(o: &[(String, Outcome, Vec<Assumption>, Option<String>)]) -> bool {
+    o[0].1 == Outcome::Pass
+        && o[0].2.contains(&Assumption::RanAfterRefusedStep)
+        && o[0]
+            .3
+            .as_deref()
+            .is_some_and(|l| l.starts_with("ran after refused install code ("))
 }
 
 #[test]
-fn a_blocked_installer_also_blocks_tests_on_tables_its_event_subscribers_touch() {
+fn a_blocked_installer_also_marks_tests_on_tables_its_event_subscribers_touch() {
     // install/TestInstallEventDispatch_*.al: the installer raises an event whose
     // subscriber seeds a table the installer never names; skipping the installer
-    // must not let tests on that table run against an unseeded store.
-    let o = outcomes(
+    // must not let tests on that table run unmarked against an unseeded store.
+    let o = after_refused_of(
         "table 60900 Seed { fields { field(1; K; Code[10]) { } } }
             codeunit 60904 Pub { [IntegrationEvent(false, false)] procedure OnSeed() begin end; }
             codeunit 60905 Sub {
@@ -1047,15 +1171,16 @@ fn a_blocked_installer_also_blocks_tests_on_tables_its_event_subscribers_touch()
                 trigger OnInstallAppPerCompany() var P: Codeunit Pub; begin Debugger.Deactivate(); P.OnSeed(); end; }
             codeunit 60102 T { Subtype = Test;
                 [Test] procedure UsesSeed() var R: Record Seed; begin end; }",
+        "T",
     );
-    assert!(matches!(&o[0].1, Outcome::NotRun(r) if r.contains("install")), "{o:?}");
+    assert!(passed_after_install(&o), "{o:?}");
 }
 
 #[test]
-fn a_blocked_installer_also_blocks_tests_on_tables_written_by_table_event_subscribers() {
+fn a_blocked_installer_also_marks_tests_on_tables_written_by_table_event_subscribers() {
     // The installer writes to Src, whose Insert event subscriber seeds Seed: skipping the
-    // installer must not let tests on Seed run against an unseeded store.
-    let o = outcomes(
+    // installer must not let tests on Seed run unmarked against an unseeded store.
+    let o = after_refused_of(
         "table 60900 Seed { fields { field(1; K; Code[10]) { } } }
             table 60903 Src { fields { field(1; K; Code[10]) { } } }
             codeunit 60905 Sub {
@@ -1065,8 +1190,9 @@ fn a_blocked_installer_also_blocks_tests_on_tables_written_by_table_event_subscr
                 trigger OnInstallAppPerCompany() var S: Record Src; begin Debugger.Deactivate(); S.K := 'A'; S.Insert(); end; }
             codeunit 60102 T { Subtype = Test;
                 [Test] procedure UsesSeed() var R: Record Seed; begin end; }",
+        "T",
     );
-    assert!(matches!(&o[0].1, Outcome::NotRun(r) if r.contains("install")), "{o:?}");
+    assert!(passed_after_install(&o), "{o:?}");
 }
 
 /// What `subscribers_reached` finds: the subscribers of the table events of every table a reached routine has a record
@@ -1115,8 +1241,8 @@ fn the_subscribers_a_routine_reaches_follow_table_events_published_events_and_ca
 }
 
 #[test]
-fn a_blocked_installer_only_blocks_tests_that_touch_its_tables() {
-    let o = outcomes(
+fn a_blocked_installer_only_marks_tests_that_touch_its_tables() {
+    let o = after_refused_of(
         "table 60900 S { fields { field(1; K; Code[10]) { } } }
             table 60903 Other { fields { field(1; K; Code[10]) { } } }
             codeunit 60901 Inst { Subtype = Install;
@@ -1124,9 +1250,11 @@ fn a_blocked_installer_only_blocks_tests_that_touch_its_tables() {
             codeunit 60102 T { Subtype = Test;
                 [Test] procedure UsesS() var R: Record S; begin end;
                 [Test] procedure UsesOther() var R: Record Other; begin end; }",
+        "T",
     );
-    assert!(matches!(&o[0].1, Outcome::NotRun(r) if r.contains("install")), "{o:?}");
+    assert!(passed_after_install(&o), "{o:?}");
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(o[1].2.is_empty() && o[1].3.is_none(), "{o:?}");
 }
 
 // ---- test handler functions (docs/probes-needed.md lists what is unpinned) ----
@@ -1347,7 +1475,7 @@ fn page_report_and_other_handlers_are_refused_with_their_kind() {
         "{o:?}"
     );
     assert!(
-        // A [FilterPageHandler] takes `var RecordRef` (pages/filterpagebuilder/W3FilterPageBuilder.al:160); another shape is refused.
+        // A [FilterPageHandler] takes `var RecordRef` (corpus:"W3 FilterPage Probe"/ConfirmHandler); another shape is refused.
         matches!(&o[2].1, Outcome::NotRun(r) if r.contains("not shaped like a FilterPage handler")),
         "{o:?}"
     );
@@ -1355,14 +1483,15 @@ fn page_report_and_other_handlers_are_refused_with_their_kind() {
 
 #[test]
 fn ui_outside_a_test_method_is_not_run() {
-    // OnRun is not a test method: what a UI call does there is not pinned.
+    // OnRun is not a test method: what a UI call does there is not pinned. OnRun is refused, and the test runs after it
+    // (ADR-083 decision 2).
     let o = outcomes(
         "codeunit 60122 T { Subtype = Test;
                 trigger OnRun() begin Message('x'); end;
-                [Test] procedure A() begin end; }",
+                [Test] procedure A() begin Error('y'); end; }",
     );
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("OnRun") && r.contains("outside a test method")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.starts_with("y\nran after refused OnRun (") && r.contains("outside a test method")),
         "{o:?}"
     );
 }
@@ -1595,7 +1724,7 @@ fn modal_and_page_handlers_answer_page_opens() {
     }
 }
 
-// session-system/TestSessionApplicationAreaTestBoundary.al:115-119, :131-134 (A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne,
+// corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled (A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne,
 // C_NextTest_StartsWithEveryAreaEnabled): every test method starts with every application area enabled.
 #[test]
 fn every_test_starts_with_every_application_area_enabled() {
@@ -1790,7 +1919,7 @@ pub(super) fn with_baseline(main: &str, dep: &str) -> impl Fn(&str) -> Outcome {
     }
 }
 
-const SETUP_DEP: &str = r#"
+pub(super) const SETUP_DEP: &str = r#"
 table 50100 "Setup" { fields { field(1; "Primary Key"; Code[10]) { } field(2; Value; Text[50]) { } } keys { key(PK; "Primary Key") { } } }
 table 50101 "Order Log" { fields { field(1; "No."; Integer) { AutoIncrement = true; } field(2; What; Text[30]) { } } keys { key(PK; "No.") { } } }
 table 50102 "Shared Log" { DataPerCompany = false; fields { field(1; "No."; Integer) { AutoIncrement = true; } field(2; What; Text[30]) { } } keys { key(PK; "No.") { } } }
@@ -1808,7 +1937,7 @@ codeunit 50120 "Lib" { procedure ReadSetup(): Text var S: Record "Setup"; begin 
 
 #[test]
 fn a_shared_log_the_projects_own_install_codeunits_write_in_turn_holds_their_rows_in_order() {
-    // Every OnInstallAppPerCompany, then every OnInstallAppPerDatabase (record/BfInstallTests.al:239);
+    // Every OnInstallAppPerCompany, then every OnInstallAppPerDatabase (corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder);
     // the two per-company triggers run in ascending id, as their ids lie in one block of 65536 (ADR-046 amendment 3), and
     // the default mode models a database with one company (amendment 4), so the shared log holds one write of each.
     let o = outcomes(
@@ -1898,7 +2027,7 @@ fn install_triggers_and_company_initialize_seed_the_rows_every_test_codeunit_sta
 #[test]
 fn per_company_triggers_run_first_in_codeunit_order_then_per_database_with_no_company() {
     // Every OnInstallAppPerCompany, then OnInstallAppPerDatabase, which has no company (a DataPerCompany = false table
-    // works there): record/BfInstallTests.al:138-140, :239. The order of the dependency app's two
+    // works there): corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder. The order of the dependency app's two
     // per-company triggers is not pinned (ADR-046 amendment 1, A2 a); for dependency apps the refusal is not applied
     // (kept, not pinned: it would lose a baseline case, docs/owner-review.md), so program order is what the test sees.
     let outcome = with_baseline(
@@ -2173,7 +2302,7 @@ fn disabled_isolation_keeps_the_database_between_tests() {
 }
 
 // A Commit() inside a test under a runner's TestIsolation = Function is rolled back with the test (corpus PR 735,
-// IsolProbeCommit.Codeunit.al C1-C3 under runner 61300).
+// corpus:"LT DJ Isol Commit" C1-C3 under runner 61300).
 #[test]
 fn a_commit_inside_a_function_isolated_test_is_rolled_back() {
     let src = with_rows(
@@ -2499,7 +2628,7 @@ codeunit 60161 T
 }"#;
 
 // A filter set after the last row and the Read that raises are pinned (errors/lt-ms-refusals-131/
-// P131QuerySetRangeAfterRead.al:141-157), and so is the Open after the last row (queries/read-lifecycle/QueryReadToEnd.al:88-200):
+// corpus:"LT P131 Query SetRange"/P131_Query_SetRangeAfterLastRead_AndAfterClose), and so is the Open after the last row (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow):
 // neither test is flagged.
 #[test]
 fn an_open_after_the_last_row_is_not_flagged() {
@@ -2511,7 +2640,7 @@ fn an_open_after_the_last_row_is_not_flagged() {
 
 // The lowering can mark a statement as resting on an assumption (`Lowerer::assume`, `Stmt::Assume`): the test is flagged only when the
 // statement runs. A Code[30] true branch against a Label false branch rests on `ternary-label-branch` (only Code[20] and Text[10] are
-// pinned, types/TestTernaryContracts.al TI_Ternary_*); a Code[20] true branch does not.
+// pinned, corpus:"Test Ternary Contracts" TI_Ternary_*); a Code[20] true branch does not.
 const TERNARY_LABEL: &str = "codeunit 60170 T
 {
     Subtype = Test;
@@ -2592,18 +2721,17 @@ const HIT_IN_ONRUN: &str = "codeunit 60152 T
     end;
 }";
 
-// Rework counts determinism as observable tooling quality: the marks of a test are those of the code that test ran,
-// whatever ran on the thread before it and however often the same selection runs. (A run of the whole ERM bucket
-// three times gave the same assumption lists for all 9333 tests once main's address-keyed state fixes were in; before
-// them a page event mark moved between the tests of one codeunit from run to run.)
+// Rework counts determinism as observable tooling quality: a test's marks are those of its code and of the OnRun it starts
+// from (issue 8620), whatever ran on the thread before and however often the selection runs. (Three runs of the ERM bucket
+// gave the same lists for all 9333 tests once main's address-keyed state fixes were in.)
 #[test]
 fn the_marks_of_a_test_do_not_depend_on_what_ran_before_it_or_on_the_run() {
     let first = assumptions_of(HIT_IN_ONRUN);
     let of = |hits: &[(String, Vec<&'static str>)], n: &str| hits.iter().find(|(t, _)| t == n).map(|(_, h)| h.clone());
     assert_eq!(
         of(&first, "FirstTestRunsNone"),
-        None,
-        "a mark of OnRun leaked into the first test: {first:?}"
+        Some(vec!["text-digits-to-integer"]),
+        "the mark of the OnRun the test starts from: {first:?}"
     );
     assert_eq!(
         of(&first, "SecondTestRunsAnAssumption"),
@@ -2622,11 +2750,11 @@ fn the_marks_of_a_test_do_not_depend_on_what_ran_before_it_or_on_the_run() {
 /// A test refused before it starts also leaves out what BC would have committed (a cleanup, a setup the later tests
 /// rely on; Tests-ERM "Discount Setup Notifications": a refused test that would have reset the posting setups, then a
 /// test that failed on the rows the test before it left). Here the refused test's reach holds the construct it is refused
-/// for (a Label true branch against an Integer into a Variant), so what it would have done is not known: it may change anything, the shared globals and session
-/// state included, so every later failure is not trusted, under Codeunit and Function isolation alike (coordinator's
-/// decision 2026-10-19, owner's priority: no false results).
+/// for (a Label true branch against an Integer into a Variant), so what it would have done is not known. ADR-083 decisions
+/// 1 and 3: every later failure is reported with the line that names the refused test, under Codeunit and Function
+/// isolation alike.
 #[test]
-fn a_failure_after_a_test_refused_before_it_started_for_a_construct_in_its_reach_is_not_trusted() {
+fn a_failure_after_a_test_refused_before_it_started_for_a_construct_in_its_reach_names_it() {
     let src = "table 61412 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
         codeunit 61411 Shared { Subtype = Test;
             [Test] procedure Refused() var V: Variant; T: Text; L: Label 'abc', Locked = true; B: Boolean; R: Record Row;
@@ -2654,11 +2782,11 @@ fn a_failure_after_a_test_refused_before_it_started_for_a_construct_in_its_reach
         let out = run_codeunit_limited(&engine, &l, oi, None, isolation, None);
         let get = |n: &str| out.iter().find(|(name, _)| name == n).unwrap().1.clone();
         assert!(matches!(get("Refused"), Outcome::NotRun(_)), "{:?}", get("Refused"));
-        for later in ["Fails", "FailsOther"] {
+        for (later, msg) in [("Fails", "x"), ("FailsOther", "y")] {
             match get(later) {
-                Outcome::NotRun(r) => assert!(
-                    r.contains("not trusted") && r.contains("not known"),
-                    "{isolation:?} {later}: {r}"
+                Outcome::Fail(m) => assert!(
+                    m.starts_with(&format!("{msg}\nran after refused test Refused (")),
+                    "{isolation:?} {later}: {m}"
                 ),
                 o => panic!("{isolation:?} {later}: {o:?}"),
             }
@@ -2668,7 +2796,7 @@ fn a_failure_after_a_test_refused_before_it_started_for_a_construct_in_its_reach
 
 // ADR-046 amendment 1, A4 item 10: the test session raises Company Triggers OnCompanyOpen then OnCompanyOpenCompleted to the
 // app's subscribers once, before the first test of the codeunit, and not again for the second test
-// (events/platform-triggers/BfCompanyOpenTests.al:19-38, :40-50). What the runner does with the writes of a subscriber is not
+// (corpus:"LT BF Company Open Tests"/CompanyOpen_FirstTest_WhatTheSubscribersSaw, corpus:"LT BF Company Open Tests"/CompanyOpen_SecondTest_NotRaisedAgain). What the runner does with the writes of a subscriber is not
 // pinned: a test whose reach can read a table one wrote is not run, the other tests run (al-runner issue 5606: the whole
 // codeunit was refused).
 #[test]
@@ -2722,286 +2850,6 @@ fn company_triggers_run_once_in_the_test_session_before_the_first_test() {
         matches!(&o[0].1, Outcome::NotRun(r) if r.contains("OnCompanyOpen")),
         "{o:?}"
     );
-}
-
-/// [`with_baseline`] whose baseline also runs a company data codeunit (`--company-data demotool`, `company_data.rs`).
-fn with_company_data(main: &str, dep: &str, company: crate::company_data::CompanyData) -> impl Fn(&str) -> Outcome {
-    with_company_data_apps(main, &[("dep", &[], dep)], company)
-}
-
-/// [`with_company_data`] with several dependency apps: (name, the apps it depends on, source). The test app depends on
-/// every one of them.
-fn with_company_data_apps(
-    main: &str,
-    deps: &[(&str, &[&str], &str)],
-    company: crate::company_data::CompanyData,
-) -> impl Fn(&str) -> Outcome + use<> {
-    let rt = company_data_runtime(main, deps, company);
-    move |name: &str| {
-        rt.first_outcome(&CaseId {
-            codeunit: 50001,
-            name: name.into(),
-        })
-    }
-}
-
-/// The run of [`with_company_data_apps`].
-fn company_data_runtime(
-    main: &str,
-    deps: &[(&str, &[&str], &str)],
-    company: crate::company_data::CompanyData,
-) -> CorpusRuntime {
-    let app = |id: &str, deps: &[&str], src: &str| AppSource {
-        id: id.into(),
-        name: id.into(),
-        dependencies: deps.iter().map(|d| d.to_string()).collect(),
-        files: vec![(format!("{id}.al"), src.into())],
-    };
-    let opts = RunOptions {
-        company_data: Some(company),
-        ..Default::default()
-    };
-    let names: Vec<&str> = deps.iter().map(|d| d.0).collect();
-    let mut apps = vec![app("main", &names, main)];
-    let mut kinds = vec![al_sema::AppKind::Workspace];
-    for (name, on, src) in deps {
-        apps.push(app(name, on, src));
-        kinds.push(al_sema::AppKind::Dependency);
-    }
-    CorpusRuntime::run_suites_with(
-        apps,
-        kinds,
-        &[],
-        &Default::default(),
-        None,
-        Default::default(),
-        &[SuiteRun::everything()],
-        &opts,
-    )
-}
-
-fn demo_company(resources: Option<std::path::PathBuf>) -> crate::company_data::CompanyData {
-    crate::company_data::CompanyData {
-        codeunit: 50130,
-        name: "Build Company".into(),
-        resources,
-        identity: "test".into(),
-        environment: None,
-        installed_first: None,
-        method: None,
-        more_steps: Vec::new(),
-        no_client: false,
-        evaluation_company: false,
-    }
-}
-
-// Microsoft's Legacy lane (BCApps build/scripts/ImportTestDataInBcContainer.ps1:907-923): only the base apps are installed
-// when the company is created and the DemoTool runs; every other app is installed after, so its install code runs after
-// the company data codeunit and its subscribers do not run before that. The company is built on an on-prem server.
-#[test]
-fn only_the_apps_installed_first_take_part_in_building_the_company_and_the_rest_install_after_it() {
-    let dep = format!(
-        "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() var L: Record \"Order Log\"; S: Record \"Setup\"; H: DotNet NavTenantSettingsHelper; begin
-    L.What := 'demo'; L.Insert(); OnBuilt();
-    S.Get(); S.Value := S.Value + '+sandbox:' + Format(H.IsSandbox()); S.Modify(); end;
-  [IntegrationEvent(false, false)] procedure OnBuilt() begin end; }}
-dotnet {{ assembly(\"Microsoft.Dynamics.Nav.Ncl\") {{ type(\"Microsoft.Dynamics.Nav.NavUserAccount.NavTenantSettingsHelper\"; \"NavTenantSettingsHelper\") {{ }} }} }}"
-    );
-    let late = r#"
-codeunit 50140 "Late Installer" { Subtype = Install;
-  trigger OnInstallAppPerCompany() var L: Record "Order Log"; begin L.What := 'late-company'; L.Insert(); end; }
-codeunit 50141 "Late Subs" {
-  [EventSubscriber(ObjectType::Codeunit, Codeunit::"Build Company", 'OnBuilt', '', false, false)]
-  local procedure OnBuilt() var L: Record "Order Log"; begin L.What := 'late-sub'; L.Insert(); end; }
-"#;
-    let main = "codeunit 50001 \"T\" { Subtype = Test; var L: Codeunit \"Lib\"; \
-         [Test] procedure Order() var O: Record \"Order Log\"; T: Text; begin \
-           O.FindSet(); repeat T += O.What + ';'; until O.Next() = 0; \
-           if T <> 'A-company;B-company;init;demo;late-company;' then Error(T); end; \
-         [Test] procedure OnPrem() begin if L.ReadSetup() <> 'installed+initialized+sandbox:No' then Error(L.ReadSetup()); end; }";
-    let mut company = demo_company(None);
-    company.installed_first = Some(vec!["DEP".into()]);
-    company.environment = Some(al_host::Environment::OnPrem);
-    let outcome = with_company_data_apps(main, &[("dep", &[], &dep), ("late", &["dep"], late)], company);
-    assert_eq!(outcome("Order"), Outcome::Pass);
-    assert_eq!(outcome("OnPrem"), Outcome::Pass);
-}
-
-#[test]
-fn a_company_data_codeunit_runs_after_company_initialize_and_every_test_starts_from_what_it_wrote() {
-    // BCApps' CI for the Legacy lane: Company-Initialize, then the DemoTool's action (`Invoke-LegacyDemoDataTool`). The
-    // codeunit reads its resource file through `File`, by a relative path, matched without case.
-    let dir = std::env::temp_dir().join(format!("alr-company-data-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("Config.XML"), b"from-file").unwrap();
-    let dep = format!(
-        "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() var S: Record \"Setup\"; L: Record \"Order Log\"; F: File; I: InStream; T: Text; begin
-    F.Open('config.xml'); F.CreateInStream(I); I.ReadText(T); F.Close();
-    S.Get(); S.Value := S.Value + '+' + T; S.Modify();
-    L.What := 'demo'; L.Insert(); end; }}"
-    );
-    let outcome = with_company_data(
-        "codeunit 50001 \"T\" { Subtype = Test; var L: Codeunit \"Lib\"; \
-             [Test] procedure Built() begin if L.ReadSetup() <> 'installed+initialized+from-file' then Error(L.ReadSetup()); end; \
-             [Test] procedure Order() var O: Record \"Order Log\"; T: Text; begin \
-               O.FindSet(); repeat T += O.What + ';'; until O.Next() = 0; \
-               if T <> 'A-company;B-company;init;demo;' then Error(T); end; }",
-        &dep,
-        demo_company(Some(dir.clone())),
-    );
-    assert_eq!(outcome("Built"), Outcome::Pass);
-    assert_eq!(outcome("Order"), Outcome::Pass);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-// Orchestrator decision (2026-10-22): BCApps' CI runs the DemoTool's codeunit 101899 without a client
-// (Invoke-LegacyDemoDataTool), and 101900 ends with a Message (CreateDemonstrationData.Codeunit.al:133). While the company
-// is built, a Message is accepted and written to the run log; Confirm and StrMenu stay refused.
-#[test]
-fn a_message_while_the_company_is_built_is_accepted_and_a_confirm_is_not() {
-    let main = "codeunit 50001 \"T\" { Subtype = Test; [Test] procedure Plain() begin end; }";
-    let dep = format!(
-        "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() var L: Record \"Order Log\"; begin L.What := 'demo'; L.Insert(); Message('Built %1', 1); end; }}"
-    );
-    let outcome = with_company_data(main, &dep, demo_company(None));
-    assert_eq!(outcome("Plain"), Outcome::Pass);
-    for ui in ["if Confirm('Sure?') then;", "if StrMenu('A,B') = 0 then;"] {
-        let dep = format!(
-            "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() begin {ui} end; }}"
-        );
-        let Outcome::NotRun(why) = with_company_data(main, &dep, demo_company(None))("Plain") else {
-            panic!("{ui}")
-        };
-        assert!(why.starts_with(crate::company_data::BLOCKED_NOTE), "{ui}: {why}");
-    }
-}
-
-/// A company built in steps, as BCApps builds the Contoso company (`CompanyData::contoso`): a method of the first
-/// codeunit, then the `OnRun` of the next, each committed on its own, without a client, in an evaluation company.
-fn stepped_company() -> crate::company_data::CompanyData {
-    let mut c = demo_company(None);
-    c.method = Some("Setup".into());
-    c.more_steps = vec![crate::company_data::CompanyStep {
-        codeunit: 50131,
-        name: "Tenant Step".into(),
-        method: None,
-    }];
-    c.no_client = true;
-    c.evaluation_company = true;
-    c
-}
-
-const COMPANY_TABLE: &str = r#"
-table 2000000006 Company { DataPerCompany = false;
-  fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { } field(8000; Id; Guid) { } }
-  keys { key(PK; Name) { } } }
-"#;
-
-// BCApps build/scripts/ImportTestDataInBcContainer.ps1 (releases/29.0) :307-326: Company-Initialize, then each Contoso step
-// through Invoke-NavContainerCodeunit, a session without a client (GuiAllowed false; owner decision 2026-10-23) that
-// commits at its end; the Uncategorized company is created with -EvaluationCompany (:903).
-#[test]
-fn a_company_built_in_steps_runs_each_step_without_a_client_in_an_evaluation_company() {
-    let dep = format!(
-        "{SETUP_DEP}{COMPANY_TABLE}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() var L: Record \"Order Log\"; begin L.What := 'onrun'; L.Insert(); end;
-  procedure Setup() var L: Record \"Order Log\"; C: Record Company; begin
-    L.What := 'setup gui:' + Format(GuiAllowed()); L.Insert();
-    C.Get(CompanyName()); L.\"No.\" := 0; L.What := 'eval:' + Format(C.\"Evaluation Company\"); L.Insert(); end; }}
-codeunit 50131 \"Tenant Step\" {{
-  trigger OnRun() var L: Record \"Order Log\"; begin L.What := 'tenant gui:' + Format(GuiAllowed()); L.Insert(); end; }}"
-    );
-    let main = "codeunit 50001 \"T\" { Subtype = Test; \
-         [Test] procedure Order() var O: Record \"Order Log\"; T: Text; begin \
-           O.FindSet(); repeat T += O.What + ';'; until O.Next() = 0; \
-           if T <> 'A-company;B-company;init;setup gui:No;eval:Yes;tenant gui:No;' then Error(T); end; \
-         [Test] procedure TestsHaveAClient() begin if not GuiAllowed() then Error('no client'); end; \
-         [Test] procedure Evaluation() var C: Record Company; begin C.Get(CompanyName()); if not C.\"Evaluation Company\" then Error('not evaluation'); end; }";
-    let rt = company_data_runtime(main, &[("dep", &[], &dep)], stepped_company());
-    let outcome = |n: &str| {
-        rt.first_outcome(&CaseId {
-            codeunit: 50001,
-            name: n.into(),
-        })
-    };
-    assert_eq!(outcome("Order"), Outcome::Pass);
-    assert_eq!(outcome("TestsHaveAClient"), Outcome::Pass);
-    assert_eq!(outcome("Evaluation"), Outcome::Pass);
-    // The build relied on the session without a client: the run lists the assumption with the baseline.
-    assert!(
-        rt.phases
-            .baseline_assumptions
-            .iter()
-            .any(|a| a == "contoso-build-no-client"),
-        "{:?}",
-        rt.phases.baseline_assumptions
-    );
-}
-
-#[test]
-fn a_step_that_does_not_run_to_its_end_blocks_the_company() {
-    let dep = format!(
-        "{SETUP_DEP}
-table 50103 \"Tenant Log\" {{ DataPerCompany = false; fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
-codeunit 50130 \"Build Company\" {{
-  procedure Setup() var L: Record \"Order Log\"; begin L.What := 'setup'; L.Insert(); Debugger.Deactivate(); end; }}
-codeunit 50131 \"Tenant Step\" {{
-  trigger OnRun() var T: Record \"Tenant Log\"; begin T.K := 1; T.Insert(); end; }}"
-    );
-    let main = "codeunit 50001 \"T\" { Subtype = Test; [Test] procedure Plain() begin end; }";
-    let mut company = stepped_company();
-    company.evaluation_company = false;
-    let Outcome::NotRun(why) = with_company_data(main, &dep, company.clone())("Plain") else {
-        panic!("not blocked")
-    };
-    assert!(
-        why.starts_with(crate::company_data::BLOCKED_NOTE) && why.contains("Build Company.Setup"),
-        "{why}"
-    );
-    // A step's method the codeunit does not have blocks the company too.
-    let dep = format!(
-        "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{ procedure Other() begin end; }}
-codeunit 50131 \"Tenant Step\" {{ trigger OnRun() begin end; }}"
-    );
-    let Outcome::NotRun(why) = with_company_data(main, &dep, company)("Plain") else {
-        panic!("not blocked")
-    };
-    assert!(why.contains("has no method Setup"), "{why}");
-}
-
-#[test]
-fn a_company_data_codeunit_that_does_not_run_to_its_end_leaves_every_test_not_run() {
-    let dep = format!(
-        "{SETUP_DEP}
-codeunit 50130 \"Build Company\" {{
-  trigger OnRun() var L: Record \"Order Log\"; begin L.What := 'demo'; L.Insert(); Debugger.Deactivate(); end; }}"
-    );
-    let main = "codeunit 50001 \"T\" { Subtype = Test; [Test] procedure Plain() begin end; }";
-    let outcome = with_company_data(main, &dep, demo_company(None));
-    let Outcome::NotRun(why) = outcome("Plain") else {
-        panic!("{:?}", outcome("Plain"))
-    };
-    assert!(
-        why.starts_with(crate::company_data::BLOCKED_NOTE) && why.contains("Build Company.OnRun"),
-        "{why}"
-    );
-    // A codeunit the program does not have blocks the company too.
-    let outcome = with_company_data(main, SETUP_DEP, demo_company(None));
-    let Outcome::NotRun(why) = outcome("Plain") else {
-        panic!("{:?}", outcome("Plain"))
-    };
-    assert!(why.contains("no dependency app has codeunit 50130"), "{why}");
 }
 
 // al-runner issue 5641: code in a company-open subscriber's static reach that does not run (a routine refused at lowering
@@ -3197,7 +3045,7 @@ fn stability_outcomes(perturb: crate::stability::Perturb) -> Vec<(String, &'stat
             let k = match &r.outcome {
                 Outcome::Pass => "pass",
                 Outcome::Fail(_) => "fail",
-                Outcome::NotRun(why) => panic!("{} not run: {why}", r.test),
+                Outcome::NotRun(why) | Outcome::Skipped(why) => panic!("{} not run: {why}", r.test),
             };
             (r.test.clone(), k)
         })
@@ -3356,7 +3204,7 @@ fn stability_host_messages(perturb: crate::stability::Perturb, disabled: bool) -
             let m = match &r.outcome {
                 Outcome::Pass => "pass".to_string(),
                 Outcome::Fail(m) => m.clone(),
-                Outcome::NotRun(why) => panic!("{} not run: {why}", r.test),
+                Outcome::NotRun(why) | Outcome::Skipped(why) => panic!("{} not run: {why}", r.test),
             };
             (r.test.clone(), m)
         })
@@ -3496,7 +3344,7 @@ fn seeded_messages(app: &str, run_seed: crate::seed::RunSeed, only: Option<(u32,
         .filter_map(|r| match &r.outcome {
             Outcome::Pass => Some((r.test.clone(), "pass".to_string())),
             Outcome::Fail(m) => Some((r.test.clone(), m.clone())),
-            Outcome::NotRun(_) => None,
+            Outcome::NotRun(_) | Outcome::Skipped(_) => None,
         })
         .collect();
     v.sort();

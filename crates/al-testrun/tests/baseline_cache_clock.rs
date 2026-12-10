@@ -4,7 +4,7 @@
 //! run cannot show.
 //!
 //! The stamp is kept as text (`Format(.., 0, 9)`, to the millisecond): a DateTime column rounds to 1/300 s
-//! (record/filters/P130DateFilters.al:122), so a DateTime column holds the clock's instant only when it lies on that grid,
+//! (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite), so a DateTime column holds the clock's instant only when it lies on that grid,
 //! which the run clock's start (12:34:56.789, ADR-045 amendment 2026-11-15) does not.
 //!
 //! The run that writes the file is another process (this test starts itself with `BASELINE_CLOCK_CHILD` set): the reader
@@ -44,6 +44,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -56,6 +59,7 @@ fn run(cache: &Path) -> Outcome {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,

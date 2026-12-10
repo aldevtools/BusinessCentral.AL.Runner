@@ -112,6 +112,7 @@ fn cx() -> AccessContext {
 
 fn range(field: usize, lo: Option<Value>, hi: Option<Value>) -> FieldFilter {
     FieldFilter {
+        typed_equal_ends: false,
         lang: al_builtins::filter::filter_language(),
         field,
         expr: FilterExpr::Range(lo, hi),
@@ -144,7 +145,7 @@ fn scan_all(s: &MemStore, t: &TableDef, key: usize, filters: &[FieldFilter], asc
 
 /// What the scan has to return, without any seek: every row, in the order of the key, that passes.
 fn reference(s: &MemStore, t: &TableDef, key: usize, filters: &[FieldFilter], ascending: bool) -> Vec<Row> {
-    let mut rows: Vec<Row> = s.table(&cx(), t).unwrap().values().cloned().collect();
+    let mut rows: Vec<Row> = s.table(&cx(), t).unwrap().rows().cloned().collect();
     let by = KeyOrder::sorting(t, key);
     rows.sort_by(|a, b| by.cmp_rows(a, b));
     if !ascending {
@@ -250,29 +251,6 @@ fn copying_a_company_copies_its_rows_as_they_are_and_a_rollback_removes_them() {
     );
     s.rollback();
     assert_eq!(s.count(&cx("C"), &t, &[]).unwrap(), 0);
-}
-
-// Review of al-runner PR 9098: the companies a copy made (`committed_copy_targets`, read by the install-order
-// comparison) are those of committed copies, with a backing or without; a rollback takes a copy back, and a rename moves
-// the mark with the rows.
-#[test]
-fn the_companies_a_copy_made_follow_commit_rollback_and_rename() {
-    let targets = |s: &MemStore| s.committed_copy_targets().map(str::to_string).collect::<Vec<_>>();
-    let mut s = MemStore::default();
-    s.copy_company("A", "C");
-    s.rollback();
-    assert!(targets(&s).is_empty(), "a rolled back copy made no company");
-    s.copy_company("A", "C");
-    assert!(targets(&s).is_empty(), "the copy is not committed yet");
-    s.commit();
-    assert_eq!(targets(&s), ["C"]);
-    s.rename_company("C", "D");
-    s.commit();
-    assert_eq!(
-        targets(&s),
-        ["C", "D"],
-        "the renamed copy keeps the mark; the old name keeps it too"
-    );
 }
 
 #[test]
@@ -392,6 +370,7 @@ fn a_delete_all_without_filters_marks_the_table_emptied_until_a_rollback() {
     let mut s = MemStore::default();
     assert!(!s.emptied(&cx, &t));
     let filter = FieldFilter {
+        typed_equal_ends: false,
         lang: al_builtins::filter::filter_language(),
         field: 0,
         expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(1)),
@@ -464,7 +443,7 @@ fn a_table_nothing_wrote_to_reads_the_backing_rows() {
 }
 
 // al-runner issue 6507: a copy of the backed company holds the backing's rows of the tables nothing wrote to
-// (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
+// (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
 #[test]
 fn a_copy_of_the_backed_company_reads_the_backing_rows() {
     let (mut s, _) = backed();
@@ -556,25 +535,6 @@ fn a_write_starts_from_the_backing_rows() {
         WriteOutcome::Done
     );
     assert_eq!(s.count(&cx, &t, &[]).unwrap(), 3);
-}
-
-// al-runner issue 8954: the first write of a backed table copies the backing's rows in; the safety net of an install
-// footprint compares them with the rows the store read before, so only the written row is a change.
-#[test]
-fn the_footprint_safety_net_takes_the_backing_rows_as_the_rows_before() {
-    use super::footprint::{Resource, RowKey};
-    let (mut before, _) = backed();
-    let (t, cx) = (crate::contract::table(), crate::contract::cx("C"));
-    before.commit();
-    let mut after = before.clone();
-    after.insert(&cx, &t, crate::contract::row("D", 4, 3)).unwrap();
-    after.commit();
-    let d = Resource::Row("C".into(), t.object, RowKey::of(&t, vec![Value::Code("D".into())]));
-    assert_eq!(after.unrecorded_writes(&before, &[d].into_iter().collect()), Ok(()));
-    assert!(
-        after.unrecorded_writes(&before, &Default::default()).is_err(),
-        "the new row is a change"
-    );
 }
 
 #[test]

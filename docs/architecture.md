@@ -59,8 +59,8 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   Filter text quotes literal comparison characters, including `>`, and doubles embedded
   apostrophes. `SetView` at run time reads those quoted Text/Code values as literals; in an object
   property (`SourceTableView`, `SubPageView`, ...) a quoted `'>B'` still compares (corpus
-  `record/filters/W4Filters.al`, `record/TestFilterQuotedLiterals.al` and
-  `record/filters/UcQuotedValues.al`).
+  `corpus:"W4 Filter Tests"`, `corpus:"Test Filter Quoted Literals"` and
+  `corpus:"LT UC Quoted Values"`).
 - **Test runner semantics** (pinned by the corpus):
   - One session and one fresh store per test codeunit; install codeunits run first. A test
     codeunit is the **isolation unit** (`al-test-cli/src/isolation.rs`): its methods share the
@@ -110,7 +110,7 @@ The IR is compiled to register bytecode per routine on its first call (ADR-034);
   shares the records. `RunModal` of a one-table builder goes to the bound
   `[FilterPageHandler]` (`UiKind::FilterPage`), which gets a RecordRef on the control's
   record; without one it answers false and sets the last error.
-- **Culture.** Fixed en-US, which matches the oracle.
+- **Culture.** en-US by default, which matches the oracle. A session culture option exists; under another culture, culture-dependent builtins refuse until a corpus probe measures them (ADR-012, amendment 2026-12-08).
 - **DotNet (ADR-014).** A `dotnet { assembly(..) { type(..; Alias) } }` block declares
   aliases; `X: DotNet Alias` lowers to `RtType::DotNet` and member uses to `Expr::DotNet`
   (constructor, call, property get and set), whose results have no static type and are coerced

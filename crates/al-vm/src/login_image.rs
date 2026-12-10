@@ -28,8 +28,9 @@
 use crate::Session;
 
 mod arena;
-mod fields;
+pub(crate) mod fields;
 mod freeze;
+mod json;
 mod library;
 mod plain;
 mod record;
@@ -211,6 +212,11 @@ impl LoginBase {
         &self.shape
     }
 
+    /// The session's data before the login, without a Commit (`Session::data_now`); `None` only for the test base.
+    pub fn data(&self) -> Option<&crate::Baseline> {
+        self.data.as_ref()
+    }
+
     /// [`Session::thaw_target_why`] before the login.
     pub fn target_why(&self) -> Option<&'static str> {
         self.target
@@ -346,9 +352,18 @@ impl Session {
         }
         // Every table the login changed row by row is one the start's base held; a target whose base has its shape (the
         // replay's gate compares them) holds each, and another target is refused here, before anything changes.
+        // The new store counts a rollback and a commit among this thread's store operations, which the SQL counters
+        // compare (`sqlcount.rs`): a refused thaw gives that count back, as no store of `self` did them.
+        let ops = al_data::memory::store_ops();
         let store = image.rows.put_on(&self.store).ok_or(NotThawed::Rows)?;
         // The graph is built before anything changes: an image whose own data is broken leaves `self` as it was.
-        let thawn = thaw::make(self, image, store.change_counter()).map_err(NotThawed::Image)?;
+        let thawn = match thaw::make(self, image, store.change_counter()) {
+            Ok(thawn) => thawn,
+            Err(broken) => {
+                al_data::memory::set_store_ops(ops);
+                return Err(NotThawed::Image(broken));
+            }
+        };
         self.store = store;
         // The counters a baseline carries are plain fields (next_guid, autoinc, sequences, isolated storage, last_stamp,
         // the copies, the restamped rows), and `parts` gives the committed row version and the baseline origin.
@@ -376,6 +391,14 @@ impl Session {
             return Some("global_group1");
         }
         (!self.temp_blob_impl_fields.as_new()).then_some("temp_blob_impl_fields")
+    }
+}
+
+impl LoginImage {
+    /// Whether the image holds a node of a JSON tree (`json.rs`).
+    pub(crate) fn holds_json(&self) -> bool {
+        use arena::Node;
+        (self.arena.nodes.iter()).any(|n| matches!(n, Node::Library(_, library::LibraryNode::Json(_))))
     }
 }
 

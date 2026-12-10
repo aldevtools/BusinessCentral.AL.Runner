@@ -1,8 +1,6 @@
 //! The committed rows one store holds apart from another, row by row ([`MemStore::committed_row_changes_from`]).
 //!
-//! Two readers, each naming what a table `base` holds no entry for is compared with ([`BeforeRows`]): the safety net of
-//! an install footprint (`footprint.rs` `MemStore::unrecorded_writes`, ADR-079 step 1) and the login image (al-vm
-//! `login_image/rows.rs`). The persistent maps share every entry a session did not touch, so the difference is found by
+//! The reader is the login image (al-vm `login_image/rows.rs`). The persistent maps share every entry a session did not touch, so the difference is found by
 //! comparing pointers, and only the rows that differ are compared by value. The lane starts of ADR-066 amendment 5 that replayed the
 //! changes are gone, and the replay with them (ADR-070 step 3).
 
@@ -17,7 +15,7 @@ pub struct TableRows {
     /// How the table's primary key fields are stored: the order of its keys (`memory/key.rs`).
     pub pk_storage: PkStorage,
     /// The rows that are new or hold other values, with their primary keys, in key order. All of its rows when its keys
-    /// order otherwise, or when the other store holds no entry for it and the caller asked for [`BeforeRows::Empty`].
+    /// order otherwise, or when the other store holds no entry for it.
     pub put: Vec<(Vec<Value>, Row)>,
     /// The primary keys of the rows that are gone.
     pub gone: Vec<Vec<Value>>,
@@ -32,16 +30,6 @@ pub struct RowChanges {
     pub gone: Vec<(String, u32)>,
 }
 
-/// What a table the other store holds no entry for is compared with ([`MemStore::committed_row_changes_from`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BeforeRows {
-    /// The backing's rows the other store reads for it (when it has some), so only the rows that differ from those are
-    /// put: the install footprint's safety net, which asks which rows a write changed (al-runner issue 8954).
-    Backing,
-    /// No rows, so every row of the table is put: the login image, which replaces such a table whole.
-    Empty,
-}
-
 /// Whether two rows (or keys) are the same; `None` when one holds a value that is not plain.
 pub type SameRows<'a> = dyn FnMut(&[Value], &[Value]) -> Option<bool> + 'a;
 
@@ -52,25 +40,17 @@ fn name(s: &Slot) -> (String, u32) {
 impl MemStore {
     /// The committed rows of this store apart from `base`'s, row by row: the tables whose rows differ, with the rows
     /// that are new or changed and the keys of those that are gone, and the tables `base` holds that this store does
-    /// not. A table `base` holds no entry for is compared with what `before` names ([`BeforeRows`]). A table with
+    /// not. A table `base` holds no entry for puts every row (the login image replaces such a table whole). A table with
     /// `base`'s stamp holds `base`'s rows (stamps are unique in the process) and is skipped; an entry both maps share is
     /// the same row. `same(a, b)` says whether two rows (or keys) are the same, as their bytes are;
     /// `None` from it (a value that is not plain) gives `None`. `None` too when a committed mark the rows do not show
     /// differs ([`MemStore::same_unshown_marks`]).
-    pub fn committed_row_changes_from(
-        &self,
-        base: &MemStore,
-        before: BeforeRows,
-        same: &mut SameRows<'_>,
-    ) -> Option<RowChanges> {
+    pub fn committed_row_changes_from(&self, base: &MemStore, same: &mut SameRows<'_>) -> Option<RowChanges> {
         if !self.same_unshown_marks(base) {
             return None;
         }
         let mut out = RowChanges::default();
         for (slot, table) in self.committed.iter() {
-            // A table `base` holds no entry for reads the backing's rows there; the first write here copied them in
-            // (`table_mut`). See [`BeforeRows`].
-            let backed;
             let old = match base.committed.get(slot) {
                 Some(old)
                     if table.ptr_eq(old) || self.committed_versions.get(slot) == base.committed_versions.get(slot) =>
@@ -78,23 +58,14 @@ impl MemStore {
                     continue;
                 }
                 Some(old) => old,
-                None => match (before == BeforeRows::Backing)
-                    .then(|| base.backing_rows(&slot.0, slot.1))
-                    .flatten()
-                {
-                    Some(rows) => {
-                        backed = rows.0;
-                        &backed
-                    }
-                    None => {
-                        out.tables.push(whole(slot, table));
-                        continue;
-                    }
-                },
+                None => {
+                    out.tables.push(whole(slot, table));
+                    continue;
+                }
             };
             let mut put = Vec::new();
             let mut gone = Vec::new();
-            let (mut a, mut b) = (table.iter().peekable(), old.iter().peekable());
+            let (mut a, mut b) = (table.keyed_rows().peekable(), old.keyed_rows().peekable());
             loop {
                 match (a.peek(), b.peek()) {
                     (None, None) => break,
@@ -174,18 +145,19 @@ impl MemStore {
             committed_source_stamps: _,
             counter: _,
             written_stamps: _,
+            committed_written_stamps: _,
+            // The hidden mark of the next write (`row_writes.rs`): `None` at rest.
+            next_row_write: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,
             // `committed_table`).
             committed_emptied: _,
-            // Which companies a copy made: changes no read (the install-order comparison reads it for the system
-            // fields, `committed_copy_targets`).
-            copy_targets: _,
-            committed_copy_targets: _,
             // What the rows answer besides themselves: compared here.
             committed_copies,
             committed_dropped_backed_companies,
-            // The tables marked as written (`note_written`): a store built from the rows alone would drop them.
+            // The tables marked as written (`note_written`): a store built from the rows alone would drop them. Compared as
+            // they stand now; what a rollback would put back (`committed_written`) is read only by a rollback.
             written,
+            committed_written: _,
             // Caches, notes of what was held and read, and the store's set-up: no committed content.
             order_cache: _,
             alt_cache: _,
@@ -199,7 +171,6 @@ impl MemStore {
             fold_indexes: _,
             modify_runs: _,
             watch: _,
-            footprint: _,
             counts: _,
             database: _,
             connection: _,
@@ -219,13 +190,14 @@ fn whole(slot: &Slot, table: &Table) -> TableRows {
         company,
         object,
         pk_storage: table_storage(table),
-        put: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+        put: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
         gone: Vec::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::row_writes::Stored;
     use super::super::{ExportedTable, Key};
     use super::*;
 
@@ -250,12 +222,12 @@ mod tests {
         let mut t = later.committed.get(&slot).unwrap().clone();
         t.insert(
             Key::in_table(vec![Value::Integer(5)], &None),
-            vec![Value::Integer(5), Value::Integer(9)],
+            Stored::new(vec![Value::Integer(5), Value::Integer(9)]),
         );
         t.remove(&Key::in_table(vec![Value::Integer(6)], &None));
         t.insert(
             Key::in_table(vec![Value::Integer(3000)], &None),
-            vec![Value::Integer(3000), Value::Integer(1)],
+            Stored::new(vec![Value::Integer(3000), Value::Integer(1)]),
         );
         later.counter = super::super::next_stamp();
         later.committed_versions.insert(slot.clone(), later.counter);
@@ -265,9 +237,7 @@ mod tests {
             compared += 1;
             Some(format!("{a:?}") == format!("{b:?}"))
         };
-        let c = later
-            .committed_row_changes_from(&base, BeforeRows::Empty, &mut same)
-            .unwrap();
+        let c = later.committed_row_changes_from(&base, &mut same).unwrap();
         assert!(compared <= 2, "only the changed row: {compared}");
         assert_eq!(c.tables.len(), 1);
         assert_eq!((c.tables[0].put.len(), c.tables[0].gone.len()), (2, 1));
@@ -278,7 +248,7 @@ mod tests {
         let mut never = |_: &[Value], _: &[Value]| -> Option<bool> { panic!("no row compared") };
         assert!(
             base.clone()
-                .committed_row_changes_from(&base, BeforeRows::Empty, &mut never)
+                .committed_row_changes_from(&base, &mut never)
                 .unwrap()
                 .tables
                 .is_empty()
@@ -296,14 +266,7 @@ mod tests {
         later.drop_company("OTHER");
         later.commit();
         let mut same = |a: &[Value], b: &[Value]| Some(format!("{a:?}") == format!("{b:?}"));
-        assert!(
-            later
-                .committed_row_changes_from(&base, BeforeRows::Empty, &mut same)
-                .is_none()
-        );
-        assert!(
-            base.committed_row_changes_from(&later, BeforeRows::Empty, &mut same)
-                .is_none()
-        );
+        assert!(later.committed_row_changes_from(&base, &mut same).is_none());
+        assert!(base.committed_row_changes_from(&later, &mut same).is_none());
     }
 }

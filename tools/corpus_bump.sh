@@ -5,20 +5,30 @@
 #      tools/corpus_bump_provenance.py), and its head commit on the corpus branch master (the default
 #      branch; it moves only through a pull request from al-runtime-rs-staging, merged with a merge commit);
 #      when a merge commit brought the commit into master, that merge must hold exactly the commit's files;
-#   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two to six named junit-test-results-<leg>: the oracle
-#      (junit-al-language.xml), the OnPrem file, the OnPrem DotNet file, the TestLibraries file, the
-#      Isolation Disabled file and the TryWrites file;
+#   2. find the artifacts, download them and check their provenance (ADR-077): per leg (27.5, 28.5, 29.0) two or more
+#      named junit-test-results-<leg>, each holding one JUnit file of tools/corpus_bump_suites.py: the oracle
+#      (junit-al-language.xml), the OnPrem file and one per other corpus CI job (OnPrem DotNet, TestLibraries,
+#      Isolation Disabled, TryWrites, Install Session);
 #   3. move the corpus submodule to the run's commit;
-#   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/junit.xml,
-#      oracle/<major>/junit-onprem.xml, junit-dotnet.xml, junit-testlibraries.xml, junit-isolation-disabled.xml and
-#      junit-trywrite-allowed.xml;
+#   4. copy the XML of each artifact downloaded in step 2 unchanged to oracle/<major>/<oracle file of its row>
+#      (junit.xml, junit-onprem.xml, ...);
 #   5. write the new pin, run and artifact ids into oracle/oracle.toml and oracle/README.md;
-#   6. build release and update the not-passing lists (ADR-065): lines for the new oracle cases that do not pass
-#      (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli exits 1 on a regression and on a
-#      case the corpus rename map renamed that passed and does not pass now (ADR-065 amendment 1); then
-#      print the assumptions whose awaited corpus pin is now in the corpus (al-test-cli --awaiting-assumptions);
+#   6. build release, rewrite the citations by name of crates/, docs/ and metrics/strict-order-codeunits.txt to the
+#      new pin (al-test-cli --rewrite-citations OLD), regenerate the tables derived from corpus files
+#      (tools/corpus_tables.sh regenerate: catalog/signatures.txt, builtin_ids.rs, windows_language_rows.rs,
+#      conv/rows.rs; also with CORPUS_BUMP_LISTS=0) and rebuild, then update the not-passing lists (ADR-065): lines for the new
+#      oracle cases that do not pass (--list-new-cases HEAD), stale lines deleted (--prune-not-passing); al-test-cli
+#      exits 1 on a regression and on a case the corpus rename map renamed that passed and does not pass now (ADR-065
+#      amendment 1). Before the list passes: the assumptions whose awaited corpus pin is now in the corpus
+#      (al-test-cli --awaiting-assumptions --update-awaiting-pending --apply-removals: wrong values, entries removed by
+#      the tool or edits to apply by hand, and the awaited tests that do not run yet, per area, kept in
+#      metrics/awaiting-pending.txt, with one runner issue per area, tools/corpus_bump_area_issues.py, whose command
+#      it prints for after the commit). The last list pass also prints the pass-loss table (ADR-081: the passes of the
+#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
+#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD);
 #   7. write the new case counts into crates/al-test-cli/tests/corpus_harness.rs.
-# It never edits a JUnit file and never edits docs/probes-needed.md: it prints the corpus files added
+# It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
+# of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
 # running it can strike the rows the new probes settle.
 #
@@ -86,6 +96,27 @@ else
 fi
 
 probe_rows() { grep -c '^| ' "$root/docs/probes-needed.md" || true; }
+# ADR-081: the pass-rate report of the old pin, written before the pin moves. Its flagged passes tell the true passes
+# among the passes a version loses (al-test-cli --pass-loss-before, pass_loss.rs). Not with CORPUS_BUMP_LISTS=0 (no
+# list pass reads it).
+before=""
+old_pin_report() {
+  [ "${CORPUS_BUMP_LISTS:-1}" != 0 ] || return 0
+  local dir rc=0 major
+  dir="$(mktemp -d)"
+  (cd "$root" && cargo build --release -q) || die "cargo build --release failed (output above)"
+  echo "the pass-rate report of the old pin (for the pass-loss table):"
+  local fetched
+  fetched="$("$root/target/release/al-test-cli" --root "$root" --all-versions --fetch-deps 2>&1)" \
+    || { printf '%s\n' "$fetched" >&2; explain_setup_error "$fetched"; die "al-test-cli --all-versions --fetch-deps at the old pin failed (above)"; }
+  "$root/target/release/al-test-cli" --root "$root" --all-versions --no-ratchet --json "$dir/pass-rate.json" \
+    >/dev/null 2>&1 || rc=$?
+  [ "$rc" -le 1 ] || die "the pass-rate run of the old pin failed (exit $rc)"
+  for major in 27 28 29; do
+    [ -f "$dir/pass-rate-$major.json" ] || die "the pass-rate run of the old pin wrote no $dir/pass-rate-$major.json"
+  done
+  before="$dir/pass-rate.json"
+}
 # The runtime's harness totals leave out the cases real BC skipped (BC 27 lists O_Database_CopyCompany as <skipped/>):
 # 14975 JUnit cases were 14974 runtime cases in bump 27. The oracle README keeps the JUnit count (cases()).
 run_cases() { python3 - "$1" <<'PY'
@@ -101,19 +132,68 @@ finish() {
 # oracle did not have, and a case it had that does not pass is a regression (exit 1).
 cd "$root"
 cargo build --release -q
+# 6d. The citations by name in crates/ and docs/ (ADR-065 amendment 2): rewritten from the old pin to the new one by
+# object id and the rename map. A citation of a test the map splits or removes is printed as "not rewritten" and left;
+# the citations test (crates/al-test-cli/tests/suite/citations.rs) fails until it is cited by hand. It runs before the
+# first list pass: metrics/strict-order-codeunits.txt holds citations by name, and a list pass reads it.
+echo "citations by name:"
+./target/release/al-test-cli --root . --rewrite-citations "$old" 2>&1 | sed 's/^/  /' \
+  || echo "  WARNING: the citation rewrite failed (lines above)"
+# 6e. The tables the runtime derives from corpus files (tools/corpus_tables.sh: the builtin catalog and its ids, the
+# Windows language rows, the conversion matrix), written for the new pin and rebuilt, in both modes and for the bump
+# bot too (CORPUS_BUMP_LISTS=0): the awaiting check and every list pass after this read the new pin's values. After
+# the citation rewrite, so the rewrite cannot change a generated file. They belong in the bump commit.
+echo "the tables derived from corpus files:"
+bash "$here/corpus_tables.sh" regenerate "$root" || die "regenerating the tables derived from corpus files failed (output above)"
+cargo build --release -q
 # Problems that need a person are collected and printed at the end as a to-do list; the script exits 1 after the
 # last step then, never in the middle (a bump that stops at the first one leaves the rest undone).
 todo=()
+# The pass-loss tables of the last list pass, and the per-area pending lines of the awaiting check (ADR-081).
+loss_file="$(mktemp)"
+pending_file="$(mktemp)"
+# 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
+# crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value blocks (fix the code); when every awaited test passes
+# --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
+# awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
+# the check fails; awaited tests that do not run yet are serving pending: the entry stays,
+# metrics/awaiting-pending.txt lists it (only a bump adds a line), and tools/corpus_bump_area_issues.py opens
+# and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
+# script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
+# open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
+# contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step (CORPUS_BUMP_LISTS=0, the bot) it does
+# not run here at all: the bot (tools/corpus_bump_bot.sh) runs it once, keeps its log through the commit (its
+# `applied:` paths authorize the removed files). A BLOCK verdict does not stop the bot: the pull request body lists it
+# and the pull request's CI goes red on the wrong value.
+awaiting_check() {
+  echo "assumptions waiting for a corpus pin:"
+  local awaiting_rc=0
+  ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
+  grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending.txt)" "$pending_file" | sed 's/^/  /' || true
+  if [ "$awaiting_rc" != 0 ]; then
+    todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
+  fi
+  if grep -q "^  applied: " "$pending_file"; then
+    # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md from it.
+    cargo build --release -q
+    ./target/release/al-test-cli --root . --assumptions-doc
+    echo "add to the bump commit: docs/probes-needed.md $(sed -n 's/^  applied: //p' "$pending_file" | tr '\n' ' ')"
+  fi
+}
 # One pass over the three BC versions. Arguments: extra al-test-cli flags. Prints the lines of the lists; when the
 # check exits 1 (a regression or a case without an outcome) it prints the whole output first, so the cases are named.
 # An exit above 1 is a setup error and stops the bump. Sets list_rc to 1 when a version still has a problem.
 list_pass() {
   local major out rc
+  local loss=()
+  [ -z "$before" ] || loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
   list_rc=0
+  : > "$loss_file"
   for major in 27 28 29; do
     rc=0
-    out="$(./target/release/al-test-cli --root . --baseline-diff "$@" --bc-version "$major" 2>&1)" || rc=$?
+    out="$(./target/release/al-test-cli --root . --baseline-diff "${loss[@]}" "$@" --bc-version "$major" 2>&1)" || rc=$?
     printf '%s\n' "$out" | grep -E "^BC [0-9.]+[: ]" || true
+    printf '%s\n' "$out" | sed -n '/^Pass loss, BC /,/^$/p' >> "$loss_file"
     if [ "$rc" -gt 1 ]; then printf '%s\n' "$out" >&2; explain_setup_error "$out"; die "not-passing lists for BC $major (exit $rc)"; fi
     if [ "$rc" = 1 ]; then
       printf '%s\n' "$out" | grep -vE "^BC [0-9.]+[: ]" || true
@@ -121,8 +201,9 @@ list_pass() {
     fi
   done
 }
-# CORPUS_BUMP_LISTS=0 leaves the lists, the golden files and the gate check alone: the bump bot
-# (tools/corpus_bump_bot.sh) does them in its own run.
+# CORPUS_BUMP_LISTS=0 leaves the lists, the golden files of corpus_resolve_deps and the gate check alone: the bump bot
+# (tools/corpus_bump_bot.sh) does them in its own run. The tables derived from corpus files are written above (6e) for
+# both.
 if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   # Microsoft's apps come only from the builds oracle/oracle.toml pins, read from the artifact cache (ADR-013 amendment
   # of 2026-11-10: the corpus tree holds none and its .alpackages is not searched). Fill the cache before the lists and
@@ -132,13 +213,15 @@ if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
   ./target/release/al-test-cli --root . --all-versions --fetch-deps 2>&1 | tee "$fetch_log" \
     || { explain_setup_error "$(cat "$fetch_log")"; rm -f "$fetch_log"; die "./target/release/al-test-cli --root . --all-versions --fetch-deps failed (output above: the artifact feed, or the oracle and the pin disagree). Nothing was listed and no golden file was written. Run again when it passes"; }
   rm -f "$fetch_log"
+  awaiting_check
 
   # Lines for the new cases that do not pass, stale lines deleted. A pass that exits 1 is not final: the golden files
   # below change what the runtime compiles, so the lists are pruned again after them.
   list_pass --list-new-cases HEAD --prune-not-passing
 
-  # 6a. The golden files that depend on the corpus (pinned_columns.rs, expected-unresolved.txt): regenerated here, so
-  # the pull request does not fail on stale ones. They belong in the bump commit.
+  # 6a. The golden files of corpus_resolve_deps (pinned_columns.rs, expected-unresolved.txt), which need Microsoft's
+  # apps: regenerated here, so the pull request does not fail on stale ones. They belong in the bump commit. (The
+  # tables derived from corpus files alone were written in 6e, before the first list pass.)
   # The tests read Microsoft's apps of the pinned BC 27 build from the cache and fail before they write when the
   # System app or Base Application is not loaded: a golden file written without them would list every Microsoft
   # reference as unresolved and then agree with itself.
@@ -159,6 +242,24 @@ PY
   echo "add to the bump commit: $golden"
   cargo build --release -q
   list_pass --prune-not-passing
+  if [ -n "$before" ]; then
+    echo "pass-loss table (ADR-081; the blocking losses must be 0: a flagged pass may go only for an assumption the awaiting check blocks):"
+    sed 's/^/  /' "$loss_file"
+    if ! python3 "$here/pass_loss_gate.py" "$loss_file" >/dev/null 2>&1; then
+      todo+=("pass loss: a pass the pin does not show wrong became failed or not run (table above); a bump never takes one (ADR-081)")
+    fi
+  fi
+  # ADR-081 decision 1b: the bot's commit gate on the list lines, here for the lines a person adds by hand. The pin
+  # moves, so a line for a case the base oracle had exits 6 (5: it hides a pass the pin does not show wrong).
+  if [ -n "$before" ]; then
+    changes_rc=0
+    loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
+    changes_out="$(./target/release/al-test-cli --root . --list-changes HEAD "${loss[@]}" 2>&1)" || changes_rc=$?
+    if [ "$changes_rc" != 0 ]; then
+      printf '%s\n' "$changes_out" | sed 's/^/  /'
+      todo+=("the list lines (--list-changes HEAD exits $changes_rc, above): a bump adds lines only for new cases, never one that hides a lost pass (ADR-081 decision 1b)")
+    fi
+  fi
   if [ "$list_rc" = 1 ]; then
     todo+=("the not-passing lists: fix each regression and each case without an outcome listed above (the bump added no line for them)")
   fi
@@ -172,11 +273,29 @@ PY
   }
 fi
 
-# 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
-# crates/al-builtins/src/assumptions.rs): each must go (the pin agrees) or its code be fixed (the pin disagrees).
-# The bump goes on; ./check.sh fails until they are dealt with.
-echo "assumptions waiting for a corpus pin:"
-./target/release/al-test-cli --root . --awaiting-assumptions 2>&1 | grep -E "^(assumption |warning: assumption |awaiting assumptions: )" || echo "  the check failed (lines above): remove each assumption whose pin landed, or fix its code, before ./check.sh"
+if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
+  echo "serving pending, per area (one runner issue per area):"
+  grep -E "^pending-serve " "$pending_file" | sed 's/^/  /' || echo "  none"
+fi
+if [ "${CORPUS_BUMP_LISTS:-1}" != 0 ]; then
+  # The area issues follow only a committed bump (ADR-081 decision 2): keep the output, print the command.
+  kept="$HOME/.cache/al-runtime/corpus-bump/awaiting-${sha:0:12}.txt"
+  mkdir -p "${kept%/*}" && cp "$pending_file" "$kept"
+  echo "after the bump commit, update the area issues: python3 -I tools/corpus_bump_area_issues.py --pin $sha $kept"
+fi
+if [ -n "$body" ] && [ -f "$body" ]; then
+  {
+    echo
+    echo "## Pass loss (ADR-081)"
+    echo
+    if [ -n "$before" ]; then sed 's/^/    /' "$loss_file"; else echo "not measured (CORPUS_BUMP_LISTS=0)"; fi
+    echo
+    echo "## Serving pending, per area (ADR-081)"
+    echo
+    grep -E "^pending-serve " "$pending_file" | sed 's/^/- /' || echo "none"
+  } >> "$body"
+fi
+rm -f "$loss_file" "$pending_file"
 
 # 7. The harness counts: totals per major and the BC 29 area totals the harness asserts.
 dir="$(mktemp -d)"
@@ -203,6 +322,7 @@ if [ -n "$prs" ]; then
   pargs=(--root "$root" --prs "$prs")
   [ "$dry" = 0 ] || pargs+=(--dry-run)
   [ -z "$body" ] || pargs+=(--body "$body")
+  [ "$dry" = 1 ] || old_pin_report
   python3 -I "$here/corpus_bump_pr.py" "${pargs[@]}" || exit $?
   [ "$dry" = 0 ] || exit 0
   old="$(git -C "$root" ls-tree HEAD corpus | awk '{print $3}')"
@@ -257,11 +377,13 @@ xml_of() {
   z="$(zip_of "$1")" || return 1
   unzip -Z1 "$z" | grep '\.xml$' | head -n 1
 }
-declare -A oracle_id onprem_id dotnet_id testlib_id isol_id tryw_id
+# The roles (tools/corpus_bump_suites.py, one row per JUnit file of a corpus CI job): "<JUnit file> <oracle file> <label>".
+mapfile -t roles < <(python3 -I "$here/corpus_bump_suites.py" roles)
+[ "${#roles[@]}" -gt 0 ] || die "tools/corpus_bump_suites.py roles printed no role (its error is above)"
+# "<leg>:<JUnit file>" -> the artifact id of that role in that leg.
+declare -A role_id oracle_id onprem_id
 for leg in $legs; do
   # Two artifacts: the oracle (larger) and the OnPrem file. Three (since the OnPrem DotNet app runs in CI): the DotNet file is the smallest.
-  # Four (since the TestLibraries job): the roles are read from the XML file names below.
-  tl=0 isol=0 tw=0
   read -r n big mid small < <(python3 -c '
 import json, sys
 a = [x for x in json.loads(sys.argv[1]).get("artifacts", []) if x.get("name") == "junit-test-results-" + sys.argv[2]]
@@ -273,49 +395,37 @@ elif n == 3:
     print(n, a[2]["id"], a[1]["id"], a[0]["id"])
 else:
     print(n, 0, 0, 0)' "$arts" "$leg")
+  role_id[$leg:junit-al-language.xml]=$big
+  role_id[$leg:junit-al-language-onprem.xml]=$mid
+  role_id[$leg:junit-al-language-onprem-dotnet.xml]=$small
   if [ "$n" -gt 3 ]; then
-    # A job rerun (corpus run 39303760055, attempt 2) keeps the first attempt's artifact under the same name.
-    # The role is the XML file each artifact holds; per role the newest artifact is the rerun's.
-    big=0 mid=0 small=0 tl=0 isol=0 tw=0
+    # More (since the TestLibraries job): the role is the XML file each artifact holds, a file no role names is refused.
+    # A job rerun (corpus run 39303760055, attempt 2) keeps the first attempt's artifact under the same name: per role
+    # the newest artifact is the rerun's.
+    for r in "${roles[@]}"; do role_id[$leg:${r%% *}]=0; done
     while read -r id; do
       # A command substitution cannot stop the script: a failed download is caught here (gh printed its error).
       xml="$(xml_of "$id")" || die "downloading artifact $id of junit-test-results-$leg failed (the gh error is above)"
-      case "$xml" in
-        junit-al-language.xml) [ "$big" != 0 ] || big=$id ;;
-        junit-al-language-onprem.xml) [ "$mid" != 0 ] || mid=$id ;;
-        junit-al-language-onprem-dotnet.xml) [ "$small" != 0 ] || small=$id ;;
-        # The TestLibraries job runs with Microsoft's Tests-TestLibraries and Data Archive installed: the oracle of the
-        # suite testlibraries, which runs in an environment of its own (oracle.toml `extra_apps`).
-        junit-al-language-testlibraries.xml) [ "$tl" != 0 ] || tl=$id ;;
-        # The Isolation Disabled job (corpus tests/al-language-isolation-disabled, test runner 130451): the oracle of the
-        # suite isolation-disabled. It runs in the main environment under its own runner, so it needs no pass of its own.
-        junit-al-language-isolation-disabled.xml) [ "$isol" != 0 ] || isol=$id ;;
-        # The TryWrites job (corpus tests/al-language-trywrite-allowed) runs BC with the server setting
-        # DisableWriteInsideTryFunctions=false: the oracle of the suite trywrite-allowed, which runs in a pass of its own
-        # with that setting (oracle.toml `server_settings`).
-        junit-al-language-trywrite-allowed.xml) [ "$tw" != 0 ] || tw=$id ;;
-        *) die "artifact $id of junit-test-results-$leg holds no known JUnit file" ;;
-      esac
+      [ -n "${role_id[$leg:$xml]+set}" ] || die "artifact $id of junit-test-results-$leg holds no known JUnit file"
+      [ "${role_id[$leg:$xml]}" != 0 ] || role_id[$leg:$xml]=$id
     done < <(python3 -c '
 import json, sys
 a = [x for x in json.loads(sys.argv[1]).get("artifacts", []) if x.get("name") == "junit-test-results-" + sys.argv[2]]
 a.sort(key=lambda x: x.get("created_at", ""), reverse=True)
 print("\n".join(str(x["id"]) for x in a))' "$arts" "$leg")
-    { [ "$big" != 0 ] && [ "$mid" != 0 ]; } || die "run $run: junit-test-results-$leg lacks the oracle or the OnPrem file"
+    { [ "${role_id[$leg:junit-al-language.xml]}" != 0 ] && [ "${role_id[$leg:junit-al-language-onprem.xml]}" != 0 ]; } \
+      || die "run $run: junit-test-results-$leg lacks the oracle or the OnPrem file"
   fi
-  { [ "$n" -ge 2 ]; } || die "run $run has $n artifact(s) named junit-test-results-$leg, expected 2 to 6 (the oracle, the OnPrem file, the OnPrem DotNet file, the TestLibraries file, the Isolation Disabled file and the TryWrites file)"
-  oracle_id[$leg]=$big
-  onprem_id[$leg]=$mid
-  dotnet_id[$leg]=$small
-  testlib_id[$leg]=$tl
-  isol_id[$leg]=$isol
-  tryw_id[$leg]=$tw
-  line="$leg: oracle artifact $big, onprem artifact $mid"
-  [ "$small" = 0 ] || line="$line, dotnet artifact $small"
-  [ "$tl" = 0 ] || line="$line, testlibraries artifact $tl"
-  [ "$isol" = 0 ] || line="$line, isolation-disabled artifact $isol"
-  [ "$tw" = 0 ] || line="$line, trywrite-allowed artifact $tw"
-  echo "$line"
+  { [ "$n" -ge 2 ]; } || die "run $run has $n artifact(s) named junit-test-results-$leg, expected 2 or more (the oracle, the OnPrem file and one per other JUnit file of tools/corpus_bump_suites.py)"
+  oracle_id[$leg]=${role_id[$leg:junit-al-language.xml]}
+  onprem_id[$leg]=${role_id[$leg:junit-al-language-onprem.xml]}
+  line=""
+  for r in "${roles[@]}"; do
+    read -r xml _ label <<< "$r"
+    id=${role_id[$leg:$xml]:-0}
+    [ "$id" = 0 ] || line="${line:+$line, }$label artifact $id"
+  done
+  echo "$leg: $line"
 done
 
 old="${CORPUS_BUMP_PIN:-$(git -C "$root" ls-tree HEAD corpus 2>/dev/null | awk '{print $3}')}"
@@ -335,17 +445,17 @@ fetch_xml() { # leg, artifact id, oracle file name
   printf '%s %s %s\n' "$leg" "$dest" "$(basename "$xml")" >> "$tmp/files.txt"
 }
 : > "$tmp/files.txt"
+# SUITE_IDS of corpus_bump_edit.py: the artifact of each suite's file per major (the onprem suite's goes in the positional
+# arguments). corpus_bump_edit.py adds a suite a version lacks.
+suite_ids=""
 for leg in $legs; do
-  fetch_xml "$leg" "${oracle_id[$leg]}" junit.xml
-  fetch_xml "$leg" "${onprem_id[$leg]}" junit-onprem.xml
-  # The DotNet file is the oracle of the onprem-dotnet suite of oracle.toml.
-  if [ "${dotnet_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${dotnet_id[$leg]}" junit-dotnet.xml; fi
-  # The TestLibraries file is the oracle of the testlibraries suite.
-  if [ "${testlib_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${testlib_id[$leg]}" junit-testlibraries.xml; fi
-  # The Isolation Disabled file is the oracle of the isolation-disabled suite (corpus_bump_edit.py adds the suite).
-  if [ "${isol_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${isol_id[$leg]}" junit-isolation-disabled.xml; fi
-  # The TryWrites file is the oracle of the trywrite-allowed suite (corpus_bump_edit.py adds the suite).
-  if [ "${tryw_id[$leg]}" != 0 ]; then fetch_xml "$leg" "${tryw_id[$leg]}" junit-trywrite-allowed.xml; fi
+  for r in "${roles[@]}"; do
+    read -r xml file label <<< "$r"
+    id=${role_id[$leg:$xml]:-0}
+    [ "$id" != 0 ] || continue
+    fetch_xml "$leg" "$id" "$file"
+    case "$label" in oracle|onprem) ;; *) suite_ids="$suite_ids $label:${leg%%.*}=$id" ;; esac
+  done
 done
 # The checks of the files (ADR-077 decisions 4, 5 and 7): the oracle.toml fields go to provenance-summary.json.
 CORPUS_BUMP_GH="$gh" python3 -I "$here/corpus_bump_provenance.py" files --state "$tmp/provenance.json" \
@@ -367,6 +477,7 @@ echo "docs/probes-needed.md table rows before: $(probe_rows)"
 if [ "$dry" = 1 ]; then
   echo "would move corpus to $sha, copy the artifacts above into oracle/27, 28, 29,"
   echo "update oracle/oracle.toml and oracle/README.md, the not-passing lists and the harness counts"
+  echo "suite artifacts for oracle.toml:${suite_ids:- none}"
   echo "dry run: nothing changed"
   exit 0
 fi
@@ -384,7 +495,8 @@ for leg in $legs; do
   before_onprem[$leg]="$(cases "$root/oracle/$major/junit-onprem.xml")"
 done
 
-# 3. The submodule.
+# 3. The submodule, after the old pin's pass-rate report (ADR-081).
+old_pin_report
 git -C "$corpus" checkout -q "$sha"
 
 # 4. The oracle files, copied unchanged.
@@ -412,10 +524,7 @@ for leg in $legs; do
 done
 released=""
 [ -f "$tmp/released-minors.json" ] && released="$tmp/released-minors.json"
-DOTNET_IDS="27=${dotnet_id[27.5]} 28=${dotnet_id[28.5]} 29=${dotnet_id[29.0]}" \
-  TESTLIB_IDS="27=${testlib_id[27.5]} 28=${testlib_id[28.5]} 29=${testlib_id[29.0]}" \
-  ISOL_IDS="27=${isol_id[27.5]} 28=${isol_id[28.5]} 29=${isol_id[29.0]}" \
-  TRYW_IDS="27=${tryw_id[27.5]} 28=${tryw_id[28.5]} 29=${tryw_id[29.0]}" \
+SUITE_IDS="$suite_ids" \
   PROVENANCE="$tmp/provenance-summary.json" RELEASED_MINORS="$released" python3 "$here/corpus_bump_edit.py" "$root" "$sha" "$run" "${args[@]}"
 
 finish "run $run"

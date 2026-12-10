@@ -429,7 +429,7 @@ impl<'a, S: Space + ?Sized> Tables<'a, S> {
     }
 
     /// The routine of interface `iface` that declares procedure `name` with these parameters: its default body when a
-    /// codeunit does not declare the member (codeunits/CwDefaultInterfaceMethods.al:20-33). A member without a body is
+    /// codeunit does not declare the member (corpus:interface:"LT CW I68"/Req, corpus:interface:"LT CW I68"/Opt, corpus:interface:"LT CW I68"/Chain). A member without a body is
     /// a declaration alc makes every implementer declare, so only a default body is ever reached here.
     fn default_body(&self, iface: usize, name: &str, params: &[String]) -> Option<usize> {
         let keys = self.space.routines(iface);
@@ -463,6 +463,7 @@ impl<'a, S: Space + ?Sized> Tables<'a, S> {
                 interface,
                 name,
                 params,
+                omitters_left_off,
             } => {
                 let i = self.object(from, interface)?;
                 let mut targets = Vec::new();
@@ -483,10 +484,11 @@ impl<'a, S: Space + ?Sized> Tables<'a, S> {
                     let Some(r) = exact.or(same.first().copied()) else {
                         // The interface's default body, for a codeunit that does not declare the member and has
                         // no local procedure of its name (what lowering lists, `Lowerer::interface_call`).
-                        // A local procedure of the name beside the default leaves the codeunit off the targets.
+                        // A local procedure of the name beside the default leaves the codeunit off the targets, and so
+                        // does a call lowering marked `omitters_left_off`.
                         let own_local = keys.iter().any(|k| k.local && !k.trigger && k.name == *name);
                         if let Some(d) = self.default_body(i, name, params) {
-                            if own_local {
+                            if own_local || *omitters_left_off {
                                 continue;
                             }
                             targets.push((cu, al_ir::walk::DEFAULT_BODY));
@@ -1124,6 +1126,7 @@ impl Merges {
                     for (name, r) in &m.triggers {
                         c.ext_triggers.push((name.clone(), *e, *r));
                     }
+                    al_ir::apply_modify_arithmetic(&mut c.client_arithmetic, &m.props, &m.client_arithmetic);
                     if al_ir::Control::sets_caption(&m.props) {
                         c.caption_modifies.push((*e, m.name.clone()));
                     }
@@ -1900,6 +1903,7 @@ mod tests {
             source_text: None,
             bare_quoted_ext_source: false,
             visible_row_field: None,
+            client_arithmetic: Vec::new(),
             factbox: false,
             fixed_or_grid: false,
         }
@@ -1959,6 +1963,7 @@ mod tests {
                         name: name.into(),
                         props: vec![(prop.into(), al_ir::PropVal::Lit("'X'".into()))],
                         triggers: vec![],
+                        client_arithmetic: vec![],
                     })
                     .collect(),
                 ..Default::default()

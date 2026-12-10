@@ -55,40 +55,45 @@ pub const ENVIRONMENT: &str = "System.Environment";
 
 /// `System.IO.Compression.GZipStream`, behind System Application's "Data Compression".
 /// The exceptions `GetLastErrorObject` answers and the `System.Type` of `GetType()` on them
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObject.al).
+/// (corpus:"LT LEO Tests").
 pub const NCL_DIALOG_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException";
 pub const RECORD_NOT_FOUND_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavCSideRecordNotFoundException";
 pub const AL_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavALException";
 /// A failing `TestField`, an `Evaluate` without a return value, and the base exception of a division by zero
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/GetLastErrorObjectKinds.al).
+/// (corpus:"LT LEK Tests").
 pub const TEST_FIELD_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavTestFieldException";
 pub const NCL_EVALUATE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLEvaluateException";
 pub const DIVIDE_BY_ZERO_EXCEPTION: &str = "System.DivideByZeroException";
 /// The exception `GetLastErrorObject` answers after a .NET exception of a DotNet call, and its inner exception, the .NET
-/// exception (al-vm `dotnet/invoke_exception.rs`; corpus PR 1365, onprem-dotnet dotnet/dotnet/DotNetExceptionOutcome.al:305-386).
+/// exception (al-vm `dotnet/invoke_exception.rs`; corpus PR 1365, onprem-dotnet corpus:"DnExc Outcome").
 /// The inner one is no real CLR type name: a registry type of the .NET exception's own name would take the members of the host's
 /// objects of that type.
 pub const NCL_DOTNET_INVOKE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDotNetInvokeException";
 pub const DOTNET_INVOKE_INNER_EXCEPTION: &str = "<inner exception of NavNCLDotNetInvokeException>";
+/// The exception of `RecordRef.Get` of a RecordId of no table with the result used (`ExceptionKind::MetadataNotFound`).
+pub const METADATA_NOT_FOUND_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavMetadataNotFoundException";
+/// The NavALException of that Get as a statement (`ExceptionKind::MissingObject`): no real CLR type name, so that it has only
+/// the members measured for it (`Message`, `GetType`, whose FullName is [`AL_EXCEPTION`]).
+pub const MISSING_OBJECT_EXCEPTION: &str = "<NavALException of RecordRef.Get of a RecordId of no table>";
 /// The inner exception of a `NavALException`: only that it is not null is pinned, so it has no member.
 pub const AL_INNER_EXCEPTION: &str = "<inner exception of NavALException (type not pinned)>";
 /// What `GetLastErrorObject` answers when there is no last error (after `ClearLastError`): `IsNull` is true and
-/// `Format` is 'null' (GetLastErrorObject.al:295-298), but a member raises the not-instantiated error, as for an
+/// `Format` is 'null' (corpus:"LT LEO Tests"/GetLastErrorObject_AfterClearLastError_EachFieldGuarded), but a member raises the not-instantiated error, as for an
 /// unassigned variable. It is not `Value::Null`, because `Format` of an unassigned variable is not 'null'
-/// (TestDotNetValueKindsContracts.al:15).
+/// (the file header of corpus:"Test DotNet Value Kinds").
 pub const NULL_EXCEPTION: &str = "<no last error>";
 /// What a `var` parameter holds while it stands for a `[RunOnClient]` variable: the null of a client-side variable. A test
 /// session has no client, so the variable never holds an object; the marker only tells the calls on the parameter that
 /// they run on the client (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:282-302,
 /// Y16_RunOnClient_CreateThroughVarParameter). `IsNull` is true.
 pub const RUN_ON_CLIENT_NULL: &str = "<null of a [RunOnClient] variable>";
-/// The error of a `[RunOnClient]` call in a test session (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:132-133).
+/// The error of a `[RunOnClient]` call in a test session (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor).
 pub const DOTNET_FROM_AL_NOT_SUPPORTED_TEXT: &str =
     "The operation cannot complete because it uses a feature that is not supported (.NET Framework Interoperability.)";
 pub const DOTNET_FROM_AL_NOT_SUPPORTED_CODE: &str = "DotNetFromAlNotSupported:DotNetFromAlNotSupported";
 
 /// The client feature types whose static `IsAvailable()` answers No in a test session, on a `[RunOnClient]` variable
-/// (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:99-120, the seven types of the probe).
+/// (corpus:"LT BG RunOnClient"/BG_RunOnClient_ClientFeatures_IsAvailable, the seven types of the probe).
 pub fn is_client_capability(clr_type: &str) -> bool {
     [
         "Microsoft.Dynamics.Nav.Client.Capabilities.CameraProvider",
@@ -119,7 +124,7 @@ pub const CAMERA_PROVIDER: &str = "Microsoft.Dynamics.Nav.Client.Capabilities.Ca
 pub const RUNTIME_TYPE: &str = "<Type of a last-error exception>";
 
 /// What an AL `OutStream` or `InStream` is when a `DotNet` System.IO.Stream variable holds it: its run-time type name
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet/SgDotNetStreams.al:118, :387), served by al-vm `dotnet/blob_stream.rs`.
+/// (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe, corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead), served by al-vm `dotnet/blob_stream.rs`.
 pub const NAV_BLOB_STREAM: &str = "Microsoft.Dynamics.Nav.Runtime.NavBLOB+InternalStream";
 /// What `GetType()` of that stream answers (only `FullName` is pinned). Not a real CLR type name, as for [`RUNTIME_TYPE`].
 pub const NAV_BLOB_STREAM_TYPE: &str = "<Type of NavBLOB+InternalStream>";
@@ -169,6 +174,8 @@ pub const VSCODE_REQUEST_HELPER: &str = "Microsoft.Dynamics.Nav.Runtime.VSCodeRe
 pub const AL_SEARCH: &str = "Microsoft.Dynamics.Nav.DataSearch.AL.ALSearch";
 /// The server class behind System Application's "Type Helper".NewLine (al-vm `dotnet/system_environment.rs`).
 pub const SYSTEM_ENVIRONMENT: &str = "Microsoft.Dynamics.Nav.SystemEnvironment.SystemEnvironment";
+/// The server class behind Base Application's "Image Handler Management" (al-vm `dotnet/image_handler.rs`).
+pub const IMAGE_HANDLER: &str = "Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler";
 
 pub const SIGS: &[(&str, &str, Ret)] = &[
     (GRAPH_QUERY, "GraphQuery", Ret::Object),
@@ -272,6 +279,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (NCL_EVALUATE_EXCEPTION, "GetType", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "InnerException", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "ToString", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "Message", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "GetType", Ret::Object),
+    (MISSING_OBJECT_EXCEPTION, "Message", Ret::Text),
+    (MISSING_OBJECT_EXCEPTION, "GetType", Ret::Object),
     (DIVIDE_BY_ZERO_EXCEPTION, "Message", Ret::Text),
     (DIVIDE_BY_ZERO_EXCEPTION, "GetType", Ret::Object),
     (NCL_DOTNET_INVOKE_EXCEPTION, "Message", Ret::Text),
@@ -367,6 +378,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (SYSTEM_ENVIRONMENT, "NewLine", Ret::Text),
     (SYSTEM_ENVIRONMENT, "ToString", Ret::Text),
     (SYSTEM_ENVIRONMENT, "Equals", Ret::Boolean),
+    (IMAGE_HANDLER, "ImageHandler", Ret::Object),
+    (IMAGE_HANDLER, "Width", Ret::Integer),
+    (IMAGE_HANDLER, "Height", Ret::Integer),
+    (IMAGE_HANDLER, "ResizeImage", Ret::Object),
 ];
 
 /// The declared result of `member` on `clr_type`, if the runtime provides that member.

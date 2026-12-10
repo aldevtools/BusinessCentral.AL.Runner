@@ -1,5 +1,5 @@
 //! Text order for `<`, `>`, `<=` and `>=`: the culture order of the en-US service tier, not code
-//! points (types/TestFormatEvaluateTextContracts.al:Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality).
+//! points (corpus:"Probe Format Eval Text"/Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality).
 //!
 //! Three levels, as in a UCA collation: letters compare by base letter first (`a` before `b`
 //! whatever the case, punctuation before digits before letters, a space before a letter); an accent
@@ -26,7 +26,7 @@ const SYMBOLS: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 /// ASCII punctuation and symbols in the order of the keys of a normal record (SQL Server), lowest first; the hyphen and the
 /// apostrophe are not here, as they do not count at the first level ([`compare_key`]). Measured: record/keys-sorting/
 /// KeyPunctuationOrder.al:194-236 (staging r6980), the same for a Code and a Text key and at the start, inside and at the end of a
-/// value. A double quote before a comma agrees with format-evaluate/Y14Small.al:173.
+/// value. A double quote before a comma agrees with corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey.
 const KEY_SYMBOLS: &str = " !\"#$%&()*,./:;?@[\\]^_`{|}~+<=>";
 
 /// Accented Latin-1 letters and the base letter they fold to.
@@ -116,11 +116,11 @@ pub fn compare_total(a: &str, b: &str) -> Ordering {
 /// The order of two keys of a normal record (record/keys-sorting/KeyPunctuationOrder.al:194-251, :277-310, staging r6980; al-runner issue
 /// 6980): a hyphen and an apostrophe do not count first (`A-B` and `A'B` sort next to `AB`, `TTS.001` before `TTS-HD.001`);
 /// of two texts that tie without them, the one without comes first and an apostrophe before a hyphen (`AB`, `A'B`, `A-B`; `A`,
-/// `A'`, `A-`), and fewer hyphens before more (`-5` before `--5`, record/AsCodeKeySigns.al:56). Two texts that still tie (the
+/// `A'`, `A-`), and fewer hyphens before more (`-5` before `--5`, corpus:"LT AS Code Key Signs"/Order_Ascending). Two texts that still tie (the
 /// same characters in other places, not pinned) are ordered by code point, so the order stays total.
 ///
-/// A temporary record uses this order too: KeyPunctuationOrder.al (codeunit 95572) expects every temporary value (ascending,
-/// descending, ranges, compare and wildcard filters, :199-296) to equal the normal record's.
+/// A temporary record uses this order too: corpus:"LT R6 Key Punctuation" (codeunit 95572) expects every temporary value (ascending,
+/// descending, ranges, compare and wildcard filters, corpus:"LT R6 Key Punctuation"/Order_Leading, corpus:"LT R6 Key Punctuation"/Order_Interior, corpus:"LT R6 Key Punctuation"/Order_Trailing, corpus:"LT R6 Key Punctuation"/Order_IssueValues, corpus:"LT R6 Key Punctuation"/ObserveIssueFilters, corpus:"LT R6 Key Punctuation"/IssueValues_CodeFilters) to equal the normal record's.
 pub fn compare_key(a: &str, b: &str) -> Ordering {
     let ignorable = |c: char| matches!(c, '-' | '\'');
     if !a.contains(ignorable) && !b.contains(ignorable) {
@@ -333,7 +333,7 @@ fn compare_general(a: &str, b: &str, total: bool) -> Result<Ordering, String> {
 /// The order of two text key values: trailing blanks do not count, the letters compare without regard to their case first
 /// (collation order), and two texts that differ only in case are ordered by it (`a` before `A`), so they are two keys. A
 /// character the collation has no weight for falls back to the code point order of the trimmed texts
-/// (record/crud/RcAGetFind.al:Get_Text_Key, Find_Text_Key_Case_Insensitive).
+/// (corpus:"LT RcA GetFind"/Get_Text_Key, Find_Text_Key_Case_Insensitive).
 pub fn text_key_order(a: &str, b: &str) -> Ordering {
     // The common case first, without trimming or copying: byte-equal texts are equal, and two texts that first differ
     // at an upper-case letter or a digit are ordered by that byte (the collation agrees with the code points there), or,
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn the_pinned_order() {
-        // types/TestFormatEvaluateTextContracts.al:Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality.
+        // corpus:"Probe Format Eval Text"/Operators_TextComparison_IsCultureOrderAndCaseSensitiveEquality.
         for (a, b) in [
             ("a", "A"),
             ("a", "B"),
@@ -477,7 +477,7 @@ mod tests {
             "A¦A'¦A-¦A!¦A\"¦A#¦A$¦A%¦A&¦A(¦A)¦A*¦A,¦A.¦A/¦A:¦A;¦A?¦A@¦A[¦A\\¦A]¦A^¦A_¦A`¦A{¦A|¦A}¦A~¦A+¦A<¦A=¦A>¦A0¦A9¦AA¦B",
             // Order_IssueValues.
             "A.B¦AB¦A-B¦TTS.001¦TTSA¦TTS-A¦TTS-HD.001",
-            // record/AsCodeKeySigns.al:56.
+            // corpus:"LT AS Code Key Signs"/Order_Ascending.
             "+5¦-+5¦+A¦0¦-0¦5¦-5¦--5¦A¦-A",
         ];
         for list in lists {

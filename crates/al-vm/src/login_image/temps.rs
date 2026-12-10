@@ -104,7 +104,7 @@ impl Maker<'_> {
         let Some((key, inserter)) = &image.empty_blob_insert else {
             return;
         };
-        let key = self.values(key);
+        let key = self.field_values(key);
         let Some(record) = inserter.or(holder).and_then(|r| self.record_handle(r)) else {
             // A temporary table is in an image only through a record of it.
             return self.broke("a temporary table no record names");

@@ -1,8 +1,9 @@
 //! The delete of a stored Tenant Permission Set row with App ID zero that Tenant Permission or Tenant Permission Set Rel. rows
-//! name (crates/al-vm/src/tenant_set_delete.rs): BC deletes those rows with the set (corpus probe TenantSetDeleteCascade.al,
-//! pinned: tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al). Shapes the probe does not measure are
+//! name (crates/al-vm/src/tenant_set_delete.rs): BC deletes those rows with the set (corpus probe corpus:"XP TSDC Tests",
+//! pinned: corpus:"XP TSDC Tests"). Shapes the probe does not measure are
 //! refused; a delete no row names keeps main's result. No test goes through an assumption.
 
+use super::corpus_file::{corpus_file, probe_observer};
 use super::y48_platform_probes::{outcomes, outcomes_with_hits};
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
@@ -67,7 +68,7 @@ const KEPT: &str = r#"
     Setup(); S.Get(S."App ID", 'KEPT'); S."Role ID" := 'NOSET'; AddPerm('NOSET', 18); if S.Delete() then; Error(Left()); end;
 "#;
 
-/// The probe's delete forms (TenantSetDeleteCascade.al:111-197) and a set that only a Rel. row of another set names: the set's
+/// The probe's delete forms (corpus:"XP TSDC Tests") and a set that only a Rel. row of another set names: the set's
 /// rows go with it.
 const CASCADE: &str = r#"
   [Test] procedure ByDelete() var S: Record "Tenant Permission Set"; begin Setup(); S.Get(S."App ID", 'GONE'); S.Delete(); Error(Left()); end;
@@ -207,7 +208,7 @@ fn other_tenant_permission_set_deletes_keep_mains_result() {
     assert_eq!(failed_with(&o, "OtherAppPermOnly"), "0 1 0");
 }
 
-/// The probe's measured result: `sets=1 perms gone=0 perms kept=1 rel of gone=0 rel of kept=0` (TenantSetDeleteCascade.al:121),
+/// The probe's measured result: `sets=1 perms gone=0 perms kept=1 rel of gone=0 rel of kept=0` (corpus:"XP TSDC Tests"/TSDC_Delete),
 /// here counted over the whole tables; no pass goes through an assumption.
 #[test]
 fn deleting_a_set_takes_its_permission_rows_with_it() {
@@ -291,10 +292,8 @@ fn reason(name: &str) -> &'static str {
 /// one with a bound Tenant Permission subscriber, whose event arguments the probe does not log.
 #[test]
 fn the_probe_passes() {
-    const PROBE: &str =
-        include_str!("../../../../corpus/tests/al-language/permissions/permission-sets/TenantSetDeleteCascade.al");
-    const OBSERVER: &str = include_str!("../../../../corpus/tests/al-language/_fixtures/ProbeObserver.Codeunit.al");
-    let o = outcomes_with_hits(&format!("{PROBE}\n{OBSERVER}"), "XP TSDC Tests");
+    let probe = corpus_file(r#"corpus:"XP TSDC Tests""#);
+    let o = outcomes_with_hits(&format!("{probe}\n{}", probe_observer()), "XP TSDC Tests");
     assert_eq!(o.len(), 8, "{o:?}");
     for (name, out, hits) in &o {
         if name == "TSDC_DeleteAllPermSubscriber" {

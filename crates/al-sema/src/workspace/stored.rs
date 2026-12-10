@@ -181,7 +181,15 @@ impl Workspace {
             .map(|i| app_symbols.get(i).cloned().flatten().unwrap_or_else(|| symbols.clone()))
             .collect();
         let diagnostics = diagnostics.iter().map(StoredDiagnostic::to_diagnostic).collect();
-        let mut ws = Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, Some(diagnostics));
+        let mut ws = Workspace::load_given(
+            apps,
+            kinds,
+            symbols,
+            symbols_of,
+            loaders,
+            indexes,
+            super::Given::Stored(diagnostics),
+        );
         if let Some(c) = compiled {
             if c.len() != ws.objects.len() {
                 let why = "the entry's compiled objects do not fit the workspace".to_string();
@@ -279,6 +287,7 @@ fn file_object(o: &ObjectSym) -> FileObject {
         offset,
         ordinal: _,
         extends,
+        extends_more,
         implements,
         subscribers,
         scanned_properties,
@@ -292,6 +301,7 @@ fn file_object(o: &ObjectSym) -> FileObject {
         name: name.clone(),
         offset: *offset,
         extends: extends.clone(),
+        extends_more: extends_more.clone(),
         implements: implements.clone(),
         subscribers: subscribers.clone(),
         properties: scanned_properties.clone(),

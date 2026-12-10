@@ -33,16 +33,17 @@
 //!   per run, `host::RunClock`; `Key::clock`, the session's clock before the login). `field clock_set`,
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
-//!   `field messages`, `field captured`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
-//!   `field slept`, `field skipped`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
+//!   `field messages`, `field captured`, `field frames`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
+//!   `field slept`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
 //!   `field leak_hits`, `field onrun_carry`, `field read_tables`, `field discovery`, `field on_run_rows`,
 //!   `field report_unpinned_errors`, `field skip_after_timeout`, `field stop`, `field stop_trigger`, `field runner`,
 //!   `field watch`, `field singles_past_stop`, `field singles_out`, `field unfinished_after_start`,
-//!   `field refused_mid_run`, `field test_panicked`, `field unfinished_at`, `field order_hints`,
-//!   `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`: after (what to capture, the
+//!   `field refused_mid_run`, `field after_refused`, `field refusal_sites`, `field test_panicked`, `field unfinished_at`,
+//!   `field order_hints`, `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`: after (what to capture, the
 //!   runner codeunit, the single instance watch, the carries and the leak are taken after the open; the numbers a test
 //!   took, its number and the carry places are read only by the order hint after the run; the rest chooses, limits or
-//!   reports the tests).
+//!   reports the tests). `field storage_calls`: after (counted from the end of the open, `Start::open`, and read only by
+//!   the carry walk after the run).
 //! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`).
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
@@ -66,12 +67,13 @@
 //!   its next run, and a carried baseline; read before any session opens a company).
 //! - `crates/al-testrun/src/runtime/discovery.rs` `static FOUND`: untouched (what the discovery run found in test codeunits'
 //!   `OnRun`; the login is not a test codeunit).
+//! - `crates/al-testrun/src/runtime/not_run_link.rs` `static STOPPED`: untouched (what a chain codeunit that was not run as
+//!   a whole wrote, filled at its end, `Start::note_stopped`; the login neither reads nor writes it).
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).
-//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static COMPANIES`, `static COMPANY_NAME`,
-//!   `static PUBLISH_ORDER_KNOWN`: key (a serve request sets them: `Key::run`, `RunSettings`, by content; the company name
-//!   also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
+//! - `crates/al-testrun/src/host.rs` `static SERVER_URL`, `static COMPANIES`, `static COMPANY_NAME`: key (a serve
+//!   request sets them: `Key::run`, `RunSettings`, by content; the company name also reaches `Key::company`). `static FILES_DIR`, `static ENVIRONMENT`, `static ON`: run (`OnceLock`s, set once
 //!   per process whatever a later request asks: `--files-dir`, `--environment`, `ALRUNNER_REAL_CLOCK`; a run with a
 //!   files directory or the real clock takes no start, `host::unkeyed`, `NotTaken::Unkeyed`). The run clock is begun
 //!   per run (`RunClock`, `Scratch::clock`), not kept here: `Key::clock` holds it.

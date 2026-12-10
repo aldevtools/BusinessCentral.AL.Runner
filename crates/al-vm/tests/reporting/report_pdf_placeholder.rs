@@ -424,7 +424,7 @@ codeunit 50957 "RPP Layout Subscriber"
 // Base Application's ReportManagement answers SelectedBuiltinLayoutType and SelectReportLayoutCode from table 9651 "Report
 // Layout Selection" and from the SingleInstance codeunit 9654 "Design-time Report Selection" (`report_management_stand_in`
 // holds them). A selection there can pick a layout that is not the report's default (an Excel layout writes no output:
-// reports/layouts-saveas/AMReportOutputTests.al:257 ExcelLayout_SaveAsPdf), so a placeholder is written only while none of
+// corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf ExcelLayout_SaveAsPdf), so a placeholder is written only while none of
 // them selects something other than an RDLC or Word layout of the report.
 const SELECTION: &str = r#"
 codeunit 50959 "RPP Selection Tests"
@@ -568,23 +568,33 @@ fn report_pdf_placeholder_a_word_layout_writes_a_pdf() {
     assert_eq!(al_testkit::text(run(SRC, "WordLayout")), "Yes|row1;row2;|%PDF-");
 }
 
+// The statement form of an Excel layout as Pdf raises ReportUnsupportedFormat (corpus pull request 1579,
+// reports/layouts-saveas/SaveAsTriggerErrors.al:604 `Pdf stmt`, assumption saveas-platform-error-before-triggers).
 #[test]
-fn report_pdf_placeholder_an_excel_layout_keeps_the_refusal() {
+fn report_pdf_placeholder_an_excel_layout_as_a_statement_raises_unsupported_format() {
+    assumptions::take_hits();
     match run(SRC, "ExcelLayout") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("as Pdf"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
+        Err(Signal::Error(e)) => {
+            assert_eq!(e.code, "ReportUnsupportedFormat");
+            assert_eq!(
+                e.message,
+                "The Pdf output format is not supported by the current report layout format."
+            );
+        }
+        other => panic!("expected the error, got {other:?}"),
     }
+    assert!(assumptions::take_hits().contains(&Assumption::SaveasPlatformErrorBeforeTriggers));
 }
 
-// An RDLC layout saved as Word writes the Word placeholder (CiReportRunLeads.al:674-692 SaveAs_RdlcOnly_WordExcel; ADR-040
+// An RDLC layout saved as Word writes the Word placeholder (corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel SaveAs_RdlcOnly_WordExcel; ADR-040
 // amendment 2026-11-11, `report_save`).
 #[test]
 fn report_pdf_placeholder_an_rdlc_layout_saved_as_word_writes_the_word_placeholder() {
     assert!(run(SRC, "WordFormat").is_ok());
 }
 
-// reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:372-388: Pdf of a processing-only report answers false
-// with this text, runs no trigger and writes nothing (also reports/runtime/LtTkShowPrintStatus.al:621 Proc_T_SaveAsPdf).
+// corpus:"Probe Col SaveAs"/SaveAs_Xml_ProcessingOnlyReport_IsRefused, corpus:"Probe Col SaveAs"/SaveAs_Xml_ErrorInATrigger_ReturnsFalseWithTheErrorText: Pdf of a processing-only report answers false
+// with this text, runs no trigger and writes nothing (also corpus:"LT TK ShowPrintStatus Test"/Proc_T_SaveAsPdf Proc_T_SaveAsPdf).
 #[test]
 fn report_pdf_placeholder_a_processing_only_report_keeps_the_pinned_answer() {
     assert_eq!(

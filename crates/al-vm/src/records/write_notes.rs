@@ -1,15 +1,67 @@
 //! Notes of a record's writes for `stale_verdict`.
 
 use super::*;
-use crate::state::{TxWrite, TxWriteKind};
+use crate::state::{TxWrite, TxWriteKind, WriteBy};
 
 impl Session {
-    /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`); a temporary table's is not
-    /// recorded, so its key is not worked out.
-    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64) {
+    /// Records an Insert of `rec` for `stale_verdict`, keyed as the SQL row is (`sql_key`), with its writer and RunTrigger
+    /// argument `run` (`TxWrite::by`); a temporary table's is not recorded, so its key is not worked out.
+    pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
-            self.note_write(rec, t, crate::state::TxWriteKind::Insert, &pk, before);
+            self.note_write(
+                rec,
+                t,
+                TxWriteKind::Insert,
+                &pk,
+                before,
+                (Some(WriteBy::of(rec, run)), Vec::new()),
+            );
+        }
+    }
+
+    /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
+    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
+    pub(super) fn note_modify(
+        &mut self,
+        rec: &Rec,
+        t: &TableDef,
+        pk: &[Value],
+        before: u64,
+        (run, changed): (bool, Vec<u32>),
+    ) {
+        self.note_write(
+            rec,
+            t,
+            TxWriteKind::Modify,
+            pk,
+            before,
+            (Some(WriteBy::of(rec, run)), changed),
+        );
+    }
+
+    /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
+    /// the row `new` a Modify writes (`TxWrite::changed`; none without a stored row). A pair of values that does not compare
+    /// counts as changed.
+    pub(super) fn modified_fields(t: &TableDef, old: Option<&[Value]>, new: &[Value]) -> Vec<u32> {
+        let Some(old) = old else { return Vec::new() };
+        t.fields
+            .iter()
+            .zip(old.iter().zip(new))
+            .filter(|(f, (a, b))| {
+                f.stored && f.id < 2_000_000_000 && !al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
+            })
+            .map(|(f, _)| f.id)
+            .collect()
+    }
+}
+
+impl WriteBy {
+    /// A write of the record variable `rec` with RunTrigger `run`.
+    pub(crate) fn of(rec: &Rec, run: bool) -> WriteBy {
+        WriteBy {
+            writer: Rc::as_ptr(rec) as usize,
+            run_trigger: run,
         }
     }
 }

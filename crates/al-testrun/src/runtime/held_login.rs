@@ -1,9 +1,11 @@
 //! The run's one login on the TestRunnerHub that a codeunit with RequiredTestIsolation = Disabled holds (assumption
 //! `hub-disabled-login-once`, corpus PR 1642; later runners: `hub-login-later-runners`, corpus PR 1644): which codeunit
-//! holds it (`login_once_on_hub`, `first_login`), how a later session takes it (`thaw_held`), which later codeunits run
-//! their own login (`runs_own_login`), in a session of their own (`own_session_id`), or see other rows (`login_rows_as_held`) and what their tests may not read
-//! (`held_reads`), and how a Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by
-//! run.rs `open_company` and `run_codeunit_inner`. Entry points: `HeldOpened::of`, `held_reads`.
+//! holds it (`login_once_on_hub`, `first_login`), how each session logs in (`login_plan`: a later session takes a held
+//! login with `thaw_held`), which later codeunits run their own login (`runs_own_login`), in the one session runner
+//! 130450 runs them in (`own_session_id`; corpus PR 1657), or see other rows (`login_rows_as_held`) and what their tests
+//! may not read (`held_reads`), the data its login runs again on without an image (`runner_login_data`), and how a
+//! Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by run.rs `open_company` and
+//! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened::of`, `held_reads`.
 
 use super::*;
 
@@ -36,22 +38,18 @@ pub(super) fn first_login(hub: bool, isolation: TestIsolation, session: &Session
         && !session.starts_from_what_a_codeunit_left()
 }
 
-/// A session that starts from data holding the run's one login takes that login's session state from its image in place
-/// of a second login, and what the runner noted of it, marked (LgnDisabledLoginWrites.al:471, :546: no second login;
-/// SingleInstance state lasts for the session, TestCuP7BReader.al:24-37). `None`: no image, or the session is not a thaw
-/// target; nothing of it changed.
+/// A session that starts from data holding a login it shares (`held`: the run's one login, or the login of the session
+/// runner 130450 runs its codeunits in, al-vm `Session::runner_login`) takes that login's session state from its image in
+/// place of a second login, and what the runner noted of it, marked (LgnDisabledLoginWrites.al:471, :546: no second
+/// login; SingleInstance state lasts for the session, corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft; runner 130450: corpus PR 1657,
+/// LgnRunnerSessions.al:424, :426). `None`: no image, or the session is not a thaw target; nothing of it changed.
 pub(super) fn thaw_held(
     session: &mut Session,
     held: &al_vm::HeldLogin,
 ) -> Option<(crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits)> {
     let opened = held_opened(held)?;
-    session.thaw_held_login().ok()?;
-    Some((
-        opened.wrote.clone(),
-        opened
-            .hits
-            .with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
-    ))
+    session.thaw_held_login(held).ok()?;
+    Some(opened.taken())
 }
 
 /// What the runner noted when the held login's session opened the company (`open_company`, `Session::hold_login`).
@@ -71,6 +69,16 @@ pub(super) struct HeldOpened {
 type RowsDigest = std::collections::BTreeMap<(String, u32), crate::login_replay::LinesDigest>;
 
 impl HeldOpened {
+    /// What a session that takes this login in place of a second one notes of it: its writes, and its marks with
+    /// `hub-disabled-login-once`.
+    fn taken(&self) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+        (
+            self.wrote.clone(),
+            self.hits
+                .with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
+        )
+    }
+
     /// What `open_company` noted of the login that `session` just ran, and the rows it left.
     pub(super) fn of(
         session: &mut Session,
@@ -80,6 +88,15 @@ impl HeldOpened {
         let rows = crate::login_replay::committed_tables_digest(session.store_mut(), &written(&wrote)).ok();
         HeldOpened { wrote, hits, rows }
     }
+}
+
+/// The data the login of the session runner 130450 runs its codeunits in after the held login ran on, for a later codeunit
+/// of that session (`runner`) when that login left no image to thaw: the login runs again on it, so its SingleInstance
+/// codeunits hold what the session's one login set (assumption `hub-login-later-runners`; corpus PR 1657,
+/// LgnRunnerSessions.al:790 one login row at the session's first login, where a login on the current data counts 2; :791 the
+/// SecretText it set is kept; :789 one login call). `None`: not that session, or the login left an image.
+pub(super) fn runner_login_data(held: &al_vm::HeldLogin, runner: bool) -> Option<&al_vm::SharedBaseline> {
+    held.ran_on.as_ref().filter(|_| runner)
 }
 
 /// The tables a login wrote: those its dependency apps' login code wrote, and those the apps under test's own login
@@ -107,13 +124,63 @@ pub(super) fn login_rows_as_held(held: &al_vm::HeldLogin, isolation: TestIsolati
     }
 }
 
-/// What a test of a session that starts from the run's one login (`held`) may not read: on the hub, the tables the held
-/// login wrote when their rows are not as the probe measured them (`rows_as_held` false, `login_rows_as_held`), and
-/// without the held image (`thawed` false) the SingleInstance codeunits the held login left, whose state this session's
-/// own login set again. Under runner 130450 (`own_login`, `runs_own_login`) nothing: its session's own login ran on the
-/// rows the hub codeunits committed, so it sees them as the Disabled codeunit left them and one login row of its own,
-/// and its SingleInstance codeunits as that login filled them (corpus PR 1644, LgnHeldLoginRunners.al:608, :656, :697).
-/// `None`: nothing.
+/// How the session of a test codeunit logs in when it opens the company (run.rs `open_company`), the one owner of which
+/// login a session holds and whether what it writes is undone ([`login_plan`]).
+pub(super) enum LoginPlan {
+    /// The session's data holds a login it shares with the codeunits before it in its session ([`shared_login`]): it
+    /// takes that login's session state from its image ([`thaw_held`]); with no image it runs the login and undoes its
+    /// writes, since BC runs no second login in a session (LgnDisabledLoginWrites.al:471, :546; corpus PR 1657,
+    /// LgnRunnerSessions.al:424). `runner`: the session runner 130450 runs its codeunits in after the held login, where
+    /// that login runs on the data the session's one login ran on ([`runner_login_data`]).
+    Shared {
+        held: std::sync::Arc<al_vm::HeldLogin>,
+        runner: bool,
+    },
+    /// The first codeunit runner 130450 runs after the held login: it runs the login of that session on the rows the hub
+    /// codeunits committed, not undone, and the session holds it for the later ones (al-vm `Session::hold_runner_login`;
+    /// corpus PR 1657, LgnRunnerSessions.al:424, :426, :433).
+    HoldRunner,
+    /// The run's first login on the hub ([`first_login`]): it runs, and the session holds it where
+    /// [`login_once_on_hub`] holds (al-vm `Session::hold_login`).
+    HoldHub,
+    /// The session runs its login.
+    Run,
+}
+
+/// The [`LoginPlan`] of a session (`own_login`: runner 130450 runs it after the held login, [`own_session_id`]).
+pub(super) fn login_plan(session: &Session, own_login: bool, hub: bool, isolation: TestIsolation) -> LoginPlan {
+    match (shared_login(session, own_login), own_login) {
+        (Some(held), runner) => LoginPlan::Shared { held, runner },
+        (None, true) => LoginPlan::HoldRunner,
+        (None, false) => match first_login(hub, isolation, session) {
+            true => LoginPlan::HoldHub,
+            false => LoginPlan::Run,
+        },
+    }
+}
+
+/// The login a session shares with the codeunits before it in its session, when its data holds it: on the hub the run's
+/// one login (al-vm `Session::login_held`); in the session runner 130450 runs its codeunits in after the held login
+/// (`own_login`) the login of that session, which its first codeunit ran (al-vm `Session::runner_login`; corpus PR 1657,
+/// LgnRunnerSessions.al:424, :426: one login in that session, :433 one login row of it after the hub's). `None`: the
+/// session runs a login of its own (the first codeunit runner 130450 runs after the held login, or no login is held).
+fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_vm::HeldLogin>> {
+    match own_login {
+        true => session.runner_login(),
+        false => session.login_held(),
+    }
+}
+
+/// What a test of a session that starts from a login it shares (`held`, see [`thaw_held`]) may not read: on the hub, the
+/// tables the held login wrote when their rows are not as the probe measured them (`rows_as_held` false,
+/// `login_rows_as_held`), and without the held image (`thawed` false) the SingleInstance codeunits the held login left,
+/// whose state this session's own login set again. In the session runner 130450 runs its codeunits in after the held
+/// login (`own_login`) nothing: a later codeunit sees the committed rows as the codeunits before it left them, with no
+/// second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434, :792-:794; what an earlier codeunit's OnRun wrote
+/// there is carried, main's answer, runner issue 9538), and without the image the SingleInstance codeunits as the login,
+/// run again on the data the session's one login ran on, filled them ([`runner_login_data`], :789-:791); where that data
+/// was not kept (that login left an image this codeunit cannot thaw, or a row with no bytes form), main's answer: the
+/// login runs again on the current data, undone (not measured). `None`: nothing.
 pub(super) fn held_reads(
     held: &al_vm::HeldLogin,
     own_login: bool,
@@ -140,53 +207,217 @@ pub(super) fn held_reads(
         singles_why: "an earlier codeunit with RequiredTestIsolation = Disabled on the TestRunnerHub left what the run's \
                       one login wrote, and the session state that login set could not be kept for this codeunit: what \
                       its SingleInstance codeunits hold is not pinned",
-        ..Default::default()
     };
     (!reads.tables.is_empty() || !reads.singles.is_empty()).then_some(reads)
 }
 
-/// What a test of a session that runner 130450 made for a login of its own after another such session (al-vm
-/// `OwnLogin::after_another`) may not combine with the session's own id. Whether the two codeunits share one session is
-/// not measured (assumption `hub-login-later-runners`; corpus PR 1644 compares each with the hub session only,
-/// LgnHeldLoginRunners.al:664, :705), so an id answered in one is not known to relate to what the other wrote: the
-/// login tables, where every such session's login wrote a row with its id (`written`, of the held login and of this
-/// one, `wrote`; :710), and the tables the carry this codeunit starts from left rows in (`leak`, `Scratch::leak`).
-/// When this session's login answered its id (`login_read_id`), a test whose static reach touches one of those tables or
-/// reads a global of a SingleInstance codeunit that login left an instance of (`singles`), with its reach unknown, or
-/// that touched one of the tables while it ran, is not run (`HeldReads::tables`, `singles`). Otherwise a test that
-/// touched one of the tables while it ran is not run when the session answered its id by then, in its OnRun or a test
-/// (`HeldReads::id_tables`, `CompanyOpenWrites::watch_hit`). The id itself is the session's own (:705, :710), and a
-/// test that reads only other tables runs.
-pub(super) fn later_own_reads(
+/// The marks of the run's one login that a later codeunit takes (`HubDisabledLoginOnce`, from [`HeldOpened::taken`] or a
+/// login run again; `HubLoginLaterRunners`, [`later_runner_marks`]), moved from the session, whose every test carried
+/// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that sees what the logins did while it runs carries
+/// them (runner issue 10078). That is a test that touched a table the held login or this session's login wrote (the store
+/// watch, install.rs `CompanyOpenWrites::held_hit`), or read a global of a SingleInstance codeunit the session holds after
+/// it opened the company ([`mark_held_singles`]), each only where it differs from what a login of the session's own leaves
+/// (`against`, [`against_fresh`]; `AgainstFresh::Whole`: the session keeps the marks for every test), and in the session
+/// runner 130450 runs its codeunits in (`own_login`) one
+/// that reads the session's identity while it runs ([`carried_marks`]: that session's id is its own, al-vm held_login.rs
+/// `OwnLogin`). A test that sees none of it sees what main, with a login of its own per codeunit,
+/// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
+/// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
+/// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
+/// (`held_opened` `None`). A later codeunit under Disabled isolation adds its carry mark here ([`carried_mark`]).
+pub(super) fn held_marks(
+    held: Option<&al_vm::HeldLogin>,
+    own_login: bool,
+    hits: al_builtins::assumptions::HitBits,
+    wrote: &mut crate::install::CompanyOpenWrites,
+    against: AgainstFresh,
+) -> al_builtins::assumptions::HitBits {
+    use al_builtins::assumptions::HitBits;
+    let Some(opened) = held.and_then(held_opened) else {
+        return hits;
+    };
+    let marks = (al_vm::HELD_LOGIN_MARKS.into_iter())
+        .filter(|a| hits.has(*a))
+        .fold(HitBits::EMPTY, HitBits::with);
+    let (tables, singles, setups) = match against {
+        _ if marks == HitBits::EMPTY => return hits,
+        AgainstFresh::Whole => return hits,
+        AgainstFresh::Differs {
+            tables,
+            singles,
+            setups,
+        } => (tables, Some(singles), setups),
+        AgainstFresh::NotCompared => {
+            let mut tables = written(&opened.wrote);
+            tables.extend(written(wrote));
+            (tables, None, Default::default())
+        }
+    };
+    wrote.held_marks = Some(crate::install::HeldMarks {
+        tables,
+        session: own_login,
+        singles,
+        setups,
+        marks,
+    });
+    hits.without(marks)
+}
+
+/// What the held login left in a session that took it in place of a second login ([`thaw_held`]), against what a login
+/// of its own on the same data would leave (run.rs `fresh_login`; runner issue 10078). Only where the two differ can a
+/// test see whether BC ran the login again: where they agree, a test reads what either gives.
+pub(super) enum AgainstFresh {
+    /// Not compared: the session did not take the held login's session state from its image.
+    NotCompared,
+    /// The tables whose committed rows differ, the SingleInstance codeunits (object index) whose instance differs or
+    /// has no comparable form, and the tables (object index) whose Global Triggers setup the session took from the image
+    /// and the fresh login answers otherwise or did not ask (al-vm `Session::setups_differing_from`).
+    Differs {
+        tables: std::collections::BTreeSet<u32>,
+        singles: std::collections::BTreeSet<usize>,
+        setups: std::collections::BTreeSet<usize>,
+    },
+    /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
+    /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked), or the session state a
+    /// test reads apart from the tables and the singles (al-vm `Session::left_lines_but_singles`) differs or has no
+    /// comparable form. Every test carries the marks.
+    Whole,
+}
+
+/// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
+/// same data that ran the login itself, with what it noted (`None`: its login did not end). The tables compared are
+/// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of; the rest of
+/// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
+pub(super) fn against_fresh(
+    session: &mut Session,
     held: &al_vm::HeldLogin,
     wrote: &crate::install::CompanyOpenWrites,
-    leak: Option<&std::collections::BTreeSet<u32>>,
-    login_read_id: bool,
-    singles: Vec<usize>,
-) -> crate::install::HeldReads {
-    let mut tables = written(wrote);
-    tables.extend(
-        held_opened(held)
-            .map(|opened| written(&opened.wrote))
-            .unwrap_or_default(),
+    fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
+) -> AgainstFresh {
+    let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
+        return AgainstFresh::Whole;
+    };
+    let mut tables = written(&opened.wrote);
+    tables.extend(written(wrote));
+    tables.extend(written(&fresh_wrote));
+    let digests = (
+        crate::login_replay::committed_tables_digest(session.store_mut(), &tables),
+        crate::login_replay::committed_tables_digest(fresh.store_mut(), &tables),
     );
-    tables.extend(leak.into_iter().flatten().copied());
-    const WHY: &str = "a codeunit that runner 130450 runs after another one after the held login answered its own \
-                       session id, and whether the two share one session is not measured (assumption \
-                       `hub-login-later-runners`)";
-    crate::install::HeldReads {
-        tables: match login_read_id {
-            true => tables.clone(),
-            false => Default::default(),
-        },
-        tables_why: WHY,
-        singles: match login_read_id {
-            true => singles.into_iter().collect(),
-            false => Default::default(),
-        },
-        singles_why: WHY,
-        id_tables: tables,
-        id_why: WHY,
+    let (Ok(now), Ok(again)) = digests else {
+        return AgainstFresh::Whole;
+    };
+    // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
+    // difference, or a value with no comparable form, and every test carries the marks.
+    let (here, there) = (session.left_lines_but_singles(), fresh.left_lines_but_singles());
+    if here != there || !here.opaque.is_empty() {
+        return AgainstFresh::Whole;
+    }
+    let (kept, left) = (session.single_states(), fresh.single_states());
+    let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
+        return AgainstFresh::Whole;
+    };
+    // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).
+    let mut differ: std::collections::BTreeSet<u32> = (crate::login_replay::differing(&now, &again).into_iter())
+        .map(|(_, t)| *t)
+        .collect();
+    differ.extend(session.auto_increment_tables_differing(&fresh));
+    AgainstFresh::Differs {
+        tables: differ,
+        singles,
+        setups: session.setups_differing_from(&fresh),
+    }
+}
+
+/// Per SingleInstance codeunit (object index), what the held session holds (`kept`) and what a fresh login left (`left`),
+/// as al-vm `Session::single_states` gives them: the codeunits whose instance differs or has no comparable form. A side
+/// that holds no instance of a codeunit reads a new one (`new`, al-vm `Session::single_new_state`), so only the holder's
+/// state against that one tells (runner issue 10078: "Language", held only, holds what a new instance holds). `None`: not
+/// known, as the fresh login left an instance the held session holds none of and that differs from a new one (the held
+/// session's read makes a new instance, which carries no mark).
+pub(super) fn differing_singles(
+    kept: &SingleStates,
+    left: &SingleStates,
+    mut new: impl FnMut(usize) -> Result<Vec<String>, String>,
+) -> Option<std::collections::BTreeSet<usize>> {
+    let objects: std::collections::BTreeSet<usize> = kept.keys().chain(left.keys()).copied().collect();
+    let mut singles = std::collections::BTreeSet::new();
+    for o in objects {
+        let mut state = |side: &SingleStates| side.get(&o).cloned().unwrap_or_else(|| new(o));
+        if matches!((state(kept), state(left)), (Ok(a), Ok(b)) if a == b) {
+            continue;
+        }
+        if !kept.contains_key(&o) {
+            return None;
+        }
+        singles.insert(o);
+    }
+    Some(singles)
+}
+
+/// What al-vm `Session::single_states` gives.
+pub(super) type SingleStates = std::collections::BTreeMap<usize, Result<Vec<String>, String>>;
+
+/// The marks a codeunit's session carries once it opened the company: of a Disabled codeunit that carries the run's one
+/// login (`carried`, [`carried_company_open`] `Ok(true)`), with the carry mark ([`carried_mark`]); then the held login's
+/// SingleInstance instances marked for their reads ([`mark_held_singles`]), the Global Triggers setups the image carried
+/// that a login of the session's own answers otherwise marked for their takes (`HeldMarks::setups`, al-vm
+/// `Session::mark_setups_held`), and in the session runner 130450 runs its
+/// codeunits in after the held login (`HeldMarks::session`) every read of the session's identity (al-vm
+/// `Session::mark_identity_reads`): that session's id is its own (al-vm held_login.rs `OwnLogin`).
+pub(super) fn carried_marks(
+    session: &mut al_vm::Session,
+    carried: bool,
+    wrote: crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+    let (wrote, hits) = if carried {
+        carried_mark(wrote, hits)
+    } else {
+        (wrote, hits)
+    };
+    let hits = mark_held_singles(session, &wrote, hits);
+    if let Some(m) = &wrote.held_marks {
+        session.mark_setups_held(&m.setups, m.marks);
+        if m.session {
+            session.mark_identity_reads(m.marks);
+        }
+    }
+    (wrote, hits)
+}
+
+/// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
+/// of a held login it took ([`held_marks`]), only its tests that see that login carry it, as there; a codeunit that
+/// holds the login it ran (`LoginPlan::HoldHub`) marks every test (LgnDisabledLoginWrites.al:348, :471: one login,
+/// none in a later Disabled codeunit).
+pub(super) fn carried_mark(
+    mut wrote: crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+    let mark = al_builtins::assumptions::Assumption::HubDisabledLoginOnce;
+    match wrote.held_marks.as_mut() {
+        Some(held) => {
+            held.marks = held.marks.with(mark);
+            (wrote, hits)
+        }
+        None => (wrote, hits.with(mark)),
+    }
+}
+
+/// Before the codeunit's code runs, once its held marks are final ([`carried_mark`]): every SingleInstance codeunit the
+/// session holds (the held login's, its own login's, those an earlier codeunit left) marks those entries at each read of
+/// a global (al-vm `Session::mark_singles_held`). Where one already carries another mark, every test carries them, as
+/// on main: the marks come back for the whole codeunit.
+pub(super) fn mark_held_singles(
+    session: &mut al_vm::Session,
+    wrote: &crate::install::CompanyOpenWrites,
+    hits: al_builtins::assumptions::HitBits,
+) -> al_builtins::assumptions::HitBits {
+    match &wrote.held_marks {
+        Some(m) if !session.mark_singles_held(m.marks, |o| m.singles.as_ref().is_none_or(|s| s.contains(&o))) => {
+            hits | m.marks
+        }
+        _ => hits,
     }
 }
 
@@ -199,12 +430,12 @@ pub(super) fn carried_company_open(
     hub: bool,
     isolation: TestIsolation,
     execute: bool,
-    carries: bool,
     company_open: &crate::install::CompanyOpenWrites,
 ) -> Result<bool, &'static str> {
     if held && login_once_on_hub(hub, isolation, execute, company_open) {
         return Ok(true);
     }
+    let carries = isolation == TestIsolation::Disabled && !execute;
     match carries && (company_open.who.is_some() || company_open.login.is_some()) {
         true => Err(
             "Disabled test isolation with a Company Triggers subscriber that writes when the test session opens \
@@ -215,7 +446,7 @@ pub(super) fn carried_company_open(
 }
 
 /// Whether a codeunit that starts from what a Disabled codeunit on the hub left after the run's one login
-/// (`login_once_on_hub`) runs a login of its own: `true` when runner 130450 runs it, in a session of its own after every
+/// (`login_once_on_hub`) runs a login of its own: `true` when runner 130450 runs it, in another session than the hub's after every
 /// hub codeunit, whose login runs on what the hub codeunits committed (assumption `hub-login-later-runners`, corpus PR
 /// 1644, LgnHeldLoginRunners.al:608, :656, :697). `false`: a codeunit on the hub (`Scratch::hub_leg`), under Disabled,
 /// Codeunit or Function isolation, which takes the held login's session state (LgnDisabledLoginWrites.al:471, :546;
@@ -228,10 +459,11 @@ pub(super) fn runs_own_login(hub_leg: bool, isolation: TestIsolation) -> bool {
 }
 
 /// The session of a codeunit that runs a login of its own on the run's one login (`held`; `runs_own_login`, not a
-/// scratch run: `execute`): runner 130450 runs it in another session than the hub codeunits (assumption
-/// `hub-login-later-runners`; corpus PR 1644, LgnHeldLoginRunners.al:664, :705 "same session as the snapshot" No, and
-/// :669, :710 one LOGIN row of that session), a new one for each codeunit, whose id is not the hub session's (`host_id`)
-/// nor an earlier one's (al-vm `HeldLogin::next_own_login`). `None`: the session answers the host's id.
+/// scratch run: `execute`): runner 130450 runs every such codeunit in one session, another than the hub's (assumption
+/// `hub-login-later-runners`; corpus PR 1657, LgnRunnerSessions.al:423 not the hub's; :436 every earlier such codeunit had
+/// the same id; :428 the same id in OnRun), whose id is not the hub session's (`host_id`, al-vm `OwnLogin::after`). That
+/// session logs in once, in the first of them; the later ones take that login (`open_company`, al-vm
+/// `Session::runner_login`). `None`: the session answers the host's id.
 pub(super) fn own_session_id(
     held: Option<&al_vm::HeldLogin>,
     hub_leg: bool,
@@ -239,13 +471,13 @@ pub(super) fn own_session_id(
     execute: bool,
     host_id: i32,
 ) -> Option<al_vm::OwnLogin> {
-    let held = held.filter(|_| !execute && runs_own_login(hub_leg, isolation))?;
-    Some(held.next_own_login(host_id))
+    held.filter(|_| !execute && runs_own_login(hub_leg, isolation))?;
+    Some(al_vm::OwnLogin::after(host_id))
 }
 
 /// `host` with the session id of [`own_session_id`]: `SessionId()`, the Session and Active Session rows and the ids of
 /// the background sessions it starts all follow it. `None`: `host` as it is. The session made on it is told too
-/// (run.rs `session_from`, al-vm `Session::set_own_login`), so its readers refuse what is not measured of it.
+/// (run.rs `session_from`, al-vm `Session::set_own_login`), so `Session.StopSession` of the hub session refuses.
 pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) -> al_host::Host {
     match own {
         Some(own) => host.with_identity_overrides(al_host::IdentityOverrides {

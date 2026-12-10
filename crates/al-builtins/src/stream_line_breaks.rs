@@ -1,5 +1,5 @@
 //! `Base64Convert.ToBase64(InStream, true[, OutStream])` on BC 28 and 29: the streams and targets
-//! tests/al-language/streams/Base64LineBreaks.al measured, and the refusal of every other one.
+//! corpus:"B64 LineBreaks InStream" measured, and the refusal of every other one.
 
 use crate::native::unsupported;
 use crate::native::{Ctx, Signal};
@@ -46,18 +46,18 @@ const IMPL_USES: u32 = 4;
 /// Who holds the Blob a measured stream reads ([`measured_line_break_stream`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MeasuredHolder {
-    /// A live "Temp Blob Impl." (Base64LineBreaks.al:53-61): pinned.
+    /// A live "Temp Blob Impl." (corpus:"B64 LineBreaks InStream"/FillStream): pinned.
     TempBlob,
     /// A record of a `TableType = Temporary` table in a local variable of a `[Test]` method, never inserted: the repro of
     /// al-runner issue 9322 (BC 28.4), assumption `base-convert-line-breaks-temporary-table-blob`.
     TemporaryTableTestLocal,
 }
 
-/// The stream Base64LineBreaks.al measured (`FillStream`, :53-61): `Blob.CreateInStream` without an encoding, the one InStream
+/// The stream corpus:"B64 LineBreaks InStream" measured (`FillStream`, corpus:"B64 LineBreaks InStream"/FillStream): `Blob.CreateInStream` without an encoding, the one InStream
 /// created on the Blob the temporary record of a live "Temp Blob Impl." holds now, after one `WriteText(Text)` through the one
 /// OutStream of the default encoding opened on that Blob since it was made or cleared, and not opened for writing since; used
-/// by nothing but `ReadText(Text, Length)` calls (:188 reads 10 bytes; the file states that BC 28 and 29 convert the whole
-/// stream whatever was read before, :13-14) before "Base64 Convert Impl." takes it ([`IMPL_USES`]), never given to another
+/// by nothing but `ReadText(Text, Length)` calls (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall reads 10 bytes; the file states that BC 28 and 29 convert the whole
+/// stream whatever was read before, the file header of corpus:"B64 LineBreaks InStream") before "Base64 Convert Impl." takes it ([`IMPL_USES`]), never given to another
 /// variable by `:=`.
 ///
 /// The same history on the Blob field of a never inserted record of a `TableType = Temporary` table in a local variable of a
@@ -98,15 +98,17 @@ fn measured_line_break_stream(ctx: &dyn Ctx, s: &InState, out_form: bool) -> Opt
         s.text_len_reads,
         buf.bytes.len(),
         buf.bytes.is_ascii(),
-        ctx.temporary_table_blob_line_breaks_measured(),
         ctx.held_by_temporary_table_test_local(b),
     );
-    (issue_9322 == (false, 0, 0, 100, true, true, true)).then_some(MeasuredHolder::TemporaryTableTestLocal)
+    // The version last: a version that inherits the answer marks the read only for the measured shape.
+    (issue_9322 == (false, 0, 0, 100, true, true) && ctx.temporary_table_blob_line_breaks_measured())
+        .then_some(MeasuredHolder::TemporaryTableTestLocal)
 }
 
 /// What happened to a Blob buffer since it was made or cleared, as far as `ToBase64(InStream, true[, OutStream])` asks
-/// (Base64LineBreaks.al:53-61, :284-286, :364-367, :385-389) and the mark of an assigned copy asks
-/// ([`LineBreakHistory::one_text_write`]). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
+/// (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend) and the mark of an assigned copy asks
+/// ([`LineBreakHistory::one_text_write`]), and as far as XML `WriteTo(OutStream)` asks (al-builtins
+/// `xml/write_to_position.rs` `measured_history`). A copy of the buffer starts again ([`LineBreakHistory::cleared`]),
 /// so it is not the measured buffer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LineBreakHistory {
@@ -122,6 +124,37 @@ pub struct LineBreakHistory {
     pub in_creates: u32,
     /// Uses of an InStream that reads the buffer (`stream::with_in_core`).
     pub in_uses: u32,
+    /// `CreateOutStream` calls on the buffer when it was empty, whatever the encoding.
+    pub empty_opens: u32,
+    /// `WriteTo(OutStream)` calls of an XML node into the buffer ([`LineBreakHistory::note_xml_write_to`]).
+    pub xml_write_tos: u32,
+    /// One of them left bytes or a position other than main's write would have left, and no later one put main's position
+    /// back (al-builtins `xml/write_to_position.rs` `before_main_write`).
+    pub xml_differs_from_main: bool,
+    /// The last of them, when it wrote at the stream's position or stopped at a character and kept the bytes up to the value.
+    pub xml_last: Option<XmlLastWrite>,
+    /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
+    /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
+    pub xml_main_after_stop: Option<Vec<u8>>,
+}
+
+/// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct XmlLastWrite {
+    /// What it wrote, as `write_to_position::Written` numbers it.
+    pub kind: u8,
+    /// It was called on an XmlNode.
+    pub node: bool,
+    /// It stopped at a character.
+    pub stopped: bool,
+    /// The buffer was empty and the position 0 before it.
+    pub fresh: bool,
+    /// Where main's write would have left the position, when main's write gives the same bytes from the same state.
+    pub main_pos: Option<u32>,
+    /// [`BlobBuf::content_edits`] right after it.
+    pub edits: u32,
+    /// `default_text_writes` right after it.
+    pub texts: u32,
 }
 
 impl LineBreakHistory {
@@ -138,6 +171,34 @@ impl LineBreakHistory {
         if (enc, empty) == (Encoding::MsDos, true) {
             self.empty_default_opens += 1;
         }
+        if empty {
+            self.empty_opens += 1;
+        }
+    }
+
+    /// One XML `WriteTo(OutStream)` into the buffer; `last`: what it wrote at the stream's position, `None` for main's write;
+    /// `differs`: it left bytes or a position other than main's write would have left; `main_after_stop`: the bytes main's
+    /// write would have left, when it stopped.
+    pub(crate) fn note_xml_write_to(
+        &mut self,
+        last: Option<XmlLastWrite>,
+        differs: bool,
+        main_after_stop: Option<Vec<u8>>,
+    ) {
+        self.xml_write_tos += 1;
+        self.xml_differs_from_main |= differs;
+        self.xml_last = last;
+        self.xml_main_after_stop = main_after_stop;
+    }
+
+    /// `CreateOutStream` calls on the buffer.
+    pub fn out_opens(&self) -> u32 {
+        self.out_opens
+    }
+
+    /// `WriteText(Text)` calls through an OutStream of the default encoding on the buffer.
+    pub fn default_text_writes(&self) -> u32 {
+        self.default_text_writes
     }
 
     pub(crate) fn note_text_write(&mut self, enc: Encoding) {
@@ -156,6 +217,11 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
+            xml_differs_from_main,
+            xml_last,
+            xml_main_after_stop,
         } = self;
         for n in [
             base_edits,
@@ -164,9 +230,32 @@ impl LineBreakHistory {
             default_text_writes,
             in_creates,
             in_uses,
+            empty_opens,
+            xml_write_tos,
         ] {
             crate::value_codec::put_u32(out, *n);
         }
+        crate::value_codec::put_u8(out, u8::from(*xml_differs_from_main));
+        let XmlLastWrite {
+            kind,
+            node,
+            stopped,
+            fresh,
+            main_pos,
+            edits,
+            texts,
+        } = xml_last.unwrap_or_default();
+        let flags = [xml_last.is_some(), node, stopped, fresh, main_pos.is_some()]
+            .iter()
+            .enumerate()
+            .fold(0u8, |f, (i, on)| f | (u8::from(*on) << i));
+        crate::value_codec::put_u8(out, flags);
+        crate::value_codec::put_u8(out, kind);
+        for n in [main_pos.unwrap_or(0), edits, texts] {
+            crate::value_codec::put_u32(out, n);
+        }
+        crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
+        crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -178,6 +267,27 @@ impl LineBreakHistory {
             default_text_writes: r.u32()?,
             in_creates: r.u32()?,
             in_uses: r.u32()?,
+            empty_opens: r.u32()?,
+            xml_write_tos: r.u32()?,
+            xml_differs_from_main: r.u8()? == 1,
+            xml_last: {
+                let (flags, kind, main_pos, edits, texts) = (r.u8()?, r.u8()?, r.u32()?, r.u32()?, r.u32()?);
+                let on = |i: u8| flags & (1 << i) != 0;
+                on(0).then_some(XmlLastWrite {
+                    kind,
+                    node: on(1),
+                    stopped: on(2),
+                    fresh: on(3),
+                    main_pos: on(4).then_some(main_pos),
+                    edits,
+                    texts,
+                })
+            },
+            xml_main_after_stop: {
+                let on = r.u8()? == 1;
+                let bytes = r.bytes()?.to_vec();
+                on.then_some(bytes)
+            },
         })
     }
 
@@ -202,7 +312,7 @@ impl LineBreakHistory {
 }
 
 /// The state of the Blob field of a temporary record that was never inserted, read or assigned, holding what streams wrote
-/// to it: the record inside "Temp Blob Impl." (Base64LineBreaks.al:53-61, :351-403), and the record of the repro of al-runner
+/// to it: the record inside "Temp Blob Impl." (corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend), and the record of the repro of al-runner
 /// issue 9322. Who holds the buffer is [`Ctx::held_by_temp_blob_impl`] and [`Ctx::held_by_temporary_table_test_local`].
 fn never_stored_buffer(b: &BlobBuf) -> bool {
     let row = (
@@ -228,9 +338,9 @@ fn never_stored_buffer(b: &BlobBuf) -> bool {
         )
 }
 
-/// The target of `ToBase64(InStream, true, OutStream)` as Base64LineBreaks.al:275-403 measured it: the one OutStream of the
+/// The target of `ToBase64(InStream, true, OutStream)` as corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend measured it: the one OutStream of the
 /// default encoding on the Blob another live Temp Blob holds, empty or after one `WriteText` of it (`AB`), so it writes at the
-/// end; an InStream created on it before is measured only on the empty Blob and unused (:364-367).
+/// end; an InStream created on it before is measured only on the empty Blob and unused (corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
 pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, source: &Value) -> Result<(), Signal> {
     let (b, enc) = out_buf(Some(target))?;
     let source_blob = match source {
@@ -260,7 +370,7 @@ pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, so
     )
 }
 
-/// Where a `ToBase64(InStream, true ...)` call leaves the stream is not measured (Base64LineBreaks.al moves no stream after it).
+/// Where a `ToBase64(InStream, true ...)` call leaves the stream is not measured (corpus:"B64 LineBreaks InStream" moves no stream after it).
 pub(crate) fn refuse_move_after_call(s: &InState, what: &str) -> Result<(), Signal> {
     if !s.after_line_break_call {
         return Ok(());

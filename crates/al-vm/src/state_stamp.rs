@@ -16,6 +16,7 @@
 
 use crate::Session;
 use crate::sessionops::Sequence;
+use crate::single_track::Fp;
 use crate::state_render::content;
 use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
 use std::cell::RefCell;
@@ -64,6 +65,9 @@ impl Session {
     }
 }
 
+/// [`Session::random_state`].
+pub(crate) type RandomState = (bool, i32, u64, String);
+
 /// What a run of code left in the session besides the database rows, wider than [`StateStamp`]: also the SingleInstance
 /// codeunits and their globals, the manual event bindings, the `Random` sequence and the filters in filter group 1 (al-testrun
 /// `partner_login.rs` compares it before and after the partner dependency apps' login subscribers ran in the test session).
@@ -72,16 +76,25 @@ pub struct LeftStamp {
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
     bindings: Vec<usize>,
-    random: (bool, i32, u64),
+    /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
+    /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
+    random: RandomState,
     group1: BTreeMap<u32, String>,
 }
 
+/// Per (codeunit, global index), the fingerprint of the value a fresh instance's global holds and the one it takes in a
+/// [`LeftStamp`] (`Session::left_fp`): what [`Session::singles_of`] compares a global with. Fingerprints only: `state_render`
+/// renders a value held twice as shared, so a kept fresh value would render otherwise than the one a stamp makes.
+pub(crate) type FreshGlobals = BTreeMap<(usize, usize), (Fp, Fp)>;
+
 /// One SingleInstance codeunit's instance in a [`LeftStamp`].
-struct Single {
-    /// The fingerprint of each global.
+pub(crate) struct Single {
+    /// The number of globals of the instance.
+    count: usize,
+    /// The fingerprint of each global stamped ([`stamped`]), in that order.
     globals: Vec<crate::single_track::Fp>,
-    /// Per global: it holds what a fresh instance of the codeunit holds ([`Session::at_declared`]). Empty when the instance has
-    /// another number of globals than a fresh one.
+    /// Per global stamped: it holds what a fresh instance of the codeunit holds ([`Session::at_declared`]). Empty when the
+    /// instance has another number of globals than a fresh one.
     declared: Vec<bool>,
     /// A global holds a codeunit instance a call made whose globals hold their declared values, and it took the fingerprint
     /// of the fresh variable ([`Session::at_declared`], assumption clear-shared-codeunit).
@@ -100,8 +113,8 @@ pub struct LeftChange {
     /// The SingleInstance codeunits (object index) whose state changed, each with the globals (index) that changed: of an
     /// instance that was there before, those that hold another value (all of them when it went away or its number of
     /// globals differs); of a new instance, those that do not hold what a fresh instance holds. A global with no
-    /// comparable form (a .NET object, a stream, a temporary record) counts as changed unless it holds what a fresh one
-    /// holds at both ends (`Session::at_declared`).
+    /// comparable form (a .NET object, a stream, a temporary record whose rows are not measured: `Session::left_fp`)
+    /// counts as changed unless it holds what a fresh one holds at both ends (`Session::at_declared`).
     pub singles: BTreeMap<usize, BTreeSet<usize>>,
     /// The SingleInstance codeunits (object index) one of whose globals came to hold a codeunit instance a call made, with
     /// every global of it at its declared value, and counts as unchanged only through assumption clear-shared-codeunit
@@ -137,30 +150,7 @@ impl LeftStamp {
         } else {
             None
         };
-        let objects: BTreeSet<usize> = self.singles.keys().chain(later.singles.keys()).copied().collect();
-        let singles = objects
-            .into_iter()
-            .filter_map(|o| {
-                let changed = match (self.singles.get(&o), later.singles.get(&o)) {
-                    (Some(x), Some(y)) if x.globals.len() == y.globals.len() => {
-                        // Two values that each hold what a fresh one holds hold the same, also where neither has a
-                        // comparable form (an untouched temporary record, `untouched_temp`).
-                        let both_declared =
-                            |g: usize| x.declared.get(g) == Some(&true) && y.declared.get(g) == Some(&true);
-                        (0..x.globals.len())
-                            .filter(|&g| x.globals[g] != y.globals[g] && !both_declared(g))
-                            .collect()
-                    }
-                    (None, Some(y)) if y.declared.len() == y.globals.len() => {
-                        (0..y.declared.len()).filter(|&g| !y.declared[g]).collect()
-                    }
-                    (Some(x), _) => (0..x.globals.len()).collect(),
-                    (None, Some(y)) => (0..y.globals.len()).collect(),
-                    (None, None) => BTreeSet::new(),
-                };
-                (!changed.is_empty()).then_some((o, changed))
-            })
-            .collect();
+        let singles = singles_changed(&self.singles, &later.singles, None);
         let declared_form = (later.singles.iter())
             .filter(|(o, y)| y.declared_form && !self.singles.get(o).is_some_and(|x| x.declared_form))
             .map(|(o, _)| *o)
@@ -185,6 +175,53 @@ impl LeftStamp {
     }
 }
 
+/// The globals (index) of codeunit `o`'s instance with `count` globals that [`Session::singles_of`] stamps: all of them, or with
+/// `only` (codeunit -> globals) those it names.
+fn stamped(only: Option<&BTreeMap<usize, BTreeSet<usize>>>, o: usize, count: usize) -> Vec<usize> {
+    match only {
+        Some(m) => (m.get(&o).into_iter().flatten())
+            .copied()
+            .filter(|&g| g < count)
+            .collect(),
+        None => (0..count).collect(),
+    }
+}
+
+/// The SingleInstance codeunits whose instance differs between `before` and `later`, each with the globals that differ
+/// ([`LeftChange::singles`]); `only` is what both stamps were taken with ([`Session::singles_of`]).
+pub(crate) fn singles_changed(
+    before: &BTreeMap<usize, Single>,
+    later: &BTreeMap<usize, Single>,
+    only: Option<&BTreeMap<usize, BTreeSet<usize>>>,
+) -> BTreeMap<usize, BTreeSet<usize>> {
+    let objects: BTreeSet<usize> = before.keys().chain(later.keys()).copied().collect();
+    objects
+        .into_iter()
+        .filter_map(|o| {
+            // Position `i` of a stamp holds global `stamped(..)[i]`.
+            let changed = match (before.get(&o), later.get(&o)) {
+                (Some(x), Some(y)) if x.count == y.count => {
+                    // Two values that each hold what a fresh one holds hold the same, also where neither has a
+                    // comparable form (an untouched temporary record, `untouched_temp`).
+                    let both_declared = |i: usize| x.declared.get(i) == Some(&true) && y.declared.get(i) == Some(&true);
+                    (stamped(only, o, x.count).into_iter().enumerate())
+                        .filter(|&(i, _)| x.globals[i] != y.globals[i] && !both_declared(i))
+                        .map(|(_, g)| g)
+                        .collect()
+                }
+                (None, Some(y)) if y.declared.len() == y.globals.len() => (stamped(only, o, y.count).into_iter())
+                    .enumerate()
+                    .filter(|&(i, _)| !y.declared[i])
+                    .map(|(_, g)| g)
+                    .collect(),
+                (Some(s), _) | (None, Some(s)) => stamped(only, o, s.count).into_iter().collect(),
+                (None, None) => BTreeSet::new(),
+            };
+            (!changed.is_empty()).then_some((o, changed))
+        })
+        .collect()
+}
+
 impl Session {
     /// Marks the reads of each SingleInstance codeunit of `change` that counted unchanged only through assumption
     /// clear-shared-codeunit ([`LeftChange::declared_form`]), when it carries no mark yet (`mark_single_assumed`).
@@ -196,58 +233,133 @@ impl Session {
 
     /// The state [`LeftStamp`] takes, now.
     pub fn left_stamp(&mut self) -> LeftStamp {
-        let made: Vec<(usize, Rc<RefCell<Instance>>)> = self.singletons.iter().map(|(&o, i)| (o, i.clone())).collect();
+        let singles = self.singles_of(None, &mut FreshGlobals::new());
+        let group1 = self.global_group1.signatures();
+        LeftStamp {
+            state: self.state_stamp(),
+            singles,
+            bindings: self.bound_subscriptions(),
+            random: self.random_state(),
+            group1,
+        }
+    }
+
+    /// The `Random` state AL code can see: `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence
+    /// itself (`rng`). Read by [`LeftStamp`].
+    pub(crate) fn random_state(&self) -> RandomState {
+        (
+            self.randomized_with_seed,
+            self.unseeded_randomizes,
+            self.random_draws,
+            content(&self.rng),
+        )
+    }
+
+    /// Each SingleInstance codeunit's instance as a [`LeftStamp`] holds it; with `only` (codeunit -> globals), of those
+    /// codeunits only, and of each only those globals ([`stamped`]; [`singles_changed`] then compares those only). `fresh`
+    /// keeps what a fresh instance's globals hold ([`FreshGlobals`]); a caller that stamps many times keeps it across them.
+    pub(crate) fn singles_of(
+        &mut self,
+        only: Option<&BTreeMap<usize, BTreeSet<usize>>>,
+        fresh: &mut FreshGlobals,
+    ) -> BTreeMap<usize, Single> {
+        let made: Vec<(usize, Rc<RefCell<Instance>>)> = match only {
+            Some(m) => (m.keys())
+                .filter_map(|o| self.singletons.get(o).map(|i| (*o, i.clone())))
+                .collect(),
+            None => (self.singletons.iter()).map(|(&o, i)| (o, i.clone())).collect(),
+        };
         let mut singles = BTreeMap::new();
         for (o, inst) in made {
             let engine = self.engine.clone();
-            let fresh = self.slot_defaults(&engine.program.objects[o].globals);
-            let held = inst.borrow().globals.clone();
-            let declared: Vec<bool> = if held.len() == fresh.len() {
-                (held.iter().zip(&fresh))
-                    .map(|(v, f)| self.at_declared(v, f, 0, false))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            // A global at its declared value takes the fingerprint of the fresh one: a codeunit variable whose first call made
-            // its instance, with every global of it at its declared value, reads as one never used (al-runner issue 8912).
+            let slots = &engine.program.objects[o].globals;
+            let count = inst.borrow().globals.len();
+            // Without one slot per global the instance has no declared form: each global takes its own fingerprint.
+            let comparable = count == slots.len();
+            let indices = stamped(only, o, count);
+            let (mut globals, mut declared) = (Vec::with_capacity(indices.len()), Vec::new());
             let mut declared_form = false;
-            let globals = (held.iter().enumerate())
-                .map(|(g, v)| {
-                    let own = crate::single_track::fp(v, &engine);
-                    match fresh.get(g) {
-                        Some(f) if declared.get(g) == Some(&true) => {
-                            let fresh = crate::single_track::fp(f, &engine);
-                            // Only a codeunit variable's instance counts through its declared form (assumption
-                            // clear-shared-codeunit); a temporary record's fingerprints never compare.
-                            declared_form |= matches!(v, Value::Codeunit(_)) && fresh != own;
-                            fresh
-                        }
-                        _ => own,
+            for g in indices {
+                let v = &inst.borrow().globals[g].clone();
+                if !comparable {
+                    globals.push(self.left_fp(v));
+                    continue;
+                }
+                let (fresh_fp, fresh_left) = match fresh.get(&(o, g)) {
+                    Some(known) => known.clone(),
+                    None => {
+                        let f = self.slot_default(&slots[g]);
+                        let fp = crate::single_track::fp(&f, &engine);
+                        // Taken while `f` is the only holder of its value.
+                        let left = match fp {
+                            Fp::Val(_) => fp.clone(),
+                            Fp::Opaque(_) => self.left_fp(&f),
+                        };
+                        fresh.insert((o, g), (fp.clone(), left.clone()));
+                        (fp, left)
                     }
-                })
-                .collect();
+                };
+                // A value with no arm of its own in `at_declared` (not a record, codeunit, array or library value) and a
+                // comparable fingerprint holds what the fresh one holds exactly when the two fingerprints are equal, and
+                // takes its own fingerprint either way (`left_fp` of a value with a comparable fingerprint is that one).
+                let own = (!matches!(
+                    v,
+                    Value::Record(_) | Value::Codeunit(_) | Value::Array(_) | Value::Library(..)
+                ))
+                .then(|| crate::single_track::fp(v, &engine));
+                if let Some(own @ Fp::Val(_)) = own {
+                    declared.push(own == fresh_fp);
+                    globals.push(own);
+                    continue;
+                }
+                let f = self.slot_default(&slots[g]);
+                let at = self.at_declared(v, &f, 0, false);
+                declared.push(at);
+                // A global at its declared value takes the fingerprint of the fresh one: a codeunit variable whose first call
+                // made its instance, with every global of it at its declared value, reads as one never used (al-runner issue
+                // 8912).
+                globals.push(if at {
+                    // Only a codeunit variable's instance counts through its declared form (assumption
+                    // clear-shared-codeunit); a temporary record compares by its rendered rows (`left_fp`).
+                    declared_form |= matches!(v, Value::Codeunit(_)) && fresh_left != self.left_fp(v);
+                    fresh_left
+                } else {
+                    self.left_fp(v)
+                });
+            }
             singles.insert(
                 o,
                 Single {
+                    count,
                     globals,
                     declared,
                     declared_form,
                 },
             );
         }
-        let group1 = self.global_group1.signatures();
-        LeftStamp {
-            state: self.state_stamp(),
-            singles,
-            bindings: self.bound_subscriptions(),
-            random: (self.randomized_with_seed, self.unseeded_randomizes, self.random_draws),
-            group1,
-        }
+        singles
     }
 }
 
 impl Session {
+    /// The fingerprint of SingleInstance global `v` in a [`LeftStamp`]: `single_track::fp`; for a value that has none there
+    /// (a temporary record), the exact text `state_render` gives it, its rows included, when it has one there.
+    fn left_fp(&self, v: &Value) -> crate::single_track::Fp {
+        let fp = crate::single_track::fp(v, &self.engine);
+        if let crate::single_track::Fp::Opaque(_) = fp {
+            let mut render = crate::state_render::Render::new(self);
+            if let Ok(text) = render.value(v, 0) {
+                let mut bytes = vec![0xFF];
+                for line in std::iter::once(&text).chain(&render.lines) {
+                    bytes.extend_from_slice(line.as_bytes());
+                    bytes.push(b'\n');
+                }
+                return crate::single_track::Fp::Val(bytes.into());
+            }
+        }
+        fp
+    }
+
     /// Whether global value `v` holds what `fresh`, the value a fresh instance's global holds, holds: the same fingerprint;
     /// for a record also the same view (key, sort order, filter group, load and calculated fields, read isolation, security
     /// filtering, company, marks) and nothing read or written through it, and for a temporary record, which has no
@@ -258,7 +370,7 @@ impl Session {
     /// each global of the instance holds its declared value: AL code cannot tell them apart, `Clear` gives both a fresh
     /// instance and `ClearAll` resets both in place (open corpus PR 1560, codeunits/clear-instance/ClearSharedCodeunit.al,
     /// every cell alike with X unused and used once; assumption clear-shared-codeunit). Only for a codeunit: a report
-    /// variable's first call runs OnInitReport (reports/TestProbeReportContracts.al:ReportVariable_RunTwice_GlobalsReset).
+    /// variable's first call runs OnInitReport (corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset).
     /// The declared values come from `slot_defaults`, never `Session::instance`, which would mark the session's records as
     /// blob copy sources (`blob_transfer::new_variable`). The instance counts so only while no other variable holds it (one
     /// that does sees what is written through it later), and only when its globals hold their declared values by a
@@ -316,7 +428,7 @@ impl Session {
                     })
             }
             // A RecordRef never opened that no other variable holds: what a fresh one holds, every member reads as on one never
-            // opened (recordref-fieldref/UhUnopenedRecordRef.al:487 Untouched_Number). A closed or cleared one holds another
+            // opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number). A closed or cleared one holds another
             // state (al-builtins `recordref_closed.rs`). It has no fingerprint (al-builtins `value_codec`).
             (Value::Library(k, a), Value::Library(_, b)) if *k == al_builtins::library_kind::LibraryKind::RecordRef => {
                 let (Ok(x), Ok(y)) = (a.try_borrow(), b.try_borrow()) else {
@@ -349,9 +461,9 @@ impl Session {
     /// Whether temporary record `a` (held in `rc`) holds what `b`, a fresh variable's temporary record, holds: its table was
     /// never written (no store yet, or one whose change counter never moved, so no row was ever there) and no other record
     /// holds it, and every other part of the record state equals `b`'s. A temporary record's rows are seen only through the
-    /// records that share its table: a second variable has a table of its own (record/TestTempTableContracts.al:37-46), and so
-    /// do a copy made with `Copy(x, false)` (:82-97) and a copy handed by value (:118-126); `Copy(x, true)` (:101-112) and a var
-    /// parameter (:130-138) share it, so a table another record holds (`TempId::sharers`) or a record state another holder
+    /// records that share its table: a second variable has a table of its own (corpus:"Test Temp Table Contracts"/TempOnly_TwoVariables_IsolatedBuffers), and so
+    /// do a copy made with `Copy(x, false)` (corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareFalse_IndependentBuffers) and a copy handed by value (corpus:"Test Temp Table Contracts"/TempVar_PassedByValue_CallerNotAffected); `Copy(x, true)` (corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareTrue_SharedBuffer) and a var
+    /// parameter (corpus:"Test Temp Table Contracts"/TempVar_PassedByRef_CallerSeesInsert) share it, so a table another record holds (`TempId::sharers`) or a record state another holder
     /// holds counts as changed, as does a by-value copy's table and one whose rows are not measured. The table's number
     /// (`temp_id`) is the identity those shares name, and `probed_source` is the Blob probes' mark of the variable
     /// (al-builtins `ProbedSource`): neither is compared. The caller's copy of the globals holds `rc` once besides the
@@ -372,8 +484,7 @@ impl Session {
         // A clone drops the table's number, the own read, the rolled read, the probed source and the table globals (checked
         // above): what is left is the rest of the record state, field values and view included.
         let rest = |r: &RecordState| {
-            let mut c = r.clone();
-            c.temp_id = None;
+            let mut c = crate::state_render::compared(r);
             c.probed_source = Default::default();
             content(&c)
         };
@@ -388,6 +499,34 @@ impl Session {
 }
 
 impl Session {
+    /// What global `g` of the single instance of codeunit `o` holds, if the session has that instance.
+    pub fn single_global(&self, o: usize, g: usize) -> Option<Value> {
+        self.singletons.get(&o)?.borrow().globals.get(g).cloned()
+    }
+
+    /// The filters of global `g` of the single instance of codeunit `o` when it is a temporary record that holds what a fresh
+    /// variable holds but its filters: no row was ever written to its table and no other record holds it
+    /// ([`Session::untouched_temp`]), and every other part of its view and record state is a fresh one's
+    /// ([`same_view_but_filters`]). `None` otherwise (al-testrun `login_wrapper_cache.rs`).
+    pub fn single_temp_filters_only(&mut self, o: usize, g: usize) -> Option<Vec<al_builtins::filter::FieldFilter>> {
+        let v = self.single_global(o, g)?;
+        let Value::Record(rc) = &v else {
+            return None;
+        };
+        let engine = self.engine.clone();
+        let fresh = self.slot_default(engine.program.objects[o].globals.get(g)?);
+        let Value::Record(f) = &fresh else {
+            return None;
+        };
+        let (a, b) = (rc.try_borrow().ok()?, f.try_borrow().ok()?);
+        // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
+        let mut with_filters = b.clone();
+        with_filters.filters = a.filters.clone();
+        with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
+        let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
+        (held && self.untouched_temp(rc, &a, &with_filters, 1)).then(|| a.filters.clone())
+    }
+
     /// Whether `v`, an array of temporary records whose elements share one table, holds what `fresh` holds: no other variable
     /// holds the array, and each element holds what [`Session::untouched_temp`] reads as fresh, its table shared by the
     /// elements only.
@@ -422,11 +561,14 @@ impl Session {
 /// Whether record `a` has the view of record `b`, a fresh variable of the same table, and nothing was read into or written
 /// from it (no position, buffer, insert, modify or row origin).
 fn same_view(a: &RecordState, b: &RecordState) -> bool {
+    a.filters.is_empty() && b.filters.is_empty() && same_view_but_filters(a, b)
+}
+
+/// [`same_view`] without the filters: every other part of the view alike, nothing read into or written from `a`.
+fn same_view_but_filters(a: &RecordState, b: &RecordState) -> bool {
     a.table == b.table
         && a.temporary == b.temporary
         && a.company == b.company
-        && a.filters.is_empty()
-        && b.filters.is_empty()
         && a.filter_group == b.filter_group
         && a.marks.is_empty()
         && a.marked_only == b.marked_only
@@ -437,7 +579,7 @@ fn same_view(a: &RecordState, b: &RecordState) -> bool {
         && a.ascending == b.ascending
         && a.field_descending == b.field_descending
         && a.auto_calc == b.auto_calc
-        && a.load.request == b.load.request
+        && a.load.list == b.load.list
         && a.load.partial == b.load.partial
         && !a.touched
         && !a.assigned
@@ -510,6 +652,27 @@ impl Session {
     /// store inside the session, AL code never sees it, and al-testrun's watched and partner logins call `left_stamp`
     /// the same way.
     pub fn state_lines(&mut self) -> StateLines {
+        let mut out = self.left_lines(true);
+        self.counter_lines(&mut out);
+        out
+    }
+
+    /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
+    /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
+    /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
+    /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
+    /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
+    pub fn left_lines_but_singles(&mut self) -> StateLines {
+        let mut out = self.left_lines(false);
+        out.lines.push(format!("last error {}", content(&self.last_error)));
+        out.lines.extend(self.read_field_lines());
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes; the SingleInstance codeunits' globals only when
+    /// `singles`.
+    fn left_lines(&mut self, singles: bool) -> StateLines {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
@@ -517,7 +680,7 @@ impl Session {
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);
-        for (&o, single) in &stamp.singles {
+        for (&o, single) in stamp.singles.iter().filter(|_| singles) {
             let inst = self.singletons.get(&o).map(|i| i.borrow());
             for (g, fp) in single.globals.iter().enumerate() {
                 let value = inst.as_ref().and_then(|i| i.globals.get(g));
@@ -547,11 +710,10 @@ impl Session {
         }
         out.lines.append(&mut render.lines);
         out.lines.push(format!("bindings [{}]", bound.join(", ")));
-        // The sequence itself, not only how many numbers it drew: `Randomize(n)` restarts it without a draw.
+        // The stamp holds the sequence itself, not only how many numbers it drew: `Randomize(n)` restarts it without a draw.
         out.lines.push(format!(
-            "random {} sequence {} unseeded base {} test reseeded {} run seeded {} inherited {} carried {}",
+            "random {} unseeded base {} test reseeded {} run seeded {} inherited {} carried {}",
             content(&stamp.random),
-            content(&self.rng),
             self.unseeded_base,
             self.reseeded_in_test,
             self.run_seeded_in_test,
@@ -559,6 +721,12 @@ impl Session {
             self.carried_draws
         ));
         out.lines.push(format!("group1 {}", content(&stamp.group1)));
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] after [`Session::left_lines`]: the counters, the last error, the facts and the
+    /// session fields.
+    fn counter_lines(&mut self, out: &mut StateLines) {
         out.lines.push(format!(
             "counters clock {} draws {} key {} last stamp {} guid key {} draws {} row versions {} committed {}",
             self.waited_ms,
@@ -577,7 +745,6 @@ impl Session {
         // Every field the login image writes or keeps from its target (`login_image/fields.rs`), last: the lines above
         // name what AL code reads, so a difference is named by them first.
         out.lines.extend(self.field_lines());
-        out
     }
 }
 
@@ -734,7 +901,7 @@ codeunit 50104 Driver
         }
     }
 
-    // A report variable's first call runs OnInitReport (reports/TestProbeReportContracts.al:ReportVariable_RunTwice_GlobalsReset),
+    // A report variable's first call runs OnInitReport (corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset),
     // so its first use stays a change.
     #[test]
     fn a_report_global_first_used_is_a_change() {
@@ -753,7 +920,7 @@ codeunit 50104 Driver
     }
 
     // A RecordRef the SingleInstance codeunit holds directly and never opened holds what a fresh one holds: every member reads
-    // as on one never opened (recordref-fieldref/UhUnopenedRecordRef.al:487 Untouched_Number), so it is no change, with no
+    // as on one never opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number), so it is no change, with no
     // mark. One another RecordRef variable holds is a change.
     #[test]
     fn a_never_opened_record_ref_global_is_no_change_unless_shared() {
@@ -1178,7 +1345,7 @@ codeunit 50113 TempDriver
     }
 
     // A temporary table written to (even emptied again), shared with another record (`Copy(x, true)`,
-    // record/TestTempTableContracts.al:101-112) or filtered is a change.
+    // corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareTrue_SharedBuffer) or filtered is a change.
     #[test]
     fn a_written_shared_or_filtered_temporary_record_global_is_a_change() {
         for made in [true, false] {
@@ -1280,5 +1447,50 @@ codeunit 50113 TempDriver
         session.clock_draws -= 1;
         session.last_stamp += 1;
         assert_ne!(session.state_lines(), base);
+    }
+
+    // A temporary record global compares by its rows: a run that leaves its rows as they were changes nothing, a run that
+    // adds a row changes it (al-runner issue 8945: a login subscriber that does not touch a memo is no changer of it).
+    #[test]
+    fn a_temporary_record_global_compares_by_its_rows() {
+        const SRC: &str = "table 50100 Row { fields { field(1; Id; Integer) { } } }
+            codeunit 50100 Keeper { SingleInstance = true; var T: Record Row temporary; N: Integer;
+              procedure Add(I: Integer) begin T.Id := I; T.Insert(); end;
+              procedure Same() begin N := N; end; }";
+        let (ws, l) = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("f.al".into(), SRC.into())],
+            }],
+            &Default::default(),
+        );
+        assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let at = engine.program.objects.iter().position(|o| o.name == "Keeper").unwrap();
+        let routine = |name: &str| {
+            engine.program.objects[at]
+                .routines
+                .iter()
+                .position(|r| r.name == name)
+                .unwrap()
+        };
+        let (add, same) = (routine("Add"), routine("Same"));
+        let mut session = crate::Session::new(engine.clone());
+        let run = |s: &mut crate::Session, r: usize, args: Vec<al_builtins::value::Value>| {
+            let inst = s.codeunit_instance(at);
+            s.call(at, r, inst, args).unwrap();
+        };
+        run(&mut session, add, vec![al_builtins::value::Value::Integer(1)]);
+        let before = session.left_stamp();
+        run(&mut session, same, vec![]);
+        assert!(before.changed(&session.left_stamp()).singles.is_empty());
+        run(&mut session, add, vec![al_builtins::value::Value::Integer(2)]);
+        let changed = before.changed(&session.left_stamp()).singles;
+        assert_eq!(
+            changed.get(&at).map(|g| g.iter().copied().collect::<Vec<_>>()),
+            Some(vec![0])
+        );
     }
 }

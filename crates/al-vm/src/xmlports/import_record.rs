@@ -4,19 +4,16 @@ use super::*;
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
-    /// the attributes and children, and the save. `first_of_node` is false for the second and
-    /// later elements of a table element under the same parent: only the first gets the link
-    /// (xmlports/TestXmlPortTriggersReplaceViewContracts.al:Nested_Export_GroupsTheChildrenUnderTheirParent_ImportLinksOnlyTheFirstChild,
-    /// corpus: .
+    /// the attributes and children, and the save. `at`: where the element stands (`RowAt`).
     pub(super) fn xp_import_record(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         node: usize,
         elem: &Elem,
-        first_of_node: bool,
-        keep_key: bool,
-    ) -> Result<(), Signal> {
+        at: RowAt,
+    ) -> Result<Row, Signal> {
+        let (first_of_node, under_skipped) = (at.first_of_node, at.under_skipped);
         let n = schema.node(node);
         if n.max_unbounded == Some(false) && unlinked_below_table(schema, node) {
             return unsupported(
@@ -24,7 +21,7 @@ impl Session {
             );
         }
         // Linked with LinkFields, no MinOccurs, a real table: one element per parent imports like an unbounded one (corpus
-        // xmlports/shapes-properties/XpNestedLinkedOnce.al XOM_ImportOnce_OneChild; none and two are
+        // corpus:"LT XOM Nested Once Tests" XOM_ImportOnce_OneChild; none and two are
         // schema errors, _NoChild and _TwoChildren). al-sema lets only that shape through on import.
         let linked_once = n.link_node.is_some() && !n.link_fields.is_empty() && !n.min_zero && !n.use_temporary;
         if n.max_unbounded == Some(false) && nested_table(schema, node) && !linked_once {
@@ -39,39 +36,18 @@ impl Session {
         }
         let rec = self.xp_record(inst, n)?;
         let table = rec.borrow().table as usize;
-        let mut fresh = self.initial_fields(table);
-        if keep_key {
-            // As Init: the primary key of the row before stays (see `xp_import_linked_container`).
-            let t = self.table(&rec)?;
-            let r = rec.borrow();
-            for &k in &t.keys[0] {
-                fresh[k] = r.fields[k].clone();
-            }
-        }
         let sibling = link_sibling(schema, node);
-        if !first_of_node && n.link_node.is_some() && !sibling {
-            // A later row under the same parent keeps a link field of its primary key, as Init keeps the key, already in
-            // OnBeforeInsertRecord (xmlports/TestXmlPortTriggersReplaceViewContracts.al:648, attributes over 3 levels and
-            // elements over 2); a link field outside the key is 0 there (same file :414).
-            let t = self.table(&rec)?;
-            let r = rec.borrow();
-            for &(own, _) in &n.link_fields {
-                if t.keys[0].contains(&own) {
-                    fresh[own] = r.fields[own].clone();
-                }
-            }
-        }
-        rec.borrow_mut().fields = fresh;
+        self.xp_fresh_row(schema, node, &rec, at, sibling)?;
         let mut assigned: Vec<usize> = Vec::new();
         let mut links: Vec<(usize, Value)> = Vec::new();
         // Nested table elements take their link fields from the record above
-        // (xmlports/TestXmlPortAdvanced.al:XmlPort_NestedTableElements_ImportCreatesParentAndChildren).
+        // (corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ImportCreatesParentAndChildren).
         if let Some(link) = n.link_node.filter(|_| first_of_node || sibling) {
             let parent = self.xp_record(inst, schema.node(link))?;
             if sibling {
                 // LinkTable naming the table element right before it: the header element's record reads blank in the line's
                 // OnBeforeInsertRecord and the line's link field stays blank, on every line
-                // (xmlports/shapes-properties/R6924eLinkSibling.al:251 LinkSibling_Import_HeadersFirst `ins line -1|;ins line -2|;`).
+                // (corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_HeadersFirst `ins line -1|;ins line -2|;`).
                 let ptable = parent.borrow().table as usize;
                 let init = self.initial_fields(ptable);
                 parent.borrow_mut().fields = init;
@@ -90,6 +66,9 @@ impl Session {
                 assigned.push(own);
             }
         }
+        if let Some(e) = prefixed_import::row_attribute_error(schema, node, elem) {
+            return Err(e);
+        }
         self.xp_run_trigger(inst, schema, node, "onafterinitrecord")?;
         // Break in OnAfterInitRecord of a table element right below the root ends the import before that row: the rows before
         // it stay, OnPostXmlPort runs (AyXmlPortFlowTriggers.al:428 Import_init_Break, `...init2;post;`, rows `1=a,`). Deeper it
@@ -102,18 +81,28 @@ impl Session {
             }
             Self::xp_clear_flow(inst);
             Self::xp_stop_import(inst);
-            return Ok(());
+            return Ok(Row::Other);
+        }
+        // A Skip of OnAfterInitRecord stands until the save's OnBeforeInsertRecord site answers it (`Saved::InsertSkipped`).
+        let init_skip = Self::xp_flow(inst) == Some(Flow::Skip);
+        // Below a row skipped as the pin's suite, a child row skipped by its OnAfterInitRecord is skipped whole (`skipped_again`).
+        if init_skip && under_skipped && skipped_again::skips_whole_row(schema, node, view_const.is_some()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers);
+            Self::xp_drop_flow(inst);
+            return Ok(Row::InitSkipped);
         }
         Self::xp_linked_view_after_init(inst, &view_const)?;
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
+        // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
+        let mut below_skipped = true;
         if sibling {
             self.xp_sibling_link_conflict(schema, node, &rec, &links)?;
         }
         let mut saved = false;
         let mut saved_before_tables = false;
-        let mut first_stored = false;
+        let mut first_saved = Saved::NotStored;
         let table_children: Vec<usize> = schema
             .children(node)
             .into_iter()
@@ -125,7 +114,7 @@ impl Session {
             .iter()
             .filter(|&&c| schema.node(c).link_node.is_some() && !link_sibling(schema, c))
             .count();
-        // Some linked and some not: pinned with the linked ones first in the schema and no triggers (AhXmlPort.al:325-360,
+        // Some linked and some not: pinned with the linked ones first in the schema and no triggers (corpus:"LT AH XmlPort Link Tests"/Mixed_Import, corpus:"LT AH XmlPort Link Tests"/Mixed_Import_MatchingLinkValues, corpus:"LT AH XmlPort Link Tests"/Mixed_Import_ParentOnly,
         // xmlport 78633): the record is stored before its first linked row, the rows below keep their own values.
         let mixed = linked_children != 0 && linked_children != table_children.len();
         if mixed {
@@ -150,8 +139,8 @@ impl Session {
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
-                    field_flow |= flow.is_some();
-                    // A field element of a table element further up assigns that record, not this one (Y60XpTextInTable.al
+                    field_flow = field_flow.then(FieldFlow::of_element(flow));
+                    // A field element of a table element further up assigns that record, not this one (corpus:"LT Y60 TT Tests"
                     // TextWrap_TempTable_Inner_Import `Outer.Name` inside `Inner`: `outer ins H1 name=n2`).
                     if schema.node(child).table_node != Some(node) {
                         if !schema.children(child).is_empty() {
@@ -163,7 +152,7 @@ impl Session {
                     }
                     assigned.push(pos);
                     // A link field the document gives another value than the record above fails the import there, before the
-                    // elements below (xmlports/shapes-properties/AhXmlPort.al:325 Mixed_Import and :386 Grand_Import, `ParentId` 99
+                    // elements below (corpus:"LT AH XmlPort Link Tests"/Mixed_Import and corpus:"LT AH XmlPort Link Tests"/Grand_Import, `ParentId` 99
                     // under `Id` 1: `P1=p1 ` stored, nothing after). Pinned for an element and fields without triggers.
                     if sibling {
                         self.xp_sibling_link_conflict(schema, node, &rec, &links)?;
@@ -207,15 +196,29 @@ impl Session {
                         );
                     }
                     if save_first && !saved {
-                        first_stored = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
+                        first_saved = self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
                         saved = true;
                         saved_before_tables = true;
                     }
                     let first = !linked.contains(&child);
                     linked.push(child);
-                    self.xp_import_record(inst, schema, child, ce, first, false)?;
+                    // The child rows of a row skipped as the pin's suite are skipped whole by their OnAfterInitRecord Skip
+                    // (`skips_whole_row`).
+                    let skipped = skipped_again::key_attr_skipped(first_saved, field_flow, init_skip)
+                        && self.xp_skip_measured(inst, schema, node)?;
+                    let row = self.xp_import_record(
+                        inst,
+                        schema,
+                        child,
+                        ce,
+                        RowAt {
+                            under_skipped: skipped,
+                            ..RowAt::new(first)
+                        },
+                    )?;
+                    below_skipped &= row == Row::InitSkipped;
                     if Self::xp_import_stopped(inst) {
-                        return Ok(());
+                        return Ok(Row::Other);
                     }
                 }
                 ir::XmlNodeKind::Text if text_in_table(schema, child).is_some() => {
@@ -233,10 +236,10 @@ impl Session {
                     self.xp_import_attrs(inst, schema, child, ce, Some(&mut assigned))?;
                 }
                 // `unlinked_container`: the inner rows are stored before the outer row, whose OnBeforeInsertRecord runs after them;
-                // they stay in the temporary table across outer rows (QrXpContainerOccurs.al TP_Unlinked_Import,
+                // they stay in the temporary table across outer rows (corpus:"LT QR XP Container Tests" TP_Unlinked_Import,
                 // TP_Unlinked_Import_Shapes on branch al-runtime-rs-staging-pub-tp).
                 // A text element that wraps one table element without LinkTable and has no triggers is read the same way (xmlport/
-                // lt-y60-xmlport-text-in-table/Y60XpTextInTable.al TextWrap_TempTable_Inner_Import: `inner ins 1;inner ins 2;outer ins`).
+                // corpus:"LT Y60 TT Tests" TextWrap_TempTable_Inner_Import: `inner ins 1;inner ins 2;outer ins`).
                 ir::XmlNodeKind::Text
                     if unlinked_container(schema, child, node)
                         || (table_wrap(schema, child)
@@ -249,10 +252,11 @@ impl Session {
                         let Some(inner) = seq.accept(schema, ie)? else {
                             continue;
                         };
-                        self.xp_import_record(inst, schema, inner, ie, !seen, false)?;
+                        self.xp_import_record(inst, schema, inner, ie, RowAt::new(!seen))?;
                         seen = true;
+                        below_skipped = false;
                         if Self::xp_import_stopped(inst) {
-                            return Ok(());
+                            return Ok(Row::Other);
                         }
                     }
                     seq.finish(schema)?;
@@ -264,8 +268,9 @@ impl Session {
                         saved = true;
                     }
                     self.xp_import_linked_container(inst, schema, child, ce)?;
+                    below_skipped = false;
                     if Self::xp_import_stopped(inst) {
-                        return Ok(());
+                        return Ok(Row::Other);
                     }
                 }
                 ir::XmlNodeKind::Text if attributed_leaves(schema, child) => {
@@ -286,24 +291,76 @@ impl Session {
         } else if !saved {
             self.xp_save_record(inst, schema, node, &assigned, Save::Once)?;
         } else if saved_before_tables {
-            // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
-            // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
-            // after the child rows, :399 Import_TriggerOrder_ExistingRows) and without it (:452 NoAutoReplace_NewParentTwoChildren,
-            // trace :462; on three levels each row after its own children, :535 ThreeLevels_NoAutoReplace). A parent without child
-            // rows is not modified again (same traces). With AutoSave = false or AutoUpdate it is not pinned.
-            if !n.auto_save || n.auto_update {
-                return unsupported(
-                    "XmlPort import of a table element with AutoUpdate or AutoSave = false after its linked child rows (whether it is stored again is not pinned)",
-                );
-            }
-            let first_stored = first_stored && !field_flow;
-            self.xp_save_record(inst, schema, node, &assigned, Save::Again { first_stored })?;
+            let first = FirstSave::of(first_saved, field_flow, init_skip, below_skipped);
+            self.xp_save_again(inst, schema, node, &assigned, first)?;
         }
-        self.xp_import_view_after_row(inst, schema, node)
+        self.xp_import_view_after_row(inst, schema, node)?;
+        Ok(Row::Other)
+    }
+
+    /// The second save of a row stored before its linked child rows (`Save::Again`), after them.
+    fn xp_save_again(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        assigned: &[usize],
+        first: FirstSave,
+    ) -> Result<Saved, Signal> {
+        let n = schema.node(node);
+        // A parent stored before its linked child rows is modified again after them, with its OnBefore/OnAfterModifyRecord and
+        // the table's OnModify: with AutoReplace (XmlPortTriggerFlow.al:374 Import_TriggerOrder_NewRows `Par.BeforeModifyRecord=1/one`
+        // after the child rows, :399 Import_TriggerOrder_ExistingRows) and without it (:452 NoAutoReplace_NewParentTwoChildren,
+        // trace :462; on three levels each row after its own children, :535 ThreeLevels_NoAutoReplace). A parent without child
+        // rows is not modified again (same traces). With AutoSave = false or AutoUpdate it is not pinned.
+        if !n.auto_save || n.auto_update {
+            return unsupported(
+                "XmlPort import of a table element with AutoUpdate or AutoSave = false after its linked child rows (whether it is stored again is not pinned)",
+            );
+        }
+        self.xp_save_record(inst, schema, node, assigned, Save::Again { first })
+    }
+
+    /// The fresh record of one element of a table element (`xp_import_record`), before its link fields and OnAfterInitRecord:
+    /// initial values, the key of the row before kept as Init keeps it (`RowAt::keep_key`), and a link field of the key kept
+    /// for a later row under the same parent.
+    fn xp_fresh_row(
+        &mut self,
+        schema: &Schema,
+        node: usize,
+        rec: &Rec,
+        at: RowAt,
+        sibling: bool,
+    ) -> Result<(), Signal> {
+        let n = schema.node(node);
+        let table = rec.borrow().table as usize;
+        let mut fresh = self.initial_fields(table);
+        if at.keep_key {
+            // As Init: the primary key of the row before stays (see `xp_import_linked_container`).
+            let t = self.table(rec)?;
+            let r = rec.borrow();
+            for &k in &t.keys[0] {
+                fresh[k] = r.fields[k].clone();
+            }
+        }
+        if !at.first_of_node && n.link_node.is_some() && !sibling {
+            // A later row under the same parent keeps a link field of its primary key, as Init keeps the key, already in
+            // OnBeforeInsertRecord (corpus:"Probe XmlPort More"/RJ_Nested_Import_LaterChildren_KeyLinkFields, attributes over 3 levels and
+            // elements over 2); a link field outside the key is 0 there (same file corpus:"Probe XmlPort More"/Import_AutoReplace_ReplacesTheWholeBuffer_KeepsSystemId).
+            let t = self.table(rec)?;
+            let r = rec.borrow();
+            for &(own, _) in &n.link_fields {
+                if t.keys[0].contains(&own) {
+                    fresh[own] = r.fields[own].clone();
+                }
+            }
+        }
+        rec.borrow_mut().fields = fresh;
+        Ok(())
     }
 
     /// A text element right below a table element in a pinned shape (`text_in_table`): its attributes, then the elements below
-    /// it, then its own text with its OnAfterAssignVariable (QrXpContainerOccurs.al TO_AttrItem_Trigger_Import log
+    /// it, then its own text with its OnAfterAssignVariable (corpus:"LT QR XP Container Tests" TO_AttrItem_Trigger_Import log
     /// `init;no=R1;attr=1;item=REQ;before insert ...`, TO_TextContent_Import `kind=k1;name=N1;sub=s1;info=;`, and
     /// TO_TextContent_Import_Shapes `info=T` for `<info kind="k1">T<name>..`, on branch al-runtime-rs-staging-pub-to). An element
     /// below a text-only one fails the schema check (TO_AttrItem_Trigger_Import_Missing `child element`), pinned with every
@@ -371,7 +428,7 @@ impl Session {
                 let Some(child) = seq.accept(schema, ce)? else {
                     continue;
                 };
-                // An empty `<tier />` runs its OnAfterAssignVariable twice here (QrXpContainerOccurs.al TQ_Response_Import_Shapes
+                // An empty `<tier />` runs its OnAfterAssignVariable twice here (corpus:"LT QR XP Container Tests" TQ_Response_Import_Shapes
                 // `optional leaves absent`, `tier=;tier=;`; TR_EmptyLeaf_Import `inner=[];inner=[];`, `<inner></inner>` once).
                 match schema.node(child).kind {
                     ir::XmlNodeKind::Field => assigned.push(self.xp_assign_field_elem(inst, schema, child, ce)?.0),
@@ -385,7 +442,7 @@ impl Session {
 
     /// A line whose LinkTable is the table element right before it, with a link field the document gives a value other than the
     /// blank link: "The data conflicts with the LinkTable and LinkFields setup of Table <element>." (xmlports/shapes-properties/
-    /// R6924eLinkSibling.al:261 LinkSibling_Import_LineWithDoc, `Doc="Z1"` as an attribute). When the error comes against the
+    /// corpus:"LT R6924e Link Sibling Tests"/LinkSibling_Import_LineWithDoc, `Doc="Z1"` as an attribute). When the error comes against the
     /// triggers of the node that assigns the link field is not pinned: such a node with triggers is refused.
     fn xp_sibling_link_conflict(
         &mut self,
@@ -451,7 +508,16 @@ impl Session {
             };
             let first = !linked.contains(&child);
             linked.push(child);
-            self.xp_import_record(inst, schema, child, ce, first, !first)?;
+            self.xp_import_record(
+                inst,
+                schema,
+                child,
+                ce,
+                RowAt {
+                    keep_key: !first,
+                    ..RowAt::new(first)
+                },
+            )?;
             if Self::xp_import_stopped(inst) {
                 return Ok(());
             }
@@ -460,7 +526,7 @@ impl Session {
     }
 
     /// The attributes and elements below field element `node`: its own text is the field's value, the attributes and the leaf
-    /// text and field elements after it fill their variables and fields (xmlports/shapes-properties/AfXmlPortAttrChildren.al:247-257,
+    /// text and field elements after it fill their variables and fields (corpus:"LT AF XmlPort Attr Children"/AF_Attributes_In_FieldElement,
     /// 277-288, 306-315: `<Name Lang="de" Kind="K9">Beta</Name>`, `<Name>Gamma<Child>cc</Child></Name>`, `<Name>Delta<Lang>fr</Lang></Name>`).
     pub(super) fn xp_import_field_children(
         &mut self,
@@ -471,7 +537,7 @@ impl Session {
         assigned: &mut Vec<usize>,
     ) -> Result<(), Signal> {
         // A field attribute of a field element that the document lacks: an Optional one stays blank, a Required one (also by
-        // default) fails the schema check as on a table element (xmlports/shapes-properties/Y68XmlPortShapes.al:642-692
+        // default) fails the schema check as on a table element (corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Import
         // Q6_FieldElement_Attributes_Import `lang missing`, `req missing`; corpus master 0d01b0cc); `xp_import_attrs` raises it.
         // A text attribute Optional skips its trigger (`tag missing`); a Required one that is missing here is not pinned.
         for a in schema.children(node) {
@@ -510,16 +576,16 @@ impl Session {
     }
 
     /// Stores the buffer of table element `node`: it is inserted with its triggers and events, as
-    /// `Insert(true)` does (xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_RunsTheTableInsertTriggersAndEvents).
+    /// `Insert(true)` does (corpus:"Probe XmlPort Contracts"/XmlPortImport_RunsTheTableInsertTriggersAndEvents).
     /// A row with the same key is modified when `AutoUpdate` or `AutoReplace` is on: `AutoReplace`
     /// replaces the whole buffer and `AutoUpdate` changes only the fields the document carries, and
     /// both keep the row's SystemId
-    /// (xmlports/TestXmlPortTriggersReplaceViewContracts.al:Import_AutoReplace_ReplacesTheWholeBuffer_KeepsSystemId,
+    /// (corpus:"Probe XmlPort More"/Import_AutoReplace_ReplacesTheWholeBuffer_KeepsSystemId,
     /// :Import_AutoUpdate_ChangesOnlyTheCarriedFields_KeepsSystemId, corpus: .
     /// The `OnBefore...Record` and `OnAfter...Record` triggers bracket it, and `AutoSave = false`
     /// leaves the storing to them (xmlports/TestXmlPortAdvanced.al:XmlPort_AutoSaveFalse_...).
     /// `save`: the only save, or the second save of a row stored before its linked child rows, a Modify (see
-    /// `xp_import_record`). Returns whether the row was stored (inserted or modified).
+    /// `xp_import_record`). Returns what the save did (`Saved`).
     pub(super) fn xp_save_record(
         &mut self,
         inst: &Inst,
@@ -527,7 +593,7 @@ impl Session {
         node: usize,
         assigned: &[usize],
         save: Save,
-    ) -> Result<bool, Signal> {
+    ) -> Result<Saved, Signal> {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
@@ -535,11 +601,19 @@ impl Session {
         let again = matches!(save, Save::Again { .. });
         let has_assign_trigger = schema.children(node).iter().any(|&c| assign_trigger(schema.node(c)));
         let stored_again = stored_again_assigned(schema, node, again, temporary);
-        // A row whose first save stored nothing (Skip, Break or BreakUnbound) is not stored again: corpus PR 1550,
-        // XpAutoUpdateAssign.al:1062-1076 Suite_SameAppSameHash_Skips, trace `bi:A/db///Yes/0` without `bm:A`, row `SA/da/...`.
-        // Measured with a Skip in OnBeforeInsertRecord after one in the key attribute's trigger, the child rows skipped by
-        // theirs; what follows otherwise, and after a request of a field trigger the import does not act on, is not pinned.
-        if let Save::Again { first_stored: false } = save
+        // A row whose first save a trigger skipped is not stored again in the measured shapes (`skipped_again`).
+        if let Save::Again {
+            first: FirstSave::Skipped,
+        } = save
+            && self.xp_skipped_not_stored_again(inst, schema, node)?
+        {
+            return Ok(Saved::SkippedAgain);
+        }
+        // What follows a first save that stored nothing otherwise, or a request of a field trigger the import does not act
+        // on, is not pinned where triggers assign fields.
+        if let Save::Again {
+            first: FirstSave::Skipped | FirstSave::Other,
+        } = save
             && has_assign_trigger
             && stored_again
         {
@@ -557,18 +631,15 @@ impl Session {
                 .is_some_and(|d| d.table == t.object as usize)
         {
             // The insert of a row whose key already existed fails after the row's child rows and before its second
-            // OnBeforeModifyRecord, with the table's "already exists" error (XmlPortTriggerFlow.al:468
+            // OnBeforeModifyRecord, with the table's "already exists" error (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingParentWithChild
             // NoAutoReplace_ExistingParentWithChild: trace ends at `C.ai=10`, then DB:RecordExists).
             let e = self.tx.open.deferred_insert.take().expect("checked").error;
             self.tx.deferred_raised += 1;
             return Err(Signal::Error(Box::new(e)));
         }
-        let cx = self.cx.clone();
         let pk = t.primary_key(&rec.borrow().fields);
-        let stored = self
-            .store_for(&rec)?
-            .get(&cx, &t, &pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        self.note_row_code_read();
+        let stored = self.xp_stored_row(&rec)?;
         if again && stored.is_none() {
             return unsupported(format!(
                 "XmlPort import: the row of table element {} stored before its child rows is gone after them (not pinned)",
@@ -577,7 +648,7 @@ impl Session {
         }
         let modify = stored.is_some() && (again || n.auto_update || n.auto_replace);
         // A temporary table element saves without the table's triggers: pinned for a nested one with AutoReplace
-        // (XmlPortTriggerFlow.al:551 TempChild_AutoReplace, trace :561: no `tC+` or `tC~`) and for the insert of a new row
+        // (corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace, trace corpus:"LT XmlPort Trigger Flow"/TempChild_AutoReplace: no `tC+` or `tC~`) and for the insert of a new row
         // (format-evaluate/Y14Small.al:419, a top-level element: no OnInsert, corpus master). The modify of a row a
         // temporary table element already holds is not pinned: refused where the table has a trigger.
         let nested = n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table);
@@ -629,11 +700,13 @@ impl Session {
         };
         // Skip and BreakUnbound leave this record out (no insert, no after trigger), Break leaves it out and ends the import
         // (P112_Import_Skip, _Break, _BreakUnbound at beforeIns2).
+        let pending = Self::xp_flow(inst);
         match self.xp_site(inst, schema, node, before)? {
-            Some(Flow::Skip | Flow::Unbound) => return Ok(false),
+            Some(Flow::Skip) if before == "onbeforeinsertrecord" => return Ok(Saved::InsertSkipped { pending }),
+            Some(Flow::Skip | Flow::Unbound) => return Ok(Saved::NotStored),
             Some(Flow::Break) => {
                 Self::xp_stop_import(inst);
-                return Ok(false);
+                return Ok(Saved::NotStored);
             }
             _ => {}
         }
@@ -666,8 +739,8 @@ impl Session {
                     );
                 }
                 // An OnAfterInitRecord that assigns a field the document does not carry: which of its value and the stored
-                // one wins is not pinned. When both are equal it does not matter (XmlPortTriggerFlow.al:452
-                // NoAutoReplace_NewParentTwoChildren, :512 NoAutoReplace_ExistingChildUnderNewParent log only).
+                // one wins is not pinned. When both are equal it does not matter (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_NewParentTwoChildren
+                // NoAutoReplace_NewParentTwoChildren, corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingChildUnderNewParent log only).
                 if has_init_trigger && !uncarried_same {
                     return unsupported(
                         "AutoUpdate with an OnAfterInitRecord that assigns fields the document does not carry (which values win is not pinned)",
@@ -692,7 +765,7 @@ impl Session {
         if self.xp_site(inst, schema, node, after)? == Some(Flow::Break) {
             Self::xp_stop_import(inst);
         }
-        Ok(n.auto_save)
+        Ok(if n.auto_save { Saved::Stored } else { Saved::NotStored })
     }
 
     /// Reads the stored row of `rec`'s key into `rec` and puts back the fields the document carried (`assigned`) as `rec`
@@ -721,9 +794,30 @@ impl Session {
 pub(super) enum Save {
     /// The only save, or the first of a row stored before its linked child rows.
     Once,
-    /// The second save of a row stored before its linked child rows. `first_stored`: the first save stored the row, and no
-    /// trigger of a field attribute or field element of the row asked for Skip, Break or BreakUnbound.
-    Again { first_stored: bool },
+    /// The second save of a row stored before its linked child rows, and how its first save ended.
+    Again { first: FirstSave },
+}
+
+/// Where an element of a table element stands, read by `xp_import_record`.
+#[derive(Clone, Copy)]
+pub(super) struct RowAt {
+    /// False for the second and later elements of a table element under the same parent: only the first gets the link
+    /// (corpus:"Probe XmlPort More"/Nested_Export_GroupsTheChildrenUnderTheirParent_ImportLinksOnlyTheFirstChild).
+    pub(super) first_of_node: bool,
+    /// As Init: the primary key of the row before stays (`xp_import_linked_container`).
+    pub(super) keep_key: bool,
+    /// The row above it was skipped as the pin's suite: an OnAfterInitRecord Skip skips it whole (`skipped_again`).
+    pub(super) under_skipped: bool,
+}
+
+impl RowAt {
+    pub(super) fn new(first_of_node: bool) -> RowAt {
+        RowAt {
+            first_of_node,
+            keep_key: false,
+            under_skipped: false,
+        }
+    }
 }
 
 /// The save of `xp_save_record` in which triggers that assign fields of the row may run: a table element right below the
@@ -733,9 +827,9 @@ pub(super) enum Save {
 /// OnAfterAssignVariable of a text attribute, child and grandchild rows (corpus PR 1550, XpAutoUpdateAssign.al Suite_Fresh),
 /// and with an OnAfterAssignField of the key field element (same file, Again_FieldElementTrigger); assumption
 /// `xmlport-stored-again-assign-triggers` until the probe is pinned.
-fn stored_again_assigned(schema: &Schema, node: usize, again: bool, temporary: bool) -> bool {
+pub(super) fn stored_again_assigned(schema: &Schema, node: usize, again: bool, temporary: bool) -> bool {
     let n = schema.node(node);
-    // The children the import reads a field trigger's Skip, Break or BreakUnbound from (`first_stored`), and table elements.
+    // The children the import reads a field trigger's Skip, Break or BreakUnbound from (`FieldFlow`), and table elements.
     let measured_children = schema.children(node).iter().all(|&c| {
         let cn = schema.node(c);
         matches!(

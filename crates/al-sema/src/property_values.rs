@@ -6,7 +6,8 @@
 //! same for each major, so no row is gated by major. A value is also accepted where `catalog/alc-features.txt` has a
 //! row of its own for it (alc compiled it at some runtime: `Importance = Optional` gets AL0666 there, not AL0169), and
 //! a value that is not a plain name (a number, a quoted text) is not checked. A property at an element kind without a
-//! row is not checked, so no code alc accepts is rejected.
+//! row is not checked, so no code alc accepts is rejected. Nor is a property alc does not read as a property: one
+//! read as a variable declaration after var, or skipped after the AL0104 and AL0198 pair (`alcodes::Unread`, 4656 a page, 4658 every other kind).
 //!
 //! The message is the one the must-not-compile corpus pins: "The option value 'Sideways' is not valid. Check the enum
 //! definition for valid values." (0313-pagetype-bad-value.al:1, 0762-field-masktype-invalid-value.al:1,
@@ -162,13 +163,35 @@ fn allowed(ctx: &str, property: &str, value: &str) -> Option<bool> {
     Some(extra || al_builtins::features::has_value_row(ctx, property, value))
 }
 
-/// The AL0169 diagnostics of the apps under test (never a dependency: alc compiled it already).
-pub fn check(ws: &Workspace, out: &mut Vec<Diagnostic>) {
+/// The AL0169 diagnostics of the apps under test (never a dependency: alc compiled it already). A property alc does not
+/// read as a property gives none (4656, 4658): `unreads` holds each object's, as the object rules found them, and an object
+/// they did not walk (a kept object of a grown check) is walked here.
+pub(crate) fn check(
+    ws: &Workspace,
+    unreads: &std::collections::HashMap<usize, crate::alcodes::Unread>,
+    out: &mut Vec<Diagnostic>,
+) {
     for (oi, o) in ws.objects.iter().enumerate() {
         if ws.kinds[o.app] == AppKind::Dependency {
             continue;
         }
+        let walked;
+        let unread = match unreads.get(&oi) {
+            Some(u) => u,
+            None => {
+                walked = crate::alcodes::unread(ws, oi);
+                &walked
+            }
+        };
         crate::features::for_each_property(ws, oi, |ctx, p| {
+            if unread.covers(p.syntax()) {
+                return;
+            }
+            // alc reports it at the value, not at the property's name (al-runner issue 10409: `PageType = Sideways;` at
+            // (3,16), the test `al0169_is_reported_at_the_value`). A property with no value has nothing to check.
+            let Some(at) = p.value_start() else {
+                return;
+            };
             let value = p.value_text();
             let value = value.trim();
             // Only a plain name: a number (`PaperSourceFirstPage = 1`) or any other form is not checked.
@@ -181,7 +204,7 @@ pub fn check(ws: &Workspace, out: &mut Vec<Diagnostic>) {
                 out.push(Diagnostic {
                     file: ws.files[o.file].path.clone(),
                     app: ws.files[o.file].app,
-                    offset: p.syntax().text_range().start().into(),
+                    offset: at,
                     code: "AL0169",
                     message: format!(
                         "The option value '{value}' is not valid. Check the enum definition for valid values."

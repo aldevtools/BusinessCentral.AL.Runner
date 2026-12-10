@@ -46,6 +46,9 @@ pub struct TreeCall {
     /// The control index of the part the call was made on; `None` for the page itself.
     pub part: Option<usize>,
     pub call: TestCall,
+    /// The control the call was made on, by index into the control list of the page the call was made on (the part's page
+    /// when `part` is set); `None` for a method of the page, a built-in action or the filter.
+    pub control: Option<usize>,
     /// The call answered No (a move that did not move, `GoToKey` that found nothing).
     pub no: bool,
     /// The call raised an error (a SetValue whose validation or save failed).
@@ -146,6 +149,19 @@ pub enum NextEnd {
 /// More calls on a page and its parts than this are not kept; no pinned scenario of a part has that many.
 const KEPT_TREE_CALLS: usize = 32;
 
+/// Whether `PageState::tree_calls` of `s` holds every call the test client made on the page and its parts since it opened,
+/// the running one included (fewer calls than it keeps). Unlike `tree_calls_unknown` it does not read writes to the store
+/// between the calls.
+pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
+    s.tree_calls.len() < KEPT_TREE_CALLS
+}
+
+/// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
+/// there were too many to keep.
+pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
+    (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
+}
+
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
 /// the pages asked may declare nothing outside it.
 pub(super) struct PinnedPart<'a> {
@@ -195,6 +211,9 @@ pub(super) struct PinnedCode<'a> {
     pub part_props: Option<&'a [&'a str]>,
     /// The source table's own triggers, lower case: exactly these, and no procedure or field trigger.
     pub table_triggers: &'a [&'a str],
+    /// The page may declare action groups (an `ActionGroup` control with no binding), their actions inside the
+    /// same `action_props` rule. `false`: it has none.
+    pub action_groups: bool,
 }
 
 impl Session {
@@ -289,7 +308,11 @@ impl Session {
             (Some(ControlTarget::Control(i)), PageMethod::Value | PageMethod::SetValue) => TestCall::Write(*i),
             (Some(_), _) => TestCall::Other(m),
         };
-        self.note_tree_call(st, call);
+        let on = match control {
+            Some(ControlTarget::Control(i)) => Some(*i),
+            _ => None,
+        };
+        self.note_tree_call(st, call, on);
         let mut s = st.borrow_mut();
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
@@ -314,18 +337,28 @@ impl Session {
 
     /// `call` on `st` joins the calls of its page tree. A write to the store since the call before it ended was made by the
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
-    fn note_tree_call(&self, st: &St, call: TestCall) {
+    fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
+        let page = self.gap_page_view(&root);
         let mut r = root.borrow_mut();
-        if nested || r.tree_calls.len() >= KEPT_TREE_CALLS || r.tree_calls_mark.is_some_and(|m| m != mark) {
+        if r.tree_calls_mark.is_some_and(|m| m != mark) {
+            let inserts_only = r
+                .tree_call_end
+                .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
             r.tree_calls_unknown = true;
         }
+        if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
+            r.tree_calls_unknown = true;
+        }
+        r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
                 part,
                 call,
+                control,
                 no: false,
                 failed: false,
             });
@@ -337,6 +370,8 @@ impl Session {
         let (root, _) = Self::tree_root(st);
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
+        r.tree_call_end = Some(self.call_end());
+        r.tree_call_running = false;
         if result.is_err()
             && let Some(last) = r.tree_calls.last_mut()
         {
@@ -347,6 +382,19 @@ impl Session {
         {
             last.no = true;
         }
+    }
+
+    /// The test's call on the host of `part` itself that runs now (`PageState::tree_call_running`); `None` when no call on the
+    /// host runs, when the calls do not tell (`PageState::tree_calls_unknown`), and for a page that is no direct part of a
+    /// top-level page.
+    pub(super) fn running_host_call(part: &St) -> Option<TestCall> {
+        let (host, idx) = Self::tree_root(part);
+        idx?;
+        let h = host.borrow();
+        if h.host.is_some() || h.tree_calls_unknown || !h.tree_call_running {
+            return None;
+        }
+        h.tree_calls.last().filter(|c| c.part.is_none()).map(|c| c.call)
     }
 
     /// The calls the test made on the host of `part` and on its parts since the host opened, as `part` sees them, the running
@@ -524,8 +572,21 @@ impl Session {
     /// `TreeCall::failed`). `None` for a part, after a call on a part, and when the calls do not tell what the page shows
     /// (`PageState::tree_calls_unknown`: test code wrote to the store between two calls, or too many calls to keep).
     pub(super) fn test_calls_all_succeeded(st: &St) -> Option<Vec<TestCall>> {
+        Self::calls_all_succeeded(st, false)
+    }
+
+    /// [`Session::test_calls_all_succeeded`] for the one reader of `trapped_static_list_line`: two calls, with the Insert of
+    /// one gap after a `New()` between them (`TreeGap::OneInsert`, `tree_gap.rs`) no longer making the calls unknown.
+    pub(super) fn test_calls_all_succeeded_over_inserts(st: &St) -> Option<Vec<TestCall>> {
+        Self::calls_all_succeeded(st, true)
+    }
+
+    fn calls_all_succeeded(st: &St, over_inserts: bool) -> Option<Vec<TestCall>> {
         let s = st.borrow();
-        if s.host.is_some() || s.tree_calls_unknown {
+        let gap_only = over_inserts
+            && matches!(s.tree_calls.as_slice(), [first, _] if first.call == TestCall::Page(PageMethod::New))
+            && s.tree_gap == super::tree_gap::TreeGap::OneInsert { after: 1 };
+        if s.host.is_some() || (s.tree_calls_unknown && !gap_only) {
             return None;
         }
         let (_, earlier) = s.tree_calls.split_last()?;
@@ -542,6 +603,15 @@ impl Session {
     /// - the source table's triggers are exactly `pin.table_triggers`; it has no procedure, no field trigger, no table extension
     ///   and no subscriber.
     pub(super) fn page_code_is(&self, st: &St, pin: &PinnedCode) -> Result<bool, Signal> {
+        if !self.page_own_code_is(st, pin) {
+            return Ok(false);
+        }
+        let table = self.table(&self.page_rec(st))?.object as usize;
+        Ok(self.table_code_is(table, pin.table_triggers))
+    }
+
+    /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
+    pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
         const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -566,6 +636,9 @@ impl Session {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,
                 ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)),
                 ir::ControlKind::Action => pin.action_props.is_some() && c.binding == ir::Binding::None,
+                ir::ControlKind::ActionGroup => {
+                    pin.action_props.is_some() && pin.action_groups && c.binding == ir::Binding::None
+                }
                 ir::ControlKind::Part => pin.part_props.is_some() && c.binding == ir::Binding::None,
                 _ => false,
             };
@@ -587,12 +660,7 @@ impl Session {
                 .collect(),
             pin.control_triggers,
         );
-        if !(page_code && properties && controls) {
-            return Ok(false);
-        }
-        let table = self.table(&self.page_rec(st))?.object as usize;
-        drop(engine);
-        Ok(self.table_code_is(table, pin.table_triggers))
+        page_code && properties && controls
     }
 
     /// Whether page `st` declares property `name` once, as `true`.
@@ -771,8 +839,8 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 
 /// `e` calls a procedure of a codeunit that a global variable of page `object` holds, with arguments that are text built of
 /// constants and fields of Rec with `+` (`Log.Add('I ' + Rec."Code" + ' ' + Rec.Name)`), and the procedure only appends to a
-/// text of its codeunit (`text_log_routine`): the log call of the probe pages of pages/triggers/RecordTriggerReturnValue.al and
-/// testpage/lifecycle/ReopenSameVariableState.al.
+/// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
+/// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
     fn rec_text(rec: usize, e: &ir::Expr) -> bool {
         match e {
@@ -795,9 +863,9 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// Routine `routine` of `callee` is a procedure of a codeunit that only appends text to one Text global of the codeunit: it has
 /// value parameters only, no local variable and no return value, and each statement is `G += <text>` or
 /// `if G <> <constant> then G += <text>;`, the text built of constants and the parameters with `+`. The log procedures of the
-/// pins: corpus testpage/CcPageLeads.al:32-35 (`Buffer += Entry + ';'`),
-/// pages/triggers/RecordTriggerReturnValue.al:190-193 (`Lines += Line + '; '`) and
-/// testpage/lifecycle/ReopenSameVariableState.al:227-232 (`if Entries <> '' then Entries += ' '; Entries += Line;`).
+/// pins: corpus:"LT CC Log"/Add (`Buffer += Entry + ';'`),
+/// corpus:"PG6 RT Log"/Add (`Lines += Line + '; '`) and
+/// corpus:"PG6 FL Log"/Add (`if Entries <> '' then Entries += ' '; Entries += Line;`).
 pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: usize) -> bool {
     fn text(params: usize, e: &ir::Expr) -> bool {
         match e.unconverted() {
@@ -855,7 +923,7 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it
-/// (CemFixtures.al:201-224 CEM Card, :412-423 CEM Doc): OnModifyRecord and OnInsertRecord call a procedure of a codeunit
+/// (corpus:page:"CEM Card"/OnModifyRecord, corpus:page:"CEM Card"/OnInsertRecord, corpus:page:"CEM Card"/OnQueryClosePage, corpus:page:"CEM Card"/OnClosePage CEM Card, corpus:page:"CEM Doc"/OnModifyRecord, corpus:page:"CEM Doc"/OnQueryClosePage, corpus:page:"CEM Doc"/OnClosePage CEM Doc): OnModifyRecord and OnInsertRecord call a procedure of a codeunit
 /// variable, then `exit(true)`; OnQueryClosePage is the `exit` of such a call; OnClosePage is such a call. `false` for
 /// every other trigger and body.
 pub(super) fn cem_trigger_body(program: &ir::Program, object: usize, name: &str, r: usize) -> bool {
@@ -940,14 +1008,14 @@ pub(super) fn own_table_code(t: &ir::Object) -> (Vec<String>, bool) {
     (triggers, more)
 }
 
-/// A filter value of the kind the pins of SelectionFilterNoRow.al set (`'SELECTED'` on page 67996, `'VISIBLE'` on page
+/// A filter value of the kind the pins of corpus:"LT SSN Tests" set (`'SELECTED'` on page 67996, `'VISIBLE'` on page
 /// 67999): one or more ASCII capital letters.
 pub(super) fn capital_word(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|b| b.is_ascii_uppercase())
 }
 
 /// The OnOpenPage of `page` (object `object`) is, statement by statement, the one of pages 67996 and 67999
-/// (pages/currpage/SelectionFilterNoRow.al): `Rec.FilterGroup(..); Rec.SetRange(..); Rec.FilterGroup(..); if Rec.FindFirst()
+/// (corpus:"LT SSN Tests"): `Rec.FilterGroup(..); Rec.SetRange(..); Rec.FilterGroup(..); if Rec.FindFirst()
 /// then;`. The values the filters take are the callers' to check.
 pub(super) fn open_page_filters_then_find(program: &ir::Program, object: usize, page: &ir::Page) -> bool {
     use al_builtins::builtin_id::ids;

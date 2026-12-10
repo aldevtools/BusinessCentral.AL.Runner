@@ -1,7 +1,7 @@
 //! al-runner issue 7348: with `--allow-write-in-try-functions` a write inside a TryFunction whose result is used runs in
 //! install code too (OnInstallAppPerDatabase, a DataPerCompany = false table): the TryFunction returns true and the row
 //! changes, also after `NavApp.GetResource` and `Media.ImportStream` (corpus
-//! tests/al-language-trywrite-allowed/TryWriteInstall.al, run by the corpus CI job "BC TryWrites").
+//! corpus:"LT TW Install Tests", run by the corpus CI job "BC TryWrites").
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
@@ -78,6 +78,9 @@ codeunit 50150 "Repro Try Install Test"
 
 fn manifest() -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: "Me".into(),
         version: "1.0.0.0".into(),
         resources: vec![("thumb.png".into(), b"\x89PNG\r\n\x1a\n".to_vec())],
@@ -90,6 +93,7 @@ fn manifest() -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -126,7 +130,7 @@ fn run(allowed: bool) -> Outcome {
     })
 }
 
-/// TryWriteInstall.al Install_ModifyInTryFunction_Kept and Install_ResourceThumbnailInTryFunction_Kept.
+/// corpus:"LT TW Install Tests" Install_ModifyInTryFunction_Kept and Install_ResourceThumbnailInTryFunction_Kept.
 #[test]
 fn modify_in_used_try_function_in_install_code_runs_with_writes_allowed() {
     assert_eq!(run(true), Outcome::Pass);

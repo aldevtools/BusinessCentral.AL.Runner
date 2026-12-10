@@ -178,6 +178,14 @@ pub struct RunOptions {
     /// (codeunit id, test name in lower case); the others are left out as BC's test tool leaves out the test methods
     /// that are not enabled. `None`: every test of the codeunit runs.
     pub run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// `al-runner test --parity` (issue 9744): Microsoft's list of disabled tests. A test it names does not run, in every
+    /// entry: BCApps' CI passes the list to BcContainerHelper (BCApps build/scripts/RunTestsInBcContainer.ps1:109), and
+    /// Microsoft's Test Runner then sets `Run = false` on the method line (page 130455 `FindAndDisableTestMethod`), which
+    /// codeunit "Test Runner - Mgt" skips (`if not TestMethodLineFunction.Run then exit(false)`). `None`: no list.
+    pub disabled_tests: Option<Arc<crate::disabled::DisabledTests>>,
+    /// `al-runner test --exclude-test` and `--exclude-test-exact` (al-runner issue 9941): a test it holds for does not run,
+    /// as BC's test tool skips a test method that is not enabled (`disabled_tests`). `None`: no exclusion.
+    pub left_out: Option<LeftOut>,
     /// A dependency codeunit that builds the company's data in the install baseline, after Company-Initialize
     /// (`al-runner test --company-data demotool`, `company_data.rs`). The baseline then always runs, and a codeunit that
     /// does not run to its end leaves every test not run. `None`: the company is what the installs leave.
@@ -315,6 +323,8 @@ pub struct EntryRun {
     pub only: Option<Vec<(usize, u32)>>,
     /// As `RunOptions::run_only`, for this entry.
     pub run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    /// As `RunOptions::left_out`, for this entry.
+    pub left_out: Option<LeftOut>,
     /// The callbacks of this entry's tests.
     pub hooks: crate::events::Hooks,
     /// The resource files this entry replaces in some apps: (app as the caller numbered it, the replaced files only).
@@ -329,10 +339,54 @@ pub struct EntryRun {
     pub stop_group: Option<String>,
 }
 
+/// Whether a test (codeunit id, test method name as the program declares it) is left out of the run
+/// (`RunOptions::left_out`). The caller owns the match.
+#[derive(Clone)]
+pub struct LeftOut(pub Arc<LeftOutFn>);
+
+/// The match of [`LeftOut`]: (codeunit id, test method name) to whether the test is left out.
+pub type LeftOutFn = dyn Fn(u32, &str) -> bool + Send + Sync;
+
+impl std::fmt::Debug for LeftOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LeftOut")
+    }
+}
+
+/// The test methods of a codeunit that run: those `only` names (`RunOptions::run_only`, `EntryRun::run_only`; `None`:
+/// every one) that `disabled` does not name (`RunOptions::disabled_tests`) and `left_out` does not hold for
+/// (`RunOptions::left_out`, `EntryRun::left_out`). The one reader of all three ([`RunOnly::keeps`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunOnly {
+    pub(crate) only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    pub(crate) disabled: Option<Arc<crate::disabled::DisabledTests>>,
+    pub(crate) left_out: Option<LeftOut>,
+}
+
+impl RunOnly {
+    /// No test method runs (a codeunit that runs only its OnRun).
+    pub(crate) fn nothing() -> RunOnly {
+        RunOnly {
+            only: Some(Arc::new(std::collections::BTreeSet::new())),
+            disabled: None,
+            left_out: None,
+        }
+    }
+
+    /// Whether test method `name` of codeunit `codeunit` runs.
+    pub(crate) fn keeps(&self, codeunit: u32, name: &str) -> bool {
+        self.only
+            .as_ref()
+            .is_none_or(|k| k.contains(&(codeunit, name.to_lowercase())))
+            && !self.disabled.as_ref().is_some_and(|d| d.is_disabled(codeunit, name))
+            && !self.left_out.as_ref().is_some_and(|l| (l.0)(codeunit, name))
+    }
+}
+
 /// One pass of `CorpusRuntime::run_compiled` (an entry, or the whole run), in program order.
 pub(crate) struct Pass {
     pub(crate) only: Option<Vec<(usize, u32)>>,
-    pub(crate) run_only: Option<Arc<std::collections::BTreeSet<(u32, String)>>>,
+    pub(crate) run_only: RunOnly,
     pub(crate) hooks: crate::events::Hooks,
     pub(crate) resources: al_vm::ResourceOverrides,
     /// The time limit of the pass's tests (`RunOptions::test_time_limit`, or the entry's own).
@@ -359,7 +413,11 @@ impl Pass {
         if opts.entries.is_empty() {
             return vec![Pass {
                 only: only.clone(),
-                run_only: opts.run_only.clone(),
+                run_only: RunOnly {
+                    only: opts.run_only.clone(),
+                    disabled: opts.disabled_tests.clone(),
+                    left_out: opts.left_out.clone(),
+                },
                 hooks: memory.hooks(&opts.hooks),
                 resources: Default::default(),
                 limit: opts.test_time_limit,
@@ -379,7 +437,11 @@ impl Pass {
             .iter()
             .map(|e| Pass {
                 only: e.only.as_deref().map(&in_program_order).or_else(|| only.clone()),
-                run_only: e.run_only.clone(),
+                run_only: RunOnly {
+                    only: e.run_only.clone(),
+                    disabled: opts.disabled_tests.clone(),
+                    left_out: e.left_out.clone(),
+                },
                 hooks: memory.hooks(&e.hooks),
                 resources: resources(e),
                 limit: e.test_time_limit.unwrap_or(opts.test_time_limit),
@@ -767,6 +829,8 @@ pub(crate) struct WarmSlot {
     pub(crate) key: String,
     /// The text of every workspace file the compile was made from: (app, path, hash of the text).
     pub(crate) files: Vec<(usize, String, u64)>,
+    /// The runs the compile was made with, as the caller gave them ([`Warm::run_with_resources`]).
+    pub(crate) suites: Vec<SuiteRun>,
     pub(crate) compiled: Compiled,
 }
 
@@ -792,9 +856,10 @@ impl Warm {
     }
 
     /// Runs like [`CorpusRuntime::try_run_suites_with`], keeping the compile for the next call. `key` names everything
-    /// the compile depends on except the selection and the text of the workspace files (the dependency apps, the
-    /// symbols, the target, the names of the files); `files` are those texts. With the same key, nothing is compiled
-    /// when the texts are the same, and only what changed is when they differ in the code of routines
+    /// the compile depends on except the runs, the selection and the text of the workspace files (the dependency apps,
+    /// the symbols, the target, the names of the files); `files` are those texts. With the same key and the same runs
+    /// (`suites`, issue 10210), nothing is compiled when the texts are the same, and only what changed is when they
+    /// differ in the code of routines
     /// ([`Compiled::update_files`]). The compile holds every test codeunit, whatever `opts.only` selects; the selection
     /// only chooses what runs, so a request with another selection reuses the compile (al-runner issue 7978: a client
     /// that ran a suite one codeunit per request compiled again on every request). A recipe lane (`--recipe microsoft`,
@@ -846,7 +911,14 @@ impl Warm {
         let mut used = WarmUse::Reused;
         let mut reusable = false;
         let mut broken = false;
-        if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key) {
+        // The kept compile is made for its runs: it reads them (the baseline decision, `may_skip_baseline`; the
+        // selected tests, `selected_tests`; the key of the workspace layer) and its run phase runs them
+        // (`Compiled::suites`). So it is reused only by a request with the same runs (al-runner issue 10210: serve's
+        // `settle_wrapper` compiles a statement list with no runs, and the run that followed reused that compile and
+        // ran nothing). The runs are compared here, not put in `key`: they are this call's `suites`, numbered by the
+        // caller, and the slot keeps them as given (the compile renumbers its copy). The selection (`opts.only`) is
+        // not a run: another selection still reuses the compile (issue 7978).
+        if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key && s.suites == suites) {
             let same_files = slot.files.len() == hashes.len()
                 && slot.files.iter().zip(&hashes).all(|(a, b)| a.0 == b.0 && a.1 == b.1);
             if same_files {
@@ -864,6 +936,8 @@ impl Warm {
                     reusable = true;
                 } else if std::env::var_os("ALRUNNER_NO_INCREMENTAL").is_none() {
                     // (ALRUNNER_NO_INCREMENTAL=1 compiles all of it when a text changed, to measure what the update saves.)
+                    opts.hooks
+                        .phase_starts(true, crate::events::Phase::Compile { incremental: true });
                     match slot.compiled.update_files(&changed) {
                         Ok(()) => {
                             slot.files = hashes.clone();
@@ -924,6 +998,7 @@ impl Warm {
             self.slot = Some(WarmSlot {
                 key: key.to_string(),
                 files: hashes,
+                suites: suites.to_vec(),
                 compiled,
             });
         }
@@ -949,7 +1024,7 @@ impl Warm {
 }
 
 /// A test runner run over the test codeunits of some apps (the unit of an oracle file).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SuiteRun {
     /// The name the report uses; empty for the main corpus app.
     pub name: String,

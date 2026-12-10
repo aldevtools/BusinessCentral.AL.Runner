@@ -53,7 +53,7 @@ pub(crate) fn test_roots(lowered: &Lowered, oi: usize, routine: usize) -> Vec<(u
 
 /// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its `OnRun` trigger with `onrun`, and the
 /// handler functions its tests name ([`test_roots`]). With `test_roots`, the one root list of a test codeunit's static
-/// reach (`chain.rs`, `corpus.rs` `reaches_session_storage`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
+/// reach (`chain.rs`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
 /// `run.rs` take [`test_roots`]).
 pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usize, usize)> {
     let o = &lowered.program.objects[oi];
@@ -74,13 +74,54 @@ pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usiz
     roots
 }
 
+/// The handler functions a test binds, in `[HandlerFunctions]` order.
+#[derive(Default)]
+pub(crate) struct Resolved {
+    /// (kind, routine index) of each handler.
+    pub(crate) handlers: Vec<(UiKind, usize)>,
+    /// The kind of which the test binds two handlers ([`shadowed_pair`]).
+    pub(crate) shadowed: Option<UiKind>,
+}
+
+/// Whether `first` and `second`, both handlers of `kind` of `obj`, are the pair the probe of al-runner issue 9712 measures,
+/// so that the first takes every call and the second is reported as not executed (al-vm `ui/shadowed.rs`; assumption
+/// `shadowed-ui-handler`, corpus PR 1710, tests/al-language-isolation-probe/src/RpP9TwoHandlers.al:57-104, :113-118): a Message or a
+/// Confirm pair, listed as `'A,B'` (no space, the names as the procedures are declared) in the test's only
+/// `[HandlerFunctions]` attribute, which lists nothing else, each handler's first parameter a Text[1024] as in the cells
+/// (:160, :167, :181, :187). Neither name is part of the other: with such names BC does not
+/// report the handler it did not run (pages/background-tasks/BjNoClientRecords.al:14). Anything else keeps main's refusal.
+fn shadowed_pair(test: &al_ir::Routine, obj: &al_ir::Object, kind: UiKind, first: usize, second: usize) -> bool {
+    let (a, b) = (&obj.routines[first].name, &obj.routines[second].name);
+    let mut lists = test
+        .attributes
+        .iter()
+        .filter(|x| x.name.eq_ignore_ascii_case("HandlerFunctions"));
+    let only = match (lists.next(), lists.next()) {
+        (Some(list), None) => list.args.as_slice() == [al_ir::Const::Text(format!("{a},{b}"))],
+        _ => false,
+    };
+    let text_1024 = |r: usize| {
+        matches!(
+            obj.routines[r].locals.first().map(|l| &l.ty),
+            Some(al_builtins::value::RtType::Text(Some(1024)))
+        )
+    };
+    let (la, lb) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
+    matches!(kind, UiKind::Message | UiKind::Confirm)
+        && only
+        && text_1024(first)
+        && text_1024(second)
+        && !la.contains(&lb)
+        && !lb.contains(&la)
+}
+
 /// The handler functions test routine `test` of `object` declares with
-/// `[HandlerFunctions('A,B')]`, as (kind, routine index), or why the test
-/// cannot run with them. Handlers whose kind is not implemented are refused
-/// here, by name and kind (hard rule 4).
-pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) -> Result<Vec<(UiKind, usize)>, String> {
+/// `[HandlerFunctions('A,B')]`, or why the test cannot run with them. Handlers
+/// whose kind is not implemented are refused here, by name and kind (hard rule 4).
+pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) -> Result<Resolved, String> {
     let obj = &lowered.program.objects[object];
     let mut out: Vec<(UiKind, usize)> = Vec::new();
+    let mut shadowed = None;
     // Why handler routine `r` cannot run: code reachable from it is refused.
     let handler_blocked = |r: usize| {
         blocked_reason(lowered, object, r).map(|reason| format!("handler {}: {reason}", obj.routines[r].name))
@@ -129,6 +170,11 @@ pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) ->
                 .iter()
                 .find(|(k, r)| *k == kind && (!is_page || page_of(&obj.routines[*r]) == page_of(routine)))
             {
+                if shadowed_pair(&obj.routines[test], obj, kind, *other, hr) {
+                    shadowed = Some(kind);
+                    out.push((kind, hr));
+                    continue;
+                }
                 // A page handler whose page type was not lowered (its parameter is refused, so `page_of` is `None`) is
                 // refused for that reason, as with one handler (al-runner issue 8100), not as a binding to choose.
                 if is_page {
@@ -154,23 +200,47 @@ pub(crate) fn resolve_handlers(lowered: &Lowered, object: usize, test: usize) ->
             return Err(why);
         }
     }
-    Ok(out)
+    Ok(Resolved {
+        handlers: out,
+        shadowed,
+    })
 }
 
 /// Binds the resolved handlers to the test codeunit's instance for one test method.
 pub(crate) fn bind_handlers(
     session: &mut Session,
     instance: &std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
-    handlers: &[(UiKind, usize)],
+    resolved: &Resolved,
 ) -> Result<(), String> {
     let object = instance.borrow().object as usize;
     // TestHttpRequestPolicy is a property of the test codeunit; absent, outbound requests are allowed.
     let policy = session.object_property(object, "TestHttpRequestPolicy");
     session.set_http_policy(policy.as_deref());
     let mut bound = Vec::new();
-    for (kind, routine) in handlers {
+    for (kind, routine) in &resolved.handlers {
         bound.push(session.ui_handler(*kind, object, *routine, instance.clone())?);
     }
-    session.begin_ui_scope(bound);
-    Ok(())
+    session.begin_ui_scope(bound, resolved.shadowed)
+}
+
+/// The end of a test that bound a shadowed pair ([`shadowed_pair`]): measured only for a test that ends without an error, under
+/// TestIsolation = Codeunit and the default TransactionModel (RpP9TwoHandlers.al:57-104, :113-118, run under Microsoft's runner). Any
+/// other end is refused, as main refuses the whole test.
+pub(crate) fn refuse_unmeasured_shadowed_end<T>(
+    result: Result<T, Signal>,
+    unexecuted: &al_vm::Unexecuted,
+    isolation: TestIsolation,
+    model: al_vm::TxModel,
+) -> Result<T, Signal> {
+    let measured = result.is_ok() && isolation == TestIsolation::Codeunit && model == al_vm::TxModel::AutoCommit;
+    if !unexecuted.shadowed() || matches!(result, Err(Signal::Unsupported(_))) {
+        return result;
+    }
+    if measured {
+        al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
+        return result;
+    }
+    Err(Signal::unsupported(
+        "a test that binds two handlers of one kind and ends with an error, under another TestIsolation or under another TransactionModel: what BC reports then is not measured",
+    ))
 }

@@ -5,7 +5,7 @@ use al_sema::workspace::AppSource;
 
 /// The outcomes of test codeunit `test` run through test runner codeunit `runner` (ADR-066 decision 1), or through
 /// al-runner's own runner when `runner` is `None`.
-fn outcomes_through(src: &str, test: u32, runner: Option<u32>) -> Vec<(String, Outcome)> {
+pub(super) fn outcomes_through(src: &str, test: u32, runner: Option<u32>) -> Vec<(String, Outcome)> {
     outcomes_through_on(src, test, runner, None)
 }
 
@@ -33,7 +33,11 @@ fn outcomes_through_isolated(
     );
     assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
     let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
-    let engine = Engine::with_target(l.program.clone(), Vec::new().into_iter().collect(), target);
+    let mut engine = Engine::with_target(l.program.clone(), Vec::new().into_iter().collect(), target);
+    // A build to name in the missing-object error (`missing_object_caller_tests.rs`).
+    std::sync::Arc::get_mut(&mut engine)
+        .expect("a fresh engine")
+        .emit_version = al_vm::emit_version::EmitVersion::known(28015);
     let index = |id: u32| {
         l.program
             .objects
@@ -157,7 +161,7 @@ codeunit 60302 \"Logged Tests\"
 // ADR-066 decision 1: the runner's OnBeforeTestRun and OnAfterTestRun run for the codeunit itself (FunctionName ''), then
 // around the OnRun trigger and each method; an answer of false skips the method (no row, no OnAfterTestRun), and
 // OnAfterTestRun gets IsSuccess. Pinned on BC 27.5, 28.5 and 29.0 by the isolation-probe reader
-// (corpus tests/al-language-isolation-probe/src/RpReader.Codeunit.al:21-62).
+// (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun, corpus:"LT RP Reader"/P1_TrueFromOnBeforeTestRun, corpus:"LT RP Reader"/P2_IsSuccess, corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun, corpus:"LT RP Reader"/P3_DeclaredOnRun).
 #[test]
 fn a_runner_codeunit_gets_its_triggers_around_each_test_and_can_skip_one() {
     let got = outcomes_through(LOGGING_RUNNER, 60302, Some(60301));
@@ -368,7 +372,7 @@ fn a_runner_subscriber_that_logs_a_sql_counter_change_through_strsubstno_runs() 
 
 /// A runner that logs every trigger call and what its `Ok := Codeunit.Run(...)` returned, then fails its own OnRun with
 /// the log when the log is not `EXPECTED`: a wrong log turns every test into "not run" with the log in the reason. The
-/// shape of the probe runners 61330 and 61331 (corpus tests/al-language-isolation-probe/src/RpRunnerLogic.Codeunit.al:24-33),
+/// shape of the probe runners 61330 and 61331 (corpus:"LT RP Runner Logic"/RunTestCodeunit),
 /// with the ClearLastError of Microsoft's bookkeeping after a method.
 const CHECKING_RUNNER: &str = "
 table 60330 \"Check Log\"
@@ -532,7 +536,7 @@ fn codeunit_run_of_a_passing_test_codeunit_with_its_result_used_is_refused() {
 }
 
 // OnAfterTestRun of a failed method reads the failure as the last error; of a passing one an empty text
-// (RpReader.Codeunit.al:44-53 P2, on BC 27.5, 28.5 and 29.0).
+// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2, on BC 27.5, 28.5 and 29.0).
 #[test]
 fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     let src = checking_runner(
@@ -553,9 +557,40 @@ fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     );
 }
 
+// The failure text of an uncaught Internal ErrorInfo, read in OnAfterTestRun, was not measured (cell 8 of corpus PR 1674
+// could not run there; assumption `errorinfo-internal-text`): the runner keeps main's text, the braced id, there, while the
+// test's own failure text has the bare id.
+#[test]
+fn on_after_test_run_reads_main_text_for_an_uncaught_internal_error_info() {
+    let src = checking_runner(60335, "+ +Raises -Raises:No[Yes] -:No[No] RUN:No err=[]").replace(
+        "Log('-' + FunctionName + ':' + Format(IsSuccess));",
+        "Log('-' + FunctionName + ':' + Format(IsSuccess) + '[' + Format(StrPos(GetLastErrorText(), 'Correlation ID: {') > 0) + ']');",
+    ) + "
+codeunit 60335 \"Internal Raises\"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Raises()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('x');
+        EI.ErrorType(ErrorType::Internal);
+        Error(EI);
+    end;
+}
+";
+    let got = outcomes_through(&src, 60335, Some(60331));
+    assert!(
+        matches!(&got[..], [(n, Outcome::Fail(why))] if n == "Raises" && why.contains("Correlation ID: ") && !why.contains('{')),
+        "{got:?}"
+    );
+}
+
 // A runner trigger that reaches an isolated storage key an earlier test changed under TestIsolation = Function is refused at
 // that call, as a test is (al-runner issue 8002): OnBeforeTestRun leaves its test not run; a refused OnAfterTestRun keeps the
-// result of its test, and a later failure is not trusted.
+// result of its test, and a later failure stays a failure that names the refused step (ADR-083 decision 1).
 #[test]
 fn a_runner_trigger_that_reaches_a_changed_key_is_refused() {
     let src = r#"
@@ -600,7 +635,7 @@ codeunit 60341 "Key Tests"
         matches!(of("B_BeforeReads"), Outcome::NotRun(m) if m.contains("OnBeforeTestRun") && m.contains("isolated storage key 'HK'")),
         "{got:?}"
     );
-    // Without the OnBeforeTestRun read, the refused OnAfterTestRun of C_AfterReads is what D_Fails' failure is not trusted on.
+    // Without the OnBeforeTestRun read, the refused OnAfterTestRun of C_AfterReads is the step D_Fails' failure names.
     let src = src.replace(
         "if FunctionName = 'B_BeforeReads' then",
         "if FunctionName = 'nothing' then",
@@ -615,7 +650,7 @@ codeunit 60341 "Key Tests"
     assert_eq!(of("B_BeforeReads"), &Outcome::Pass, "{got:?}");
     assert_eq!(of("C_AfterReads"), &Outcome::Pass, "{got:?}");
     assert!(
-        matches!(of("D_Fails"), Outcome::NotRun(m) if m.contains("C_AfterReads") && m.contains("OnAfterTestRun") && m.contains("this failure is not trusted")),
+        matches!(of("D_Fails"), Outcome::Fail(m) if m.starts_with("D fails") && m.contains("\nran after refused runner step around test C_AfterReads (") && m.contains("OnAfterTestRun")),
         "{got:?}"
     );
 }

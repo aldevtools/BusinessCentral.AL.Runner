@@ -25,8 +25,9 @@
 //! `corpus.rs` `run_compiled_kept`, and by each worker thread for its life, `threads.rs` and
 //! `single_lane.rs`) clears, when it drops, the globals of every instance its thread made that is
 //! still alive, also those in a cycle `collect` cannot see, so the next variant of a stability run
-//! starts with none (al-runner issue 6924). `live` counts live instances (tests read it). Page values
-//! are walked through al-vm `pages/state/mod.rs` `page_instance`.
+//! starts with none (al-runner issue 6924), then sweeps the XML node-parent cycles (`xml/cycles.rs`). `live` counts live instances (tests read it);
+//! `for_each_live` visits them, read-only. Page values are walked through al-vm
+//! `pages/state/mod.rs` `page_instance`.
 
 use crate::page_handle::PageHandle;
 use crate::value::{Instance, Value};
@@ -108,6 +109,33 @@ pub fn shared(instance: Instance) -> Shared {
     r
 }
 
+/// Calls `f` for each instance made on this thread that is alive now, one at a time. Read-only: the registry is not
+/// changed, and only the instance `f` gets is held while it runs (al-vm `clear_shared_codeunit/self_tree.rs` counts
+/// where the references to an instance sit).
+pub fn for_each_live(mut f: impl FnMut(&Shared)) {
+    let noted: Vec<Weak<RefCell<Instance>>> = MADE.with(|m| m.borrow().clone());
+    for r in noted.iter().filter_map(Weak::upgrade) {
+        f(&r);
+    }
+}
+
+/// [`collect`]'s rule, read-only, over the instances made on this thread that are alive now: calls `reachable` for each one
+/// that something other than these instances reaches (a variable, a frame, kept state or a borrow, directly or through
+/// instances it reaches), and `cycle_held` for each instance reference that one only a reference cycle keeps holds. No AL
+/// code can read an instance of a cycle, so nothing it holds is seen by AL code (al-vm `clear_shared_codeunit/walk.rs`
+/// names the holders of an instance).
+pub fn for_each_by_reach(mut reachable: impl FnMut(&Shared), mut cycle_held: impl FnMut(&Shared)) {
+    let alive: Vec<Shared> = MADE.with(|m| m.borrow().iter().filter_map(Weak::upgrade).collect());
+    let live = reached_from_outside(&alive);
+    for (r, l) in alive.iter().zip(&live) {
+        if *l {
+            reachable(r);
+        } else if let Ok(inst) = r.try_borrow() {
+            owned_instances(&inst, &mut cycle_held);
+        }
+    }
+}
+
 fn set_prune_at(entries: usize) {
     PRUNE_AT.set((2 * entries).max(PRUNE_FLOOR));
 }
@@ -121,6 +149,33 @@ pub fn collect() {
         .iter()
         .filter_map(Weak::upgrade)
         .collect();
+    let live = reached_from_outside(&alive);
+    let mut freed = Vec::new();
+    for (i, r) in alive.iter().enumerate() {
+        if !live[i] {
+            let mut inst = r.borrow_mut();
+            freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
+        }
+    }
+    // The cleared values drop here, after every borrow above has ended.
+    drop(freed);
+    let kept: Vec<Weak<RefCell<Instance>>> = alive
+        .iter()
+        .zip(&live)
+        .filter(|(_, l)| **l)
+        .map(|(r, _)| Rc::downgrade(r))
+        .collect();
+    drop(alive);
+    MADE.with(|m| {
+        let mut m = m.borrow_mut();
+        m.extend(kept);
+        set_prune_at(m.len());
+    });
+}
+
+/// Per instance of `alive` (each held once by `alive` itself), whether a reference no instance of `alive` accounts for
+/// reaches it, directly or through the instances such a reference reaches; a borrowed instance counts as reached.
+fn reached_from_outside(alive: &[Shared]) -> Vec<bool> {
     let at: HashMap<*const RefCell<Instance>, usize> =
         alive.iter().enumerate().map(|(i, r)| (Rc::as_ptr(r), i)).collect();
     // The references each instance gets from the other noted ones.
@@ -154,27 +209,7 @@ pub fn collect() {
             }
         }
     }
-    let mut freed = Vec::new();
-    for (i, r) in alive.iter().enumerate() {
-        if !live[i] {
-            let mut inst = r.borrow_mut();
-            freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
-        }
-    }
-    // The cleared values drop here, after every borrow above has ended.
-    drop(freed);
-    let kept: Vec<Weak<RefCell<Instance>>> = alive
-        .iter()
-        .zip(&live)
-        .filter(|(_, l)| **l)
-        .map(|(r, _)| Rc::downgrade(r))
-        .collect();
-    drop(alive);
-    MADE.with(|m| {
-        let mut m = m.borrow_mut();
-        m.extend(kept);
-        set_prune_at(m.len());
-    });
+    live
 }
 
 /// Held by a thread while the AL code of one run may use the instances the thread makes. When it drops, the run's
@@ -218,26 +253,32 @@ impl Default for RunEnd {
 impl Drop for RunEnd {
     fn drop(&mut self) {
         GUARDS.with(|g| g.set(g.get() - 1));
-        if !self.clears {
-            return;
+        if self.clears {
+            clear_thread_globals();
         }
-        let alive: Vec<Shared> = MADE
-            .with(|m| std::mem::take(&mut *m.borrow_mut()))
-            .iter()
-            .filter_map(Weak::upgrade)
-            .collect();
-        let mut freed = Vec::new();
-        for r in &alive {
-            // An instance still borrowed is one a frame of this thread uses: the run has not ended for it.
-            if let Ok(mut inst) = r.try_borrow_mut() {
-                freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
-            }
-        }
-        // The cleared values drop here, after every borrow above has ended.
-        drop(freed);
-        drop(alive);
-        set_prune_at(0);
+        // The XML node-parent cycles below the next threshold of `xml::cycles` (it frees only what nothing reaches).
+        crate::xml::sweep_cycles();
     }
+}
+
+/// Clears the globals of every instance this thread made that is still alive (a [`RunEnd`] that clears).
+fn clear_thread_globals() {
+    let alive: Vec<Shared> = MADE
+        .with(|m| std::mem::take(&mut *m.borrow_mut()))
+        .iter()
+        .filter_map(Weak::upgrade)
+        .collect();
+    let mut freed = Vec::new();
+    for r in &alive {
+        // An instance still borrowed is one a frame of this thread uses: the run has not ended for it.
+        if let Ok(mut inst) = r.try_borrow_mut() {
+            freed.push((std::mem::take(&mut inst.globals), std::mem::take(&mut inst.exts)));
+        }
+    }
+    // The cleared values drop here, after every borrow above has ended.
+    drop(freed);
+    drop(alive);
+    set_prune_at(0);
 }
 
 /// Calls `f` for every instance reference `inst` holds through values only it owns.
@@ -306,6 +347,26 @@ mod tests {
 
     fn globals_len(i: &Shared) -> usize {
         i.borrow().globals.len()
+    }
+
+    /// `for_each_by_reach` reports a held instance as reachable, and the references a cycle nothing holds keeps as
+    /// cycle-held, without clearing anything (al-vm `clear_shared_codeunit/walk.rs`).
+    #[test]
+    fn by_reach_splits_held_instances_from_a_cycle() {
+        let leaf = make();
+        let held = with_global(&leaf);
+        let (a, b) = (with_global(&leaf), make());
+        b.borrow_mut().globals.push(Value::Codeunit(a.clone()));
+        a.borrow_mut().globals.push(Value::Codeunit(b.clone()));
+        let (pa, pb) = (Rc::as_ptr(&a), Rc::as_ptr(&b));
+        drop((a, b));
+        let (mut reachable, mut cycle) = (Vec::new(), Vec::new());
+        for_each_by_reach(|r| reachable.push(Rc::as_ptr(r)), |r| cycle.push(Rc::as_ptr(r)));
+        assert!(reachable.contains(&Rc::as_ptr(&held)) && reachable.contains(&Rc::as_ptr(&leaf)));
+        assert!(!reachable.contains(&pa) && !reachable.contains(&pb));
+        assert_eq!(cycle.iter().filter(|p| **p == Rc::as_ptr(&leaf)).count(), 1);
+        assert_eq!(cycle.len(), 3);
+        assert_eq!(globals_len(&held), 1);
     }
 
     /// The normal case: the guard clears the globals of what its run made, which ends a cycle.

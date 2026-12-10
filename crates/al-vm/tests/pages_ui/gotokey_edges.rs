@@ -1,6 +1,6 @@
 //! GoToKey and GoToRecord at the edges of the client's row scan (pages/gotokey_find.rs): a find list with all four row triggers
 //! (a key in the second block of rows, the first row, the current row, a miss from a later row) and a list with
-//! OnAfterGetCurrRecord only (a miss). Each test names the corpus test of testpage/Y61GoToKeyEdges.al that pins it.
+//! OnAfterGetCurrRecord only (a miss). Each test names the corpus test of corpus:"LT Y61 GoToKey Edges" that pins it.
 
 const SRC: &str = r#"
 table 69980 "GE Log" { fields { field(1; Id; Integer) { } field(2; Txt; Text[250]) { } } keys { key(PK; Id) { } } }
@@ -250,7 +250,7 @@ fn run(proc_name: &str) -> Vec<String> {
     out.split('|').map(str::to_string).collect()
 }
 
-/// Y61GoToKeyEdges.al:212 G613_Find_45Rows_KeyInSecondBlock: the walk reads one more block of 20 rows (to row 40, without the call
+/// corpus:"LT Y61 GoToKey Edges"/G613_Find_45Rows_KeyInSecondBlock G613_Find_45Rows_KeyInSecondBlock: the walk reads one more block of 20 rows (to row 40, without the call
 /// that would end the view) on arriving on row 20, and goes on to row 33; Next then moves on as usual.
 #[test]
 fn a_key_in_the_second_block_of_a_find_list_walks_into_it() {
@@ -264,7 +264,7 @@ fn a_key_in_the_second_block_of_a_find_list_walks_into_it() {
     assert_eq!(&out[3..], ["Yes", &step(34), "N034"]);
 }
 
-/// testpage/Y72FindPagesEdges.al:498 FindList_GoToKey_ThirdBlock: arriving on row 40 reads the third block the same
+/// corpus:"LT Y72 Find Pages Edges"/FindList_GoToKey_ThirdBlock FindList_GoToKey_ThirdBlock: arriving on row 40 reads the third block the same
 /// way (rows 41 to 60).
 #[test]
 fn a_key_in_the_third_block_of_a_find_list_walks_into_it() {
@@ -277,7 +277,7 @@ fn a_key_in_the_third_block_of_a_find_list_walks_into_it() {
     assert_eq!(out, ["Yes", &want.join(";"), "N055"]);
 }
 
-/// Y61GoToKeyEdges.al:241 G613_Find_25Rows_KeyIsFirstRow: the first row while standing on it reads nothing; from row 10 it is one move.
+/// corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_KeyIsFirstRow G613_Find_25Rows_KeyIsFirstRow: the first row while standing on it reads nothing; from row 10 it is one move.
 #[test]
 fn the_first_row_of_a_find_list_from_itself_and_from_a_later_row() {
     let out = run("Find25FirstRow");
@@ -285,7 +285,7 @@ fn the_first_row_of_a_find_list_from_itself_and_from_a_later_row() {
     assert_eq!(&out[3..], ["Yes", &step(1), "N001"]);
 }
 
-/// Y61GoToKeyEdges.al:270 G613_Find_25Rows_KeyIsCurrentRow_NotFirst: the walk starts again from the first row.
+/// corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_KeyIsCurrentRow_NotFirst G613_Find_25Rows_KeyIsCurrentRow_NotFirst: the walk starts again from the first row.
 #[test]
 fn the_current_row_of_a_find_list_walks_from_the_first_row() {
     let out = run("Find25CurrentRow");
@@ -293,7 +293,7 @@ fn the_current_row_of_a_find_list_walks_from_the_first_row() {
     assert_eq!(&out[3..], ["Yes", &step(11), "N011"]);
 }
 
-/// Y61GoToKeyEdges.al:299 G613_Find_25Rows_Miss_FromLaterRow: a miss walks every row (reading the rest of the view on row 20) and moves
+/// corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_Miss_FromLaterRow G613_Find_25Rows_Miss_FromLaterRow: a miss walks every row (reading the rest of the view on row 20) and moves
 /// back to the row it started from; with the result unused the same walk (the view now held whole) raises the row error.
 #[test]
 fn a_miss_on_a_find_list_from_a_later_row_walks_back_to_it() {
@@ -308,7 +308,7 @@ fn a_miss_on_a_find_list_from_a_later_row_walks_back_to_it() {
     assert_eq!(&out[3..], [NOT_FOUND, &second.join(";"), "N010"]);
 }
 
-/// Y61GoToKeyEdges.al:334 G613_Current_Miss_FromFirstRow: every other row, then back to the first.
+/// corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromFirstRow G613_Current_Miss_FromFirstRow: every other row, then back to the first.
 #[test]
 fn a_miss_on_a_current_only_list_from_the_first_row() {
     let out = run("CurrMissFirst");
@@ -325,7 +325,7 @@ fn a_miss_on_a_current_only_list_from_the_first_row() {
     );
 }
 
-/// Y61GoToKeyEdges.al:408 G613_Current_Miss_FromLaterRow: from the last row the walk ends there; from row 2 it goes back to it.
+/// corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_FromLaterRow G613_Current_Miss_FromLaterRow: from the last row the walk ends there; from row 2 it goes back to it.
 #[test]
 fn a_miss_on_a_current_only_list_from_a_later_row() {
     let out = run("CurrMissLater");
@@ -342,7 +342,7 @@ fn a_miss_on_a_current_only_list_from_a_later_row() {
     );
 }
 
-/// Y61GoToKeyEdges.al:444 G613_Current_Miss_OneRow and :463 G613_Current_Miss_Empty: No and nothing runs.
+/// corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_OneRow G613_Current_Miss_OneRow and corpus:"LT Y61 GoToKey Edges"/G613_Current_Miss_Empty G613_Current_Miss_Empty: No and nothing runs.
 #[test]
 fn a_miss_on_a_current_only_list_of_one_row_or_none() {
     assert_eq!(run("CurrMissOne"), ["No", "", "N001"]);

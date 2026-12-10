@@ -4,7 +4,7 @@ use super::*;
 
 /// Runs an XPath for a SelectNodes or SelectSingleNode call: `None` is a path that is no XPath (or names a prefix nobody
 /// declared) when the result is used, which answers false; the statement form raises the pinned "not a node set" error and
-/// refuses the other cases (xml/TestProbeXmlContracts.al:XPath_MalformedStatement, XPath_NamespaceManager).
+/// refuses the other cases (corpus:"PA Xml Contracts"/XPath_MalformedStatement, XPath_NamespaceManager).
 pub(super) fn select(
     c: &mut dyn Ctx,
     h: &Handle,
@@ -12,11 +12,11 @@ pub(super) fn select(
     prefixes: Prefixes,
 ) -> Result<Option<Vec<Handle>>, Signal> {
     // An XmlDeclaration selects nothing, whatever the path, even one that is no XPath (xml/xml/
-    // P104SelDecl.al: every case answers `No:0`).
+    // corpus:"LT P104 Sel Decl": every case answers `No:0`).
     if with(h, |d| matches!(d, XData::Declaration { .. })) {
         return Ok(None);
     }
-    // So does a document type, when the result is used (P104SelDocType.al: every case answers `No:` or `No:0`); the
+    // So does a document type, when the result is used (corpus:"LT P104 Sel DocType": every case answers `No:` or `No:0`); the
     // statement form is not pinned.
     if with(h, |d| matches!(d, XData::DocType { .. })) {
         if c.ret_used() {
@@ -31,13 +31,13 @@ pub(super) fn select(
         Err(XFail::Signal(s)) => Err(s),
         Err(XFail::NotNodeSet) if !c.ret_used() => Err(error("Expression must evaluate to a node-set.", "Xml:XPath")),
         // The statement form raises the text the result-used form leaves as the last error: the text belongs to the path
-        // (xml/XmlXPathNamespaces.al:640 SelectNodes_Backslash_Path: `nodes_unused` and `nodes_if` alike).
+        // (corpus:"LT XmT XPath Namespaces"/SelectNodes_Backslash_Path SelectNodes_Backslash_Path: `nodes_unused` and `nodes_if` alike).
         Err(XFail::Malformed(why)) if !c.ret_used() => match xpath_error_text(&why, path) {
             Some(text) => Err(error(text, "Xml:XPath")),
             None => unsupported(format!("XPath `{path}`: {why} (statement form, error text not pinned)")),
         },
         // A call whose result is used answers false and leaves the error as the last error (misc/lt-probes-needed-1/
-        // PnAXmlXPath.al:NamespacePaths, MalformedPaths: `Yes|-1` with the text and the code `Xml:XPath` readable afterwards).
+        // corpus:"LT PnA Xml XPath"/NamespacePaths, MalformedPaths: `Yes|-1` with the text and the code `Xml:XPath` readable afterwards).
         Err(XFail::NotNodeSet) => {
             set_xpath_error(c, "Expression must evaluate to a node-set.");
             Ok(None)
@@ -60,13 +60,13 @@ pub(super) fn set_xpath_error(c: &mut dyn Ctx, text: &str) {
     });
 }
 
-/// The text .NET gives for the reasons the corpus pins (PnAXmlXPath.al:NamespacePaths, MalformedPaths); the other reasons leave no text.
+/// The text .NET gives for the reasons the corpus pins (corpus:"LT PnA Xml XPath"/NamespacePaths, MalformedPaths); the other reasons leave no text.
 /// - Tokens after a complete expression, or a character no token starts with: `'<path>' has an invalid token.`
-///   (xml/XmlXPathNamespaces.al:150 SelectNodes_Invalid_XPath `two_names` `a b`, :640 `\\contract`;
-///   xml/xml/P90CDataRead.al:1266 `a b`).
-/// - A variable: the namespace manager text (P90CDataRead.al:1239 `$v`).
-/// - A missing expression, step or `]`: `Expression must evaluate to a node-set.` (XmlXPathNamespaces.al:150 `/a/[`, ``,
-///   `///`, `foo(`; P90CDataRead.al:1225 ``, ` `, `[`, `//`, `self::`, `/r/a[`).
+///   (corpus:"LT XmT XPath Namespaces"/SelectNodes_Invalid_XPath SelectNodes_Invalid_XPath `two_names` `a b`, corpus:"LT XmT XPath Namespaces"/SelectNodes_Backslash_Path `\\contract`;
+///   corpus:"LT P90 CData Read"/SelectNodes_InvalidXPath_2 `a b`).
+/// - A variable: the namespace manager text (corpus:"LT P90 CData Read"/SelectNodes_InvalidXPath_1 `$v`).
+/// - A missing expression, step or `]`: `Expression must evaluate to a node-set.` (corpus:"LT XmT XPath Namespaces"/SelectNodes_Invalid_XPath `/a/[`, ``,
+///   `///`, `foo(`; corpus:"LT P90 CData Read"/SelectNodes_InvalidXPath_1 ``, ` `, `[`, `//`, `self::`, `/r/a[`).
 pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
     const NS_MANAGER: &str =
         "Namespace Manager or XsltContext needed. This query has a prefix, variable, or user-defined function.";
@@ -117,17 +117,29 @@ pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
 pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    single_result(c, found, a, 1)
+    // The not-found state the corpus measures: XmlDocument.SelectSingleNode(path, N) (xml/XmlXPathNamespaces.al:689).
+    let measured = kind(&h) == "XmlDocument";
+    single_result(c, found, a, 1, measured)
 }
 
-pub(super) fn single_result(c: &mut dyn Ctx, found: Option<Vec<Handle>>, a: &mut [Value], slot: usize) -> NResult {
+/// `measured`: the call is the shape whose not-found result the corpus measures (`emptied::mark_not_found`).
+pub(super) fn single_result(
+    c: &mut dyn Ctx,
+    found: Option<Vec<Handle>>,
+    a: &mut [Value],
+    slot: usize,
+    measured: bool,
+) -> NResult {
     let path = arg_text(a, 0)?;
     match found.and_then(|f| f.into_iter().next()) {
         Some(n) => {
             a[slot] = tagged("XmlNode", n);
             Ok(Value::Boolean(true))
         }
-        None if c.ret_used() => Ok(Value::Boolean(false)),
+        None if c.ret_used() => {
+            emptied::mark_not_found(&a[slot], measured);
+            Ok(Value::Boolean(false))
+        }
         // The statement form raises (xml/lt-xml-cdata-comment-pi-text/P90*Read.al:SelectSingle_Absolute_2 `x2`).
         None => Err(error(
             format!("The XPath query '{path}' does not match any nodes."),
@@ -138,13 +150,13 @@ pub(super) fn single_result(c: &mut dyn Ctx, found: Option<Vec<Handle>>, a: &mut
 
 pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
-    // A document type has no nodes to select: false and an empty list (DocTypeNode.al:SelectNodes_OnDocType).
+    // A document type has no nodes to select: false and an empty list (corpus:"LT P83 DocType Node"/SelectNodes_OnDocType).
     if with(&h, |d| matches!(d, XData::DocType { .. })) {
         a[1] = list_of(Vec::new());
         return Ok(Value::Boolean(false));
     }
     let found = select(c, &h, &arg_text(a, 0)?, None)?;
-    a[1] = list_of(found.clone().unwrap_or_default());
+    a[1] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodes, &h);
     Ok(Value::Boolean(found.is_some()))
 }
 
@@ -164,7 +176,7 @@ pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
-    a[2] = list_of(found.clone().unwrap_or_default());
+    a[2] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodesNs, &h);
     Ok(Value::Boolean(found.is_some()))
 }
 
@@ -172,5 +184,5 @@ pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
     let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
-    single_result(c, found, a, 2)
+    single_result(c, found, a, 2, false)
 }

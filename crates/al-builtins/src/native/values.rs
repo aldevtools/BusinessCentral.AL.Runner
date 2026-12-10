@@ -4,10 +4,10 @@ pub(super) fn abs(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) ->
     Ok(match &args[0] {
         Value::Decimal(d) => Value::Decimal(d.abs()),
         // Abs keeps the type of its argument: `V := Abs(I)` holds an Integer and `Abs(Bi)` a BigInteger
-        // (types/variant/LTP89IsMisc.al:NearTypes_TextVsCode_IntegerVsBigInteger `abs_int`, `abs_bigint`).
+        // (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger `abs_int`, `abs_bigint`).
         Value::Integer(i) => match i.checked_abs() {
             Some(n) => Value::Integer(n),
-            // types/decimal-integer/ScT70056.al:Integer_Overflow `abs_min`.
+            // corpus:"LT ScT Int Arith"/Integer_Overflow `abs_min`.
             None => {
                 return raise(
                     "Negating the minimum value of a twos complement number is invalid.",
@@ -19,8 +19,8 @@ pub(super) fn abs(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) ->
             Some(n) => Value::BigInteger(n),
             None => return unsupported("Abs of the smallest BigInteger (the overflow error is not pinned)"),
         },
-        // A Duration takes the BigInteger overload: its milliseconds (types/P146AbsDuration.al,
-        // P146AbsDurationBigInt.al).
+        // A Duration takes the BigInteger overload: its milliseconds (corpus:"LT P146 Abs Duration",
+        // corpus:"LT P146 Abs Dur BigInt").
         other => return abs_other(other),
     })
 }
@@ -42,7 +42,7 @@ pub(super) fn abs_field_value(c: &mut dyn Ctx, r: Option<&mut Value>, args: &mut
 }
 
 /// `Abs` of a Duration is the BigInteger of its milliseconds: `Format(Abs(D))` is `1500`, assigned to a Decimal it is `1,500`
-/// (types/P146AbsDuration.al:P146_Abs_Duration_ResultFormats, P146AbsDurationBigInt.al).
+/// (corpus:"LT P146 Abs Duration"/P146_Abs_Duration_ResultFormats, corpus:"LT P146 Abs Dur BigInt").
 #[cold]
 #[inline(never)]
 pub(super) fn abs_other(v: &Value) -> Result<Value, Signal> {
@@ -52,7 +52,7 @@ pub(super) fn abs_other(v: &Value) -> Result<Value, Signal> {
     }
 }
 
-/// `Variant2Date(Variant)`: the Date a Variant holds (session-system/TestFinalCoverage.al:79-88). Another
+/// `Variant2Date(Variant)`: the Date a Variant holds (corpus:"Test Final Coverage"/Variant2Date_WithValidDateVariant_ReturnsDate). Another
 /// content raises a conversion error whose text is not pinned: refused.
 pub(super) fn variant_2_date(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
@@ -64,7 +64,7 @@ pub(super) fn variant_2_date(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut 
     }
 }
 
-/// `Variant2Time(Variant)`: the Time a Variant holds (session-system/TestFinalCoverage.al:91-100).
+/// `Variant2Time(Variant)`: the Time a Variant holds (corpus:"Test Final Coverage"/Variant2Time_WithValidTimeVariant_ReturnsTime).
 pub(super) fn variant_2_time(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
         Some(t @ Value::Time(_)) => Ok(t.clone()),
@@ -76,7 +76,7 @@ pub(super) fn variant_2_time(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut 
 }
 
 /// `Clear(var X)` of a global `[WithEvents]` System.Timers.Timer with an Elapsed trigger (al-sema `lower/with_events.rs` picks
-/// it): the variable becomes null (onprem-dotnet dotnet/ac/N4WithEventsNoRaise.al:209-212, :312).
+/// it): the variable becomes null (onprem-dotnet corpus:"N4 WE Elapsed Only"/ClearIt, corpus:"N4 WE With Disposed"/N4_WithEvents_ElapsedOnly_Helper).
 pub(super) fn clear_with_events_timer(
     _: &mut dyn Ctx,
     _: Option<&mut Value>,
@@ -124,11 +124,11 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                     | "SessionSettings"
                     | "Notification"
                     // A cleared XML document, document type or declaration is an unassigned one (xml/xml/
-                    // DocTypeErrors.al:Uninitialised_*, DocTypeRead.al: `Clear(Doc)`).
+                    // DocTypeErrors.al:Uninitialised_*, corpus:"LT P83 DocType Read": `Clear(Doc)`).
                     | "XmlDocument"
                     | "XmlDocumentType"
                     | "XmlDeclaration"
-                    // types/TestClearContracts.al:Clear_TextBuilder_ResetsToEmpty.
+                    // corpus:"Test Clear Contracts"/Clear_TextBuilder_ResetsToEmpty.
                     | "TextBuilder"
                     | "Cookie"
                     | "JsonObject"
@@ -140,7 +140,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             Value::Library(name.clone(), Default::default())
         }
         // Clear empties the controls and leaves an assigned page caption alone
-        // (pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Clear_KeepsTheAssignedCaption).
+        // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption).
         Value::Library(crate::library_kind::LibraryKind::FilterPageBuilder, cell) => {
             let caption = match &*cell.borrow() {
                 crate::value::LibraryValue::FilterPageBuilder(s) => s.caption.clone(),
@@ -168,17 +168,17 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         Value::DateTime(_) => Value::DateTime(0),
         Value::Duration(_) => Value::Duration(0),
         Value::Guid(_) => Value::Guid([0; 16]),
-        // The empty formula (types/TestDateFormulaDurationFormatContracts.al:38-42).
+        // The empty formula (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate).
         Value::DateFormula(_) => Value::DateFormula(String::new()),
         Value::Option(_, m) => Value::Option(0, m.clone()),
         // A cleared Enum is the enum's initial value, ordinal 0, as a variable that was never assigned (`default_for`;
-        // types/TestBlankEnumInitTests.Codeunit.al for the blank member reading as ordinal 0).
+        // corpus:"BEI Blank Enum Init Tests" for the blank member reading as ordinal 0).
         Value::Enum(id, _) => Value::Enum(*id, 0),
-        // A cleared List or Dictionary is a new, empty one (types/TestClearContracts.al:130-150,
-        // collections/TestListByRefContracts.al:155 through a `var` parameter).
+        // A cleared List or Dictionary is a new, empty one (corpus:"Test Clear Contracts"/Clear_List_ResetsToEmpty, corpus:"Test Clear Contracts"/Clear_Dictionary_ResetsToEmpty,
+        // corpus:"Test List ByRef Contracts"/ClearViaVar through a `var` parameter).
         Value::List(_) => Value::List(Default::default()),
         Value::Dictionary(_) => Value::Dictionary(Default::default()),
-        // A cleared Blob is an empty buffer (streams/TestBlobCalcFieldsUncommittedWrite.al), emptied in place: the row of a temporary
+        // A cleared Blob is an empty buffer (corpus:"Test Blob CalcFields Uncomm"), emptied in place: the row of a temporary
         // table that holds the same buffer sees what a stream writes after the Clear, also through a Get (corpus
         // streams/TestBlobCalcFieldsUncommittedWrite.al:183-222,
         // BlobRoundTrip_TemporaryVariable_Matrix and _TemporaryTable_Matrix, `clear+noget`, `clear+get`; al-runner issue 6791). A buffer an Insert stored while it held content (`BlobBuf::temp_inserted`) is
@@ -194,21 +194,21 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         Value::Blob(_) => Value::Blob(crate::stream::new_blob()),
         // A cleared TestPage or Page variable is a fresh, closed one (corpus
-        // testpage/TestPageEditable_Tests.al:93 EditableBoundToPageVariable_FollowsTheRow). A page that is open or waits for
+        // corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow EditableBoundToPageVariable_FollowsTheRow). A page that is open or waits for
         // Trap() is closed and loses its trap first, which refuses a part of a host. The VM owns the page state and does
         // both (`Ctx::clear_test_page`, ADR-072 decision 3).
         Value::TestPage(page) => Value::TestPage(ctx.clear_test_page(page)?),
         // A cleared Query is a fresh one: no filters, no row cap, not open
-        // (queries/TestQueryRuntimeContracts.al:Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
+        // (corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
         Value::Query(q) => {
             let object = q.borrow().object;
             q.borrow_mut().reopen.cleared()?;
             Value::Query(Rc::new(std::cell::RefCell::new(crate::value::QueryState::new(object))))
         }
         // A codeunit or report variable nothing has used yet has no instance to release, so
-        // clearing it changes nothing (reports/TestReportRunWithRequestPage.al: `Clear(Probe)`
+        // clearing it changes nothing (corpus:"Test Report Run RequestPage": `Clear(Probe)`
         // before `Probe.Run()`). Clearing one in use gives a fresh instance: after `Clear(TempBlob)` the
-        // blob is empty again (streams/TestStreamsRuntimeContracts.al:WriteText_ExplicitEncodings_Bytes).
+        // blob is empty again (corpus:"Probe Streams Contracts"/WriteText_ExplicitEncodings_Bytes).
         Value::Codeunit(rc) if !rc.borrow().initialized => return Ok(Value::Null),
         Value::Codeunit(rc) => {
             let object = rc.borrow().object;
@@ -219,10 +219,10 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         // An array goes back to its initial value element by element, in place: a `var` parameter
         // that shares it sees the change (docs/probes-needed.md; the oracle runs
-        // pages/currpage/PageUpdateFacts.Page.al:58 `Clear(Derived)` on an array of Decimal).
+        // corpus:page:"ALT Page Update Facts"/SetHeader `Clear(Derived)` on an array of Decimal).
         Value::Array(a) => {
             let a = a.clone();
-            // An array of JsonObject keeps every element as it was (json/DbJsonLeads.al:150-164). An array
+            // An array of JsonObject keeps every element as it was (corpus:"LT DB Json Leads"/ArrayOfJsonObject_ElementsAreSeparate). An array
             // of another JSON type is not pinned.
             match a.borrow().first() {
                 Some(Value::Library(name, _)) if name.as_str() == "JsonObject" => return Ok(Value::Null),
@@ -250,7 +250,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             Value::Null
         }
         // The Key Vault client and Microsoft's test provider hold names and values only: "Azure Key Vault Impl.".ClearSecrets
-        // clears both and the next read builds a new client (onprem-dotnet/lt-y58-key-vault/Y58AzureKeyVault.al:245
+        // clears both and the next read builds a new client (corpus:"LT Y58 Azure Key Vault"/KeyVault_Cache
         // KeyVault_Cache, 'read after ClearSecrets' = not set up; corpus master 7330f181).
         Value::DotNet(o)
             if matches!(&o.kind, crate::value::DotNetKind::Internal { type_name, .. }
@@ -278,19 +278,19 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                 "Clear of a DotNet variable that holds a {ty}: whether BC disposes the object is not pinned"
             ));
         }
-        // A cleared stream is one that was never created again (streams/TestProbeStreamContracts.al:RecordAssign_CopiesBlobBytes).
+        // A cleared stream is one that was never created again (corpus:"PA Stream Contracts"/RecordAssign_CopiesBlobBytes).
         // A cleared SecretText is an empty one and a copy taken before keeps its content
-        // (recordref-fieldref/fieldref/SystemClearArraySecret.al:69-90, errors/errorinfo/EnTSecret.al:15-26).
-        // A cleared ModuleInfo reads as one nobody filled (metadata/platform-tables/PlTNavApp.al:69-81).
-        // A cleared BigText is empty (streams/StTBigText.al:ClearBigText `len-after-clear` 0, `len-after-add` 1).
+        // (corpus:"LT SCL Clear"/Clear_SecretText, corpus:"LT EnT SecretText"/Default_IsEmpty).
+        // A cleared ModuleInfo reads as one nobody filled (corpus:"LT PlT NavApp"/CurrentModuleInfo_RepeatableAndIndependent).
+        // A cleared BigText is empty (corpus:"LT StT BigText"/ClearBigText `len-after-clear` 0, `len-after-add` 1).
         // A cleared DataTransfer is a new one: what was staged before is dropped, and a call before the next SetTables asks for
-        // it (install-upgrade/AsDtInstallRead.al:166-180 C1, :198-208 C3).
+        // it (corpus:"LT AS DT Install Read"/Install_Clear_BetweenSetTables_CopyRows C1, corpus:"LT AS DT Install Read"/Install_Clear_ThenCopyRowsWithoutSetTables C3).
         // A cleared HttpClient is a new one: no base address, the default timeout, no default headers; the next call
-        // starts it fresh (http/client/HttpRelativeRequestPath.al:NewClient clears, then sets the base address).
+        // starts it fresh (corpus:"LT P168 Http Relative Path"/NewClient clears, then sets the base address).
         // A cleared ErrorInfo is a fresh one, and so is every variable assigned from it, which shares it: `Error` of it raises ''
-        // with code Dialog (errors/error-texts/ErrorMessage.al:184-206), its SystemId is the empty Guid
-        // (errors/errorinfo/BcErrorInfoSystemId.al:55-66), TestField given it raises the plain text
-        // (record/testfield/RecordTestFieldGroupA.al:59-72), and `B := A; Clear(A)` empties B's Message too
+        // with code Dialog (corpus:"LT SyT Error Forms"/Error_ErrorInfo), its SystemId is the empty Guid
+        // (corpus:"BC ErrorInfo SystemId"/SystemId_Method_DefaultsAndValues), TestField given it raises the plain text
+        // (corpus:"LT R RTF A"/BigInteger_ErrorInfo), and `B := A; Clear(A)` empties B's Message too
         // (errorinfo Copy_Semantics, codeunit 73026).
         Value::Library(name, cell) if name.as_str() == "ErrorInfo" => {
             *cell.borrow_mut() = crate::value::LibraryValue::Empty;
@@ -298,8 +298,8 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         // A cleared HttpRequestMessage, HttpContent or HttpResponseMessage is a new one, and a value assigned from it before keeps
         // what it held: the request is GET with no URI, no headers and no content (NotInitialized on ReadAs); the content is empty,
-        // with only the Content-Type text/plain; the response is 200 OK with an empty body (http/client/UfHttpClear.al:
-        // 14-62, :64-114, :116-145; al-runner issues 6170, 6171).
+        // with only the Content-Type text/plain; the response is 200 OK with an empty body (corpus:"LT UF Http Clear":
+        // 14-62, corpus:"LT UF Http Clear"/ClearRequest_AfterFilling, corpus:"LT UF Http Clear"/ClearContent_AfterFilling, corpus:"LT UF Http Clear"/ClearResponse_AndClient; al-runner issues 6170, 6171).
         Value::Library(name, _)
             if matches!(
                 name.as_str(),
@@ -312,7 +312,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             )
         }
         // A cleared TableFilter field is the empty filter, as on a fresh record; the other fields keep their values and the stored
-        // row changes only with Modify (record/WcClearTableFilter.al:36-90, al-runner issue 6318).
+        // row changes only with Modify (corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_Empty, corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_WithValue, corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_ReadFromDatabase, al-runner issue 6318).
         Value::Library(name, _) if name.as_str() == "TableFilter" => Value::Library(
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::Empty)),
@@ -334,14 +334,16 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         // A cleared XmlElement is an unassigned one and a cleared XmlNode an empty one; another variable that holds the same
         // node keeps it, and the node stays in its document (corpus branch al-runtime-rs-staging-ul b753d3fb7a,
-        // xml/xml/UlClearXmlRef.al:53-86 ClearXmlElement_SecondVariable, :106-142 ClearXmlNode_SecondVariable).
+        // corpus:"LT UL Clear Xml Ref"/ClearXmlElement_SecondVariable ClearXmlElement_SecondVariable, corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable ClearXmlNode_SecondVariable).
         Value::Library(name, _) if matches!(name.as_str(), "XmlElement" | "XmlNode") => {
-            Value::Library(name.clone(), Default::default())
+            let cleared = Value::Library(name.clone(), Default::default());
+            crate::xml::mark_cleared(&cleared);
+            cleared
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
-        // (xml/XmlNodes.al TP_NodeList_Clear).
+        // (corpus:"LT XmT Nodes" TP_NodeList_Clear).
         // Clear of an XmlAttribute that was never assigned (a failed Create) changes nothing
-        // (xml/xml/XmlNsPrefixes.al:129,139,147,150,153 Decl_EmptyPrefixOrNamespace). One that holds an attribute is not pinned.
+        // (corpus:"LT TF Xml Ns Prefixes"/Decl_EmptyPrefixOrNamespace Decl_EmptyPrefixOrNamespace). One that holds an attribute is not pinned.
         Value::Library(name, h)
             if name.as_str() == "XmlAttribute" && matches!(&*h.borrow(), crate::value::LibraryValue::Empty) =>
         {
@@ -349,10 +351,13 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         }
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
             name.clone(),
-            std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(Vec::new()))),
+            std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(
+                Vec::new(),
+                crate::xml::ListOrigin::OTHER,
+            ))),
         ),
         Value::Library(name, _) if name.as_str() == "Dialog" => dialog::cleared(name),
-        // A cleared Version reads 0.0.0.0 (types/clear/Y64ClearTypes.al:112,137 Y64_Clear_Scalars).
+        // A cleared Version reads 0.0.0.0 (corpus:"LT Y64 Clear Types"/Y64_Clear_Scalars Y64_Clear_Scalars).
         Value::Library(name, _) if name.as_str() == "Version" => Value::Library(
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::Version([0; 4]))),
@@ -388,7 +393,7 @@ pub(crate) fn simple_upper(s: &str) -> String {
 }
 
 /// `Text.ToUpper()` / `ToLower()`: one character to one, and a character the mapping would turn into several stays (`ß`, `ﬁ`, the dotted
-/// capital `İ`), the dotless `ı` stays too (text/text-methods/CaseTrim1.Codeunit.al:ToLower_ToUpper_Unicode; unlike `UpperCase`/`LowerCase`).
+/// capital `İ`), the dotless `ı` stays too (corpus:"LT TxA Case Trim 1"/ToLower_ToUpper_Unicode; unlike `UpperCase`/`LowerCase`).
 pub(crate) fn method_upper(s: &str) -> String {
     s.chars()
         .map(|c| {
@@ -445,7 +450,7 @@ pub(super) fn primitive_to_text(
 ) -> Result<Value, Signal> {
     match r.as_deref() {
         // `Date.ToText(true)` is the round-trip form `yyyy-mm-dd`, `ToText(false)` the default one; the first of January 1 has
-        // no text (format-evaluate/P93Date.al:ToText_Normal, ToText_Closing).
+        // no text (corpus:"LT P93 Date"/ToText_Normal, ToText_Closing).
         Some(v @ Value::Date(..)) => {
             let iso = matches!(a.first(), Some(Value::Boolean(true)));
             if matches!(v, Value::Date(1, _)) {

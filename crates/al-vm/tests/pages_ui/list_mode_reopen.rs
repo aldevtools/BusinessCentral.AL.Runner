@@ -1,5 +1,5 @@
 //! The built-in View and Edit of a list without a card, and a reopen of the same TestPage variable after them (al-runner issue
-//! 8501; corpus PR 1467, open: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC of each supported major).
+//! 8501; corpus PR 1467, merged: testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC of each supported major).
 //! The pinned corpus does not hold the probe yet, so these tests keep its measured paths and the refusals around them.
 
 use al_builtins::native::Signal;
@@ -676,7 +676,7 @@ fn edit_on_another_list_opened_for_view_is_refused() {
 fn other_lists_keep_main_s_result() {
     // The reopen after View and Edit stays refused on a list the probe did not measure. View and Edit on the plain list of the
     // pins (no trigger, Normal fields, the row as stored) switch without a read, on any row, as on main
-    // (testpage/R6977ListAfterView.al:125, :187; TestPageModeSwitchAction_Tests.al:199-200 after Next).
+    // (corpus:"TP R6977B After View"/TP6977B_View_FieldEditable, corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke; corpus:"TPMS Tests"/PlainListWithoutCardPageIdOffersBothActionsAndEnablesOnlyView after Next).
     refused(
         "PlainListReopenAfterViewEdit",
         "TestPage.OpenEdit after the built-in View and then Edit",

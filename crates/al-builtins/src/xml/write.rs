@@ -17,7 +17,7 @@ pub(crate) fn escape_text(s: &str, out: &mut String) {
 }
 
 /// Text of a DOM node: a carriage return stays as it is, and the writer turns every line end into CR LF
-/// (xml/XmlEntitiesMisc.al:Entities_CharRefs, `&#13;` writes `\r\n`).
+/// (corpus:"LT XmT Entities Misc"/Entities_CharRefs, `&#13;` writes `\r\n`).
 pub(super) fn escape_dom_text(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -53,7 +53,7 @@ pub(super) fn mapped(scope: &Scope, prefix: &str) -> Option<String> {
 
 /// The state of .NET's indenting text writer, which BC writes through: two spaces per level, LF,
 /// and no indentation inside an element that has text (mixed content). The rules, each pinned by
-/// xml/TestXmlRuntimeContracts.al:XmlDocument_WriteTo_HasDeclarationAndTwoSpaceIndentation,
+/// corpus:"Probe Xml Contracts"/XmlDocument_WriteTo_HasDeclarationAndTwoSpaceIndentation,
 /// :XmlElement_WriteTo_MixedContentIsNotIndented and
 /// :XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot.
 pub(super) struct Writer {
@@ -69,6 +69,85 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
+    /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
+    check: bool,
+    /// Where the check stopped.
+    bad: Option<Unwritable>,
+}
+
+/// Where `WriteTo` met the first character XML 1.0 does not allow ([`serialize_checked`]).
+pub(super) struct Unwritable {
+    /// The character.
+    pub(super) c: char,
+    /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
+    pub(super) in_text: bool,
+    /// What was written before the node that holds it.
+    pub(super) written: String,
+    /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
+    /// 77586 measured (corpus PR 1867, XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
+    /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
+    /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
+    /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
+    /// ([`Lead`]). `None` in every other place.
+    pub(super) value_start: Option<(String, Place)>,
+}
+
+/// Where the value [`Unwritable::value_start`] names sits.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Place {
+    /// A text, CDATA, comment or processing instruction written on its own.
+    Alone,
+    /// A text inside an element.
+    TextInElement,
+    /// A CDATA or comment inside an element.
+    MarkupInElement,
+    /// A processing instruction that is a child of the element written or of the root of the document written, where that
+    /// element has no text before it.
+    PiInTree,
+    /// A processing instruction beside the root of the document written.
+    PiBesideRoot,
+    /// The first or second attribute of the element written, or the first of the root of the document written.
+    OwnAttribute,
+    /// The first attribute of an element inside another.
+    NestedAttribute,
+}
+
+/// What stands between what is written and the start of a checked value ([`Unwritable::value_start`]). The markup is built
+/// only when the check stops.
+#[derive(Clone, Copy)]
+enum Lead<'a> {
+    /// The text, CDATA, comment or processing instruction node `h` holds the value.
+    Node(&'a Handle),
+    /// The value of the attribute `name` of the element `local`, after the attribute `earlier` (name, value) when it is the
+    /// second.
+    Attribute {
+        local: &'a str,
+        name: &'a str,
+        earlier: Option<(&'a str, &'a str)>,
+    },
+}
+
+/// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
+/// U+007F (corpus PR 1856, XmlWriteToErrors.al:365 DocumentType_PublicId_WriteTo).
+const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
+
+/// The values of `d` that `WriteTo` checks: whether each is a text node's value, the characters it refuses beyond those XML
+/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's names, namespaces and attributes are checked
+/// in `Writer::element`.
+fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char], bool)> {
+    match d {
+        XData::Text(t) => vec![(t.clone(), true, &[], true)],
+        XData::CData(t) | XData::Comment(t) => vec![(t.clone(), false, &[], true)],
+        XData::Pi { data, .. } => vec![(data.clone(), false, &[], true)],
+        XData::Attribute { value, .. } => vec![(value.clone(), false, &[], false)],
+        XData::DocType { public, subset, .. } => {
+            vec![
+                (public.clone(), false, PUBLIC_ID_MEASURED, false),
+                (subset.clone(), false, &[], false),
+            ]
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl Writer {
@@ -82,20 +161,109 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
+            check: false,
+            bad: None,
+        }
+    }
+
+    /// With the check on, stops at the first character of `value` XML 1.0 does not allow, or one of `also`, with the error
+    /// `WriteTo` raises. `lead`: where the value starts ([`Unwritable::value_start`]).
+    fn guard(&mut self, value: &str, in_text: bool, also: &[char], lead: Option<Lead>) -> Result<(), Signal> {
+        if !self.check {
+            return Ok(());
+        }
+        if let Some(c) = value
+            .chars()
+            .find(|c| parse::is_invalid_xml_char(*c) || also.contains(c))
+        {
+            let value_start = lead.and_then(|lead| self.value_start(lead));
+            self.bad = Some(Unwritable {
+                c,
+                in_text,
+                written: self.out.clone(),
+                value_start,
+            });
+            return Err(nav_argument());
+        }
+        Ok(())
+    }
+
+    /// [`Unwritable::value_start`] of a value at `lead`, in the places 77583 measured (XmlWriteToStreamWriters.al:155): a
+    /// text, CDATA or comment inside an element (forms 1, 2, 9-12, 14) or written on its own (forms 4-6, 13), a processing
+    /// instruction written on its own (form 7), the first attribute of an element inside another (forms 9 and 10); and those
+    /// 77586 measured (XmlWriteToStreamReceivers.al:296-:418): the first attribute of the element written (`own attr`, :302)
+    /// or of the root of the document written (`document own attr`, :338), the second attribute of the element written
+    /// (`own attr second`, :331), a processing instruction that is a child of the element written or of the root, after an
+    /// element or first, (`element pi`, :352, :403) or beside the root (`document pi`, :380).
+    fn value_start(&self, lead: Lead) -> Option<(String, Place)> {
+        let (inside, receiver) = (self.level > 0, (self.level, self.out.is_empty()) == (0, true));
+        let place = |p: Place| if receiver { Place::Alone } else { p };
+        match lead {
+            Lead::Attribute { local, name, earlier } => {
+                let before = match earlier {
+                    None => String::new(),
+                    Some((n, v)) => {
+                        let mut s = format!(" {n}=\"");
+                        escape_attr(v, &mut s);
+                        s.push('"');
+                        s
+                    }
+                };
+                let at = format!("{}{}<{local}{before} {name}=\"", self.out, self.pending_break());
+                Some((
+                    at,
+                    if inside {
+                        Place::NestedAttribute
+                    } else {
+                        Place::OwnAttribute
+                    },
+                ))
+            }
+            Lead::Node(h) => with(h, |d| match d {
+                XData::Text(_) if inside || receiver => Some((self.out.clone(), place(Place::TextInElement))),
+                XData::CData(_) if inside || receiver => {
+                    Some((format!("{}<![CDATA[", self.out), place(Place::MarkupInElement)))
+                }
+                XData::Comment(_) if inside || receiver => Some((
+                    format!("{}{}<!--", self.out, self.pending_break()),
+                    place(Place::MarkupInElement),
+                )),
+                // Measured at document level and one level down, not after text (77586 forms 29-31, 33, 36).
+                XData::Pi { target, .. } if (self.level <= 1, self.mixed) == (true, false) => Some((
+                    format!("{}{}<?{target} ", self.out, self.pending_break()),
+                    place(if inside { Place::PiInTree } else { Place::PiBesideRoot }),
+                )),
+                _ => None,
+            }),
+        }
+    }
+
+    /// [`Self::guard`] on each value of the node `h` that [`checked_values`] names.
+    fn guard_node(&mut self, h: &Handle) -> Result<(), Signal> {
+        if self.check {
+            for (value, in_text, also, lead) in with(h, |d| checked_values(d)) {
+                self.guard(&value, in_text, also, lead.then_some(Lead::Node(h)))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The line end and indentation a markup node starts with here.
+    fn pending_break(&self) -> String {
+        if self.indent && !self.mixed && self.out.len() != self.text_end {
+            format!("\r\n{}", "  ".repeat(self.level))
+        } else {
+            String::new()
         }
     }
 
     fn break_line(&mut self) {
-        if self.indent && !self.mixed && self.out.len() != self.text_end {
-            self.out.push_str("\r\n");
-            for _ in 0..self.level {
-                self.out.push_str("  ");
-            }
-        }
+        let b = self.pending_break();
+        self.out.push_str(&b);
     }
 
     /// Every line end the writer is given is written as CR LF, as .NET's writer replaces them (corpus
-    /// xml/TestXmlRuntimeContracts.al, xml/PnAXmlWriteTo.al: `\r\n` where the source has `\n`).
+    /// corpus:"Probe Xml Contracts", corpus:"LT PnA Xml WriteTo": `\r\n` where the source has `\n`).
     fn push_text(&mut self, s: &str) {
         if self.crlf && s.contains(['\n', '\r']) {
             self.out
@@ -112,7 +280,7 @@ impl Writer {
     }
 
     /// White space between the nodes of a document (outside the root): written as it is and not content of any element, so
-    /// it does not make the root's content mixed (xml/TestXmlRuntimeContracts.al:XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
+    /// it does not make the root's content mixed (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
     fn document_text(&mut self, s: &str) {
         self.push_text(s);
         self.text_end = self.out.len();
@@ -124,6 +292,7 @@ impl Writer {
     }
 
     fn node(&mut self, h: &Handle) -> Result<(), Signal> {
+        self.guard_node(h)?;
         enum Plan {
             Element {
                 prefix: String,
@@ -147,6 +316,7 @@ impl Writer {
                 attrs,
                 children,
                 open,
+                ..
             } => Plan::Element {
                 prefix: prefix.clone(),
                 local: local.clone(),
@@ -160,17 +330,17 @@ impl Writer {
                 escape_dom_text(t, &mut s);
                 Plan::Text(s)
             }
-            // An end marker inside the text splits the section (xml/XmlNodes.al:CData_Create `contains_end`: `a]]>b` is written
+            // An end marker inside the text splits the section (corpus:"LT XmT Nodes"/CData_Create `contains_end`: `a]]>b` is written
             // `<![CDATA[a]]]]><![CDATA[>b]]>`).
             XData::CData(t) => Plan::CData(format!("<![CDATA[{}]]>", t.replace("]]>", "]]]]><![CDATA[>"))),
-            // Two hyphens in a row are separated by a blank (xml/XmlNodes.al:Comment_Create `double_dash`: `a--b` is written `<!--a- -b-->`).
+            // Two hyphens in a row are separated by a blank (corpus:"LT XmT Nodes"/Comment_Create `double_dash`: `a--b` is written `<!--a- -b-->`).
             XData::Comment(t) => Plan::Markup(format!(
                 "<!--{}{}-->",
                 t.replace("--", "- -"),
                 if t.ends_with('-') { " " } else { "" }
             )),
-            // The end marker inside the data is written `? >` (xml/xml/P90PIRead.al:1989 `pi-end-x`,
-            // :2110 `pi-end-doc`).
+            // The end marker inside the data is written `? >` (corpus:"LT P90 PI Read"/WriteTo_Contents_2#'pi-end-x' `pi-end-x`,
+            // corpus:"LT P90 PI Read"/SetValue_Special_2 `pi-end-doc`).
             XData::Pi { target, data } => Plan::Markup(if data.is_empty() {
                 format!("<?{target}?>")
             } else {
@@ -186,7 +356,7 @@ impl Writer {
             } => {
                 if !*ready {
                     // A type made without a subset (xml/xml/P104WriteDocType.al:146..157,
-                    // P104DocTypeCreate.al `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
+                    // corpus:"LT P104 DocType Create" `doc1`..`doc3`): `<!DOCTYPE r >` for a name only, `<!DOCTYPE r PUBLIC "pub" "sys">`
                     // with a public identifier. An empty public identifier with Create(Name, Public[, System]) is not pinned.
                     if *args == 1 {
                         Plan::Markup(format!("<!DOCTYPE {name} >"))
@@ -196,7 +366,7 @@ impl Writer {
                         Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\">"))
                     }
                 } else if public.contains('"') || system.contains('"') {
-                    // A quote cannot be written inside the quoted identifiers (DocTypeSetters.al:WriteToVariants, af214).
+                    // A quote cannot be written inside the quoted identifiers (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).
                     Plan::Quote
                 } else {
                     Plan::Markup(format!("<!DOCTYPE {name} PUBLIC \"{public}\" \"{system}\"[{subset}]>"))
@@ -237,7 +407,7 @@ impl Writer {
         open: bool,
     ) -> Result<(), Signal> {
         let mark = self.scope.len();
-        // A generated prefix is only pinned for the outermost element (xml/xml/XmlNsPrefixes.al:Attribute_PrefixNumbering).
+        // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
         let items: Vec<(String, String, String, String)> = attrs // prefix, local, ns, value
             .iter()
@@ -253,6 +423,32 @@ impl Writer {
                 })
             })
             .collect();
+        self.guard(ns, false, &[], None)?;
+        let alone = (self.level, self.out.is_empty()) == (0, true);
+        for (i, (_, al, ans, av)) in items.iter().enumerate() {
+            self.guard(ans, false, &[], None)?;
+            // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
+            // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
+            // plain (77586 `own attr second`: `<a x="1" y="`).
+            let plain = |j: usize| {
+                let (p, l, n, _) = &items[j];
+                (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
+            };
+            let lead = match i {
+                0 if plain(0) => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: None,
+                }),
+                1 if plain(0) && plain(1) && alone => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
+                }),
+                _ => None,
+            };
+            self.guard(av, false, &[], lead)?;
+        }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
         for (ap, al, ans, av) in &items {
@@ -309,11 +505,12 @@ impl Writer {
                     return unsupported("an xmlns attribute on an element with a prefix (not pinned)");
                 }
                 if av != ns {
-                    return Err(error(
-                        format!(
-                            "The following exception was encountered when processing XML data: 'The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag.' at line 0 and position 0."
+                    return Err(xml_data_error(
+                        &format!(
+                            "The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag."
                         ),
-                        "Xml:Xml",
+                        0,
+                        0,
                     ));
                 }
                 if ns.is_empty() {
@@ -325,13 +522,13 @@ impl Writer {
                 } else if !ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(ans.as_str()) {
                     ap.clone()
                 } else if ap == "xml" && ans == XML_URI {
-                    // The `xml` prefix is bound without a declaration and written as it is (xml/XmlDocReadWrite.al:259-265
+                    // The `xml` prefix is bound without a declaration and written as it is (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_TextNode
                     // ReadFrom_Whitespace_TextNode `xmlspace`: `<a xml:space="preserve">` is written back unchanged).
                     ap.clone()
                 } else if let Some(p) = scope_prefix(&self.scope, ans) {
                     p
                 } else if ap.is_empty() && outermost && eff.is_empty() {
-                    // The writer makes up `p1` and declares it after the attributes (xml/XmlAttributes.al:358 Collection_Set
+                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set Collection_Set
                     // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; Attribute_PrefixNumbering). A number that is taken is not pinned.
                     let made = format!("p{}", bound.len());
                     if mapped(&self.scope, &made).is_some() {
@@ -356,7 +553,7 @@ impl Writer {
         self.break_line();
         self.level += 1;
         // An element inside mixed content is written inline with everything it holds, as .NET's indenting writer does (the
-        // mixed-content bit is inherited, then restored at the end tag): P90CDataEdit.al:AfterSelf_Attached_ExistingNodes `k12`.
+        // mixed-content bit is inherited, then restored at the end tag): corpus:"LT P90 CData Edit"/AfterSelf_Attached_ExistingNodes `k12`.
         self.saved.push(self.mixed);
         self.out.push('<');
         self.out.push_str(&qname(&eff, local));
@@ -407,8 +604,8 @@ pub(super) fn serialize(h: &Handle) -> Result<String, Signal> {
 }
 
 /// An attribute written on its own: `name="value"` with the value escaped as in an element
-/// (xml/xml/P97AttrWrite.al:86 WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
-/// :261 WriteTo_Detached_And_Removed, attached and removed alike; xml/XmlAttributes.al:56 Attribute_Create). A namespace
+/// (corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds WriteTo_Text_Kinds `t1`..`t4`, `t9`, `t10`, `newline_tab`;
+/// corpus:"LT P97 Attr WriteTo"/WriteTo_Detached_And_Removed WriteTo_Detached_And_Removed, attached and removed alike; corpus:"LT XmT Attributes"/Attribute_Create Attribute_Create). A namespace
 /// declaration is `xmlns:prefix="uri"` (`t7`); a detached attribute with a namespace and no prefix gets `p0` (`t5`, `t6`,
 /// `t8`). Other namespaced shapes (a prefix of its own, attached to an element, `xmlns="uri"`) are not pinned. `None` for a
 /// node that is no attribute.
@@ -428,7 +625,7 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
         local
     } else if ns == XMLNS_URI && prefix == "xmlns" {
         format!("xmlns:{local}")
-    } else if !ns.is_empty() && prefix.is_empty() && parent_of(h).is_none() && !parent_dropped(h) {
+    } else if !ns.is_empty() && prefix.is_empty() && parent_of(h).is_none() {
         format!("p0:{local}")
     } else {
         return Some(unsupported(
@@ -440,10 +637,42 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
 
 /// [`serialize`] with or without the indentation (`XmlWriteOptions.PreserveWhitespace` writes none).
 pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal> {
-    if let Some(t) = attribute_markup(h) {
-        return t;
-    }
     let mut w = Writer::new(indent);
+    write_tree(h, &mut w)?;
+    Ok(w.out)
+}
+
+/// [`serialize_with`] for `WriteTo` without `XmlWriteOptions`, which raises `NavNCLArgumentException` with code `Argument` for a
+/// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
+/// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
+/// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
+/// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
+/// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
+/// or declaration written on its own is not checked.
+pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {
+    let mut w = Writer::new(indent);
+    w.check = matches!(
+        kind(h),
+        "XmlDocument"
+            | "XmlElement"
+            | "XmlText"
+            | "XmlCData"
+            | "XmlComment"
+            | "XmlProcessingInstruction"
+            | "XmlAttribute"
+    );
+    match write_tree(h, &mut w) {
+        Ok(()) => Ok(Ok(w.out)),
+        Err(e) => w.bad.take().map(Err).ok_or(e),
+    }
+}
+
+fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
+    if let Some(t) = attribute_markup(h) {
+        w.guard_node(h)?;
+        w.out = t?;
+        return Ok(());
+    }
     let is_doc = with(h, |d| matches!(d, XData::Document { .. }));
     if is_doc {
         let decl = with(h, |d| match d {
@@ -451,7 +680,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
             _ => None,
         });
         // A read declaration that names an encoding is written as its own node; one without an encoding is replaced by the
-        // writer's (xml/XmlEntitiesMisc.al:208 `with_nl`, xml/PnAXmlWriteTo.al:90: a line end after
+        // writer's (corpus:"LT XmT Entities Misc"/Declaration_Roundtrip#'with_nl' `with_nl`, corpus:"LT PnA Xml WriteTo"/Layout_Declarations: a line end after
         // `<?xml version="1.0"?>` is written once).
         let has_decl = decl.as_ref().is_some_and(|d| {
             with(
@@ -468,7 +697,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
                     explicit,
                 } => {
                     // A declaration read without an encoding is written with `utf-16` in a document (misc/lt-probes-needed-1/
-                    // PnAXmlWriteTo.al:Layout_Declarations `version-only`, `standalone-no`).
+                    // corpus:"LT PnA Xml WriteTo"/Layout_Declarations `version-only`, `standalone-no`).
                     let encoding = if encoding.is_empty() && !*explicit {
                         "utf-16"
                     } else {
@@ -484,8 +713,8 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
         let kids = children_of(h);
         let has = |f: fn(&XData) -> bool| kids.iter().any(|c| with(c, |d| f(d)));
         if !has(|d| matches!(d, XData::Element { .. })) {
-            // A document without a root element cannot be written (DocTypeInDoc.al:DocumentCreate_WithDocType, af82;
-            // DocTypeRead.al:Read_RootMismatch, af147: the document a failed read left).
+            // A document without a root element cannot be written (corpus:"LT P83 DocType In Doc"/DocumentCreate_WithDocType, af82;
+            // corpus:"LT P83 DocType Read"/Read_RootMismatch, af147: the document a failed read left).
             return Err(error(
                 "The requested operation cannot be performed in this context.",
                 "InvalidOperation",
@@ -498,7 +727,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
             }) {
                 Some(s) => {
                     // A line end read right after the document's own declaration (one that names an encoding) is written on a
-                    // line of its own: the declaration ends its line first (xml/XmlDocReadWrite.al:409-430 WriteTo_OutStream_RoundTrip `reread_out`).
+                    // line of its own: the declaration ends its line first (corpus:"LT XmT Doc ReadWrite"/WriteTo_OutStream_RoundTrip WriteTo_OutStream_RoundTrip `reread_out`).
                     // Other white space there is written as before.
                     if i == 0 && has_decl && s == "\n" {
                         w.push_text("\n");
@@ -513,13 +742,13 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     } else {
         w.node(h)?;
     }
-    Ok(w.out)
+    Ok(())
 }
 
 /// The content of `h` without indentation (`InnerXml`).
 pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
-    // InnerXml keeps the line ends the content has (corpus/tests/al-language/xml/TestProbeXmlContracts.al: WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
+    // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
     for c in children_of(h) {
         w.node(&c)?;

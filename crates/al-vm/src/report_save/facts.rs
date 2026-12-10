@@ -63,7 +63,7 @@ pub(crate) enum Decl {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Declares {
     /// Exactly a `WordLayout` and an `RDLCLayout` property, no `ExcelLayout` property and no rendering section
-    /// (reports/html-email-body/RxdDeclFixtures.al:31, report 80040).
+    /// (corpus:report:"RXD Decl Word", report 80040).
     WordAndRdlcProperties,
     Other,
 }
@@ -80,6 +80,18 @@ pub(crate) enum DataItems {
     One,
     /// A top-level item and one item inside it.
     ParentAndChild,
+    /// A tree (any number of top-level items, chains or branches, any depth) where every top-level item
+    /// calls `CurrReport.Break()` in OnPreDataItem and no item runs AL code; only after a run that wrote no dataset row
+    /// (`Facts::with_rows`, `fact_report::tops_empty_at_once`; corpus pull request 1717, reports/layouts-word-render/
+    /// WrSaveAsNestedNoRows.al, report 91741 :55-87; corpus pull request 1991, WrSaveAsBranchNoRows.al, reports 91981, 91985, 91987, 91990 and 91994).
+    TreeTopsBreak,
+    /// The same where every top-level item's view matches no row or its table of the app holds none (reports 91821 :353-380 and
+    /// 91822 :382-408, 91823 :410-442; corpus pull request 2013, WrSaveAsMixedTops.al:403-:693, :1868-:2092).
+    TreeTopsEmpty,
+    /// The same where the top-level items yield no row in more than one way, one of them calling `CurrReport.Break()` and one reading
+    /// Integer through a view that matches no row (any count and order, with or without items below; corpus pull request 2013,
+    /// reports/layouts-word-render/WrSaveAsMixedTops.al, reports 92515, 92516, 92532-92535, 92543, 92546, 92547).
+    TreeTopsBreakAndView,
     /// Exactly two items, both top-level (corpus pull request 1508, reports/saveas-empty-items/SaeFixtures.al, report 75460).
     TwoTopLevel,
     /// Exactly three items, all top-level (the same file, report 75461).
@@ -92,6 +104,12 @@ pub(crate) enum Extensions {
     None,
     /// Exactly one, which only adds columns (no trigger, data item, label or `modify`).
     OneAddingColumns,
+    /// Exactly one, which only adds one layout of Type Word in its `rendering` section (no column, trigger, data item, label
+    /// or `modify`), to a report with no layout of its own (`ReportLayout::None`: no DefaultRenderingLayout, no DefaultLayout,
+    /// no layout property, no layout section) whose data items have a column.
+    OneAddingWordLayout,
+    /// Exactly one, which adds columns and an OnPreReport of its own (no OnPostReport, data item, label or `modify`).
+    OneAddingColumnsAndOnPreReport,
     Other,
 }
 
@@ -155,6 +173,15 @@ pub(crate) struct Facts {
     pub data_items: DataItems,
     pub extensions: Extensions,
     pub triggers: Triggers,
+    /// The report declares a layout of its own: `ir::Report::layout` is not `ReportLayout::None` (a DefaultRenderingLayout, a
+    /// DefaultLayout, a layout property or a layout section; `fact_report`).
+    pub own_layout: bool,
+    /// The report declares exactly one layout, in its `rendering` section, and no layout property, and no report extension
+    /// adds a layout (`fact_report`).
+    pub sole_layout: bool,
+    /// The report declares OnInitReport, or its request page declares a trigger, has a trigger a reportextension adds, or is
+    /// extended (`fact_report`).
+    pub init_triggers: bool,
     /// A layout of Type Custom renders (the dataset goes to the merger; `policy`).
     pub custom: bool,
     /// Microsoft's DemoTool builds the company (`policy`).
@@ -187,6 +214,9 @@ pub(crate) enum Fact {
     DataItems,
     Extensions,
     Triggers,
+    OwnLayout,
+    SoleLayout,
+    InitTriggers,
     Custom,
     CompanyBuild,
     Listed,
@@ -198,7 +228,7 @@ pub(crate) enum Fact {
 }
 
 impl Fact {
-    pub(crate) const ALL: [Fact; 21] = [
+    pub(crate) const ALL: [Fact; 24] = [
         Fact::Format,
         Fact::Target,
         Fact::Call,
@@ -212,6 +242,9 @@ impl Fact {
         Fact::DataItems,
         Fact::Extensions,
         Fact::Triggers,
+        Fact::OwnLayout,
+        Fact::SoleLayout,
+        Fact::InitTriggers,
         Fact::Custom,
         Fact::CompanyBuild,
         Fact::Listed,
@@ -244,6 +277,9 @@ impl Fact {
             Fact::Triggers => "report triggers",
             Fact::Custom => "custom layout",
             Fact::CompanyBuild => "company build",
+            Fact::OwnLayout => "a layout of its own",
+            Fact::SoleLayout => "one layout only",
+            Fact::InitTriggers => "OnInitReport, request page triggers or an extended request page",
             Fact::Listed => "allow-listed",
             Fact::Selection => "layout selection",
             Fact::Stored => "stored selection row",
@@ -292,6 +328,9 @@ describe!(LayoutFile { LayoutFile::Present => "present", LayoutFile::Missing => 
 describe!(DataItems {
     DataItems::One => "one",
     DataItems::ParentAndChild => "one inside one",
+    DataItems::TreeTopsBreak => "a tree whose top-level items all break as measured",
+    DataItems::TreeTopsEmpty => "a tree whose top-level items are all empty as measured",
+    DataItems::TreeTopsBreakAndView => "a tree whose top-level items are all empty, by a Break and by an empty view",
     DataItems::TwoTopLevel => "two top-level",
     DataItems::ThreeTopLevel => "three top-level",
     DataItems::Other => "another tree",
@@ -299,6 +338,8 @@ describe!(DataItems {
 describe!(Extensions {
     Extensions::None => "none",
     Extensions::OneAddingColumns => "one adding columns",
+    Extensions::OneAddingWordLayout => "one adding a Word layout to a report with no layout of its own",
+    Extensions::OneAddingColumnsAndOnPreReport => "one adding columns and an OnPreReport",
     Extensions::Other => "another set",
 });
 describe!(Triggers { Triggers::None => "none", Triggers::WithoutOnPost => "without OnPostReport", Triggers::OnPost => "with OnPostReport" });
@@ -328,6 +369,21 @@ impl<T: Describe> Describe for Option<T> {
 }
 
 impl Facts {
+    /// The facts with the run's `rows`. A run that wrote no dataset row of a report whose nested tree has an empty-parent
+    /// value (`empty_tree`, `fact_report::ReportFacts::empty_tree`) takes that value; a run that wrote rows keeps
+    /// `data_items` (main's value), so the rows read with it, such as the rgba column of the Html renders, keep their answer.
+    pub(crate) fn with_rows(self, rows: Rows, empty_tree: Option<DataItems>) -> Facts {
+        let data_items = match (rows, empty_tree) {
+            (Rows::Zero, Some(tree)) => tree,
+            _ => self.data_items,
+        };
+        Facts {
+            rows: Some(rows),
+            data_items,
+            ..self
+        }
+    }
+
     /// The value of `fact` as words.
     pub(crate) fn describe(&self, fact: Fact) -> &'static str {
         match fact {
@@ -344,6 +400,9 @@ impl Facts {
             Fact::DataItems => self.data_items.describe(),
             Fact::Extensions => self.extensions.describe(),
             Fact::Triggers => self.triggers.describe(),
+            Fact::OwnLayout => self.own_layout.describe(),
+            Fact::SoleLayout => self.sole_layout.describe(),
+            Fact::InitTriggers => self.init_triggers.describe(),
             Fact::Custom => self.custom.describe(),
             Fact::CompanyBuild => self.company_build.describe(),
             Fact::Listed => self.listed.describe(),

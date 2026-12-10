@@ -11,7 +11,7 @@ impl al_builtins::format::FormatCtx for Session {
         self.company_build
     }
     /// The report's language while a report runs (set by a trigger, or by the variable a SaveAs ran: report/
-    /// W3ReportObjectIdPreviewLanguage.al:893 `Ja`; reports/runtime/BdRegionTests.al:1036 `mars` in a Run), else the
+    /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
         self.report
@@ -22,8 +22,8 @@ impl al_builtins::format::FormatCtx for Session {
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (reports/runtime/ReportLanguageNotRunFormats.al:
-    /// 228-355) or by Run and RunModal (:358-372).
+    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
+    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)
             && matches!(
@@ -56,7 +56,7 @@ impl al_builtins::format::FormatCtx for Session {
         Some(t.keys.first()?.iter().map(|&p| t.fields[p].ty.clone()).collect())
     }
     /// `OnInitReport` of a report with the `FormatRegion` property: `Format` there writes en-US, the region is not applied yet
-    /// (reports/runtime/BdRegionTests.al:120 BdProperty_De_DatasetAndFormat and the other property tests: every
+    /// (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat and the other property tests: every
     /// `init=` is the en-US text with `region=[]`). Pinned for the 13 property values of BdRegionReports.al; another region
     /// is refused.
     ///
@@ -100,7 +100,7 @@ impl al_builtins::format::FormatCtx for Session {
         }
     }
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
-    /// BdRegionTests.al:1712-1912 Y89_Lang_*).
+    /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
         match self.report.curr_report_language {
             Some(n) => self.region_language_pinned_for(n),
@@ -118,7 +118,7 @@ impl al_builtins::format::FormatCtx for Session {
             None => self.enum_captions_translated(id).err(),
         }
     }
-    /// The caption a value declares, else its name (types/TestEnumCaption.al); in another language the caption the app's
+    /// The caption a value declares, else its name (corpus:"Test Enum Caption"); in another language the caption the app's
     /// translation file gives (ADR-053 step 2).
     fn enum_name(&self, id: u32, value: i32) -> String {
         self.note_enum(id);
@@ -150,14 +150,16 @@ impl al_builtins::native::Ctx for Session {
         Session::supported_major(self)
     }
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
-        al_builtins::media::measured_jpeg_logo(bytes, self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
-        // CaptionClassStateFreeCalls.al:919-936, al-runner issue 7391).
+        // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesErrorBranch, al-runner issue 7391).
         match self.caption_dialog_refusal("Error", true) {
             Some(why) => Err(Signal::unsupported(why)),
             None => Ok(()),
@@ -171,6 +173,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
+    }
+    fn source_option_captions_in_force(&self, table: i32) -> bool {
+        Session::source_option_captions_in_force(self, table)
     }
 
     fn http_send(
@@ -264,6 +269,38 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Variant);
         self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
     }
+    fn record_setrange_fieldref_value(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::FieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setrange_variant_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::VariantFieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Variant);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
+    fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Text);
+        self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
+    }
+    fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Text);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
+    fn record_setfilter_fieldref_value(
+        &mut self,
+        rec: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::FieldRefValue);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
     fn page(
         &mut self,
         method: al_builtins::page_op::PageOp,
@@ -301,6 +338,9 @@ impl al_builtins::native::Ctx for Session {
     fn collect_error(&mut self, info: &Value) -> bool {
         Session::collect_error(self, info)
     }
+    fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {
+        Session::error_scopes_open_and_held(self)
+    }
     fn fs_exists(&mut self, path: &str) -> Result<bool, Signal> {
         // Whether a file of carried content exists is no look at it (owner decision 2026-10-23 "Carry bytes unread"), nor
         // whether a placeholder report output does (ADR-040 amendment 2026-11-11).
@@ -311,7 +351,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Signal> {
         let bytes = self.fs_read_to_move(path)?;
-        if let Some(mark) = bytes.as_deref().and_then(outside_output_mark) {
+        if let Some(mark) = bytes.as_deref().and_then(|b| self.outside_output_mark(path, b)) {
             return Err(al_builtins::stream::render_pending_error(&mark));
         }
         Ok(bytes)
@@ -322,15 +362,18 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         // A write by AL over the path ends the mark: the file is what AL wrote.
-        if !self.render_pending_files.is_empty() {
-            self.render_pending_files.remove(&pending_key(path));
-        }
-        self.placeholder_files.written(path);
+        self.end_file_mark(path);
+        self.placeholder_files.wrote_own(path, bytes);
         self.host.files.write(path, bytes)
+    }
+    fn fs_write_moved(&mut self, from: Option<&str>, to: &str, bytes: &[u8]) -> Result<(), String> {
+        self.end_file_mark(to);
+        self.placeholder_files.moved(from, to, bytes);
+        self.host.files.write(to, bytes)
     }
     fn fs_remove(&mut self, path: &str) -> Result<bool, Signal> {
         if self.fs_carried_mark(path).is_some() {
-            self.render_pending_files.remove(&pending_key(path));
+            self.end_file_mark(path);
         } else if !self.forget_placeholder_file(path) {
             self.refuse_pending_file(path)?;
         }
@@ -347,7 +390,8 @@ impl al_builtins::native::Ctx for Session {
         self.test_local_blob_fields.holds(b)
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.engine.target.as_ref())
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
@@ -368,7 +412,7 @@ impl al_builtins::native::Ctx for Session {
         Session::dotnet_clear_is_inert(self, handle, clr_type)
     }
     fn fs_write_placeholder(&mut self, path: &str, bytes: &[u8], mark: Arc<str>) -> Result<(), String> {
-        self.host.files.write(path, bytes)?;
+        self.host.files.write(path, &marked_file_bytes(bytes))?;
         self.render_pending_files.insert(pending_key(path), mark);
         self.placeholder_files.written(path);
         Ok(())
@@ -380,12 +424,28 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_read_to_open(&mut self, path: &str) -> Result<Option<al_builtins::native::OpenedFile>, Signal> {
         Ok(self.fs_read_to_move(path)?.map(|bytes| {
-            let mark = outside_output_mark(&bytes);
+            let mark = self.outside_output_mark(path, &bytes);
             (bytes, mark)
         }))
     }
     fn fs_opened(&mut self, path: &str) {
         self.placeholder_files.opened(path);
+    }
+    fn fs_opened_buffer(&mut self, path: &str, buffer: &al_builtins::stream::BlobRef) {
+        let b = buffer.borrow();
+        // An own file opens with no mark (`outside_output_mark`): only such a copy is followed.
+        if b.render_pending.is_some() || !self.placeholder_files.is_own(path, &b.bytes) {
+            return;
+        }
+        let Some(kind) = outside_kind(&b.bytes, true) else {
+            return;
+        };
+        drop(b);
+        let mark = al_builtins::placeholder_output::outside_mark(kind);
+        self.placeholder_files.opened_own(path, buffer, mark);
+    }
+    fn fs_closing_write(&mut self, buffer: &al_builtins::stream::BlobRef) {
+        self.placeholder_files.closing_write(buffer);
     }
     fn fs_closed(&mut self, path: &str, handle: &al_builtins::file::FileHandle) {
         let holds_placeholder = self.placeholder_file_mark(path).is_some();
@@ -393,7 +453,7 @@ impl al_builtins::native::Ctx for Session {
     }
     fn fs_write_unproduced(&mut self, path: &str, mark: &str) -> Result<(), String> {
         self.placeholder_files.written(path);
-        self.host.files.write(path, &[])?;
+        self.host.files.write(path, &marked_file_bytes(&[]))?;
         self.render_pending_files.insert(pending_key(path), mark.into());
         Ok(())
     }
@@ -457,7 +517,7 @@ impl al_builtins::native::Ctx for Session {
         }
         // While a test method runs, Microsoft's Test Runner app called it: its frames are below the test's, as
         // `SessionInformation.Callstack` shows them (session-system/TestSessionInformationCallstackContracts.al:89-97), so its
-        // module comes last (al-runner issue 6248). Pinned by collections/SsCallerModulesTestRunner.al:25-52 (corpus PR 830) on
+        // module comes last (al-runner issue 6248). Pinned by corpus:"LT SS Caller Modules"/CallerModules_InTest_ListsApps, corpus:"LT SS Caller Modules"/CallerModules_ThroughHelper_ListsApps (corpus PR 830) on
         // the CI leg that runs tests through the Test Runner app; runs through the server's test runner hub list nothing, a
         // difference of the test runner and not of BC (docs/owner-review.md, 2026-10-30). Its manifest when the run loaded it; else its id, name and publisher
         // and no version (a read of the version is refused).
@@ -474,6 +534,7 @@ impl al_builtins::native::Ctx for Session {
                     version: None,
                     dependencies: Vec::new(),
                     synthesized: true,
+                    dependencies_assume: None,
                 })),
             }
         }
@@ -482,7 +543,7 @@ impl al_builtins::native::Ctx for Session {
     fn application_module(&self) -> al_builtins::value::ModuleInfoState {
         let bc = self.engine.target.as_ref().map(|t| &t.bc);
         let (major, minor) = bc.map_or((29, 0), |b| (i32::from(b.major), i32::from(b.minor)));
-        // Build and revision of the base application are not zero (session-system/W5ModuleInfo.al:
+        // Build and revision of the base application are not zero (corpus:"W5 ModuleInfo Tests":
         // ModuleInfo_NullId_Properties); the artifact's own numbers when the run knows them, else 1.
         let (build, revision) = bc
             .and_then(|b| b.build.as_deref())
@@ -493,13 +554,14 @@ impl al_builtins::native::Ctx for Session {
             .unwrap_or((1, 1));
         al_builtins::value::ModuleInfoState {
             // The module BC answers for the null app id: the base application W1 (session/
-            // TestProbeSessionMiscContracts.al:ModuleInfo_NullAppId).
+            // corpus:"PA Misc Contracts"/ModuleInfo_NullAppId).
             id: [0; 16],
             name: "W1".into(),
             publisher: "Microsoft".into(),
             version: Some([major, minor, build, revision]),
             dependencies: Vec::new(),
             synthesized: true,
+            dependencies_assume: None,
         }
     }
     fn module_by_id(&self, id: &[u8; 16]) -> al_builtins::native::ModuleLookup {
@@ -507,9 +569,8 @@ impl al_builtins::native::Ctx for Session {
         let apps = &self.engine.program.apps;
         let parse = |s: &str| ops::parse_guid(s);
         if let Some(i) = apps.iter().position(|a| parse(&a.id).as_ref() == Some(id)) {
-            self.note_footprint_app(i as u32);
             // While an app installs, an app installed after it is not found (corpus branch al-runtime-rs-staging-y3,
-            // install-upgrade/install-order/InstallOrderSubscriberTests.al:90-91: getModuleInfo=No during XApp A's install).
+            // corpus:"LT Install Order Subscribers"/InstallOfA_SeesDependentApp: getModuleInfo=No during XApp A's install).
             let events = &self.events;
             if events
                 .not_installed_apps
@@ -518,26 +579,15 @@ impl al_builtins::native::Ctx for Session {
             {
                 return ModuleLookup::NotInstalled;
             }
-            if events
-                .order_unknown_apps
-                .as_ref()
-                .is_some_and(|a| a.contains(&(i as u32)))
-            {
-                self.note_order_unknown_hit(i as u32);
-                return ModuleLookup::OrderUnknown(format!(
-                    "NavApp.GetModuleInfo of app {} while an app installs that it has no dependency path to; the install \
-                     order of the two is not known",
-                    apps[i].name
-                ));
-            }
             if let Some(m) = self.module_of_app(i) {
                 return ModuleLookup::Found(m);
             }
         }
-        if apps
-            .iter()
-            .any(|a| a.dependencies.iter().any(|d| parse(d).as_ref() == Some(id)))
-        {
+        // An app names it as a dependency (`app_graph.rs`: the answer rests on an implied one where it differs without them).
+        let named = |graph: crate::app_graph::View<'_>| {
+            (0..apps.len()).any(|a| graph.ids(a).iter().any(|d| parse(d).as_ref() == Some(id)))
+        };
+        if self.engine.events.apps.answer(named) {
             return ModuleLookup::OutsideWorkspace;
         }
         ModuleLookup::NotInstalled
@@ -562,10 +612,31 @@ impl al_builtins::native::Ctx for Session {
             crate::transactions::declared_subtype(&obj.properties),
             on_run == table_no,
         ) {
-            (None, true) => CodeunitShape::Normal,
+            (None, true) => CodeunitShape::Normal { on_run },
             (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
             (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
+    }
+    fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
+        use al_builtins::native::ProcedureLookup;
+        let Some(o) = self.engine.compiled_codeunit(Some(id)) else {
+            return ProcedureLookup::Unknown;
+        };
+        let obj = &self.engine.program.objects[o];
+        if obj
+            .routines
+            .iter()
+            .any(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(name))
+        {
+            return ProcedureLookup::Declared;
+        }
+        let own_app = self
+            .engine
+            .program
+            .apps
+            .get(obj.app as usize)
+            .is_some_and(|a| !a.dependency);
+        ProcedureLookup::NotDeclared { own_app }
     }
     fn workspace_table(&self, number: i32) -> bool {
         self.engine
@@ -633,32 +704,34 @@ impl al_builtins::native::Ctx for Session {
         Some(if number == 10 {
             self.evaluate_record_id_bookmark(text)
         } else {
-            self.evaluate_record_id_text(text, number, true)
+            self.evaluate_record_id_text(text, number, true, false)
         })
     }
-    fn table_filter_table(
+    fn evaluate_record_id_variable(
         &mut self,
-        table: &str,
-    ) -> Option<Result<Option<al_builtins::native::TableFilterTable>, Signal>> {
-        use al_builtins::native::{TableFilterField, TableFilterTable};
-        let number = table.parse::<u32>().ok();
-        let heads = self.engine.program.objects.heads();
-        let objects: Vec<usize> = heads
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| {
-                o.is_kind(al_ir::ObjKind::Table)
-                    && match number {
-                        Some(n) => o.id == Some(n),
-                        None => o.name.eq_ignore_ascii_case(table),
-                    }
-            })
-            .map(|(i, _)| i)
-            .collect();
-        let [object] = objects.as_slice() else {
-            return Some(Ok(None));
+        text: &str,
+        number: i64,
+    ) -> Option<Result<Option<al_builtins::value::LibraryValue>, Signal>> {
+        Some(if number == 10 {
+            self.evaluate_record_id_bookmark(text)
+        } else {
+            self.evaluate_record_id_text(text, number, true, true)
+        })
+    }
+    fn table_filter_table(&mut self, table: &str) -> Option<Result<al_builtins::native::TableFilterLookup, Signal>> {
+        use al_builtins::native::{TableFilterField, TableFilterLookup, TableFilterTable};
+        let (object, folded) = match table_filter_object(self.engine.program.objects.heads(), table) {
+            TableFilterObject::One(object, folded) => (object, folded),
+            TableFilterObject::None => return Some(Ok(TableFilterLookup::NoTable)),
+            TableFilterObject::Several => return Some(Ok(TableFilterLookup::KeepMain)),
         };
-        let Some(def) = self.engine.tables.get(*object).cloned().flatten() else {
+        if self.engine.program.objects.heads()[object].is_shell_of(al_ir::ObjKind::Table) {
+            return Some(Ok(TableFilterLookup::KeepMain));
+        }
+        if folded {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TablefilterNamePrefix);
+        }
+        let Some(def) = self.engine.tables.get(object).cloned().flatten() else {
             return Some(Err(Signal::unsupported(format!(
                 "Evaluate into TableFilter of a table that was not compiled ({table})"
             ))));
@@ -667,7 +740,9 @@ impl al_builtins::native::Ctx for Session {
             .map(|pos| {
                 let f = &def.fields[pos];
                 let mut class_caption = None;
-                let caption = match self.field_caption_written(&def, pos) {
+                let declares_caption_class = self.field_property(&def, pos, "CaptionClass").is_some();
+                let (caption, caption_assumed) = crate::table_filter_captions::field(self, &def, pos);
+                let caption = match caption {
                     Ok(crate::recmeta::WrittenCaption::Text(c)) => Ok(c),
                     Ok(written) => {
                         if matches!(written, crate::recmeta::WrittenCaption::Class(_)) {
@@ -694,14 +769,29 @@ impl al_builtins::native::Ctx for Session {
                     name: f.name.clone(),
                     caption,
                     class_caption,
+                    declares_caption_class,
+                    class_text: match self.field_caption_written(&def, pos, false) {
+                        Ok(crate::recmeta::WrittenCaption::Text(c)) if declares_caption_class => Some(c),
+                        _ => None,
+                    },
+                    caption_assumed,
+                    order: crate::table_filter_captions::order(self, &def, pos),
+                    disabled: self
+                        .field_property(&def, pos, "Enabled")
+                        .is_some_and(|v| v.eq_ignore_ascii_case("false")),
                     ty: f.ty.clone(),
                     options,
                 }
             })
             .collect();
-        Some(Ok(Some(TableFilterTable {
+        let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
+            Some(caption) => (caption, true),
+            None => (self.caption(&def), false),
+        };
+        Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),
-            caption: self.caption(&def),
+            caption,
+            caption_assumed,
             fields,
         })))
     }
@@ -801,7 +891,7 @@ pub(crate) fn guid_for(key: u64, n: u64) -> [u8; 16] {
 }
 
 /// The bytes of [`guid_for`] before the version and variant bits are set: the form of the SystemId the
-/// platform gives a new row, which is not RFC 4122 version 4 (types/TestGuidFormContracts.al:
+/// platform gives a new row, which is not RFC 4122 version 4 (corpus:"Probe Guid Form":
 /// SystemId_OfNewRows_IsNotVersion4).
 pub(crate) fn raw_guid_for(key: u64, n: u64) -> [u8; 16] {
     let mut state = key ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -820,7 +910,7 @@ pub(crate) fn raw_guid_for(key: u64, n: u64) -> [u8; 16] {
 
 impl Session {
     /// The next Guid of the session: `CreateGuid`, a row's SystemId, the ids of media and tasks.
-    /// `CreateGuid` is a version 4 Guid (types/TestGuidFormContracts.al:CreateGuid_IsVersion4).
+    /// `CreateGuid` is a version 4 Guid (corpus:"Probe Guid Form"/CreateGuid_IsVersion4).
     pub(crate) fn fresh_guid(&mut self) -> [u8; 16] {
         self.next_guid += 1;
         guid_for(self.guid_key, self.next_guid)
@@ -845,24 +935,62 @@ pub(crate) fn pending_key(path: &str) -> String {
     path.replace('\\', "/").to_lowercase()
 }
 
-/// The placeholder mark of the bytes of a file this session holds no mark for, when they are a report output the runtime
-/// wrote (al-runner issues 8702, 8703): they start with a placeholder's header (`report_placeholder::outside_format`), or
-/// hold the mark of a rendered text (`al_builtins::rendered_text::bytes_hold`). An earlier session or another process wrote
-/// the file, and its mark lived only there; read without it, the placeholder's markup would answer as BC's rendering and the
-/// mark's bytes would form a rendered text past the checks of `rendered_text::read_whole`. `File.Open` gives the open file
-/// this mark (`fs_read_to_open`), so it opens, its size answers as a placeholder's, a copy carries it, and a read of the content
-/// is refused (`al_builtins::placeholder_output`); every other read of the bytes is refused in `fs_read`. A byte copy
-/// (`fs_read_to_move`) keeps the bytes, so the copy gets the same mark when it is read.
-pub(crate) fn outside_output_mark(bytes: &[u8]) -> Option<Arc<str>> {
-    let kind = match crate::report_placeholder::outside_format(bytes) {
-        Some(f) => f.name(),
-        None if al_builtins::rendered_text::bytes_hold(bytes) => al_builtins::rendered_text::WRITTEN_KIND,
-        None => return None,
-    };
-    Some(al_builtins::placeholder_output::outside_mark(kind))
+/// The bytes a file whose content the runtime does not hold is written with: a placeholder report output
+/// (`fs_write_placeholder`), or no bytes for content never produced (`fs_write_unproduced`). That is `bytes`, and a rendered
+/// text's mark after them when they would not show a later session that they are a report output (`Session::outside_output_mark`
+/// finds nothing in them: AL wrote over a placeholder's header or a rendered text's mark in place, or there are no bytes).
+/// While the session holds the file's mark, no read of its content answers and its size answers only a comparison with 0
+/// (a file of content never produced answers no look at all), so the added bytes are seen by no AL code; a later session or
+/// process refuses the content, as it does for every report output it did not write, instead of reading the runtime's
+/// stand-in or an empty file as the file's content (al-runner issue 9138).
+fn marked_file_bytes(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if outside_kind(bytes, true).is_some() {
+        return bytes.into();
+    }
+    let mark = al_builtins::rendered_text::mark_text(0, al_builtins::rendered_text::Form::Changed);
+    [bytes, mark.as_bytes()].concat().into()
 }
 
+/// The kind of report output the runtime wrote that `bytes` are: a placeholder's, when `header` and they start with its
+/// header (`report_placeholder::outside_format`), or [`MARKED_KIND`], when they hold a rendered text's mark
+/// (`al_builtins::rendered_text::bytes_hold`).
+fn outside_kind(bytes: &[u8], header: bool) -> Option<&'static str> {
+    match crate::report_placeholder::outside_format(bytes).filter(|_| header) {
+        Some(f) => Some(f.name()),
+        None if al_builtins::rendered_text::bytes_hold(bytes) => Some(MARKED_KIND),
+        None => None,
+    }
+}
+
+/// What a file that holds a rendered text's mark is: a text with rendered content, or a file [`marked_file_bytes`] gave
+/// the mark (a report output written over in place, or content never produced).
+const MARKED_KIND: &str = "text with rendered content, or report output whose content is not held,";
+
 impl Session {
+    /// The placeholder mark of the bytes of the file at `path`, which this session holds no mark for, when they are a report
+    /// output the runtime wrote (al-runner issues 8702, 8703; [`outside_kind`]). An earlier session or another process wrote
+    /// the file, and its mark lived only there; read without it, the placeholder's markup would answer as BC's rendering and
+    /// the mark's bytes would form a rendered text past the checks of `rendered_text::read_whole`. `File.Open` gives the open
+    /// file this mark (`fs_read_to_open`), so it opens, its size answers as a placeholder's, a copy carries it, and a read of
+    /// the content is refused (`al_builtins::placeholder_output`); every other read of the bytes is refused in `fs_read`. A
+    /// byte copy (`fs_read_to_move`) keeps the bytes, so the copy gets the same mark when it is read.
+    ///
+    /// A file whose bytes this session wrote itself with content it knows (`PlaceholderFiles::is_own`) is read as it was
+    /// written, as any file AL wrote (corpus:"LT P110 File Streams"/P110_OutStreamThenInStream): a placeholder's header at its start is
+    /// AL's text (al-runner issue 9139). A rendered text's mark in it is still refused: no AL value the session knows holds
+    /// one unmarked.
+    pub(crate) fn outside_output_mark(&self, path: &str, bytes: &[u8]) -> Option<Arc<str>> {
+        let kind = outside_kind(bytes, !self.placeholder_files.is_own(path, bytes))?;
+        Some(al_builtins::placeholder_output::outside_mark(kind))
+    }
+
+    /// A write over `path` ends the file's mark: what was there is gone.
+    fn end_file_mark(&mut self, path: &str) {
+        if !self.render_pending_files.is_empty() {
+            self.render_pending_files.remove(&pending_key(path));
+        }
+    }
+
     /// The mark of a file that holds a placeholder report output (`al_builtins::placeholder_output`).
     pub(crate) fn placeholder_file_mark(&self, path: &str) -> Option<Arc<str>> {
         if self.render_pending_files.is_empty() {
@@ -876,8 +1004,8 @@ impl Session {
 
     /// Drops the mark of a file that holds a placeholder report output, for a delete of the file: a delete looks at no byte
     /// (ADR-040 amendment 2026-11-11). AL `File.Erase` of a saved report file after it was opened, copied and closed:
-    /// reports/layouts-saveas/AMRdlcSaveAs.al:179. The DotNet delete calls it only for the shape
-    /// HtmlServerFileRoundTrip.al:149 pins (`placeholder_files.rs`). Whether the path held one.
+    /// corpus:"LT AM OP File Facts"/Describe. The DotNet delete calls it only for the shape
+    /// corpus:"LT HSF Round Trip"/DeleteFacts pins (`placeholder_files.rs`). Whether the path held one.
     pub(crate) fn forget_placeholder_file(&mut self, path: &str) -> bool {
         if self.placeholder_file_mark(path).is_none() {
             return false;
@@ -899,7 +1027,7 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs BdRegionTests.al measures.
+    /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
             || self
@@ -968,6 +1096,65 @@ impl Session {
     }
 }
 
+/// What [`table_filter_object`] finds.
+enum TableFilterObject {
+    /// The object, with whether only the Unicode or prefix stage found it.
+    One(usize, bool),
+    None,
+    /// Two tables have the number or the name (in different apps): not measured, main's MetadataNotFound text stays.
+    Several,
+}
+
+/// The object of the table a TableFilter table part names. Every table head is a candidate, also one the run did not compile
+/// (the caller keeps main's error for it): BC picks among all tables of the app and its dependencies, also those nothing
+/// references (corpus PR 1890, format-evaluate/tablefilter-neutral/TableFilterNameResolveR1.al:1621 LowestId_AcrossApps).
+/// 1. A number: the table with that id (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue).
+/// 2. The one table whose name equals the text in ASCII casing (corpus:"W4 Platform Tests"/TableFilterEvaluate_AcceptedForms).
+///    A number this does not find (a sign, or too many digits for an id) finds nothing, as on main.
+/// 3. Under the assumption tablefilter-name-prefix (`al_builtins::native::table_filter_name_match`): the one table whose name
+///    equals it with Unicode case rules (TableFilterNameResolveR1.al:465 Unicode_TableNames `TNX ärger a`), else the lowest id
+///    among the tables whose name starts with it, also in the middle of a word (TableFilterNameResolve.al TableName_PrefixOrder
+///    `TNR Ord` gives `TNR Ord B` 82928, not `TNR Ord A` 82929; TableFilterNameResolveR1.al:781 DeclarationOrder_TablesAndFields,
+///    :1621 LowestId_AcrossApps: a dependency table with a lower id wins, an exact name wins over a lower id).
+fn table_filter_object(heads: &[al_ir::ObjectHead], text: &str) -> TableFilterObject {
+    use al_builtins::native::{NameMatch, table_filter_name_match, table_filter_number_text};
+    let tables = || {
+        heads
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.kind == al_ir::ObjKind::Table)
+    };
+    let found = |found: Vec<usize>, folded: bool| match found.as_slice() {
+        [] => TableFilterObject::None,
+        [object] => TableFilterObject::One(*object, folded),
+        _ => TableFilterObject::Several,
+    };
+    if let Ok(n) = text.parse::<u32>() {
+        return found(
+            tables().filter(|(_, o)| o.id == Some(n)).map(|(i, _)| i).collect(),
+            false,
+        );
+    }
+    let exact: Vec<usize> = tables()
+        .filter(|(_, o)| o.name.eq_ignore_ascii_case(text))
+        .map(|(i, _)| i)
+        .collect();
+    if !exact.is_empty() || table_filter_number_text(text) {
+        return found(exact, false);
+    }
+    let folded = |m: NameMatch| tables().filter(move |(_, o)| table_filter_name_match(&o.name, text) == Some(m));
+    let equal: Vec<usize> = folded(NameMatch::Equal).map(|(i, _)| i).collect();
+    if !equal.is_empty() {
+        return found(equal, true);
+    }
+    folded(NameMatch::Prefix)
+        .filter_map(|(i, o)| Some((i, o.id?)))
+        .min_by_key(|(_, id)| *id)
+        .map_or(TableFilterObject::None, |(object, _)| {
+            TableFilterObject::One(object, true)
+        })
+}
+
 #[cfg(test)]
 mod conformance {
     /// ADR-001: the compiled program is shared across threads; sessions are not.
@@ -975,5 +1162,52 @@ mod conformance {
     fn engine_is_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<super::Engine>();
+    }
+}
+
+#[cfg(test)]
+mod file_bytes {
+    use super::{marked_file_bytes, outside_kind};
+    use crate::report_placeholder::Format;
+    use al_builtins::rendered_text::{Form, mark_text};
+
+    /// A placeholder whose header AL wrote over in place gets a rendered text's mark after it, so a later session still
+    /// sees a report output (al-runner issue 9138); one that still shows it is written as it is.
+    #[test]
+    fn a_written_over_placeholder_keeps_bytes_a_later_session_refuses() {
+        let mut pdf = Format::Pdf.bytes();
+        assert_eq!(marked_file_bytes(&pdf).as_ref(), pdf.as_slice());
+        pdf[..5].copy_from_slice(b"XXXXX");
+        assert_eq!(outside_kind(&pdf, true), None);
+        let written = marked_file_bytes(&pdf);
+        assert!(written.starts_with(&pdf));
+        assert!(outside_kind(&written, true).is_some());
+        // Written again after a later write in place: the added mark is found, nothing more is added.
+        assert_eq!(marked_file_bytes(&written).as_ref(), written.as_ref());
+        let rendered = mark_text(3, Form::Whole).into_bytes();
+        assert_eq!(marked_file_bytes(&rendered).as_ref(), rendered.as_slice());
+        let over = marked_file_bytes(b"ABCDEFG");
+        assert!(outside_kind(&over, true).is_some());
+    }
+
+    /// A file whose content was never produced holds bytes a later session refuses, not an empty file it would read as
+    /// empty (the same wrong result as al-runner issue 9138).
+    #[test]
+    fn an_unproduced_file_keeps_bytes_a_later_session_refuses() {
+        let mut s = crate::session_fields::tests::session();
+        al_builtins::native::Ctx::fs_write_unproduced(&mut s, "w.xlsx", al_builtins::stream::WORKBOOK_OPEN).unwrap();
+        let bytes = s.host.files.read("w.xlsx").expect("written");
+        assert!(outside_kind(&bytes, true).is_some());
+    }
+
+    /// A placeholder's header is no report output in a file the session wrote itself (al-runner issue 9139); a rendered
+    /// text's mark still is.
+    #[test]
+    fn a_header_counts_only_when_the_session_did_not_write_the_file() {
+        let html = Format::Html.bytes();
+        assert!(outside_kind(&html, true).is_some());
+        assert_eq!(outside_kind(&html, false), None);
+        let rendered = mark_text(0, Form::Whole).into_bytes();
+        assert!(outside_kind(&rendered, false).is_some());
     }
 }

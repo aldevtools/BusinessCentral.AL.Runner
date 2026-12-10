@@ -1,0 +1,4 @@
+# key	entry
+# A later relation without a where part over the field with code: the base refused it at the landing's refresh; the head
+# runs it, as ListNewLineExtraCodeCodedLaterRelationSixConditions.al measures it.
+LT NZ4 Nb Tests::NewLine_LaterRelationWithoutConditionsFieldWithCode	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-later-relation-conditions,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table,ran-after-refused-step (corpus PR 1722, merged at 18d3c489, not pinned yet: ListNewLineExtraCodeCodedLaterRelationSixConditions.al:1523)

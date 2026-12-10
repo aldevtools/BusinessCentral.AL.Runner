@@ -1,8 +1,8 @@
 //! An Option handed to a `var` parameter whose declared member list differs from the variable's (al-runner issues 7994 and
 //! 8291): which members the parameter reads while the call runs, and which the caller's variable has after it. Pinned by
-//! tests/al-language/types/enum-option/: OptionVarMemberLists.al, OptionVarMemberlessEvaluate.al (OVME),
-//! OptionVarMemberlessWrites.al (OVMW), OptionVarMemberlessCallers.al (OVMC), OptionVarMemberlessUnheard.al (OVMU, an event
-//! publisher no subscriber hears) and OptionVarMemberlessDirectCallers.al. The callers the corpus does not pin are refused
+//! tests/al-language/types/enum-option/: corpus:"OVM Member Lists Tests", corpus:"OVM Memberless Eval Tests" (OVME),
+//! corpus:"OVN Memberless Writes Tests" (OVMW), corpus:"OVN Memberless Callers Tests" (OVMC), OptionVarMemberlessUnheard.al (OVMU, an event
+//! publisher no subscriber hears) and corpus:"OVN Direct Callers Tests". The callers the corpus does not pin are refused
 //! where the call is lowered (al-sema `lower/var_option_arg.rs`).
 //!
 //! An Option handed to a `var` parameter whose declared member list differs from the value's (al-
@@ -51,12 +51,12 @@ pub(crate) fn has_var_option_param(r: &al_ir::Routine, memberless_list: bool) ->
 
 /// The value a `var` parameter of type `ty` takes when it is handed `v`; `None`: the usual conversion.
 /// - Declared without members, it keeps the members of the value handed in: Format, StrSubstNo and Evaluate in the callee
-///   read the caller's members (OptionVarMemberLists.al:241, :364, :510, :531; OptionVarMemberlessEvaluate.al:77-244;
+///   read the caller's members (corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_CallerLocal, corpus:"OVM Member Lists Tests"/MemberlessVar_TwoHops, corpus:"OVM Member Lists Tests"/Event_MemberlessPublisher, corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Name, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_NameLowerCase, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_NameBlanks, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal1, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal7, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Unknown, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Empty, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Names, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Others, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateThenCalleeFormat;
 ///   OVMC:117-573).
-/// - An array declared of Options without members shares the caller's elements, which keep their members (OptionVarMemberLists.al:468;
+/// - An array declared of Options without members shares the caller's elements, which keep their members (corpus:"OVM Member Lists Tests"/MemberlessVarArray_Callee;
 ///   OVMW:472-513): the usual binding.
 /// - A subscriber's parameter with members, handed a value with another list: refused (not measured). A procedure's
-///   parameter with members reads its own (OptionVarMemberLists.al:398), the usual conversion; a publisher's takes it as on
+///   parameter with members reads its own (corpus:"OVM Member Lists Tests"/OtherMembersVar_CalleeFormatAndAssign), the usual conversion; a publisher's takes it as on
 ///   main (al-sema refuses the callers the probes do not measure).
 pub(crate) fn var_binding(v: &Value, ty: &RtType, subscriber: bool) -> Option<Result<Value, Signal>> {
     let (Value::Option(_, has), RtType::Option(declared)) = (v, ty) else {
@@ -78,10 +78,10 @@ pub(crate) fn var_binding(v: &Value, ty: &RtType, subscriber: bool) -> Option<Re
 
 /// The value a `var` argument's local or global Option variable of type `declared` takes back after the call, which left it
 /// `v`; `current` is the variable's value now. The variable has its own members again: a declared list, or, declared
-/// without members, the members it holds (a memberless caller stays memberless, OptionVarMemberLists.al:432; a memberless
-/// `var` parameter handed on keeps its caller's, :364). After an empty body, `Value := 1` (:224), a write to another list
-/// (`Value::C` gives Third, :398), a TryFunction and an error after the write (:552, :566), a store of any Option and Clear
-/// (OVMW:226, :269). An array is not touched: its elements are the caller's (OVMW:472). `None`: `v` as it is.
+/// without members, the members it holds (a memberless caller stays memberless, corpus:"OVM Member Lists Tests"/MemberlessCaller_MembersVar; a memberless
+/// `var` parameter handed on keeps its caller's, corpus:"OVM Member Lists Tests"/MemberlessVar_TwoHops). After an empty body, `Value := 1` (corpus:"OVM Member Lists Tests"/MemberlessVar_Assign1_CallerFormat), a write to another list
+/// (`Value::C` gives Third, corpus:"OVM Member Lists Tests"/OtherMembersVar_CalleeFormatAndAssign), a TryFunction and an error after the write (corpus:"OVM Member Lists Tests"/MemberlessVar_TryFunctionAssign, corpus:"OVM Member Lists Tests"/MemberlessVar_AssignThenError), a store of any Option and Clear
+/// (OVMW:226, corpus:"OVM Member Lists Tests"/MemberlessByValue_CalleeAssign_CallerLocal). An array is not touched: its elements are the caller's (OVMW:472). `None`: `v` as it is.
 pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() -> Option<Value>) -> Option<Value> {
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
@@ -100,8 +100,8 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
 /// The value a `var` parameter slot declared `declared` takes when the routine stores `v` into it while it holds `current`
 /// (`var_param`: the slot is a `var` parameter of the running routine). Declared without members and holding the caller's
 /// members, it keeps them and takes the ordinal of `v`, whatever `v`'s members: an Integer, an Option with other members,
-/// without members or with the same, Evaluate and Clear (OVMW:112, :130, :162, :212, :226, :269;
-/// OptionVarMemberlessEvaluate.al:244). Declared with members and holding a value that carries another list or none (only a
+/// without members or with the same, Evaluate and Clear (OVMW:112, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Ordinal1, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateStatement_Unknown, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Names, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateResult_Others, corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateFormatNumber9;
+/// corpus:"OVM Memberless Eval Tests"/MemberlessVar_EvaluateThenCalleeFormat). Declared with members and holding a value that carries another list or none (only a
 /// binding `carried::Session::carried_args` let through gives it one), it keeps that list: `:=` of an own member gives the
 /// value's member or the number (assumption var-option-carried-members, corpus PR 1569 OptionVarMembersCallee.al
 /// VarHop_Other_* `write inside` `|Third|2`, VarHop_Memberless_* `|2|2`; CalleeOps_VarHop_* Evaluate and `:= 1`), and Clear
@@ -199,11 +199,19 @@ fn option_members(t: &RtType) -> Option<Arc<[String]>> {
 pub(crate) enum Store {
     /// `A[i] := x` and every other write of a value (`Session::write`).
     Assign,
+    /// `Rec.Field op= x` into a Decimal field, the compound form al-sema marks (`ir::Expr::CompoundFieldValue`), with its
+    /// operator (`Op::StorePlace` `own`). The explicit `Rec.Field := Rec.Field op x` is `Assign`. It writes as `Assign` does; only the Decimal field range check
+    /// (`Session::write_record_field`) tells them apart.
+    AssignCompound(al_ir::BinOp),
+    /// `Target := V`, `V` a Variant, into a record variable, when the Variant holds a record (`Op::StoreRecordOfVariant`). It
+    /// writes as `Assign` does; only the whole write it notes tells them apart (`records/whole_write_cells.rs`).
+    AssignRecordOfVariant,
     /// `A[i] := x`, `x` a variable of the running routine's `var` section, into an element of an array of memberless Options
     /// (al-sema marks it: `ir::Expr::VarSectionValue`, `Session::store_var_section`).
     AssignVarSection,
     /// The value a procedure's or an event publisher's `var` parameter hands back to its argument (`Session::write_back`).
-    CallBack,
+    /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
+    CallBack { var_recordref: bool },
     /// A builtin's write-back of its `var` argument.
     Builtin(BuiltinId),
 }
@@ -254,7 +262,7 @@ pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: Bui
 /// The value an element of an array of Options declared without members (`el`) takes when `how` stores `v` into it, in
 /// `array`, while it holds `current` with members: a caller's members, of a `var` array parameter, of a by-value array
 /// parameter, or CopyArray filled. `v` comes unconverted from `A[i] := x` (al-sema `memberless_option_array_assign`).
-/// Pinned (OptionVarMemberlessWrites.al (OVMW), OptionVarMemberlessEvaluate.al (OVME)):
+/// Pinned (corpus:"OVN Memberless Writes Tests" (OVMW), OptionVarMemberlessEvaluate.al (OVME)):
 /// - an Integer assigned keeps the held members, with the ordinal: in a `var` array parameter (OVMW:790, :801), a by-value
 ///   array parameter (OVMW:833) and a local array CopyArray filled (OVMW:560, :813);
 /// - in a `var` array parameter only: Evaluate keeps them (OVME:552), and so does Clear of the element (OVMW:799); an Option
@@ -323,6 +331,18 @@ pub(crate) fn element_store(
     })
 }
 
+/// Where the routine that raises a heard publisher runs (`Session::heard_contract`): a codeunit's procedure
+/// (OptionVarMemberlessHeard.al), or one of the page places of corpus PR 1779 (`Session::heard_page_place`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum HeardPlace {
+    Codeunit,
+    CardTrigger,
+    CardViaLocalFromOpenPage,
+    CardLocalFromAction,
+    CardGlobalFromCodeunit,
+    ListPlusOpen,
+}
+
 impl crate::Session {
     /// The value a store of an Option into local `i` of the routine running in `f` leaves there (`param_store`); any other value
     /// is stored as is.
@@ -353,7 +373,7 @@ impl crate::Session {
     }
 
     /// The array `base` of an element store is, for `element_store`; also the place a `Clear` names
-    /// (`clear_shared_codeunit`).
+    /// (`clear_shared_codeunit`) and the place a `var` RecordRef write-back goes to (`recordref_variant::hands_back_handle`).
     pub(crate) fn array_of(&self, base: &al_ir::Place, f: &crate::Frame) -> ArrayOf {
         let r = &self.engine.program.objects[f.object].routines[f.routine];
         match base {
@@ -367,7 +387,7 @@ impl crate::Session {
     /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): whether the caller
     /// hands its `var` Option parameter declared with members a variable the probes measure handing on to an event publisher
     /// with a memberless subscriber (`var_option_subscriber_refusal`). Each measured cell has the caller's members equal to the
-    /// parameter's and a variable of the caller's `var` section (OptionVarMemberLists.al:531), a global (OVMC:249), a
+    /// parameter's and a variable of the caller's `var` section (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber), a global (OVMC:249), a
     /// parameter passed by value (OVMC:196) or a field without OptionCaption and OptionCaptionML of a record of the caller's
     /// `var` section (OVMC:311). A field whose captions differ shows its caption in the subscriber (OVMC:290), which the value
     /// does not carry.
@@ -416,7 +436,7 @@ impl crate::Session {
     ///   whose write-back the call skips (`Session::write_backs`).
     /// - a parameter with members that a subscriber declares without members: the subscriber reads the publisher's members
     ///   (`var_binding`). Measured only through a procedure's `var` parameter with the publisher's members that its caller
-    ///   handed a variable `option_hops_of` names (OptionVarMemberLists.al:531; OVMC:196, :249, :311). Every other argument
+    ///   handed a variable `option_hops_of` names (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; OVMC:196, corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_CallerLocal, corpus:"OVM Member Lists Tests"/MemberlessVar_EmptyBody_RecordField). Every other argument
     ///   refuses: a parameter handed on twice, a caller without members, a field whose captions differ (OVMC:290: BC shows
     ///   the caption).
     pub(crate) fn var_option_publisher_args(
@@ -484,9 +504,7 @@ impl crate::Session {
         let Some(Some(t)) = self.engine.tables.get(id as usize) else {
             return false;
         };
-        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_)))
-            && self.field_property(t, pos, "OptionCaption").is_none()
-            && self.field_property(t, pos, "OptionCaptionML").is_none()
+        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && self.option_without_captions(t, pos)
     }
 
     /// Whether place `p`, holding `value` and handed directly to `var` parameter `param` of event publisher `object` with
@@ -519,10 +537,18 @@ impl crate::Session {
         value: Option<&Value>,
         f: &mut crate::Frame,
     ) -> Result<HeardArg, Signal> {
-        let place = self.heard_place(object, routine, i, p, value, f);
+        let page = self.engine.program.objects[object].kind == al_ir::ObjKind::Page;
+        let contract = self.heard_contract(object, routine, i, f);
+        // A page's cells hand only variables of the routine's `var` section (OVHP; `heard_page_place`): the places
+        // `heard_place` names `Some(false)` are measured for a codeunit only. The ListPlus cells hand a memberless one.
+        let memberless_caller = option_members(&self.place_type(p, f)).is_some_and(|m| memberless(&m));
+        let place = self
+            .heard_place(object, routine, i, p, value, f)
+            .filter(|&any_number| any_number || !page)
+            .filter(|_| contract != Some(HeardPlace::ListPlusOpen) || memberless_caller);
         let (Some(any_number), true, Some(Value::Option(handed, _)), RtType::Option(d)) = (
             place,
-            self.heard_contract(object, routine, i, f),
+            contract.is_some(),
             value,
             &self.engine.program.objects[object].routines[routine].locals[i].ty,
         ) else {
@@ -531,6 +557,9 @@ impl crate::Session {
             ));
         };
         assume(Assumption::VarOptionHeardPublisher);
+        if page {
+            assume(Assumption::VarOptionHeardPagePublisher);
+        }
         Ok(HeardArg {
             i,
             handed: *handed,
@@ -541,23 +570,32 @@ impl crate::Session {
 
     /// Whether the event and the routine that raises it are those of every cell of OptionVarMemberlessHeard.al: an
     /// `IntegrationEvent(false, false)` of a codeunit that declares one `var` Option parameter, not isolated, raised from a
-    /// procedure of a codeunit (no trigger, no attribute other than `Test`), whose subscribers are codeunits' static ones
-    /// that take parameter `i` by `var` with the publisher's member list or do not take it.
-    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> bool {
+    /// procedure of a codeunit (no trigger, no attribute other than `Test`), or of a page that raises it itself from a place
+    /// `heard_page_place` names, whose subscribers are codeunits' static ones, or on a page's measured places manual ones
+    /// bound by BindSubscription, that take parameter `i` by `var` with the publisher's member list or do not take it.
+    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<HeardPlace> {
         let program = &self.engine.program;
         let events = &self.engine.events;
         let codeunit = |o: usize| program.objects[o].kind == al_ir::ObjKind::Codeunit;
         let r = &program.objects[object].routines[routine];
         let running = &program.objects[f.object].routines[f.routine];
-        let Some(publisher) = events.publishers.get(&(object, routine)) else {
-            return false;
-        };
-        let Some(slot) = r.locals.get(i) else {
-            return false;
-        };
+        let publisher = events.publishers.get(&(object, routine))?;
+        let slot = r.locals.get(i)?;
         let options = (0..r.params)
             .filter(|&j| r.by_var.get(j) == Some(&true) && option_members(&r.locals[j].ty).is_some())
             .count();
+        let codeunit_place = codeunit(object)
+            && codeunit(f.object)
+            && !running.is_trigger
+            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
+        let place = if codeunit_place {
+            HeardPlace::Codeunit
+        } else {
+            self.heard_page_place(object, f)?
+        };
+        // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:421, the Manual Card cells
+        // :859-944) and on the ListPlus page (:984-1051), there only ones that do not take the Option.
+        let manual_measured = matches!(place, HeardPlace::CardTrigger | HeardPlace::ListPlusOpen);
         let subscribers_measured = events
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
@@ -565,28 +603,119 @@ impl crate::Session {
                 !subs.is_empty()
                     && subs.iter().all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
-                        !s.manual
+                        let params = &sr.locals[..sr.params.min(sr.locals.len())];
+                        let takes = params.iter().any(|l| l.name.eq_ignore_ascii_case(&slot.name));
+                        (!s.manual || manual_measured)
+                            && (place != HeardPlace::ListPlusOpen || (s.manual && !takes))
                             && s.element.is_empty()
                             && codeunit(s.object)
-                            && sr.locals[..sr.params.min(sr.locals.len())]
-                                .iter()
-                                .enumerate()
-                                .all(|(k, l)| {
-                                    !l.name.eq_ignore_ascii_case(&slot.name)
-                                        || (sr.by_var.get(k) == Some(&true) && l.ty == slot.ty)
-                                })
+                            && params.iter().enumerate().all(|(k, l)| {
+                                !l.name.eq_ignore_ascii_case(&slot.name)
+                                    || (sr.by_var.get(k) == Some(&true) && l.ty == slot.ty)
+                            })
                     })
             });
-        codeunit(object)
-            && codeunit(f.object)
-            && publisher.kind == crate::events::EventKind::Integration
+        (publisher.kind == crate::events::EventKind::Integration
             && !publisher.include_sender
             && !publisher.global_var_access
             && !publisher.isolated
             && options == 1
-            && !running.is_trigger
-            && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"))
-            && subscribers_measured
+            && subscribers_measured)
+            .then_some(place)
+    }
+
+    /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from
+    /// which page `object` raises its own event (tests/al-language/types/enum-option/OptionVarMemberlessHeardPage.al, OVHP;
+    /// al-runner issue 9838; Base Application's page 99000887 "Work Center Load", a ListPlus page, OnOpenPage hands its
+    /// memberless PeriodTypeInt to OnBeforeOpenPage), every fact by equality with a cell; `None` for any other place. The
+    /// page is open on a route a cell has (`PageState::opened_by_a_cell_route`): OpenView (OVHP:350-438), OpenEdit
+    /// (:726), `Page.Run(Id, Rec)` behind TestPage.Trap (:1127) or under a PageHandler (:1183), and
+    /// `Page.RunModal(Id, Rec)` under a ModalPageHandler (:1157), the same answers on every route; or the procedure is
+    /// called on a page variable that never ran (:409).
+    /// - A Card: its OnOpenPage (:350) or OnAfterGetRecord trigger (:366, after TestPage.Next :1320), an
+    ///   action's OnAction (:380) ([`HeardPlace::CardTrigger`]); a global procedure without attributes (RaiseAll)
+    ///   that a local procedure without parameters calls, which the page's own OnOpenPage calls (:395,
+    ///   [`HeardPlace::CardViaLocalFromOpenPage`]), or that a codeunit calls on a page variable (:409,
+    ///   [`HeardPlace::CardGlobalFromCodeunit`]); a local procedure without parameters or attributes that an action's
+    ///   OnAction calls on OpenView (:1113, al-runner issue 9838's repro, [`HeardPlace::CardLocalFromAction`]).
+    /// - A ListPlus page: its OnOpenPage ([`HeardPlace::ListPlusOpen`], :984-1051, :1099, :1271-1306).
+    ///
+    /// Such a call runs under `var-option-heard-page-publisher` (`heard_publisher_caller`).
+    fn heard_page_place(&self, object: usize, f: &crate::Frame) -> Option<HeardPlace> {
+        let program = &self.engine.program;
+        let o = &program.objects[object];
+        if o.kind != al_ir::ObjKind::Page || f.object != object || self.frames.last() != Some(&object) {
+            return None;
+        }
+        let page = o.page.as_ref()?;
+        // The page's state: opened on a route a cell has, by OpenView, rows read only by the open and Next, and a page
+        // variable that never ran and had no call made on it.
+        let (cell_route, open_view, rows_by_open_or_next, fresh_variable) =
+            match f.instance.borrow().globals.get(page.curr_page_slot) {
+                Some(Value::TestPage(st)) => {
+                    let st = crate::pages::st_of(st).borrow();
+                    (
+                        st.opened_by_a_cell_route(),
+                        st.test_open_view(),
+                        st.rows_read_by_open_or_next(true),
+                        !st.open && !st.ran && st.code_calls.is_empty(),
+                    )
+                }
+                _ => (false, false, false, false),
+            };
+        let running = &o.routines[f.routine];
+        let trigger =
+            |r: &al_ir::Routine, name: &str| r.is_trigger && r.container.is_none() && r.name.eq_ignore_ascii_case(name);
+        let action = running.is_trigger
+            && running.name.eq_ignore_ascii_case("OnAction")
+            && running
+                .container
+                .as_ref()
+                .is_some_and(|(section, _)| section == "action");
+        // The routine `back` frames below the raising one, unless it is an event publisher's frame.
+        let below = |back: usize| {
+            let i = self.frames.len().checked_sub(back + 1)?;
+            let (o, c) = (self.frames[i], self.call_stack.get(i)?);
+            (!c.event).then(|| (o, &program.objects[o].routines[c.routine]))
+        };
+        let global_procedure = !running.is_trigger && !running.local && running.attributes.is_empty();
+        let local_from_action = !running.is_trigger
+            && running.local
+            && running.params == 0
+            && running.attributes.is_empty()
+            && below(1).is_some_and(|(o, r)| {
+                o == object
+                    && r.is_trigger
+                    && r.name.eq_ignore_ascii_case("OnAction")
+                    && r.container.as_ref().is_some_and(|(section, _)| section == "action")
+            });
+        let local_from_open_page = below(1)
+            .is_some_and(|(o, r)| o == object && !r.is_trigger && r.local && r.params == 0 && r.attributes.is_empty())
+            && below(2).is_some_and(|(o, r)| o == object && trigger(r, "OnOpenPage"));
+        let place = match self.engine.object_facts[object].page_type_lower() {
+            "card" if trigger(running, "OnOpenPage") || trigger(running, "OnAfterGetRecord") || action => {
+                Some(HeardPlace::CardTrigger)
+            }
+            "card" if global_procedure && local_from_open_page => Some(HeardPlace::CardViaLocalFromOpenPage),
+            "card" if local_from_action => Some(HeardPlace::CardLocalFromAction),
+            "card" if global_procedure => below(1)
+                .is_some_and(|(o, _)| program.objects[o].kind == al_ir::ObjKind::Codeunit)
+                .then_some(HeardPlace::CardGlobalFromCodeunit),
+            "listplus" if trigger(running, "OnOpenPage") => Some(HeardPlace::ListPlusOpen),
+            _ => None,
+        }?;
+        // OnAfterGetRecord: the cells read rows by the open and TestPage.Next (OVHP:1320), not by another row move
+        // or by `CurrPage.Update` from the page's own code (the frame below the trigger is not this page's).
+        let get_record = trigger(running, "OnAfterGetRecord");
+        let read_by_test = !get_record || (rows_by_open_or_next && below(1).is_none_or(|(o, _)| o != object));
+        let route = match place {
+            // The global procedure's cell calls it on a page variable that never ran.
+            HeardPlace::CardGlobalFromCodeunit => fresh_variable,
+            // The action's local procedure has an OpenView cell only.
+            HeardPlace::CardLocalFromAction => cell_route && open_view,
+            _ => cell_route,
+        };
+        (route && read_by_test).then_some(place)
     }
 
     /// Whether place `p`, holding `value`, is a caller `heard_publisher_caller` names for parameter `i` of publisher

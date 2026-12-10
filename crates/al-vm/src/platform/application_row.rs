@@ -1,5 +1,5 @@
 //! The Published Application row of the `Application` aggregate app when the program has no app for it (a run without
-//! Microsoft's apps): a tier always publishes it (onprem session-system/PZPublishedApplicationColumns.al:53, :58). When
+//! Microsoft's apps): a tier always publishes it (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps). When
 //! the dependencies hold its package, al-deps lists it as an app with no files and it gets the row of any other app.
 //!
 //! Pinned by al-language-onprem/metadata/session-system/Y48PublishedApplication.al (corpus Y48, CI BC 27.5, 28.5 and
@@ -71,11 +71,7 @@ pub(super) fn published_application_row(p: &Providers, t: &TableDef, id: [u8; 16
     }
     r[pos(t, 36)] = Value::Integer(7);
     r[pos(t, 37)] = Value::Boolean(false);
-    for (i, f) in t.fields.iter().enumerate() {
-        if f.stored && f.id < al_builtins::platform::SYSTEM_OBJECT_BASE && !known.contains(&f.id) {
-            r[i] = super::unknown(t, f.id, "the Application app");
-        }
-    }
+    super::unknown_unmeasured(t, &mut r, &known, "the Application app");
     Entry::ok(r)
 }
 

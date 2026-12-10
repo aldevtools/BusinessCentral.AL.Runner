@@ -5,6 +5,13 @@
 //! refuses a call to them (hard rule 4).
 
 use crate::native::{Ctx, NativeFn};
+
+/// BC's FieldNotFound text: `The supplied field number '<supplied>' cannot be found in the '<table>' table.`
+/// (recordref-fieldref/recordref/RfTMeta.al:114-123). The one copy of the English text: RecordRef/FieldRef, a TableFilter
+/// condition and a field only a Moved stub declares raise it.
+pub fn field_not_found_text(supplied: &str, table: &str) -> String {
+    format!("The supplied field number '{supplied}' cannot be found in the '{table}' table.")
+}
 use crate::record_op::RecordOp;
 
 macro_rules! forward {
@@ -309,10 +316,10 @@ mod tests {
         for (id, method) in RECORD_METHODS {
             assert_eq!(&cat.by_id(id).unwrap().name, method.name(), "{id}");
         }
-        // The ErrorInfo overloads registered are those of FieldError (recordref-fieldref/PWRefusedBuiltins.al:113-168)
+        // The ErrorInfo overloads registered are those of FieldError (corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_TextAndCode, corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_FieldRef, corpus:"PW Refused Builtins Probe"/FieldError_WithErrorInfo_InCollectScope)
         // and Record.TestField's, whose check that holds raises nothing and whose failure is refused
         // (issue 41, docs/probes-needed.md). FieldRef.TestField's are those of the Record's, pinned by record/testfield/
-        // FieldRefTestFieldTypedNumeric.al:P189_FldRef_Byte_WithErrorInfo and its siblings.
+        // corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_WithErrorInfo and its siblings.
         for (id, _) in REGISTRY.iter().chain(RECORD_REGISTRY) {
             let has = cat.by_id(id).unwrap().params.iter().any(|p| p.ty == "ErrorInfo");
             if has {

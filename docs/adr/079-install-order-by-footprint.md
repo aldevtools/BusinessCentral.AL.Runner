@@ -1,6 +1,6 @@
 # ADR-079: Install order of partner apps proven by footprints, not by trying every order
 
-- Status: Accepted (owner, 2026-11-23)
+- Status: Superseded by ADR-082 (owner, 2026-12-01)
 - Date: 2026-11-23
 - Amends: ADR-046 amendment 7, decision 3 (at most three interacting partner apps, all their orders tried; more refuses).
   Decisions 1, 2 and 4 of amendment 7 and the comparison of amendment 8 item 2 stay. Amendment 8 item 1 (the watched
@@ -46,14 +46,14 @@ orders.
 
 1. **One install session per app, SingleInstance state fresh in it.** Each app's install runs in its own session; a
    SingleInstance codeunit starts from its initial state in each company and in the per-database part; the fixture
-   app's SingleInstance counter reads 0 inside the main app's install (corpus `tests/al-language/record/BfInstallTests.al:125-140`,
+   app's SingleInstance counter reads 0 inside the main app's install (corpus `corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder`,
    ADR-046 amendment 1 facts 7 and 8, A4). So SingleInstance globals, temporary tables, WorkDate, the language and
    other session state never carry from one app's install to another's. Only database state and the other lasting
    stores listed below do.
 2. **One app's install ends before the next one begins** (ADR-046 A3, fact 4, `BfTests` P5).
 3. **A subscriber or table extension of an app runs during another app's install exactly when its app was installed
-   first** (corpus `tests/al-language/install-upgrade/install-triggers/Y79InstallUnrelated.al:142-143`,
-   `install-upgrade/install-order/InstallOrderSubscriberTests.al:66-79`).
+   first** (corpus `corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps`,
+   `corpus:"LT Install Order Subscribers"/InstallOfA_SubscribersOfDependentApps`).
 
 The rule below assumes nothing else about BC. It is a proof that the orders cannot differ, built from these facts and
 from what the runner observes. It needs no new probe.
@@ -252,7 +252,7 @@ least as strict as the text it clarifies.
   number sequence, isolated storage or the row version), until nothing is added. Exempt: the apps of the unit whose
   runs measured the difference. Their own writes were compared directly in every one of those runs, so a difference
   they could pass on is already in the compared tables.
-- **Facts, citation.** Fact 3 cites the asserting lines `Y79InstallUnrelated.al:142-143` (before: the header comment).
+- **Facts, citation.** Fact 3 cites the asserting lines `corpus:"LT Y79 Install Unrelated"/Y79_PerCompany_TriggerSubscribersOfInstalledApps` (before: the header comment).
 - **Conformance.** The neighbor apps run on BC 27, 28 and 29; the pull request shows the table of each.
 
 ### Amendment 1 (Accepted 2026-11-25, al-runner issue 8954): .NET members that keep nothing
@@ -290,6 +290,31 @@ now compares with the rows the store before the session read for it (`row_change
 the safety net only; the login image keeps taking such a table whole). The refusal of a unit larger
 than three apps names, per reason, the call site, the install that reached it and the apps.
 
+### Amendment 2 (Accepted 2026-11-30, al-runner issue 9806): sidecar members measured as functions of their arguments
+
+Status: Accepted (owner, 2026-11-30).
+
+Amendment 1 keeps two exact lists. This adds a third, `SIDECAR_ARGUMENT_ONLY` in al-vm `install_footprint.rs`: members
+the .NET sidecar serves whose every answer a pinned corpus case measures as a function of the call's own arguments and
+receiver. Each row is the exact CLR type, the member (the constructor as `.ctor`, the member without regard to case) and
+the argument count of a measured cell. Such a call builds or reads a .NET object of the session only, as a member of
+`inproc.txt` does, so the reasoning of amendment 1 item 1 holds for it. Any other member, overload or argument count of
+the type keeps touching everything.
+
+- `System.Net.Mail.MailAddress`: the constructor with one argument (valid and invalid text, the invalid one caught by a
+  TryFunction) and with two arguments, `Address`, `DisplayName`, `User`, `Host` and `ToString()` (corpus
+  `tests/al-language-onprem-dotnet/dotnet/dotnet/AfMailAddress.al:21-31`, `:48-128`). Email Account Impl.
+  `ConvertEmailAddress` calls the constructor and `Address` from the Base app's install; on main that tied every
+  unordered install of an outside suite (al-runner issue 6924). `MailAddressCollection`, the constructor with three
+  arguments, `Equals`, `GetHashCode` and `GetType` are not listed. The list does not read whether a TryFunction traps
+  the error of an invalid text: that error's text depends only on the argument (`AfMailAddress.al:82`, `:93`, `:104`),
+  so the install order cannot change it.
+
+The list decides the install footprint only. The stop of install code (`stop_form`) still counts a call of the list as
+a host call, as on main: `install_footprint::dotnet_member_kept_at_stop` reads the two lists of amendment 1 only.
+
+Later corpus-measured sidecar members may join SIDECAR_ARGUMENT_ONLY with a corpus citation, without a new ADR.
+
 ### Clarification (Proposed, al-runner issue 9260): builtins whose reads the recorder attributes
 
 Status: Proposed; the maintainer accepts or rejects it on the pull request.
@@ -300,12 +325,55 @@ rule. `CompanyProperty` joins `System`, `Database`, `Blob` and `Query` as a rece
 (`UrlName`, and any method added later) keep touching everything.
 
 - `CompanyProperty.DisplayName` and `CompanyProperty.ID` read the session company's row of the Company table (corpus
-  `session-system/company/CompanyRecord.al:15-44`). The native reads that row through the store, which records it as a
+  `corpus:"LT P160 Company Record"/ID_EqualsTheCompanyRecordId, corpus:"LT P160 Company Record"/DisplayName_AgainstTheCompanyRecord`). The native reads that row through the store, which records it as a
   table row read. An install that writes the row is then read from, as with a `Company.Get`.
 - `NavApp.GetCallerCallstackModuleInfos` lists the apps of the methods on the call stack (corpus
-  `session-system/TestNavAppCallerCallstackModuleInfos.al:5-7`). Their code ran in the session, so the session already
+  `the file header of corpus:"Test NavApp Callstack Infos"`). Their code ran in the session, so the session already
   meets them. The app manifests it reads do not change with the install order. It joins the module info reads
   `GetModuleInfo`, `GetCurrentModuleInfo` and `GetCallerModuleInfo` (`NAVAPP_KEPT_METHODS`).
+
+### Clarification (Accepted 2026-11-30, al-runner issue 6924): app resource reads and the xmlport import
+
+Status: Accepted (owner, 2026-11-30).
+
+This adds seven methods to the kept builtins of the clarification "Decision 1, kept builtins" of 2026-11-23, each by
+decision 1's own rule. `Xmlport` joins the receivers kept by method. It changes no other rule.
+
+- `NavApp.GetResource`, `GetResourceAsText`, `GetResourceAsJson` and `ListResources` read the files of the package of
+  the app whose code runs (corpus `corpus:"W5 NavApp Resource Tests"/GetResourceAsText_NameMatching` names that app),
+  in install code as well (`corpus:"LT TW Install Tests"/Install_ResourceThumbnailInTryFunction_Kept`). A package does
+  not change with the install order, and that app's code ran, so the session already meets it. `NavApp.IsInstalling`,
+  the archive methods and `LoadPackageData` keep touching everything.
+- `Xmlport.SetSource` keeps an InStream on the xmlport instance, `Xmlport.Skip` sets the instance's request, and
+  `Xmlport.Import` (instance and static form) reads that stream, runs the port's and the tables' triggers as code, and
+  reads and writes rows through the store, which records them; the safety net of step 1 catches any other change. A
+  static import by number keeps nothing only for a port of the calling app or of an app it depends on: the port of an
+  app with no dependency path is there only when that app installed first, so that import touches everything.
+  Every other `Xmlport` method (`Export`, `SetDestination`, `Filename`, `ImportFile`, `Run`, `Break`, `BreakUnbound`,
+  `Quit`, ...) keeps touching everything. The AI Test Toolkit's `ImportAITestSuite` runs these three in the install of
+  a test app of an outside suite (issue 6924), which tied every unordered install of that suite.
+
+### Amendment 3 (Accepted 2026-11-30, al-runner issue 6924): platform tables in install code read as the test session
+
+Status: Accepted (owner, 2026-11-30).
+
+Install code that reads AllObj (2000000038), AllObjWithCaption (2000000058), CodeUnit Metadata (2000000137) or Feature
+Key (2000000211) sees the test session's rows with the test session's values, for every object type, row kind and
+column, by any read method and with filters on any column. The one exception is the rows of an app not installed yet:
+they are not there (corpus PR 1608 AoCheck, Y79InstallUnrelated.al :751-797; corpus PR 1756). So one listing serves
+both sessions: the test session's, without the rows of the apps the session has not installed (owner, 2026-12-01: no
+install-only path; with ADR-082 each app installs once in a fixed order, so these reads note nothing to an order proof).
+
+This relaxes hard rule 3 ("an assumption covers only the shapes its evidence measures") for this one area, by the owner's
+decision. Corpus PRs 1608, 1730, 1752, 1756 and 1760 measure parts of it (none in the pinned corpus yet; corpus PR 1760,
+AllObjInstallColumns.al :485-576, measures the Codeunit rows of AllObjWithCaption read by CalcFields in install code);
+the rest is the owner's default. Every test that runs through it is a flagged pass of one registry entry,
+`install-platform-tables-as-session` (al-vm `platform/installed_rows.rs`, its one owner). The per-table and per-object-type
+lists that kept unmeasured shapes at main's answer are gone. A row whose values are not known (a poisoned listing row)
+refuses a read that touches it, as in the test session; a Feature Key read after a Modify of Enabled keeps the answer of
+a read outside an install session.
+
+When a corpus bump pins one of these probes, the entry stays for the shapes the pin does not measure.
 
 ## Options considered
 

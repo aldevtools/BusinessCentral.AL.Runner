@@ -70,6 +70,9 @@ fn base() -> Facts {
         data_items: DataItems::One,
         extensions: Extensions::None,
         triggers: Triggers::None,
+        sole_layout: true,
+        own_layout: true,
+        init_triggers: false,
         custom: false,
         company_build: false,
         listed: false,
@@ -129,7 +132,10 @@ fn report_save_a_miss_names_the_fact_no_row_has_and_the_nearest_rows() {
     let miss = lookup::after_run(&CELLS, &f).expect_err("a miss");
     let why = miss.reason("Report.SaveAs as Pdf of report \"X\"");
     assert!(
-        why.contains("Never measured: data items = another tree (measured: one; three top-level; two top-level)"),
+        why.contains(
+            "Never measured: data items = another tree (measured: a tree whose top-level items all break as measured; \
+             a tree whose top-level items are all empty as measured; a tree whose top-level items are all empty, by a Break and by an empty view; one; three top-level; two top-level)"
+        ),
         "{why}"
     );
     // A `DefaultLayout = Word` report with OnPreReport saved as Pdf with no dataset row: each value is measured, not
@@ -270,6 +276,9 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
         data_items: _,
         extensions: _,
         triggers: _,
+        sole_layout: _,
+        own_layout: _,
+        init_triggers: _,
         custom: _,
         company_build: _,
         listed: _,
@@ -293,6 +302,9 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
         Fact::DataItems,
         Fact::Extensions,
         Fact::Triggers,
+        Fact::SoleLayout,
+        Fact::OwnLayout,
+        Fact::InitTriggers,
         Fact::Custom,
         Fact::CompanyBuild,
         Fact::Listed,
@@ -311,9 +323,9 @@ fn report_save_every_fact_of_the_vector_is_in_fact_all() {
     }
 }
 
-/// The stored selection rows hold only the calls the pin makes (RxLayoutSelectionTests.al:116, :189): `Report.SaveAs` by number
-/// with no request parameters, a RecordRef only for the RDLC (built-in) row (:1082, :1116), and for the Custom Layout row a
-/// report that declares an RDLC layout (`fact_selection`, report 80020 at :746, :771). Another call misses.
+/// The stored selection rows hold only the calls the pin makes (corpus:"RX Layout Selection Tests"/TrySave, corpus:"RX Layout Selection Tests"/TrySaveWithRecord): `Report.SaveAs` by number
+/// with no request parameters, a RecordRef only for the RDLC (built-in) row (corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_HtmlPdfXml, corpus:"RX Layout Selection Tests"/StoredRdlcCompany_WithRecord_WordExcel), and for the Custom Layout row a
+/// report that declares an RDLC layout (`fact_selection`, report 80020 at corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf, corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_WordExcel). Another call misses.
 #[test]
 fn report_save_a_stored_row_holds_only_the_pinned_call() {
     let rdlc = Facts {
@@ -435,4 +447,314 @@ fn report_save_top_level_items_with_no_row_answer_as_the_probe_measured() {
     ] {
         assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
     }
+}
+
+/// Nested items whose top-level item yields no row, no dataset row (corpus pull request 1717, reports/layouts-word-render/
+/// WrSaveAsNestedNoRows.al:203-334, :459-615): a Word layout as Pdf answers false with `ReportResultEmpty` in both forms and
+/// marks the assumption. One fact changed each keeps main's answer: a miss, or a row of another assumption.
+#[test]
+fn report_save_nested_items_whose_top_item_is_empty_answer_as_the_probe_measured() {
+    use al_builtins::assumptions::Assumption;
+    let after = |data_items, answer| Facts {
+        format: Format::Pdf,
+        data_items,
+        answer,
+        rows: Some(Rows::Zero),
+        named: Some(false),
+        dataset_rgba: Some(false),
+        ..base()
+    };
+    let answer = |f: &Facts| lookup::after_run(&CELLS, f).map(|c| (c.answer, c.evidence.marks()));
+    let marks = Some(Assumption::ReportSaveNestedItemsTopEmpty);
+    // The empty-parent value applies only to a run that wrote no dataset row: a run with rows keeps main's value, so the
+    // Html render of a nested tree keeps the rgba column of its row (al-runner PR 9737 review).
+    let tree = Some(DataItems::TreeTopsEmpty);
+    let pre = Facts {
+        data_items: DataItems::ParentAndChild,
+        named: Some(false),
+        dataset_rgba: Some(false),
+        ..base()
+    };
+    let with_rows = pre.with_rows(Rows::Some, tree);
+    assert_eq!(with_rows.data_items, DataItems::ParentAndChild);
+    assert!(lookup::after_run(&CELLS, &with_rows).expect("a row").rgba);
+    assert_eq!(pre.with_rows(Rows::Zero, tree).data_items, DataItems::TreeTopsEmpty);
+    assert_eq!(pre.with_rows(Rows::Zero, None).data_items, DataItems::ParentAndChild);
+    let two = after(DataItems::TreeTopsEmpty, AnswerForm::Used);
+    // Pdf for every way the parent yields no row; Word and Html only for the parent that breaks (corpus pull request 1717,
+    // the cells of "RPT SaveNest No Rows Fmt Tests" and "RPT SaveNest Three Fmt Tests").
+    let breaks = [DataItems::TreeTopsBreak];
+    let empties = [DataItems::TreeTopsEmpty];
+    // Every way the top-level items yield no row, as Pdf, Word and Html (corpus pull request 2013, WrSaveAsMixedTops.al:2259-2616).
+    for items in breaks
+        .into_iter()
+        .chain(empties)
+        .chain([DataItems::TreeTopsBreakAndView])
+    {
+        for format in [Format::Pdf, Format::Word, Format::Html] {
+            for form in [AnswerForm::Used, AnswerForm::Statement] {
+                let f = Facts {
+                    format,
+                    ..after(items, form)
+                };
+                assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
+                assert_eq!(answer(&f).ok(), Some((Answer::Empty, marks)), "{f:?}");
+            }
+        }
+    }
+    for items in breaks {
+        // Excel answers before the run (main's answer); Xml never reaches the table.
+        let f = Facts {
+            format: Format::Excel,
+            ..after(items, AnswerForm::Used)
+        };
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+    }
+    // An RDLC copy of the two-level tree whose parent breaks answers true and writes nothing, as Pdf and as Word, in both forms
+    // (al-runner issues 9798 and 10378; corpus pull requests 1717 "RPT SaveNest Rdlc Tests" and 1991 "RPT SaveBr Rdlc Tests"; the
+    // tree is not a shape). Html of RDLC and the empty view or table with RDLC are not measured: none answers with these rows.
+    let rdlc = |items, format, form| Facts {
+        kind: Kind::Rdlc,
+        layout: Layout::Rdlc,
+        format,
+        ..after(items, form)
+    };
+    for format in [Format::Pdf, Format::Word] {
+        for form in [AnswerForm::Used, AnswerForm::Statement] {
+            let f = rdlc(DataItems::TreeTopsBreak, format, form);
+            assert!(matches!(lookup::before_run(&CELLS, &f), Before::Run(_)), "{f:?}");
+            assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
+        }
+    }
+    // A Break and a view empty top-level item with an RDLC layout (corpus pull request 2013, WrSaveAsMixedTops.al:2870-2983).
+    for format in [Format::Pdf, Format::Word] {
+        for form in [AnswerForm::Used, AnswerForm::Statement] {
+            let f = rdlc(DataItems::TreeTopsBreakAndView, format, form);
+            assert_eq!(answer(&f).ok(), Some((Answer::TrueNothing, marks)), "{f:?}");
+        }
+    }
+    for f in [
+        rdlc(DataItems::TreeTopsEmpty, Format::Pdf, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreakAndView, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Html, AnswerForm::Used),
+        rdlc(DataItems::TreeTopsBreak, Format::Excel, AnswerForm::Used),
+    ] {
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+    }
+    // With a row (not reachable for these reports, whose top item always breaks) the Pdf placeholder of main.
+    let with_row = Facts {
+        rows: Some(Rows::Some),
+        ..two
+    };
+    assert_eq!(
+        answer(&with_row).ok().map(|a| a.0),
+        Some(Answer::Placeholder(Renders::Default))
+    );
+    for f in [
+        after(DataItems::ParentAndChild, AnswerForm::Used),
+        after(DataItems::ParentAndChild, AnswerForm::Statement),
+        after(DataItems::Other, AnswerForm::Used),
+        Facts {
+            format: Format::Excel,
+            ..two
+        },
+        Facts {
+            kind: Kind::Rdlc,
+            layout: Layout::Rdlc,
+            ..two
+        },
+        Facts {
+            triggers: Triggers::WithoutOnPost,
+            ..two
+        },
+        Facts {
+            decl: Decl::Legacy,
+            ..two
+        },
+        Facts {
+            extensions: Extensions::OneAddingColumns,
+            ..two
+        },
+        Facts {
+            call: Call::Other,
+            ..two
+        },
+        Facts {
+            call: Call::StaticRecordRef,
+            ..two
+        },
+        Facts {
+            target: Target::File,
+            ..two
+        },
+        Facts {
+            init_triggers: true,
+            ..two
+        },
+        Facts {
+            sole_layout: false,
+            ..two
+        },
+        Facts {
+            selection: Selection::SameKind,
+            ..two
+        },
+        Facts {
+            named: Some(true),
+            ..two
+        },
+    ] {
+        assert!(answer(&f).map_or(true, |(_, m)| m != marks), "{f:?}");
+    }
+}
+
+/// An allow-listed report with an Excel layout saved as Pdf or Word in the statement form keeps main's refusal, whatever else
+/// it declares: the table's measured statement row reads `listed` false (corpus pull request 1579), and a miss of a save the
+/// table knows nothing about would be discarded (`save_before_run`).
+#[test]
+fn report_save_an_allow_listed_excel_statement_keeps_the_refusal() {
+    for format in [Format::Pdf, Format::Word] {
+        for (sole_layout, init_triggers) in [(true, false), (false, false), (true, true)] {
+            let f = Facts {
+                format,
+                answer: AnswerForm::Statement,
+                kind: Kind::Excel,
+                listed: true,
+                sole_layout,
+                init_triggers,
+                ..base()
+            };
+            let Before::Answer(row) = lookup::before_run(&CELLS, &f) else {
+                panic!("a row for {f:?}")
+            };
+            assert!(matches!(row.answer, Answer::Refuse(_)), "{row:?}");
+        }
+    }
+}
+
+/// The measured Excel statement row needs one layout and no init triggers; each other value misses (a refusal).
+#[test]
+fn report_save_the_excel_statement_row_reads_one_layout_and_no_init_triggers() {
+    let measured = Facts {
+        format: Format::Pdf,
+        answer: AnswerForm::Statement,
+        kind: Kind::Excel,
+        ..base()
+    };
+    let Before::Answer(row) = lookup::before_run(&CELLS, &measured) else {
+        panic!("the measured row")
+    };
+    assert_eq!(row.answer, Answer::False(super::cell::ErrorId::UnsupportedFormat));
+    for f in [
+        Facts {
+            sole_layout: false,
+            ..measured
+        },
+        Facts {
+            init_triggers: true,
+            ..measured
+        },
+    ] {
+        assert!(matches!(lookup::before_run(&CELLS, &f), Before::Miss(_)), "{f:?}");
+    }
+}
+
+/// No layout of its own and one report extension that only adds a Word layout (corpus pull request 1579,
+/// SaveAsTriggerErrors.al:764-842): Pdf and Word answer ReportNoLayout in both forms; Html and another extension miss.
+#[test]
+fn report_save_an_extensions_word_layout_is_not_the_default() {
+    let measured = |format, answer| Facts {
+        format,
+        answer,
+        kind: Kind::Other,
+        decl: Decl::Legacy,
+        extensions: Extensions::OneAddingWordLayout,
+        own_layout: false,
+        sole_layout: false,
+        triggers: Triggers::OnPost,
+        ..base()
+    };
+    for format in [Format::Pdf, Format::Word] {
+        for answer in [AnswerForm::Used, AnswerForm::Statement] {
+            let Before::Answer(row) = lookup::before_run(&CELLS, &measured(format, answer)) else {
+                panic!("the measured row")
+            };
+            assert_eq!(row.answer, Answer::False(super::cell::ErrorId::NoLayout));
+        }
+    }
+    for f in [
+        measured(Format::Html, AnswerForm::Used),
+        Facts {
+            extensions: Extensions::Other,
+            ..measured(Format::Pdf, AnswerForm::Used)
+        },
+        Facts {
+            init_triggers: true,
+            ..measured(Format::Pdf, AnswerForm::Used)
+        },
+        Facts {
+            own_layout: true,
+            ..measured(Format::Pdf, AnswerForm::Used)
+        },
+    ] {
+        assert!(matches!(lookup::before_run(&CELLS, &f), Before::Miss(_)), "{f:?}");
+    }
+}
+
+/// The processing-only rows read "no layout of its own" (corpus:report:"LT PnH SaveAsPO" and "SAE Processing Rpt" declare none): a
+/// processing-only report with a layout property or a layout section misses (a refusal).
+#[test]
+fn report_save_a_processing_only_report_with_a_layout_of_its_own_misses() {
+    for (format, answer) in [
+        (Format::Word, AnswerForm::Used),
+        (Format::Excel, AnswerForm::Used),
+        (Format::Html, AnswerForm::Used),
+        (Format::Word, AnswerForm::Statement),
+    ] {
+        let none = Facts {
+            format,
+            answer,
+            kind: Kind::Other,
+            decl: Decl::Legacy,
+            processing_only: true,
+            own_layout: false,
+            sole_layout: false,
+            ..base()
+        };
+        let Before::Answer(row) = lookup::before_run(&CELLS, &none) else {
+            panic!("the measured row for {none:?}")
+        };
+        assert_eq!(row.answer, Answer::Dataset);
+        let with_layout = Facts {
+            own_layout: true,
+            ..none
+        };
+        assert!(
+            matches!(lookup::before_run(&CELLS, &with_layout), Before::Miss(_)),
+            "{with_layout:?}"
+        );
+    }
+}
+
+/// The Html hash cells keep main's eligibility: the facts the trigger-error cells added (`own_layout`, `sole_layout`,
+/// `init_triggers`, corpus pull request 1579) are not read there. A Word report with an empty OnInitReport, or with a
+/// second layout, renders real Html as on main (review of the merge train, issue 8486).
+#[test]
+fn report_save_the_html_hash_cell_does_not_read_the_trigger_error_facts() {
+    use super::html_cell::{HTML_HASH_CELL, is_hash_cell};
+    assert!(is_hash_cell(&HTML_HASH_CELL));
+    for (own_layout, sole_layout, init_triggers) in [(true, true, true), (true, false, false), (false, false, true)] {
+        let f = Facts {
+            own_layout,
+            sole_layout,
+            init_triggers,
+            ..HTML_HASH_CELL
+        };
+        assert!(is_hash_cell(&f), "{f:?}");
+    }
+    let other = Facts {
+        triggers: Triggers::WithoutOnPost,
+        ..HTML_HASH_CELL
+    };
+    assert!(!is_hash_cell(&other));
 }

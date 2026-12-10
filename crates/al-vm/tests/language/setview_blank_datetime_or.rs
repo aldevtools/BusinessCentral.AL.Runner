@@ -1,5 +1,5 @@
 //! A blank DateTime next to another alternative in a view reads back as `''..''`, a blank Date as `''`
-//! (record/views/Y71SetViewDateTime.al:125, :289).
+//! (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
 
 use al_testkit::text;
 

@@ -58,8 +58,8 @@ pub const ANSWERS_ONLY: &[(&str, &str)] = &[
 /// nothing, besides [`ANSWERS_ONLY`]: the getters of the environment, the server settings and the tenant that System
 /// Application's Environment Information, Server Setting and Tenant Information wrappers call (al-runner issue 8954:
 /// partner install code reaches them through Upgrade Tag and Retention Policy). `TryGetStringTenantSetting` also writes
-/// its answer into its `var` argument, a variable of the caller. Read only by the install footprint
-/// ([`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
+/// its answer into its `var` argument, a variable of the caller. Read only by the stop of install code
+/// (al-vm `dotnet/mod.rs` `member_kept_at_stop`, through [`keeps_nothing`]); the readers of [`ANSWERS_ONLY`] do not take these. A member is added only with the same
 /// reading of its implementation, which carries the comment that it is listed.
 pub const CONSTANT_ANSWERS: &[(&str, &str)] = &[
     (TENANT_SETTINGS_HELPER, "IsProduction"),
@@ -141,7 +141,7 @@ fn listed(list: &[(&str, &str)], clr_type: &str, member: &str) -> bool {
 }
 
 /// Whether `member` of `clr_type` is one of [`ANSWERS_ONLY`] or [`CONSTANT_ANSWERS`] (both without regard to case): its
-/// implementation here keeps nothing (al-vm `install_footprint.rs`).
+/// implementation here keeps nothing (al-vm `dotnet/mod.rs` `member_kept_at_stop`).
 pub fn keeps_nothing(clr_type: &str, member: &str) -> bool {
     answers_only(clr_type, member) || listed(CONSTANT_ANSWERS, clr_type, member)
 }
@@ -267,7 +267,7 @@ fn is_production(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> R
 }
 
 /// `IsWSKeyAllowed()`, which Base Application's User Card reads when it opens in SaaS (AL Runner issue 7447). Measured Yes,
-/// also as a condition, on BC 27.5, 28.5 and 29.0 (corpus PR 1330, al-language-onprem-dotnet/dotnet/dotnet/IsWSKeyAllowed.al:34).
+/// also as a condition, on BC 27.5, 28.5 and 29.0 (corpus PR 1330, corpus:"LT WS Key Allowed"/IsWSKeyAllowed_Value).
 // Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
 fn is_ws_key_allowed(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavTenantSettingsHelper.IsWSKeyAllowed")?;
@@ -286,7 +286,7 @@ fn text(what: &str, args: Args, want: usize, v: &str) -> Result<Value, Signal> {
 
 /// `SetTestTenantEnvironmentType(Boolean)`: what the test library's `SetTestabilitySandbox` /
 /// `SetTestabilitySoftwareAsAService` reach changes nothing a test can see on the probe tier
-/// (corpus tests/al-language-onprem/session-system/PVEnvironmentTestability.al, staging 8217373: after
+/// (corpus:"PV Environment Testability", staging 8217373: after
 /// SetTestabilitySandbox(false) the session still reads IsSandbox Yes, IsProduction No and the name
 /// "Sandbox"). So the setter is accepted and does nothing.
 fn set_test_tenant_environment_type(
@@ -346,7 +346,7 @@ fn try_get_string_tenant_setting(
 
 /// `GetPlatformVersion()`: the platform file version as a `System.Version`. Its ToString equals Base Application's
 /// `"Application System Constants".PlatformFileVersion()` on 27.5, 28.5 and 29.0 (corpus master
-/// tests/al-language-onprem-dotnet/dotnet/platform-version/Y35PlatformVersion.al C304_GetPlatformVersion), so the runtime
+/// corpus:"LT Y35 Platform Version" C304_GetPlatformVersion), so the runtime
 /// asks codeunit 9015 of the loaded Base Application and parses the text with `System.Version.Parse` on the host. Without
 /// that codeunit, or when the demand-driven compile left it out, the value is not known: refused.
 fn platform_version(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
@@ -400,7 +400,7 @@ fn application_family(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args)
 }
 
 /// `GetRingName()`: an empty text, so `"Environment Information".IsPreview` and `IsEarlyPreview` answer false
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet/BbNavHelpers.al:111-120 `[]`, tests/al-language/types/PVEnvironment.al:50-66;
+/// (corpus:"LT BB Nav Helpers"/TenantSettings_GetRingName `[]`, corpus:"PV Environment Probe"/EnvironmentInformation_PreviewRings;
 /// issue 6675).
 // Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
 fn ring_name(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
@@ -425,7 +425,7 @@ fn environment_application_setting(_: &mut Session, _: Option<&Rc<DotNetObject>>
 
 /// `!NavEnvironment.Topology.IsServiceRunningInLocalEnvironment`, which is
 /// `Environment Information.IsSaaSInfrastructure`: false on every supported major (corpus
-/// `session-system/TestEnvironmentUserTenantContracts.al:185`).
+/// `corpus:"Probe Environment Contracts"/EnvironmentInformation_IsSaaSInfrastructure_DiffersBetween28And29`).
 // Listed in CONSTANT_ANSWERS: must stay read-only; a write here must remove it from the list.
 fn is_azure(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavUserAccountHelper.IsAzure")?;
@@ -433,23 +433,23 @@ fn is_azure(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result
 }
 
 /// `NavUserAccountHelper.IsUserDelegatedAdmin()`: false in a test session on every supported major (corpus
-/// `al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:62`; through `Azure AD Graph User`:
-/// `dotnet/dotnet/AeUserAccountHelper.al:23`).
+/// `corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`; through `Azure AD Graph User`:
+/// `corpus:"LT AE UserAccountHelper"/Codeunit_AzureADGraphUser_Delegated`).
 fn is_user_delegated_admin(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavUserAccountHelper.IsUserDelegatedAdmin")?;
     Ok(Value::Boolean(false))
 }
 
 /// `NavUserAccountHelper.IsDelegatedUser()`: false in a test session on every supported major (corpus
-/// `al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:61`).
+/// `corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`).
 fn is_delegated_user(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavUserAccountHelper.IsDelegatedUser")?;
     Ok(Value::Boolean(false))
 }
 
 /// `NavUserAccountHelper.IsUserDelegatedHelpdesk()`: false in a test session on every supported major (corpus
-/// `al-language-onprem-dotnet/dotnet/dotnet/AlUserAccountHelper.al:63`; through `Azure AD Graph User`:
-/// `dotnet/dotnet/AeUserAccountHelper.al:24`). System Application's `Azure AD User Mgmt. Impl.` calls it on company open.
+/// `corpus:"LT AL UserAccountHelper"/ALUserAccountHelper_Delegated`; through `Azure AD Graph User`:
+/// `corpus:"LT AE UserAccountHelper"/Codeunit_AzureADGraphUser_Delegated`). System Application's `Azure AD User Mgmt. Impl.` calls it on company open.
 fn is_user_delegated_helpdesk(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "NavUserAccountHelper.IsUserDelegatedHelpdesk")?;
     Ok(Value::Boolean(false))
@@ -458,10 +458,10 @@ fn is_user_delegated_helpdesk(_: &mut Session, _: Option<&Rc<DotNetObject>>, arg
 /// The service tier's credential type, which System Application `Identity Management.IsWindowsAuthentication`,
 /// `IsUserNamePasswordAuthentication` and `IsAccessControlServiceAuthentication` read (al-runner issue 6380). Measured on the
 /// corpus CI containers by corpus writer Y5 (branch al-runtime-rs-staging-y5): user name and password, so Windows No, user
-/// name and password Yes, Access Control Service No (al-language-onprem/session-system/authentication-type/Y5AuthenticationTypeOnPrem.al:29-31, an OnPrem
-/// app; al-language/permissions/Y5AuthenticationType.al:29-30, a Cloud app). Both of the runner's environments are such a
+/// name and password Yes, Access Control Service No (corpus:"LT Y5 Auth OnPrem Tests"/Y5_AuthOnPrem_CredentialTypeMembers, an OnPrem
+/// app; corpus:"LT Y5 Auth Tests"/Y5_Auth_IsUserNamePasswordAuthentication, a Cloud app). Both of the runner's environments are such a
 /// container (the SaaS-like sandbox is the corpus CI tier). A real SaaS sandbox answers No for user name and password
-/// (Y5AuthenticationType.al:9-10, measured, not asserted); the runner has no environment for it.
+/// (the file header of corpus:"LT Y5 Auth Tests", measured, not asserted); the runner has no environment for it.
 fn credential_type_is(_: &mut Session, args: Args, member: &str, user_password: bool) -> Result<Value, Signal> {
     no_args(args, member)?;
     Ok(Value::Boolean(user_password))
@@ -529,7 +529,7 @@ fn is_access_control_service_authentication(
 /// `NavUserAccountHelper.GetEffectivePermissionForObject(user, company, objectType, objectId)`:
 /// five comma-separated Permission ordinals (Read, Insert, Modify, Delete, Execute) of the
 /// session user. A test session is SUPER; on table data it holds the four data rights and no
-/// Execute (corpus session-system/TestSessionCompanyInfoExperienceClose.al:62-90, measured on real BC).
+/// Execute (corpus:"Test Session Comp Info Close"/EffectivePermissions_SuperSession_HoldsTheFourDataRightsButNotExecute, measured on real BC).
 /// Other object kinds and other users are not pinned and are refused.
 fn effective_permission(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     let [
@@ -554,7 +554,7 @@ fn effective_permission(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Arg
         Value::Option(n, _) | Value::Integer(n) => *n,
         _ => -1,
     };
-    // A restricted session answers from the sets the test assigned (ADR-062 stage 3, Y24PermExecute.al Y24_P22).
+    // A restricted session answers from the sets the test assigned (ADR-062 stage 3, corpus:"LT Y24 Perm Execute" Y24_P22).
     if let Some(levels) = s.effective_permission_levels(kind, *object_id as u32)? {
         let text: Vec<String> = levels.iter().map(|l| l.to_string()).collect();
         return Ok(Value::Text(text.join(",").into()));
@@ -562,10 +562,10 @@ fn effective_permission(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Arg
     match kind {
         0 => Ok(Value::Text("1,1,1,1,0".into())),
         // No set assigned: the test user is SUPER, Execute on every object and no data right on the object itself
-        // (Y24PermExecute.al Y24_P22_EffectivePermission `noset table|codeunit|page|report`, BC 27.5, 28.5, 29.0).
-        // Query and XmlPort too (Y84PermEffective.al Y84_Eff_ObjectKinds `noset`).
+        // (corpus:"LT Y24 Perm Execute" Y24_P22_EffectivePermission `noset table|codeunit|page|report`, BC 27.5, 28.5, 29.0).
+        // Query and XmlPort too (corpus:"LT Y84 Perm Effective" Y84_Eff_ObjectKinds `noset`).
         1 | 3 | 5 | 6 | 8 | 9 if !s.runner_permission_sets => Ok(Value::Text("0,0,0,0,1".into())),
-        // System objects: X on the measured ones (Y90PermSystem.al:240-241 `noset`), nothing on id 0 (session-system/W6EnvironmentHelpers.al:116-117).
+        // System objects: X on the measured ones (corpus:"LT Y90 Perm System"/Y90_Sys_Effective `noset`), nothing on id 0 (corpus:"W6 Environment Helpers"/EffectivePermission_SystemObjectType).
         10 if !s.runner_permission_sets && *object_id == 0 => Ok(Value::Text("0,0,0,0,0".into())),
         10 if !s.runner_permission_sets
             && crate::permissions::SYSTEM_OBJECTS_MEASURED.contains(&(*object_id as u32)) =>
@@ -581,7 +581,7 @@ fn effective_permission(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Arg
 }
 
 /// `NavUserAccountHelper.IsPermissionSetAssigned(user, company, roleId, appId, scope)`: false when no Access Control row of that
-/// user and role is for that company or all companies with that app id (session-system/RvPermissionSetAssigned.al:
+/// user and role is for that company or all companies with that app id (corpus:"LT RV Permission Set Assigned":
 /// 74-200, through "User Permissions".HasUserPermissionSetAssigned, AL Runner issue 5796: a set not held, a row for another company,
 /// a row with another app id). "User Permissions" finds a matching row itself before it asks, so what the member answers for one
 /// is not pinned and is refused; so are a row with another scope, a company that differs only in case, and an assignment
@@ -673,7 +673,7 @@ fn copilot_platform_authorization(_: &mut Session, _: Option<&Rc<DotNetObject>>,
 const AKV_PIN: &str = "onprem-dotnet/lt-ty-dotnet/TyAkvProvider.al:84-104 (construct, initialize), :108-120 (TryGetAzureKeyVaultSecret \
     raises \"Not initialized.\" before and after a failed initialize); registered assumption akv-provider-no-key-vault";
 
-/// `new AzureKeyVaultAppSecretProvider()`: an object (TyAkvProvider.al:84-104, 'construct' gives isnull=No).
+/// `new AzureKeyVaultAppSecretProvider()`: an object (corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_NoInitialize, corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_AfterFailedInitialize, 'construct' gives isnull=No).
 fn akv_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "AzureKeyVaultAppSecretProvider constructor")?;
     Ok(Value::DotNet(Rc::new(DotNetObject::new(DotNetKind::Internal {
@@ -683,7 +683,7 @@ fn akv_new(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<
 }
 
 /// `InitializeFromCallingAppExceptSystemApplication()`: no app has a key vault here, so it raises
-/// `No key vaults specified for extension '<name> by <publisher> <version>'.` (TyAkvProvider.al:84-104; code
+/// `No key vaults specified for extension '<name> by <publisher> <version>'.` (corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_NoInitialize, corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_AfterFailedInitialize; code
 /// AzureKeyVaultAppSecretProvider). The app is the first one on the call stack that is not the System Application.
 fn akv_initialize(s: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(
@@ -696,7 +696,7 @@ fn akv_initialize(s: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
                 .into(),
         ));
     }
-    // Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/TyAkvProvider.al TY_Akv_Construct_Initialize, TY_Akv_TryGetSecret_NoInitialize (was assumption `akv-provider-no-key-vault`).
+    // Pinned by corpus:"LT TY Akv App Secret Provider" TY_Akv_Construct_Initialize, TY_Akv_TryGetSecret_NoInitialize (was assumption `akv-provider-no-key-vault`).
     let program = &s.engine.program;
     let app = s
         .frames
@@ -720,9 +720,9 @@ fn akv_initialize(s: &mut Session, this: Option<&Rc<DotNetObject>>, args: Args) 
 }
 
 /// `TryGetAzureKeyVaultSecret(name, var value)`: the provider never initializes, so it raises `Not initialized.`
-/// and leaves the out value as it was (TyAkvProvider.al:108-120).
+/// and leaves the out value as it was (corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_AfterFailedInitialize, corpus:"LT TY Akv App Secret Provider"/TY_Akv_TryGetSecret_NotConstructed).
 fn akv_try_get(s: &mut Session, this: Option<&Rc<DotNetObject>>, _: Args) -> Result<Value, Signal> {
-    // Pinned by tests/al-language-onprem-dotnet/dotnet/dotnet/TyAkvProvider.al TY_Akv_Construct_Initialize, TY_Akv_TryGetSecret_NoInitialize (was assumption `akv-provider-no-key-vault`).
+    // Pinned by corpus:"LT TY Akv App Secret Provider" TY_Akv_Construct_Initialize, TY_Akv_TryGetSecret_NoInitialize (was assumption `akv-provider-no-key-vault`).
     if this.is_none() {
         // A variable never constructed (TyAkvProvider.al:140-152, TY_Akv_TryGetSecret_NotConstructed): the error names the
         // routine of the codeunit that made the call.
@@ -825,7 +825,7 @@ fn graph_first_group(_: &mut Session, _: Option<&Rc<DotNetObject>>, _: Args) -> 
 }
 
 /// `GetCurrentUser()` on a tier without Entra ID returns without an error and leaves the UserInfo null (probe agent,
-/// OnPrem codeunit 61296 of the newest major, tests/al-language-onprem/session-system/PZAzureAdUser.al): Microsoft's
+/// OnPrem codeunit 61296 of the newest major, corpus:"PZ Azure AD User"): Microsoft's
 /// `InitializeGraphUser` then asks for the authentication object id of the session user.
 fn graph_current_user(_: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     no_args(args, "GraphQuery.GetCurrentUser")?;
@@ -924,7 +924,7 @@ fn permission_helper_dispose(s: &mut Session, _: Option<&Rc<DotNetObject>>, args
 }
 
 /// `AddEffectivePermissionSet(RoleId)` narrows the session to the union of the assigned sets (enforced on BC: corpus
-/// permissions/TestPermissionsMockEnforcement.al:28-47). The session composes the sets from their source (ADR-062,
+/// corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert). The session composes the sets from their source (ADR-062,
 /// `permissions.rs`): a list that grants everything (SUPER) leaves it unrestricted; any other list makes it restricted,
 /// and since no access kind is enforced yet, its next access outside the mock's code refuses the test, unless
 /// `--ignore-permission-mock` asks to run it anyway (flagged `permissions-not-enforced`).
@@ -934,7 +934,7 @@ fn permission_helper_dispose(s: &mut Session, _: Option<&Rc<DotNetObject>>, args
 /// the test does (`runner-permission-sets-grant-all`); those tests pass in Microsoft's CI under them. On BC they do not
 /// grant everything: they grant what D365 Full Access, D365 Basic and LOCAL name, plus Execute on every object (All
 /// Objects); a test app table no set names reads as ReadPermission false and fails with DB:ClientReadDenied, and Tenant
-/// Media has only indirect write (permissions/testpermissions/QcRunnerSets.al:1-24, :226-291).
+/// Media has only indirect write (the file header of corpus:"LT QC Runner Sets Tests", corpus:"LT QC Runner Sets Tests"/RunnerSets_SystemTable, corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable).
 fn permission_helper_add_set(s: &mut Session, _: Option<&Rc<DotNetObject>>, args: Args) -> Result<Value, Signal> {
     if s.runner_permission_step {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunnerPermissionSetsGrantAll);
@@ -955,7 +955,7 @@ fn permission_helper_add_set(s: &mut Session, _: Option<&Rc<DotNetObject>>, args
 }
 
 /// How AL reads an unset environment variable: a null string (tests/al-language-onprem-dotnet/
-/// TestDotNetValueKindsContracts.al:130-131, :181-190 and :438, all with a variable no host sets).
+/// corpus:"Test DotNet Value Kinds"/ClrResults_ReadAsTheirAlKind, corpus:"Test DotNet Value Kinds"/NullStringResult_IsEmptyInExpressions, corpus:"Test DotNet Value Kinds"/QaTrySecret, all with a variable no host sets).
 const UNSET_VARIABLE_PIN: &str = "tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:130-131, :181-190, :438 \
     (an unset variable is a null string); owner decision 2026-10-30 (issue 6222): every variable reads as not set";
 
@@ -1004,6 +1004,7 @@ pub fn types() -> Vec<RegistryType> {
     all.extend(super::business_chart_data::types());
     all.extend(super::key_vault::types());
     all.extend(super::server_helpers::types());
+    all.extend(super::image_handler::types());
     all.extend(super::system_environment::types());
     all.extend(super::generic_dictionary::types());
     all.extend(own_types());

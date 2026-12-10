@@ -5,7 +5,7 @@ JsonReadfromRawControl => {
     probe: "tests/al-language/json/JsonReadFromControlChars.al (corpus pull request 1582): codes 0 to 31 from a Text in a double-quoted member value, element and whole-text string (JsonObject, JsonToken, JsonArray, JsonValue), in a double-quoted key (JsonObject, JsonToken), in a single-quoted member value, element and whole-text string (the four types); from an InStream in a double-quoted member value, element and whole-text string (the four types). Every one returns true and keeps the code; a Text cannot hold code 0.",
     awaiting: Awaiting {
         issues: &[7812],
-        files: &["tests/al-language/json/JsonReadFromControlChars.al"],
+        cases: &[r#"corpus-pr1582:"LT JsT ReadFrom CtlChars""#],
         since: "2026-11-25",
     },
 }

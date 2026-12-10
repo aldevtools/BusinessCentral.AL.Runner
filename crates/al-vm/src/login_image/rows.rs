@@ -11,7 +11,7 @@
 
 use al_builtins::value::Value;
 use al_builtins::value_codec::{Reader, decode_row, encode_row, put_u32};
-use al_data::memory::{BeforeRows, ExportedTable, MemStore, PkStorage};
+use al_data::memory::{ExportedTable, MemStore, PkStorage};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A table of a store: (company, table object).
@@ -21,7 +21,7 @@ type Slot = (String, u32);
 struct TableRows {
     company: String,
     object: u32,
-    /// The store the login started from held no entry for the table: `put` holds every row of it (`BeforeRows::Empty`).
+    /// The store the login started from held no entry for the table: `put` holds every row of it.
     whole: bool,
     pk_storage: PkStorage,
     /// The rows to put: count, then key and row of each.
@@ -46,7 +46,7 @@ impl LoginRows {
     pub(super) fn take(store: &MemStore, base: &MemStore, base_tables: &[(String, u32, usize)]) -> Option<LoginRows> {
         let (mut x, mut y) = (Vec::new(), Vec::new());
         let mut same = |a: &[Value], b: &[Value]| (bytes(a, &mut x) && bytes(b, &mut y)).then(|| x == y);
-        let changes = store.committed_row_changes_from(base, BeforeRows::Empty, &mut same)?;
+        let changes = store.committed_row_changes_from(base, &mut same)?;
         let held: BTreeSet<(&str, u32)> = base_tables.iter().map(|(c, o, _)| (c.as_str(), *o)).collect();
         let mut tables = Vec::with_capacity(changes.tables.len());
         for t in changes.tables {

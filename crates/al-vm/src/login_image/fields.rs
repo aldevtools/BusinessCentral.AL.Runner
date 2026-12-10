@@ -20,9 +20,9 @@ macro_rules! plain_fields {
         counter { $($c:ident,)* }
         linked { $($l:ident,)* }
         fresh { $($f:ident,)* }
-        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr,)* }
+        refuse { $($r:ident $([$tag:ident $(=> $ip:expr)?])? => $rp:expr $(; stop => $rs:expr)?,)* }
         rest { $($s:ident => $sp:expr,)* }
-        own { $($o:ident $(=> $op:expr)?,)* }
+        own { $($o:ident $(=> $op:expr $(; stop => $os:expr)?)?,)* }
     ) => {
         /// The `plain` fields of a session, by value.
         #[derive(Clone)]
@@ -93,6 +93,9 @@ canon_by_debug!(
     al_host::random::NetRandom,
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
+    crate::HeldLogins,
+    crate::records::blob_saves::BlobSaves,
+    crate::records::demo_written::DemoWritten,
 );
 
 impl<T: std::fmt::Debug> Canon for Option<T> {
@@ -123,8 +126,81 @@ macro_rules! runner_line {
 
 crate::session_fields::session_fields!(plain_fields);
 
+/// The `plain` and `runner` fields of [`Session::field_lines`] that AL code does not read as a value, or that al-testrun
+/// compares apart, each with its reason: [`Session::read_field_lines`] leaves them out, so every other field, a new one
+/// too, is compared (al-testrun runtime/held_login.rs `against_fresh`, runner issue 10078).
+const NOT_IN_READ_LINES: &[&str] = &[
+    // Counters a login advances: a second login on the same data draws again, so they differ on every thaw. The clock
+    // (offset, last system stamp, key, draws), the Guid and SystemId draws and their key, the row versions.
+    "waited_ms",
+    "last_stamp",
+    "clock_key",
+    "clock_draws",
+    "next_guid",
+    "guid_key",
+    "next_row_version",
+    "install_row_version",
+    // How many commits the session made: a record's own read is current against it (state_render.rs `own_read`).
+    "commits",
+    // The session's baseline bookkeeping (`restore_baseline`, `crate::state::RestampedRows`).
+    "company_built",
+    "baseline_rows",
+    "restamped_rows",
+    // Set by al-testrun and the baselines, not by AL code: the held logins of the run and whether the data is what a
+    // codeunit left.
+    "held_logins",
+    "codeunit_left",
+    // The AutoIncrement counters, per table: only an insert into that table reads its counter, so they are compared per
+    // table (`Session::auto_increment_tables_differing`), and a test that inserts there touches the table.
+    "autoinc",
+];
+
+impl Session {
+    /// [`Session::field_lines`] without the fields of [`NOT_IN_READ_LINES`].
+    pub(crate) fn read_field_lines(&self) -> Vec<String> {
+        let skipped = |line: &String| {
+            let name = line.strip_prefix("field.").and_then(|l| l.split(' ').next());
+            name.is_some_and(|n| NOT_IN_READ_LINES.contains(&n))
+        };
+        self.field_lines().into_iter().filter(|l| !skipped(l)).collect()
+    }
+}
+
 // `LoginImage` holds the plain fields and is `Send + Sync`: a field that holds an `Rc` cannot be put in this class.
 const _: fn() = || {
     fn both<T: Send + Sync>() {}
     both::<PlainFields>();
 };
+
+#[cfg(test)]
+mod tests {
+    use crate::{Engine, Session};
+
+    fn session() -> Session {
+        let l = al_testkit::compile("codeunit 50100 C { }");
+        Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)))
+    }
+
+    // Every name the list leaves out is a field of the table: a renamed field is not left out by a stale name.
+    #[test]
+    fn every_field_left_out_has_a_line() {
+        let lines = session().field_lines();
+        for name in super::NOT_IN_READ_LINES {
+            let prefix = format!("field.{name} ");
+            assert!(lines.iter().any(|l| l.starts_with(&prefix)), "{name}");
+        }
+    }
+
+    // The session state al-testrun compares after a thaw of the held login (runner issue 10078): the application areas,
+    // which `ApplicationArea()` reads, count; a counter a login advances does not.
+    #[test]
+    fn a_field_al_code_reads_counts_and_a_counter_does_not() {
+        let (mut a, mut b) = (session(), session());
+        assert_eq!(a.left_lines_but_singles(), b.left_lines_but_singles());
+        b.next_guid += 1;
+        b.waited_ms += 5;
+        assert_eq!(a.left_lines_but_singles(), b.left_lines_but_singles());
+        b.application_areas = "#Basic".into();
+        assert_ne!(a.left_lines_but_singles(), b.left_lines_but_singles());
+    }
+}

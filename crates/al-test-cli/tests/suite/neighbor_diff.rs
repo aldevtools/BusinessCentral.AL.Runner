@@ -210,6 +210,102 @@ fn a_refused_entry_needs_a_head_refusal_that_starts_with_its_text() {
     assert!(out.contains("3 of 3 tests differ, 2 without an entry"), "{out}");
 }
 
+/// The `--output-json` document of a side, from `(method, status)` rows of codeunit `P`.
+fn json_doc(dir: &Path, file: &str, rows: &[(&str, &str)]) -> PathBuf {
+    let tests: Vec<String> = rows
+        .iter()
+        .map(|(m, s)| format!("{{\"codeunitName\": \"P\", \"method\": \"{m}\", \"status\": \"{s}\"}}"))
+        .collect();
+    let p = dir.join(file);
+    std::fs::write(&p, format!("{{\"tests\": [{}]}}", tests.join(", "))).unwrap();
+    p
+}
+
+/// A test the test runner skipped (`status: skipped` in `--output-json`; JUnit has `<skipped>` for it and for a refusal)
+/// is `skipped`: only a SKIPPED entry states it, and a SKIPPED entry does not state a refusal with the same text, so a
+/// skip that turns into a refusal fails the check (review of PR 9898, MED-2). A flagged skip needs
+/// `SKIPPED ASSUMED id[,id] text`, with the ids as an ASSUMED entry names them.
+#[test]
+fn a_skipped_entry_needs_a_head_the_test_runner_skipped() {
+    let d = tempfile::tempdir().unwrap();
+    const SKIP: &str = "<skipped message=\"skipped by the test runner: its OnBeforeTestRun answered false\" />";
+    let flagged_skip = format!("{FLAGGED}{SKIP}");
+    let main = junit(
+        d.path(),
+        "m.xml",
+        &[
+            ("A", ""),
+            ("B", ""),
+            ("C", ""),
+            ("D", ""),
+            ("E", ""),
+            ("F", ""),
+            ("G", ""),
+        ],
+    );
+    let head = junit(
+        d.path(),
+        "h.xml",
+        &[
+            ("A", SKIP),
+            ("B", SKIP),
+            ("C", SKIP),
+            ("D", SKIP),
+            ("E", &flagged_skip),
+            ("F", &flagged_skip),
+            ("G", &flagged_skip),
+        ],
+    );
+    let mj = json_doc(
+        d.path(),
+        "m.json",
+        &[("A", "passed"), ("B", "passed"), ("C", "passed"), ("D", "passed")],
+    );
+    let hj = json_doc(
+        d.path(),
+        "h.json",
+        &[
+            ("A", "skipped"),
+            ("B", "notRun"),
+            ("C", "skipped"),
+            ("D", "skipped"),
+            ("E", "skipped"),
+            ("F", "skipped"),
+            ("G", "notRun"),
+        ],
+    );
+    let entries = "P::A\tSKIPPED skipped by the test runner\n\
+        P::B\tSKIPPED skipped by the test runner\n\
+        P::C\tREFUSED skipped by the test runner\n\
+        P::D\tSKIPPED another text\n\
+        P::E\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n\
+        P::F\tSKIPPED skipped by the test runner\n\
+        P::G\tSKIPPED ASSUMED left-view-filter skipped by the test runner\n";
+    let json = ["--json", mj.to_str().unwrap(), hj.to_str().unwrap()];
+    let (code, out) = compare_on(d.path(), &main, &head, entries, &json);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("| P::A | pass | skipped: skipped by the test runner: its OnBeforeTestRun answered false | SKIPPED skipped by the test runner |"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "| P::B | pass | not run: skipped by the test runner: its OnBeforeTestRun answered false | MISSING |"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("| P::E | pass | skipped, flagged (left-view-filter)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("SKIPPED ASSUMED left-view-filter skipped by the test runner |"),
+        "{out}"
+    );
+    // F: a flagged skip with a clean SKIPPED entry; G: a flagged refusal with a SKIPPED ASSUMED entry.
+    assert!(out.contains("7 of 7 tests differ, 5 without an entry"), "{out}");
+}
+
 #[test]
 fn an_assumed_entry_needs_its_id_in_the_head_flags_and_in_the_registry() {
     let d = tempfile::tempdir().unwrap();
@@ -264,6 +360,124 @@ fn a_pinned_entry_needs_a_clean_head_result_and_an_existing_corpus_line() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("| P::E | not run"), "{out}");
     assert!(out.contains("5 of 5 tests differ, 4 without an entry"), "{out}");
+}
+
+/// Corpus-detach step 4: a PINNED entry may name its case by a pinned citation token, which `--check-citations`
+/// resolves at the pin and a corpus bump rewrites (al-test-cli `citation_scan.rs` reads every `differences.tsv`). A
+/// pending token or a bare prefix is no entry, and the head result must be clean.
+#[test]
+fn a_pinned_entry_may_name_its_case_by_a_pinned_citation_token() {
+    let d = tempfile::tempdir().unwrap();
+    // Entries that are no pinned citation token (review r1 of PR 9588, MED 1): the citation check reads none of them
+    // (`citation::find` skips each without an error), so the gate refuses them.
+    const NOT_A_TOKEN: &[&str] = &[
+        "corpus:foo",
+        "corpus:\"<any>\"",
+        "corpus:tests/al-language/x.al:12",
+        "corpus: \"LT X\"",
+        "corpus:Codeunit \"LT X\"",
+        // A member with a non-ASCII letter: the check reads member `T` only (review r2 of PR 9588, LOW 1).
+        "corpus:\"LT X\"/T\u{e4}",
+    ];
+    let mut m: Vec<(String, &str)> = ["A", "B", "C", "D", "E"]
+        .iter()
+        .map(|n| (n.to_string(), REFUSED))
+        .collect();
+    m[4].1 = "";
+    let mut h: Vec<(String, &str)> = vec![
+        ("A".into(), ""),
+        ("B".into(), FLAGGED),
+        ("C".into(), ""),
+        ("D".into(), ""),
+        ("E".into(), REFUSED),
+    ];
+    for i in 0..NOT_A_TOKEN.len() {
+        m.push((format!("N{i}"), REFUSED));
+        h.push((format!("N{i}"), ""));
+    }
+    let m: Vec<(&str, &str)> = m.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    let h: Vec<(&str, &str)> = h.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    let main = junit(d.path(), "m.xml", &m);
+    let head = junit(d.path(), "h.xml", &h);
+    // Built, so the citation check of this file does not read the pending token or the bare prefix as a citation.
+    let pending = format!("{}-pr12:", "corpus");
+    let bare = format!("{}:", "corpus");
+    let mut entries = format!(
+        "P::A\tPINNED corpus:\"LT PR Tests\"/First (the head's clean pass)\n\
+        P::B\tPINNED corpus:\"LT PR Tests\"/First\n\
+        P::C\tPINNED {pending}\"LT PR Tests\"/First\n\
+        P::D\tPINNED {bare}\n\
+        P::E\tPINNED corpus:\"LT PR Tests\"/First\n"
+    );
+    for (i, e) in NOT_A_TOKEN.iter().enumerate() {
+        entries.push_str(&format!("P::N{i}\tPINNED {e}\n"));
+    }
+    let (code, out) = compare(d.path(), &main, &head, &entries);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains(
+            "| P::A | not run: First() on a part whose view is not pinned | pass | PINNED corpus:\"LT PR Tests\"/First"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("11 of 11 tests differ, 10 without an entry"), "{out}");
+}
+
+/// The gate's token grammar (`compare_junit.py`) and the citation check's (`citation::find`) are one: every shape the
+/// gate accepts is a token the check reads, so the check resolves every `PINNED corpus:` entry it lets through.
+#[test]
+fn every_pinned_token_the_gate_accepts_is_a_citation_the_check_reads() {
+    const ACCEPTED: &[&str] = &[
+        "corpus:\"LT X\"",
+        "corpus:\"LT X\"/T",
+        "corpus:\"LT X\"/\"A B\"",
+        "corpus:table:\"T X\"",
+        "corpus:\"LT X\"/T#'it''s'",
+        "corpus:\"LT X\"/T (a note after a space)",
+    ];
+    let d = tempfile::tempdir().unwrap();
+    let names: Vec<String> = (0..ACCEPTED.len()).map(|i| format!("A{i}")).collect();
+    let m: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), REFUSED)).collect();
+    let h: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "")).collect();
+    let main = junit(d.path(), "m.xml", &m);
+    let head = junit(d.path(), "h.xml", &h);
+    let entries: String = ACCEPTED
+        .iter()
+        .enumerate()
+        .map(|(i, e)| format!("P::A{i}\tPINNED {e}\n"))
+        .collect();
+    let (code, out) = compare(d.path(), &main, &head, &entries);
+    assert_eq!(code, 0, "{out}");
+    for e in ACCEPTED {
+        assert_pinned_token(e, "ACCEPTED");
+    }
+    // And every such entry of the neighbor folders of this checkout.
+    for dir in std::fs::read_dir(root().join("tests/neighbors")).unwrap() {
+        let tsv = dir.unwrap().path().join("differences.tsv");
+        let Ok(text) = std::fs::read_to_string(&tsv) else {
+            continue;
+        };
+        for line in text.lines() {
+            if let Some((_, entry)) = line.split_once('\t')
+                && let Some(rest) = entry.strip_prefix("PINNED ")
+                && rest
+                    .strip_prefix(al_test_cli::citation::PREFIX)
+                    .is_some_and(|r| r.starts_with(':'))
+            {
+                assert_pinned_token(rest, &tsv.display().to_string());
+            }
+        }
+    }
+}
+
+/// `entry` starts with a pinned citation that `citation::find` reads, and the token ends at the end of the entry or
+/// before white space, so the check resolves the case the entry names (not a shorter member).
+fn assert_pinned_token(entry: &str, from: &str) {
+    let found = al_test_cli::citation::find(entry);
+    let ok = matches!(found.first(), Some(f) if f.at.start == 0
+        && entry[f.at.end..].chars().next().is_none_or(char::is_whitespace)
+        && matches!(&f.citation, Ok(c) if c.status == al_test_cli::citation::Status::Pinned));
+    assert!(ok, "{from}: `{entry}` is no pinned citation the check reads: {found:?}");
 }
 
 #[test]
@@ -578,6 +792,68 @@ fn the_stale_note_needs_a_folder_inside_the_repository_that_git_reports_unchange
     assert_eq!(mode(&link), mode(&inside));
 }
 
+/// A corpus bump rewrites the citation tokens of a neighbor folder's `differences.tsv` (review r1 of PR 9588, MED 2).
+/// Its rows are already on main, so a folder whose only change against BASE is such a rewrite stays "note"; any other
+/// change of the file, or of another file of the folder, is "strict".
+#[test]
+fn a_folder_whose_only_change_is_a_citation_rewrite_keeps_the_stale_note() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path();
+    let git = |args: &[&str]| {
+        let o = std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    };
+    std::fs::create_dir_all(repo.join("tools")).unwrap();
+    for f in ["neighbor-diff.sh", "binary-inputs.txt", "citations_only.py"] {
+        std::fs::copy(root().join("tools").join(f), repo.join("tools").join(f)).unwrap();
+    }
+    let app = repo.join("tests/neighbors/topic");
+    std::fs::create_dir_all(app.join("src")).unwrap();
+    let token = |name: &str| format!("{}:\"{name}\"/T", "corpus");
+    let tsv = app.join("differences.tsv");
+    std::fs::write(&tsv, format!("P::A\tPINNED {}\n", token("LT Old"))).unwrap();
+    std::fs::write(app.join("src/a.al"), "codeunit 50100 X { }\n").unwrap();
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "-m",
+        "base",
+    ]);
+    let mode = || -> String {
+        let o = std::process::Command::new("bash")
+            .arg(repo.join("tools/neighbor-diff.sh"))
+            .args(["--base", "HEAD", "--stale-mode"])
+            .arg(&app)
+            .current_dir(repo)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8(o.stdout).unwrap().trim().to_string()
+    };
+    assert_eq!(mode(), "note");
+    std::fs::write(&tsv, format!("P::A\tPINNED {}\n", token("LT New"))).unwrap();
+    assert_eq!(mode(), "note", "a citation rewrite only");
+    std::fs::write(&tsv, format!("P::A\tPINNED {}\nP::B\tREFUSED x\n", token("LT New"))).unwrap();
+    assert_eq!(mode(), "strict", "a row added");
+    std::fs::write(&tsv, format!("P::A\tPINNED {}\n", token("LT New"))).unwrap();
+    std::fs::write(app.join("src/a.al"), "codeunit 50100 Y { }\n").unwrap();
+    assert_eq!(mode(), "strict", "a rewrite and a source change");
+}
+
 /// `neighbor-diff.sh --main-sidecar` says "own" when tools/dotnet-sidecar differs from BASE (the main run then drops
 /// ALRT_DOTNET_SIDECAR, which names the head's sidecar in CI, and builds the sidecar built into the main binary), else
 /// "shared". A sidecar-only change otherwise runs the head sidecar on both sides and shows no difference.
@@ -636,4 +912,71 @@ fn the_main_run_gets_its_own_sidecar_when_the_sidecar_sources_differ() {
         script.contains("main_env=(-u ALRT_DOTNET_SIDECAR)") && script.contains("env \"${side_env[@]}\""),
         "the main run drops ALRT_DOTNET_SIDECAR when its sidecar is its own"
     );
+}
+
+/// A test that passes clean on a head whose install baseline ran through an assumption rests on that assumption:
+/// its ASSUMED entry may name the baseline ids, and must name every new one.
+#[test]
+fn an_assumed_entry_of_a_test_counts_the_flagged_baseline_of_its_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", REFUSED), ("Z", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", ""), ("Z", "")]);
+    let baseline = "<baseline>\tASSUMED left-view-filter\n";
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        &format!("{baseline}P::A\tASSUMED left-view-filter\n"),
+    );
+    assert_eq!(code, 0, "{out}");
+    // An id that is neither the test's nor the baseline's still counts as missing.
+    let (code, out) = compare(d.path(), &main, &head, &format!("{baseline}P::A\tASSUMED other-id\n"));
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+    // A baseline id the entry leaves out is a new id of the head the entry does not name.
+    let two = junit_baseline(d.path(), "h2.xml", "left-view-filter,other-id", &[("A", ""), ("Z", "")]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &two,
+        "<baseline>\tASSUMED left-view-filter,other-id\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 3 tests differ, 1 without an entry"), "{out}");
+}
+
+/// The flagged baseline of a run covers a test only when the head ran it (pass or fail): a test the head did not run
+/// is never covered by an ASSUMED entry, or a whole suite refused after a flagged read would pass the check.
+#[test]
+fn an_assumed_entry_does_not_cover_a_test_the_head_did_not_run() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", "")]);
+    let head = junit_baseline(d.path(), "h.xml", "left-view-filter", &[("A", REFUSED)]);
+    let (code, out) = compare(
+        d.path(),
+        &main,
+        &head,
+        "<baseline>\tASSUMED left-view-filter\nP::A\tASSUMED left-view-filter\n",
+    );
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("MISSING"), "{out}");
+}
+
+/// A head that runs no test while main ran them is a difference per test, not a run that cannot be compared.
+#[test]
+fn a_head_that_runs_nothing_where_main_ran_is_a_difference_per_test() {
+    let d = tempfile::tempdir().unwrap();
+    let main = junit(d.path(), "m.xml", &[("A", ""), ("B", "")]);
+    let head = junit(d.path(), "h.xml", &[("A", REFUSED), ("B", REFUSED)]);
+    let (code, out) = compare(d.path(), &main, &head, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("not compared"), "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
+    let refused = "REFUSED First() on a part";
+    let (code, out) = compare(d.path(), &main, &head, &format!("P::A\t{refused}\nP::B\t{refused}\n"));
+    assert_eq!(code, 0, "{out}");
+    // The same holds the other way round: main ran nothing, head runs them.
+    let (code, out) = compare(d.path(), &head, &main, "");
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("2 of 2 tests differ, 2 without an entry"), "{out}");
 }

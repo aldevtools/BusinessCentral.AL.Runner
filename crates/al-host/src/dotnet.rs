@@ -65,7 +65,7 @@ pub enum DotNetValue {
     /// An AL `InStream` handed to .NET: the unread bytes (section 4, streams).
     InStream(Vec<u8>),
     /// An AL `InStream` that stands after its first byte, handed to .NET: all its bytes and its read position. BC hands .NET the
-    /// Blob's own seekable stream (SgDotNetStreams.al:106-126), so .NET code can seek back before the position (Excel Buffer's
+    /// Blob's own seekable stream (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_Describe), so .NET code can seek back before the position (Excel Buffer's
     /// SelectSheetsNameStream then OpenBookStream on one InStream, al-runner issue 7134). The host's stream starts at `at`; what
     /// the host reports as consumed for it is its position in `bytes`.
     InStreamAt {
@@ -118,6 +118,32 @@ pub struct StreamEffects {
     pub replaced: Vec<(u64, usize, Vec<u8>, Option<Rewrite>)>,
     /// The helper bound an AL Text argument to a `System.Guid` parameter (assumption `dotnet-text-argument-as-guid`); the VM marks it.
     pub text_converted_to_guid: bool,
+    /// The helper used the accessor of a base declaration of a property the runtime type overrides with the other accessor only;
+    /// the VM gates it (`al-vm` `dotnet/one_accessor.rs`).
+    pub walked: Option<Accessor>,
+}
+
+/// A property accessor the helper took from the declaration a one-accessor override overrides (`StreamEffects::walked`,
+/// `DotNetException::walked`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Accessor {
+    Get,
+    Set,
+}
+
+impl Accessor {
+    /// The helper's tag: "get" or "set"; any other tag is none.
+    pub fn from_tag(tag: &str) -> Option<Accessor> {
+        [Accessor::Get, Accessor::Set].into_iter().find(|a| a.tag() == tag)
+    }
+
+    /// The helper's tag (`from_tag`).
+    pub fn tag(self) -> &'static str {
+        match self {
+            Accessor::Get => "get",
+            Accessor::Set => "set",
+        }
+    }
 }
 
 /// Which writer rewrote a bridge's handed-back bytes (`StreamEffects::replaced`).
@@ -173,6 +199,8 @@ pub struct DotNetException {
     pub bound: String,
     /// The member was written in another letter case than its .NET name.
     pub folded: bool,
+    /// The accessor that threw came from a base declaration (`StreamEffects::walked`).
+    pub walked: Option<Accessor>,
 }
 
 impl fmt::Display for DotNetException {
@@ -235,6 +263,10 @@ pub trait DotNetSession {
         )))
     }
     fn get_property(&mut self, target: DotNetTarget, name: &str) -> Result<DotNetReply, DotNetFailure>;
+    /// The next request may take this accessor from the declaration a one-accessor override overrides (`StreamEffects::walked`);
+    /// with `None`, and on every later request, it may not. The VM decides before the call (`al-vm` `dotnet/one_accessor.rs`),
+    /// so an unmeasured accessor never runs. The default ignores it: such a host never walks.
+    fn permit_walk(&mut self, _accessor: Option<Accessor>) {}
     fn set_property(
         &mut self,
         target: DotNetTarget,
@@ -257,6 +289,12 @@ pub trait DotNetSession {
     /// Whether `handle` is a `TimeZoneInfo` this session made in process for the id `UTC` and still holds (ADR-038
     /// amendment 2026-10-27): its `GetUtcOffset(DateTime)` is 0 at any instant, from no host data. The default: no.
     fn is_in_process_utc_zone(&self, _handle: DotNetHandle) -> bool {
+        false
+    }
+    /// Whether the host's current culture is still the object it started with (en-US, ADR-014 section 9) and every
+    /// property of its date and time formats still has its start value: no AL code of this session or of an earlier one
+    /// changed them, or it set them back. The default, and any host that cannot tell: no.
+    fn formatting_at_start(&mut self) -> bool {
         false
     }
     /// Drops host objects. Called before the next call and when the session closes.

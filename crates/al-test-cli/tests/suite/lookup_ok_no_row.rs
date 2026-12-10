@@ -1,5 +1,5 @@
 //! `Page.RunModal(Id, Rec)` whose handler answers OK on a lookup page that shows no row (an empty view of a list that has no
-//! new-row line, ui-handlers/TestPageModalNewRowLine_Tests.al:164 NotEditable_RunModalById_HasNoNewRowLine), and a page variable
+//! new-row line, corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine NotEditable_RunModalById_HasNoNewRowLine), and a page variable
 //! in lookup mode on such a view.
 
 use al_test_cli::report::Outcome;
@@ -29,9 +29,9 @@ fn outcomes(tests: &str) -> Vec<(String, Outcome)> {
 }
 
 // OK on that page has no OK action: the call fails with TestActionNotFound and Rec comes back without its filters, its values
-// kept (corpus PR 896, pages/run-modal/Y9LookupNoRow.al Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok,
+// kept (corpus PR 896, corpus:"LT Y9 Lookup No Row" Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok,
 // _EmptyTable_PrefilledRec_Ok, _EmptyTable_ReadOnlyList_Ok: a page id). On a row it is LookupOK with that row. Page.RunModal(0, Rec)
-// with a filter in group 0 only is refused (`lookup_page_from_table`, ui-handlers/Y14LookupNoRow.al).
+// with a filter in group 0 only is refused (`lookup_page_from_table`, corpus:"LT Y14 LK Tests").
 #[test]
 fn ok_on_a_static_lookup_page_without_a_row_is_not_found() {
     let o = outcomes(
@@ -59,7 +59,7 @@ fn ok_on_a_static_lookup_page_without_a_row_is_not_found() {
     assert_eq!(o[1].1, Outcome::Pass, "{:?}", o[1]);
 }
 
-// testpage/P129PageMisc.al:726 TV_GetRecord_AfterLookupOk_FilteredToNoRow and :772
+// corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow TV_GetRecord_AfterLookupOk_FilteredToNoRow and corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
 // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow: a list page variable with LookupMode(true) whose view shows no row has
 // no OK action (TestActionNotFound); Cancel closes it with LookupCancel.
 #[test]
@@ -122,9 +122,9 @@ fn get_record_of_a_page_closed_on_no_row_of_a_table_with_rows_is_blank() {
     }
 }
 
-// pages/run-modal/PageTypedHandlerRec.al:214-266 (PageVariable_LookupMode_HandlerSetRecord_LookupOK, _Cancel):
+// corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_LookupOK, corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_Cancel (PageVariable_LookupMode_HandlerSetRecord_LookupOK, _Cancel):
 // a Page-typed handler that calls SetRecord leaves that record on the page; GetRecord afterwards hands it back, for LookupOK and
-// Cancel. A view the test set with SetTableView does not bound the page's Rec (PageTypedHandlerRec.al:116
+// Cancel. A view the test set with SetTableView does not bound the page's Rec (corpus:"LT THR Tests"/SettableView_ThenAssignRecOutsideView
 // SettableView_ThenAssignRecOutsideView), so the same holds after SetTableView.
 #[test]
 fn get_record_after_a_typed_handler_set_the_record() {

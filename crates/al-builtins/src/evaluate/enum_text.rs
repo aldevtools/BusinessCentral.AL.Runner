@@ -6,8 +6,8 @@ use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
 /// An enum reads an ordinal (also one no member has), a member name in any case or a caption, with format 0 and with format 9
-/// (types/ProbeTypeFormsAndFilters.al:Enum_Evaluate_Forms, BC 27.5; the InitValue of a field reads a name the same way,
-/// types/TestBlankEnumInitTests.Codeunit.al:92). A text that is none of these is rejected. `place`: the target the lowering
+/// (corpus:"Probe Type Forms"/Enum_Evaluate_Forms, BC 27.5; the InitValue of a field reads a name the same way,
+/// corpus:"BEI Blank Enum Init Tests"/EvaluateMatchesBlankMemberAndRejectsNonMember). A text that is none of these is rejected. `place`: the target the lowering
 /// chose the id for (an Enum variable of the routine's `var` section, an Enum field named directly, or another place).
 /// `format_zero`: the format number is 0.
 pub(super) fn enum_text(
@@ -20,17 +20,17 @@ pub(super) fn enum_text(
     let Some(members) = c.enum_members(*id) else {
         return unsupported("Evaluate into an Enum without its members");
     };
-    // White space around the text is ignored (types/W7EvaluateTests.al:EvaluateIntoAnEnum_DefaultFormat,
+    // White space around the text is ignored (corpus:"W7 Evaluate Probes"/EvaluateIntoAnEnum_DefaultFormat,
     // ` Second ` gives Second).
     let original = text.clone();
-    // NUL alone reads as the empty text (format-evaluate/format-matrix/FMEvalEnum.al:214-216, corpus PR 1256).
+    // NUL alone reads as the empty text (corpus:"LT FM Eval Enum"/Evaluate_Enum_3, corpus PR 1256).
     let text = if text.as_str() == "\0" { "" } else { text.trim() };
     let digits = text.strip_prefix('+').unwrap_or(text);
     let ordinal = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
         .then(|| digits.parse::<i32>().ok())
         .flatten();
     // A sign is allowed before the digits and an ordinal no member has is kept, with format 9 too
-    // (P86Eval.al, codeunit "LT P86 Eval Enum": `+5`, `00`, `11`).
+    // (corpus:"LT P86 Eval Enum": `+5`, `00`, `11`).
     // The captions a translation file could change in the language in force are refused (ADR-053 step 1).
     if let Some(why) = c.enum_caption_refused(*id, None) {
         return unsupported(why);
@@ -38,9 +38,11 @@ pub(super) fn enum_text(
     let captions = c.enum_captions(*id);
     // Under a translation file (ADR-053 step 2) a translated caption, a member name and the source caption of a value the
     // file leaves untranslated are accepted; the source caption of a translated value is not
-    // (localization/app-xliff/TaXliff.al:139-142: `Vrijgegeven` true|1, `Released` false|0, `Rel` true|1, `Finished` true|2
-    // under 1043; al-runner issue 5772 under 2067). An ordinal, and the error a rejected text raises, are not pinned
-    // (ADR-053 P11).
+    // (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate: `Vrijgegeven` true|1, `Released` false|0, `Rel` true|1, `Finished` true|2
+    // under 1043; al-runner issue 5772 under 2067). The ordinal step: the ordinal of a value reads that
+    // value (corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch: `10` true|10 under 1043, an extension value); the step reads no
+    // caption and no declaring app, so a base value and an enum no extension extends compose from it. An ordinal no value
+    // has, and the error a rejected text raises, are not pinned (ADR-053 P11).
     let mut forced = None;
     let source = c.enum_source_captions(*id);
     let translated_file = source.is_some();
@@ -50,9 +52,9 @@ pub(super) fn enum_text(
         });
         if let Some((o, _)) = translated {
             forced = Some(*o);
-        } else if ordinal.is_some() {
+        } else if ordinal.is_some_and(|v| !members.iter().any(|(o, _)| *o == v)) {
             return unsupported(format!(
-                "Evaluate of the ordinal `{text}` into an Enum whose captions a translation file changes (not pinned)"
+                "Evaluate of the ordinal `{text}`, which no value has, into an Enum whose captions a translation file changes (not pinned)"
             ));
         }
     }
@@ -61,10 +63,10 @@ pub(super) fn enum_text(
         .or_else(|| {
             members
                 .iter()
-                // A blank member matches the blank text (types/TestBlankEnumInitTests.Codeunit.al:
+                // A blank member matches the blank text (corpus:"BEI Blank Enum Init Tests":
                 // EvaluateMatchesBlankMemberAndRejectsNonMember).
                 // A value named `""` reads the blank text only while no Caption replaces its (empty) name; a value named `" "`
-                // reads it with or without a Caption (format-evaluate/format-matrix/FMOptionBlankEnum.al EnumBlank_FQCap_Evaluate
+                // reads it with or without a Caption (corpus:"LT OB Enum" EnumBlank_FQCap_Evaluate
                 // `ev_empty` No, EnumBlank_QS2Cap_Evaluate `ev_empty` Yes|2).
                 .find(|(o, n)| {
                     n.trim().eq_ignore_ascii_case(text)
@@ -115,7 +117,7 @@ pub(super) fn enum_text(
 }
 
 /// A blank text that matched no member name: the member with a name and a blank Caption it names, if any. With no such member it
-/// names none (types/TestBlankEnumInitTests.Codeunit.al: EvaluateMatchesBlankMemberAndRejectsNonMember). With such members, no
+/// names none (corpus:"BEI Blank Enum Init Tests": EvaluateMatchesBlankMemberAndRejectsNonMember). With such members, no
 /// member with a blank name, no translation file and every such Caption `' '` or `''`, on the assumption
 /// [`Assumption::EnumBlankTextNamedBlankCaption`], with format number 0:
 /// - the first of them, under GlobalLanguage 1033, into an Enum variable, or into an Enum field when it is the only one and its

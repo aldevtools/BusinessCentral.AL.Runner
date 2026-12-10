@@ -139,7 +139,7 @@ local procedure Seed() var R: Record \"FP Row\"; Log: Codeunit \"FP Log\"; begin
   R.\"No.\" := 11; R.Link := 1; R.Insert(); R.\"No.\" := 12; R.Link := 1; R.Insert(); R.\"No.\" := 31; R.Link := 3; R.Insert();
   Commit(); Log.Take(); end;";
 
-// errors/TestUnhandledUiAndDialogDefaults.al:68-107 (one space, MissingUIHandler, page ids)
+// corpus:"Probe Unhandled Ui" (one space, MissingUIHandler, page ids)
 #[test]
 fn unhandled_ui_text_and_code() {
     passes(&format!(
@@ -157,8 +157,8 @@ fn unhandled_ui_text_and_code() {
     ));
 }
 
-// testpage/parts/TestPartTriggerOrderAndRefresh.al:236-247 and the close order of
-// testpage/parts/TestPartCloseLinkEditableContracts.al
+// corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage and the close order of
+// corpus:"Probe Part Close Link"
 #[test]
 fn part_init_and_close_order() {
     passes(&format!(
@@ -170,7 +170,7 @@ fn part_init_and_close_order() {
     ));
 }
 
-// testpage/parts/TestPartTriggerOrderAndRefresh.al:316-340 and testpage/TestPageRuntimeContracts.al:245-278
+// corpus:"Probe Part Triggers"/Part_BlankLine_RunsOnNewRecord, corpus:"Probe Part Triggers"/TestPart_NotOnThePage_FullTextShapeAndCode and corpus:"Probe TestPage Contracts"/TestPage_FieldNotOnThePage_FullTextShapeAndCode, corpus:"Probe TestPage Contracts"/TestPage_GetField_WithAnIdThatIsNotThere_NamesTheId
 #[test]
 fn not_found_ids_and_codes() {
     passes(&format!(
@@ -187,7 +187,7 @@ fn not_found_ids_and_codes() {
     ));
 }
 
-// testpage/TestPageLabelControlContracts.al:131-145 (BC 27.5): an action with no OnAction trigger and no RunObject is
+// corpus:"Probe Page Label Control"/Label_IsATestPageMember_WithItsCaption, corpus:"Probe Page Label Control"/ActionWithoutAnOnActionTrigger_IsNotOnTheTestPage (BC 27.5): an action with no OnAction trigger and no RunObject is
 // not on the TestPage: naming it raises "The action with ID = <n> is not found on the page." / TestActionNotFound.
 #[test]
 fn an_action_without_behaviour_is_not_on_the_test_page() {
@@ -219,7 +219,7 @@ fn clear_all_resets_the_globals_and_keeps_the_record() {
     ));
 }
 
-// testpage/TestPageCloseTriggersSelectionCardPageContracts.al:250-285 (BC 27.5): Page.GetRecord after RunModal gives the
+// corpus:"Probe Page Close Selection"/SetSelectionFilter_OnAListPositionedOnARow_FiltersToThatRow, corpus:"Probe Page Close Selection"/PickRowTwoHandler, corpus:"Probe Page Close Selection"/CancelOnRowThreeHandler, corpus:"Probe Page Close Selection"/GetRecord_AfterOk_IsThePickedRow (BC 27.5): Page.GetRecord after RunModal gives the
 // row the page was positioned on when it closed: the picked row after OK, the last positioned row after Cancel.
 #[test]
 fn get_record_is_the_row_the_page_closed_on() {
@@ -236,7 +236,7 @@ fn get_record_is_the_row_the_page_closed_on() {
     ));
 }
 
-// testpage/TestPageCloseTriggersSelectionCardPageContracts.al:239-250: SetSelectionFilter on a list positioned on a row
+// corpus:"Probe Page Close Selection"/SetSelectionFilter_OnAListPositionedOnARow_FiltersToThatRow: SetSelectionFilter on a list positioned on a row
 // filters the record to that row.
 #[test]
 fn set_selection_filter_filters_to_the_row_the_list_stands_on() {
@@ -248,7 +248,7 @@ fn set_selection_filter_filters_to_the_row_the_list_stands_on() {
     ));
 }
 
-// recordref-fieldref/PWRefusedBuiltins.al:78-107 (BC 27.5): Report.ObjectId(false) is `Report <id>`, ObjectId(true) and ObjectId()
+// corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport, corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInReportWithoutCaption, corpus:"PW Refused Builtins Probe"/ReportObjectId_ReportVariable (BC 27.5): Report.ObjectId(false) is `Report <id>`, ObjectId(true) and ObjectId()
 // `Report <Caption>`, the report's name when it has no Caption.
 #[test]
 fn report_object_id_reads_the_id_or_the_caption() {
@@ -278,7 +278,7 @@ fn report_skip_break_quit_and_filters() {
     ));
 }
 
-// pages/run-modal/TestPageModalResultsAndTriggersContracts.al:
+// corpus:"Probe Modal Results":
 // RunModal_Dialog_StaticVersusVariable_ReportedAction
 #[test]
 fn static_run_modal_reports_the_lookup_actions() {
@@ -290,7 +290,7 @@ fn static_run_modal_reports_the_lookup_actions() {
     ));
 }
 
-// testpage/parts/TestPartCloseLinkEditableContracts.al:
+// corpus:"Probe Part Close Link":
 // Parts_EnabledReadsTheControl_EditableFalseDoesNotBlockWrites
 #[test]
 fn editable_false_part_still_takes_writes() {
@@ -303,7 +303,7 @@ fn editable_false_part_still_takes_writes() {
 }
 
 // Page.RunModal(Id, Rec, Field) with a handler that does not answer LookupOK (Segment Line.RunCreateInteraction, Tests-Marketing, 33 tests):
-// the field is kept (ui-handlers/F3TrappedAndModal.al:248 Card_PageTypedHandler); the unhandled case is pinned by errors/last-error/P70_06RunModalField.al.
+// the field is kept (corpus:"LT F3 RunModal Field"/Card_PageTypedHandler Card_PageTypedHandler); the unhandled case is pinned by corpus:"LT P70 RunModal Field".
 #[test]
 fn run_modal_with_a_field_argument_and_a_handler_that_does_not_answer_lookup_ok() {
     passes(&format!(
@@ -318,7 +318,7 @@ fn run_modal_with_a_field_argument_and_a_handler_that_does_not_answer_lookup_ok(
 }
 
 // With a TestPage handler that answers OK the field argument changes nothing (pages/parts/
-// P106RunStatic.al:141-866; al-runner issue 5753).
+// corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Filtered, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Card, corpus:"LT P106 Run Static"/P106_RunModal_Group_Variants, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_Run_LiteralNumbers, corpus:"LT P106 Run Static"/P106_RunModal_LiteralNumbers, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerFieldOfAnotherTable, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerVariableFromAnotherTable, corpus:"LT P106 Run Static"/TryRunModal, corpus:"LT P106 Run Static"/RpRoListH, corpus:"LT P106 Run Static"/RpRoListPlainH, corpus:"LT P106 Run Static"/RpFilters, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecord, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecordOutsideFilter, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_ReadOnlyList_NoFilter, corpus:"LT P106 Run Static"/RP_Run_FieldArg_FilterGroup2_GoToRecord; al-runner issue 5753).
 #[test]
 fn run_modal_with_a_field_argument_and_lookup_ok_runs() {
     let r = outcomes(

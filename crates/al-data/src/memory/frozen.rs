@@ -96,6 +96,7 @@ pub fn not_shareable(v: &Value) -> Option<&'static str> {
         | Value::Unknown(_) => None,
         // Not in a stored row, and `to_bytes` does not write them either (the same rule, decision 3).
         Value::TextConst(..) => Some("TextConst"),
+        Value::CaptionedOption(_) => Some("CaptionedOption"),
         Value::SqlCount(_) => Some("SqlCount"),
         Value::PlaceholderSize(..) => Some("PlaceholderSize"),
         // Handles: `Rc`, bound to their thread.
@@ -137,7 +138,6 @@ impl MemStore {
     /// The first value of the committed tables, in table and key order, for which `blocks` says true: where it is and
     /// what it is.
     pub fn first_value_where(&self, blocks: impl Fn(&Value) -> bool) -> Option<NotShareable> {
-        self.footprint_everything("a read of every table");
         self.committed.iter().find_map(|((company, object), rows)| {
             rows.iter().find_map(|(k, r)| {
                 let at = |in_key: bool, vals: &[Value]| {
@@ -210,7 +210,7 @@ impl FrozenStore {
             copies: store.committed_copies.clone(),
             source_stamps: store.committed_source_stamps.clone(),
             emptied: store.committed_emptied.clone(),
-            written: store.written.clone(),
+            written: store.committed_written.clone(),
             dropped_backed_companies: store.committed_dropped_backed_companies.clone(),
             unknown_cols: store.unknown_cols.clone(),
             accent_cols: store.accent_cols.clone(),
@@ -226,13 +226,11 @@ impl FrozenStore {
         let mut tables = self.tables.clone();
         for h in &self.held {
             let mut r = al_builtins::value_codec::Reader::new(&h.bytes);
-            let table: super::Table = (0..h.rows)
-                .map(|_| {
-                    let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
-                    let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
-                    (super::Key::in_table(k, &h.pk_storage), row)
-                })
-                .collect();
+            let table = super::Table::of_rows((0..h.rows).map(|_| {
+                let k = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
+                let row = al_builtins::value_codec::decode_row(&mut r).expect("bytes `freeze` wrote");
+                (super::Key::in_table(k, &h.pk_storage), row)
+            }));
             tables.insert(h.slot.clone(), table);
         }
         MemStore {
@@ -251,6 +249,7 @@ impl FrozenStore {
             emptied: self.emptied.clone(),
             committed_emptied: self.emptied.clone(),
             written: self.written.clone(),
+            committed_written: self.written.clone(),
             dropped_backed_companies: self.dropped_backed_companies.clone(),
             committed_dropped_backed_companies: self.dropped_backed_companies.clone(),
             unknown_cols: self.unknown_cols.clone(),

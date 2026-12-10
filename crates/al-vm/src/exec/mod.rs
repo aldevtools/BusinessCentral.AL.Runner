@@ -34,8 +34,22 @@ pub(crate) enum Op {
         d: u16,
         k: u32,
     },
+    /// `d := constant k`, a Decimal literal beside another Decimal literal in a binary expression, as main builds it: a
+    /// literal at the limit keeps its digits (`interp::literal_beside_literal`), so the two give BC's folded value as main
+    /// does.
+    ConstBesideLiteral {
+        d: u16,
+        k: u32,
+    },
     /// `d := Global i`.
     LoadGlobal {
+        d: u16,
+        i: u32,
+    },
+    /// `d := Global i`, the receiver of a builtin that may write it and read nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the value is one it reads nothing of (`unread_value`), a write, so the
+    /// mark of a single instance is not checked; otherwise a read.
+    LoadGlobalUnread {
         d: u16,
         i: u32,
     },
@@ -65,6 +79,15 @@ pub(crate) enum Op {
         a: u16,
         /// The source is a direct FieldRef.Value read and the destination is a record field.
         fr: bool,
+        /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
+        /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
+        own: Option<ir::BinOp>,
+    },
+    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
+    /// `Session::store_record_of_variant`).
+    StoreRecordOfVariant {
+        p: u32,
+        a: u16,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -246,7 +269,8 @@ pub(crate) enum Op {
         a: u16,
         t: u32,
     },
-    /// The stop flag is checked at each round of a loop.
+    /// The stop flag is checked at each round of a loop (`while`, `repeat`, `for`, `foreach`); `run_chunk` checks it at
+    /// each call of a routine.
     CheckStop,
     /// `d := the position of the call stack's top` (a loop remembers its line).
     SavePos {
@@ -477,7 +501,7 @@ pub(crate) struct CallSite {
     /// `Session::call_field_reads` says. Empty for almost every call.
     pub field_reads: Box<[(u16, crate::blob_transfer::FieldRead)]>,
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
-    /// argument index (`records::Session::own_local_args`). Empty for almost every call.
+    /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
 }
 
@@ -525,6 +549,7 @@ pub(crate) enum AuxSite {
     EnumImpl {
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     Control {
         control: usize,
@@ -538,6 +563,12 @@ pub(crate) enum AuxSite {
         /// The query is a global variable of the routine's object: its slot (`query_reopen`).
         global: Option<usize>,
     },
+    /// The value `:=` or a loop stores into `var` Decimal parameter `i` (`Session::var_decimal_store`): checked before the
+    /// store for a right side `var_decimal_field::checked_store` names (`store`), and marking the parameter written.
+    VarDecimal {
+        i: u16,
+        store: Option<al_builtins::ops::VarStore>,
+    },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {
         stub: String,
@@ -548,6 +579,18 @@ pub(crate) enum AuxSite {
     Fit {
         max: u32,
         why: String,
+    },
+    /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
+    /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
+    HeldBackCompare {
+        op: ir::BinOp,
+        left_pos: Option<usize>,
+        right: u16,
+        right_pos: Option<usize>,
+    },
+    /// `or` of the comparison of a `HeldBackCompare` in `a` and the operand in `other` (`records::discarded_xrec_read::joined`).
+    HeldBackOr {
+        other: u16,
     },
 }
 
@@ -580,7 +623,7 @@ pub(crate) struct ForeachSite {
     pub items: u16,
     pub at: u16,
     /// Registers that hold the List being run over and its version at the start: a change to the list ends the loop with an error
-    /// (collections/RefSemantics.al:Foreach_ListAddWhileIterating).
+    /// (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating).
     pub watch: u16,
     pub ver: u16,
     /// The collection when it is a variable (the text of the error of a .NET variable that holds nothing).
@@ -656,6 +699,9 @@ pub(crate) struct Chunk {
     pub nlocals: u16,
     /// Temporaries after the locals.
     pub temps: u16,
+    /// The slots of the report variables the routine declares (not its parameters), for `Frame::declared_reports`. Empty
+    /// for almost every routine.
+    pub report_locals: Vec<usize>,
 }
 
 /// One lazily built chunk per routine, per object. The table is sized from the object heads, so building it makes no

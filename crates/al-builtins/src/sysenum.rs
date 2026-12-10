@@ -13,7 +13,7 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
         "fieldclass" => Some(&["Normal", "FlowField", "FlowFilter"]),
         // SecurityFilter ordinals are measured on BC 27.5: Validated 0, Filtered 1, Ignored 2,
         // Disallowed 3, read with Format(x, 0, 2) and Evaluate from a number
-        // (recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:36-43).
+        // (corpus:"Probe Platform Options"/SecurityFilter_Ordinals).
         "securityfilter" => Some(&["Validated", "Filtered", "Ignored", "Disallowed"]),
         "isolationlevel" => Some(&[
             "Default",
@@ -23,7 +23,7 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
             "UpdLock",
         ]),
         // The platform's object type option: AL names seven of these members (corpus
-        // session-system/TestWebServiceActionContext.al:176-190 lists exactly Table, Page, Report,
+        // corpus:"Test WebServiceActionContext"/WSAC_FreshInstance_HasZeroObjectId, corpus:"Test WebServiceActionContext"/WSAC_FreshInstance_ObjectTypeIsNotAnyAssignableMember lists exactly Table, Page, Report,
         // Codeunit, XmlPort, Query and MenuSuite), the zero value `TableData` is not one of them
         // (the fresh value of `WebServiceActionContext.GetObjectType`). The ordinals are the C/AL
         // object type option's (docs/probes-needed.md); blank names are ordinals AL cannot name.
@@ -40,19 +40,19 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
             "Query",
         ]),
         // Five members over four values: Get and Updated are both 200
-        // (session-system/TestWebServiceActionContext.al:100-110).
+        // (the file header of corpus:"Test WebServiceActionContext").
         // Declaration order of the platform's Verbosity: Critical first, so Error is not the zero
-        // value (errors/errorinfo/TestErrorInfoType.al:30-34).
+        // value (the file header of corpus:"Test ErrorInfo Type").
         "verbosity" => Some(&["Critical", "Error", "Warning", "Normal", "Verbose"]),
         // Microsoft docs, TelemetryScope: ExtensionPublisher, then All. Only passed to
         // Session.LogMessage, which changes nothing AL can see, so the ordinals are not pinned.
         "telemetryscope" => Some(&["ExtensionPublisher", "All"]),
         // Four members with the ordinals 1 to 4; a cleared value is 0, which has no name and formats as `0`
-        // (format-evaluate/ACSecurityOperationResult.al:31-38 AC_SecurityOperationResult_Format, :62-68 _Variable). The blank
+        // (corpus:"LT AC SecOp Result Format"/AC_SecurityOperationResult_Format AC_SecurityOperationResult_Format, corpus:"LT AC SecOp Result Format"/AC_SecurityOperationResult_Variable _Variable). The blank
         // name is the ordinal AL cannot name.
         "securityoperationresult" => Some(&["", "Success", "ClientError", "Failure", "Timeout"]),
         // All 19 members with their ordinals, Other 0 to Euii 18
-        // (format-evaluate/ACAuditCategory.al:83-101 AC_AuditCategory_FormatOrdinal; names :37-55).
+        // (corpus:"LT AC Audit Category Format"/AC_AuditCategory_FormatOrdinal AC_AuditCategory_FormatOrdinal; names corpus:"LT AC Audit Category Format"/AC_AuditCategory_FormatText).
         "auditcategory" => Some(&[
             "Other",
             "UserManagement",
@@ -84,7 +84,7 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
             "SystemMetadata",
             "AnonymousData",
         ]),
-        // The platform's members and ordinals, probed (format-evaluate/W5TableConnections.al:`members`, `crm_format_2`,
+        // The platform's members and ordinals, probed (corpus:"W5 TableConn Tests":`members`, `crm_format_2`,
         // `externalsql_format_2`): CRM 0, ExternalSQL 1, Exchange 2, MicrosoftGraph 3, Query 4.
         "tableconnectiontype" => Some(&["CRM", "ExternalSQL", "Exchange", "MicrosoftGraph", "Query"]),
         // The members in the order the documentation lists them (TransactionType option type); the
@@ -94,17 +94,17 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
         // test names the members or pins an ordinal, so nothing may print the number (docs/probes-needed.md,
         // "ReportLayoutType"). Base Application compares it with `ReportLayoutType::Word` and `::RDLC`.
         "reportlayouttype" => Some(&["RDLC", "Word", "Excel", "Custom"]),
-        // The platform's ordinals (text/PnBReportSaveAs.al:392-396 OtherFormats_NoLayout): Excel 1, Pdf 2,
+        // The platform's ordinals (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout OtherFormats_NoLayout): Excel 1, Pdf 2,
         // Word 3, Xml 4, Html 5. Ordinal 0 has no name AL can use.
         "reportformat" => Some(&["", "Excel", "Pdf", "Word", "Xml", "Html"]),
         "errortype" => Some(&["Client", "Internal"]),
         // The members in the documentation's order (HttpRequestType option type). A handler formats the value
-        // (`Get`, `Head`: session-system/PZHttpHandler.al on the staging branch); the ordinals are not pinned and nothing may
+        // (`Get`, `Head`: corpus:"PZ Http Handler" on the staging branch); the ordinals are not pinned and nothing may
         // print them.
         "httprequesttype" => Some(&[
             "Unknown", "Get", "Delete", "Post", "Put", "Patch", "Options", "Head", "Connect", "Trace",
         ]),
-        // The platform's ordinals, probed on BC 27.5 and 29.0 (types/PWMisc.al:ClientType_OrdinalsAndNames, evaluated from
+        // The platform's ordinals, probed on BC 27.5 and 29.0 (corpus:"PX2 Misc Probe"/ClientType_OrdinalsAndNames, evaluated from
         // 0 to 30; nothing above 15): Current 0, Default 1, Windows 2, Web 3, SOAP 4, OData 5, NAS 6, Background 7,
         // Management 8, Tablet 9, Phone 10, Desktop 11, Teams 12, ODataV4 13, Api 14, ChildSession 15.
         "clienttype" => Some(&[
@@ -128,12 +128,12 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
         // The report's default layout and a test codeunit's TestPermissions at their platform ordinals: None 0, RDLC 1, Word 2,
         // Excel 3; InheritFromTestCodeunit 0, Restrictive 1, NonRestrictive 2, Disabled 3 (format-evaluate/
         // SoEvaluateSystemOptions.al:1888 and :2154, Names and Numbers). Report.DefaultLayout(Number) formats RDLC, Word, Excel
-        // and None (metadata/platform-tables/ReportMetadata.al:272, reports/runtime/YReportPropsTests.al:236); Custom is a
+        // and None (corpus:"LT P175 Report Metadata"/P175_DefaultLayout_PerReport, reports/runtime/YReportPropsTests.al:236); Custom is a
         // member of the Report Metadata column that Evaluate does not read, its ordinal is not pinned.
         "defaultlayout" => Some(&["None", "RDLC", "Word", "Excel", "Custom"]),
         "testpermissions" => Some(&["InheritFromTestCodeunit", "Restrictive", "NonRestrictive", "Disabled"]),
         "datascope" => Some(&["Module", "Company", "User", "CompanyAndUser"]),
-        // Normal and Install are pinned (install-upgrade/TestInstallEnvVisible_Tests.al:90-127). The ordinals are Normal 0,
+        // Normal and Install are pinned (corpus:"Test Install Env Visible"). The ordinals are Normal 0,
         // Install 1, Uninstall 2, Upgrade 3 (format-evaluate/SoEvaluateSystemOptions.al:2678); the blank name is Uninstall,
         // which the runtime does not let AL name (`system_option_eval::hidden_name`).
         "executioncontext" => Some(&["Normal", "Install", "", "Upgrade"]),
@@ -145,8 +145,9 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
         "notificationscope" => Some(&["LocalScope", "GlobalScope"]),
         "webserviceactionresultcode" => Some(&["None", "Get", "Created", "Updated", "Deleted"]),
         // The StyleExpr member type. The ordinals (None 1 to Subordinate 11) and the value 0 of a variable never assigned or cleared,
-        // which has no member and formats as `0`, are read with Format(x, 0, 2) and Format(x) (types/page-style/PageStyle.al:
-        // PageStyle_FormatNumber2_AllMembers, PageStyle_Variable_Clear). The empty name at 0 formats as its number.
+        // which has no member and formats as `0`, are read with Format(x, 0, 2) and Format(x) (corpus:"LT PageStyle FormatNumber2"/PageStyle_FormatNumber2_AllMembers,
+        // corpus:"LT PageStyle Format"/PageStyle_Format_AllMembers,
+        // corpus:"LT PageStyle Clear"/PageStyle_Variable_Clear). The empty name at 0 formats as its number.
         "pagestyle" => Some(&[
             "",
             "None",
@@ -162,7 +163,7 @@ pub fn members(name: &str) -> Option<&'static [&'static str]> {
             "Subordinate",
         ]),
         // The ErrorLevel of `CurrPage.EnqueueBackgroundTask`. Error is the zero value; the platform's ordinals are 0, 10 and 20
-        // (`platform_ordinal`), and Format(x, 0, 1) prints the name (format-evaluate/ACPageBackgroundTaskErrorLevel.al).
+        // (`platform_ordinal`), and Format(x, 0, 1) prints the name (corpus:"LT AC PBT Error Level Format").
         "pagebackgroundtaskerrorlevel" => Some(&["Error", "Warning", "Ignore"]),
         "fieldtype" => Some(&[
             "TableFilter",
@@ -216,8 +217,8 @@ pub fn rejected_number_past_members(members: &[String]) -> Option<usize> {
 
 /// For `AuditCategory` and `SecurityOperationResult`, the member names in the order the error of a failed `Evaluate` lists
 /// them, which is also the order whose first member the empty text evaluates to: AuditCategory in ordinal order
-/// (format-evaluate/ACAuditCategory.al:486-488), SecurityOperationResult as `Success, Failure, ClientError, Timeout`
-/// (format-evaluate/ACSecurityOperationResult.al:206-208, where the empty text gives ordinal 1).
+/// (corpus:"LT AC Audit Category Eval"/AC_AuditCategory_EvaluateInvalidA), SecurityOperationResult as `Success, Failure, ClientError, Timeout`
+/// (corpus:"LT AC SecOp Result Eval"/AC_SecurityOperationResult_EvaluateInvalid, where the empty text gives ordinal 1).
 pub fn audit_option_listing(members: &[String]) -> Option<&'static [&'static str]> {
     let same = |name: &str| {
         let known = members_static(name);
@@ -261,15 +262,15 @@ pub fn is_field_table_type(members: &[String]) -> bool {
 }
 
 /// Whether `members` is the `FieldType` option. AL cannot read its ordinals, so `Format(x, 0, 2)`
-/// prints the member name like any other format (recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:
+/// prints the member name like any other format (corpus:"Probe Platform Options":
 /// 76, "format 2 prints the name too, not an ordinal").
 pub fn ordinals_hidden(members: &[String], standard: i32) -> bool {
     let known = members_static("fieldtype");
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
-    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (ui-handlers/PnGActionOrdinals.al:MemberOrdinals). A FieldClass
+    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (corpus:"LT PnG Action Ordinals"/MemberOrdinals). A FieldClass
     // value shows its name in numbers 2 and 9 (format-evaluate/SoEvaluateSystemOptions.al:3769 FormatOfVariable_Members
     // `Normal|Normal|Normal|Normal|Normal`). The Field table's Class column has the same members but shows its number: the
-    // lowering sends it to `System.FormatOptionColumn#1` (:3826, metadata/platform-tables/R6890SystemFieldClassification.al:103).
+    // lowering sends it to `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
     same(known)
         || same(&crate::value::ACTION_MEMBERS)
         || (matches!(standard, 2 | 9) && same(members_static("fieldclass")))
@@ -288,7 +289,7 @@ pub fn is_page_background_task_error_level(members: &[String]) -> bool {
 }
 
 /// Whether `members` is the `SecurityFilter` option, the one platform option an ordinal can be
-/// evaluated into (recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:42).
+/// evaluated into (corpus:"Probe Platform Options"/SecurityFilter_Ordinals).
 pub fn is_security_filter(members: &[String]) -> bool {
     let known = members_static("securityfilter");
     members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b)
@@ -307,18 +308,46 @@ pub fn option_members(name: &str) -> Option<Vec<String>> {
 /// al-sema writes where such a value goes into a Variant): one shared list, so [`is_transaction_type`] tells it by identity from
 /// an Option with the same members (an app Option, the TransactionType field of "XmlPort Metadata").
 pub fn transaction_type_members() -> std::sync::Arc<[String]> {
-    static LIST: std::sync::OnceLock<std::sync::Arc<[String]>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| option_members("transactiontype").expect("known").into())
-        .clone()
+    transaction_type_list().clone()
+}
+
+fn transaction_type_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "transactiontype")
+}
+
+/// The one member list of a platform option whose values are told apart by identity, built once.
+type SharedList = std::sync::OnceLock<std::sync::Arc<[String]>>;
+
+fn shared_list(list: &'static SharedList, name: &str) -> &'static std::sync::Arc<[String]> {
+    list.get_or_init(|| option_members(name).expect("known").into())
 }
 
 /// Whether an option value with these members is a TransactionType value in a Variant (see [`transaction_type_members`]).
 pub fn is_transaction_type(members: &std::sync::Arc<[String]>) -> bool {
-    std::sync::Arc::ptr_eq(members, &transaction_type_members())
+    std::sync::Arc::ptr_eq(members, transaction_type_list())
+}
+
+/// The member list a value whose declared type is IsolationLevel carries into `Format` (al-sema writes
+/// `System.FromIsolationLevel#1` around the value) and into `Evaluate` of a local variable (`System.EvaluateIsolationLevelVariable#1`):
+/// one shared list, so [`is_declared_isolation_level`] tells it by identity from an Option with the same members.
+pub fn isolation_level_members() -> std::sync::Arc<[String]> {
+    isolation_level_list().clone()
+}
+
+fn isolation_level_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "isolationlevel")
+}
+
+/// Whether an option value with these members is an IsolationLevel value by its declared type (see [`isolation_level_members`]).
+/// [`is_isolation_level`] compares the member list only, which a user Option with the same members also has.
+pub fn is_declared_isolation_level(members: &std::sync::Arc<[String]>) -> bool {
+    std::sync::Arc::ptr_eq(members, isolation_level_list())
 }
 
 /// The platform enum a value of option type with these members belongs to, when it is one the `Is<Type>` tests of a Variant
-/// tell apart (types/variant/LTP89IsEnumsA.al and LTP89IsEnumsB.al: such a value is `IsAction`, say, and
+/// tell apart (corpus:"LT P89 Is Enums A" and corpus:"LT P89 Is Enums B": such a value is `IsAction`, say, and
 /// not `IsOption`). The members decide, so a user option with exactly these members counts as the platform one.
 pub fn kind_of(members: &[String]) -> Option<&'static str> {
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
@@ -385,7 +414,7 @@ pub fn is_platform(members: &[String]) -> bool {
 
 /// The ordinal the platform gives member `position` of a platform option whose ordinals are not its positions, shown by
 /// `Format(x, 0, 2)`: Verbosity and TelemetryScope count from 1, the web service result codes are the HTTP codes
-/// (errors/PnBErrorsCollections.al:VerbosityAndDataClassification_Ordinals,
+/// (corpus:"LT PnB ErrorInfo"/VerbosityAndDataClassification_Ordinals,
 /// WebServiceActionContext_Ordinals_AndDuplicateKey; session/TestLogMessage... `enum_ints`).
 pub fn platform_ordinal(members: &[String], position: i32) -> Option<i32> {
     let same = |name: &str| {
@@ -395,7 +424,7 @@ pub fn platform_ordinal(members: &[String], position: i32) -> Option<i32> {
     if same("verbosity") || same("telemetryscope") {
         return Some(position + 1);
     }
-    // Error 0, Warning 10, Ignore 20 (format-evaluate/ACPageBackgroundTaskErrorLevel.al:AC_PageBackgroundTaskErrorLevel_Format `ordinal_*`).
+    // Error 0, Warning 10, Ignore 20 (corpus:"LT AC PBT Error Level Format"/AC_PageBackgroundTaskErrorLevel_Format `ordinal_*`).
     if same("pagebackgroundtaskerrorlevel") {
         return Some(position * 10);
     }

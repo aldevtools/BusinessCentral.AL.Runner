@@ -17,12 +17,12 @@ pub struct Elem {
     pub attrs: Vec<(String, String)>,
     pub children: Vec<Node>,
     /// Read from `<x />`: an element the document closed in its start tag. `<x></x>` is false (an XmlPort import runs a leaf
-    /// text element's OnAfterAssignVariable twice for the first form only: QrXpContainerOccurs.al TR_EmptyLeaf_Import, writer
+    /// text element's OnAfterAssignVariable twice for the first form only: corpus:"LT QR XP Container Tests" TR_EmptyLeaf_Import, writer
     /// TR's branch al-runtime-rs-staging-tr). An element made in code is false.
     pub self_closed: bool,
     /// Whether the text directly inside the element came from CDATA sections, from plain text, or from both. Only an Xml
     /// import with PreserveWhiteSpace tells them apart: a CDATA section of white space only is kept, plain white space is not
-    /// (xmlports/Y91XpTests.al:149 `cdata_space`, :214 `n_cdata_space`).
+    /// (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1#'cdata_space' `cdata_space`, corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_3#'n_cdata_space' `n_cdata_space`).
     pub text_source: TextSource,
 }
 
@@ -98,19 +98,20 @@ pub enum ReadFailure {
     Malformed(Option<String>),
     /// Well-formed, but uses something the runtime does not read yet.
     Unsupported(String),
+    /// Well-formed, with the root element in namespace `ns` (by `prefix`, empty for a default namespace), which the port
+    /// reports (al-vm xmlports/import_xml.rs).
+    RootInNamespace { prefix: String, local: String, ns: String },
 }
-
-/// The start of the `ReadFailure::Unsupported` text for a root element in a namespace; the local name follows.
-pub const ROOT_IN_NAMESPACE: &str = "a root element in a namespace: ";
 
 /// Reads the root element of `text`.
 pub fn parse(text: &str) -> Result<Elem, ReadFailure> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    match crate::xml::read_tree(text) {
-        Ok(Ok(e)) => Ok(e),
-        Ok(Err(message)) => Err(ReadFailure::Malformed(message)),
-        Err(why) => Err(ReadFailure::Unsupported(why)),
-    }
+    crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), None)
+}
+
+/// Reads the root element of `text` as `parse` does, and a root written with `prefix` in namespace `uri` as well: its name
+/// keeps the prefix (`p:Items`) and its declaration of the prefix stays an attribute (al-vm xmlports/prefixed_import.rs).
+pub fn parse_prefixed_root(text: &str, prefix: &str, uri: &str) -> Result<Elem, ReadFailure> {
+    crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), Some((prefix, uri)))
 }
 
 /// What an import into a port whose elements are all in one namespace (`UseDefaultNamespace = true`) finds in a document.
@@ -127,10 +128,11 @@ pub enum InNamespace {
     RootAttributeInNamespace(String),
 }
 
-/// Reads the root element of `text` for a port whose elements are all in namespace `ns`.
-pub fn parse_in_namespace(text: &str, ns: &str) -> Result<InNamespace, ReadFailure> {
+/// Reads the root element of `text` for a port whose elements are all in namespace `ns`; `root_decls` are the Namespaces of a
+/// port that no element uses, else empty (see `xml::read_tree_in`).
+pub fn parse_in_namespace(text: &str, ns: &str, root_decls: &[(String, String)]) -> Result<InNamespace, ReadFailure> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    match crate::xml::read_tree_in(text, ns) {
+    match crate::xml::read_tree_in(text, ns, root_decls) {
         Ok(Ok(e)) => Ok(e),
         Ok(Err(message)) => Err(ReadFailure::Malformed(message)),
         Err(why) => Err(ReadFailure::Unsupported(why)),
@@ -139,7 +141,7 @@ pub fn parse_in_namespace(text: &str, ns: &str) -> Result<InNamespace, ReadFailu
 
 /// The document text as an export writes it: the declaration, a carriage return and a line feed, then the root with
 /// two spaces of indentation per level. An element without content is `<X />`; an element with
-/// text only is on one line (xmlports/TestXmlPortExportImportContracts.al:XmlPortExport_Document_FullText reads it line by line, which drops the CR; the lengths in xmlports/import/XpTExportBasic.al count it).
+/// text only is on one line (corpus:"Probe XmlPort Contracts"/XmlPortExport_Document_FullText reads it line by line, which drops the CR; the lengths in corpus:"LT XpT Export Basic" count it).
 pub fn serialize(root: &Elem) -> String {
     serialize_as(root, "UTF-16")
 }
@@ -152,7 +154,7 @@ pub fn serialize_as(root: &Elem, encoding: &str) -> String {
 }
 
 /// A document of several root elements one after the other, as an xmlport whose root is a table element writes one root
-/// element per row (corpus metadata/platform-tables/AgXmlPortImport.al:584 QX_RootTableElement_Export_TwoRows).
+/// element per row (corpus:"LT AG XP Import"/QX_RootTableElement_Export_TwoRows QX_RootTableElement_Export_TwoRows).
 pub fn serialize_roots(roots: &[Elem], encoding: &str) -> String {
     let mut out = format!("<?xml version=\"1.0\" encoding=\"{encoding}\" standalone=\"no\"?>\r\n");
     for (i, r) in roots.iter().enumerate() {
@@ -167,8 +169,8 @@ pub fn serialize_roots(roots: &[Elem], encoding: &str) -> String {
 /// An element on one line with no indentation: `<Item><Id>1</Id></Item>`. `None` when an element has no text (how an
 /// empty value is written without indentation is not pinned) or holds attributes.
 pub fn compact(e: &Elem) -> Option<String> {
-    // Attributes in order and an element without content as `<Name />` (xmlports/shapes-properties/BdXmlPort.al:473
-    // BdInlineSchema_Attributes, :436 BdInlineSchema_FieldTypesEmptyValues: `<Row Id="1" ... Note="">`, `<Name />`). An
+    // Attributes in order and an element without content as `<Name />` (corpus:"BD XmlPort Tests"/BdInlineSchema_Attributes
+    // BdInlineSchema_Attributes, corpus:"BD XmlPort Tests"/BdInlineSchema_FieldTypesEmptyValues BdInlineSchema_FieldTypesEmptyValues: `<Row Id="1" ... Note="">`, `<Name />`). An
     // element with attributes and no content is not pinned.
     fn go(e: &Elem, out: &mut String) -> Option<()> {
         let empty = e.children.iter().all(|c| matches!(c, Node::Text(t) if t.is_empty()));
@@ -207,7 +209,7 @@ pub fn compact(e: &Elem) -> Option<String> {
 }
 
 /// `escape` of `s`, with a control character other than tab, line feed and carriage return written as a character reference
-/// in capital hex digits, `&#x1;`, `&#xB;`, `&#x1B;` (xmlports/shapes-properties/Y83XpMiscTests.al:Xml_ControlChar_Export_1..3,
+/// in capital hex digits, `&#x1;`, `&#xB;`, `&#x1B;` (corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_1, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_2, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_3,
 /// needs the corpus bump; XML 1.0 and 1.1 ports alike). DEL, NEL and the line separator stay as they are.
 fn escape_with_refs(s: &str, out: &mut String, escape: fn(&str, &mut String)) {
     let mut start = 0;
@@ -298,7 +300,7 @@ pub fn line_ends_to_lf(e: &mut Elem) {
 
 /// A serialized document with every line feed that no carriage return comes before written as a carriage return and a line
 /// feed, as an XmlPort export writes a line end of a text value: LF, CR LF and a lone CR all become CR LF (corpus PR 896,
-/// streams/Np4XmlPort.al Y9_XmlPort_Export_LineFeed_Plain `n1\r\nn2\r\nn3\r\nn4`, 149 bytes; Np4XmlPort.al:264,
+/// corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_Export_LineFeed_Plain `n1\r\nn2\r\nn3\r\nn4`, 149 bytes; Np4XmlPort.al:264,
 /// :300, :320 `len=161`/`177`). The serializer writes only CR LF between elements, so a bare line feed comes from text
 /// ([`line_ends_to_lf`] first).
 pub fn line_feeds_to_crlf(text: &str) -> String {
@@ -321,18 +323,18 @@ pub fn utf16_bom_bytes(text: &str) -> Vec<u8> {
 
 /// The text an exported field value is written as. `Err` names a type whose text is not pinned.
 ///
-/// Pinned: Integer as its digits (xmlports/TestXmlPortObject.al:`<EntryNo>1</EntryNo>`), Text
+/// Pinned: Integer as its digits (corpus:"Test XmlPort Object":`<EntryNo>1</EntryNo>`), Text
 /// and Code as they are (`<TextValue>Second</TextValue>`), Decimal with two decimal places
-/// (xmlports/TestXmlPortAdvanced.al:`Amount="15.00"`; only values that need no rounding to two
+/// (corpus:"Test XmlPort Advanced":`Amount="15.00"`; only values that need no rounding to two
 /// places are written).
 pub fn field_text(v: &Value) -> Result<String, String> {
     match v {
         Value::Integer(i) => Ok(i.to_string()),
         Value::Text(s) | Value::Code(s) => Ok(s.to_string()),
         // Two places and a comma between thousands: `1,234.50`, `-0.50`
-        // (xmlports/TestXmlPortExportImportContracts.al:XmlPortExport_Document_FullText).
+        // (corpus:"Probe XmlPort Contracts"/XmlPortExport_Document_FullText).
         // A positive value that needs rounding is rounded half away from zero (1.005 -> 1.01, 0.125 -> 0.13,
-        // 0.00001 -> 0.00; xmlports/shapes-properties/Y83XpMiscTests.al:Decimal_Export_Xml, Decimal_Export_Text_Formats;
+        // 0.00001 -> 0.00; corpus:"LT Y83 Misc Tests"/Decimal_Export_Xml, Decimal_Export_Text_Formats;
         // needs the corpus bump). A negative one that needs rounding is not pinned.
         Value::Decimal(d) if d.normalize().scale() <= 2 || !d.is_sign_negative() => {
             let rounded = d.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
@@ -406,35 +408,60 @@ mod tests {
     #[test]
     fn a_document_in_the_ports_namespace_reads_with_local_names() {
         let ns = "urn:n";
-        let Ok(InNamespace::Tree(e)) = parse_in_namespace("<p:a xmlns:p=\"urn:n\"><p:b>1</p:b></p:a>", ns) else {
+        let Ok(InNamespace::Tree(e)) = parse_in_namespace("<p:a xmlns:p=\"urn:n\"><p:b>1</p:b></p:a>", ns, &[]) else {
             panic!()
         };
         assert_eq!((e.name.as_str(), e.attrs.len()), ("a", 0));
         assert_eq!(e.elements().next().map(|b| b.name.as_str()), Some("b"));
         assert!(matches!(
-            parse_in_namespace("<a xmlns=\"urn:n\"><b/></a>", ns),
+            parse_in_namespace("<a xmlns=\"urn:n\"><b/></a>", ns, &[]),
             Ok(InNamespace::Tree(_))
         ));
         assert_eq!(
-            parse_in_namespace("<a><b/></a>", ns),
+            parse_in_namespace("<a><b/></a>", ns, &[]),
             Ok(InNamespace::RootElsewhere("a".into()))
         );
         assert_eq!(
-            parse_in_namespace("<a xmlns=\"urn:o\"/>", ns),
+            parse_in_namespace("<a xmlns=\"urn:o\"/>", ns, &[]),
             Ok(InNamespace::RootElsewhere("a".into()))
         );
         assert_eq!(
-            parse_in_namespace("<a xmlns=\"urn:n\"><b xmlns=\"\"/></a>", ns),
+            parse_in_namespace("<a xmlns=\"urn:n\"><b xmlns=\"\"/></a>", ns, &[]),
             Ok(InNamespace::FirstChildInNone {
                 root: "a".into(),
                 child: "b".into()
             })
         );
-        // A root attribute prefixed into the namespace (writer TF's branch, SgXmlPortOccurs.al TF_NsAttr_Import_Qualified).
+        // A root attribute prefixed into the namespace (writer TF's branch, corpus:"LT SG XP Occurs Tests" TF_NsAttr_Import_Qualified).
         assert_eq!(
-            parse_in_namespace("<p:a xmlns:p=\"urn:n\" p:V=\"1\"><p:b p:W=\"2\"/></p:a>", ns),
+            parse_in_namespace("<p:a xmlns:p=\"urn:n\" p:V=\"1\"><p:b p:W=\"2\"/></p:a>", ns, &[]),
             Ok(InNamespace::RootAttributeInNamespace("V".into()))
         );
+        // A port whose Namespaces no element uses (corpus PR 1663, XpUnusedNsPrefix.al:486): its own export and a plain root
+        // are read; any other document is refused.
+        let decls = [
+            ("xsd".to_string(), "urn:xsd".to_string()),
+            ("xsi".to_string(), "urn:xsi".to_string()),
+        ];
+        let read = |doc: &str| parse_in_namespace(doc, ns, &decls);
+        let Ok(InNamespace::Tree(e)) =
+            read("<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b V=\"1\"/></a>")
+        else {
+            panic!()
+        };
+        assert_eq!((e.name.as_str(), e.attrs.len()), ("a", 0));
+        assert_eq!(read("<a><b/></a>"), Ok(InNamespace::RootElsewhere("a".into())));
+        for doc in [
+            "<a xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
+            "<xsd:a xmlns:xsd=\"urn:xsd\"/>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns=\"\"/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><xsd:b/></a>",
+            "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:n\"><b xmlns:xsd=\"urn:xsd\"/></a>",
+        ] {
+            assert!(matches!(read(doc), Err(ReadFailure::Unsupported(_))), "{doc}");
+        }
         // Not pinned: a later child elsewhere, an element in a third namespace, another namespace declared.
         for doc in [
             "<a xmlns=\"urn:n\"><b/><c xmlns=\"\"/></a>",
@@ -442,7 +469,7 @@ mod tests {
             "<a xmlns=\"urn:n\" xmlns:z=\"urn:z\"><b/></a>",
         ] {
             assert!(
-                matches!(parse_in_namespace(doc, ns), Err(ReadFailure::Unsupported(_))),
+                matches!(parse_in_namespace(doc, ns, &[]), Err(ReadFailure::Unsupported(_))),
                 "{doc}"
             );
         }
@@ -458,7 +485,7 @@ mod tests {
         row.children.push(Node::Elem(Elem::new("Txt")));
         let mut root = Elem::new("Root");
         root.children.push(Node::Elem(row));
-        // xmlports/TestXmlPortExportImportContracts.al:XmlPortExport_Document_FullText
+        // corpus:"Probe XmlPort Contracts"/XmlPortExport_Document_FullText
         assert_eq!(
             serialize(&root),
             "<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\"?>\r\n<Root>\r\n  <U Attr=\"a&quot;b&amp;&lt;c&gt;\">\r\n    <EntryNo>1</EntryNo>\r\n    <Txt />\r\n  </U>\r\n</Root>"
@@ -474,16 +501,36 @@ mod tests {
     fn malformed_and_namespaced_documents_are_told_apart() {
         assert!(matches!(parse("<a><b></a>"), Err(ReadFailure::Malformed(Some(_)))));
         // An element that inherits a default namespace is not carried over; the element that declares it keeps the declaration
-        // as its `xmlns` attribute (the port names or skips it, YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements).
+        // as its `xmlns` attribute (the port names or skips it, corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements).
         assert!(matches!(
-            parse("<a xmlns=\"u\"><b/></a>"),
+            parse("<a><c xmlns=\"u\"><b/></c></a>"),
             Err(ReadFailure::Unsupported(_))
         ));
         // A root element in a namespace is told apart for the port to report (al-vm xmlports.rs); an empty default namespace
         // is none.
-        assert!(
-            matches!(parse("<a xmlns=\"u\"/>"), Err(ReadFailure::Unsupported(w)) if w == format!("{ROOT_IN_NAMESPACE}a"))
+        assert_eq!(
+            parse("<a xmlns=\"u\"/>"),
+            Err(ReadFailure::RootInNamespace {
+                prefix: String::new(),
+                local: "a".into(),
+                ns: "u".into()
+            })
         );
+        // A root in the namespace of the port's prefix, written with that prefix, is read with its prefix; any other root in a
+        // namespace stays told apart.
+        let Ok(e) = parse_prefixed_root("<p:a xmlns:p=\"u\"><p:b/></p:a>", "p", "u") else {
+            panic!()
+        };
+        assert_eq!((e.name.as_str(), e.attr("xmlns:p")), ("p:a", Some("u")));
+        for doc in ["<x:a xmlns:x=\"u\"/>", "<p:a xmlns:p=\"v\"/>", "<a xmlns=\"u\"/>"] {
+            assert!(
+                matches!(
+                    parse_prefixed_root(doc, "p", "u"),
+                    Err(ReadFailure::RootInNamespace { .. })
+                ),
+                "{doc}"
+            );
+        }
         assert!(matches!(parse("<a xmlns=\"\"/>"), Ok(e) if e.attr("xmlns") == Some("")));
         assert!(parse("<a><b xmlns=\"u\"/></a>").is_ok());
     }
@@ -498,7 +545,7 @@ mod tests {
             "1,234.50"
         );
         assert_eq!(field_text(&Value::Decimal("-0.5".parse().unwrap())).unwrap(), "-0.50");
-        // corpus xmlports/shapes-properties/Y83XpMiscTests.al:Decimal_Export_Xml (needs the corpus bump):
+        // corpus:"LT Y83 Misc Tests"/Decimal_Export_Xml (needs the corpus bump):
         // a positive value that needs rounding is rounded to two places, halves away from zero.
         for (v, t) in [
             ("1.005", "1.01"),
@@ -531,7 +578,7 @@ mod tests {
 
     #[test]
     fn control_characters_are_written_as_references() {
-        // Y83XpMiscTests.al:Xml_ControlChar_Export_1..3 (needs the corpus bump)
+        // corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_1, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_2, corpus:"LT Y83 Misc Tests"/Xml_ControlChar_Export_3 (needs the corpus bump)
         let mut out = String::new();
         escape_with_refs(
             "a\u{1}b\u{B}c\u{1B}d\u{7f}e\u{85}f\t&",

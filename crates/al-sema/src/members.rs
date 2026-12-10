@@ -22,8 +22,12 @@ pub struct FieldInfo {
     pub class: FieldClass,
     /// Object index of the table or tableextension that declares it (None for system fields).
     pub declared_in: Option<usize>,
+    /// A `modify` block of a table extension names the field, for any property.
+    pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
     pub caption_modified: bool,
+    /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
+    pub option_caption_modified: bool,
     /// The `InitValue` property as written.
     pub init_value: Option<String>,
     pub auto_increment: bool,
@@ -116,7 +120,7 @@ pub struct Members {
     /// `CaptionML` of enum values that declare one, as written, by ordinal.
     pub enum_captions_ml: Vec<(u32, String)>,
     /// An enum states `AssignmentCompatibility = true`: an enum of another type assigns into it
-    /// (corpus must-not-compile 0074, 0075; types/PXEnumRecordRef.al:7-10).
+    /// (corpus must-not-compile 0074, 0075; the file header of corpus:"PX Enum Probe").
     pub assignment_compatible: bool,
     pub procedures: Vec<ProcSig>,
     /// The procedures declared in the object's own `requestpage` section (a report or report extension). Only the code of
@@ -229,25 +233,29 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
         target.enum_impls.extend(ext.enum_impls);
         target.procedures.extend(ext.procedures);
         // `modify(Field) { Caption = ...; }` changes properties of an existing field
-        // (corpus table-objects/extensions/TestTableExtFieldModify.al:40-67, record/TestRecordCaptionSeparators.al:79-85).
+        // (corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_AnswersTheExtensionsCaption, corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_LeavesAnUnmodifiedFieldAlone, corpus:"Test Record Caption Separators"/Record_FieldCaption_ModifiedCaptionWithSemicolonAndQuotes_ReturnsWholeCaption).
         if o.kind == ObjKind::TableExtension {
             for (name, props) in modify_properties(ws, e) {
                 let Some(field) = target.fields.iter_mut().find(|f| f.name.eq_ignore_ascii_case(&name)) else {
                     continue;
                 };
+                field.modified = true;
                 for (k, v) in props {
                     if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
                         field.caption_modified = true;
                     }
+                    if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
+                        field.option_caption_modified = true;
+                    }
                     // A modify block that sets TableRelation gives the field a relation (record/ table extension: misc/
-                    // lt-object-properties-runtime-effect/TableExtModifyTableRelation.al: Validate of the field finds the related table, and
+                    // corpus:"LT P194 Rel Src Test": Validate of the field finds the related table, and
                     // `FieldRef.Relation()` names it).
                     if k.eq_ignore_ascii_case("TableRelation") {
                         // A field that has a relation already keeps it, and the extension's arms come after its arms
-                        // (table-objects/extensions/TestTableExtFieldTableRelation.al:241-298): the property is listed once more, and
+                        // (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition): the property is listed once more, and
                         // `relation_arms` in lower/tables.rs joins the arms (or refuses a combination that is not pinned).
                         // The first entry stays what a single relation answers (`Field.RelationTableNo` names the base's
-                        // table, :262).
+                        // table, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable).
                         if field.table_relation
                             && field
                                 .properties
@@ -340,10 +348,10 @@ const SYSTEM_FIELDS: &[(u32, &str, Ty)] = &[
 
 /// The FlowFields every table has from BC 29 (`Workspace::user_name_fields`): the internal id, the name, the caption, the
 /// length, and the system field that stamps the user (SystemCreatedBy 2000000002 or SystemModifiedBy 2000000004). AL code
-/// sees them as fields 2000000005 to 2000000008 (metadata/platform-tables/Y35UserNameFieldRows.al:88-90); the
+/// sees them as fields 2000000005 to 2000000008 (corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable); the
 /// runtime keeps SystemRowVersion at 2000000005, so the table schema holds these at the ids 2000001005 to 2000001008
-/// (`al_ir::user_name_field_no`) and the VM's `refs::al_field_no` maps them back. Captions: Y64UserNameFilters.al:148-149, :230 and the Field rows
-/// of Y35UserNameFieldRows.al:88-90.
+/// (`al_ir::user_name_field_no`) and the VM's `refs::al_field_no` maps them back. Captions: corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_FieldRefSetFilterSetRange, corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_RecordFilters and the Field rows
+/// of corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable.
 pub const USER_NAME_FIELDS: [(u32, &str, &str, u32, u32); 4] = [
     (
         2_000_001_005,
@@ -471,6 +479,8 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relation_scopes: Vec::new(),
                     caption_modified: false,
+                    option_caption_modified: false,
+                    modified: false,
                 });
             }
         } else if name == "value" {
@@ -524,8 +534,8 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 relation_tables: Vec::new(),
                 on_validate: None,
                 on_lookup: None,
-                // SystemId's caption is pinned by record/TestRecordSystemId.al:178, the others by
-                // record/TestPlatformMetadataDeclarationContracts.al:233-250.
+                // SystemId's caption is pinned by corpus:"Test Record SystemId"/Record_SystemId_FieldCaption_IsSystemID, the others by
+                // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration, corpus:"Probe Metadata Declaration"/Field_RelationTableAndField_PlainAndConditional.
                 properties: match *id {
                     2000000000 => vec![("Caption".into(), "'System ID'".into())],
                     2000000001 => vec![("Caption".into(), "'Created At'".into())],
@@ -536,6 +546,8 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 },
                 relation_scopes: Vec::new(),
                 caption_modified: false,
+                option_caption_modified: false,
+                modified: false,
             });
         }
         if ws.user_name_fields() {
@@ -560,6 +572,8 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     ],
                     relation_scopes: Vec::new(),
                     caption_modified: false,
+                    option_caption_modified: false,
+                    modified: false,
                 });
             }
         }
@@ -596,8 +610,8 @@ fn proc_sig(r: &al_syntax::ast::Routine, declared_in: usize) -> ProcSig {
 
 /// The `Interface = Codeunit` pairs of an implementation property (`I = C, J = D`).
 fn push_impls(m: &mut Members, slot: ImplSlot, value: &str, declared_in: usize) {
-    for pair in split_outside_quotes(value, ',') {
-        let sides = split_outside_quotes(&pair, '=');
+    for pair in crate::scan::split_names(value, ',') {
+        let sides = crate::scan::split_names(pair, '=');
         if let [interface, codeunit] = sides.as_slice() {
             m.enum_impls.push(EnumImpl {
                 slot: slot.clone(),
@@ -609,25 +623,9 @@ fn push_impls(m: &mut Members, slot: ImplSlot, value: &str, declared_in: usize) 
     }
 }
 
-fn split_outside_quotes(text: &str, sep: char) -> Vec<String> {
-    let mut out = vec![String::new()];
-    let mut in_quote = false;
-    for c in text.chars() {
-        match c {
-            '"' => {
-                in_quote = !in_quote;
-                out.last_mut().expect("non-empty").push(c);
-            }
-            c if c == sep && !in_quote => out.push(String::new()),
-            c => out.last_mut().expect("non-empty").push(c),
-        }
-    }
-    out
-}
-
 /// `Ns."Some Name"` as the parts of an object reference.
 pub(crate) fn name_parts(text: &str) -> Vec<String> {
-    split_outside_quotes(text.trim(), '.')
+    crate::scan::split_names(text.trim(), '.')
         .into_iter()
         .map(|p| p.trim().trim_matches('"').to_string())
         .collect()
@@ -824,7 +822,7 @@ tableextension 50901 "ALT Ext" extends "ALT Universal"
         assert_eq!(split_option_members("A,\" \",B"), vec!["A", " ", "B"]);
     }
 
-    // corpus _fixtures/tables/ALTRelationParentChild.al:49-96: every arm of a conditional
+    // corpus:table:"ALT Relation Child": every arm of a conditional
     // relation names a table whose rename the relating field follows.
     #[test]
     fn relation_tables_lists_every_table_of_a_conditional_relation() {
@@ -869,7 +867,7 @@ tableextension 50901 "ALT Ext" extends "ALT Universal"
 
     #[test]
     fn a_tableextension_modify_block_overrides_field_properties() {
-        // corpus table-objects/extensions/TestTableExtFieldModify.al:40-67
+        // corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_AnswersTheExtensionsCaption, corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_LeavesAnUnmodifiedFieldAlone
         let w = ws(&[(
             "t.al",
             "table 50920 T { fields { field(1; A; Integer) { Caption = 'Orig A'; } field(2; B; Integer) { Caption = 'Orig B'; } } keys { key(PK; A) { } } }

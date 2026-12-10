@@ -1,5 +1,5 @@
 //! Media.ExportStream gives back the bytes of non-picture content unchanged, whatever MIME type the import named
-//! (streams/media/Y44MediaExportStream.al, corpus PR 962).
+//! (corpus:"LT Y44 Media ExportStream", corpus PR 962).
 
 const TABLE: &str = r#"
 table 60981 "ALT Media Export"
@@ -27,7 +27,7 @@ fn export(fill: &str, import: &str) -> Result<al_builtins::value::Value, al_buil
     al_testkit::run_in(&src, "C", "F")
 }
 
-/// Y44MediaExportStream.al Media_TextWithMime_ExportStream (MIME 'text/plain' and '').
+/// corpus:"LT Y44 Media ExportStream" Media_TextWithMime_ExportStream (MIME 'text/plain' and '').
 #[test]
 fn text_imported_with_a_mime_type_exports_unchanged() {
     for mime in ["text/plain", ""] {
@@ -39,7 +39,7 @@ fn text_imported_with_a_mime_type_exports_unchanged() {
     }
 }
 
-/// Y44MediaExportStream.al Media_Binary_ExportStream (16 bytes 0x00-0x0F, two-argument import).
+/// corpus:"LT Y44 Media ExportStream" Media_Binary_ExportStream (16 bytes 0x00-0x0F, two-argument import).
 #[test]
 fn binary_content_that_is_no_picture_exports_unchanged() {
     let got = al_testkit::text(export(

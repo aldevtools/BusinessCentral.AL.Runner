@@ -166,11 +166,25 @@ fn reports_carry_the_phase_timings_without_a_flag() {
     }
     assert!(t["suites"].as_array().is_some_and(|a| !a.is_empty()), "{t}");
     let text = std::fs::read_to_string(&md).unwrap();
-    // The markdown is one line: counts, rate and the total time.
+    // The markdown is one line: counts (the flagged passes named after the passes), rate and the total time, the
+    // counts those of the JSON report.
     assert_eq!(text.lines().count(), 1, "{text}");
+    let o = &v["overall"];
+    let n = |key: &str| o[key].as_u64().unwrap_or_else(|| panic!("{key} in {o}"));
+    let flagged = match n("flagged") {
+        0 => String::new(),
+        f => format!(" ({f} flagged: rely on unprobed assumptions)"),
+    };
+    let counts = format!(
+        ": {} passed{flagged}, {} failed, {} not run of {} (",
+        n("pass"),
+        n("fail"),
+        n("not_run"),
+        n("total")
+    );
     assert!(
-        text.starts_with("- BC 29") && text.contains(" passed, ") && text.trim_end().ends_with(" s"),
-        "{text}"
+        text.starts_with("- BC 29") && text.contains(&counts) && text.trim_end().ends_with(" s"),
+        "{counts} in {text}"
     );
     // The same table comes back from the JSON file.
     let table = cli(&["--timings-table", json.to_str().unwrap()]);
@@ -207,7 +221,7 @@ fn selection_flags_repeat_and_make_a_union() {
         .count() as u64;
     assert_eq!(total_of(&["--test", &name.to_uppercase()]), by_name);
     // --area and --codeunit together: the area, plus the codeunit when it is outside it.
-    assert_eq!(total_of(&["--area", "json"]), 606); // corpus bump to bbfbf855 six more json cases; corpus bump to 833a01ce: 40 more (the restructure moved JSON tests into json/); corpus bump to 21a41286: six more (JsonValueGetters.al); corpus bump 29: 22 more json cases on BC 29; the multi-app bump one more; bump to 86a98479 seven more; bump to 84ebf506 one more (FormatOfEmptyJsonArrays); bump to 55ad94c3 one more (Sq_DigitText_BigIntegerByteOption); bump to 92031e20 seven more (json/json/Y44FormatJsonValue.al); bump to 7f7cdc2a four more (the Y47_* tests of json/DbJPathLeads.al); bump to 4b6013d0 four more (Y65 tests of json/JsonValueGetters.al); bump to eccb1330 ten more (SelectToken paths of json/DbJPathLeads.al, corpus PR 1120); bump to e89f0e53 three more (json/management-properties/TestJsonProperty.Codeunit.al and QW_Add_CharAndText_ThroughVariant of json/JsonObjectBasics.al); bump to 662b1028 43 more (json/json/JsonObjectUsedReturn.al and JsonArrayTokenUsedReturn.al); bump to 2d500123 three more (the *_EveryGetter tests of json/JsonNullGetters.al); bump to 82b591e4 six more (control characters in json/JsonReadFrom.al, corpus PR 1327)
+    assert_eq!(total_of(&["--area", "json"]), 606); // corpus bump to bbfbf855 six more json cases; corpus bump to 833a01ce: 40 more (the restructure moved JSON tests into json/); corpus bump to 21a41286: six more (corpus:"LT JsT Value Getters"); corpus bump 29: 22 more json cases on BC 29; the multi-app bump one more; bump to 86a98479 seven more; bump to 84ebf506 one more (FormatOfEmptyJsonArrays); bump to 55ad94c3 one more (Sq_DigitText_BigIntegerByteOption); bump to 92031e20 seven more (corpus:"LT Y44 Format JsonValue"); bump to 7f7cdc2a four more (the Y47_* tests of corpus:"LT DB JPath Leads"); bump to 4b6013d0 four more (Y65 tests of corpus:"LT JsT Value Getters"); bump to eccb1330 ten more (SelectToken paths of corpus:"LT DB JPath Leads", corpus PR 1120); bump to e89f0e53 three more (corpus:"JSN JSON Property Tests" and QW_Add_CharAndText_ThroughVariant of corpus:"LT JsT Object Basics"); bump to 662b1028 43 more (corpus:"JSON Object Used Return" and corpus:"JSON Array Used Return"); bump to 2d500123 three more (the *_EveryGetter tests of corpus:"JSN Null Getters Test"); bump to 82b591e4 six more (control characters in corpus:"LT JsT ReadFrom", corpus PR 1327)
     assert_eq!(
         total_of(&["--area", "json", "--codeunit", &SMALL_CU.to_string()]),
         606 + in_cu(SMALL_CU)

@@ -47,10 +47,18 @@ pub(crate) struct TestCtx {
     pub(crate) composite: Option<String>,
     /// What `codeunit_shape` answers for every id: `None` as the default of a session without a program.
     pub(crate) codeunit_shape: Option<super::CodeunitShape>,
+    /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
+    /// `None` as for a codeunit that was not compiled.
+    pub(crate) procedures: Option<(&'static [&'static str], bool)>,
+    /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
+    pub(crate) language: Option<i32>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
         format!("E{o}")
+    }
+    fn language(&self) -> i32 {
+        self.language.unwrap_or(1033)
     }
 }
 impl Ctx for TestCtx {
@@ -59,7 +67,10 @@ impl Ctx for TestCtx {
     }
 
     fn http_probe_1424_measured(&self) -> bool {
-        al_version::http_probe_1424_measured(self.target.as_ref())
+        crate::assumptions::measured_in(
+            self.target.as_ref(),
+            al_version::http_probe_1424_measured(self.target.as_ref()),
+        )
     }
 
     fn format_composite(&mut self, _v: &Value) -> Option<Result<String, Signal>> {
@@ -72,10 +83,18 @@ impl Ctx for TestCtx {
         self.temporary_table_local
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
-        al_version::temporary_table_blob_line_breaks_measured(self.target.as_ref())
+        let target = self.target.as_ref();
+        crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
     fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
         self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
+    }
+    fn codeunit_procedure(&self, _id: u32, name: &str) -> super::ProcedureLookup {
+        match self.procedures {
+            None => super::ProcedureLookup::Unknown,
+            Some((p, _)) if p.iter().any(|n| n.eq_ignore_ascii_case(name)) => super::ProcedureLookup::Declared,
+            Some((_, own_app)) => super::ProcedureLookup::NotDeclared { own_app },
+        }
     }
     fn last_error(&self) -> AlError {
         self.err.clone()
@@ -143,7 +162,7 @@ fn start_session_answers_false_in_install_and_is_refused_in_a_test_run() {
         let mut args = vec![Value::Integer(777), Value::Integer(60448)];
         lookup("Session.StartSession#1").unwrap()(ctx, None, &mut args)
     };
-    // install-upgrade/TestInstallStartSession_Tests.al:51-65
+    // corpus:"Test Install StartSession"/TestInstall_StartSessionReturnsFalseAndLeavesSessionId, corpus:"Test Install StartSession"/TestInstall_StartSessionWithoutReturnValueRaisesNoError
     let mut install = TestCtx {
         install: true,
         ..Default::default()
@@ -155,7 +174,7 @@ fn start_session_answers_false_in_install_and_is_refused_in_a_test_run() {
         ..Default::default()
     };
     assert!(matches!(run(&mut plain), Ok(Value::Null)));
-    // session-system/TestStartSessionRecord.al:57-66
+    // corpus:"Test StartSession Record"/StartSession_FromATestCodeunit_IsRefusedUnderCodeunitIsolation
     let mut test = TestCtx {
         in_test: true,
         ..Default::default()
@@ -200,6 +219,8 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateEnumField#1",
         "System.EvaluateEnumVariable#1",
         "System.EvaluateOptionField#1",
+        "System.EvaluateIsolationLevelVariable#1",
+        "System.EvaluateLocalVariable#1",
         "System.FormatVariant#1",
         "TextBuilder.AppendVariant#1",
         "RecordRef.GetTableVariant#1",
@@ -208,13 +229,24 @@ fn every_registered_id_is_in_the_catalog() {
         "FieldRef.SetRangeMixed#1",
         "FieldRef.SetFilterTyped#1",
         "FieldRef.SetFilterVariant#1",
+        "FieldRef.SetFilterLabel#1",
+        "FieldRef.SetRangeFieldRefValue#1",
         "Record.SetRangeVariant#1",
+        "Record.SetRangeFieldRefValue#1",
+        "Record.SetRangeVariantFieldRefValue#1",
+        "Record.SetFilterVariant#1",
+        "Record.SetRangeText#1",
+        "Record.SetFilterText#1",
+        "Record.SetFilterFieldRefValue#1",
+        "FieldRef.SetFilterFieldRefValue#1",
         "TestField.SetValueVariant#1",
         "Record.ValidateVariant#1",
         "System.FormatDecimalField#1",
         "System.FormatAutoFormatField#1",
         "System.AutoFormatWriterGuard#1",
         "System.FormatOptionColumn#1",
+        "System.FormatRecordId#1",
+        "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
         "System.OptionCaptionML#1",
         "Dialog.ErrorNotLiteral#1",
@@ -226,6 +258,7 @@ fn every_registered_id_is_in_the_catalog() {
         "TextBuilder.AppendFieldValue#1",
         "Media.ToVariant#1",
         "Interface.AssertAssigned#1",
+        "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",
         "Variant.FromTransactionType#1",
         "Variant.IntoInteger#1",
@@ -295,7 +328,7 @@ fn a_duration_format_number_that_does_not_exist_raises() {
 
 #[test]
 fn the_call_stack_of_a_recorded_error_is_refused_not_invented() {
-    // codeunits/TestCodeunitAlCallStack.al expects AL frames such as `(CodeUnit 60211)`. The VM
+    // corpus:"Test Codeunit Al Call Stack" expects AL frames such as `(CodeUnit 60211)`. The VM
     // fills them in (al-vm/tests/language/call_stack.rs); an error that has no frame gets a marker no text function reads.
     let mut ctx = TestCtx::default();
     let f = lookup("System.GetLastErrorCallStack#1").unwrap();
@@ -313,7 +346,7 @@ fn the_call_stack_of_a_recorded_error_is_refused_not_invented() {
     assert!(text_of(&stack).is_none(), "its content cannot be inspected");
 }
 
-// session-system/TestSystemExtended.al:218-256 pins the range; the values are the documentation's formula.
+// corpus:"Test System Extended"/StrCheckSum_DefaultParameters_ReturnsNonNegative, corpus:"Test System Extended"/StrCheckSum_WithWeightString_ReturnsNonNegative, corpus:"Test System Extended"/StrCheckSum_WithModulus_ReturnsWithinRange, corpus:"Test System Extended"/StrCheckSum_NonZeroString_ReturnsNonZero pins the range; the values are the documentation's formula.
 #[test]
 fn strchecksum_follows_the_documented_formula() {
     let n = |v: Result<Value, Signal>| int(v);
@@ -335,7 +368,7 @@ fn strchecksum_follows_the_documented_formula() {
         0
     );
     assert_eq!(n(call("Text.StrCheckSum#1", vec![t("")])), 0);
-    // types/TestProbeScalarContracts.al:StrCheckSum_NonDigitSource and the StrCheckSum tests after it.
+    // corpus:"PA Scalar Contracts"/StrCheckSum_NonDigitSource and the StrCheckSum tests after it.
     for (args, message) in [
         (vec![t("12a")], "The value string must be numeric."),
         (
@@ -379,7 +412,7 @@ fn copystr() {
         )),
         "lo"
     );
-    // text/TestProbeTextDateFormatContracts.al:Text_SubstringBounds, `copystr_start0`.
+    // corpus:"PA Text Date Format"/Text_SubstringBounds, `copystr_start0`.
     let Err(Signal::Error(e)) = call("Text.CopyStr#1", vec![t("Hello"), Value::Integer(0)]) else {
         panic!("CopyStr from position 0 must raise");
     };
@@ -404,8 +437,8 @@ fn case_conversion() {
     assert_eq!(text(call("Text.LowerCase#1", vec![t("ABC")])), "abc");
 }
 
-// format-evaluate/P86StrSubstNo.al:Sub_FieldWidth and
-// text/text-methods/StrSubstNo.Codeunit.al:SubstNoHash.
+// corpus:"LT P86 StrSubstNo"/Sub_FieldWidth and
+// corpus:"LT TxB StrSubstNo"/SubstNoHash.
 #[test]
 fn strsubstno_fills_hash_fields_to_their_width() {
     let sub = |f: &str, a: Vec<Value>| {
@@ -459,6 +492,33 @@ fn last_error_round_trip() {
     lookup("System.ClearLastError#1").unwrap()(&mut ctx, None, &mut []).unwrap();
     assert_eq!(ctx.last_error().message, "");
     assert_eq!(ctx.last_error().exception, ExceptionKind::Cleared);
+}
+
+/// The marks an error carries for its readers (`AlError::read_hits`) are set by each reader of the last error and by
+/// nothing else: a test that only holds the error stays clean (runner PR 10155 review round 1).
+#[test]
+fn last_error_readers_mark_read_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::EvaluateRecordIdTableNumber;
+    let mut ctx = TestCtx::default();
+    for reader in [
+        "System.GetLastErrorText#1",
+        "System.GetLastErrorText#2",
+        "System.GetLastErrorCode#1",
+        "System.GetLastErrorCallStack#1",
+        "System.GetLastErrorObject#1",
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "Evaluate".into(),
+            read_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert!(take_hit_bits().has(a), "{reader}: not marked");
+    }
 }
 
 #[test]
@@ -533,7 +593,7 @@ fn no_builtin_id_is_registered_twice_in_the_registry_lists() {
 }
 
 // `Clear` of a WithEvents Timer (al-runner issue 7832): an unassigned variable stays null; anything that is not a Timer the host
-// holds is refused (only the Timer is measured, N4WithEventsNoRaise.al:209-212).
+// holds is refused (only the Timer is measured, corpus:"N4 WE Elapsed Only"/ClearIt).
 #[test]
 fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
     let mut ctx = TestCtx::default();
@@ -548,4 +608,31 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
         Err(Signal::Unsupported(why)) => assert!(why.contains("WithEvents Timer"), "{why}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
+/// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
+/// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
+fn label_cut(text: &str, max: usize) -> Vec<u16> {
+    super::registry::label_within_max_length(text.to_string(), max).units()
+}
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[test]
+fn label_cut_reads_the_first_max_length_units() {
+    assert_eq!(label_cut("Abcdef", 3), units("Abc"));
+    assert_eq!(label_cut("Abcdefgh", 6), units("Abcdef"));
+    // A pair split by the cut keeps its high half; a pair before the cut stays whole.
+    assert_eq!(label_cut("Ab\u{1F600}cd", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("Ab\u{1F600}", 3), vec![65, 98, 0xD83D]);
+    assert_eq!(label_cut("\u{1F600}abcd", 3), vec![0xD83D, 0xDE00, 97]);
+}
+
+#[test]
+fn label_cut_keeps_a_text_within_max_length() {
+    assert_eq!(label_cut("Abc", 3), units("Abc"));
+    assert_eq!(label_cut("Ab\u{1F600}", 4), units("Ab\u{1F600}"));
 }

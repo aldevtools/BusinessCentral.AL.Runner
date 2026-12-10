@@ -1,0 +1,6 @@
+# key	entry	version
+# Main serves the cells of corpus PR 1624, so they no longer differ; corpus PR 1749 serves these two on 28 and 29.
+Nb8002 Next Without Commit::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+Nb8002 Key Company Scope::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	28
+Nb8002 Next Without Commit::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29
+Nb8002 Key Company Scope::B_Reads	ASSUMED runner-function-no-commit (corpus PR 1749)	29

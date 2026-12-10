@@ -92,6 +92,12 @@ impl Session {
         self.runner_host.base
     }
 
+    /// The test runner codeunit (object index) whose OnRun runs the test codeunit now running, the innermost; `None`
+    /// outside a runner codeunit (al-runner's own runner).
+    pub(crate) fn running_test_runner(&self) -> Option<usize> {
+        self.runner_host.runners.last().map(|(o, _)| *o)
+    }
+
     pub(crate) fn enter_test_runner(&mut self, object: usize, inst: Rc<RefCell<Instance>>) {
         self.runner_host.runners.push((object, inst));
     }
@@ -107,7 +113,7 @@ impl Session {
         let runner = self.runner_host.runners.last().cloned()?;
         let ptr = self.runner_host.host.take()?;
         // Every probe runner commits before its `Ok := Codeunit.Run(...)` (corpus
-        // tests/al-language-isolation-probe/src/RpRunnerLogic.Codeunit.al:28-30): the guarded form inside a write
+        // corpus:"LT RP Runner Logic"/RunTestCodeunit): the guarded form inside a write
         // transaction is not probed.
         let open = match guarded {
             true => self.in_write_transaction(),
@@ -124,11 +130,12 @@ impl Session {
         } else {
             // The test codeunit starts as the platform starts it, not as code inside the runner's `Codeunit.Run`: at the
             // recursion depth and with the transaction state of al-runner's own runner, which the corpus oracle pins
-            // (codeunits/TestCodeunitRecursionDepth.al, codeunits/TestWriteTxTestBoundary.al: a TransactionModel None
+            // (corpus:"Test Codeunit Recursion Depth", corpus:"Test Write Tx Test Boundary": a TransactionModel None
             // test has no transaction of a surrounding `Codeunit.Run`).
             let depth = std::mem::take(&mut self.depth);
             let world = std::mem::take(&mut self.tx.tx_world);
             let tries = std::mem::take(&mut self.tx.used_tries);
+            let set_aside = std::mem::take(&mut self.tx.set_aside_tries);
             let guarded_runs = std::mem::take(&mut self.tx.guarded_runs);
             let guarded_bodies = std::mem::take(&mut self.tx.guarded_bodies);
             let base = std::mem::replace(&mut self.runner_host.base, self.frames.len());
@@ -146,6 +153,7 @@ impl Session {
             self.depth = depth;
             self.tx.tx_world = world;
             self.tx.used_tries = tries;
+            self.tx.set_aside_tries = set_aside;
             self.tx.guarded_runs = guarded_runs;
             self.tx.guarded_bodies = guarded_bodies;
             self.runner_host.base = base;

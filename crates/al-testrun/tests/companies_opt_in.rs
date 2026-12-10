@@ -1,6 +1,6 @@
 //! ADR-046 step B: the `--companies` opt-in. The run declares the companies of its database; the per-company install code
 //! of the apps under test runs once in each, the session company first, then the per-database part
-//! (record/BfInstallTests.al:125-140; install-upgrade/install-order/AvInstallOrder.al:56-67). The
+//! (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount). The
 //! company list is a setting of the process (`al_testrun::host::set_companies`), so these tests have a binary of their own,
 //! and every test in it declares the same list.
 
@@ -157,8 +157,8 @@ fn all_pass(o: &[(String, Outcome)]) {
 }
 
 // Step 1 (A6): one Company row per declared company, in key order; the other company's Evaluation Company is No and its
-// Display Name empty (BfInstallTests.al:47-64). Without test data the run models the corpus CI database, whose session
-// company is an evaluation company (BfInstallTests.al:61, amendment 4).
+// Display Name empty (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder). Without test data the run models the corpus CI database, whose session
+// company is an evaluation company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder, amendment 4).
 #[test]
 fn the_company_table_holds_the_declared_companies() {
     let o = outcomes(&format!(
@@ -178,7 +178,7 @@ fn the_company_table_holds_the_declared_companies() {
 
 // Step 4a and 4b: the per-company install code of the app under test runs in each declared company, session company
 // first, with CompanyName() that company; then the per-database part once, with CompanyName() empty
-// (BfInstallTests.al:125-140, AvInstallOrder.al:56-67). A shared table the per-company code writes is answered under the
+// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, corpus:"LT AV Install Order"/InstallCodeunit_PerDatabaseAndPerCompany_OrderAndCount). A shared table the per-company code writes is answered under the
 // opt-in (decision 4c does not apply), and a per-company table of the app holds its row in each company.
 #[test]
 fn per_company_install_code_runs_in_each_declared_company_then_per_database() {
@@ -265,7 +265,7 @@ fn each_test_codeunit_starts_with_fresh_single_instance_state() {
 }
 
 // Dependency installs on a selected backup use each selected company, but Company-Initialize remains in the session
-// company (record/BfInstallTests.al:74-95; ADR-046 decision 2).
+// company (corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest; ADR-046 decision 2).
 #[test]
 fn dependency_install_code_runs_per_selected_company_and_company_initialize_stays_in_session() {
     let dep = r#"
@@ -316,6 +316,48 @@ fn dependency_install_code_runs_per_selected_company_and_company_initialize_stay
         true,
     );
     all_pass(&o);
+}
+
+/// Al-runner issue 6924: the log line "N of M install roots ran to their end" counted runs, and a root of an install session
+/// runs once per selected company, so N passed M ("130 of 73"). It counts roots.
+#[test]
+fn the_install_roots_that_ran_to_their_end_never_outnumber_the_roots() {
+    let dep = "codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }";
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert!(run.total > 0, "no roots");
+    assert!(
+        run.ran <= run.total,
+        "{} of {} roots ran to their end",
+        run.ran,
+        run.total
+    );
+}
+
+/// Review of PR 9933 (al-runner issue 6924): a root that ran in the session company but whose company in another company was
+/// stopped by a Company Triggers subscriber that raised an error did not run to its end there: it is not counted as complete.
+#[test]
+fn an_install_root_stopped_by_company_triggers_in_one_company_is_not_counted_as_complete() {
+    let dep = r#"
+        codeunit 60905 Installer { Subtype = Install; trigger OnInstallAppPerCompany() begin end; }
+        codeunit 60906 OpenSubscriber {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+            local procedure OpenCompany() begin
+                if CompanyName() = 'My Company' then Error('refused in the other company');
+            end; }"#;
+    let main = format!("{COMPANY_TABLE} codeunit 60102 T {{ Subtype = Test; [Test] procedure P() begin end; }}");
+    let (_, _, run, _) = compiled(
+        &[(BASE_APP, &[], dep), ("main", &[BASE_APP], &main)],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    let run = run.expect("the dependency baseline ran");
+    assert_eq!(run.ran, 0, "of {} roots, ran to their end: {:?}", run.total, run.notes);
 }
 
 #[test]
@@ -384,12 +426,13 @@ fn install_code_that_reads_a_dependency_table_stops_in_the_other_company_only() 
     );
     let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    for i in [1, 2] {
-        assert!(
-            matches!(&o[i].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
-            "{i}: {o:?}"
-        );
-    }
+    assert!(
+        matches!(&o[1].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        "{o:?}"
+    );
+    // ADR-083 decision 2: the shared table is not known everywhere; the test that reads it runs after the refused install
+    // code (a flagged pass: the row the other company's run would add is missing).
+    assert_eq!(o[2].1, Outcome::Pass, "{o:?}");
 }
 
 /// Base Application's tables the corpus pins for "My Company" (CDS Connection Setup holds no row there) and one table that
@@ -398,7 +441,7 @@ const BASE_TABLES: &str = "table 7200 \"CDS Connection Setup\" { fields { field(
     table 77 \"Report Selections\" { fields { field(1; Usage; Integer) { } field(2; Sequence; Code[10]) { } } }";
 
 // ADR-046 amendment 4: "My Company" of the corpus CI database holds no CDS Connection Setup row
-// (record/BfInstallTests.al, SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany, corpus PR
+// (corpus:"LT BF Install Tests", SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany, corpus PR
 // 804). Under the opt-in, a run without test data answers the table there as empty: what install code and tests write
 // there is what it holds. A Base Application table that holds rows of unpinned content there stays refused.
 #[test]
@@ -553,7 +596,7 @@ impl al_host::testdata::TableProvider for CompanyInfo {
 
 // al-runner issue 6507 (comment of 2026-10-31, the reporter's repro): install code copies the session company; the copy
 // holds the restored database's Company Information row as it is (corpus
-// session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), and a test reads and modifies it
+// corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), and a test reads and modifies it
 // there, as report 357 Copy Company does.
 #[test]
 fn a_copy_of_the_session_company_holds_its_restored_company_information() {
@@ -647,7 +690,7 @@ fn a_company_made_in_the_run_starts_without_company_information_and_copies() {
 // `group1_sessions.rs`) keeps main's refusal: it does not end with A's install session, and B's install code that reads
 // the table is not run.
 #[test]
-fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
+fn a_group1_filter_set_in_the_other_company_marks_the_later_install_codes_reader() {
     let a = format!(
         "table 60950 Item {{ fields {{ field(1; No; Code[20]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
         codeunit 60952 InstA {{ Subtype = Install;
@@ -660,8 +703,9 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
         codeunit 60962 T { Subtype = Test;
             [Test] procedure InstallRan() var S: Record Setup; begin S.Get(); end; }";
     let o = outcomes_of_apps(&[("a", &[], &a), ("b", &["a"], b)]);
+    // ADR-083 decision 2: the test runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("filter group 1")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.contains("\nran after refused install code (install routine codeunit \"InstB\"")),
         "{o:?}"
     );
 }
@@ -670,7 +714,7 @@ fn a_group1_filter_set_in_the_other_company_keeps_mains_refusal() {
 // then the runner stops it. The roll back takes the row, and the static reach does not name the table: as for a shared table
 // the routine names, a test that reads it is not run (decision 6).
 #[test]
-fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_is_refused() {
+fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_company_marks_its_reader() {
     let main = format!(
         "{COMPANY_TABLE}
         table 60902 Shared {{ DataPerCompany = false; fields {{ field(1; K; Code[40]) {{ }} field(2; Blocked; Boolean) {{ }} }} }}
@@ -683,8 +727,9 @@ fn a_shared_table_a_stopped_routine_wrote_through_a_recordref_in_the_other_compa
             [Test] procedure NoTable() begin end; }}"
     );
     let o = outcomes_of_apps(&[("main", &[], &main)]);
+    // ADR-083 decision 2: the test that reads the shared table runs after the refused install code and names it.
     assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("decision 6")),
+        matches!(&o[0].1, Outcome::Fail(r) if r.starts_with("no row\nran after refused install code (install routine codeunit \"Inst\"")),
         "{o:?}"
     );
     assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
@@ -807,8 +852,8 @@ fn deleted_company_tests(id: u32) -> String {
 }
 
 // Issue 9233: install code deletes a company whose rows the restored database holds. BC: ChangeCompany to it answers false,
-// and a company inserted again under its name starts empty (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352,
-// :356, :449, :456). Every copy of the install baseline a test session starts from gives that answer: the captured one (the
+// and a company inserted again under its name starts empty (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt,
+// corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty). Every copy of the install baseline a test session starts from gives that answer: the captured one (the
 // install thread), the thawed shared one (the other test threads) and the one read back from its bytes (a thread's own
 // copy, the baseline cache).
 #[test]
@@ -871,8 +916,8 @@ fn install_code_that_renames_a_selected_company_answers_alike_on_every_baseline_
 }
 
 // Review of PR 9235: install code copies the session company and renames the copy. The renamed company takes the copy's
-// data with it (record/TestChangeCompanyFiltersCopyDeleteContracts.al:345-347), and the copy holds the restored session
-// company's rows (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows). A Rename moves the
+// data with it (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt), and the copy holds the restored session
+// company's rows (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows). A Rename moves the
 // name in `Session::full_copies` (al-vm `records/op_inner.rs`), and `restore_baseline` links each full copy to the
 // session company's restored rows again, so a copy read back from bytes reads them too.
 #[test]
@@ -897,7 +942,7 @@ fn install_code_that_renames_a_copy_of_the_session_company_keeps_its_rows_on_eve
 
 // Issue 9233, install code of the app under test, run once for the run (al-testrun `install_once.rs`): each test codeunit's
 // session starts from what it left, frozen and thawed, and finds the company it deleted empty when made again
-// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456).
+// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty).
 #[test]
 fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit() {
     al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
@@ -932,4 +977,182 @@ fn a_company_install_code_run_once_deleted_starts_empty_in_every_test_codeunit()
     assert_eq!(got.len(), 4, "{got:?}");
     assert!(got.iter().all(|(_, _, o)| *o == Outcome::Pass), "{got:?}");
     assert_eq!(rt.phases.install_runs, 1, "the install code ran once: {got:?}");
+}
+
+// Issue 9470 item 2 (owner decision 2026-11-29: refuse): the install session of an app under test raises the Company
+// Triggers in every company, and System Application's subscribers raise OnAfterInitialization and OnAfterLogin there
+// (corpus PR 1589, IsInstallSessionTests.al:65). Without backup data a dependency app's Company Triggers subscriber runs only
+// in the session company (decision 5). A table of the app whose rows in the other company depend on such a subscriber is
+// refused there; a row the per-company install code writes on its own keeps main's answer, BC's (record/BfInstallTests.al:125-140).
+const EVENTS_MAIN: &str = "table 60901 Seed { fields { field(1; K; Code[20]) { } } }
+    table 60902 Shared { DataPerCompany = false; fields { field(1; K; Code[40]) { } } }
+    codeunit 60905 Inst { Subtype = Install;
+        trigger OnInstallAppPerCompany() var S: Record Seed; Sh: Record Shared;
+        begin S.K := 'X'; S.Insert(); if S.Get('X') then; Sh.K := CompanyName(); Sh.Insert(); end; }
+    codeunit 60102 T { Subtype = Test;
+        [Test] procedure InstallCodeRanToItsEndInEachCompany() var Sh: Record Shared; begin if Sh.Count() <> 2 then Error('rows %1', Sh.Count()); end;
+        [Test] procedure SeedInTheSessionCompany() var S: Record Seed; begin S.Get('X'); end;
+        [Test] procedure SeedInTheOtherCompany() var S: Record Seed; begin S.ChangeCompany('My Company'); S.Get('X'); end; }";
+
+/// [`EVENTS_MAIN`] whose install code writes `Seed` from what the dependency app's SingleInstance codeunit `DepFlag` holds.
+fn events_main_reading_dep_flag() -> String {
+    EVENTS_MAIN.replace(
+        "begin S.K := 'X';",
+        "F: Codeunit DepFlag; begin S.K := 'X'; if F.IsSet() then S.K := 'Y';",
+    )
+}
+
+#[test]
+fn install_rows_in_the_other_company_stay_answered_when_the_dependency_subscriber_reaches_none_of_them() {
+    let dep = "codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure OnOpen() begin end; }";
+    let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
+    all_pass(&outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]));
+}
+
+#[test]
+fn install_rows_in_the_other_company_are_refused_when_the_install_code_shares_a_single_instance_with_the_subscriber() {
+    let dep = "codeunit 60802 DepFlag { SingleInstance = true; var Flag: Boolean;
+            procedure Set() begin Flag := true; end; procedure IsSet(): Boolean begin exit(Flag); end; }
+        codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure OnOpen() var F: Codeunit DepFlag; begin F.Set(); end; }";
+    let main = format!("{COMPANY_TABLE}\n{}", events_main_reading_dep_flag());
+    let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(
+        matches!(&o[2].1, Outcome::NotRun(r) if r.contains("My Company") && r.contains("IsInstallSessionTests.al:65")),
+        "{o:?}"
+    );
+}
+
+#[test]
+fn install_rows_in_the_other_company_stay_answered_without_a_dependency_company_open_subscriber() {
+    let main = format!("{COMPANY_TABLE}\n{EVENTS_MAIN}");
+    let o = outcomes_of_apps(&[
+        (
+            "dep",
+            &[],
+            "table 60800 DepSetup { fields { field(1; K; Code[10]) { } } }",
+        ),
+        ("main", &["dep"], &main),
+    ]);
+    all_pass(&o);
+}
+
+// The OnAfterLogin subscribers System Application raises from its Company Triggers subscriber do not run in the other
+// company either: a table the app's own OnAfterLogin subscriber writes is refused there.
+#[test]
+fn a_table_an_own_login_subscriber_writes_is_refused_in_the_other_company() {
+    let dep = "codeunit 150 \"System Initialization\" {
+            [IntegrationEvent(false, false)] procedure OnAfterLogin() begin end; }
+        codeunit 60801 DepSubs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
+        local procedure OnOpen() var S: Codeunit \"System Initialization\"; begin S.OnAfterLogin(); end; }";
+    let main = format!(
+        "{COMPANY_TABLE}\n{}
+        table 60903 LoginRow {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        codeunit 60906 OwnLogin {{
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
+            local procedure OnLogin() var L: Record LoginRow; begin if not L.Get('L') then begin L.K := 'L'; L.Insert(); end; end; }}",
+        EVENTS_MAIN.replace(
+            "codeunit 60102 T { Subtype = Test;",
+            "codeunit 60102 T { Subtype = Test;
+        [Test] procedure LoginRowInTheOtherCompany() var L: Record LoginRow; begin L.ChangeCompany('My Company'); if L.Get('L') then; end;"
+        )
+    );
+    let o = outcomes_of_apps(&[("dep", &[], dep), ("main", &["dep"], &main)]);
+    assert!(
+        o.iter()
+            .any(|(_, x)| matches!(x, Outcome::NotRun(r) if r.contains("LoginRow in company My Company"))),
+        "{o:?}"
+    );
+    assert!(
+        o.iter()
+            .any(|(n, x)| n.contains("SeedInTheOtherCompany") && *x == Outcome::Pass),
+        "{o:?}"
+    );
+}
+
+// Review of PR 9620, round 1, H1: on a selected backup, a Microsoft dependency app's per-company install code keeps main's
+// run when another Microsoft app with no dependency path to it subscribes to OnCompanyOpen (its install order against the
+// installing app is not known): the subscriber is left out there, as on main.
+#[test]
+fn a_microsoft_install_on_a_backup_keeps_mains_run_beside_an_unrelated_microsofts_company_open_subscriber() {
+    let base = r#"
+        table 60800 DepSetup { fields { field(1; K; Code[20]) { } field(2; Company; Text[30]) { } } keys { key(PK; K) { } } }
+        codeunit 60905 Installer { Subtype = Install;
+            trigger OnInstallAppPerCompany() var S: Record DepSetup; begin
+                S.K := 'COMPANY'; S.Company := CompanyName(); S.Insert();
+            end; }
+        codeunit 2 "Company-Initialize" { trigger OnRun() begin end; }"#;
+    let other = r#"
+        table 60810 Opened { fields { field(1; K; Code[30]) { } } keys { key(PK; K) { } } }
+        codeunit 60906 CompanyOpenSubscriber {
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+            local procedure OpenCompany() var S: Record Opened; begin
+                if not S.Get('OPEN') then begin S.K := 'OPEN'; S.Insert(); end;
+            end; }"#;
+    let main = format!(
+        "{COMPANY_TABLE}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure InstallRowInEachSelectedCompany() var S: Record DepSetup; begin
+                if not S.Get('COMPANY') then Error('session install missing');
+                S.ChangeCompany('My Company');
+                if not S.Get('COMPANY') then Error('other install missing');
+            end; }}"
+    );
+    let o = outcomes_with_baseline(
+        &[
+            (BASE_APP, &[], base),
+            ("dep", &[], other),
+            ("main", &[BASE_APP, "dep"], &main),
+        ],
+        Some(Arc::new(SelectedBackup)),
+        true,
+    );
+    all_pass(&o);
+}
+
+// Review of PR 9620, round 2, H1: reliance is worked out per write. A constant row the install code writes beside a read of
+// the dependency's SingleInstance flag depends on it in neither control flow nor value: it keeps main's answer, BC's
+// (record/BfInstallTests.al:125-140). A row after `if F.IsSet() then exit;` depends on the flag and stays refused.
+const FLAG_DEP: &str = "codeunit 60802 DepFlag { SingleInstance = true; var Flag: Boolean;
+        procedure Set() begin Flag := true; end; procedure IsSet(): Boolean begin exit(Flag); end; }
+    codeunit 60801 DepSubs {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+    local procedure OnOpen() var F: Codeunit DepFlag; begin F.Set(); end; }";
+
+/// An app whose per-company install code runs `body` (with `Fl: Record Flagged; C: Record Constant; F: Codeunit DepFlag`),
+/// and a test that reads the constant row 'X' in the other company.
+fn constant_row_app(body: &str) -> String {
+    format!(
+        "{COMPANY_TABLE}
+        table 60911 Flagged {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        table 60912 Constant {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+        codeunit 60913 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerCompany() var Fl: Record Flagged; C: Record Constant; F: Codeunit DepFlag;
+            begin {body} end; }}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure ConstantInTheOtherCompany() var C: Record Constant; begin C.ChangeCompany('My Company'); C.Get('X'); end; }}"
+    )
+}
+
+#[test]
+fn a_constant_row_beside_a_read_of_the_dependency_flag_keeps_mains_answer_in_the_other_company() {
+    let main =
+        constant_row_app("Fl.K := 'NOT SET'; if F.IsSet() then Fl.K := 'SET'; Fl.Insert(); C.K := 'X'; C.Insert();");
+    let o = outcomes_of_apps(&[("dep", &[], FLAG_DEP), ("main", &["dep"], &main)]);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+#[test]
+fn a_row_after_an_exit_on_the_dependency_flag_is_refused_in_the_other_company() {
+    let main = constant_row_app("if F.IsSet() then exit; C.K := 'X'; C.Insert();");
+    let o = outcomes_of_apps(&[("dep", &[], FLAG_DEP), ("main", &["dep"], &main)]);
+    assert!(
+        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("Constant in company My Company")),
+        "{o:?}"
+    );
 }

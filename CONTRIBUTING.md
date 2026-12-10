@@ -129,6 +129,56 @@ no neighbor app applies, add `tests/neighbors/<topic>/none.txt` with the reason.
 
 CI for a first-time contributor's pull request starts after a maintainer approves the run.
 
+## Before you ask for review
+
+Most review rounds so far found the same few things. Check them yourself first, or have your own AI agent
+check them. The review then takes fewer rounds.
+
+1. **Every behavior your change serves has a source.** It is a corpus test (`file:line`), or an entry in the
+   assumption registry (`crates/al-builtins/src/assumptions/`). An assumption is legal only when all of this holds:
+   - the code path calls `assumptions::assume(...)`, so a test that passes through it is a flagged pass;
+   - the entry has `awaiting` set to the open pull request with the corpus probe;
+   - the entry covers only shapes the probe measures, and every other shape refuses;
+   - `docs/probes-needed.md` is regenerated (`--assumptions-doc`) and its new row is in the same pull request.
+
+   The details are in [docs/agents/assumptions.md](docs/agents/assumptions.md). Error texts come only from the
+   corpus. Never write one yourself.
+2. **No new refusal of a shape `main` runs today.** The one exception: the refusal stops a test that passes on
+   `main` for the wrong reason. Name that test in the pull request body. A shape that has neither a corpus test
+   nor an assumption keeps `main`'s result when `main` already runs it. When `main` does not run it, the shape
+   refuses. For a shape `main` runs wrongly, the fix is a probe plus the code that serves the measured result,
+   or no change for that shape.
+3. **List the shapes your change serves, and check each one against the corpus tests.** Check every dimension
+   on which reviewers keep finding a shape no test measured:
+   - who calls the code: a codeunit, an event subscriber, a helper called from a subscriber, a test handler,
+     page or table code;
+   - which app owns the code: the same app, another app, or a platform or System app;
+   - the BC major (27, 28, 29);
+   - the value type of each operand;
+   - whether a TryFunction is involved, and whether its result is used;
+   - the kind of error.
+
+   For a shape no corpus test measures, write the probe that measures it. Do not ship it and narrow it later.
+   Build the probe as one small standalone extension that proves the behavior on a local BC. Translate it into
+   the corpus case. Corpus CI then confirms it. If the corpus case behaves differently from the extension,
+   analyze why and report it in the pull request. Do not change the case just to make it pass.
+   If the set of shapes has no clear end (for example "every type"), limit the change to the measured shapes.
+   The full list of what review keeps finding is in
+   [docs/agents/recurring-findings.md](docs/agents/recurring-findings.md).
+4. **Show red, then green.** The corpus case is the test. Run it with `--file` or `--codeunit` before your
+   change (red) and after it (green), and paste both runs. Then delete its line from the not-passing list.
+   Write a Rust test only for logic the corpus cannot reach.
+5. **Run the local checks.** With a release build (`cargo build --release`):
+   - `./target/release/al-test-cli --root . --baseline-diff --bc-version N` for N = 27, 28 and 29: no
+     regressions and no cases without an outcome. Then `--prune-not-passing --bc-version N` for each major,
+     and commit the deleted lines.
+   - `bash tools/neighbor-diff.sh --changed` exits 0. For a change that depends on the BC version, add
+     `--bc-version 27 --bc-version 28 --bc-version 29` and paste all three tables.
+   - `cargo test -p <crate>` and `cargo clippy -p <crate> -- -D warnings` for each crate you changed and
+     each crate that depends on it, and always for `al-test-cli`. Then `cargo fmt --all`.
+6. **Say the pull request is ready only when all of this holds.** The pull request template has a short
+   checklist for it.
+
 ## How a pull request gets reviewed
 
 A review starts only after the pull request reports ready. Before that, CI runs the job `test` and the
@@ -155,7 +205,8 @@ For each pull request:
 3. Run `bash tools/neighbor-diff.sh --changed` locally. See [tools/neighbor-diff.sh](tools/neighbor-diff.sh).
    It runs the check CI runs and prints a table. Paste the table into the pull request description.
 4. Push once when it passes. Draft CI (`test` and "neighbor check") runs on that push.
-5. When draft CI is green, post a comment with the words "ready for review". Keep the pull request a
+5. When draft CI is green and every item of [Before you ask for review](#before-you-ask-for-review) holds,
+   post a comment with the words "ready for review". Keep the pull request a
    draft. Marking a pull request ready for review starts the full CI set, and a maintainer does that.
 
 Reviews follow the order in which pull requests report ready. If a review already left findings on a
@@ -186,6 +237,8 @@ contributor back a broad license to their own contribution.
   commenting the sentence it shows. You only sign once.
 - **As part of your job:** your employer most likely owns your code. Then your employer signs
   the [Entity version](docs/contributor-agreement/ENTITY.md) by email first, as described at its
-  end.
+  end. We record the GitHub accounts of the employees you name, and their pull requests need no
+  signature comment. Employees of a signed entity who are not yet named: ask your employer to add
+  your account by email.
 
 A pull request is not merged until every author has signed.

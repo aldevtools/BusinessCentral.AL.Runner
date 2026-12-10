@@ -2,7 +2,7 @@
 //! thread (al-vm `Baseline::to_bytes`, `Baseline::from_bytes`). The rows, the tables a DeleteAll without filters
 //! emptied ([`MemStore::emptied`]) and the companies deleted with their rows
 //! ([`MemStore::committed_deleted_companies`]) travel: a store made from the export holds what the exported one held,
-//! marks included. Each export marks a recorded install session as reading everything (`footprint.rs`).
+//! marks included.
 
 use super::{Key, MemStore, PkStorage, Row, Slot, Table, Tables, next_stamp, slot, table_storage};
 use crate::{AccessContext, Store, TableDef, Value};
@@ -42,14 +42,12 @@ impl MemStore {
     /// (`with_backing`). The record of changes to restored rows is a log and is not exported.
     /// Changes that are not committed are not exported.
     pub fn export_committed(&self) -> Option<Vec<ExportedTable>> {
-        self.footprint_everything("an export of the store");
         Some(Self::export(&self.committed))
     }
 
     /// The tables the store holds now, uncommitted changes included, as [`MemStore::export_committed`] gives the committed
     /// ones (a temporary table's store, which never commits; al-vm `Session::state_lines`). Counts no store operation.
     pub fn export_current(&self) -> Vec<ExportedTable> {
-        self.footprint_everything("an export of the store");
         Self::export(&self.tables)
     }
 
@@ -61,14 +59,13 @@ impl MemStore {
                 company: company.to_string(),
                 object: *object,
                 pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+                rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
             })
             .collect()
     }
 
     /// The committed tables (company, object) a DeleteAll without filters emptied ([`MemStore::emptied`]), sorted.
     pub fn committed_emptied(&self) -> Vec<(String, u32)> {
-        self.footprint_everything("an export of the store");
         let mut emptied: Vec<(String, u32)> = self.committed_emptied.keys().map(|s| (s.0.to_string(), s.1)).collect();
         emptied.sort();
         emptied
@@ -76,10 +73,9 @@ impl MemStore {
 
     /// The committed companies deleted with their rows ([`MemStore::drop_company`]), sorted. The test data's rows of such a
     /// company are gone with it: a company inserted again under its name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:352, :356, :449, :456), so every copy of the store carries
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty), so every copy of the store carries
     /// the list (issue 9233): the export ([`MemStore::from_exported`]) and the frozen store (`frozen.rs`).
     pub fn committed_deleted_companies(&self) -> Vec<String> {
-        self.footprint_everything("an export of the store");
         let mut deleted: Vec<String> = (self.committed_dropped_backed_companies.keys())
             .map(|c| c.to_string())
             .collect();
@@ -88,8 +84,9 @@ impl MemStore {
     }
 
     /// Marks table `object` (object index) as written, in whatever company: [`MemStore::was_written`] answers `true` for it
-    /// in this store and in every copy made from it from now on (al-vm `records/op_inner.rs` marks G/L Entry). The first
-    /// mark is a change of the table ([`MemStore::tables_changed_since`]), whether or not a row changed.
+    /// in this store and in every copy made from it from now on, until a rollback undoes the write that marked it (al-vm
+    /// `records/op_inner.rs` marks G/L Entry). The first mark is a change of the table ([`MemStore::tables_changed_since`]),
+    /// whether or not a row changed.
     pub fn note_written(&mut self, object: u32) {
         if self.written.insert(object) {
             self.counter = super::next_stamp();
@@ -102,15 +99,17 @@ impl MemStore {
         self.written.contains(&object)
     }
 
-    /// The tables [`MemStore::note_written`] marked, sorted, for the bytes of a baseline ([`MemStore::with_written`] reads
-    /// them back).
-    pub fn written_tables(&self) -> Vec<u32> {
-        self.written.iter().copied().collect()
+    /// The committed tables [`MemStore::note_written`] marked, sorted, for the bytes of a baseline, which hold the committed
+    /// rows ([`MemStore::with_written`] reads them back).
+    pub fn committed_written_tables(&self) -> Vec<u32> {
+        self.committed_written.iter().copied().collect()
     }
 
-    /// This store with `objects` marked as written ([`MemStore::written_tables`] of the store it was exported from).
+    /// This store with `objects` marked as written ([`MemStore::committed_written_tables`] of the store it was exported
+    /// from).
     pub fn with_written(mut self, objects: &[u32]) -> MemStore {
         self.written.extend(objects.iter().copied());
+        self.committed_written.extend(objects.iter().copied());
         self
     }
 
@@ -129,11 +128,7 @@ impl MemStore {
         let mut s = MemStore::default();
         for t in tables {
             let slot = slot_of(&t.company, t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
-                .collect();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             s.counter = next_stamp();
             s.versions.insert(slot.clone(), s.counter);
             s.shapes.insert(slot.clone(), s.counter);
@@ -156,7 +151,6 @@ impl MemStore {
     /// The committed rows of table `object` in `company` that the store holds, and whether a DeleteAll without filters
     /// emptied it ([`MemStore::emptied`]); `None` when the store holds no entry for it.
     pub fn committed_table(&self, company: &str, object: u32) -> Option<(ExportedTable, bool)> {
-        self.footprint_everything("an export of the store");
         let slot = slot_of(company, object);
         let table = self.committed.get(&slot)?;
         Some((
@@ -164,7 +158,7 @@ impl MemStore {
                 company: company.to_string(),
                 object,
                 pk_storage: table_storage(table),
-                rows: table.iter().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
+                rows: table.keyed_rows().map(|(k, r)| (k.0.clone(), r.clone())).collect(),
             },
             self.committed_emptied.contains_key(&slot),
         ))
@@ -184,11 +178,7 @@ impl MemStore {
         }
         for (t, emptied) in tables {
             let slot = slot_of(&t.company, t.object);
-            let table: Table = t
-                .rows
-                .into_iter()
-                .map(|(k, r)| (Key::in_table(k, &t.pk_storage), r))
-                .collect();
+            let table = Table::of_rows(t.rows.into_iter().map(|(k, r)| (Key::in_table(k, &t.pk_storage), r)));
             self.counter = next_stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot.clone(), self.counter);

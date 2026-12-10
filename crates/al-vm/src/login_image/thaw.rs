@@ -15,6 +15,7 @@
 
 use super::arena::{Arena, Frozen, Node, NodeId};
 use crate::Session;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::{Instance, LibraryValue, ListVec, QueryState, RecordState, TableGlobals, TempId, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -49,12 +50,15 @@ pub(crate) struct Maker<'a> {
     temps: Vec<(u64, al_data::memory::MemStore)>,
     /// The collected errors' call stacks, by their thawn cell (al-builtins errorinfo.rs keys them by the cell's address).
     callstacks: Vec<(Value, String)>,
+    /// The empty XmlNode cells' marks (al-builtins xml/emptied.rs keys them by the cell's address), written at install.
+    emptied: Vec<(Rc<RefCell<LibraryValue>>, al_builtins::xml::Emptied)>,
 }
 
 /// What [`make`] built from an image, for [`Thawn::install`].
 pub(crate) struct Thawn {
     temps: Vec<(u64, al_data::memory::MemStore)>,
     callstacks: Vec<(Value, String)>,
+    emptied: Vec<(Rc<RefCell<LibraryValue>>, al_builtins::xml::Emptied)>,
     singletons: Vec<(usize, Rc<RefCell<Instance>>)>,
     bindings: Vec<Rc<RefCell<Instance>>>,
     temp_blob_fields: Vec<(Rc<RefCell<RecordState>>, usize)>,
@@ -103,6 +107,25 @@ impl Maker<'_> {
         f.iter().map(|v| self.value(v)).collect()
     }
 
+    /// The values of a record's fields or a row, a key or a position: what the freezer writes there (`Walker::field_values`)
+    /// is plain, a Blob buffer or a RecordId field's cell. A node of any other kind is noted as broken, `Null` taken.
+    pub(crate) fn field_values(&self, f: &[Frozen]) -> Vec<Value> {
+        f.iter()
+            .map(|v| match v {
+                Frozen::Node(id)
+                    if !matches!(
+                        self.made(*id),
+                        Some(Made::Blob(_) | Made::Library(LibraryKind::RecordId, _))
+                    ) =>
+                {
+                    self.broke("a field value names a node that is neither a Blob nor a RecordId");
+                    Value::Null
+                }
+                _ => self.value(v),
+            })
+            .collect()
+    }
+
     // Each lookup below answers a stand-in of its kind, noted as broken, where node `id` is not of that kind: the thaw
     // goes on to its end and [`make`] drops what it built.
 
@@ -123,6 +146,17 @@ impl Maker<'_> {
             _ => {
                 self.broke("a record names another kind of node");
                 None
+            }
+        }
+    }
+
+    /// The handle of a library node; a stand-in, noted as broken, where node `id` is not one.
+    pub(crate) fn library_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
+        match self.made(id) {
+            Some(Made::Library(_, r)) => r.clone(),
+            _ => {
+                self.broke("a library node names another kind of node");
+                Rc::default()
             }
         }
     }
@@ -158,6 +192,21 @@ impl Maker<'_> {
         }
     }
 
+    /// Empties every handle that holds other values, so that a refused thaw frees what it built: an image of a broken
+    /// arena may name a handle from inside itself, and a strong cycle of the staged handles would outlive the thaw.
+    fn unlink(&self) {
+        for made in self.made.iter().flatten() {
+            match made {
+                Made::Instance(r) => r.borrow_mut().globals.clear(),
+                Made::Array(r) => r.borrow_mut().clear(),
+                Made::List(r) => *r.borrow_mut() = ListVec::default(),
+                Made::Dictionary(r) => r.borrow_mut().clear(),
+                Made::Library(_, r) => *r.borrow_mut() = LibraryValue::Empty,
+                _ => {}
+            }
+        }
+    }
+
     /// The change count of the thawn temporary table `id`.
     pub(crate) fn session_temp_counter(&self, id: u64) -> u64 {
         self.temp_counters.get(&id).copied().unwrap_or(0)
@@ -182,6 +231,7 @@ pub(crate) fn make(
         broken: Cell::new(None),
         temps: Vec::new(),
         callstacks: Vec::new(),
+        emptied: Vec::new(),
     };
     make_shells(&mut m, session);
     make_xrecs(&mut m);
@@ -212,10 +262,58 @@ pub(crate) fn make(
             .collect(),
         temps: std::mem::take(&mut m.temps),
         callstacks: std::mem::take(&mut m.callstacks),
+        emptied: std::mem::take(&mut m.emptied),
     };
+    settle(m, thawn)
+}
+
+/// `thawn`, or what is broken once `m`'s handles are emptied: a refused thaw frees what it built ([`Maker::unlink`]).
+fn settle(m: Maker<'_>, thawn: Thawn) -> Result<Thawn, &'static str> {
     match m.broken.get() {
-        Some(what) => Err(what),
+        Some(what) => {
+            m.unlink();
+            Err(what)
+        }
         None => Ok(thawn),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // An array that holds itself is a strong cycle; a refused thaw that dropped its handles only would keep it alive,
+    // with everything it holds (reviewer bot, PR 9497, round 1).
+    #[test]
+    fn a_refused_thaw_frees_an_array_that_holds_itself() {
+        let arena = Arena {
+            nodes: vec![Node::Array(vec![Frozen::Node(NodeId(0))])],
+        };
+        let array = Rc::<RefCell<Vec<Value>>>::default();
+        let weak = Rc::downgrade(&array);
+        let mut m = Maker {
+            arena: &arena,
+            made: vec![Some(Made::Array(array))],
+            store_counter: 0,
+            temp_counters: HashMap::new(),
+            broken: Cell::new(None),
+            temps: Vec::new(),
+            callstacks: Vec::new(),
+            emptied: Vec::new(),
+        };
+        fill(&mut m);
+        assert!(weak.upgrade().is_some(), "the array holds itself");
+        m.broke("a singleton names an array");
+        let thawn = Thawn {
+            temps: Vec::new(),
+            callstacks: Vec::new(),
+            emptied: Vec::new(),
+            singletons: Vec::new(),
+            bindings: Vec::new(),
+            temp_blob_fields: Vec::new(),
+        };
+        assert!(settle(m, thawn).is_err());
+        assert!(weak.upgrade().is_none(), "the refused thaw freed the array");
     }
 }
 
@@ -226,6 +324,9 @@ impl Thawn {
         for (cell, stack) in &self.callstacks {
             al_builtins::errorinfo::set_callstack_of(cell, stack);
         }
+        for (cell, how) in &self.emptied {
+            al_builtins::xml::set_emptied_of(cell, *how);
+        }
         session.singletons = self.singletons.into_iter().collect();
         session.events.bindings = (self.bindings.iter())
             .map(|instance| crate::dispatch::Binding {
@@ -233,6 +334,7 @@ impl Thawn {
                 // The image does not carry whether the login bound it outside a subscriber; `false` keeps a carried
                 // Option's origin away from its manual subscribers, so such a hand-on refuses instead of running.
                 outside_subscriber: false,
+                bound_in: None,
             })
             .collect();
         session.temp_blob_impl_fields.note_all(&self.temp_blob_fields);
@@ -320,7 +422,11 @@ fn make_tables_and_rows(m: &mut Maker<'_>) {
                         company: t.company.clone(),
                         object: t.object,
                         pk_storage: t.pk_storage.clone(),
-                        rows: t.rows.iter().map(|(k, r)| (m.values(k), m.values(r))).collect(),
+                        rows: t
+                            .rows
+                            .iter()
+                            .map(|(k, r)| (m.field_values(k), m.field_values(r)))
+                            .collect(),
                     })
                     .collect();
                 // No marks: only a DeleteAll of a database table sets an emptied one (records/delete_all.rs), and a
@@ -332,7 +438,7 @@ fn make_tables_and_rows(m: &mut Maker<'_>) {
                 m.temp_counters.insert(id, store.change_counter());
                 m.temps.push((id, store));
             }
-            Node::Row(r) => m.made[i] = Some(Made::Row(Rc::new(m.values(r)))),
+            Node::Row(r) => m.made[i] = Some(Made::Row(Rc::new(m.field_values(r)))),
             _ => {}
         }
     }
@@ -341,6 +447,7 @@ fn make_tables_and_rows(m: &mut Maker<'_>) {
 /// Pass 4: the content of every shell.
 fn fill(m: &mut Maker<'_>) {
     let mut callstacks = Vec::new();
+    let mut emptied = Vec::new();
     for (i, n) in m.arena.nodes.iter().enumerate() {
         let Some(made) = m.made(NodeId(i as u32)) else { continue };
         match (n, made) {
@@ -389,6 +496,11 @@ fn fill(m: &mut Maker<'_>) {
                 {
                     callstacks.push((Value::Library(kind.clone(), r.clone()), stack.clone()));
                 }
+                // An empty XmlNode's mark, in this thread's side table by the new cell (al-builtins xml/emptied.rs),
+                // written at install like the call stacks.
+                if let super::library::LibraryNode::Empty(Some(how)) = n {
+                    emptied.push((r.clone(), *how));
+                }
             }
             (Node::Query(q), Made::Query(r)) => {
                 let mut s = r.borrow_mut();
@@ -421,4 +533,5 @@ fn fill(m: &mut Maker<'_>) {
         }
     }
     m.callstacks = callstacks;
+    m.emptied = emptied;
 }

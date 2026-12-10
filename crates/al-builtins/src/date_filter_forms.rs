@@ -1,6 +1,6 @@
 //! Date and DateTime filter texts of an English session that the readers in `filter.rs` leave out: a month and a day without
 //! a year, slash forms with impossible numbers, and DateTime texts with a four-digit year
-//! (record/filters/Y62DateFilterShort.al, codeunit 93260, writer Y62).
+//! (corpus:"LT Y62 Date Filter Short", codeunit 93260, writer Y62).
 
 use crate::value::{RtType, Value};
 
@@ -98,7 +98,7 @@ pub fn english_datetime(t: &str) -> Option<Result<Value, ()>> {
 }
 
 /// Whether a DateTime filter text is one [`english_datetime`] rejects: the error is pinned without a `MakeDateTimeFilter`
-/// subscriber changing it (Y62DateFilterShort.al:SetFilter_DateTime_TextForms ran with the Base Application's subscribers).
+/// subscriber changing it (corpus:"LT Y62 Date Filter Short"/SetFilter_DateTime_TextForms ran with the Base Application's subscribers).
 pub fn datetime_rejected(t: &str) -> bool {
     matches!(english_datetime(t.trim()), Some(Err(())))
 }

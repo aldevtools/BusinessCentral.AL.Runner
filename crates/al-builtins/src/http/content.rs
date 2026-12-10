@@ -21,8 +21,8 @@ pub(super) fn write_from(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
 
 /// `WriteFrom(SecretText)`: the body is the secret's text and the content is secret: `IsSecretContent` is true, `ReadAs(SecretText)`
 /// gives it back, `ReadAs(Text)` answers false, and the headers no longer list the Content-Type
-/// (xml/xml/P97ContentSecret.al:83-101, :103-117, :119-150, :152-168; al-runner issue 6161). A later
-/// WriteFrom of text or a stream, and Clear, make it plain again (:119-150, :170-190).
+/// (corpus:"LT P97 Content Secret"/Secret_Content_Basics, corpus:"LT P97 Content Secret"/Plain_Content_Basics, corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream; al-runner issue 6161). A later
+/// WriteFrom of text or a stream, and Clear, make it plain again (corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream, corpus:"LT P97 Content Secret"/Secret_Content_Headers).
 pub(super) fn write_from_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (t, _) = text_or_secret(a, 0)?;
     with_content(r, |s| {
@@ -37,7 +37,7 @@ pub(super) fn write_from_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
     .map(|()| Value::Null)
 }
 
-/// `IsSecretContent()`: the last WriteFrom took a SecretText (P97ContentSecret.al:83-150; http/client/UfHttpClear.al:102
+/// `IsSecretContent()`: the last WriteFrom took a SecretText (corpus:"LT P97 Content Secret"; corpus:"LT UF Http Clear"/ClearContent_AfterFilling
 /// after a Clear and a WriteFrom of text).
 pub(super) fn is_secret_content(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     with_content(r, |s| {
@@ -47,11 +47,11 @@ pub(super) fn is_secret_content(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut 
 }
 
 /// `ReadAs(var SecretText)` with its result used answers true and gives the body as a secret, of a secret or a plain content, a
-/// new one included (P97ContentSecret.al:21-28 with :83-150, :215-234).
+/// new one included (corpus:"LT P97 Content Secret"/TryReadSecret with corpus:"LT P97 Content Secret", corpus:"LT P97 Content Secret"/Secret_Content_OnRequest, corpus:"LT P97 Content Secret"/Secret_Content_Unicode_Long).
 ///
 /// The statement form gives the body the same way after the call sequences `SecretReadShape::statement_gives_body` lists
-/// (al-language-onprem/http/N4ReadAsSecretStatement.al; http/CzHttpNoNetwork.al:34 with :80 and
-/// al-language-onprem/http/LtHttpReadAsSecretCleared.al, `SecretReadShape::statement_gives_body`). On the content of a request that has none,
+/// (corpus:"N4 ReadAs Secret Statement"; corpus:"LT CZ Http No Network"/DescribeContent with corpus:"LT CZ Http No Network"/HttpContentCodeunit_CreateFromSecretText and
+/// corpus:"LT HTTP ReadAs Secret Cleared", `SecretReadShape::statement_gives_body`). On the content of a request that has none,
 /// after the sequences `SecretReadShape::without_content_measured` lists, the statement raises NotInitialized and the
 /// result-used form answers false, and both leave the secret (N4:188-223). Every other statement, and every other read of
 /// the content of a request that has none, is refused.
@@ -89,7 +89,7 @@ pub(super) fn read_as_secret(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     Ok(if used { Value::Boolean(true) } else { Value::Null })
 }
 
-/// The error of a read of the content a request has when none was set (http/PnE12HttpContent.al:192, http/HttpRequest.al
+/// The error of a read of the content a request has when none was set (corpus:"LT PnE Http Content"/RequestWithoutContent, corpus:"LT HtT Request"
 /// FreshRequestContent).
 fn content_not_initialized() -> Out {
     raise(
@@ -99,7 +99,7 @@ fn content_not_initialized() -> Out {
 }
 
 /// `WriteFrom(InStream)` takes the bytes the stream has left. The source then is not at its end
-/// (http/content/DbHttpContentLeads.al:310); any other use of it is not pinned and refused (`stream::hand_to_content`).
+/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice); any other use of it is not pinned and refused (`stream::hand_to_content`).
 pub(super) fn write_from_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let mut r = r;
     let keep_type = with_content(r.as_deref_mut(), |s| keep_stream_content_type(c, s, a.first()))??;
@@ -119,8 +119,8 @@ pub(super) fn write_from_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
 /// Whether `WriteFrom(InStream)` keeps the content's Content-Type as it is (assumption
 /// http-stream-write-keeps-removed-content-type) instead of setting the default (`write_body`). The content of a response
 /// a test handler filled is in no measured state, whatever its headers hold: it refuses, also after a `Clear`. A secret content, and a
-/// Content-Type of exactly `text/plain; charset=utf-8`, take the default as main did (xml/xml/P97ContentSecret.al:167;
-/// http/headers/P87ContentStream.al:44). Every other header state runs only in the states corpus PR 1424 measured
+/// Content-Type of exactly `text/plain; charset=utf-8`, take the default as main did (corpus:"LT P97 Content Secret"/Secret_WriteFromInStream;
+/// corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite). Every other header state runs only in the states corpus PR 1424 measured
 /// (tests/al-language/http/content/HttpContent.al:717-793), on the minors it measured, else it refuses before the stream is
 /// read:
 /// - the headers hold nothing, or, after a WriteFrom, exactly `Content-Type: application/json`;
@@ -150,7 +150,7 @@ fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&V
     let measured_stream = matches!(stream, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(),
         LibraryValue::InStream(s) if s.on_blob_field && s.pos == 0 && s.uses == 0 && !s.shared_by_assign
             && !s.handed_to_content && !s.owner_gone && !s.not_initialized));
-    if c.http_probe_1424_measured() && measured_type && measured_content && measured_stream {
+    if measured_type && measured_content && measured_stream && c.http_probe_1424_measured() {
         return Ok(true);
     }
     unmeasured_stream_write()
@@ -163,20 +163,20 @@ fn unmeasured_stream_write() -> Result<bool, Signal> {
 }
 
 /// `ReadAs(var Text)` gives the body back, UTF-8 decoded; a content nobody wrote to reads as an empty text and
-/// answers true (json/W4XmlJsonHttp.al:ReadAs_FreshContent). On the content a request has when none was set, four shapes are
+/// answers true (corpus:"W4 Http Content Tests"/ReadAs_FreshContent). On the content a request has when none was set, four shapes are
 /// pinned:
-/// - `Req.Content.ReadAs(Txt)` with its result used answers false and leaves the text (http/HttpRequest.al:220,
+/// - `Req.Content.ReadAs(Txt)` with its result used answers false and leaves the text (corpus:"LT HtT Request"/FreshRequestContent,
 ///   FreshRequestContent);
-/// - `Req.Content.ReadAs(Txt)` as a statement raises `NotInitialized` (http/PnE12HttpContent.al:192,
+/// - `Req.Content.ReadAs(Txt)` as a statement raises `NotInitialized` (corpus:"LT PnE Http Content"/RequestWithoutContent,
 ///   RequestWithoutContent, under asserterror);
 /// - a copy of it in a variable (`Content := Req.Content`), called as a statement, raises `NotInitialized`
-///   (json/W4XmlJsonHttp.al:342-343, RequestWithoutContent_ReadAs, through a TryFunction);
-/// - a copy with the result used answers false and leaves the text (http/PnE12HttpContent.al:203-211 with :248-263,
+///   (corpus:"W4 Http Content Tests"/RequestWithoutContent_ReadAs, RequestWithoutContent_ReadAs, through a TryFunction);
+/// - a copy with the result used answers false and leaves the text (corpus:"LT PnE Http Content"/PwTryCopyReadAsText with corpus:"LT PnE Http Content"/PW_RequestWithoutContent_CopyAndStream,
 ///   PW_RequestWithoutContent_CopyAndStream `copyTextUsed`: `Yes answer=No text=kept`, no error).
 pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let mut r = r;
     // A secret content does not read as text: with the result used the call answers false and leaves the text
-    // (P97ContentSecret.al:30-38 with :83-101, :119-168). The statement form is not pinned.
+    // (corpus:"LT P97 Content Secret"/TryReadText with corpus:"LT P97 Content Secret"/Secret_Content_Basics, corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream). The statement form is not pinned.
     if with_content(r.as_deref_mut(), |s| {
         s.note(Call::Other);
         s.read_since_write = true;
@@ -208,10 +208,10 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
                 })
             });
         // Reading the body makes the content buffer it, and its headers then list a Content-Length of the body's length when they
-        // hold none (http/PnE12HttpContent.al:WriteFromText_ThenReadAndHeaders reads `5` after WriteFrom('hello')
+        // hold none (corpus:"LT PnE Http Content"/WriteFromText_ThenReadAndHeaders reads `5` after WriteFrom('hello')
         // and ReadAs; http/AyContentLength.al:ContentLength_* and PY_*: none after ReadAs(InStream), an empty body reads
         // `0`). A Content-Length the headers already hold stays as it is: one an earlier read put there (PY_ContentLength_LongerBodyAfterRead
-        // `second_read` Yes[5]) and one added by hand (AyContentLength.al:324-343 SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
+        // `second_read` Yes[5]) and one added by hand (corpus:"LT AY Content Length"/SE_ContentLength_AddedByHandBeforeRead SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
         if !s.uninitialized {
             let mut bag = s.headers.borrow_mut();
             if find(&bag.items, "Content-Length").is_none() {
@@ -230,15 +230,15 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
         };
     }
     // Once the body was handed out as a stream, whether that stream was read to its end, in part or not at all: a copy of a
-    // content (http/content/DbHttpContentLeads.al:146, :430-480 QG_RespContentCopy_*) and a content written from a
-    // stream (:336, :552-600 QG_StreamContent_*) read an empty text; the response's own content (:113, :384-428 QG_RespContent_*)
-    // and a variable written from a text (xml/xml/P97ContentRead.al:89, DbHttpContentLeads.al:506-550
+    // content (corpus:"LT DB Http Content Leads"/ResponseContent_ReadAsStreamTwice_Assigned, corpus:"LT DB Http Content Leads"/QG_RespContentCopy_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_RespContentCopy_StreamNotRead_ThenText QG_RespContentCopy_*) and a content written from a
+    // stream (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsStreamTwice, corpus:"LT DB Http Content Leads"/QG_StreamContent_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_StreamContent_StreamNotRead_ThenText QG_StreamContent_*) read an empty text; the response's own content (corpus:"LT DB Http Content Leads"/ResponseContent_ReadAsStreamTwice_Chained, corpus:"LT DB Http Content Leads"/QG_RespContent_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_RespContent_StreamNotRead_ThenText QG_RespContent_*)
+    // and a variable written from a text (corpus:"LT P97 Content Read"/WriteFrom_Text_Repeated, corpus:"LT DB Http Content Leads"/QG_TextContent_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_TextContent_StreamNotRead_ThenText
     // QG_TextContent_*) still read the body.
     if taken {
         a[0] = Value::Text(String::new().into());
         return Ok(Value::Boolean(true));
     }
-    // The body is read with the charset of the Content-Type header (lt-http-header-rules/P87ContentType.al:ReadAsIgnoresCharsetHeader,
+    // The body is read with the charset of the Content-Type header (corpus:"LT P87 Content Type"/ReadAsIgnoresCharsetHeader,
     // whatever its name says: iso-8859-1 reads each byte as a character, utf-16 reads little-endian units, a lone last byte is U+FFFD;
     // no charset, or another type, is UTF-8). A charset not measured stays refused.
     let decoded = match charset.as_deref() {
@@ -264,9 +264,9 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
 }
 
 /// `ReadAs(var InStream)` hands the body out once: a second read gets an empty stream
-/// (http/content/HttpContent.al:ReadAsInStreamTwice).
+/// (corpus:"LT HtT Content Stream"/ReadAsInStreamTwice).
 ///
-/// On the content a request has when none was set (http/PnE12HttpContent.al:213-241 with :251-270,
+/// On the content a request has when none was set (corpus:"LT PnE Http Content"/PwTryReadAsStreamUsed, corpus:"LT PnE Http Content"/PwTryReadAsStreamStatement, corpus:"LT PnE Http Content"/PwTryCopyReadAsStreamUsed with corpus:"LT PnE Http Content"/PW_RequestWithoutContent_CopyAndStream,
 /// PW_RequestWithoutContent_CopyAndStream): `Req.Content.ReadAs(InStream)` with its result used answers false and raises
 /// nothing (`streamUsed`), and so does a copy of it in a variable (`copyStreamUsed`); `Req.Content.ReadAs(InStream)` as a
 /// statement raises `NotInitialized` (`streamStatement`). The stream variable is not touched; one that already
@@ -274,7 +274,7 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
 /// pinned and refuses.
 pub(super) fn read_as_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let mut r = r;
-    // On a secret content the stream is left not initialized (P97ContentSecret.al:40-51: its EOS raises NotInitialized); what the
+    // On a secret content the stream is left not initialized (corpus:"LT P97 Content Secret"/TryReadStream: its EOS raises NotInitialized); what the
     // call answers is not pinned.
     if with_content(r.as_deref_mut(), |s| {
         s.note(Call::Other);
@@ -311,15 +311,16 @@ pub(super) fn read_as_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             ),
         };
     }
-    let stream = crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8);
+    let stream =
+        crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8).made_by(crate::stream::Made::HttpContent);
     crate::stream::set_stream(&a[0], LibraryValue::InStream(stream))?;
     Ok(Value::Boolean(true))
 }
 
-/// `GetHeaders(var Headers)` hands out the content's own header list (http/TestHttpRequestMessage.al:39); the
-/// uninitialized content of a request raises `NotInitialized` (http/HttpRequest.al:FreshRequestContent). With the
+/// `GetHeaders(var Headers)` hands out the content's own header list (corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow); the
+/// uninitialized content of a request raises `NotInitialized` (corpus:"LT HtT Request"/FreshRequestContent). With the
 /// result used it answers false, raises nothing, leaves the headers variable as it was and the content uninitialized
-/// (http/headers/Y62ContentHeaders.al:GetHeaders_ResultUsed_FreshRequest, _ThenStatementAndReadAs); on a
+/// (corpus:"LT Y62 Content Headers"/GetHeaders_ResultUsed_FreshRequest, corpus:"LT Y62 Content Headers"/GetHeaders_ResultUsed_ThenStatementAndReadAs); on a
 /// copy of such a content that is not pinned.
 pub(super) fn get_headers(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (list, uninit, copied) = with_content(r, |s| {
@@ -342,7 +343,7 @@ pub(super) fn get_headers(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
 }
 
 /// `Clear` empties the body and gives the content its own fresh headers, the Content-Type among them
-/// (http/content/HttpContent.al:ClearContent).
+/// (corpus:"LT HtT Content Text"/ClearContent).
 pub(super) fn content_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     with_content(r, |s| {
         s.note(Call::Clear);
@@ -389,8 +390,8 @@ impl HttpContentState {
     }
 
     /// `Clear`: the content gets no body and a header collection of its own that holds the Content-Type; a header
-    /// collection handed out before keeps what it held (http/content/HttpContent.al:ClearContent,
-    /// lt-http-header-rules/P87Content.al:ClearAfterAdd, ClearBeforeWrite, ClearFresh).
+    /// collection handed out before keeps what it held (corpus:"LT HtT Content Text"/ClearContent,
+    /// corpus:"LT P87 Content Headers"/ClearAfterAdd, ClearBeforeWrite, ClearFresh).
     fn clear_body(&mut self) {
         let headers = new_header_list(HeaderKind::Content);
         {
@@ -413,17 +414,17 @@ impl HttpContentState {
     /// shows, with its other headers kept.
     ///
     /// Pinned: a text write, and a stream write on headers whose Content-Type is the default, set the Content-Type to
-    /// `text/plain; charset=utf-8`, put first when it was removed (http/headers/P87Content.al:32, :64, :179;
-    /// P87ContentType.al:38, :137; P87ContentStream.al:44; queries/joins-links/HttpWriteFromStream.al:113).
+    /// `text/plain; charset=utf-8`, put first when it was removed (corpus:"LT P87 Content Headers"/AddThenWrite_Text, corpus:"LT P87 Content Headers"/WriteThenAdd_Text, corpus:"LT P87 Content Headers"/RewriteKeepsHeader;
+    /// corpus:"LT P87 Content Type"/HeaderBeforeWrite, corpus:"LT P87 Content Type"/WriteAfterRemovedType; corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite; corpus:"LT P100 Content Headers"/P100_Text_KnownHeaders).
     ///
     /// Assumed: with `keep_type` (a stream write in a state `keep_stream_content_type` admits) the Content-Type stays as it
     /// is, absent or `application/json` (assumption http-stream-write-keeps-removed-content-type).
     ///
     /// A Content-Length the headers already hold (see `read_as`) is not
-    /// rewritten: it stays for an empty body (http/AyContentLength.al:ContentLength_SecondWriteFrom `empty`
+    /// rewritten: it stays for an empty body (corpus:"LT AY Content Length"/ContentLength_SecondWriteFrom `empty`
     /// `Yes[13]`), for a body of the same length (P100_SecondWrite_ReplacesBody, 5 bytes twice) and for a longer, a shorter or a
-    /// stream body (AyContentLength.al:PY_ContentLength_LongerBodyAfterRead, _ShorterBodyAfterRead, _InStreamAfterRead `Yes[5]`).
-    /// Pinned for a value a read put there (AyContentLength.al PY_ContentLength_*) and for one added by hand, before or after a
+    /// stream body (corpus:"LT AY Content Length"/PY_ContentLength_LongerBodyAfterRead, corpus:"LT AY Content Length"/PY_ContentLength_ShorterBodyAfterRead, corpus:"LT AY Content Length"/PY_ContentLength_InStreamAfterRead `Yes[5]`).
+    /// Pinned for a value a read put there (corpus:"LT AY Content Length" PY_ContentLength_*) and for one added by hand, before or after a
     /// read, with or without a body before it (AyContentLength.al:366-460, Y2_ContentLength_AddedByHand*).
     fn write_body(&mut self, data: Vec<u8>, keep_type: bool) {
         self.read_since_write = false;

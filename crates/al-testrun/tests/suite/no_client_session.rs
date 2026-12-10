@@ -11,7 +11,7 @@ use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestResult};
 
 // Codeunit 40 stands in for Base Application's LogInManagement (as in `the_test_session_starts_on_the_login_work_date`,
-// test-framework/RlWorkDateAtStart.al:47-52): its login code runs only in a session with a client.
+// corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart): its login code runs only in a session with a client.
 const SRC: &str = r#"
 codeunit 40 LogInManagement
 {
@@ -605,8 +605,24 @@ fn flagged(rt: &CorpusRuntime, test: &str) -> bool {
     result(rt, test).assumptions.contains(&Assumption::NoClientSession)
 }
 
+/// Test `test` fails with `text`. A test after a refused test of the codeunit (the unpinned Confirm and StrMenu shapes
+/// are refused) gets the reporter line as its last line and is flagged (ADR-083 decisions 1 and 4).
 fn fails_with(rt: &CorpusRuntime, test: &str, text: &str) {
-    assert_eq!(result(rt, test).outcome, Outcome::Fail(text.into()), "{test}");
+    let r = result(rt, test);
+    let Outcome::Fail(m) = &r.outcome else {
+        panic!("{test}: {:?}", r.outcome)
+    };
+    if m == text {
+        return;
+    }
+    let line = m
+        .strip_prefix(&format!("{text}\n"))
+        .unwrap_or_else(|| panic!("{test}: {m:?}"));
+    assert!(
+        line.starts_with("ran after refused test ") && line.ends_with("; the missing state may cause this"),
+        "{test}: {m:?}"
+    );
+    assert!(r.assumptions.contains(&Assumption::RanAfterRefusedStep), "{test}");
 }
 
 // GuiAllowed answers false in a web-service session (al-runner issue 8028, the reporter's measurement on BC: GuiAllowed
@@ -636,7 +652,7 @@ fn the_bound_dialog_handlers_are_called_and_flagged() {
 }
 
 // Al-runner issue 8154: an unhandled Message or Hyperlink fails with the test framework's "Unhandled UI" error, as with a
-// client (errors/TestUnhandledUiAndDialogDefaults.al:68-107, ui-handlers/W3Hyperlink.al:65-83).
+// client (corpus:"Probe Unhandled Ui", corpus:"W3 Hyperlink Probe"/Hyperlink_WithHandler_EmptyAndMailtoUrl, corpus:"W3 Hyperlink Probe"/Hyperlink_WithoutHandler).
 #[test]
 fn an_unhandled_message_or_hyperlink_fails_with_unhandled_ui() {
     let rt = run(true);
@@ -752,12 +768,14 @@ fn a_report_run_the_reporter_did_not_measure_is_not_run() {
     }
 }
 
-// The reporter measured the web-service session on BC 28.4 only. On 27 and 29 every new answer is refused under --no-client:
-// the dialogs (with or without a handler), the skipped request page and CurrentClientType; a RequestPageHandler that takes a
-// TestRequestPage is refused before the test starts, as before. GuiAllowed keeps its earlier answer, false and flagged (the
-// page background task worker's pin on every major, pages/background-tasks/BjNoGuiDialogs.al:8), and so does WorkDate.
+// The reporter measured the web-service session on BC 28.4 only. 27 and 29 inherit its answers under --no-client (owner
+// 2026-12-01, ADR-015 amendment): the dialogs (with or without a handler), the skipped request page and the
+// RequestPageHandler that takes a TestRequestPage give the 28.4 result, flagged `no-client-session` and
+// `version-inherits-nearest-measured`. GuiAllowed keeps its earlier answer, false and flagged (the page background task worker's
+// pin on every major, the file header of corpus:"LT BJ NoGui Tests"), and so does WorkDate.
 #[test]
-fn on_the_majors_not_measured_the_new_answers_are_not_run() {
+fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
+    let rt28 = run(true);
     for bc in ["27.5", "29.0"] {
         let rt = run_major(true, bc);
         for test in [
@@ -771,20 +789,26 @@ fn on_the_majors_not_measured_the_new_answers_are_not_run() {
             "ReportRunSkipsRequestPage",
             "ReportRunModalSkipsRequestPage",
             "ReportRunWithReportHandler",
-            "ClientTypeIsODataV4",
-        ] {
-            refused_as(&rt, test, "in a session without a client (--no-client)");
-            assert!(!flagged(&rt, test), "{bc} {test}");
-        }
-        refused_as(
-            &rt,
             "ReportRunWithRequestPageHandler",
-            "which takes a TestPage or TestRequestPage, in a session without a client (--no-client): BC fails a TestPage open there",
-        );
+        ] {
+            assert_eq!(result(&rt, test).outcome, result(&rt28, test).outcome, "{bc} {test}");
+            assert_eq!(flagged(&rt, test), flagged(&rt28, test), "{bc} {test}");
+            assert!(
+                result(&rt, test)
+                    .assumptions
+                    .contains(&Assumption::VersionInheritsNearestMeasured),
+                "{bc} {test}"
+            );
+        }
         for test in ["Gui", "ReadsWorkDate"] {
             assert_eq!(result(&rt, test).outcome, Outcome::Pass, "{bc} {test}");
             assert!(flagged(&rt, test), "{bc} {test}");
         }
+        // CurrentClientType is ODataV4 in a web-service session on 27.5 and 29.0 too (the probe of al-runner issue 9707,
+        // tests/al-language-webservice-geturl, cell clienttype; assumption `no-client-current-is-odata`).
+        let t = result(&rt, "ClientTypeIsODataV4");
+        assert_eq!(t.outcome, Outcome::Pass, "{bc}");
+        assert!(t.assumptions.contains(&Assumption::NoClientCurrentIsOData), "{bc}");
     }
 }
 
@@ -1030,7 +1054,7 @@ fn a_test_page_open_is_not_run() {
 // No TestPage can be open under --no-client (the opens and the TestPage handlers are refused), so every other call on a
 // TestPage, TestPart, TestField, TestAction, TestFilter or TestRequestPage is refused too, also inside asserterror and on a
 // global TestPage after the test that would have opened it: the answer "The TestPage is not open." is pinned only with a
-// client (testpage/lifecycle/TestPageTeardown.al:3-24).
+// client (the file header of corpus:"TPT Teardown Tests").
 #[test]
 fn a_call_on_a_test_page_that_is_not_an_open_is_not_run() {
     let rt = run(true);
@@ -1110,7 +1134,7 @@ fn off_nothing_is_flagged_and_the_dialogs_end_as_before() {
     ] {
         assert!(!flagged(&rt, test), "{test}");
     }
-    // GuiAllowed is true in the test session (BjNoGuiDialogs.al:8); the three dialogs have no handler (Unhandled UI).
+    // GuiAllowed is true in the test session (the file header of corpus:"LT BJ NoGui Tests"); the three dialogs have no handler (Unhandled UI).
     for test in ["Gui", "Say", "Ask", "Menu"] {
         assert!(
             matches!(result(&rt, test).outcome, Outcome::Fail(_)),

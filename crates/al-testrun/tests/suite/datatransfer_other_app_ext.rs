@@ -1,6 +1,6 @@
 //! DataTransfer.CopyFields into a table that has a table extension of another app (al-runner issue 6668): the reporter's
 //! shape, a filter on and a copy into the extension's field, and a constant into it filtered on a base field
-//! (record/Y47DtInstallRead.al Y65_DtItemAttribute_Outcomes on writer Y65's corpus branch; assumption
+//! (corpus:"LT Y47 DT Install Read" Y65_DtItemAttribute_Outcomes on writer Y65's corpus branch; assumption
 //! datatransfer-other-app-extension). CopyRows into such a table is not pinned and stays refused.
 
 use al_sema::workspace::AppSource;
@@ -119,7 +119,11 @@ fn copy_fields_into_a_table_with_an_extension_of_another_app_runs() {
 }
 
 #[test]
+// ADR-083 decision 2: the install code stays refused; the test that reads its table runs after it and names it.
 fn copy_rows_into_a_table_with_an_extension_of_another_app_stays_refused() {
     let o = outcome(MAIN_ROWS);
-    assert!(matches!(o, Outcome::NotRun(_)), "{o:?}");
+    assert!(
+        matches!(&o, Outcome::Fail(m) if m.contains("\nran after refused install code (") && m.contains("DataTransfer into")),
+        "{o:?}"
+    );
 }

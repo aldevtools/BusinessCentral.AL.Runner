@@ -1,13 +1,13 @@
 //! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836).
 //!
-//! reports/layouts-saveas/ExcelMultipleDataSheetsReport.al pins that the property changes nothing in some static calls of
-//! reports declared as its reports are (:206-309). Such a call admits the report it asks for ([`Session::report_call`]); the instance it makes for that report
+//! corpus:"LT XMS Multiple Data Sheets" pins that the property changes nothing in some static calls of
+//! reports declared as its reports are (corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsXml_SameDatasetAsWithoutProperty, corpus:"LT XMS Multiple Data Sheets"/RunFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_Run_NoRequestPage, corpus:"LT XMS Multiple Data Sheets"/ExcelFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsExcel). Such a call admits the report it asks for ([`Session::report_call`]); the instance it makes for that report
 //! claims the admission ([`Session::claim_excel_sheets`]), and only that instance runs as the same report without the
 //! property. Every other run of such a report refuses where its schema is read ([`Session::excel_sheets_refusal`]); a
 //! variable of it is refused before the code runs (al-sema `reports::variable_refusal`).
 //!
 //! SubstituteReport: the probe ran with subscribers that leave NewReportId as it is (Base Application's ReportManagement; the
-//! corpus app's codeunit 79254, reports/layouts-saveas/AMReports.al:229-235). Run and RunModal raise it before they make the
+//! corpus app's codeunit 79254, corpus:"LT AM Subscribers"). Run and RunModal raise it before they make the
 //! instance (`Session::report_by_number`), so a subscriber that sets another report leaves the admission unclaimed: that report
 //! runs as it would without this module, and refuses here if it declares the property too. SaveAs of these reports raises no
 //! SubstituteReport in the runner, as for the same report without the property (docs/probes-needed.md, the row on
@@ -83,31 +83,39 @@ impl Admission {
 impl Session {
     /// Every report builtin call: one of [`ENTRIES`] runs with the admission of its own call ([`Session::excel_sheets_admits`],
     /// none for any other call) and the outer one restored after it, whatever it returns; the other calls (`CurrReport` inside a
-    /// run) keep the running call's.
+    /// run) keep the running call's. After any call the instance it ran on is noted (`note_report_method`). `fresh`: the call
+    /// is on a fresh report variable (`report_variable_fresh`), held in `fresh_receiver` while it runs.
     pub(crate) fn report_call(
         &mut self,
         id: al_ir::BuiltinId,
         receiver: Option<Value>,
         args: &[Value],
         running: super::Inst,
+        fresh: bool,
     ) -> Result<Value, Signal> {
-        if !ENTRIES.contains(&id) {
-            return self.report_builtin(id, receiver, args, running);
-        }
-        let admission = Admission {
-            pending: self.excel_sheets_admits(id, args),
-            claimed: None,
+        let (on, inst) = (receiver.clone(), running.clone());
+        let outer_fresh = std::mem::replace(&mut self.report.fresh_receiver, fresh);
+        let r = if !ENTRIES.contains(&id) {
+            self.report_builtin(id, receiver, args, running)
+        } else {
+            let admission = Admission {
+                pending: self.excel_sheets_admits(id, args),
+                claimed: None,
+            };
+            let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
+            let r = self.report_builtin(id, receiver, args, running);
+            self.report.excel_sheets = outer;
+            r
         };
-        let outer = std::mem::replace(&mut self.report.excel_sheets, admission);
-        let r = self.report_builtin(id, receiver, args, running);
-        self.report.excel_sheets = outer;
+        self.report.fresh_receiver = outer_fresh;
+        self.note_report_method(on, &inst);
         r
     }
 
     /// The report declaring `ExcelLayoutMultipleDataSheets = true` that the call `id` with `args` asks for as the probe
-    /// measured it, by equality on each fact of the probe (ExcelMultipleDataSheetsReport.al): the call ([`measured_call`],
+    /// measured it, by equality on each fact of the probe (corpus:"LT XMS Multiple Data Sheets"): the call ([`measured_call`],
     /// with the answer of a SaveAs used), made in the body of a TryFunction whose caller uses its result (TrySave, TryRun
-    /// and TryRunModal, :129-148, called at :199, :240, :242, :283), and the report ([`measured_report`]).
+    /// and TryRunModal, corpus:"LT XMS Multiple Data Sheets"/TrySave, corpus:"LT XMS Multiple Data Sheets"/TryRun, corpus:"LT XMS Multiple Data Sheets"/TryRunModal, called at corpus:"LT XMS Multiple Data Sheets"/Dataset, corpus:"LT XMS Multiple Data Sheets"/RunFacts, corpus:"LT XMS Multiple Data Sheets"/ExcelFacts), and the report ([`measured_report`]).
     fn excel_sheets_admits(&self, id: al_ir::BuiltinId, args: &[Value]) -> Option<usize> {
         let objects = &self.engine.program.objects;
         let Some(Value::Integer(n)) = args.first() else {
@@ -148,7 +156,7 @@ impl Session {
     }
 }
 
-/// The object properties of the probe's reports 76406 to 76408 (ExcelMultipleDataSheetsReport.al:40-42, :62-65, :94-97), by
+/// The object properties of the probe's reports 76406 to 76408 (corpus:report:"LT XMS Multi", corpus:report:"LT XMS Multi Word", corpus:report:"LT XMS Multi Excel"), by
 /// name and value: `UsageCategory = None`, `UseRequestPage = false`, `ExcelLayoutMultipleDataSheets = true`, and
 /// `DefaultRenderingLayout` naming the one layout when there is one. No other property (`DefaultLayout`, `Caption`,
 /// `TransactionType`, `FormatRegion`, `ProcessingOnly`, `RDLCLayout`, ...).
@@ -213,10 +221,10 @@ fn only_column_routines(objects: &al_ir::Objects, object: usize, r: &al_ir::Repo
     (0..objects[object].routines.len()).all(|i| columns.contains(&i))
 }
 
-/// The dataset of the probe's reports (ExcelMultipleDataSheetsReport.al:44-57): one top-level data item or more, each
-/// stating `DataItemTableView` and no other property (:48, :54), so no link, `UseTemporary`, request filter, `MaxIteration`,
+/// The dataset of the probe's reports (corpus:report:"LT XMS Multi"): one top-level data item or more, each
+/// stating `DataItemTableView` and no other property (corpus:report:"LT XMS Multi"), so no link, `UseTemporary`, request filter, `MaxIteration`,
 /// `PrintOnlyIfDetail`, `CalcFields`, page or obsolescence property, and no nested item; columns stating no property
-/// (:49-50, :55), each a field of the item (`column(Number; Number)`) or an expression of operators over constants and
+/// (corpus:report:"LT XMS Multi"), each a field of the item (`column(Number; Number)`) or an expression of operators over constants and
 /// fields of the item's record (`column(Doubled; Number * 2)`), so no call. The tables are not compared.
 fn measured_dataset(objects: &al_ir::Objects, object: usize, r: &al_ir::Report) -> bool {
     let routines = &objects[object].routines;

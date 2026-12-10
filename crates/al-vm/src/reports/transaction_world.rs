@@ -16,7 +16,7 @@ use crate::{Session, Signal};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::unsupported;
 
-/// Members of the TransactionType option (session-system/ProbeSystemEnumMembers.al:60-75).
+/// Members of the TransactionType option (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
 const UPDATE: i32 = 1;
 const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
@@ -44,6 +44,28 @@ pub(crate) struct Moment {
     /// The phase the kept steps gave the transaction: a call that changed it otherwise (an isolated storage write, say) is a
     /// step no cell has.
     phase: TxPhase,
+    /// The call serial (`CallFrame::serial`) of the code whose Commit began it; 0 at the test's start.
+    serial: u64,
+}
+
+/// The call that runs a report, as the transaction-world decision reads it: the cells after a Commit or a set run a report
+/// variable's Run or RunModal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReportCall {
+    VariableRun,
+    VariableRunModal,
+    /// Any other call: a static Run, RunModal, Execute, SaveAs or Print, RunRequestPage.
+    Other,
+}
+
+impl ReportCall {
+    pub(crate) fn variable(modal: bool) -> Self {
+        if modal {
+            ReportCall::VariableRunModal
+        } else {
+            ReportCall::VariableRun
+        }
+    }
 }
 
 /// What began a [`Moment`].
@@ -63,10 +85,11 @@ impl Moment {
             runs: 0,
             first_run_clean: false,
             phase: TxPhase::Fresh,
+            serial: 0,
         }
     }
 
-    /// The moment at the test's start the corpus pins with no set (record/TestTxModelReportRun.al:177-211).
+    /// The moment at the test's start the corpus pins with no set (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused).
     fn pinned_test_start(&self) -> bool {
         self.start == MomentStart::TestStart && self.set.is_none() && self.runs == 0
     }
@@ -102,6 +125,7 @@ impl Session {
             && self.in_test_code();
         self.tx.open.moment = plain.then(|| Moment {
             depth: Some(self.depth),
+            serial: self.call_stack.last().map_or(0, |c| c.serial),
             ..Moment::at(MomentStart::Commit)
         });
     }
@@ -183,23 +207,23 @@ impl Session {
 
     /// The platform's decision, made before the request page is shown: a run enters a transaction world when it shows the
     /// request page or its TransactionType differs from the session's (`UpdateNoLocks` excepted), and a test under
-    /// `TransactionModel::AutoRollback` is exempt (record/TestTxModelReportRun.al:1-35, record/TestTxModelReportExec.al:1-30).
-    /// Entering one is refused while the caller holds an uncommitted write (:117-148 Test04/05/08;
+    /// `TransactionModel::AutoRollback` is exempt (the file header of corpus:"Test TxModel Report Run", the file header of corpus:"Test TxModel Report Exec").
+    /// Entering one is refused while the caller holds an uncommitted write (corpus:"Test TxModel Report Exec"/TxReportExec_Test04_RunRequestPageWithoutPendingWriteShowsTheRequestPage, corpus:"Test TxModel Report Exec"/TxReportExec_Test05_AutoRollbackRunRequestPageWithPendingWriteRuns, corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused Test04/05/08;
     /// TestTxModelReportExec.al:77-102, 138-150, 214-239). An Update report without its request page runs only at a moment a
-    /// cell measures ([`Self::update_report_cell`]); `variable_run` says a report variable's Run or RunModal runs it, the only
-    /// calls the cells after a Commit or a set make. Returns whether a world is entered.
+    /// cell measures ([`Self::update_report_cell`]); `call` says which call runs it (the cells after a Commit or a set run a
+    /// report variable). Returns whether a world is entered.
     pub(super) fn report_enter_world(
         &mut self,
         schema: &Schema,
         shows_page: bool,
-        variable_run: bool,
+        call: ReportCall,
     ) -> Result<bool, Signal> {
         // Every report run ends the moment it ran at; a run that enters no world keeps it, counted (`Moment::runs`).
         let moment = self.tx.open.moment.take();
         let (differs, update_report) = match schema.report().transaction_type.as_deref() {
             None => (false, false),
             Some("update") => (true, true),
-            // Snapshot runs when no write is pending (reports/TestReportRuntimeContracts.al:
+            // Snapshot runs when no write is pending (corpus:"Probe Report Contracts":
             // 509-525); with a pending write what BC does is not pinned.
             Some("snapshot") => {
                 if self.in_write_transaction()? {
@@ -223,7 +247,7 @@ impl Session {
         if update_report && !shows_page {
             // The decision reads the session's type: a type that is not known refuses with that reason.
             self.transaction_type_seen()?;
-            match self.update_report_cell(moment, variable_run) {
+            match self.update_report_cell(moment, call) {
                 None => {
                     return unsupported(format!(
                         "TransactionType = Update report \"{}\" run without its request page at a moment no corpus cell \
@@ -247,7 +271,7 @@ impl Session {
         if self.tx_model == TxModel::AutoRollback {
             // A report declaring a TransactionType needs a type change, which BC refuses once a
             // transaction has started; AutoRollback exempts the world, not that rule
-            // (record/TestTxModelReportExec.al:243-257, Test12).
+            // (corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns, Test12).
             if differs && self.in_write_transaction()? {
                 return unsupported(
                     "a TransactionType = Update report under AutoRollback with a pending write (not pinned)",
@@ -256,23 +280,23 @@ impl Session {
             return Ok(false);
         }
         // A run with the request page after an uncommitted insert raises before the page opens (reports/bare-report-member/
-        // Y36BareReportMember.al:236-249, Report.Run(Id, true) in a test; the handler is not called).
+        // corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, Report.Run(Id, true) in a test; the handler is not called).
         if self.in_write_transaction()? {
             return Err(crate::transactions::transaction_stopped());
         }
         // Inside a TryFunction, with nothing to commit, the run goes on as outside one (misc/lt-y14-triage/
-        // Y14ReportSubstitute.al:276 RunRequestPage, :371 Run and RunModal, after a Commit, corpus master). A run that
+        // corpus:"LT Y14 Rep Tests"/RunRequestPage_Swap_After_HandlerB RunRequestPage, corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA Run and RunModal, after a Commit, corpus master). A run that
         // writes there is refused when its world would commit ([`Self::report_in_world`]).
         Ok(true)
     }
 
     /// The cell of an Update report run without its request page at `moment`, `None` when no corpus cell measures it.
     /// At the start of the test method at UpdateNoLocks, with nothing before the run but writes, it enters a world:
-    /// record/TestTxModelReportRun.al:177-211 Test07/Test08, TestTxModelReportExec.al:137-171 Test06/Test07, :213-239
-    /// Test10/Test11 under AutoCommit, :241-257 Test12 under AutoRollback. Every other cell is the open probe of corpus pull
+    /// corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused Test07/Test08, corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites Test06/Test07, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused
+    /// Test10/Test11 under AutoCommit, corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns Test12 under AutoRollback. Every other cell is the open probe of corpus pull
     /// request 1488 (`update-report-by-session-type`): no world while the session's type is Update, a world for every other
     /// type.
-    fn update_report_cell(&self, moment: Option<Moment>, variable_run: bool) -> Option<Cell> {
+    fn update_report_cell(&self, moment: Option<Moment>, call: ReportCall) -> Option<Cell> {
         use MomentStart::{Commit, TestStart};
         use TxPhase::{Fresh, Read, Write};
         let mut m = moment?;
@@ -282,7 +306,7 @@ impl Session {
             return (matches!(self.tx.phase, Fresh | Write) && model).then_some(Cell::World);
         }
         // Every cell of the probe runs a report variable under AutoCommit, in the code of the moment, with no lock.
-        let plain = variable_run
+        let plain = matches!(call, ReportCall::VariableRun | ReportCall::VariableRunModal)
             && self.tx_model == TxModel::AutoCommit
             && self.tx.tx_world == 0
             && self.tx.try_depth == 0
@@ -315,11 +339,41 @@ impl Session {
             (Commit, Some(SNAPSHOT | REPORT | BROWSE), Fresh, false, 0) => Cell::World,
             _ => return None,
         };
-        // The cells run a report that enters no world outside an asserterror; the world cells refuse inside one too.
-        if cell == Cell::NoWorld && self.tx.assert_depth != 0 {
-            return None;
+        // The world cells run inside an asserterror too. Of the no-world cells, the probe runs them outside one; inside one only
+        // the steps of the library cells run.
+        if cell == Cell::NoWorld && !self.tx.assert_frames.is_empty() {
+            if !self.library_steps_in_one_assert_error(&m, call) {
+                return None;
+            }
+            assumptions::assume(Assumption::UpdateReportLibraryInAssertError);
         }
         assumptions::assume(Assumption::UpdateReportBySessionType);
         Some(cell)
+    }
+
+    /// The library steps of the asserterror cells (record/TxTypeUpdateReportAssertError.al:226 TxA01 and :268 TxA03, corpus
+    /// pull request 1725 at 15bf86f3f, `update-report-library-in-asserterror`): the test method calls a procedure of a
+    /// codeunit that declares no Subtype inside the one asserterror it opens; in that one call a Commit, one
+    /// CurrentTransactionType(Update) set, no database call, then a report variable's RunModal, the first run since.
+    fn library_steps_in_one_assert_error(&self, m: &Moment, call: ReportCall) -> bool {
+        let n = self.frames.len();
+        if n < 2 || n != self.call_stack.len() {
+            return false;
+        }
+        let (library, test) = (self.frames[n - 1], self.frames[n - 2]);
+        self.is_test_method(test, self.call_stack[n - 2].routine)
+            // The asserterror opened in the test method's frame, and it is the only one open.
+            && self.tx.assert_frames == [n - 1]
+            && self.engine.program.objects[library].kind == al_ir::ObjKind::Codeunit
+            && self.declared_subtype(library).is_none()
+            // The Commit ran in this call, not in another call at the same depth.
+            && m.start == MomentStart::Commit
+            && m.serial == self.call_stack[n - 1].serial
+            && m.set == Some(UPDATE)
+            && !m.read
+            && m.runs == 0
+            // `update_report_cell` has required the moment's phase before the first run.
+            && self.tx.phase == TxPhase::Fresh
+            && call == ReportCall::VariableRunModal
     }
 }

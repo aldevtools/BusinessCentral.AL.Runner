@@ -1,7 +1,7 @@
 //! ADR-066 amendment 2 (al-runner issue 6924): a test codeunit that reads SingleInstance state an earlier test codeunit
 //! left runs, with the codeunits that wrote it, in one serial session in BC's order, and its tests are flagged. A
 //! lazy cache that gives the same value either way, and a run without such a dependence, cost no second run.
-//! BC runs all test codeunits in one session: codeunits/TestCuP7ASetter.al:24-58 against TestCuP7BReader.al:24-37.
+//! BC runs all test codeunits in one session: corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows against corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -81,6 +81,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn manifest(p: &str) -> Manifest {
     Manifest {
+        implied_dependencies: Vec::new(),
+        propagate_dependencies: None,
+        listed_dependencies: None,
         publisher: p.into(),
         version: "1.0.0.0".into(),
         resources: vec![],
@@ -93,6 +96,7 @@ fn manifest(p: &str) -> Manifest {
         translations: false,
         package_data: false,
         package_data_files: Vec::new(),
+        web_services: Default::default(),
         translation_files: Vec::new(),
         translation_source: None,
         runtime: None,
@@ -133,8 +137,8 @@ fn passed(rt: &CorpusRuntime, test: &str) -> bool {
 }
 
 /// ADR-066 amendment 8: the carry chain's walk keeps the SingleInstance state from member to
-/// member of a BC session, as BC's one test-runner session does (P7: codeunits/TestCuP7BReader.al:24-37 against
-/// TestCuP7ASetter.al:24-58). A chain member that reads what the member before it left passes in the walk itself:
+/// member of a BC session, as BC's one test-runner session does (P7: corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft against
+/// corpus:"CU P7 A Setter"/OnRun, corpus:"CU P7 A Setter"/P7A_SetsSingleInstanceValueAndInsertsRows, corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows). A chain member that reads what the member before it left passes in the walk itself:
 /// no serial re-run, and its result is the run in BC's order.
 #[test]
 fn a_chain_member_sees_the_single_instance_state_the_member_before_it_left() {
@@ -362,8 +366,10 @@ codeunit 60741 "Chain Refusing Member"
         rt.results()
     );
     assert_eq!(failure(&rt, "Reports60740"), "saw []");
-    assert_eq!(failure(&rt, "Reports60742"), "saw [refusing]");
-    assert_eq!(failure(&rt, "Reports60743"), "saw [after]");
+    // ADR-083 decision 1: every later member of the session ran after the stopped codeunit and names it.
+    let after = "\nran after refused codeunit Chain Refusing Member (SetsThenIsRefused2: Sleep with Integer -1 (only a non-negative number is pinned)); the missing state may cause this";
+    assert_eq!(failure(&rt, "Reports60742"), format!("saw [refusing]{after}"));
+    assert_eq!(failure(&rt, "Reports60743"), format!("saw [after]{after}"));
 }
 
 // ADR-058 amendment 1: order dependence through SingleInstance state, in stability mode.
@@ -717,7 +723,7 @@ fn a_lane_reader_outside_the_chain_sees_the_rows_a_member_left() {
 
 /// A member on the TestRunnerHub (`Lane Hub Writer`), then, outside the chain, a codeunit that sets the flag and one with
 /// handlers that counts the writer's rows and reads the flag. BC's CI runs a codeunit with handlers through another runner
-/// than the hub (QuCommitIsolation.al:11-13), so whether it runs before or after the member is not pinned.
+/// than the hub (the file header of corpus:"LT QU Codeunit A"), so whether it runs before or after the member is not pinned.
 const HANDLERS_AFTER_HUB: &str = r#"
 table 60830 "Lane Hub Row" { fields { field(1; Name; Text[30]) { } } keys { key(PK; Name) { } } }
 codeunit 60830 "Lane Hub Writer"
