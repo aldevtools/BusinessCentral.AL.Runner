@@ -1348,7 +1348,9 @@ impl Lowerer<'_> {
         let callee = call.children().next();
         let on_codeunit_var = callee.as_ref().is_some_and(|c| {
             c.kind() == SyntaxKind::MemberExpr
-                && c.children().next().is_some_and(|r| matches!(self.ty_ref(&r), Ty::Object(ObjKind::Codeunit, _)))
+                && c.children()
+                    .next()
+                    .is_some_and(|r| matches!(self.ty_ref(&r), Ty::Object(ObjKind::Codeunit, _)))
         });
         on_codeunit_var
             && matches!(self.ty_ref(call), Ty::Array(d, el) if d.len() == 1 && matches!(**el, Ty::Integer | Ty::Guid))
