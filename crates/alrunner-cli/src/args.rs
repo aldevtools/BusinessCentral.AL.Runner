@@ -55,6 +55,19 @@ pub enum ContosoData {
     All,
 }
 
+/// Whose `OnRun` a scratch run (`TestArgs::execute`) runs (`run::scratch_suites`).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub enum ScratchRuns {
+    /// Of one codeunit of every app.
+    #[default]
+    EveryApp,
+    /// The inline app's only (serve's `execute` with inline `code`; the apps under `sourcePaths` are its dependencies,
+    /// issue 9987).
+    Only(PathBuf),
+    /// None: the request is compiled only (serve's `settle_wrapper`).
+    Nothing,
+}
+
 /// `al-runner test`.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TestArgs {
@@ -178,6 +191,8 @@ pub struct TestArgs {
     /// Not a command line option: `al-runner serve`'s `execute` runs the `OnRun` trigger of one codeunit per app
     /// instead of the tests.
     pub execute: bool,
+    /// Not a command line option: whose `OnRun` a scratch run (`execute`) runs.
+    pub scratch_runs: ScratchRuns,
     /// Not a command line option: `captureValues` and `iterationTracking` of a server request.
     pub capture: al_vm::CaptureConfig,
     pub verbose: bool,

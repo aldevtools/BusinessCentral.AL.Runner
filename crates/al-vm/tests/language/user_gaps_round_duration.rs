@@ -1,4 +1,4 @@
-//! Round of a Duration (AL Runner issue 5581), pinned by types/duration/BcRoundDuration.al.
+//! Round of a Duration (AL Runner issue 5581), pinned by corpus:"BC Round Duration".
 
 const SRC: &str = r#"
 codeunit 50100 C
@@ -110,13 +110,13 @@ fn run(routine: &str) -> Vec<String> {
         .collect()
 }
 
-/// BcRoundDuration.al:51 (Round_Zero_Duration_Repro).
+/// corpus:"BC Round Duration"/Round_Zero_Duration_Repro (Round_Zero_Duration_Repro).
 #[test]
 fn a_zero_duration_rounds_to_zero() {
     assert_eq!(run("Repro"), ["zero"]);
 }
 
-/// BcRoundDuration.al:61-88 (Round_Durations_PrecisionsAndDirections).
+/// corpus:"BC Round Duration"/Round_Durations_PrecisionsAndDirections (Round_Durations_PrecisionsAndDirections).
 #[test]
 fn durations_round_by_precision_and_direction() {
     assert_eq!(
@@ -133,7 +133,7 @@ fn durations_round_by_precision_and_direction() {
     );
 }
 
-/// BcRoundDuration.al:91-109 (Round_Duration_DefaultPrecision_And_Errors).
+/// corpus:"BC Round Duration"/Round_Duration_DefaultPrecision_And_Errors (Round_Duration_DefaultPrecision_And_Errors).
 #[test]
 fn round_of_a_duration_default_precision_and_errors() {
     assert_eq!(
@@ -148,7 +148,7 @@ fn round_of_a_duration_default_precision_and_errors() {
     );
 }
 
-/// BcRoundDuration.al:112-143 (Round_Duration_ResultType): the result is a Decimal.
+/// corpus:"BC Round Duration"/Round_Duration_ResultType (Round_Duration_ResultType): the result is a Decimal.
 #[test]
 fn round_of_a_duration_is_a_decimal() {
     assert_eq!(

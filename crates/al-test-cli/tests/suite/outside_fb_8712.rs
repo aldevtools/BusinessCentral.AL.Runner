@@ -13,9 +13,34 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8712-new-line-extr
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
 const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8712-new-line-extra-code/src/Neighbors.al");
 
+/// `r`, the outcome of test `name`, is main's refusal at the landing's refresh.
+pub(super) fn assert_main_refusal(name: &str, r: &Outcome) {
+    assert!(
+        matches!(r, Outcome::NotRun(why) if why.starts_with("CurrPage.Update on a page that shows no row")),
+        "{name}: {r:?}"
+    );
+}
+
+/// The outcome of each test of codeunit `codeunit` in `src`, with the assumptions it ran under.
 pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    outcomes_each(src, &[codeunit]).remove(0)
+}
+
+/// `outcomes` of each of `codeunits`, in their order, with `src` compiled once.
+pub(super) fn outcomes_each(src: &str, codeunits: &[&str]) -> Vec<Vec<(String, Outcome, Vec<Assumption>)>> {
     let l = al_testkit::compile_apps(vec![al_testkit::app(src)]);
     let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    codeunits
+        .iter()
+        .map(|codeunit| run_outcomes(&l, &engine, codeunit))
+        .collect()
+}
+
+fn run_outcomes(
+    l: &al_sema::lower::Lowered,
+    engine: &std::sync::Arc<al_vm::Engine>,
+    codeunit: &str,
+) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let oi = l
         .program
         .objects
@@ -24,8 +49,8 @@ pub(super) fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<A
         .expect("the codeunit");
     let mut hits = Vec::new();
     let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
+        engine,
+        l,
         oi,
         None,
         al_testrun::isolation::TestIsolation::Codeunit,

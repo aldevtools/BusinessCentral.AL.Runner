@@ -47,6 +47,15 @@ pub(crate) fn tables(program: &al_ir::Program) -> std::collections::BTreeSet<u32
         .collect()
 }
 
+/// The Test Runner's tables that al-runner writes for runner codeunit `runner` ([`write`]): [`tables`] when it reads its
+/// tests from their rows ([`reads_rows`]), else none.
+pub(crate) fn tables_of_runner(program: &al_ir::Program, runner: Option<usize>) -> std::collections::BTreeSet<u32> {
+    match runner.is_some_and(|r| reads_rows(program, r)) {
+        true => tables(program),
+        false => Default::default(),
+    }
+}
+
 fn object_of(program: &al_ir::Program, kind: al_ir::ObjKind, id: u32) -> Option<usize> {
     program
         .objects

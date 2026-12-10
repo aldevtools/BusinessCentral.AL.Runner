@@ -1,14 +1,14 @@
 //! The Tenant Profile Setting table (2000000083, Scope = OnPrem): a stored table whose rows set "Default Role Center" (6) and
 //! "Disable Personalization" (13) of the All Profile row of the same App ID and Profile ID.
 //!
-//! Pinned by corpus al-language-onprem/metadata/platform-tables/Y35StoredTables.al:483-620 and
+//! Pinned by corpus:"LT Y35 Tenant Profile Setting" and
 //! lt-y59-tenant-profile-setting/Y59AllProfileGhostSetting.al (corpus master 9cf26907):
 //! - a fresh tenant with the Base Application holds two rows (O365 SALES: Default Role Center No, Disable Personalization Yes;
 //!   ORDER PROCESSOR: both No; :581); Insert of any App ID and Profile ID answers true with no check, a duplicate Insert false,
 //!   ModifyAll and DeleteAll work (:582-587);
 //! - an Insert of a setting for an existing profile with Default Role Center Yes shows in All Profile, and DeleteAll turns it off
 //!   again (:610-617);
-//! - a setting whose Profile ID names no profile adds no All Profile row (Y59AllProfileGhostSetting.al:82-139).
+//! - a setting whose Profile ID names no profile adds no All Profile row (corpus:"LT Y59 All Profile Ghost").
 //!
 //! The link is applied before the write, in the same transaction: an error that rolls the write back rolls the All Profile
 //! change back with it. What a Rename of a setting does to its profile, and what a removed setting gives back to a profile that
@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub(crate) const TENANT_PROFILE_SETTING: u32 = 2_000_000_083;
 
-/// The rows of a fresh tenant with the Base Application (Y35StoredTables.al:581): (Profile ID, Default Role Center, Disable
+/// The rows of a fresh tenant with the Base Application (corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites): (Profile ID, Default Role Center, Disable
 /// Personalization), App ID the Base Application's.
 const SEED: &[(&str, bool, bool)] = &[("O365 SALES", false, true), ("ORDER PROCESSOR", false, false)];
 

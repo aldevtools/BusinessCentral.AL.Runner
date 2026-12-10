@@ -190,8 +190,8 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body
-    /// :176-190), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+    /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
     /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
     committed_written: std::collections::BTreeSet<u32>,
@@ -280,6 +280,10 @@ struct Watch {
     /// The watched tables whose appends leave the key they took unmeasured ([`MemStore::watch_appends`]).
     unmeasured_keys: std::collections::BTreeSet<u32>,
     window: Option<(std::collections::BTreeSet<u32>, Option<u32>)>,
+    /// The watched tables accessed while each open recording runs ([`MemStore::watch_record`]), innermost last.
+    recordings: Vec<std::collections::BTreeSet<u32>>,
+    /// The watched tables an answer made from them was taken again ([`MemStore::watch_again`]), with no access.
+    again: std::collections::BTreeSet<u32>,
 }
 
 /// A change to a row the restored company holds, made while recording was on.
@@ -595,8 +599,8 @@ impl MemStore {
     }
 
     /// This store as the database: a row it keeps holds each Decimal without trailing zeros, as BC reads a row back from
-    /// SQL (reports/dataset/DatasetDecimalPlacesValueOrigins.al:495-510: the stored `1.50` read by `Get` is `1.5`, times
-    /// two `3.0`; :535-550: a FlowField summed over the rows `1` and `1.50` is `2.5`; :241-247: a data item's row read
+    /// SQL (corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_Field, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_RecordReadByGet_FieldTimesTwo: the stored `1.50` read by `Get` is `1.5`, times
+    /// two `3.0`; corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFields, corpus:"RPT DecCol Tests"/Dataset_Decimal_Matrix_FlowFieldAfterCalcFieldsTimesOne: a FlowField summed over the rows `1` and `1.50` is `2.5`; corpus:"RPT DecCol Tests"/Dataset_Decimal_StoredField_RoundOf1: a data item's row read
     /// back from `1.00000` gives `D05 * 1` = `1`). A temporary table stays in memory and keeps the values as written.
     pub fn as_database(mut self) -> MemStore {
         self.database = true;
@@ -979,6 +983,41 @@ impl MemStore {
         self.watch.as_ref().map(|w| w.borrow().hits.clone()).unwrap_or_default()
     }
 
+    /// Starts a recording of the watched tables read or written ([`MemStore::watch`]) until [`MemStore::watch_record_end`],
+    /// so a caller that keeps an answer made meanwhile can note them again where it takes that answer
+    /// ([`MemStore::note_again`]). Recordings nest. Nothing is recorded while nothing is watched.
+    pub fn watch_record_begin(&mut self) {
+        if let Some(w) = &self.watch {
+            w.borrow_mut().recordings.push(Default::default());
+        }
+    }
+
+    /// Ends the innermost recording of [`MemStore::watch_record_begin`]: the watched tables accessed since (empty when
+    /// nothing was watched at its start; the runner sets a watch only between the code it runs).
+    pub fn watch_record_end(&mut self) -> std::collections::BTreeSet<u32> {
+        (self.watch.as_ref())
+            .and_then(|w| w.borrow_mut().recordings.pop())
+            .unwrap_or_default()
+    }
+
+    /// Code took again an answer made from the tables `tables` ([`MemStore::watch_record`]): those of them watched now are
+    /// noted in [`MemStore::watch_again`], apart from the accesses of [`MemStore::watch_hits`].
+    pub fn note_again(&mut self, tables: &std::collections::BTreeSet<u32>) {
+        if let Some(w) = &self.watch {
+            let mut w = w.borrow_mut();
+            let watched: Vec<u32> = tables.intersection(&w.tables).copied().collect();
+            w.again.extend(watched);
+        }
+    }
+
+    /// Every watched table that an answer taken again since [`MemStore::watch`] was made from ([`MemStore::note_again`]).
+    pub fn watch_again(&self) -> std::collections::BTreeSet<u32> {
+        self.watch
+            .as_ref()
+            .map(|w| w.borrow().again.clone())
+            .unwrap_or_default()
+    }
+
     /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
     /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
     pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
@@ -1043,6 +1082,7 @@ impl MemStore {
             if w.tables.contains(&object) {
                 w.hit.get_or_insert(object);
                 w.hits.insert(object);
+                w.recordings.iter_mut().for_each(|r| _ = r.insert(object));
                 if w.appending != Some(object) {
                     w.reads.insert(object);
                 }
@@ -1065,6 +1105,8 @@ impl MemStore {
             }
             w.hits = w.tables.clone();
             w.reads = w.tables.clone();
+            let w = &mut *w;
+            w.recordings.iter_mut().for_each(|r| r.extend(w.tables.iter().copied()));
             if let Some((tables, hit @ None)) = &mut w.window {
                 *hit = tables.iter().next().copied();
             }
@@ -1279,7 +1321,7 @@ impl MemStore {
     }
 
     /// A number that changes whenever the rows of table `t` change (a rollback included). Queries
-    /// compare it to tell whether their result set is stale (corpus queries/TestQueryReadAfterWrite.al).
+    /// compare it to tell whether their result set is stale (corpus:"QRW Query Read After Write").
     pub fn table_stamp(&self, cx: &AccessContext, t: &TableDef) -> u64 {
         if self.virtual_of(t).is_some() {
             return 0;
@@ -1408,6 +1450,12 @@ pub fn store_ops() -> u64 {
     STORE_OPS.with(|c| c.get())
 }
 
+/// Sets the count of [`store_ops`] back to `ops`, a value it had: the operations of a store that ran in between (al-vm
+/// `ThreadFollows`) are none of the session's whose SQL counters compare it.
+pub fn set_store_ops(ops: u64) {
+    STORE_OPS.with(|c| c.set(ops));
+}
+
 impl Store for MemStore {
     fn insert(&mut self, cx: &AccessContext, t: &TableDef, row: Row) -> Result<InsertOutcome, StoreError> {
         bump();
@@ -1482,7 +1530,7 @@ impl Store for MemStore {
                         self.virtual_write_pending = true;
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FeatureKeyEnabledModify);
                     }
-                    // A Modify that changes nothing succeeds and changes nothing (record/Y70Probes.al:868-922).
+                    // A Modify that changes nothing succeeds and changes nothing (corpus:"LT Y70 Probes"/FeatureKey_Modify, corpus:"LT Y70 Probes"/Suspect_IsolatedStorage_EncryptedOverwrite).
                     return Ok(WriteOutcome::Done);
                 }
             }

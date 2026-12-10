@@ -1,6 +1,6 @@
 //! The `Reporting Triggers` events of an Xml `Report.SaveAs`: `SubstituteReport` before the run and `OnDocumentReady`
-//! after it (events/platform-triggers/PeVTests.al:432 SaveAs_Xml_RaisedEvents, :483
-//! SubstituteReport_SubscriberChangesTheReport, :513 ChangeVarArguments_XmlSaveAs_Second).
+//! after it (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents SaveAs_Xml_RaisedEvents, corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport
+//! SubstituteReport_SubscriberChangesTheReport, corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second ChangeVarArguments_XmlSaveAs_Second).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -130,7 +130,7 @@ fn assert_refused(r: Result<Value, Signal>, needle: &str) {
     }
 }
 
-/// PeVTests.al:432: SubstituteReport(id, SaveAs, in=-1), then OnDocumentReady(id, in=No), and the Xml dataset is saved.
+/// corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents: SubstituteReport(id, SaveAs, in=-1), then OnDocumentReady(id, in=No), and the Xml dataset is saved.
 #[test]
 fn an_xml_saveas_raises_substitutereport_then_ondocumentready() {
     assert_eq!(
@@ -139,7 +139,7 @@ fn an_xml_saveas_raises_substitutereport_then_ondocumentready() {
     );
 }
 
-/// PeVTests.al:483: a subscriber that sets NewReportId runs that report instead; OnDocumentReady names it.
+/// corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport: a subscriber that sets NewReportId runs that report instead; OnDocumentReady names it.
 #[test]
 fn a_substitutereport_subscriber_changes_the_report() {
     assert_eq!(
@@ -148,7 +148,7 @@ fn a_substitutereport_subscriber_changes_the_report() {
     );
 }
 
-/// reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused: SubstituteReport, then the layout error. A subscriber
+/// corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused: SubstituteReport, then the layout error. A subscriber
 /// that does not read RequestPageXml runs.
 #[test]
 fn an_html_saveas_of_an_rdlc_report_raises_substitutereport_then_fails() {
@@ -159,7 +159,7 @@ fn an_html_saveas_of_an_rdlc_report_raises_substitutereport_then_fails() {
     );
 }
 
-/// The RequestPageXml of an Html SaveAs is the parameters as given (corpus reports/layouts-saveas/AMRdlcOutput.al:460-484
+/// The RequestPageXml of an Html SaveAs is the parameters as given (corpus:"LT AM Rdlc Output Tests"/QD_TextRdlc_SaveAsHtml_RequestPageXml, corpus:"LT AM Rdlc Output Tests"/QD_TextRdlc_SaveAsHtml_EmptyParameters_RequestPageXml
 /// QD_TextRdlc_SaveAsHtml_RequestPageXml, _EmptyParameters_): a SubstituteReport subscriber reads it.
 #[test]
 fn an_html_saveas_gives_its_substitutereport_subscriber_the_parameters_as_requestpagexml() {
@@ -183,7 +183,7 @@ fn a_substitute_with_an_unknown_id_is_refused() {
     assert_refused(run("SubstitutedUnknown"), "50999");
 }
 
-/// PeVTests.al:513: an OnDocumentReady subscriber that writes TargetStream and sets Success saves what it wrote.
+/// corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second: an OnDocumentReady subscriber that writes TargetStream and sets Success saves what it wrote.
 #[test]
 fn an_ondocumentready_subscriber_that_succeeds_saves_its_target_stream() {
     assert_eq!(
@@ -282,7 +282,7 @@ codeunit 50978 "SE Header Tests"
 "#;
 
 /// The city line of the header depends on the General Ledger Setup's local address format (reports/dataset/
-/// AhDatasetHeader.al:125-126); without that table a Company Information row with City set is refused.
+/// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants); without that table a Company Information row with City set is refused.
 #[test]
 fn a_header_with_company_address_fields_is_refused() {
     assert_refused(
@@ -296,7 +296,7 @@ fn a_header_with_company_address_fields_is_refused() {
     )));
 }
 
-/// text/PnBReportSaveAs.al:392-396 (OtherFormats_NoLayout): the ordinals of ReportFormat.
+/// corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout (OtherFormats_NoLayout): the ordinals of ReportFormat.
 #[test]
 fn reportformat_has_the_platform_ordinals() {
     let src = r#"
@@ -312,7 +312,7 @@ codeunit 50979 "SE Ordinals"
     assert_eq!(text(al_testkit::run_in(src, "SE Ordinals", "F")), "12345");
 }
 
-/// AhDatasetHeader.al:120-124: Address is line 2 whenever it is set (reports/W3ReportDataset.al:204 sets only Address).
+/// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants: Address is line 2 whenever it is set (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress sets only Address).
 #[test]
 fn the_address_alone_is_the_second_address_line() {
     assert_eq!(
@@ -325,7 +325,7 @@ fn the_address_alone_is_the_second_address_line() {
 }
 
 /// A SubstituteReport subscriber that passes RequestPageXml on to an event of its own (Base Application's ReportManagement
-/// does, OnAfterSubstituteReport) runs while nothing reads it (AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused).
+/// does, OnAfterSubstituteReport) runs while nothing reads it (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused).
 #[test]
 fn an_html_saveas_whose_subscriber_passes_requestpagexml_on_runs() {
     let fixture = FIXTURE

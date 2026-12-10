@@ -192,13 +192,23 @@ fn only_the_measured_list_of_other_names_is_served() {
 }
 
 /// The probe's Enum is declared `Extensible = false`, of the tables' app, and no enumextension extends it
-/// (TransferFieldsRemovedOption.al:16-18). An open Enum, one with no Extensible property, one of another app and one an
-/// enumextension extends are not measured: refused as on main.
+/// (TransferFieldsRemovedOption.al:16-18). One an enumextension extends and one of another app are not measured: refused as
+/// on main. An open or default-extensible Enum of the tables' app that no enumextension extends is the EE cell of corpus PR
+/// 2026 (TransferFieldsRemovedOptionEnum.al): served, flagged transferfields-removed-source-types.
 #[test]
 fn a_removed_enum_source_field_of_an_unmeasured_enum_is_refused() {
     let mut b = built();
     let (oi, ri) = b.routine_in("T", "Enums");
-    for which in [0, 1, 2, 3] {
+    for which in [0, 1] {
+        take_hits();
+        let v = b.call(oi, ri, vec![Value::Integer(which)]).map(|(v, _)| v);
+        assert_eq!(al_testkit::text(v), "Alpha", "enum {which}");
+        assert!(
+            take_hits().contains(&Assumption::TransferFieldsRemovedSourceTypes),
+            "enum {which} not flagged"
+        );
+    }
+    for which in [2, 3] {
         match b.call(oi, ri, vec![Value::Integer(which)]) {
             Err(Signal::Unsupported(why)) => assert!(why.contains("ObsoleteState = Removed"), "{which}: {why}"),
             other => panic!("enum {which}: expected a refusal, got {other:?}"),

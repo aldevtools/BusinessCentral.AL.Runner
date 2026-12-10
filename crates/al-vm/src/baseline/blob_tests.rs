@@ -100,7 +100,7 @@ fn row_blob(b: &Baseline) -> BlobRef {
 }
 
 // What AL sees: the captured baseline refuses a UTF-16 Read(Text) of bytes a Write of a Byte put there (stream_read_len.rs
-// `utf16`; streams/PnE04Streams.al:162-183); a session restored from its bytes refuses alike.
+// `utf16`; corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator); a session restored from its bytes refuses alike.
 #[test]
 fn a_blob_row_read_back_from_the_bytes_refuses_as_the_captured_one() {
     let (mut s, writer) = session();
@@ -149,6 +149,7 @@ fn a_blob_row_read_back_from_the_bytes_keeps_every_buffer_field() {
         buf.line_breaks = al_builtins::stream_line_breaks::LineBreakHistory::cleared(5);
         buf.line_breaks.in_creates = 2;
         buf.line_breaks.in_uses = 4;
+        buf.line_breaks.xml_main_after_stop = Some(vec![0xEF, b'a']);
     }
     let ours = format!("{:?}", *row_blob(&b).borrow());
     assert!(
@@ -190,7 +191,7 @@ fn a_report_output_row_read_back_from_the_bytes_keeps_its_mark() {
 }
 
 // BlobBuf::inserted: the content is what an Insert stored. Media.ImportStream from a stream on that Blob of the same record
-// is refused (streams/PnE06Media.al:66-84; `refuse_media_import_from_own_blob`). Issue 8588: the bytes form dropped the
+// is refused (corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison; `refuse_media_import_from_own_blob`). Issue 8588: the bytes form dropped the
 // mark, so a session restored from them imported.
 #[test]
 fn an_inserted_row_read_back_from_the_bytes_keeps_its_mark() {

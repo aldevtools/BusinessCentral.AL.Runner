@@ -5,6 +5,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+mod support;
+
 struct Server {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -21,7 +23,20 @@ impl Server {
     }
 
     fn start_with_stderr(extra: &[&str], env: &[(&str, &str)], stderr: Stdio) -> Server {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_al-runner"))
+        Server::spawn(extra, env, stderr, None)
+    }
+
+    /// [`Server::start`] with `cwd` as the working folder of the server.
+    fn start_in(cwd: &Path, extra: &[&str]) -> Server {
+        Server::spawn(extra, &[], Stdio::null(), Some(cwd))
+    }
+
+    fn spawn(extra: &[&str], env: &[(&str, &str)], stderr: Stdio, cwd: Option<&Path>) -> Server {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_al-runner"));
+        if let Some(dir) = cwd {
+            command.current_dir(dir);
+        }
+        let mut child = command
             .arg("serve")
             .args(extra)
             .env_remove("ALRUNNER_SEED")
@@ -240,51 +255,6 @@ codeunit 50200 "Slow Tests"
     end;
 }
 "#;
-
-#[test]
-fn cancel_stops_the_run_after_the_current_test_and_reports_what_ran() {
-    let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "slow", SLOW);
-    // The CPU limit ends the first test after 2 s; the second never starts.
-    let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
-    s.line();
-    s.send(json!({"command": "runTests", "sourcePaths": [a], "announceStart": true}));
-    // A cancel that arrives while the app still compiles ends the run with no test at all (also correct, but not what
-    // this test is about), so wait until the first test starts.
-    let started = s.line();
-    assert_eq!(started["type"], "started", "{started}");
-    s.send(json!({"command": "cancel"}));
-    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
-    let lines = s.until_summary();
-    let tests: Vec<&Value> = lines.iter().filter(|l| l["type"] == "test").collect();
-    assert_eq!(
-        tests.len(),
-        1,
-        "the test that was running finished, the next did not start: {lines:?}"
-    );
-    assert_eq!(tests[0]["name"], "Codeunit50200.Spins");
-    assert!(
-        tests[0]["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("Test exceeded 2s timeout"),
-        "{}",
-        tests[0]
-    );
-    let summary = lines.last().unwrap();
-    assert_eq!(
-        (summary["cancelled"].as_bool(), summary["total"].as_u64()),
-        (Some(true), Some(1)),
-        "{summary}"
-    );
-    // ADR-028 item 7: a cancelled run's summary has exit code 130, as in v2, whatever the tests that ran came to.
-    assert_eq!(summary["exitCode"], 130, "{summary}");
-    // The server still answers, and the next run is not cancelled.
-    s.send(json!({"command": "cancel"}));
-    assert_eq!(s.line()["noop"], true);
-    s.send(json!({"command": "shutdown"}));
-    assert_eq!(s.line(), json!({"status": "shutting down"}));
-}
 
 const WRITES: &str = r#"
 table 50300 "Serve Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -672,6 +642,212 @@ codeunit 50160 "Helper"
 }
 "#;
 
+/// The library of the frames test: the `Error` is on line 5, column 9 of `src/Lib.al`.
+const FRAMES_LIB: &str = "codeunit 50300 \"ProbeLib\"
+{
+    procedure Boom()
+    begin
+        Error('boom %1', 5);
+    end;
+}
+";
+
+/// The tests of the frames test: the call of `Boom` is on line 10, column 9 of `src/T.al`.
+const FRAMES_TESTS: &str = "codeunit 50301 \"Probe Tests\"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Fails()
+    var
+        Lib: Codeunit \"ProbeLib\";
+    begin
+        Lib.Boom();
+    end;
+}
+";
+
+/// Issue 9985: a failed test's line has `frames`, one object per line of `stackFrames`, with the file, line and column of
+/// the statement each frame was running; `stackFrames` and `stackTrace` stay as they were.
+#[test]
+fn a_failed_test_line_has_its_frames_with_file_line_and_column() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "frames", FRAMES_TESTS);
+    write(&a, "src/Lib.al", FRAMES_LIB);
+    let file = |name: &str| {
+        let p = std::path::absolute(a.join("src").join(name)).unwrap();
+        p.to_string_lossy().replace('\\', "/")
+    };
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "fail", "{t}");
+    assert_eq!(t["stackFrames"].as_array().unwrap().len(), 2, "{t}");
+    assert!(
+        t["stackTrace"]
+            .as_str()
+            .unwrap()
+            .starts_with("\"ProbeLib\"(CodeUnit 50300).Boom line 2"),
+        "{t}"
+    );
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "ProbeLib.Boom", "objectType": "CodeUnit", "objectId": 50300, "routine": "Boom",
+             "file": file("Lib.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": file("T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    // A test that passes has none.
+    write(&a, "src/Lib.al", &FRAMES_LIB.replace("Error('boom %1', 5);", ""));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(t["status"], "pass", "{t}");
+    assert!(t.get("frames").is_none(), "{t}");
+    // `execute` gives the frames of its failing OnRun on its test.
+    s.send(json!({
+        "command": "execute",
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    begin\n        Error('no');\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let f = &r["tests"][0]["frames"];
+    assert_eq!(
+        (f[0]["name"].as_str(), f[0]["line"].as_i64(), f[0]["column"].as_i64()),
+        (Some("X.OnRun"), Some(5), Some(9)),
+        "{r}"
+    );
+    assert!(f[0]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// A dependency app's procedure that raises: the `Error` is on line 5, column 9 of its `src/Dep.al`.
+const DEP_LIB: &str = "codeunit 50400 \"DepLib\"
+{
+    procedure Boom()
+    begin
+        Error('dep boom');
+    end;
+}
+";
+
+/// The absolute name of `rel` under `dir`, with forward slashes, as `coverage[].file` names a file.
+fn slashed(dir: &Path, rel: &str) -> String {
+    std::path::absolute(dir.join(rel))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Issue 9985, review: a frame in a dependency app compiled from source (`--dep`) is placed in that app's file, and the
+/// call site in the app under test follows it.
+#[test]
+fn a_failed_test_line_has_the_frame_of_a_dependency_app_first() {
+    let d = tempfile::tempdir().unwrap();
+    let dep = d.path().join("dep");
+    write(
+        &dep,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}"#,
+    );
+    write(&dep, "src/Dep.al", DEP_LIB);
+    let a = d.path().join("app");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000002","name":"App","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}]}"#,
+    );
+    write(&a, "src/T.al", &FRAMES_TESTS.replace("\"ProbeLib\"", "\"DepLib\""));
+    let dep_arg = dep.to_string_lossy().into_owned();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep_arg]);
+    assert_eq!(s.line(), json!({"ready": true}));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    let t = lines.iter().find(|l| l["type"] == "test").unwrap();
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{t}"
+    );
+    assert_eq!(
+        t["frames"],
+        json!([
+            {"name": "DepLib.Boom", "objectType": "CodeUnit", "objectId": 50400, "routine": "Boom",
+             "file": slashed(&dep, "src/Dep.al"), "line": 5, "column": 9},
+            {"name": "Probe Tests.Fails", "objectType": "CodeUnit", "objectId": 50301, "routine": "Fails",
+             "file": slashed(&a, "src/T.al"), "line": 10, "column": 9},
+        ]),
+        "{t}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9985, review: `execute` with `sourcePaths` gives the frames of a dependency package compiled from source (here
+/// in the app's `.alpackages`) too: the package's file is named `<package>!/<path>`.
+#[test]
+fn execute_gives_the_frame_of_a_dependency_package_first() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000004","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000003","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(
+        &lib,
+        "src/L.al",
+        "codeunit 50200 \"Lib Cu\"\n{\n    procedure Go()\n    var\n        D: Codeunit \"DepLib\";\n    begin\n        D.Boom();\n    end;\n}\n",
+    );
+    let package = lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip");
+    std::fs::create_dir_all(package.parent().unwrap()).unwrap();
+    std::fs::write(
+        &package,
+        support::app("44444444-0000-0000-0000-000000000003", "Dep", DEP_LIB),
+    )
+    .unwrap();
+    let mut s = started();
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50102 X\n{\n    trigger OnRun()\n    var\n        L: Codeunit \"Lib Cu\";\n    begin\n        L.Go();\n    end;\n}\n"
+    }));
+    let r = s.line();
+    let t = &r["tests"][0];
+    assert_eq!(
+        (t["status"].as_str(), t["message"].as_str()),
+        (Some("fail"), Some("dep boom")),
+        "{r}"
+    );
+    let f = t["frames"].as_array().unwrap();
+    let place = |i: usize| (f[i]["name"].as_str(), f[i]["line"].as_i64(), f[i]["column"].as_i64());
+    assert_eq!(
+        (place(0), place(1), place(2)),
+        (
+            (Some("DepLib.Boom"), Some(5), Some(9)),
+            (Some("Lib Cu.Go"), Some(7), Some(9)),
+            (Some("X.OnRun"), Some(7), Some(9))
+        ),
+        "{r}"
+    );
+    let package_abs = std::path::absolute(&package)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        f[0]["file"].as_str(),
+        Some(format!("{package_abs}!/src/Code.al").as_str()),
+        "{r}"
+    );
+    assert_eq!(f[1]["file"].as_str(), Some(slashed(&lib, "src/L.al").as_str()), "{r}");
+    assert!(f[2]["file"].as_str().unwrap().ends_with("/Inline.al"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
 /// LethAL: the `test` line carries `sleptMs`, the summed time the test's `Sleep` calls asked for, as `--output-json` does.
 #[test]
 fn a_test_line_has_the_slept_time_of_the_test() {
@@ -771,7 +947,6 @@ fn execute_runs_inline_code_a_statement_list_or_a_whole_object() {
 #[test]
 fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     let d = tempfile::tempdir().unwrap();
-    let a = app(d.path(), "scratch", SCRATCH);
     let none = app(d.path(), "none", "codeunit 50100 NoRun { procedure P() begin end; }");
     let mut s = started();
     let mut ask = |v: Value| {
@@ -783,12 +958,6 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
             .as_str()
             .unwrap()
             .contains("sourcePaths")
-    );
-    assert!(
-        ask(json!({"command": "execute", "code": "x", "sourcePaths": [a]}))["error"]
-            .as_str()
-            .unwrap()
-            .contains("mutually exclusive")
     );
     assert!(
         ask(json!({"command": "execute", "code": "x", "bogus": 1}))["error"]
@@ -814,6 +983,170 @@ fn execute_checks_its_request_and_says_what_it_does_not_do_yet() {
     assert_eq!(r["tests"], json!([]), "{r}");
     assert_eq!(r["exitCode"], 6, "{r}");
     assert!(r["warnings"][0].as_str().unwrap().contains("OnRun"), "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const PARITY_LIB: &str = r#"
+codeunit 50100 "Parity Lib"
+{
+    trigger OnRun()
+    begin
+        Message('lib ran');
+    end;
+
+    procedure Answer(): Integer
+    begin
+        exit(42);
+    end;
+}
+"#;
+
+/// Issue 9987: inline `code` with `sourcePaths` is compiled as an app of its own that depends on each app under
+/// `sourcePaths`, and only the inline object's `OnRun` runs.
+#[test]
+fn execute_runs_inline_code_against_the_apps_under_source_paths() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(d.path(), "lib", PARITY_LIB);
+    let second = app(
+        d.path(),
+        "lib2",
+        "codeunit 50000 \"Second Lib\" { procedure Name(): Text begin exit('second'); end; }",
+    );
+    // An app beside them that no request names.
+    app(d.path(), "other", "codeunit 50500 \"Other Lib\" { }");
+    let mut s = started();
+    // An object: it calls into the app, and its values and coverage come back as for inline code alone.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib], "captureValues": true, "coverage": true,
+        "code": "codeunit 50101 Scratch { trigger OnRun() var L: Codeunit \"Parity Lib\"; X: Integer; begin X := L.Answer(); Message(Format(X)); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    let tests = r["tests"].as_array().unwrap();
+    // Only the inline object's OnRun ran: not the one of the app under `sourcePaths`.
+    assert_eq!(tests.len(), 1, "{r}");
+    assert_eq!(
+        (tests[0]["name"].as_str(), tests[0]["status"].as_str()),
+        (Some("Scratch.OnRun"), Some("pass")),
+        "{r}"
+    );
+    assert_eq!(tests[0]["messages"], json!(["42"]), "{r}");
+    let x = tests[0]["capturedValues"].as_array().unwrap();
+    assert!(x.iter().any(|v| v["variableName"] == "X" && v["value"] == 42), "{r}");
+    let files: Vec<&str> = (r["coverage"].as_array().unwrap().iter())
+        .filter_map(|c| c["file"].as_str())
+        .collect();
+    assert!(files.iter().any(|f| f.ends_with("/Inline.al")), "{files:?}");
+    // A statement list over two apps: the codeunit it is wrapped in takes an id neither app declares (50100 and 50000
+    // are theirs), and it sees the objects of both.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib, second],
+        "code": "Message('%1 %2 %3', Codeunit::\"Parity Lib\", Codeunit::\"Second Lib\", Codeunit::\"AL Runner Inline Execute\");"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"].as_array().unwrap().len(), 1, "{r}");
+    assert_eq!(r["tests"][0]["name"], "AL Runner Inline Execute.OnRun", "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50100 50000 50001"]), "{r}");
+    // The app no request names is not in the workspace: code that names its object does not pass.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50101 Outside { trigger OnRun() var O: Codeunit \"Other Lib\"; begin Message('ran'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 7, "{r}");
+    assert_eq!(
+        r["tests"][0]["message"],
+        "NotRun: out-of-scope: Outside.OnRun: `O`: codeunit `Other Lib` is outside the workspace",
+        "{r}"
+    );
+    // A whole object keeps its id: one an app under `sourcePaths` has is a compile error (AL0264), exit code 3.
+    s.send(json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "codeunit 50100 Clash { trigger OnRun() begin Message('x'); end; }"
+    }));
+    let r = s.line();
+    assert_eq!(
+        (r["exitCode"].as_i64(), r["tests"].clone()),
+        (Some(3), json!([])),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 10210: a statement list whose wrapper keeps its id (the app under `sourcePaths` has no codeunit 50100) runs
+/// its `OnRun` each time it is sent, the same request twice in a row first. The path is also spelled several ways (a
+/// trailing separator, `.` and `..` segments, and on Windows a `\\?\` prefix), as the maintainer's comment on the
+/// issue asked: the answer does not depend on the spelling.
+#[test]
+fn a_statement_list_whose_wrapper_keeps_its_id_runs_each_time_it_is_sent() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = app(
+        d.path(),
+        "lib",
+        "codeunit 50300 Lib { procedure Two(): Integer begin exit(2); end; }",
+    );
+    let sep = std::path::MAIN_SEPARATOR;
+    let mut spellings = vec![
+        lib.display().to_string(),
+        lib.display().to_string(),
+        format!("{}{sep}", lib.display()),
+        format!("{}{sep}.{sep}lib", d.path().display()),
+        format!("{}{sep}lib{sep}..{sep}lib", d.path().display()),
+    ];
+    if cfg!(windows) {
+        spellings.push(format!(r"\\?\{}", lib.display()));
+    }
+    let mut s = started();
+    for (round, path) in spellings.iter().chain(spellings.iter()).enumerate() {
+        s.send(json!({"command": "execute", "sourcePaths": [path], "code": "Message('hi');"}));
+        let r = s.line();
+        assert_eq!(r["exitCode"], 0, "round {round}, {path}: {r}");
+        let tests = r["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), 1, "round {round}, {path}: {r}");
+        assert_eq!(
+            (tests[0]["name"].as_str(), tests[0]["messages"].clone()),
+            (Some("AL Runner Inline Execute.OnRun"), json!(["hi"])),
+            "round {round}, {path}: {r}"
+        );
+    }
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Issue 9987, review: the codeunit a statement list is wrapped in takes an id no codeunit of the compiled workspace
+/// has, those of a dependency package of an app under `sourcePaths` included (here one in the app's `.alpackages`).
+#[test]
+fn the_wrapper_codeunit_avoids_the_ids_of_a_dependency_package() {
+    let d = tempfile::tempdir().unwrap();
+    let lib = d.path().join("lib");
+    write(
+        &lib,
+        "app.json",
+        r#"{"id":"33333333-0000-0000-0000-000000000002","name":"Lib","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"33333333-0000-0000-0000-000000000001","name":"Dep","publisher":"Fixture","version":"1.0.0.0"}]}"#,
+    );
+    write(&lib, "src/L.al", "codeunit 50200 \"Lib Cu\" { }");
+    let dep = support::app(
+        "33333333-0000-0000-0000-000000000001",
+        "Dep",
+        "codeunit 50100 \"Dep Cu\" { }",
+    );
+    std::fs::create_dir_all(lib.join(".alpackages")).unwrap();
+    std::fs::write(lib.join(".alpackages/Fixture_Dep_1.0.0.0.Source.zip"), dep).unwrap();
+    let mut s = started();
+    let ask = json!({
+        "command": "execute", "sourcePaths": [lib],
+        "code": "Message(Format(Codeunit::\"AL Runner Inline Execute\"));"
+    });
+    s.send(ask.clone());
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    assert_eq!(r["tests"][0]["messages"], json!(["50000"]), "{r}");
+    // The same request on the kept compile gives the same id.
+    s.send(ask);
+    assert_eq!(s.line()["tests"][0]["messages"], json!(["50000"]));
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
@@ -984,6 +1317,267 @@ fn run_tests_puts_the_capture_on_the_test_line() {
     let lines = s.until_summary();
     let t = lines.iter().find(|l| l["type"] == "test").unwrap();
     assert!(t.get("capturedValues").is_none() && t.get("loops").is_none(), "{t}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+const MESSAGE_TESTS: &str = r#"
+codeunit 50310 "Message Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('Msg')]
+    procedure Handled()
+    var
+        i: Integer;
+        Sum: Integer;
+    begin
+        for i := 1 to 2 do begin
+            Sum += i;
+            Message('M%1', i);
+        end;
+    end;
+
+    [Test]
+    procedure Unhandled()
+    begin
+        Message('nobody takes it');
+    end;
+
+    [MessageHandler]
+    procedure Msg(Text: Text[1024])
+    begin
+    end;
+}
+"#;
+
+/// The line and the byte column (both from 1) of the first `needle` in `source`.
+fn place_of(source: &str, needle: &str) -> (u64, u64) {
+    let (i, text) = source
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains(needle))
+        .unwrap_or_else(|| panic!("{needle} not in the source"));
+    (i as u64 + 1, text.find(needle).unwrap() as u64 + 1)
+}
+
+fn test_line_named<'a>(lines: &'a [Value], method: &str) -> &'a Value {
+    lines
+        .iter()
+        .find(|l| l["type"] == "test" && l["method"] == method)
+        .unwrap_or_else(|| panic!("no test line of {method}: {lines:?}"))
+}
+
+/// Al-runner issue 9984: with `iterationTracking` a `runTests` test line has the tagged `messages` of its test, in the
+/// shape of `execute`'s. A message a handler took and one that failed as Unhandled UI are both listed: both calls ran.
+#[test]
+fn run_tests_puts_the_tagged_messages_on_the_test_line() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "msgs", MESSAGE_TESTS);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true, "iterationTracking": true}));
+    let lines = s.until_summary();
+    let handled = test_line_named(&lines, "Handled");
+    assert_eq!(handled["status"], "pass", "{handled}");
+    let loop_id = handled["loops"][0]["id"].clone();
+    let m = handled["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {handled}"));
+    let tags: Vec<(Value, Value, Value, Value)> = m
+        .iter()
+        .map(|m| {
+            (
+                m["text"].clone(),
+                m["scopeName"].clone(),
+                m["loop"].clone(),
+                m["iteration"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tags,
+        vec![
+            (json!("M1"), json!("Handled"), loop_id.clone(), json!(1)),
+            (json!("M2"), json!("Handled"), loop_id, json!(2)),
+        ],
+        "{handled}"
+    );
+    assert!(m.iter().all(|m| m["statementId"].is_u64()), "{handled}");
+    let unhandled = test_line_named(&lines, "Unhandled");
+    assert_eq!(unhandled["status"], "fail", "{unhandled}");
+    let m = &unhandled["messages"];
+    assert_eq!(m.as_array().map(Vec::len), Some(1), "{unhandled}");
+    assert_eq!(
+        (m[0]["text"].as_str(), m[0]["scopeName"].as_str(), m[0].get("loop")),
+        (Some("nobody takes it"), Some("Unhandled"), None),
+        "{unhandled}"
+    );
+    // Without `iterationTracking` there are none, as on `execute`.
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "captureValues": true}));
+    let lines = s.until_summary();
+    assert!(
+        test_line_named(&lines, "Handled").get("messages").is_none(),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// Al-runner issue 9986: a captured value and a tagged message carry the `file`, `line` and `column` of their statement,
+/// the place `coverage` gives the same statement id, on `runTests` and on `execute`.
+#[test]
+fn captured_values_and_messages_carry_the_place_of_their_statement() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "places", MESSAGE_TESTS);
+    let mut s = started();
+    // Every value and message is where the coverage table puts its statement.
+    let placed_as_covered = |records: &[Value], coverage: &Value| {
+        assert!(!records.is_empty());
+        for r in records {
+            let id = &r["statementId"];
+            let (file, st) = coverage
+                .as_array()
+                .unwrap()
+                .iter()
+                .find_map(|f| {
+                    let st = f["statements"].as_array().unwrap().iter().find(|st| &st["id"] == id)?;
+                    Some((f["file"].clone(), st.clone()))
+                })
+                .unwrap_or_else(|| panic!("statement {id} not covered: {coverage}"));
+            assert_eq!(
+                (&r["file"], &r["line"], &r["column"]),
+                (&file, &st["line"], &st["column"]),
+                "{r}"
+            );
+        }
+    };
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "test": "Codeunit50310.Handled",
+        "captureValues": true, "iterationTracking": true, "coverage": "hit"}),
+    );
+    let lines = s.until_summary();
+    let t = test_line_named(&lines, "Handled");
+    let coverage = &lines.last().unwrap()["coverage"];
+    let values = t["capturedValues"].as_array().unwrap();
+    let messages = t["messages"].as_array().unwrap();
+    placed_as_covered(values, coverage);
+    placed_as_covered(messages, coverage);
+    // And that is the place in the source.
+    let file = a.join("src/T.al").to_string_lossy().to_string();
+    let sum = values.iter().find(|v| v["variableName"] == "Sum").unwrap();
+    let (line, column) = place_of(MESSAGE_TESTS, "Sum += i;");
+    assert_eq!(
+        (sum["file"].as_str(), sum["line"].as_u64(), sum["column"].as_u64()),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{sum}"
+    );
+    let (line, column) = place_of(MESSAGE_TESTS, "Message('M%1', i);");
+    assert_eq!(
+        (
+            messages[0]["file"].as_str(),
+            messages[0]["line"].as_u64(),
+            messages[0]["column"].as_u64()
+        ),
+        (Some(file.as_str()), Some(line), Some(column)),
+        "{t}"
+    );
+    // `execute`: the values of the test and the tagged messages of the response.
+    let code = "codeunit 50105 X5\n{\n    trigger OnRun()\n    var\n        i: Integer;\n    begin\n        for i := 1 to 2 do\n            Message(Format(i));\n    end;\n}";
+    s.send(
+        json!({"command": "execute", "code": code, "captureValues": true, "iterationTracking": true, "coverage": true}),
+    );
+    let r = s.line();
+    assert_eq!(r["exitCode"], 0, "{r}");
+    placed_as_covered(r["tests"][0]["capturedValues"].as_array().unwrap(), &r["coverage"]);
+    let messages = r["messages"].as_array().unwrap();
+    placed_as_covered(messages, &r["coverage"]);
+    let (line, column) = place_of(code, "Message(Format(i));");
+    assert_eq!(
+        (messages[0]["line"].as_u64(), messages[0]["column"].as_u64()),
+        (Some(line), Some(column)),
+        "{r}"
+    );
+    // A statement list is placed in the server's generated file, inside the wrapper codeunit: its first line is line 5.
+    s.send(json!({"command": "execute", "code": "Message('a');\nMessage('b');", "iterationTracking": true}));
+    let r = s.line();
+    let placed: Vec<(bool, Option<u64>, Option<u64>)> = r["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no messages: {r}"))
+        .iter()
+        .map(|m| {
+            (
+                m["file"].as_str().is_some_and(|f| f.ends_with("/Inline.al")),
+                m["line"].as_u64(),
+                m["column"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(placed, vec![(true, Some(5), Some(1)), (true, Some(6), Some(1))], "{r}");
+    s.send(json!({"command": "shutdown"}));
+    s.line();
+}
+
+/// The `coverage` list of `"coverage": "hit"`: the full list less its statements without a run, and less the files left
+/// with none.
+fn ran_only(full: &Value) -> Value {
+    let ran: Vec<Value> = full
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| {
+            let statements: Vec<Value> = f["statements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["hits"] != 0)
+                .cloned()
+                .collect();
+            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
+        })
+        .collect();
+    json!(ran)
+}
+
+fn statement_count(coverage: &Value) -> usize {
+    coverage
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["statements"].as_array().unwrap().len())
+        .sum()
+}
+
+/// Al-runner issue 9983: `execute` takes `"coverage": "hit"` as `runTests` does (only the statements that ran), and
+/// answers another value with the error `runTests` gives.
+#[test]
+fn execute_takes_coverage_hit_as_run_tests_does() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "mixed", MIXED);
+    let mut s = started();
+    let code = "codeunit 50104 X4 { procedure Unused() begin Message('never'); end; trigger OnRun() begin Message('ran'); end; }";
+    let mut ask = |coverage: Value| {
+        s.send(json!({"command": "execute", "code": code, "coverage": coverage}));
+        s.line()
+    };
+    let full = ask(json!(true));
+    let hit = ask(json!("hit"));
+    assert_eq!(
+        (full["exitCode"].as_i64(), hit["exitCode"].as_i64()),
+        (Some(0), Some(0)),
+        "{full} {hit}"
+    );
+    let ran = ran_only(&full["coverage"]);
+    assert!(
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
+        "{full}"
+    );
+    assert_eq!(hit["coverage"], ran, "{hit}");
+    let bad = ask(json!("all"));
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "coverage": "all"}));
+    let run_tests_bad = s.until_summary().pop().unwrap();
+    assert!(bad["error"].as_str().is_some_and(|e| e.contains("`coverage`")), "{bad}");
+    assert_eq!(bad["error"], run_tests_bad["error"], "{run_tests_bad}");
     s.send(json!({"command": "shutdown"}));
     s.line();
 }
@@ -2521,6 +3115,186 @@ fn the_companies_field_is_the_companies_flag_for_one_request() {
     assert_eq!(o.0, "pass", "{o:?}");
 }
 
+/// The `resourcesHash` of an entry whose run had `pairs` (name, text) in force, by the recipe of the protocol (section
+/// 4b, `entrySummary`): SHA-256, lowercase hex, over the pairs, a pair counted once, sorted by the UTF-8 bytes of the
+/// name and then of the text, each as the u64 little-endian byte length of the name, the name, the u64 little-endian
+/// byte length of the text, the text.
+fn resources_hash(pairs: &[(&str, &str)]) -> String {
+    use sha2::Digest;
+    let mut sorted: Vec<(&[u8], &[u8])> = pairs.iter().map(|(n, t)| (n.as_bytes(), t.as_bytes())).collect();
+    sorted.sort();
+    sorted.dedup();
+    let mut h = sha2::Sha256::new();
+    for (name, text) in sorted {
+        for part in [name, text] {
+            h.update((part.len() as u64).to_le_bytes());
+            h.update(part);
+        }
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The `entrySummary` lines of a request, by entry id.
+fn entry_summaries(lines: &[Value]) -> std::collections::BTreeMap<String, Value> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "entrySummary")
+        .map(|l| (l["entry"].as_str().unwrap_or("?").to_string(), l.clone()))
+        .collect()
+}
+
+/// Each `entrySummary` has `resourcesHash`, the digest of the resource texts its run had in force: two entries with
+/// different texts differ, each is the recipe's value of its texts, and an entry without resources (with other fields)
+/// has the digest of none.
+#[test]
+fn an_entry_summary_has_the_hash_of_the_resource_texts_its_run_had() {
+    assert_eq!(
+        resources_hash(&[("other.txt", "x"), ("active.txt", "M0001")]),
+        "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd"
+    );
+    let d = tempfile::tempdir().unwrap();
+    let a = mutant_app(d.path());
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "entries": [
+        {"id": "m1", "resources": {"active.txt": "M0001"}, "test": "Codeunit50661.Passes"},
+        {"id": "m2", "resources": {"other.txt": "x", "active.txt": "M0001"}, "test": "Codeunit50661.Passes"},
+        {"id": "plain", "test": "Codeunit50661.Passes", "excludeTests": ["Codeunit50661.Active"], "testTimeoutSecs": 30},
+    ]}));
+    let lines = s.until_summary();
+    let e = entry_summaries(&lines);
+    let hash = |id: &str| {
+        e[id]["resourcesHash"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: {lines:?}"))
+            .to_string()
+    };
+    assert_eq!(hash("m1"), resources_hash(&[("active.txt", "M0001")]), "{lines:?}");
+    assert_eq!(
+        hash("m2"),
+        resources_hash(&[("active.txt", "M0001"), ("other.txt", "x")]),
+        "{lines:?}"
+    );
+    // The worked example of the protocol (section 4b, `entrySummary`), end to end.
+    assert_eq!(
+        hash("m2"),
+        "b589aa5cbb6f0ba8c1defc2884eb82e47aeba964108a4736a440d004ccd51acd",
+        "{lines:?}"
+    );
+    assert_ne!(hash("m1"), hash("m2"));
+    assert_eq!(hash("plain"), resources_hash(&[]), "{lines:?}");
+    assert_eq!(
+        hash("plain"),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 8206: when the install baseline read a resource file, an entry with resources of its own is not
+/// run, and its `entrySummary` has no `resourcesHash` (its texts were never in force for a test); an entry without
+/// resources runs and has the digest of none.
+#[test]
+fn an_entry_not_run_for_its_resources_has_no_resources_hash() {
+    let d = tempfile::tempdir().unwrap();
+    let (main, dep) = resource_baseline_apps(d.path(), true);
+    let dep = dep.to_string_lossy().to_string();
+    let cache = d.path().join("cache").to_string_lossy().to_string();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep, "--cache-dir", &cache]);
+    s.line();
+    s.send(json!({"command": "runTests", "sourcePaths": [main], "entries": [
+        {"id": "own", "resources": {"flag.txt": "on"}, "test": "Codeunit50832."},
+        {"id": "none", "test": "Codeunit50832."},
+    ]}));
+    let lines = s.until_summary();
+    let e = entry_summaries(&lines);
+    assert_eq!(e["own"]["errors"], json!(1), "{lines:?}");
+    assert!(e["own"].get("resourcesHash").is_none(), "{lines:?}");
+    assert_eq!(e["none"]["resourcesHash"], json!(resources_hash(&[])), "{lines:?}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// An entry that its `stopGroup`'s earlier failure stopped ran no test, so its `entrySummary` has no `resourcesHash`; the
+/// entry that failed and an entry of another group ran, and have the digest of their texts.
+#[test]
+fn an_entry_its_stop_group_stopped_has_no_resources_hash() {
+    let d = tempfile::tempdir().unwrap();
+    let a = mutant_app(d.path());
+    let mut s = one_thread_server(&[]);
+    let lines = run_request(
+        &mut s,
+        &a,
+        json!({"stopAfterFirstFailure": true, "entries": [
+            {"id": "fails", "resources": {"active.txt": "M0001"}, "test": "Codeunit50661.Active", "stopGroup": "g"},
+            {"id": "stopped", "resources": {"active.txt": "M0002"}, "test": "Codeunit50661.Passes", "stopGroup": "g"},
+            {"id": "other", "resources": {"active.txt": "M0003"}, "test": "Codeunit50661.Passes", "stopGroup": "h"},
+        ]}),
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(e["fails"]["failed"], json!(1), "{lines:?}");
+    assert_eq!(e["stopped"]["notRun"], json!(1), "{lines:?}");
+    assert_eq!(
+        e["fails"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0001")])),
+        "{lines:?}"
+    );
+    assert!(e["stopped"].get("resourcesHash").is_none(), "{lines:?}");
+    assert_eq!(
+        e["other"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0003")])),
+        "{lines:?}"
+    );
+    shut_down(s);
+}
+
+/// A `cancel` during an entry's test stops the run after that test: a later entry's tests do not run, and its
+/// `entrySummary` still has the digest of the texts installed for it.
+#[test]
+fn an_entry_a_cancel_stopped_before_its_tests_has_the_hash_of_its_texts() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("spin");
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"11111111-0000-0000-0000-000000056352","name":"Spin","publisher":"Test","version":"1.0.0.0","dependencies":[],"resourceFolders":["ProbeResources"]}"#,
+    );
+    write(&a, "ProbeResources/active.txt", "M0000");
+    write(
+        &a,
+        "src/T.al",
+        "codeunit 50662 \"Spin Tests\" { Subtype = Test;
+[Test] procedure Spins() var i: Integer; begin for i := 1 to 2000000000 do; end;
+[Test] procedure Passes() begin end; }",
+    );
+    // The cancel stops the spinning test (the CPU limit would after 2 s) and the run.
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--test-timeout", "2"]);
+    s.line();
+    s.send(
+        json!({"command": "runTests", "sourcePaths": [a], "announceStart": true, "entries": [
+            {"id": "spin", "resources": {"active.txt": "M0001"}, "test": "Codeunit50662.Spins"},
+            {"id": "after", "resources": {"active.txt": "M0002"}, "test": "Codeunit50662.Passes"},
+        ]}),
+    );
+    let started = s.line();
+    assert_eq!(started["type"], "started", "{started}");
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
+    let lines = s.until_summary();
+    assert_eq!(lines.last().unwrap()["cancelled"], json!(true), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l["type"] == "test" && l["entry"] == "after"),
+        "a test of the later entry ran: {lines:?}"
+    );
+    let e = entry_summaries(&lines);
+    assert_eq!(
+        e["after"]["resourcesHash"],
+        json!(resources_hash(&[("active.txt", "M0002")])),
+        "{lines:?}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
 /// Al-runner issue 8206: a dependency with install code (a row `INSTALL`), and an app under test with a resource file
 /// `flag.txt` whose test fails with the flag text and the row count in its message. With `install_reads_resource`, the
 /// app's own install code (which the install baseline runs too) adds a row holding the text of `flag.txt`.
@@ -2846,34 +3620,12 @@ fn coverage_hit_lists_the_statements_that_ran_and_a_coverage_request_keeps_the_b
     assert_eq!(again["coverage"], full["coverage"]);
     assert_eq!(again["perTestCoverage"], full["perTestCoverage"]);
     assert_eq!(hit["perTestCoverage"], full["perTestCoverage"]);
-    // The full list less its statements without a run, and less the files left with none.
-    let ran: Vec<Value> = full["coverage"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|f| {
-            let statements: Vec<Value> = f["statements"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|s| s["hits"] != 0)
-                .cloned()
-                .collect();
-            (!statements.is_empty()).then(|| json!({"file": f["file"], "statements": statements}))
-        })
-        .collect();
-    let all = |v: &Value| {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["statements"].as_array().unwrap().len())
-            .sum::<usize>()
-    };
+    let ran = ran_only(&full["coverage"]);
     assert!(
-        all(&json!(ran)) > 0 && all(&json!(ran)) < all(&full["coverage"]),
+        statement_count(&ran) > 0 && statement_count(&ran) < statement_count(&full["coverage"]),
         "{full}"
     );
-    assert_eq!(hit["coverage"], json!(ran), "{hit}");
+    assert_eq!(hit["coverage"], ran, "{hit}");
     s.send(json!({"command": "runTests", "sourcePaths": [main], "coverage": "all"}));
     let lines = s.until_summary();
     assert!(
@@ -5013,4 +5765,468 @@ fn the_run_tests_summary_has_the_order_mode_of_the_request() {
     s.send(json!({"command": "shutdown"}));
     assert_eq!(s.line(), json!({"status": "shutting down"}));
     assert!(s.child.wait().unwrap().success());
+}
+
+/// Al-runner issue 10243: `capabilities` names the protocol additions of the build, with the version and commit
+/// `--version` prints, so a client can check a field before it sends it. The ready line stays `{"ready":true}`.
+#[test]
+fn capabilities_names_the_protocol_additions_and_the_build() {
+    let mut s = started();
+    s.send(json!({"command": "Capabilities"}));
+    let c = s.line();
+    assert_eq!(c["type"], "capabilities", "{c}");
+    assert_eq!(c["protocolVersion"], 2, "{c}");
+    let version = c["version"].as_str().unwrap();
+    let commit = c["commit"].as_str().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_al-runner"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    // The first line: a second one may name another al-runner found on PATH.
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).lines().next().unwrap(),
+        format!("al-runner {version} ({commit})")
+    );
+    let names: Vec<&str> = c["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "testLineMessages",
+            "executeCodeWithSourcePaths",
+            "announcePhases",
+            "listTests",
+            "cancelStopsRunningTest",
+            "testsExact",
+            "executeCompilationErrors",
+            "absoluteCompilationErrorFiles",
+            "compileErrorsBeforeNoTest",
+            "testLineFrames",
+        ]
+    );
+    s.send(json!({"command": "capabilities", "extra": 1}));
+    assert_eq!(s.line(), json!({"error": "unknown field `extra` for capabilities"}));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
+
+/// The phase lines of a `runTests` with `announcePhases`, up to its summary, as `phase` values (`compile` with its
+/// `incremental` flag).
+fn phases(lines: &[Value]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "phase")
+        .map(|l| match l["incremental"].as_bool() {
+            Some(true) => format!("{}+incremental", l["phase"].as_str().unwrap()),
+            _ => l["phase"].as_str().unwrap().to_string(),
+        })
+        .collect()
+}
+
+/// Al-runner issue 10244: with `announcePhases` a `runTests` writes one line as each phase starts, the phases of the
+/// summary's `timings`. A reused compile has no `compile` line, an update of some routines is `incremental` (followed
+/// by a complete `compile` when the update is given up), and a run with coverage has a `coverage` line. Without the
+/// field there are none.
+#[test]
+fn announce_phases_writes_a_line_as_each_phase_of_the_request_starts() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "mixed", MIXED);
+    // A codeunit that is not a test: a change of its code is tried as an update of some routines.
+    let helper = "codeunit 50101 \"Phase Helper\" { procedure One(): Integer begin exit(1); end; }\n";
+    write(&a, "src/H.al", helper);
+    let mut s = started();
+    let run = |s: &mut Server, extra: Value| {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a], "announcePhases": true});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        let lines = s.until_summary();
+        // Each phase line comes before the first test line of the phase that runs the tests.
+        let first_test = lines.iter().position(|l| l["type"] == "test").unwrap();
+        let tests_phase = lines.iter().position(|l| l["phase"] == "tests").unwrap();
+        assert!(tests_phase < first_test, "{lines:?}");
+        lines
+    };
+    // No dependency app: no install baseline.
+    assert_eq!(phases(&run(&mut s, json!({}))), ["setup", "compile", "engine", "tests"]);
+    let lines = run(&mut s, json!({"coverage": true}));
+    assert_eq!(lines.last().unwrap()["cached"], true);
+    assert_eq!(phases(&lines), ["setup", "engine", "tests", "coverage"]);
+    write(&a, "src/H.al", &helper.replace("exit(1)", "exit(2)"));
+    // Without a dependency app the update of some routines is tried and given up (it needs the dependency cache): the
+    // complete compile follows it, with a line of its own.
+    let lines = run(&mut s, json!({}));
+    assert_eq!(lines.last().unwrap()["incremental"], Value::Null, "{lines:?}");
+    assert_eq!(
+        phases(&lines),
+        ["setup", "compile+incremental", "compile", "engine", "tests"]
+    );
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let lines = s.until_summary();
+    assert_eq!(phases(&lines), Vec::<String>::new(), "{lines:?}");
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "announcePhases": "yes"}));
+    assert!(s.line()["error"].as_str().unwrap().contains("announcePhases"));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
+
+/// A test app for `listTests`: the attribute shapes a scan by lines misses, a quoted name, a procedure that is not a
+/// test, and a codeunit that is not a test codeunit.
+const LISTED: &str = r#"codeunit 50300 "Listed Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('ConfirmYes')]
+
+    // A comment between the attribute and the procedure.
+
+    procedure FarFromItsAttribute()
+    begin
+    end;
+
+    [Test][HandlerFunctions('ConfirmYes')]
+    procedure "Quoted Name"()
+    begin
+    end;
+
+    [ConfirmHandler]
+    procedure ConfirmYes(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
+    end;
+}
+
+codeunit 50301 Helper
+{
+    [Test]
+    procedure NotInATestCodeunit()
+    begin
+    end;
+}
+"#;
+
+/// Al-runner issue 10245: `listTests` answers the tests of the apps under `sourcePaths` without running them, with the
+/// names `runTests` gives them and where each procedure name starts. It reads the sources only: an app that does not
+/// compile is listed too, and an app with no test answers an empty list.
+#[test]
+fn list_tests_answers_the_tests_of_the_apps_with_their_positions_without_running_them() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "listed", LISTED);
+    let mut s = started();
+    s.send(json!({"command": "ListTests", "sourcePaths": [a]}));
+    let file = std::path::absolute(a.join("src/T.al"))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        s.line(),
+        json!({"type": "tests", "tests": [
+            {"codeunit": 50300, "codeunitName": "Listed Tests", "method": "FarFromItsAttribute",
+             "name": "Codeunit50300.FarFromItsAttribute", "file": file, "line": 10, "column": 15},
+            {"codeunit": 50300, "codeunitName": "Listed Tests", "method": "Quoted Name",
+             "name": "Codeunit50300.Quoted Name", "file": file, "line": 15, "column": 15},
+        ]})
+    );
+    // The names are the names of the `test` lines of a run.
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let mut names: Vec<String> = s
+        .until_summary()
+        .iter()
+        .filter(|l| l["type"] == "test")
+        .map(|l| l["name"].as_str().unwrap().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["Codeunit50300.FarFromItsAttribute", "Codeunit50300.Quoted Name"]
+    );
+    let broken = app(d.path(), "broken", &LISTED.replace("Reply := true;", "Reply := ;"));
+    s.send(json!({"command": "listTests", "sourcePaths": [broken], "packagePaths": []}));
+    assert_eq!(s.line()["tests"].as_array().unwrap().len(), 2);
+    let none = app(d.path(), "none", "codeunit 50302 Plain { }");
+    s.send(json!({"command": "listTests", "sourcePaths": [none]}));
+    assert_eq!(s.line(), json!({"type": "tests", "tests": []}));
+    s.send(json!({"command": "listTests"}));
+    assert_eq!(
+        s.line(),
+        json!({"error": "`sourcePaths` needs at least one app folder"})
+    );
+    s.send(json!({"command": "listTests", "sourcePaths": [a], "test": "X"}));
+    assert_eq!(s.line(), json!({"error": "unknown field `test` for listTests"}));
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+    assert!(s.child.wait().unwrap().success());
+}
+
+const SPIN: &str = r#"
+codeunit 50900 "Cancel Probe Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure A_Slow()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 2000000000 do;
+    end;
+
+    [Test]
+    procedure B_Quick()
+    begin
+    end;
+}
+"#;
+
+/// Al-runner issue 10247: `cancel` stops the running test of a `runTests`, as it stops an `execute`, also a test with
+/// no time limit. The stopped test is a not-run `test` line, the next test does not start, the summary is the
+/// cancelled one, and the server keeps its compile.
+#[test]
+fn cancel_stops_the_running_test_of_a_run_and_keeps_the_compile() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "spin", SPIN);
+    let mut s = started();
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "announceStart": true, "testTimeoutSecs": 0}));
+    let started = s.line();
+    assert_eq!(started["type"], "started", "{started}");
+    let at = std::time::Instant::now();
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line(), json!({"type": "ack", "command": "cancel", "noop": false}));
+    let lines = s.until_summary();
+    assert!(at.elapsed() < std::time::Duration::from_secs(5), "{:?}", at.elapsed());
+    let tests: Vec<&Value> = lines.iter().filter(|l| l["type"] == "test").collect();
+    assert_eq!(tests.len(), 1, "{lines:?}");
+    assert_eq!(
+        (
+            &tests[0]["name"],
+            &tests[0]["status"],
+            &tests[0]["notRun"],
+            &tests[0]["message"]
+        ),
+        (
+            &json!("Codeunit50900.A_Slow"),
+            &json!("error"),
+            &json!(true),
+            &json!("NotRun: out-of-scope: cancelled")
+        ),
+        "{lines:?}"
+    );
+    let summary = lines.last().unwrap();
+    assert_eq!(
+        (
+            &summary["cancelled"],
+            &summary["exitCode"],
+            &summary["total"],
+            &summary["notRun"]
+        ),
+        (&json!(true), &json!(130), &json!(1), &json!(1)),
+        "{summary}"
+    );
+    // The next request is not cancelled, and reuses the compile.
+    s.send(json!({"command": "cancel"}));
+    assert_eq!(s.line()["noop"], true);
+    s.send(json!({"command": "runTests", "sourcePaths": [a], "test": "B_Quick"}));
+    let next = s.until_summary();
+    let summary = next.last().unwrap();
+    assert_eq!(
+        (&summary["cached"], &summary["passed"]),
+        (&json!(true), &json!(1)),
+        "{summary}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+const EXACT: &str = r#"
+codeunit 50310 "Exact Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Write()
+    begin
+    end;
+
+    [Test]
+    procedure WriteTwice()
+    begin
+    end;
+
+    [Test]
+    procedure Other()
+    begin
+    end;
+}
+"#;
+
+/// The names of the `test` lines of `lines`, in order.
+fn test_names(lines: &[Value]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|l| l["type"] == "test")
+        .map(|l| l["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Al-runner issue 10248: `testsExact` selects tests by exact name, as `--test-exact` (the method or
+/// `Codeunit<ID>.<Method>`, any case), with coverage, together with `test`, and on an entry.
+#[test]
+fn tests_exact_selects_tests_by_exact_name() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "exact", EXACT);
+    let mut s = started();
+    let run = |s: &mut Server, extra: Value| {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a]});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        s.until_summary()
+    };
+    let lines = run(
+        &mut s,
+        json!({"testsExact": ["codeunit50310.write", "Other"], "coverage": true}),
+    );
+    assert_eq!(
+        test_names(&lines),
+        ["Codeunit50310.Write", "Codeunit50310.Other"],
+        "{lines:?}"
+    );
+    assert!(lines.last().unwrap().get("coverage").is_some(), "{lines:?}");
+    // With `test` too, a test matches both.
+    let lines = run(&mut s, json!({"testsExact": ["Write", "Other"], "test": "Write"}));
+    assert_eq!(test_names(&lines), ["Codeunit50310.Write"], "{lines:?}");
+    // The exclusions still win.
+    let lines = run(
+        &mut s,
+        json!({"testsExact": ["Write", "Other"], "excludeTestsExact": ["Other"]}),
+    );
+    assert_eq!(test_names(&lines), ["Codeunit50310.Write"], "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": ["Wri"]}));
+    let summary = lines.last().unwrap();
+    assert_eq!(summary["exitCode"], 6, "{summary}");
+    assert_eq!(
+        summary["warnings"],
+        json!(["the selection matches no test"]),
+        "{summary}"
+    );
+    let lines = run(&mut s, json!({"entries": [{"id": "e", "testsExact": ["WriteTwice"]}]}));
+    assert_eq!(test_names(&lines), ["Codeunit50310.WriteTwice"], "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": "Write"}));
+    assert!(lines[0]["error"].as_str().unwrap().contains("testsExact"), "{lines:?}");
+    let lines = run(&mut s, json!({"testsExact": ["Write"], "entries": [{"id": "e"}]}));
+    assert!(lines[0]["error"].as_str().unwrap().contains("testsExact"), "{lines:?}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+const BROKEN: &str = "codeunit 50000 Scratch\n{\n    trigger OnRun()\n    begin\n        Message(;\n    end;\n}\n";
+
+/// The one `compilationErrors` entry of `answer`: its `file` and its first error.
+fn compile_error(answer: &Value) -> (String, String) {
+    let groups = answer["compilationErrors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert_eq!(groups.len(), 1, "{answer}");
+    (
+        groups[0]["file"].as_str().unwrap().to_string(),
+        groups[0]["errors"][0].as_str().unwrap().to_string(),
+    )
+}
+
+/// Al-runner issue 10250: an `execute` whose code does not compile answers exit 3 with the `compilationErrors` of a
+/// `runTests` summary and its warning, not the one of an app with no `OnRun`.
+#[test]
+fn execute_of_code_that_does_not_compile_answers_its_compilation_errors() {
+    let mut s = started();
+    s.send(json!({"command": "execute", "code": BROKEN}));
+    let r = s.line();
+    assert_eq!(r["exitCode"], 3, "{r}");
+    let (file, error) = compile_error(&r);
+    assert!(file.ends_with("/Inline.al") && Path::new(&file).is_absolute(), "{r}");
+    assert_eq!(
+        error,
+        format!("{file}(5,17): error: expected an expression, found `;`"),
+        "{r}"
+    );
+    assert_eq!(
+        r["warnings"],
+        json!(["the APPs do not compile: 2 error(s); no test ran (exit 3)"]),
+        "{r}"
+    );
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 10251: `file` in `compilationErrors` is absolute with forward slashes, as every other position of the
+/// protocol, whatever the working folder of the server is; so is the file in front of each error.
+#[test]
+fn compilation_errors_name_the_file_by_its_absolute_path() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "bad", BROKEN);
+    write(
+        &a,
+        "src/Tests.al",
+        "codeunit 50001 \"Bad Tests\" { Subtype = Test; [Test] procedure Passes() begin end; }\n",
+    );
+    let mut s = Server::start_in(d.path(), &["--no-download", "--no-test-data"]);
+    assert_eq!(s.line(), json!({"ready": true}));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 3, "{summary}");
+    let (file, error) = compile_error(&summary);
+    let expected = std::path::absolute(a.join("src/T.al"))
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(file, expected, "{summary}");
+    assert!(error.starts_with(&format!("{expected}(5,17): error: ")), "{summary}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
+}
+
+/// Al-runner issue 10252: an app that does not compile answers its compile errors (exit 3) also when it has no test
+/// codeunit, or the selection matches no test; exit 6 is for apps that compile.
+#[test]
+fn compile_errors_win_over_no_test() {
+    let d = tempfile::tempdir().unwrap();
+    let a = app(d.path(), "notest", BROKEN);
+    let mut s = started();
+    for extra in [json!({}), json!({"test": "Nothing"})] {
+        let mut r = json!({"command": "runTests", "sourcePaths": [a]});
+        r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        s.send(r);
+        let summary = s.until_summary().pop().unwrap();
+        assert_eq!(summary["exitCode"], 3, "{summary}");
+        assert!(
+            compile_error(&summary)
+                .1
+                .contains("(5,17): error: expected an expression"),
+            "{summary}"
+        );
+        assert_eq!(
+            summary["warnings"],
+            json!(["the APPs do not compile: 2 error(s); no test ran (exit 3)"]),
+            "{summary}"
+        );
+    }
+    // A test codeunit that does not compile, and a selection that matches none of its tests.
+    let t = app(
+        d.path(),
+        "badtest",
+        "codeunit 50002 \"Bad T\" { Subtype = Test; [Test] procedure A() begin Message(; end; }\n",
+    );
+    s.send(json!({"command": "runTests", "sourcePaths": [t], "test": "Nothing"}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 3, "{summary}");
+    write(&a, "src/T.al", &BROKEN.replace("Message(;", "Message('x');"));
+    s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+    let summary = s.until_summary().pop().unwrap();
+    assert_eq!(summary["exitCode"], 6, "{summary}");
+    s.send(json!({"command": "shutdown"}));
+    assert_eq!(s.line(), json!({"status": "shutting down"}));
 }

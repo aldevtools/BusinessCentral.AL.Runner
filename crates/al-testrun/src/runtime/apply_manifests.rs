@@ -29,7 +29,7 @@ pub(super) fn apply(
         app.translation_source = m.translation_source.clone();
         app.web_services = m.web_services.clone();
         app.implied_dependencies = m.implied_dependencies.clone();
-        app.application_floor = m.app_json_keys.iter().any(|k| k == "application");
+        app.listed_dependencies = m.listed_dependencies.clone();
     }
     for (id, source) in &opts.layout_sources {
         if let Some(app) = program.apps.iter_mut().find(|a| a.id.eq_ignore_ascii_case(id)) {

@@ -1,17 +1,17 @@
 //! A new ListPart row after a page-variable control's OnValidate ran `CurrPage.Update()` on a Document host (al-runner issue
 //! 7481): the part reads the row and the row before it, nothing more, and reads its row once more when the host closes, before it
-//! saves (pages/parts/PartNewRowPageVariable.al:1218 Split_NewRow_RecordFieldsThenVariableWithUpdate `ActUpd` `... AGR 20000 |
-//! AGR 10000`, `closed` `[AGR 20000]`; :1248 Split_NewRow_VariableWithUpdateFirst, a SetValue between the update and the close,
-//! `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; :1470, :1500, :1722, :1752 with DelayedInsert).
+//! saves (corpus:"PG NV New Row Page Variable"/Split_NewRow_RecordFieldsThenVariableWithUpdate `ActUpd` `... AGR 20000 |
+//! AGR 10000`, `closed` `[AGR 20000]`; corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst, a SetValue between the update and the close,
+//! `closed` `[AGR 20000 | MOD 20000 1 | T-M 20000 1]`; corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_RecordFieldsThenVariableWithUpdate, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst with DelayedInsert).
 //!
 //! This module owns the scenario (`part_update_unsettled`), the mark it leaves (`PageState::reread_at_close`) and the read at
 //! the close (`reread_part_at_close`, asked again there with the calls up to the close: `unsettled_close_pinned`). Every other
-//! part row keeps the walk of ThPartUpdateCursor.al (`read_part_rows_around`) and reads nothing at the close.
+//! part row keeps the walk of corpus:"LT TH Part Update Cursor" (`read_part_rows_around`) and reads nothing at the close.
 //!
 //! A new ListPart row on a Document host after a page-variable control's OnValidate ran
 //! `CurrPage.Update()` (al-runner issue 7481): the part reads that row and the row before it only,
 //! and reads the row once more when the host closes, before the save. Owns the host check of
-//! PartNewRowPageVariable.al (`new_row_part_pinned`, also used by `dirty_step.rs` and
+//! corpus:"PG NV New Row Page Variable" (`new_row_part_pinned`, also used by `dirty_step.rs` and
 //! `save_record_now`) and the mark `PageState::reread_at_close`. The scenario is the pinned pages
 //! (`PAGES`: AutoSplitKey part, variable control with OnValidate) and the pinned calls up to the
 //! update and up to the close (`unsettled_calls`). Entry points: `part_update_unsettled`,
@@ -123,7 +123,7 @@ impl Session {
         pinned.then_some((before, after, closes))
     }
 
-    /// The pages of PartNewRowPageVariable.al: a ListPart on a Document host, neither with a page extension or an event
+    /// The pages of corpus:"PG NV New Row Page Variable": a ListPart on a Document host, neither with a page extension or an event
     /// subscriber. The behaviors this file measured on a new or untouched part row of every host ask this (`dirty_step.rs`,
     /// `save_record_now`); other hosts and parts keep the rules before it. The reads after the update have their own, narrower
     /// scenario (`part_update_unsettled`).

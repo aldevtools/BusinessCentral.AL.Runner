@@ -112,6 +112,7 @@ fn cx() -> AccessContext {
 
 fn range(field: usize, lo: Option<Value>, hi: Option<Value>) -> FieldFilter {
     FieldFilter {
+        typed_equal_ends: false,
         lang: al_builtins::filter::filter_language(),
         field,
         expr: FilterExpr::Range(lo, hi),
@@ -369,6 +370,7 @@ fn a_delete_all_without_filters_marks_the_table_emptied_until_a_rollback() {
     let mut s = MemStore::default();
     assert!(!s.emptied(&cx, &t));
     let filter = FieldFilter {
+        typed_equal_ends: false,
         lang: al_builtins::filter::filter_language(),
         field: 0,
         expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(1)),
@@ -441,7 +443,7 @@ fn a_table_nothing_wrote_to_reads_the_backing_rows() {
 }
 
 // al-runner issue 6507: a copy of the backed company holds the backing's rows of the tables nothing wrote to
-// (session-system/company/Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
+// (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), apart from the source's.
 #[test]
 fn a_copy_of_the_backed_company_reads_the_backing_rows() {
     let (mut s, _) = backed();

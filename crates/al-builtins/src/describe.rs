@@ -322,6 +322,7 @@ pub(crate) mod tests {
             assigned: false,
             inserted: false,
             fields_from_other: false,
+            whole_write_unmeasured: false,
             copied_in: false,
             dirty_base: None,
             is_dirty_base: Default::default(),
@@ -338,6 +339,8 @@ pub(crate) mod tests {
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,
+            buffer_assumption: None,
+            failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
         })))

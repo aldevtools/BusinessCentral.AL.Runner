@@ -67,19 +67,19 @@ impl Session {
     }
 
     /// The instant for a system stamp: the clock, but always later than the previous stamp and a value the column holds, so
-    /// two writes in one millisecond still tell which came last (record/TestRecordSystemId.al:449,
-    /// TestXRecStampFields.al:179 compare stamps with `<>` and `>`).
+    /// two writes in one millisecond still tell which came last (corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt,
+    /// corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify compare stamps with `<>` and `>`).
     pub(crate) fn stamp_millis(&mut self) -> i64 {
         let now = self.now_millis();
         let mut at = now.max(self.last_stamp + 1);
-        // A stamp is a value the SQL datetime column holds as it is (1/300 s, P130DateFilters.al:162-183): whether the
+        // A stamp is a value the SQL datetime column holds as it is (1/300 s, corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds): whether the
         // buffer holds a stamp rounded is not pinned (sqltime.rs `store`), and with such a value the question does not arise.
         while !crate::sqltime::holds_ms(at.rem_euclid(1000)) {
             at += 1;
         }
         self.last_stamp = at;
         // Many writes between two reads move the stamps past the clock. A stamp lies between the reads around it
-        // (ADR-045 item 4) and SystemCreatedAt is the current time (record/TestSystemFieldStampsContracts.al:67), so the
+        // (ADR-045 item 4) and SystemCreatedAt is the current time (corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert), so the
         // clock catches up with the stamp: the next read is not earlier than it. It lands 0, 1 or 2 ms past the stamp,
         // drawn from the run seed (ADR-045 amendment 2026-10-31, owner): grid milliseconds are at least 3 apart, so two
         // reads in three right after a write are off the grid and change in a round trip through a Time or DateTime
@@ -117,7 +117,7 @@ impl Session {
             ids::SYSTEM_WORKDATE_1 => self.work_date_op(args),
             ids::SYSTEM_SLEEP_1 => match args.first().map(|a| match a {
                 // A Duration argument is the Integer it converts to, its milliseconds (al-runner issue 6301;
-                // types/duration/D_Duration.al:DateTimeMinusDateTime_To_Integer).
+                // corpus:"LT P85 Duration Convert"/DateTimeMinusDateTime_To_Integer).
                 Value::Duration(_) => al_builtins::ops::convert(a.clone(), &al_builtins::value::RtType::Integer),
                 other => Ok(other.clone()),
             }) {
@@ -144,7 +144,7 @@ impl Session {
             ids::SYSTEM_RANDOMIZE_1 => match args.first() {
                 // `new Random(seed)` (ALSystemNumeric.ALRandomize(int)); the sequence is .NET's.
                 // The sequence is the session's: the next test of the codeunit goes on with it, no reset per test
-                // (types/TestRandomSeededContracts.al:112-129).
+                // (corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest).
                 Some(Value::Integer(seed)) => {
                     self.reseeded_in_test = true;
                     self.randomized_with_seed = true;
@@ -166,13 +166,19 @@ impl Session {
             },
             ids::DATABASE_USERID_1 => Ok(Value::Text(self.host.identity.user_id().into())),
             ids::DATABASE_USERSECURITYID_1 => Ok(Value::Guid(self.host.identity.user_security_id())),
-            ids::DATABASE_SESSIONID_1 => Ok(Value::Integer(self.session_id())),
-            // An id no session has is not active (session-system/TestSessionComplete.al:45-52: 99999; metadata/platform-tables/
-            // PlTSession.al:295-296: 0 and 2147483647); the running session is (PlTSession.al:294 SessionId_Relations). In
+            ids::DATABASE_SESSIONID_1 => {
+                self.identity_read();
+                Ok(Value::Integer(self.session_id()))
+            }
+            // An id no session has is not active (corpus:"Test Session Complete"/Session_IsSessionActive_InvalidSession_ReturnsFalse: 99999; metadata/platform-tables/
+            // corpus:"LT PlT Session"/SessionId_Relations: 0 and 2147483647); the running session is (corpus:"LT PlT Session"/SessionId_Relations). In
             // the session runner 130450 runs its codeunits in after the held login, the hub session is not (assumption
             // `hub-login-later-runners`, corpus PR 1657, LgnRunnerSessions.al:439).
             ids::SESSION_ISSESSIONACTIVE_1 => match args.first() {
-                Some(Value::Integer(n)) => Ok(Value::Boolean(*n == self.session_id())),
+                Some(Value::Integer(n)) => {
+                    self.identity_read();
+                    Ok(Value::Boolean(*n == self.session_id()))
+                }
                 other => unsupported(format!(
                     "Session.IsSessionActive({other}): only an id other than the running session's is pinned",
                     other = other.describe()
@@ -193,7 +199,7 @@ impl Session {
             ids::DATABASE_SERVICEINSTANCEID_1 => Ok(Value::Integer(self.host.identity.service_instance_id())),
             ids::DATABASE_TENANTID_1 => Ok(Value::Text(self.host.identity.tenant_id().into())),
             // One fixed value per run: the same at every call, not blank, at most 250 characters
-            // (metadata/platform-tables/DbSerialNumber.al:33-41). The text itself is not pinned; AL Runner v2
+            // (corpus:"LT P95 Db SerialNumber"/DbSerialNumber). The text itself is not pinned; AL Runner v2
             // answered `STANDALONE` too (al-runner issue 6055).
             ids::DATABASE_SERIALNUMBER_1 => Ok(Value::Text("STANDALONE".into())),
             // A step of the Contoso company build runs without a client (`set_no_client`).
@@ -201,10 +207,10 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ContosoBuildNoClient);
                 Ok(Value::Boolean(false))
             }
-            // Install code has no client (errors/RlInstallUi.al:210, :239;
-            // metadata/CmInstallLeads.al:51).
+            // Install code has no client (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage;
+            // corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction).
             ids::SYSTEM_GUIALLOWED_1 if self.install_without_client => Ok(Value::Boolean(false)),
-            // A page background task worker has no client (pages/background-tasks/BjNoGuiDialogs.al:204 `gui=No`).
+            // A page background task worker has no client (corpus:"LT BJ NoGui Tests"/EnqueueBackgroundTask_WithHandlers `gui=No`).
             ids::SYSTEM_GUIALLOWED_1 if self.pages.bg_worker.is_some() => Ok(Value::Boolean(false)),
             // `--no-client`: a web-service session answers false (al-runner issue 8028, the reporter's measurement on BC: GuiAllowed
             // false, ClientType ODataV4; `clientless.rs`).
@@ -217,15 +223,15 @@ impl Session {
             // The folder AL code writes scratch files to. BC's answer ends with `TEMP\` on the Linux tier
             // too (al-language-onprem/reports/TestRequestPageSaveAsXmlContracts.al:TemporaryPath_EndsWithTheTempFolderAndABackslash);
             // the path starts with a separator, has no drive colon and ends with a separator
-            // (al-language-onprem/session-system/server-system-functions/PTemporaryPath.al:P109_TemporaryPath_Shape), so it is `\TEMP\`; the files
+            // (corpus:"LT P109 TemporaryPath"/P109_TemporaryPath_Shape), so it is `\TEMP\`; the files
             // directory (or the in-memory files) keeps it inside the run, a leading backslash being dropped there (docs/owner-review.md).
             ids::SYSTEM_TEMPORARYPATH_1 => Ok(Value::Text("\\TEMP\\".into())),
             ids::SYSTEM_WINDOWSLANGUAGE_1 => Ok(Value::Integer(self.host.identity.windows_language())),
             ids::SYSTEM_GLOBALLANGUAGE_1 => match args.first() {
                 None => Ok(Value::Integer(self.global_language())),
                 // These ids raise NotSupportedLanguage and leave the language as it was
-                // (metadata/platform-tables/PlTSession.al:245-266, GlobalLanguage_InvalidIds: 0, -1, 99999;
-                // :326-360, GlobalLanguage_PositiveIds: 1000, 4096, 8192, 9999, 32767, 65535). Other ids are set as before.
+                // (corpus:"LT PlT Session"/GlobalLanguage_InvalidIds, GlobalLanguage_InvalidIds: 0, -1, 99999;
+                // corpus:"LT PlT Session"/GlobalLanguage_PositiveIds, GlobalLanguage_PositiveIds: 1000, 4096, 8192, 9999, 32767, 65535). Other ids are set as before.
                 Some(Value::Integer(n @ (0 | -1 | 99999 | 1000 | 4096 | 8192 | 9999 | 32767 | 65535))) => {
                     Err(crate::transactions::al_error_code(
                         &format!(
@@ -246,20 +252,22 @@ impl Session {
                     other = other.describe()
                 )),
             },
-            // SelectLatestVersion drops what CaptionClassTranslate kept (types/PSCaptionClass.al:103-115). In a page background
+            // SelectLatestVersion drops what CaptionClassTranslate kept (corpus:"PS Caption Probe"/CY_CaptionClassTranslate_Cache_And_SelectLatestVersion). In a page background
             // task's worker it also ends the query cache's row entries of the table, or of every table without one
             // (`Session::note_select_latest_version`, open corpus PR 1495, BgTaskQueryCache.al:6730-6845).
             // `#1` is SelectLatestVersion(), `#2` SelectLatestVersion(Table).
             ids::DATABASE_SELECTLATESTVERSION_1 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version(None);
                 Ok(Value::Null)
             }
             ids::DATABASE_SELECTLATESTVERSION_2 => {
                 self.caption_translations.clear();
+                self.full_get_rows.clear();
                 self.note_select_latest_version_of(args.first()).map(|()| Value::Null)
             }
-            // corpus types/PSCaptionClass.al:5-8, :58-81 (CaptionClassTranslate_Expressions).
+            // corpus the file header of corpus:"PS Caption Probe", corpus:"PS Caption Probe"/CaptionClassTranslate_Expressions (CaptionClassTranslate_Expressions).
             ids::SYSTEM_CAPTIONCLASSTRANSLATE_1 => match args.first().and_then(al_builtins::native::text_of) {
                 Some(t) => self
                     .caption_class_translate_statement(&t)
@@ -271,7 +279,7 @@ impl Session {
                 self.get_url(args)
             }
             // Install code runs in a SOAP session on the corpus CI's publish path, the same on BC 27.5, 28.5 and 29.0
-            // (errors/RlInstallUi.al:211).
+            // (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi).
             ids::SESSION_CURRENTCLIENTTYPE_1 if self.install_without_client => Ok(client_type_named("SOAP")),
             // `--no-client`: a web-service session answers ODataV4 on the majors the probe of al-runner issue 9707 measured; a
             // newer major inherits them, flagged (`clientless.rs` `no_client_client_type`). A page background task worker refuses it before here
@@ -294,7 +302,7 @@ impl Session {
         let bound = match args.first() {
             Some(Value::Integer(n)) if *n == i32::MIN => {
                 // The absolute value of the smallest integer overflows
-                // (types/TestRandomSeededContracts.al:84-92, BC 27.5).
+                // (corpus:"Probe Random Seeded"/Random_SmallestInteger_Overflows, BC 27.5).
                 return Err(crate::transactions::al_error_code(
                     "Arithmetic operation resulted in an overflow.",
                     "AL:Overflow",
@@ -302,7 +310,7 @@ impl Session {
             }
             Some(Value::Integer(n)) => n.abs().max(1),
             // A Decimal: a whole one draws as that Integer (`Random(1.0)` is always 1, `Random(3.0)` 1 to 3), one with a fraction
-            // is the conversion error (format-evaluate/AjScalars.al:375-433, Random_Decimal_*: 0.4, 1.5, 2.5, 2.9). A whole
+            // is the conversion error (corpus:"LT AJ Scalars"/Random_Decimal_0_4, corpus:"LT AJ Scalars"/Random_Decimal_1_0, corpus:"LT AJ Scalars"/Random_Decimal_1_5, corpus:"LT AJ Scalars"/Random_Decimal_2_5, corpus:"LT AJ Scalars"/Random_Decimal_2_9, corpus:"LT AJ Scalars"/Random_Decimal_3_0, corpus:"LT AJ Scalars"/QrNn, Random_Decimal_*: 0.4, 1.5, 2.5, 2.9). A whole
             // Decimal beyond an Integer is not pinned.
             Some(Value::Decimal(d)) if !d.fract().is_zero() => {
                 return Err(crate::transactions::al_error_code(
@@ -350,14 +358,14 @@ impl Session {
         match args.first() {
             None => Ok(Value::Date(self.work_date_day().expect("always a date"), false)),
             // The call returns the work date it set, so it is usable as an expression
-            // (session-system/session/R6862WorkDateExpression.al, BC 28.5 and 29.0).
+            // (corpus:"LT R6862 WorkDate Tests", BC 28.5 and 29.0).
             Some(Value::Date(d, false)) if *d > 0 => {
                 self.work_date = Some(*d);
                 Ok(Value::Date(*d, false))
             }
-            // The undefined date sets the work date back to today (session-system/TestProbeSessionMiscContracts.al:
+            // The undefined date sets the work date back to today (corpus:"PA Misc Contracts":
             // WorkDate_SetUndefined).
-            // The call returns that date (R6862WorkDateExpression.al: `empty: result = Today`).
+            // The call returns that date (corpus:"LT R6862 WorkDate Tests": `empty: result = Today`).
             Some(Value::Date(0, false)) => {
                 self.work_date = None;
                 Ok(Value::Date(self.work_date_day().expect("always a date"), false))
@@ -417,7 +425,7 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
 
 impl Session {
     /// `SystemCreatedAt/By` and `SystemModifiedAt/By` of a row the platform inserts: the clock and
-    /// the user's security id, the same instant in both pairs (pages/record-save/TestPageSaveDataLayer.al:265).
+    /// the user's security id, the same instant in both pairs (corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp).
     /// They are written below the trigger, so `OnInsert` and `OnBeforeInsertEvent` still see the
     /// default values and the buffer holds the stamps when `Insert` returns
     /// (record/TestXRecStampFields.al:75-99, TestStorageLayerFieldWriteRoutes.al:114-125).
@@ -448,7 +456,7 @@ impl Session {
     }
 
     /// `SystemModifiedAt/By` of a row a `Modify` writes, when the write changes a field
-    /// (record/TestRecordSystemId.al:677-750). A write that changes none keeps the pair the stored
+    /// (corpus:"Test Record SystemId"/Record_Modify_WithNoFieldChanged_LeavesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Modify_FieldAssignedItsCurrentValue_LeavesSystemModifiedAt, corpus:"Test Record SystemId"/Record_Modify_WithAChangedField_MovesSystemModifiedAt). A write that changes none keeps the pair the stored
     /// row has: in the buffer too, except on the cell of `assigned_audit::modify_keeps_assigned_modified`
     /// (`keeps_assigned`), where only the written row takes it. `stored` is the row before the write. Returns what
     /// the stamp replaced in the buffer and the values only the written row takes.
@@ -483,7 +491,7 @@ impl Session {
     }
 
     /// `SystemModifiedAt/By` of a renamed row. A rename always stamps, also to the key the row
-    /// has (record/TestRecordSystemId.al:580-675,752-775); the created pair and SystemId stay.
+    /// has (corpus:"Test Record SystemId"/Record_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test Record SystemId"/Record_Rename_StampsSystemModifiedByWithUserSecurityId, corpus:"Test Record SystemId"/Record_Rename_KeepsSystemCreatedAtAndSystemId, corpus:"Test Record SystemId"/RecordRef_Rename_MovesSystemModifiedAtPastItsPreRenameValue, corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Initialize); the created pair and SystemId stay.
     pub(crate) fn stamp_rename(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec) -> Replaced {
         if rec.borrow().temporary {
             return Vec::new();

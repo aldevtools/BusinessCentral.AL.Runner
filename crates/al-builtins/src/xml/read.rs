@@ -68,15 +68,7 @@ pub(super) fn read_text_into(
         Err(f) if c.ret_used() => {
             // The text stays in GetLastErrorText (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid, ReadFrom_Invalid).
             if let Some(f) = f {
-                c.set_last_error(crate::native::AlError {
-                    message: format!(
-                        "The following exception was encountered when processing XML data: '{}' at line {} and position {}.",
-                        f.message, f.line, f.pos
-                    ),
-                    code: "Xml:Xml".into(),
-                    call_stack: String::new(),
-                    ..Default::default()
-                });
+                c.set_last_error(xml_data_failure(&f.message, f.line, f.pos));
             }
             Ok(Value::Boolean(false))
         }
@@ -86,12 +78,16 @@ pub(super) fn read_text_into(
             pos,
             dom: true,
             invalid_char,
-        })) if statement == Statement::Raises || invalid_char => Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: '{message}' at line {line} and position {pos}."
-            ),
-            "Xml:Xml",
-        )),
+        })) if statement == Statement::Raises
+            || invalid_char
+            || super::read_stream_states::options_statement_raises(&text, &message) =>
+        {
+            if statement == Statement::InvalidCharOnly && !invalid_char {
+                // Measured for the statement form with options too (assumed `xml-stream-states`, corpus PR 1867).
+                crate::assumptions::assume(crate::assumptions::Assumption::XmlStreamStates);
+            }
+            Err(xml_data_error(&message, line, pos))
+        }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
         ),
@@ -119,11 +115,17 @@ pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [
 /// The text `ReadFrom(InStream, ..)` parses and whether the stream is the one corpus PR 1856 read characters XML does not allow
 /// from ([`measured_raw_chars_stream`]), or its answer when the stream holds none.
 fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResult> {
+    if let Some(answer) = super::read_stream_states::never_opened(c, stream) {
+        return Err(answer);
+    }
     // The stream is read from its position without moving it: `EOS` stays false afterwards (corpus:"PA Xml Contracts":
     // ReadFrom_Stream_Encodings, `ok=Yes eos=No`).
     let (bytes, enc, pos) = match stream {
-        Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::InStream(s) => (s.rest(), s.enc, s.pos),
+        Value::Library(_, h) => match &mut *h.borrow_mut() {
+            LibraryValue::InStream(s) => {
+                crate::stream_live_view::follow_for_read(s).map_err(Err)?;
+                (s.rest(), s.enc, s.pos)
+            }
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },
         other => return Err(unsupported(format!("XmlDocument.ReadFrom of {}", other.describe()))),
@@ -152,8 +154,14 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             .collect();
         String::from_utf16(&units).ok()
     } else {
-        let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-        std::str::from_utf8(body).ok().map(str::to_string)
+        match bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+            Some(body) => std::str::from_utf8(body).ok().map(str::to_string),
+            None => match super::read_stream_states::non_utf8(c, &bytes) {
+                Some(Ok(text)) => Some(text),
+                Some(Err(answer)) => return Err(answer),
+                None => std::str::from_utf8(&bytes).ok().map(str::to_string),
+            },
+        }
     };
     if let Some(text) = &decoded {
         let utf16 = bytes.len() >= 2 && (bytes[0] == 0xFF || bytes[0] == 0xFE || bytes[1] == 0);
@@ -198,6 +206,10 @@ pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a
         Some(Value::Library(..)) => {}
         other => return unsupported(format!("XmlDocument.ReadFrom with options of {}", other.describe())),
     }
+    // A never-opened stream raises in the statement form too (`never_opened`), before the refusal below.
+    if let Some(answer) = super::read_stream_states::never_opened(c, &a[0]) {
+        return answer;
+    }
     let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(Err(e @ Signal::Unsupported(_))) => return Err(e),
@@ -240,11 +252,10 @@ pub(super) fn utf16_declared_encoding(c: &mut dyn Ctx, text: &str, le_bom: bool)
     if le_bom && !c.ret_used() && text.starts_with(DECL8) && text[DECL8.len()..].starts_with('<') {
         // `<` is at position 39 of line 1, its zero byte at 40.
         let pos = DECL8.chars().count() + 2;
-        return Some(Err(error(
-            format!(
-                "The following exception was encountered when processing XML data: 'Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position {pos}.' at line 1 and position {pos}."
-            ),
-            "Xml:Xml",
+        return Some(Err(xml_data_error(
+            &format!("Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position {pos}."),
+            1,
+            pos,
         )));
     }
     Some(unsupported(format!(

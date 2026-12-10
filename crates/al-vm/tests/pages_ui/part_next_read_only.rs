@@ -96,7 +96,7 @@ fn next_walks_the_rows_of_a_part_whose_control_is_not_editable() {
     assert_eq!(text(al_testkit::run_in(ISSUE_SRC, "Repro Next", "Walk")), "T1;T2;");
 }
 
-/// The objects of corpus pages/parts/R6926PartNextReadOnly.al (tables 95167-95168, pages 95169-95172) and a codeunit that runs
+/// The objects of corpus:"LT R6926 Tests" (tables 95167-95168, pages 95169-95172) and a codeunit that runs
 /// the probe's steps on each part.
 const PROBE_SRC: &str = r#"
 table 95167 "LT R6926 Head"
@@ -449,7 +449,7 @@ fn probe(routine: &str) -> String {
     text(al_testkit::run_in(PROBE_SRC, "R6926 Test", routine))
 }
 
-/// R6926PartNextReadOnly.al R6926_{CtlRO,PageRO,NoIns}_Walk, _LastNextPrevious, _GoToRecord: a part that is not editable (its
+/// corpus:"LT R6926 Tests" R6926_{CtlRO,PageRO,NoIns}_Walk, _LastNextPrevious, _GoToRecord: a part that is not editable (its
 /// control or its page) or allows no insert has no new-row line; Next from its last row answers No and the part stays there.
 #[test]
 fn a_part_that_is_not_editable_or_allows_no_insert_stops_at_its_last_row() {
@@ -463,7 +463,7 @@ fn a_part_that_is_not_editable_or_allows_no_insert_stops_at_its_last_row() {
     }
 }
 
-/// R6926PartNextReadOnly.al R6926_Plain_*: an editable part walks on from its last row onto the blank new-row line.
+/// corpus:"LT R6926 Tests" R6926_Plain_*: an editable part walks on from its last row onto the blank new-row line.
 #[test]
 fn an_editable_part_walks_onto_its_new_row_line() {
     assert_eq!(probe("WalkPlain"), "first=Yes[L1] Yes[L2] Yes[] No stored=3");

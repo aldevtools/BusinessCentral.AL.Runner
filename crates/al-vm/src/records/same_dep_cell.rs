@@ -1,9 +1,9 @@
 //! The placement of corpus PR 1812 XRecSameDepTests.al (assumption `table-ext-same-dependency-app`, not yet pinned): a table
 //! of a dependency app with one table extension in that same app, alone or with one more in another dependency app and one in
 //! the app under test (tables "XA XSD SameA", "SameAM", "SameAB", "SameABM" of XApp A; their extensions in XApp A, XApp B and
-//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; three rules read it:
-//! - the xRec of an `Insert(true)`, `Delete(true)` or `DeleteAll(true)` (`insert_delete_xrec.rs` `placement_measured`): as
-//!   in the other placements of that file (cells `Same*_Insert_True`, `Same*_Delete_True`, `Same*_DeleteAll_True`);
+//! the test app, XRecSameDepObjects.al). [`Session::same_dep_cell`] is the one predicate; two rules read it (the xRec of an `Insert(true)`,
+//! `Delete(true)` or `DeleteAll(true)` holds the record at the call in every placement, cells `Same*_Insert_True`,
+//! `Same*_Delete_True`, `Same*_DeleteAll_True`, and reads no placement):
 //! - the order of the extensions' insert, modify, delete and rename triggers (`ext_validate_order.rs` `cross_app_order`):
 //!   XApp A (the table's app), then XApp B, then the test app, although the extensions of B and the test app have lower
 //!   object ids (header "Order", cells `SameAB*` and `SameABM*`; the rename triggers only where every extension declares
@@ -17,9 +17,10 @@
 //! Entry points: `Session::same_dep_cell`, `Session::same_dep_bulk_row`, `Session::serve_modify_all_pk_xrec`.
 
 use super::Rec;
-use super::insert_delete_xrec::record_as_measured;
+use super::insert_delete_xrec::{AppRole, app_role, record_as_measured};
 use super::sql_range::ModifyCaller;
 use crate::Session;
+use crate::table_facts::extensions_of;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::RecordState;
@@ -143,10 +144,10 @@ fn same_dep_cell(
 ) -> bool {
     let objects = &program.objects;
     let o = &objects[table];
-    let app = |a: u32| program.apps.get(a as usize);
-    let partner_dependency = |a: u32| app(a).is_some_and(|i| i.dependency) && !microsoft(a);
-    let under_test = |a: u32| app(a).is_some_and(|i| !i.dependency);
-    let exts = o.table.as_ref().map_or(&[][..], |s| &s.extensions[..]);
+    let role = |a: u32| app_role(program, a);
+    let partner_dependency = |a: u32| role(a) == Some(AppRole::Dependency) && !microsoft(a);
+    let under_test = |a: u32| role(a) == Some(AppRole::UnderTest);
+    let exts = extensions_of(program, table);
     let mut apps: Vec<u32> = exts.iter().map(|&e| objects[e].app).collect();
     apps.sort_unstable();
     apps.dedup();
