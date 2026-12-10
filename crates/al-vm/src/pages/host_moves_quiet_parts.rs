@@ -130,7 +130,9 @@ impl Session {
         }
         let measured = match backward {
             false => {
-                !self.view_holds(st, before)? && self.old_row_before_new(st, before)? && self.view_row_count(st)? == 1
+                !self.gate_read(|s| s.view_holds(st, before))?
+                    && self.old_row_before_new(st, before)?
+                    && self.gate_read(|s| s.view_row_count(st))? == 1
             }
             true => {
                 let cleared = {
@@ -334,7 +336,7 @@ impl Session {
             calls.as_deref(),
             Some([TestCall::Page(PageMethod::First), TestCall::Page(PageMethod::Last)])
         ) && st.borrow().view_line_measured
-            && self.view_row_count(st)? == 1;
+            && self.gate_read(|s| s.view_row_count(st))? == 1;
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
@@ -366,7 +368,7 @@ impl Session {
                 })
         });
         // The Next is measured from the only row of the view (FSP_Wks_SingleRow).
-        let measured = measured && (!onto_line || self.view_row_count(st)? == 1);
+        let measured = measured && (!onto_line || self.gate_read(|s| s.view_row_count(st))? == 1);
         if measured {
             Ok(())
         } else {
@@ -509,6 +511,15 @@ impl Session {
                 };
                 kind && cells_part_page(&engine.program.objects[p], &[]) && c.prop("visible").is_none()
             })
+    }
+
+    /// Runs `f`, a read one of this module's gates makes (a count or a Get), and gives `ret_used` back as the call being
+    /// served had it, so the gate does not change whether that call's result is used (as `new_host_on_part_access` does).
+    pub(super) fn gate_read<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
+        let used = self.ret_used;
+        let r = f(self);
+        self.ret_used = used;
+        r
     }
 
     /// The stored row `key` passes the filters of the view `st` shows now.

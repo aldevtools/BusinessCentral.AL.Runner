@@ -84,7 +84,9 @@ impl Session {
             Some([Page(Last), Page(Last)]) if !dirty && later => OpenNewAnswer::No,
             // `first ok` Yes, `first log` `H.AGR0;H.AGCR0;`, `first linked` empty, `rows` 4: the new row is stored (on the
             // ListPlus host by the First), the host reads it as the first row and no part reads.
-            Some([Page(Last), Page(Last), Page(First)]) if !dirty && later && self.new_row_sorts_first(st)? => {
+            Some([Page(Last), Page(Last), Page(First)])
+                if !dirty && later && self.gate_read(|s| s.new_row_sorts_first(st))? =>
+            {
                 if new_row {
                     self.store_new_row(st)?;
                 }
@@ -97,7 +99,7 @@ impl Session {
                     && dirty
                     && st.borrow().draft_from_open
                     && self.plain_write(st, *c)?
-                    && self.new_row_sorts_first(st)? =>
+                    && self.gate_read(|s| s.new_row_sorts_first(st))? =>
             {
                 self.store_new_row(st)?;
                 OpenNewAnswer::Yes
@@ -107,8 +109,8 @@ impl Session {
                     && !dirty
                     && st.borrow().draft_from_open
                     && self.plain_write(st, *c)?
-                    && self.page_row_stored(st)?
-                    && self.new_row_sorts_first(st)? =>
+                    && self.gate_read(|s| s.page_row_stored(st))?
+                    && self.gate_read(|s| s.new_row_sorts_first(st))? =>
             {
                 OpenNewAnswer::Yes
             }
@@ -208,9 +210,11 @@ impl Session {
         let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
         let measured = match (page_type, calls.as_deref()) {
             (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => true,
-            (Some(PageType::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => self.new_row_sorts_first(st)?,
+            (Some(PageType::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => {
+                self.gate_read(|s| s.new_row_sorts_first(st))?
+            }
             (Some(PageType::List), Some([Write(c)] | [Write(c), Page(First)])) => {
-                self.plain_write(st, *c)? && self.new_row_sorts_first(st)?
+                self.plain_write(st, *c)? && self.gate_read(|s| s.new_row_sorts_first(st))?
             }
             _ => false,
         };

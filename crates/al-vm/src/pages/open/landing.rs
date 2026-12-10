@@ -27,7 +27,7 @@ impl Session {
             && self.page_rec(st).borrow().temporary;
         // So does the measured Worksheet with parts over a stored table (`host_moves_quiet_parts.rs` `worksheet_view_new_line`).
         // Measured on a view of one and of three rows; an empty view is not.
-        let measured_worksheet_view = self.worksheet_view_new_line(st) && self.view_row_count(st)? > 0;
+        let measured_worksheet_view = self.worksheet_view_new_line(st) && self.gate_read(|s| s.view_row_count(st))? > 0;
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view || measured_worksheet_view)
