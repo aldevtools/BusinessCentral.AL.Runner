@@ -1121,8 +1121,7 @@ impl Session {
                     self.page_first_row(st)
                 };
             }
-            self.read_rec_in_its_key(st)?;
-            if st.borrow().opening_row.unmeasured().is_some() {
+            if self.read_rec_in_its_key(st)? {
                 return self.page_first_row(st);
             }
             if self.rec_moved_by_onopenpage(st)? {
@@ -1244,11 +1243,11 @@ impl Session {
     /// QS_KeyWhere_Card_GetD `O:D;R:D;R:C;C:C;` (D is outside the view's WHERE, read all the same), QS_KeyWhere_Card_Run_GetD
     /// (Page.Run). A card run modally does not read first (QS_KeyDesc_Card_RunModal_FindLast `O:D;R:D;C:D;`); a list run modally
     /// in such a key, and a key no row has, are not pinned (a Rec on a primary key no row has refuses at the open; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
-    /// (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`).
-    pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<(), Signal> {
+    /// (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`). True when the open left the opening row unmeasured: the page opens on its first row.
+    pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if rec.borrow().key == 0 || rec.borrow().temporary {
-            return Ok(());
+            return Ok(false);
         }
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         // A Worksheet over a database table reads the row first by every route, run modally and in lookup mode too
@@ -1260,7 +1259,7 @@ impl Session {
                 || st.borrow().lookup
                 || self.declares(st, "onnextrecord"))
         {
-            return Ok(());
+            return Ok(false);
         }
         let mut pk = self.row_key(&rec)?;
         let table = self.table(&rec)?;
@@ -1272,16 +1271,18 @@ impl Session {
             .map(|ty| self.default_value(ty))
             .collect();
         if Self::same_key(&pk, &blank) {
-            return Ok(());
+            return Ok(false);
         }
         if st.borrow().modal && !worksheet {
             if self.is_list(st) {
-                return self.leave_opening_row_unmeasured(
-                    st,
-                    "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
-                );
+                return self
+                    .leave_opening_row_unmeasured(
+                        st,
+                        "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
+                    )
+                    .map(|()| true);
             }
-            return Ok(());
+            return Ok(false);
         }
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
@@ -1289,7 +1290,7 @@ impl Session {
                 "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)",
             );
         }
-        self.populate_current(st)
+        self.populate_current(st).map(|()| false)
     }
 
     /// A page without OnFindRecord opened without a record, whose OnOpenPage left Rec on a key that is neither blank nor the
