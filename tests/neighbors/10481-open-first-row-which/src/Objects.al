@@ -25,9 +25,10 @@ codeunit 79601 "NB OFR Log"
     var
         Entries: Text;
         FirstRowId: Guid;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly;
+        Flag: Boolean;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
     begin
         Mode := NewMode;
     end;
@@ -133,6 +134,11 @@ codeunit 79601 "NB OFR Log"
                 end;
             Mode::BySystemId:
                 Row.GetBySystemId(FirstRowId);
+            // The view descending, by its key field or as a whole, with Rec left on R3 (its first row) by Insert.
+            Mode::FieldDescending:
+                Row.SetAscending("No.", false);
+            Mode::KeyDescending:
+                Row.Ascending(false);
             // R1's primary key assigned with no read: Rec's buffer is not the stored row (Name stays blank).
             Mode::AssignNo:
                 begin
@@ -140,6 +146,12 @@ codeunit 79601 "NB OFR Log"
                     Row."No." := 'R1';
                 end;
         end;
+    end;
+
+    // Shared state a later part's code writes before the first part's fill (79622).
+    procedure SetFlag()
+    begin
+        Flag := true;
     end;
 
     // The OnOpenPage of 79615 finds again, except in mode InitOnly.
@@ -816,5 +828,70 @@ page 79619 "NB OFR CurrRec List"
 
     trigger OnAfterGetCurrRecord()
     begin
+    end;
+}
+
+// A later part like 79618, whose page extension adds an OnOpenPage that writes shared state.
+page 79621 "NB OFR Part C"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'C1';
+        Rec.Insert();
+    end;
+}
+
+pageextension 79622 "NB OFR Part C Ext" extends "NB OFR Part C"
+{
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.SetFlag();
+    end;
+}
+
+// The measured Card host with a later part whose page is extended (79621, 79622).
+page 79623 "NB OFR Ext Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesC; "NB OFR Part C") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
     end;
 }

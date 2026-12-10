@@ -76,8 +76,9 @@ impl Session {
     ///
     /// The facts every cell shares, each checked: the page unextended with no subscriber, declaring OnOpenPage,
     /// OnFindRecord, OnNextRecord and OnAfterGetRecord and no other trigger but an OnInit on a database source; on a
-    /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending, with no
-    /// mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source above leaves.
+    /// temporary source its OnOpenPage moved Rec (`onopenpage_kept_rec`); the view in its primary key, ascending in
+    /// every field, with no mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source
+    /// above leaves.
     fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
             return Ok(false);
@@ -97,7 +98,12 @@ impl Session {
                 }
                 _ => false,
             };
-            r.key == 0 && r.ascending && filters_measured && r.marks.is_empty() && !r.marked_only
+            r.key == 0
+                && r.ascending
+                && r.field_descending == 0
+                && filters_measured
+                && r.marks.is_empty()
+                && !r.marked_only
         };
         let served = view_measured
             && self.rec_on_a_stored_row(st)?
@@ -174,8 +180,9 @@ impl Session {
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
     /// most an OnOpenPage and an OnAfterGetRecord with an empty body (:899 one OnOpenPage that inserts the host's row; :989
     /// none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with no
-    /// trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts whose page
-    /// declares no trigger but OnOpenPage (:1186 HostTwoParts_OpenView_PartFirstRow). Host code that runs before the part's
+    /// trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts whose page is
+    /// unextended with no subscriber and declares no trigger but OnOpenPage (:1186 HostTwoParts_OpenView_PartFirstRow).
+    /// Host code that runs before the part's
     /// first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a
     /// Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
     /// expression, whose reads the runner does not give yet.
@@ -206,14 +213,23 @@ impl Session {
                     al_ir::ControlKind::Part => {
                         unlinked(c)
                             && (i == control
-                                || (i > control
-                                    && c.part_page
-                                        .and_then(|p| objects[p].page.as_ref())
-                                        .is_some_and(|p| p.triggers.iter().all(|(n, _)| n == "onopenpage"))))
+                                || (i > control && c.part_page.is_some_and(|p| self.later_part_measured(p))))
                     }
                     _ => false,
                 }
         });
         triggers_measured && controls_measured
+    }
+
+    /// A later part's page (object `object`) as the cell's second part is: unextended, with no subscriber, declaring no
+    /// trigger but OnOpenPage. Its OnOpenPage runs before the measured part's first fill (`open_parts`); an extension or a
+    /// subscriber of it would run more code there, which no cell has (review round 3 of runner PR 10506, H3).
+    fn later_part_measured(&self, object: usize) -> bool {
+        let engine = self.engine();
+        engine.program.objects[object]
+            .page
+            .as_ref()
+            .is_some_and(|p| p.extensions.is_empty() && p.triggers.iter().all(|(n, _)| n == "onopenpage"))
+            && !engine.events.any_subscriber_of(object)
     }
 }
