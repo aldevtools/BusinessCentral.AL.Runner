@@ -1,19 +1,20 @@
 //! The Boolean result of `Dictionary.Set(Key, Value, var OldValue)`, `List.Set(Index, Value[, var OldValue])` and
 //! `List.GetRange(Index, Count, var Result)` when AL code uses it. Measured by open corpus PR 1889 (al-runner issue 10181),
-//! collections/CollSetResult.al, on BC 27.5, 28.5 and 29.0; served through the assumption entry
-//! `collection-set-getrange-result` until a bump pins the file:
+//! collections/CollSetResult.al (Text, Integer) and collections/CollSetResultTypes.al (Text, Integer, Decimal, BigInteger, Guid,
+//! Boolean, Date, Code[10], Char and an enum: the item type changes no answer, :1-4059), on BC 27.5, 28.5 and 29.0; served
+//! through the assumption entry `collection-set-getrange-result` until a bump pins the files:
 //! - Dictionary.Set answers true when the key was present (also for the same value, and for a Code key given in other case) and
-//!   false when it added the key (:23-66, :71-105, :110-125, :130-154). Measured keys: Text, Integer, Code; values: Integer, Text,
-//!   Decimal.
+//!   false when it added the key (CollSetResult.al:23-154; CollSetResultTypes.al:3325-4059 for every pair of the ten kinds).
 //! - List.Set (both forms) and List.GetRange answer true in range. Out of range they do not raise: they answer false and leave
-//!   OldValue and Result as they were (:157-214, :219-239, :244-278, :283-346, :351-379). GetRange of no items from the index
-//!   Count + 1 is in range (:301, :361). The last error is the list error (text `LIST_INVALID`, code ArgumentOutOfRange) for the
-//!   indexes the probe read it for: `Set(Index, Value, var OldValue)` at 0 and Count + 1 (:177-184), `Set(Index, Value)` at
-//!   Count + 1 (:255-257), GetRange(0, 1) (:306-309). After any other false answer the last error is one whose text and
-//!   code are not pinned (`unpinned_error_for`). Measured items: Text and Integer for `Set(.., var OldValue)` and GetRange,
-//!   Text for `Set(Index, Value)`.
+//!   OldValue and Result as they were (CollSetResult.al:157-379; CollSetResultTypes.al:55-3324). GetRange of no items from the
+//!   index Count + 1 is in range. The last error of a false answer is the list error (text `LIST_INVALID`): code
+//!   ArgumentOutOfRange for Set at index 0, -1, Count + 1 and Count + 5 (and Count + 2 on an empty list), and for GetRange (0, 1),
+//!   (1, -1) and, on an empty list, (0, 0); code Argument for GetRange (Count + 1, 1), (Count, 2) and (Count + 2, 0). After any
+//!   other false answer the last error is one whose text and code are not pinned (`unpinned_error_for`).
+//! - The runner does not know the declared item type of an empty list; the empty-list cells are answered for it, and the probe
+//!   measured them for all ten kinds.
 //!
-//! Entry points: `measured_items`, `get_range_measured`, `dictionary_set_measured`, `list_set`, `list_get_range` (called by `collections.rs`).
+//! Entry points: `measured_list`, `measured_value`, `dictionary_set_measured`, `list_set`, `list_get_range` (called by `collections.rs`).
 
 use super::{LIST_INVALID, read_list, with_list};
 use crate::native::{AlError, Ctx, Signal};
@@ -21,32 +22,47 @@ use crate::value::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The items `Set(Index, Value, var OldValue)` with its result used is measured with (:157 List of [Text], :219 List of [Integer]).
-pub(super) const SET_OLD_VALUE_ITEMS: fn(&Value) -> bool = |v| matches!(v, Value::Text(_) | Value::Integer(_));
-/// The items `Set(Index, Value)` with its result used is measured with (:244 List of [Text]).
-pub(super) const SET_TWO_ARGS_ITEMS: fn(&Value) -> bool = |v| matches!(v, Value::Text(_));
-/// The items GetRange with its result used is measured with (:283 List of [Integer], :351 List of [Text], also empty).
-const GET_RANGE_ITEMS: fn(&Value) -> bool = |v| matches!(v, Value::Text(_) | Value::Integer(_));
-
-/// Whether the receiver `r` is a list the probe measured (one AL code built: `read_only` false, not the list of Enum.Names or
-/// Enum.Ordinals) and every one of `items` is of a kind it measured.
-pub(super) fn measured_items(r: &Option<&mut Value>, items: &[Value], kind: fn(&Value) -> bool) -> bool {
-    matches!(r, Some(Value::List(l)) if !l.borrow().read_only) && items.iter().all(kind)
+/// The kinds the probe measured as list items, dictionary keys and values (CollSetResultTypes.al:1-4059).
+fn measured_kind(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Text(_)
+            | Value::Integer(_)
+            | Value::Decimal(_)
+            | Value::BigInteger(_)
+            | Value::Guid(_)
+            | Value::Boolean(_)
+            | Value::Date(..)
+            | Value::Code(_)
+            | Value::Char(_)
+            | Value::Enum(..)
+    )
 }
 
-/// [`measured_items`] for GetRange: the items of the receiver itself.
-pub(super) fn get_range_measured(r: &Option<&mut Value>) -> bool {
-    match r {
-        Some(Value::List(l)) => measured_items(r, &l.borrow(), GET_RANGE_ITEMS),
+/// Whether the receiver `r` is a list the probe measured (one AL code built: `read_only` false, not the list of Enum.Names or
+/// Enum.Ordinals) and every item is of a measured kind.
+pub(super) fn measured_list(r: &Option<&mut Value>) -> bool {
+    matches!(r, Some(Value::List(l)) if !l.borrow().read_only && l.borrow().iter().all(measured_kind))
+}
+
+/// Whether the value given to `List.Set` is of a measured kind and the index an Integer.
+pub(super) fn measured_value(index: &Value, value: &Value) -> bool {
+    matches!(index, Value::Integer(_)) && measured_kind(value)
+}
+
+/// Whether `List.Set(Index, Value)` is outside the list: the in-range answer (true) is main's, pinned for Integer
+/// (ListInt.al:119) and not flagged.
+pub(super) fn set_out_of_range(r: &Option<&mut Value>, index: &Value) -> bool {
+    match (r, index) {
+        (Some(Value::List(l)), Value::Integer(n)) => !(1..=l.borrow().len() as i64).contains(&i64::from(*n)),
         _ => false,
     }
 }
 
-/// Whether `Dictionary.Set(key, value, var OldValue)` with its result used is measured for these values: a Text, Integer or Code
-/// key (:23, :71, :110) and an Integer, Text or Decimal value.
+/// Whether `Dictionary.Set(key, value, var OldValue)` with its result used is measured for these values (any two of the ten
+/// kinds, CollSetResultTypes.al:3325-4059).
 pub(super) fn dictionary_set_measured(key: &Value, value: &Value) -> bool {
-    matches!(key, Value::Text(_) | Value::Integer(_) | Value::Code(_))
-        && matches!(value, Value::Integer(_) | Value::Text(_) | Value::Decimal(_))
+    measured_kind(key) && measured_kind(value)
 }
 
 /// `List.Set(Index, Value)` (`old` None) or `List.Set(Index, Value, var OldValue)` (`old` the slot of OldValue) with its result
@@ -57,11 +73,7 @@ pub(super) fn list_set(
     a: &mut [Value],
     old: Option<usize>,
 ) -> Result<Value, Signal> {
-    let Value::Integer(n) = a[0] else {
-        return Err(Signal::unsupported(
-            "the result of List.Set with an index that is no Integer (not pinned)",
-        ));
-    };
+    let Value::Integer(n) = a[0] else { unreachable!("`measured_value` gated the index") };
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let new = a[1].clone();
     let (replaced, len) = with_list(r, |l| {
@@ -77,9 +89,9 @@ pub(super) fn list_set(
             Ok(Value::Boolean(true))
         }
         None => {
-            let past = i64::from(n) == len as i64 + 1;
-            let measured = if old.is_some() { n == 0 || past } else { past };
-            c.set_last_error(last_error(measured));
+            let (n, len) = (i64::from(n), len as i64);
+            let measured = [0, -1, len + 1, len + 5].contains(&n) || (len == 0 && n == 2);
+            c.set_last_error(last_error(measured.then_some("ArgumentOutOfRange")));
             Ok(Value::Boolean(false))
         }
     }
@@ -87,16 +99,13 @@ pub(super) fn list_set(
 
 /// `List.GetRange(Index, Count, var Result)` with its result used.
 pub(super) fn list_get_range(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let (Value::Integer(i), Value::Integer(n)) = (&a[0], &a[1]) else {
-        return Err(Signal::unsupported(
-            "the result of List.GetRange with an index or count that is no Integer (not pinned)",
-        ));
-    };
+    let (Value::Integer(i), Value::Integer(n)) = (&a[0], &a[1]) else { unreachable!("`get_range_measured` gated the Integers") };
     let (i, n) = (i64::from(*i), i64::from(*n));
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
-    let items = read_list(r, |l| {
-        Ok((i >= 1 && n >= 0 && i - 1 + n <= l.len() as i64)
-            .then(|| l[(i - 1) as usize..(i - 1 + n) as usize].to_vec()))
+    let (items, len) = read_list(r, |l| {
+        let range = (i >= 1 && n >= 0 && i - 1 + n <= l.len() as i64)
+            .then(|| l[(i - 1) as usize..(i - 1 + n) as usize].to_vec());
+        Ok((range, l.len()))
     })?;
     match items {
         Some(items) => {
@@ -104,22 +113,35 @@ pub(super) fn list_get_range(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             Ok(Value::Boolean(true))
         }
         None => {
-            c.set_last_error(last_error(i == 0 && n == 1));
+            let len = len as i64;
+            let code = match (i, n) {
+                (0, 1) | (1, -1) => Some("ArgumentOutOfRange"),
+                (0, 0) if len == 0 => Some("ArgumentOutOfRange"),
+                _ if (i, n) == (len + 1, 1) || (i, n) == (len, 2) || (i, n) == (len + 2, 0) => Some("Argument"),
+                _ => None,
+            };
+            c.set_last_error(last_error(code));
             Ok(Value::Boolean(false))
         }
     }
 }
 
-/// The last error a false answer leaves: the list error where the probe read it, else one whose text and code are not pinned.
-fn last_error(measured: bool) -> AlError {
-    if measured {
+/// The last error a false answer leaves: the list error with the measured `code`, else one whose text and code are not pinned.
+fn last_error(code: Option<&str>) -> AlError {
+    if let Some(code) = code {
         return AlError {
             message: LIST_INVALID.into(),
-            code: "ArgumentOutOfRange".into(),
+            code: code.into(),
             ..Default::default()
         };
     }
     crate::native::unpinned_error_for(
         "the last error of a List.Set or List.GetRange whose result is used, at an index or count the probe did not read it for",
     )
+}
+
+/// Whether `List.GetRange(Index, Count, var Result)` with its result used is measured: a list of measured kinds and Integer
+/// index and count.
+pub(super) fn get_range_measured(r: &Option<&mut Value>, index: &Value, count: &Value) -> bool {
+    measured_list(r) && matches!((index, count), (Value::Integer(_), Value::Integer(_)))
 }

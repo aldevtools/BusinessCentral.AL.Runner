@@ -156,6 +156,81 @@ codeunit 71880 "NSR Collections"
     begin
         Check(Format(D.Set(1, true, Old)), 'No');
     end;
+
+    [Test]
+    procedure ListSet_TwoArgs_TextInRange_Unchanged()
+    var
+        L: List of [Text];
+    begin
+        L.Add('a');
+        Check(Format(L.Set(1, 'b')), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_EmptyDecimalList_Served()
+    var
+        L: List of [Decimal];
+        R: List of [Decimal];
+    begin
+        Check(Format(L.GetRange(1, 0, R)), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_CountPlusOneCountOne_LastErrorCode()
+    var
+        L: List of [Guid];
+        R: List of [Guid];
+    begin
+        L.Add(CreateGuid());
+        Check(Format(L.GetRange(2, 1, R)) + GetLastErrorCode(), 'NoArgument');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_DateCountPlusFive_LastErrorCode()
+    var
+        L: List of [Date];
+    begin
+        L.Add(0D);
+        Check(Format(L.Set(6, 0D)) + GetLastErrorCode(), 'NoArgumentOutOfRange');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_DateCountPlusSix_LastErrorCode()
+    var
+        L: List of [Date];
+    begin
+        L.Add(0D);
+        Check(Format(L.Set(7, 0D)) + GetLastErrorCode(), 'No');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_TimeItems_PastEnd()
+    var
+        L: List of [Time];
+    begin
+        L.Add(0T);
+        Check(Format(L.Set(3, 0T)), 'No');
+    end;
+
+    [Test]
+    procedure DictionarySetOld_TimeKey()
+    var
+        D: Dictionary of [Time, Integer];
+        Old: Integer;
+    begin
+        Check(Format(D.Set(0T, 1, Old)), 'No');
+    end;
+
+    [Test]
+    procedure DictionarySetOld_GuidKeyBooleanValue_Served()
+    var
+        D: Dictionary of [Guid, Boolean];
+        Old: Boolean;
+        K: Guid;
+    begin
+        K := CreateGuid();
+        Check(Format(D.Set(K, true, Old)) + Format(D.Set(K, false, Old)) + Format(Old), 'NoYesYes');
+    end;
 }
 
 enum 71881 "NSR Kind"

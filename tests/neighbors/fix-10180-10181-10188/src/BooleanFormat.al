@@ -135,4 +135,107 @@ codeunit 71882 "NSR Boolean Format"
         Check(Format(false, -5, 0), 'No');
     end;
 
+
+    [Test]
+    procedure StandardFormat2_AfterNumber()
+    begin
+        Check(CopyStr(Format(true, 0, '<Number><Standard Format,2>'), 1, 1), '1');
+    end;
+
+    [Test]
+    procedure StandardFormat2_BeforeNumber_Served()
+    begin
+        Check(Format(true, 0, '<Standard Format,2><Number>'), '11');
+    end;
+
+    [Test]
+    procedure StandardFormat10_String_1031()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(false, 0, '<Standard Format,10>');
+        GlobalLanguage(1033);
+        Check(GetLastErrorText(), 'Standard format number 10 does not exist for the type ''Char''.');
+    end;
+
+    [Test]
+    procedure StandardFormat5_Composed_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 2, 'x <Standard Format,5>');
+        Check(GetLastErrorCode(), 'InvalidStandardFormat');
+    end;
+
+    [Test]
+    procedure StandardFormat5_AfterNumber()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 0, '<Number><Standard Format,5>');
+        Check(GetLastErrorCode(), 'IndexOutOfRange');
+    end;
+
+    [Test]
+    procedure NumberWidth_PlusSign()
+    begin
+        Check(Format(true, 0, '<Number,+3>'), '1  ');
+    end;
+
+    [Test]
+    procedure NumberWidth_LeadingZero()
+    begin
+        Check(Format(true, 0, '<Number,03>'), '1  ');
+    end;
+
+    [Test]
+    procedure NumberWidth_Above30()
+    begin
+        Check(Format(true, 0, '<Number,31>'), '1' + PadStr('', 30, ' '));
+    end;
+
+    [Test]
+    procedure InvalidCode_Composed_Served()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 0, 'x<Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+    end;
+
+    [Test]
+    procedure InvalidCode_WithNumber_AndLength()
+    var
+        R: Text;
+    begin
+        asserterror R := Format(true, 5, '<Number><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+    end;
+
+    [Test]
+    procedure Compose_NumberComma_Served()
+    begin
+        Check(Format(true, 0, '<Number><Comma,.>'), '1');
+    end;
+
+    [Test]
+    procedure Compose_TextWithLength_1031_Served()
+    begin
+        GlobalLanguage(1031);
+        Check(Format(true, 5, '<Text>'), 'Ja   ');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Compose_NumberNumber_Served()
+    begin
+        Check(Format(false, 0, '<Number><Number>'), '00');
+    end;
+
+    [Test]
+    procedure Compose_NumberNegativeLengthCut()
+    begin
+        Check(Format(true, -3, 'Bool: <Number>'), 'Bool: 1');
+    end;
 }

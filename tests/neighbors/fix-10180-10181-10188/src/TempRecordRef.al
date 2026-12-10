@@ -118,6 +118,97 @@ codeunit 71885 "NSR Temp RecordRef"
         Check(Format(Rec.Count()), '1');
     end;
 
+    local procedure ReturnVarTemp(var Rec: Record "NSR Row" temporary): RecordRef
+    begin
+        exit(Rec);
+    end;
+
+    local procedure ReturnVarBuffer(var Rec: Record "NSR Buffer"): RecordRef
+    begin
+        exit(Rec);
+    end;
+
+    local procedure ReturnByValueTemp(Rec: Record "NSR Row" temporary): RecordRef
+    begin
+        exit(Rec);
+    end;
+
+    local procedure ReturnLocalTemp(): RecordRef
+    var
+        Loc: Record "NSR Row" temporary;
+    begin
+        Loc.Id := 7;
+        Loc.Insert();
+        exit(Loc);
+    end;
+
+    [Test]
+    procedure TempVar_ReturnVar_SharesTable()
+    var
+        Rec: Record "NSR Row" temporary;
+        RR: RecordRef;
+    begin
+        RR := ReturnVarTemp(Rec);
+        InsertThrough(RR, 3);
+        Check(Format(Rec.Count()), '1');
+    end;
+
+    [Test]
+    procedure TempTable_ReturnVar_SharesTable()
+    var
+        Rec: Record "NSR Buffer";
+        RR: RecordRef;
+    begin
+        RR := ReturnVarBuffer(Rec);
+        InsertThrough(RR, 3);
+        Check(Format(Rec.Count()), '1');
+    end;
+
+    [Test]
+    procedure TempVar_ReturnByValue_EmptyNotShared()
+    var
+        Rec: Record "NSR Row" temporary;
+        RR: RecordRef;
+    begin
+        Rec.Id := 1;
+        Rec.Insert();
+        RR := ReturnByValueTemp(Rec);
+        Check(Format(RR.Count()), '0');
+        InsertThrough(RR, 3);
+        Check(Format(Rec.Count()), '1');
+    end;
+
+    [Test]
+    procedure TempVar_ReturnLocal_HoldsRows()
+    var
+        RR: RecordRef;
+    begin
+        RR := ReturnLocalTemp();
+        Check(Format(RR.Count()), '1');
+    end;
+
+    [Test]
+    procedure TempVar_ArrayElement_SharesTable()
+    var
+        Rec: Record "NSR Row" temporary;
+        RRs: array[2] of RecordRef;
+    begin
+        RRs[1] := Rec;
+        InsertThrough(RRs[1], 3);
+        Check(Format(Rec.Count()), '1');
+    end;
+
+    [Test]
+    procedure TempTable_ArrayElement_SharesTable()
+    var
+        Rec: Record "NSR Buffer";
+        RRs: array[2] of RecordRef;
+    begin
+        RRs[2] := Rec;
+        InsertThrough(RRs[2], 3);
+        Check(Format(Rec.Count()), '1');
+    end;
+
 }
 
 codeunit 71886 "NSR Rollback"

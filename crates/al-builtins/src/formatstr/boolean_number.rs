@@ -47,51 +47,54 @@ pub(super) fn serve(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx)
     let out = match lone(template) {
         Some(r) if length == 0 => r,
         Some(_) => return None,
-        None => number_string(*b, length, template, v, ctx)?,
+        None => composed(*b, length, template, v, ctx)?,
     };
     crate::assumptions::assume(crate::assumptions::Assumption::FormatBooleanNumberCodes);
     Some(out)
 }
 
-/// The strings measured alone: an error or the empty text.
+/// The strings measured alone and not made of closed codes: an error or the empty text.
 fn lone(template: &str) -> Option<Result<String, String>> {
-    let invalid = || Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
     if matches!(template, "<Number" | "<Numbers>" | "<Foo>") {
-        return invalid();
+        return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
     }
-    if matches!(template, "<Comma,.>" | "<Precision,0:0>") {
-        return Some(Ok(String::new()));
-    }
-    let code = template.strip_prefix('<')?.strip_suffix('>')?;
-    if OTHER_CODES.contains(&code) {
-        return invalid();
-    }
-    let n = code.strip_prefix("Standard Format,")?;
-    matches!(n, "5" | "6" | "7" | "8" | "10").then(|| {
-        Err(format!(
-            "{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}Standard format number {n} does not exist for the type 'Char'."
-        ))
-    })
+    matches!(template, "<Comma,.>" | "<Precision,0:0>").then(|| Ok(String::new()))
 }
 
-/// A string of literal text and the codes `<Number>`, `<Number,N>`, `<Text>`, `<Filler Character,*>` and `<Standard Format,2>`
-/// with at least one `<Number..>` code; a length only with one `<Number>` and literal text, or with `<Text>` alone.
-fn number_string(
-    b: bool,
-    length: i32,
-    template: &str,
-    v: &Value,
-    ctx: &dyn FormatCtx,
-) -> Option<Result<String, String>> {
+/// The width of `<Number,N>`: plain digits, N 0 to 30 (FMBooleanCompose.al:60-72, :376).
+fn number_width(t: &str) -> Option<usize> {
+    let digits = t.strip_prefix("Number,")?;
+    let plain = !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) && (digits == "0" || !digits.starts_with('0'));
+    plain.then(|| digits.parse().ok()).flatten().filter(|w| *w <= 30)
+}
+
+/// A string of literal text and codes, the pieces joined in order and the length applied to the joined text (FMBooleanCompose.al:
+/// :47-1437, true and false, 1033 and 1031): `<Number>`, `<Number,N>`, `<Text>`, `<Filler Character,*>`, `<Comma,.>`,
+/// `<Precision,0:0>` and `<Standard Format,2>` after no digit; an invalid code anywhere raises InvalidFormatString; a lone
+/// `<Standard Format,N>` raises InvalidStandardFormat under 1033. Everything else is `None`.
+fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
     let pieces = super::split_pieces(template)?;
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
-    let is_number = |c: &&str| c.eq_ignore_ascii_case("Number") || c.starts_with("Number,");
-    // `<Text>` alone is measured with a length only (:320-362: 5, 2, -5); without one it keeps main's answer.
+    if codes.iter().any(|c| OTHER_CODES.contains(c)) {
+        // Whatever text or code is around it, with the whole string in the text.
+        return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
+    }
+    if let [code] = codes[..]
+        && let Some(n) = code.strip_prefix("Standard Format,")
+    {
+        // The text is English, so only 1033 serves it (format_fns.rs raises it as it is in every language). `<Standard Format,5>`
+        // is measured in any position and with a length (FMBooleanCompose.al:57-60, :229); 6 to 8 and 10 alone (FMBooleanNumber.al:258-318).
+        let alone = length == 0 && template == format!("<Standard Format,{n}>");
+        return (ctx.language() == 1033 && (n == "5" || alone && matches!(n, "6" | "7" | "8" | "10"))).then(|| {
+            Err(format!(
+                "{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}Standard format number {n} does not exist for the type 'Char'."
+            ))
+        });
+    }
+    let is_number = |c: &&str| c.eq_ignore_ascii_case("Number") || number_width(c).is_some();
+    // `<Text>` alone is measured with a length (:213-380: 5, 2, 1, -5); without one it keeps main's answer.
     let text_in_length = length != 0 && template == "<Text>";
     if !codes.iter().any(is_number) && !text_in_length {
-        return None;
-    }
-    if length != 0 && !text_in_length && !(codes.len() == 1 && codes[0].eq_ignore_ascii_case("Number")) {
         return None;
     }
     let filler = if codes.contains(&"Filler Character,*") {
@@ -100,22 +103,28 @@ fn number_string(
         ' '
     };
     let digit = if b { "1" } else { "0" };
-    let mut out = String::new();
+    let (mut out, mut digit_before) = (String::new(), false);
     for (is_code, t) in pieces {
         if !is_code {
             out.push_str(t);
-        } else if t.eq_ignore_ascii_case("Number") || t == "Standard Format,2" {
+        } else if t.eq_ignore_ascii_case("Number") {
             out.push_str(digit);
-        } else if let Some(w) = t.strip_prefix("Number,") {
-            let w: usize = w.parse().ok()?;
+            digit_before = true;
+        } else if let Some(w) = number_width(t) {
             out.push_str(digit);
             out.extend(std::iter::repeat_n(filler, w.saturating_sub(1)));
+            digit_before = true;
+        } else if t == "Standard Format,2" && !digit_before {
+            // After a digit BC gives a control character or raises (`<Number><Standard Format,2>`, FMBooleanCompose.al:469):
+            // not served. Before a `<Number>` it is the digit (:470).
+            out.push_str(digit);
+            digit_before = true;
         } else if t == "Text" {
             match format_value(v, 0, 0, ctx) {
                 Ok(s) => out.push_str(&s),
                 Err(_) => return None,
             }
-        } else if t != "Filler Character,*" {
+        } else if !matches!(t, "Filler Character,*" | "Comma,." | "Precision,0:0") {
             return None;
         }
     }
@@ -124,6 +133,7 @@ fn number_string(
         Ok(0) => out,
         Ok(l) if l >= n => format!("{out:<l$}"),
         Ok(l) => out.chars().take(l).collect(),
+        // A negative length pads nothing; a text longer than it is not measured.
         Err(_) if n <= length.unsigned_abs() as usize => out,
         Err(_) => return None,
     };

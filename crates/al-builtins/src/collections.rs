@@ -183,7 +183,12 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     ("List.Set#1", |c, r, a| {
-        if c.ret_used() && used_result::measured_items(&r, &a[1..2], used_result::SET_TWO_ARGS_ITEMS) {
+        // In range the answer is main's (true, unflagged); past either end the probe's false.
+        if c.ret_used()
+            && used_result::measured_list(&r)
+            && used_result::measured_value(&a[0], &a[1])
+            && used_result::set_out_of_range(&r, &a[0])
+        {
             return used_result::list_set(c, r, a, None);
         }
         let i = index(&a[0])?;
@@ -211,7 +216,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
     // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result: `used_result`.
     ("List.Set#2", |c, r, a| {
-        if c.ret_used() && used_result::measured_items(&r, &a[1..2], used_result::SET_OLD_VALUE_ITEMS) {
+        if c.ret_used() && used_result::measured_list(&r) && used_result::measured_value(&a[0], &a[1]) {
             return used_result::list_set(c, r, a, Some(2));
         }
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
@@ -229,7 +234,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // P107_ListGetRangeVarSelf). A range of no items that starts past the end as a statement is not pinned; the Boolean
     // result: `used_result`.
     ("List.GetRange#2", |c, r, a| {
-        if c.ret_used() && used_result::get_range_measured(&r) {
+        if c.ret_used() && used_result::get_range_measured(&r, &a[0], &a[1]) {
             return used_result::list_get_range(c, r, a);
         }
         refuse_result(c.ret_used(), "List.GetRange(Index, Count, var Result)")?;

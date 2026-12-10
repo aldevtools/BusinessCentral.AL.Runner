@@ -47,11 +47,11 @@ fn list_get_range_into_a_var_result_replaces_its_content() {
 
 #[test]
 fn the_unpinned_forms_are_refused() {
-    // The Boolean results of the kinds corpus PR 1889 did not measure (a List of Decimal, a Guid key), and a range of no items
+    // The Boolean results of the kinds corpus PR 1889 did not measure (a List of Time, a Time key), and a range of no items
     // that starts past the end as a statement, are not pinned. The measured kinds: `collections_used_result`.
     for body in [
-        "var L: List of [Decimal]; Old: Decimal; B: Boolean; begin L.Add(1); B := L.Set(1, 2, Old); end;",
-        "var D: Dictionary of [Guid, Integer]; Old: Integer; B: Boolean; begin B := D.Set(CreateGuid(), 2, Old); end;",
+        "var L: List of [Time]; Old: Time; B: Boolean; begin L.Add(0T); B := L.Set(1, 0T, Old); end;",
+        "var D: Dictionary of [Time, Integer]; Old: Integer; B: Boolean; begin B := D.Set(0T, 2, Old); end;",
         "var L: List of [Integer]; R: List of [Integer]; begin L.Add(1); L.GetRange(2, 0, R); end;",
     ] {
         let src = code(&format!("procedure F() {body}"));
@@ -84,6 +84,14 @@ fn collections_used_result() {
             "var L: List of [Integer]; R: List of [Integer]; T: Text; begin L.Add(1); R.Add(7); T := Format(L.GetRange(2, 0, R)) + \
              Format(R.Count()); R.Add(8); T += Format(L.GetRange(3, 0, R)) + Format(R.Count()); exit(T); end;",
             "Yes0No1",
+        ),
+        // CollSetResultTypes.al:705-1029 (Decimal) and :3925 (Enum key): the kind changes no answer; GetRange (Count + 1, 1) is code
+        // Argument, (Count, 2) too; Set at Count + 5 is ArgumentOutOfRange; an empty list answers GetRange (1, 0) Yes.
+        (
+            "var L: List of [Decimal]; R: List of [Decimal]; T: Text; begin T := Format(L.GetRange(1, 0, R)); L.Add(1); \
+             T += Format(L.GetRange(2, 1, R)) + GetLastErrorCode(); T += Format(L.GetRange(1, 2, R)) + GetLastErrorCode(); \
+             T += Format(L.Set(6, 2)) + GetLastErrorCode(); exit(T); end;",
+            "YesNoArgumentNoArgumentNoArgumentOutOfRange",
         ),
         // :23-66: Dictionary.Set answers whether the key was present.
         (
