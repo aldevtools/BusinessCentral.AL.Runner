@@ -167,10 +167,10 @@ impl Session {
         }
         host.borrow_mut().new_host_part_rows = false;
         let stored = !host.borrow().draft;
-        // A host stored with its blank key: a key typed afterwards is not kept (`host_stored_blank_key`; corpus:"LT Y80 NH
-        // Tests" Y80_NH_{Card,Doc}_* for a field-linked part; corpus PR 2048 NewHostUnlinkedPart_{ListPlus,Card,Document}_
-        // PartVisible_ThenKeyTyped: `typed_rows` = `1|/`, `shown` = `/` for a part without a link). A host the table's OnInsert
-        // gave a key is not measured for a part without a link.
+        // A host stored with its blank key: a key typed afterwards is not kept (`host_stored_blank_key`;
+        // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_* for a field-linked part; corpus PR 2048
+        // NewHostUnlinkedPart_{ListPlus,Card,Document}_PartVisible_ThenKeyTyped: `typed_rows` = `1|/`, `shown` = `/` for a
+        // part without a link). A host the table's OnInsert gave a key is not measured for a part without a link.
         let rec = self.page_rec(host);
         let t = self.table(&rec)?;
         if stored && !field_linked && !self.key_is_blank(&rec, &t)? {
