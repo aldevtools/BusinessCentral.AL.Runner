@@ -55,7 +55,8 @@ codeunit 68160 "NAC Folds"
     var
         M: array[3, 2, 2, 2] of Integer;
     begin
-        if ConstFirstFour(M) <> 2 then
+        // The rule reads no rank: the caller's shape answers (3), as for 2 and 3 dimensions; main folds the declared 2.
+        if ConstFirstFour(M) <> 3 then
             Error('got %1', ConstFirstFour(M));
     end;
 
@@ -124,8 +125,9 @@ codeunit 68161 "NAC Refusals"
     var
         M: array[2, 3, 2, 2] of Integer;
     begin
-        if RuntimeFour(M, 1) = 0 then
-            Error('never');
+        // The caller's array has the declared shape; the call runs for a rank no cell measures (main refuses).
+        if RuntimeFour(M, 1) <> 2 then
+            Error('got %1', RuntimeFour(M, 1));
     end;
 
     [Test]

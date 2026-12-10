@@ -30,18 +30,13 @@ impl<'a> Lowerer<'a> {
         // shape (a constant dimension, as on main) or a refusal (a dimension that is not a constant, as on main) elsewhere.
         if let Some(place) = self.array_parameter(arg)? {
             if !constant {
-                self.runtime_dimension(d, &dims, MAX_VARIABLE_DIMS)?;
+                self.runtime_dimension(d)?;
             }
             return builtin(id, parameter_args(constant, dim, place, &dims));
         }
         let ir::Expr::Const(ir::Const::Integer(k)) = dim else {
             // A variable or a procedure result has its declared shape (`:=` between arrays of another shape does not compile,
             // must-not-compile 4019 on corpus PR 1900).
-            let max = if arg.kind() == SyntaxKind::CallExpr {
-                MAX_RESULT_DIMS
-            } else {
-                MAX_VARIABLE_DIMS
-            };
             if !matches!(arg.kind(), SyntaxKind::NameRef | SyntaxKind::CallExpr) {
                 return Err("ArrayLen of an array that is neither a variable nor a procedure result, with a dimension that is not a constant".into());
             }
@@ -53,7 +48,7 @@ impl<'a> Lowerer<'a> {
                     arg.text()
                 ));
             }
-            self.runtime_dimension(d, &dims, max)?;
+            self.runtime_dimension(d)?;
             self.assume(al_builtins::assumptions::Assumption::ArrayLenRuntimeDimension);
             if arg.kind() == SyntaxKind::CallExpr {
                 // The call runs for its effects; the native answers the declared shape.
@@ -94,10 +89,11 @@ impl<'a> Lowerer<'a> {
     /// `ArrayLen(Array, Dimension)` with a dimension that is not a constant Integer (assumption `arraylen-runtime-dimension`,
     /// al-runner issue 10152; corpus PR 1881, collections/ArrayLenRuntimeDim.al and ArrayLenShapes.al): a dimension of type
     /// Integer, BigInteger, Char, Option, Enum or Decimal (ArrayLenShapes.al ArrayLen_DimType_*; a constant `2.0`, `2L` or
-    /// enum value too) of an array of at most `max_dims` dimensions, evaluated when the call runs (a parameter's native notes the assumption when it answers). A Boolean or a Text
-    /// dimension does not compile (check/builtin_args.rs, must-not-compile 3961); another dimension type, and more
-    /// dimensions than are measured, keep main's refusal.
-    fn runtime_dimension(&mut self, d: &SyntaxNode, dims: &[u32], max_dims: usize) -> L<()> {
+    /// enum value too), evaluated when the call runs (a parameter's native notes the assumption when it answers). A Boolean or a
+    /// Text dimension does not compile (check/builtin_args.rs, must-not-compile 3961); another dimension type keeps main's
+    /// refusal. The rule reads no rank: the cells of 1, 2 and 3 dimensions (a variable, a parameter) and of 1 and 2 (a result)
+    /// answer alike (a dimension from 1 to the rank answers its length, any other raises), so every rank is served.
+    fn runtime_dimension(&mut self, d: &SyntaxNode) -> L<()> {
         let dim_ty = self.ty_of(d);
         if !matches!(
             dim_ty,
@@ -107,20 +103,9 @@ impl<'a> Lowerer<'a> {
                 "ArrayLen with a dimension of type {dim_ty} that is not a constant"
             ));
         }
-        if dims.len() > max_dims {
-            return Err(format!(
-                "ArrayLen with a dimension that is not a constant of an array of {} dimensions",
-                dims.len()
-            ));
-        }
         Ok(())
     }
 }
-
-/// The most dimensions of a variable or a parameter whose `ArrayLen` takes a dimension that is not a constant
-/// (ArrayLenRuntimeDim.al, ArrayLenShapes.al ArrayLen_Param3D_Var_SameShape), and of a procedure result (ArrayLen_Result2D).
-const MAX_VARIABLE_DIMS: usize = 3;
-const MAX_RESULT_DIMS: usize = 2;
 
 /// The arguments of a call on a parameter: whether the dimension is a constant (the native keeps main's answer for a shape that
 /// is not measured, a fold for a constant dimension and a refusal for another), the dimension, the array, then the declared

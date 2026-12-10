@@ -646,16 +646,7 @@ impl Lowerer<'_> {
                         ret_used: true,
                     });
                 }
-                match self.ty_of(arg) {
-                    Ty::Text(Some(n)) | Ty::Code(Some(n)) => Ok(ir::Expr::Const(ir::Const::Integer(n as i32))),
-                    Ty::Text(None) | Ty::Code(None) => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
-                    // A TextConst has the length 2048 (corpus:"LT VaT TextConst"/TextConst_MaxStrLen: Simple, Long, Empty and
-                    // MultiLang). A Label answers 2048 too (corpus:"LT TxC Label Attributes"/Label_MaxLength).
-                    Ty::Label => Ok(ir::Expr::Const(ir::Const::Integer(2048))),
-                    // A Guid, null or not, answers 2147483647 (corpus:"LT AJ Misc"/Guid_TextConcatenationAndMaxStrLen).
-                    Ty::Guid => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
-                    other => Err(format!("MaxStrLen of a value of type {other}")),
-                }
+                self.declared_max_len(arg)
             }
             Some(Res::Builtin(id)) if id.starts_with("System.ArrayLen#") => self.array_len(&id, args),
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
@@ -1146,6 +1137,20 @@ impl Lowerer<'_> {
             object as u32,
             0,
         )))))
+    }
+
+    /// `MaxStrLen` of a value that is not a `var` parameter: the declared length of its type.
+    fn declared_max_len(&self, arg: &SyntaxNode) -> L<ir::Expr> {
+        match self.ty_of(arg) {
+            Ty::Text(Some(n)) | Ty::Code(Some(n)) => Ok(ir::Expr::Const(ir::Const::Integer(n as i32))),
+            Ty::Text(None) | Ty::Code(None) => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
+            // A TextConst has the length 2048 (corpus:"LT VaT TextConst"/TextConst_MaxStrLen: Simple, Long, Empty and
+            // MultiLang). A Label answers 2048 too (corpus:"LT TxC Label Attributes"/Label_MaxLength).
+            Ty::Label => Ok(ir::Expr::Const(ir::Const::Integer(2048))),
+            // A Guid, null or not, answers 2147483647 (corpus:"LT AJ Misc"/Guid_TextConcatenationAndMaxStrLen).
+            Ty::Guid => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
+            other => Err(format!("MaxStrLen of a value of type {other}")),
+        }
     }
 
     /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a

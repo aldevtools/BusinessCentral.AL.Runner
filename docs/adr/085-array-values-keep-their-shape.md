@@ -35,11 +35,13 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
    is one-dimensional.
 3. `ArrayCells::dims()` answers `None` when the elements no longer fill the shape. A reader that needs the shape
    refuses then.
-4. `ArrayLen` and indexing read the shape through one condition, `ArrayCells::measured_caller_shape`. A parameter of two or three dimensions that holds an array of another shape
-   with the same number of elements is indexed by that shape, for reads and writes (`Session::caller_shape` in
+4. `ArrayLen` and indexing read the shape through one condition, `ArrayCells::measured_caller_shape`. A parameter of two or more dimensions that holds an array of another shape
+   with the same number of dimensions and elements is indexed by that shape, for reads and writes (`Session::caller_shape` in
    `al-vm/src/interp.rs`; corpus PR 1900, assumption `array-param-caller-shape-index`). Rows and every other shape keep
    reading the declared type, as on main, until a probe measures them. `ArrayLen` of such a parameter answers the same
-   shape for a constant and for another dimension. A one-dimensional parameter answers the caller's length for a
+   shape for a constant and for another dimension. The rule reads no rank (the cells of two and of three dimensions follow it
+   alike), so no number of dimensions is capped; the same holds for the runtime dimension of a variable, a parameter and
+   a procedure result. A one-dimensional parameter answers the caller's length for a
    dimension that is not a constant (`ArrayLen_OneDimParam_SmallerArgument`). Every other shape keeps main: a constant
    dimension folds the declared length and another dimension is refused. A local, a global and a procedure result
    answer their declared shape (`:=` between arrays of another shape does not compile, must-not-compile 4019).
@@ -68,9 +70,8 @@ Main folds `ArrayLen(M, 1)` to the declared length 3. That is a wrong result (ru
 ## Open Questions
 
 - A row of a reshaped parameter (`M[i]` of a parameter of another shape), a caller array with another number of elements
-  or another number of dimensions, a parameter of four or more dimensions, a constant dimension of a one-dimensional
-  parameter and a runtime dimension of a variable of four or more dimensions are not measured; all keep main's
-  result. Probe cells wanted: tests/neighbors/10152-arraylen-param-other-count/ (al-runner issue 10634).
+  or another number of dimensions, and a constant dimension of a one-dimensional parameter are not measured; all keep
+  main's result. No cell measures four or more dimensions; they follow the rank-free rule of decision 4. Probe cells wanted: tests/neighbors/10152-arraylen-param-other-count/ (al-runner issue 10634).
 
 ## Conformance
 

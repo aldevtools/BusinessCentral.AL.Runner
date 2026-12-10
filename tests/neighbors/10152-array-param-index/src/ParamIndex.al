@@ -144,14 +144,15 @@ codeunit 68160 "NAP Param Index"
         ReadVar(A, 1, 1);
     end;
 
-    // Neighbor: four dimensions are not measured; main's result (declared shape) is kept.
+    // The rule reads no rank: four dimensions index by the caller's shape too; main indexed by the declared shape.
     [Test]
-    procedure FourDimParam_AsMain()
+    procedure FourDimParam_CallerShape()
     var
         A: array[3, 2, 2, 2] of Integer;
     begin
-        A[1, 1, 2, 1] := 7;
-        Read4D(A, 1, 1, 1, 3);
+        A[2, 1, 2, 1] := 7;
+        if Read4D(A, 2, 1, 2, 1) <> 7 then
+            Error('got %1', Read4D(A, 2, 1, 2, 1));
     end;
 
     local procedure Read4D(var M: array[2, 2, 2, 3] of Integer; I: Integer; J: Integer; K: Integer; L: Integer): Integer

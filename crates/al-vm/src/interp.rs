@@ -2479,7 +2479,7 @@ impl Session {
         Ok(Some((arr, start, len, dims[idx.len()..].to_vec())))
     }
 
-    /// The shape a parameter of two or three dimensions indexes by when the caller passed an array of another shape with
+    /// The shape a parameter of two or more dimensions indexes by when the caller passed an array of another shape with
     /// the same number of dimensions and cells: the caller's, for reads and writes, `var` and by value (corpus PR 1900,
     /// collections/ArrayParamIndex2D.al ArrayIdx_Param2D_Var_Caller4x3_Reads, _Caller2x6_Writes, ArrayParamIndex3D.al
     /// ArrayIdx_Param3D_Value_Caller4x3x2_Reads: assumption `array-param-caller-shape-index`). `None` keeps the declared

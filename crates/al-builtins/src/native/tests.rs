@@ -705,6 +705,26 @@ fn array_len_of_a_parameter_keeps_main_for_a_shape_that_is_not_measured() {
     }
 }
 
+/// The caller's shape answers for every rank from two: the rule reads no rank (the cells of 2 and 3 dimensions follow it
+/// alike; no cell measures four, owner rule no-count-caps), for a constant dimension and for another one.
+#[test]
+fn array_len_of_a_parameter_answers_the_caller_shape_for_any_rank() {
+    let declared = [2, 3, 2, 2];
+    let call_four = |constant: bool, dim: i32| {
+        call(
+            "System.ArrayLen#1",
+            std::iter::once(Value::Boolean(constant))
+                .chain([Value::Integer(dim), array_of_shape(&[3, 2, 2, 2])])
+                .chain(declared.iter().map(|n| Value::Integer(*n)))
+                .collect(),
+        )
+    };
+    for constant in [true, false] {
+        let r = call_four(constant, 1);
+        assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+    }
+}
+
 /// A one-dimensional parameter holds the caller's length for a dimension that is not a constant (ArrayLenShapes.al
 /// ArrayLen_OneDimParam_SmallerArgument); a constant dimension folds the declared length, as on main.
 #[test]

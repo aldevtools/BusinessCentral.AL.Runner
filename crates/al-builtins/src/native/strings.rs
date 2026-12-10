@@ -315,7 +315,7 @@ pub(super) fn array_len(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
 }
 
 /// The shape `ArrayLen` of a parameter answers, for the array `cells` it holds. The caller's shape answers for a parameter of
-/// two or three dimensions that holds an array of the same number of dimensions and cells (`ArrayCells::measured_caller_shape`,
+/// two or more dimensions that holds an array of the same number of dimensions and cells (`ArrayCells::measured_caller_shape`,
 /// ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed, _Reshaped, ArrayLen_Param3D_Var_Reshaped) and, with a dimension that
 /// is not a constant, for a one-dimensional parameter of any length (ArrayLen_OneDimParam_SmallerArgument: assumption
 /// `arraylen-runtime-dimension`, flagged; a constant dimension only when the shape differs from the declared one). Every other shape keeps main's
