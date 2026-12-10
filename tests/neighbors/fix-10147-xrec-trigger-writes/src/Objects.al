@@ -78,12 +78,16 @@ tableextension 51911 "NXW Row Ext" extends "NXW Row"
                 Log.SiteCount(xRec);
             'Keep':
                 Log.Keep(xRec);
+            'ReadKept':
+                Log.ReadKept();
         end;
     end;
 
     trigger OnAfterInsert()
     begin
         Log.Site('E.AI', xRec);
+        if Log.Read() = 'KeepReadAfter' then
+            Log.ReadKept();
     end;
 
     trigger OnBeforeDelete()

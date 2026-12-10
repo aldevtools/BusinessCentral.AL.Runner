@@ -81,7 +81,7 @@ const SEED: &str = "
     end;
 ";
 
-// corpus record/TestRecordFlowField.al:15,36,76 (count, sum, several fields in one call).
+// corpus:"Test Record FlowField"/Record_CalcFields_CountFlowField_ReturnsChildCount, corpus:"Test Record FlowField"/Record_CalcFields_SumFlowField_ReturnsSumOfChildren, corpus:"Test Record FlowField"/Record_CalcFields_LookupFlowField_ReturnsFirstChildCode (count, sum, several fields in one call).
 #[test]
 fn calcfields_count_and_sum_over_the_children() {
     let r = run(&format!(
@@ -98,7 +98,7 @@ fn calcfields_count_and_sum_over_the_children() {
     assert_eq!(text(r), "2/80");
 }
 
-// corpus record/TestRecordFlowField.al:57 (lookup of the single child's code).
+// corpus:"Test Record FlowField"/Record_CalcFields_SumFlowField_ReturnsSumOfChildren (lookup of the single child's code).
 #[test]
 fn lookup_returns_the_code_of_the_one_matching_row() {
     let r = run(&format!(
@@ -116,7 +116,7 @@ fn lookup_returns_the_code_of_the_one_matching_row() {
 }
 
 // lookup() over several matching rows reads the first in primary key order (corpus
-// record/TestCalcFieldsTruncateUniqueContracts.al:CalcFields_Lookup_OverSeveralRows_ReadsTheFirstInPrimaryKeyOrder).
+// corpus:"Probe CalcFields Truncate"/CalcFields_Lookup_OverSeveralRows_ReadsTheFirstInPrimaryKeyOrder).
 #[test]
 fn lookup_over_rows_that_disagree_reads_the_first_in_primary_key_order() {
     let r = run(&format!(
@@ -133,7 +133,7 @@ fn lookup_over_rows_that_disagree_reads_the_first_in_primary_key_order() {
     assert_eq!(text(r), "FIRST");
 }
 
-// corpus record/TestFlowFieldContracts.al:79 (CalcFields returns true) and :98 (no children give 0).
+// corpus:"Test FlowField Contracts"/CalcFields_MultipleFields_Atomic (CalcFields returns true) and corpus:"Test FlowField Contracts"/CalcFields_MultipleFields_Atomic (no children give 0).
 #[test]
 fn calcfields_returns_true_and_an_empty_source_gives_zero() {
     let r = run("procedure F(): Text
@@ -147,7 +147,7 @@ fn calcfields_returns_true_and_an_empty_source_gives_zero() {
     assert_eq!(text(r), "Yes00");
 }
 
-// corpus record/TestFlowFieldContracts.al:36 (a calculated value is a snapshot, stale until
+// corpus:"Test FlowField Contracts"/CalcFields_DoesNotUseRecordFilters (a calculated value is a snapshot, stale until
 // calculated again).
 #[test]
 fn a_calculated_value_is_stale_until_calculated_again() {
@@ -167,7 +167,7 @@ fn a_calculated_value_is_stale_until_calculated_again() {
     assert_eq!(text(r), "112");
 }
 
-// corpus record/TestRecordNavContracts.al:200 (a record that was never inserted calculates to 0).
+// corpus:"Test Record Nav Contracts"/CalcFields_OnUninsertedRecord_ReturnZero (a record that was never inserted calculates to 0).
 #[test]
 fn calcfields_on_a_record_that_was_never_inserted_gives_zero() {
     let r = run("procedure F(): Text
@@ -226,7 +226,7 @@ fn set_auto_calc_fields_applies_to_get_and_find_equal_but_a_plain_get_does_not_c
     assert_eq!(text(r), "012Yes2");
 }
 
-// corpus record/TestFlowFieldContracts.al:156 (a temporary record: the source table has no
+// corpus:"Test FlowField Contracts"/SetAutoCalcFields_Calculates_On_FindFirst (a temporary record: the source table has no
 // rows, so both readings agree and the value stays 0).
 #[test]
 fn set_auto_calc_fields_on_a_temporary_record_over_an_empty_source_stays_zero() {
@@ -242,7 +242,7 @@ fn set_auto_calc_fields_on_a_temporary_record_over_an_empty_source_stays_zero() 
 }
 
 // A FlowField on a temporary record reads the persistent source table (corpus
-// record/TestCalcFieldsTruncateUniqueContracts.al:CalcFields_OnATemporaryRecord_ReadsThePersistentSourceTable).
+// corpus:"Probe CalcFields Truncate"/CalcFields_OnATemporaryRecord_ReadsThePersistentSourceTable).
 #[test]
 fn a_flow_field_on_a_temporary_record_reads_the_persistent_source() {
     let r = run(&format!(
@@ -378,7 +378,7 @@ fn average_into_a_decimal_field_keeps_the_fraction() {
     assert_eq!(text(r), "31.25|125|4");
 }
 
-// corpus record/TestCalcFormulaMinMaxAvgTests.Codeunit.al:97,120,140 (min/max/average over
+// corpus:"CFM Tests"/AddLine, corpus:"CFM Tests"/Record_CalcFields_Min_ReturnsSmallestSourceValue_IncludingNegatives, corpus:"CFM Tests"/Record_CalcFields_Max_ReturnsLargestSourceValue (min/max/average over
 // Decimal, Integer and Date sources; empty sets give the type default).
 #[test]
 fn min_max_and_average_over_decimal_integer_and_date_sources() {
@@ -421,7 +421,7 @@ fn exist_sign_const_and_filter_conditions() {
     assert_eq!(text(r), "YesNo|-125|135|50|1|NoYes");
 }
 
-// corpus record/TestCalcFormulaFlowFiltersTests.Codeunit.al:76,107,128,258 (the caller's filter
+// corpus:"CFF Tests"/SetTotaling, corpus:"CFF Tests"/Record_CalcFields_FieldFlowFilter_AppliesTheCallersFilterToTheSourceRows, corpus:"CFF Tests"/Record_CalcFields_FieldFlowFilter_NoFilterSet_ImposesNoConstraint, corpus:"CFF Tests"/Record_FindFirst_FlowFilterSet_DoesNotConstrainTheRecordItself (the caller's filter
 // on a FlowFilter field narrows a formula, upperlimit keeps only the upper bound, none set
 // means no constraint, and the flow filter does not constrain its own table).
 #[test]
@@ -454,7 +454,7 @@ fn flow_filters_narrow_formulas_and_never_the_record_itself() {
     assert_eq!(text(r), "125/125|-10/30/125|125/125|3Yes|0");
 }
 
-// corpus record/TestCalcFormulaFlowFiltersTests.Codeunit.al:164,194 (field(filter(X)) reads the
+// corpus:"CFF Tests"/Record_CalcFields_FieldUpperLimit_AppliesOnlyTheUpperBoundOfTheFlowFilter, corpus:"CFF Tests"/Record_CalcFields_FieldFilter_ReadsTheParentFieldValueAsAFilterExpression (field(filter(X)) reads the
 // parent's value as a filter expression; blank imposes nothing).
 #[test]
 fn field_filter_reads_the_parent_value_as_a_filter_expression() {
@@ -482,7 +482,7 @@ fn field_filter_reads_the_parent_value_as_a_filter_expression() {
 }
 
 // corpus record/TestCalcFieldsFieldClass.Codeunit.al:76,92,108,124 (only a FlowField with a
-// formula can be calculated) and record/TestCalcFormulaValidationTests.Codeunit.al:96 (the
+// formula can be calculated) and corpus:"CFM Validation Tests"/AddLine (the
 // FlowField and its source must have the same type).
 #[test]
 fn calcfields_refuses_what_is_not_a_calculable_flow_field() {
@@ -517,7 +517,7 @@ fn calcfields_refuses_what_is_not_a_calculable_flow_field() {
     }
 }
 
-// corpus record/TestCalcFormulaValidationTests.Codeunit.al:211, record/TestCalcFieldsFieldClass.Codeunit.al:204
+// corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws, corpus:"CalcFields Field Class Tests"/Record_CalcFields_BlobAlongsideNormalField_ThrowsForTheNormalField
 // (a refused CalcFields calculates none of its fields, not even the valid ones before the bad one).
 #[test]
 fn a_refused_calcfields_calculates_nothing() {
@@ -534,7 +534,7 @@ fn a_refused_calcfields_calculates_nothing() {
     assert_eq!(text(r), "00");
 }
 
-// corpus record/TestCalcFormulaFlowFieldValueTests.Codeunit.al:176,205 (a formula that needs
+// corpus:"CFV Tests"/Record_CalcFields_SelfReferencingFormula_RaisesTheRecursionError, corpus:"CFV Tests"/Record_CalcFields_MutuallyReferencingFormulas_RaiseTheRecursionError (a formula that needs
 // itself, directly or through another FlowField, is the recursion error).
 #[test]
 fn formulas_that_need_themselves_raise_the_recursion_error() {
@@ -558,7 +558,7 @@ fn formulas_that_need_themselves_raise_the_recursion_error() {
     }
 }
 
-// corpus record/TestRecordFlowField.al:109-160 and TestRecordNavContracts.al:217 (CalcSums over
+// corpus:"Test Record FlowField"/Record_CalcFields_NoChildren_CountIsZero, corpus:"Test Record FlowField"/Record_CalcSums_SingleDecimalField_ReturnsTotalSum, corpus:"Test Record FlowField"/Record_CalcSums_WithFilter_SumsOnlyMatching and corpus:"Test Record Nav Contracts"/CalcSums_FilterMatchesNoRecords_ReturnsZero (CalcSums over
 // the record's own filters, several fields at once, no rows gives 0).
 #[test]
 fn calcsums_sums_the_filtered_rows_into_the_record() {
@@ -667,8 +667,8 @@ fn run_auto(body: &str) -> Result<Value, Signal> {
     run_with(AUTO, &format!("{AUTO_HELPERS}\n{body}"), "F")
 }
 
-// corpus record/TestAutoIncrementContracts.al:25 (a zero key is assigned on Insert), and
-// record/TestBCSystemFieldContracts.al:155 / session-system/TestTransactionContracts.al:104 (the
+// corpus:"Test AutoIncrement Contracts"/AutoIncrement_Insert_AssignsPositiveEntryNo (a zero key is assigned on Insert), and
+// corpus:"Test BC System Field Contracts"/DeleteAll_AutoIncrement_ContinuesFromPrevMax / corpus:"Test Transaction Contracts"/AutoIncrement_After_Delete_ContinuesFromMax (the
 // counter only moves forward, also after Delete and DeleteAll).
 #[test]
 fn a_zero_key_is_assigned_from_a_counter_that_only_moves_forward() {
@@ -686,7 +686,7 @@ fn a_zero_key_is_assigned_from_a_counter_that_only_moves_forward() {
     assert_eq!(text(r), "123|4|51");
 }
 
-// corpus record/TestAutoIncrementContracts.al:40,62,83 (Init keeps the key, so a second Insert
+// corpus:"Test AutoIncrement Contracts"/AutoIncrement_Init_AfterInsert_PKSurvives, corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithoutPKReset_ThrowsDuplicateKey, corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue (Init keeps the key, so a second Insert
 // of the same variable collides until the key is set to 0 again).
 #[test]
 fn init_keeps_the_assigned_key_so_a_reused_variable_collides_until_it_is_zeroed() {
@@ -708,7 +708,7 @@ fn init_keeps_the_assigned_key_so_a_reused_variable_collides_until_it_is_zeroed(
     assert_eq!(text(r), "11|Yes2");
 }
 
-// corpus record/TestAutoIncrementExplicitKey.al:43-130 (an explicit key above the counter raises it,
+// corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyAboveCounter_NextZeroKeyFollowsIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyEqualToNext_NextZeroKeyDoesNotCollide, corpus:"Test AutoInc Explicit Key"/AutoInc_OnInsertAssignedKey_NextZeroKeyFollowsIt, corpus:"Test AutoInc Explicit Key"/AutoInc_OnInsertAssignedKeyEqualToNext_NextZeroKeyDoesNotCollide, corpus:"Test AutoInc Explicit Key"/AutoInc_BeforeInsertSubscriberKey_NextZeroKeyFollowsIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt (an explicit key above the counter raises it,
 // one at or below leaves it alone, a refused duplicate or a negative key does not move it).
 #[test]
 fn explicit_keys_raise_the_counter_only_when_they_are_above_it() {
@@ -734,8 +734,8 @@ fn explicit_keys_raise_the_counter_only_when_they_are_above_it() {
     assert_eq!(text(r), "1|12|13|No14|15|16");
 }
 
-// corpus record/TestAutoIncrementExplicitKey.al:63,80 (OnInsert starts with the field 0 and the key
-// it assigns is stored and raises the counter); Insert(false) assigns too (record/TestStorageLayerFieldWriteRoutes.al:130).
+// corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyEqualToNext_NextZeroKeyDoesNotCollide, corpus:"Test AutoInc Explicit Key"/AutoInc_OnInsertAssignedKey_NextZeroKeyFollowsIt (OnInsert starts with the field 0 and the key
+// it assigns is stored and raises the counter); Insert(false) assigns too (corpus:"Test Storage Write Routes"/StorageWrite_InsertFalse_RunsNoTrigger_ButStillWritesKeyAndStamps).
 #[test]
 fn on_insert_sees_a_zero_key_and_may_assign_one_and_insert_false_still_assigns() {
     let r = run_auto(
@@ -755,8 +755,8 @@ fn on_insert_sees_a_zero_key_and_may_assign_one_and_insert_false_still_assigns()
     assert_eq!(text(r), "1|5000|501|5020");
 }
 
-// corpus record/TestAutoIncrementEdges.al:354 (a refused Insert leaves the key 0 and takes no value)
-// and record/TestAutoIncrementExplicitKey.al:154 (the data rolls back, the counter does not).
+// corpus:"Test AutoInc Counter Edge"/ZeroB (a refused Insert leaves the key 0 and takes no value)
+// and corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter (the data rolls back, the counter does not).
 #[test]
 fn an_insert_refused_by_on_insert_takes_no_value_and_the_counter_survives_rollback() {
     let r = run_auto(
@@ -776,7 +776,7 @@ fn an_insert_refused_by_on_insert_takes_no_value_and_the_counter_survives_rollba
     assert_eq!(text(r), "1|0|AI refused the row|2|1");
 }
 
-// corpus record/TestAutoIncrementExplicitKey.al:115 (a BigInteger key past Int32).
+// corpus:"Test AutoInc Explicit Key"/AutoInc_BeforeInsertSubscriberKey_NextZeroKeyFollowsIt (a BigInteger key past Int32).
 #[test]
 fn a_big_integer_key_follows_the_counter_past_int32() {
     let r = run_with(
@@ -802,7 +802,7 @@ fn a_big_integer_key_follows_the_counter_past_int32() {
     assert_eq!(text(r), "124");
 }
 
-// corpus record/TestTempTableContracts.al:26,52,64 (no counter for a temporary record or a table
+// corpus:"Test Temp Table Contracts"/TempOnly_AutoIncrement_NotAssigned_OnInsert, corpus:"Test Temp Table Contracts"/TempVar_AutoIncrement_NotAssigned_OnInsert, corpus:"Test Temp Table Contracts"/TempVar_AutoIncrement_SecondInsert_RequiresManualPk (no counter for a temporary record or a table
 // with TableType = Temporary: the key stays 0 and two zero keys collide).
 #[test]
 fn temporary_records_do_not_get_an_auto_increment_key() {
@@ -824,7 +824,7 @@ fn temporary_records_do_not_get_an_auto_increment_key() {
     assert_eq!(text(r), "002");
 }
 
-// corpus record/TestAutoIncrementExplicitKey.al:147,179 and TestAutoIncrementEdges.al:279,296
+// corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyDuplicatingAStoredRow_IsRefusedAndKeepsCounter and corpus:"Test AutoInc Counter Edge"/AutoInc_UniqueKeyRefusedInsert_UnderAsserterror_LeavesTheKeyZeroOnTheRecord, corpus:"Test AutoInc Counter Edge"/AutoInc_Rename_OfAKeyFieldOtherThanTheAutoIncrementOne_IsAccepted
 // (the AutoIncrement value of a key cannot be renamed, the rest of a composite key can).
 #[test]
 fn renaming_the_auto_increment_value_is_refused_but_the_rest_of_the_key_is_not() {
@@ -849,7 +849,7 @@ fn renaming_the_auto_increment_value_is_refused_but_the_rest_of_the_key_is_not()
     );
 }
 
-// corpus record/TestAutoIncrementExplicitKey.al:131,148,163 and TestAutoIncrementEdges.al:262
+// corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_DeleteAll_DoesNotRewindCounter, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter and corpus:"Test AutoInc Counter Edge"/AssertListedRowsEqual
 // (an Insert refused by a unique secondary key has already taken its value, does not leave it on
 // the record, and an explicit key it was refused with still raises the counter).
 #[test]
@@ -940,8 +940,8 @@ fn run_trunc(body: &str) -> Result<Value, Signal> {
     run_with(&format!("{AUTO}\n{TRUNC}"), body, "F")
 }
 
-// corpus record/TestRecordDelete.al:169 and TestBCSystemFieldContracts.al:180 (Truncate empties
-// the table); record/TestAutoIncrementContracts.al:83 (Truncate(true) restarts the counter at 1).
+// corpus:"Test Record Delete"/Record_Truncate_AllRecordsDeleted_TableIsEmpty and corpus:"Test BC System Field Contracts"/Truncate_AllRecords_Deleted (Truncate empties
+// the table); corpus:"Test AutoIncrement Contracts"/AutoIncrement_SecondInsert_WithPKReset_AssignsNewValue (Truncate(true) restarts the counter at 1).
 #[test]
 fn truncate_empties_the_table_and_only_truncate_true_restarts_the_counter() {
     let r = run_auto(
@@ -991,8 +991,8 @@ fn a_rollback_restores_the_counter_a_truncate_changed() {
     assert_eq!(text(r), "1|3|4|5|4|5");
 }
 
-// corpus record/TestRecordTruncateEventAndFilterGuards.al:46,98,113 and
-// TestRecordTruncateTryScope.al:34,70 (the refusals are pinned by message; a filter on a normal
+// corpus:"Test Record Truncate Guards"/Truncate_TableWithDeleteEventSubscriber_IsRefused, corpus:"Test Record Truncate Guards"/Truncate_WithFilterOnAFlowField_IsRefused, corpus:"Test Record Truncate Guards"/Truncate_WithFilterOnANormalField_Succeeds and
+// corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused, corpus:"Test Record Truncate Try"/Truncate_DirectlyInsideATryFunction_IsRefused (the refusals are pinned by message; a filter on a normal
 // field that keeps every row empties the table).
 #[test]
 fn truncate_refusals_carry_the_pinned_messages() {
@@ -1047,7 +1047,7 @@ fn truncate_refusals_carry_the_pinned_messages() {
 }
 
 // A filter on a normal field limits what Truncate deletes; a temporary record is refused with the
-// pinned text (corpus record/TestCalcFieldsTruncateUniqueContracts.al:
+// pinned text (corpus:"Probe CalcFields Truncate":
 // Truncate_WithFilterOnANormalField_RemovesOnlyTheFilteredRows, Truncate_Refusals_Texts).
 #[test]
 fn truncate_with_a_filter_removes_only_the_filtered_rows_and_a_temporary_record_is_refused() {
@@ -1076,7 +1076,7 @@ fn truncate_with_a_filter_removes_only_the_filtered_rows_and_a_temporary_record_
 }
 
 // A FlowField holds no data: what the buffer shows after CalcFields is not written by Insert or
-// Modify, so a later Get reads an uncalculated field (corpus record/TestSetAutoCalcFieldsOnGet.Codeunit.al:38).
+// Modify, so a later Get reads an uncalculated field (corpus:"Test SetAutoCalcFields On Get"/Get_WithoutSetAutoCalcFields_LeavesFlowFieldUncalculated).
 #[test]
 fn calculated_flow_field_values_are_never_stored() {
     let r = run(&format!(
@@ -1118,7 +1118,7 @@ fn calcfields_on_a_blob_field_is_accepted() {
     assert!(r.is_ok(), "{r:?}");
 }
 
-// corpus types/TestEnumBlankOptionFilterTests.Codeunit.al:100-160: SetFilter on an enum field
+// corpus:"EBF Blank Option Filter Tests"/EnumFilter_MemberNameInLowercase_MatchesCaseInsensitively, corpus:"EBF Blank Option Filter Tests"/EnumFilter_MemberNameWithSurroundingSpaces_IsTrimmed, corpus:"EBF Blank Option Filter Tests"/EnumFilter_TextThatIsNeitherMemberNorOrdinal_Throws, corpus:"EBF Blank Option Filter Tests"/EnumFilter_NumericText_FallsBackToTheOrdinal: SetFilter on an enum field
 // names members (case-insensitively, trimmed) or gives an ordinal; the same filter grammar the
 // CalcFormula filter() condition uses.
 #[test]
@@ -1147,7 +1147,7 @@ fn set_filter_on_an_enum_field_names_members() {
 // corpus record/TestRenamePropagationCond*.al (Record_Rename_ConditionalRelation_ElseArm_Propagates):
 // a table named only by the else arm of a conditional TableRelation is related too: its rename
 // re-keys the related rows (was refused until propagation existed; corpus
-// record/TestRenamePropagationConditional.al:71-111 pins that the else arm carries no condition).
+// corpus:"Test Rename Propagation Cond"/Record_Rename_ConditionalRelation_ElseArm_Propagates, corpus:"Test Rename Propagation Cond"/Record_Rename_ConditionalRelation_ElseTableRename_UpdatesIfArmRowsToo pins that the else arm carries no condition).
 #[test]
 fn renaming_a_table_named_by_the_else_arm_of_a_conditional_relation_rewrites_the_related_rows() {
     let r = run_with(
@@ -1311,7 +1311,7 @@ fn calc_one(field: &str) -> Result<Value, Signal> {
     ))
 }
 
-// corpus record/TestCalcFormulaMinMaxAvgTests.Codeunit.al:97 pins min/max/lookup into the very
+// corpus:"CFM Tests"/AddLine pins min/max/lookup into the very
 // same type; Text and Code count as one kind, so does the same enum, other types are refused.
 #[test]
 fn min_max_and_lookup_accept_text_for_code_and_the_same_enum() {
@@ -1323,7 +1323,7 @@ fn min_max_and_lookup_accept_text_for_code_and_the_same_enum() {
 #[test]
 fn min_max_and_lookup_into_another_type_are_refused_and_a_lookup_into_another_enum_keeps_the_member() {
     assert!(unsupported(calc_one("MinWrong")).contains("another type"));
-    // corpus record/flowfields/FlowFieldLookupOtherEnum.al: the looked-up member stays as it is.
+    // corpus:"LT FLEnum Lookup": the looked-up member stays as it is.
     assert_eq!(text(calc_one("EnumOther")), "B");
 }
 
@@ -1333,14 +1333,14 @@ fn sum_over_a_big_integer_source_goes_past_int32() {
     assert_eq!(text(calc_one("SumBig")), "4294967301");
 }
 
-// A leading minus on count negates the number of rows (corpus record/TestCalcFormulaSignFiltersTests.Codeunit.al
+// A leading minus on count negates the number of rows (corpus:"CFS Tests"
 // pins the sign for sum and exist; count takes the same code path).
 #[test]
 fn a_negated_count_is_minus_the_row_count() {
     assert_eq!(text(calc_one("NegCount")), "-2");
 }
 
-// corpus record/TestCalcFormulaFlowFiltersTests.Codeunit.al:107: a flow filter of the same kind as
+// corpus:"CFF Tests"/Record_CalcFields_FieldFlowFilter_AppliesTheCallersFilterToTheSourceRows: a flow filter of the same kind as
 // the source field narrows the formula; one of another type is refused (the match is not pinned).
 #[test]
 fn a_flow_filter_of_the_source_fields_type_applies_and_another_type_is_refused() {
@@ -1419,7 +1419,7 @@ fn calcsums_refuses_stored_non_numbers_and_flow_fields() {
 
 /// min and max over the second field of a two-field primary key, with the first field pinned,
 /// are the first and last row of the range; the other group's rows and a filter on the field
-/// itself leave them right (corpus record/TestDateVirtualTableFlowField.al:94-110 has the same
+/// itself leave them right (corpus:"Test Date Virtual Table FF"/FlowField_ExistOverDate_AnswersPerPeriodTypeNotPerDay, corpus:"Test Date Virtual Table FF"/FlowField_CountOverInteger_RangeOpenAtTheHighEnd_StopsAtThePlatformClamp has the same
 /// shape over Date: key (Period Type, Period Start)).
 #[test]
 fn min_and_max_over_a_pinned_key_prefix_ignore_the_rows_of_other_groups() {
@@ -1480,7 +1480,7 @@ fn upperlimit_of_a_flow_filter_with_one_value_is_that_value() {
     assert_eq!(text(r), "-10/30");
 }
 
-// record/flowfields/UpperLimitErrorCode.al:107-111,131: upperlimit() of a filter that is more than one
+// corpus:"LT AD UL Error Code"/UpperLimit_MoreThanOneRange_ErrorCode, corpus:"LT AD UL Error Code"/UpperLimit_ErrorCode_ThenClear: upperlimit() of a filter that is more than one
 // range fails with the code DB:NotIntervalFilter.
 #[test]
 fn upperlimit_of_more_than_one_range_fails_with_not_interval_filter() {
@@ -1504,7 +1504,7 @@ fn upperlimit_of_more_than_one_range_fails_with_not_interval_filter() {
     }
 }
 
-// Record.CalcSums of a Duration sums it (record/flowfields/CalcSumsDuration.al), as FieldRef.CalcSum does (FieldRefCalcSumTypes).
+// Record.CalcSums of a Duration sums it (corpus:"LT AD CalcSums Duration"), as FieldRef.CalcSum does (FieldRefCalcSumTypes).
 #[test]
 fn record_calcsums_of_a_duration_field_sums_it_and_so_does_fieldref_calcsum() {
     const T: &str = r#"
@@ -1541,7 +1541,7 @@ table 60010 "ALT Dur"
     assert_eq!(text(r), "5 milliseconds");
 }
 
-// record/temporary/TemporaryBlobAutoCalc.al:Temporary_SetAutoCalcFields_ThenFind: a temporary record with
+// corpus:"LT TB Temporary Blob"/Temporary_SetAutoCalcFields_ThenFind: a temporary record with
 // SetAutoCalcFields(Blob) loads the Blob on Find, FindFirst, Get and FindSet.
 #[test]
 fn set_auto_calc_fields_of_a_blob_on_a_temporary_record_loads_it() {
@@ -1572,7 +1572,7 @@ table 60011 "ALT TB"
     assert_eq!(text(r), "Yes5|Yes5");
 }
 
-// record/testfield/TestFieldBlobDecimal.al:TestField_Blob_StoredContent: TestField of a Blob passes after Get
+// corpus:"LT TF Blob Decimal"/TestField_Blob_StoredContent: TestField of a Blob passes after Get
 // without CalcFields when the row holds content, and fails once the saved content was cleared.
 #[test]
 fn test_field_of_a_blob_after_get_without_calcfields_passes_when_the_row_holds_content() {
@@ -1608,8 +1608,8 @@ table 60012 "ALT TFB"
 
 /// al-runner issues 5575 and 5745: a CalcFormula filter written as one quoted literal with ranges, unions, `&`, `<>` and `>=`
 /// in it is read as the filter its content spells, the same as the unquoted form; on a Code and a Text field the ranges compare
-/// as text (`'200'..'299'` holds `250`, `25` and `2000`), on an Integer field as numbers (corpus record/flowfields/W4CalcFields.al:455
-/// RO_CalcFormula_QuotedRangesAndUnions, :508 RO_CalcFormula_QuotedUnion_Repro, fixtures RoCalcFormulaRanges.al).
+/// as text (`'200'..'299'` holds `250`, `25` and `2000`), on an Integer field as numbers (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
+/// RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro, fixtures RoCalcFormulaRanges.al).
 #[test]
 fn a_calc_formula_filter_quoted_whole_with_ranges_reads_as_the_filter() {
     let src = r#"
@@ -1800,7 +1800,7 @@ codeunit 69956 C
 
 /// A CalcFormula filter written as one quoted literal is read as the filter its content spells: `'<>'''''` is `<>''`,
 /// `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, and `*` stays a wildcard inside quotes
-/// (corpus record/flowfields/W4CalcFields.al:396 QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al).
+/// (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al).
 #[test]
 fn a_calc_formula_filter_quoted_whole_reads_its_content_as_the_filter() {
     let src = r#"
@@ -1844,7 +1844,7 @@ codeunit 50122 C
 }
 
 /// al-runner issue 6042 (the reporter's repro): `FieldClass = "FlowField";` is the same value as `FieldClass = FlowField;`.
-/// A quoted identifier is an identifier (corpus record/TestCodeunitMetadataVirtualTable.al:183-208: `Subtype = "Install"`
+/// A quoted identifier is an identifier (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_QuotedSubtypeInstall_ReportsSubtypeNormal: `Subtype = "Install"`
 /// reads as `Subtype = Install`); alc compiles both spellings and real BC calculates both fields.
 #[test]
 fn a_quoted_fieldclass_value_is_a_flowfield() {

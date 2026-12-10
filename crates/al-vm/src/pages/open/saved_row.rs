@@ -1,11 +1,11 @@
 //! The Object Options row a report request page with SaveValues keeps what an OK confirmed in (al-runner issue 8250), and
 //! the values the next run of the report reads from it. Pinned by corpus tests/al-language/reports/
-//! ReportObjectOptionsSaveValues.al in the shapes it measures (`measured_save`); every other save keeps its values outside
+//! corpus:"OBO Object Options Tests" in the shapes it measures (`measured_save`); every other save keeps its values outside
 //! the rows, as before, and a later change to the rows refuses its next read. The values themselves stay in
 //! `PageClients::saved_values` (`values.rs`); the row decides whether and which of them a run shows.
 //!
 //! The Object Options row of a report request page with SaveValues (al-runner issue 8250, pinned by
-//! corpus reports/ReportObjectOptionsSaveValues.al). An OK of the request page of the static
+//! corpus:"OBO Object Options Tests"). An OK of the request page of the static
 //! Report.RunModal(Id), no write transaction open, of a ProcessingOnly report without data item or
 //! extension that stores one Text global asks for the row (`measured_save`, `mirror_saved_row`,
 //! called by `values.rs` `store_page_values`); `settle_saved_row` (called by `reports.rs`
@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 /// The platform table "Object Options".
 const OBJECT_OPTIONS: u32 = 2_000_000_196;
-/// The Parameter Name of the row an OK writes (ReportObjectOptionsSaveValues.al:203 `Parameter Name`).
+/// The Parameter Name of the row an OK writes (corpus:"OBO Object Options Tests"/SavedRun_WritesOneRow#'Parameter Name' `Parameter Name`).
 const LAST_USED: &str = "Last used options and filters";
 const F_PARAMETER_NAME: u32 = 1;
 const F_OBJECT_ID: u32 = 2;
@@ -60,6 +60,12 @@ pub(crate) struct SavedRow {
 }
 
 impl SavedRow {
+    /// The values are kept outside the rows and AL changed no row since the save: the state of a request page's save
+    /// that `values_test_end.rs` puts back.
+    pub(super) fn kept_outside_rows(&self) -> bool {
+        self.written.is_none() && !self.al_changed
+    }
+
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
     fn is_written_row(&self, t: &al_data::TableDef, r: &al_data::Row) -> bool {
         let Some(mark) = &self.written else {
@@ -85,7 +91,7 @@ impl Session {
         if self.table_def(OBJECT_OPTIONS).is_none() {
             return;
         }
-        // The request page of RunRequestPage stores nothing (reports/TestReportRequestPageSaveValues.al:272
+        // The request page of RunRequestPage stores nothing (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt
         // SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt; `report_request_only` puts the values back).
         if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::RequestOnly) {
             return;
@@ -108,7 +114,7 @@ impl Session {
     }
 
     /// When the run whose request page stored values returns (`reports.rs` `report_in_world`, after its world ended):
-    /// `commits`, the run commits, as a run that enters its world does (record/TestTxModelReportRun.al:177-196): the row
+    /// `commits`, the run commits, as a run that enters its world does (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites): the row
     /// is written just before that commit, so it is committed with the save. A run that does not commit, or whose rows AL
     /// changed since the OK, writes no row; its values are kept outside the rows, as before.
     pub(crate) fn settle_saved_row(&mut self, commits: bool) -> Result<(), Signal> {

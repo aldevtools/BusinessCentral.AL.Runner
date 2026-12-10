@@ -407,4 +407,40 @@ codeunit 51918 "NXW Tests"
         Log.ReadKept();
         Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;k=A/NA/1/TW');
     end;
+
+    // Reader of the new mark: a Variant keeps E.I's xRec and E.AI of the same operation reads it (the cells read a Variant in
+    // the trigger that got the xRec) -> refused, as main. E.I keeps it, so the mode keeps in E.I and reads in E.AI.
+    [Test]
+    procedure Reader_KeptInEI_ReadInEAI()
+    var
+        R: Record "NXW Row";
+    begin
+        Start(true);
+        Log.SetWrite('C');
+        Log.SetRead('Keep');
+        R.Init();
+        R.K := 'A';
+        R.FldA := 'NA';
+        R.FldB := 1;
+        R.FldC := 'NC';
+        R.Insert(true);
+        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;k=A/NA/1/TW');
+    end;
+
+    // Reader of the new mark: the Variant kept in the first operation is read in E.I of a later operation that has the same
+    // field values -> refused, as main.
+    [Test]
+    procedure Reader_KeptEarlier_ReadInLaterOperation()
+    var
+        R: Record "NXW Row";
+    begin
+        Start(true);
+        Log.SetWrite('C');
+        Log.SetRead('Keep');
+        InsertA(R);
+        R.Delete(false);
+        Log.SetRead('ReadKept');
+        InsertA(R);
+        Check('E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;E.AI x=A/NA/1/TW;E.BI x=A/NA/1/NC;T.I x=A/NA/1/NC;E.I x=A/NA/1/TW;k=A/NA/1/TW;E.AI x=A/NA/1/TW');
+    end;
 }

@@ -415,6 +415,14 @@ report 97157 "NBX Ext Page Rpt"
 
 reportextension 97158 "NBX Word Page Ext" extends "NBX Ext Page Rpt"
 {
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            Site.Fire(12);
+        end;
+    }
+
     rendering
     {
         layout(X)
@@ -422,14 +430,6 @@ reportextension 97158 "NBX Word Page Ext" extends "NBX Ext Page Rpt"
             Type = Word;
             LayoutFile = './src/NbxWordPage.docx';
         }
-    }
-
-    requestpage
-    {
-        trigger OnOpenPage()
-        begin
-            Site.Fire(12);
-        end;
     }
 
     var

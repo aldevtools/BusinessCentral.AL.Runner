@@ -1,5 +1,5 @@
 //! What the SQL `datetime` column behind a Date, Time or DateTime field does to the values of a database (non-temporary)
-//! table: it counts 1/300 s, and it cannot hold every date (corpus record/filters/P130DateFilters.al).
+//! table: it counts 1/300 s, and it cannot hold every date (corpus:"LT P130 Date Filters").
 //! A temporary table keeps the values as they are: whether it rounds too is not pinned, and the old behavior stays.
 
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -11,7 +11,7 @@ use al_data::TableDef;
 const MS_PER_DAY: i64 = 86_400_000;
 
 /// Milliseconds of a day rounded to the 1/300 s the column holds and read back as whole milliseconds, a half rounding up:
-/// 1 -> 0, 2 -> 3, 5 -> 7, 8 -> 7, 9 -> 10, 998 -> 997, 999 -> 1000 (P130DateFilters.al:162-183). The result can be a whole day.
+/// 1 -> 0, 2 -> 3, 5 -> 7, 8 -> 7, 9 -> 10, 998 -> 997, 999 -> 1000 (corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds). The result can be a whole day.
 fn round_ms(ms: i64) -> i64 {
     let (whole, part) = (ms.div_euclid(1000), ms.rem_euclid(1000));
     let ticks = (part * 6 + 10) / 20;
@@ -33,7 +33,7 @@ fn round_time(t: i64) -> i64 {
 }
 
 /// A DateTime as the column holds it: the milliseconds of its day rounded, 23:59:59.999 going on to the next day
-/// (P130DateFilters.al:226, `eq prev .999` finds the row at midnight).
+/// (corpus:"LT P130 Date Filters"/StoreDates, `eq prev .999` finds the row at midnight).
 fn round_datetime(v: i64) -> i64 {
     if v == 0 {
         return 0;
@@ -53,15 +53,15 @@ pub(crate) fn rounded(v: &Value) -> Value {
 }
 
 /// What the column of a [`keeps_past_midnight`] field holds for 23:59:59.999: midnight of the next day, after every time of the
-/// day (record/filters/TimeRolledPastMidnight.al:143-158). No AL Time reaches it (Time arithmetic wraps at midnight), so a value
+/// day (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay). No AL Time reaches it (Time arithmetic wraps at midnight), so a value
 /// of it in a row is always this rollover.
 const ROLLED: i64 = MS_PER_DAY + 1;
 
-/// Whether field `i` of database table `t` has the shape record/filters/TimeRolledPastMidnight.al measures (table 75011, :11-25):
-/// a Normal Time field the table itself declares (:17), outside the primary key (:22), with a secondary key of its own that the
-/// table itself declares with no properties (:23).
+/// Whether field `i` of database table `t` has the shape corpus:"LT TRM Time Rolled Over" measures (table 75011, corpus:table:"LT TRM Row"):
+/// a Normal Time field the table itself declares (corpus:table:"LT TRM Row"), outside the primary key (corpus:table:"LT TRM Row"), with a secondary key of its own that the
+/// table itself declares with no properties (corpus:table:"LT TRM Row").
 /// Its column keeps 23:59:59.999 past the day (`ROLLED`). Every other field rounds as [`rounded`] does; a Time primary key
-/// field among them (:305-346, `eq0` and `rows` still differ from BC).
+/// field among them (corpus:"LT TRM Time Rolled Over"/Time_PrimaryKeyRolledOver_GetFindsItFilterOnMidnightDoesNot, `eq0` and `rows` still differ from BC).
 pub(crate) fn keeps_past_midnight(t: &TableDef, schema: &al_ir::Table, i: usize) -> bool {
     let f = &t.fields[i];
     f.ty == RtType::Time
@@ -82,8 +82,8 @@ fn rolls(t: i64) -> bool {
 }
 
 /// A filter value of a [`keeps_past_midnight`] field rounded as the column rounds it: 23:59:59.999 compares after every time
-/// of the day, as the stored value does (`ROLLED`; TimeRolledPastMidnight.al:113-158, `lt999`, `eq999`, `gt997`; FieldRef
-/// SetRange :369-376).
+/// of the day, as the stored value does (`ROLLED`; corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay, `lt999`, `eq999`, `gt997`; FieldRef
+/// SetRange corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_FlowFieldAndFieldRefReadMidnight).
 fn rounded_filter(v: &Value) -> Value {
     match v {
         Value::Time(t) if rolls(*t) => Value::Time(ROLLED),
@@ -96,8 +96,8 @@ pub(crate) fn is_rolled(v: &Value) -> bool {
     matches!(v, Value::Time(ROLLED))
 }
 
-/// The values of a database row as AL reads them: a Time held past the day reads 00:00:00 (TimeRolledPastMidnight.al:143
-/// `read`, :257 `set_read`, :371-375 FlowField max, min and lookup, FieldRef).
+/// The values of a database row as AL reads them: a Time held past the day reads 00:00:00 (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay
+/// `read`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField#'set_read' `set_read`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_FlowFieldAndFieldRefReadMidnight FlowField max, min and lookup, FieldRef).
 pub(crate) fn read_back(row: &mut [Value]) {
     for v in row {
         if is_rolled(v) {
@@ -114,7 +114,7 @@ pub(crate) fn read_back_value(mut v: Value) -> Value {
 
 /// A Modify writes only what changed: after the record read the row (`read`: the variable's own Get or ModifyAll's read,
 /// `records/time_rollover.rs`), a field that still holds the 00:00:00 it read from a Time held past the day keeps it
-/// (TimeRolledPastMidnight.al:252 `note_eq999`, :254 `midnight_eq999` after `Tm := 000000T`, :260 `modifyallnote_eq999`).
+/// (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField#'note_eq999' `note_eq999`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField#'midnight_eq999' `midnight_eq999` after `Tm := 000000T`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField#'modifyallnote_eq999' `modifyallnote_eq999`).
 /// A record that did not read the row writing 00:00:00 there is not measured and refused. `old` is the stored row, `new` the row
 /// about to be written.
 pub(crate) fn keep_rolled(old: &[Value], new: &mut [Value], read: bool) -> Result<(), Signal> {
@@ -172,7 +172,7 @@ pub(crate) fn key_rounds(pk: &[Value]) -> bool {
 }
 
 /// The filters of a database table read with their Time and DateTime values rounded as the column rounds them; the record keeps
-/// its own (GetFilters shows `11:59:59.999 PM`): P130DateFilters.al:206-227. A [`keeps_past_midnight`] field compares
+/// its own (GetFilters shows `11:59:59.999 PM`): corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds, corpus:"LT P130 Date Filters"/StoreDates. A [`keeps_past_midnight`] field compares
 /// 23:59:59.999 after the day ([`rounded_filter`]).
 pub(crate) fn round_filters(t: &TableDef, schema: &al_ir::Table, filters: &mut [FieldFilter]) {
     for f in filters {
@@ -187,7 +187,7 @@ pub(crate) enum Stored {
     /// Every value fits; the row now holds them as the columns do.
     Fits,
     /// A value the column cannot hold, with the error the platform raises for it.
-    Bad(BadValue),
+    Bad(Box<BadValue>),
 }
 
 /// A value the column cannot hold: the platform's error, the field, and which kind of value it is (the write gates of
@@ -211,15 +211,15 @@ pub(crate) enum InsertEvidence {
     /// Date in 1753 that is not a closing date, a DateTime in 1753 whose 12-hour clock hour has two digits and that stays in
     /// its minute.
     Reporter,
-    /// Only record/filters/SqlDateFloor1753.al measured it: a DateTime in 1753 whose 12-hour clock hour has one digit and that stays in its
+    /// Only corpus:"LT SD Floor 1753" measured it: a DateTime in 1753 whose 12-hour clock hour has one digit and that stays in its
     /// minute, by the Insert statement into `LT SD Floor Row`, `Trig` with Insert(true), `Sub` and `Blob`
-    /// (SqlDateFloor1753.al Insert_DateTime_MorningHours_1, Trigger_DateTime_1, Subscriber_DateTime_1, Blob_DateTime_1).
+    /// (corpus:"LT SD Floor 1753" Insert_DateTime_MorningHours_1, Trigger_DateTime_1, Subscriber_DateTime_1, Blob_DateTime_1).
     ProbeHour,
-    /// Only record/filters/SqlDateFloor1753.al measured it, by the Insert statement into a table without insert code (`LT SD Floor Row`:
+    /// Only corpus:"LT SD Floor 1753" measured it, by the Insert statement into a table without insert code (`LT SD Floor Row`:
     /// Insert_Date_1753_1, Insert_DateTime_RoundingEdge_1): a closing date in 1753, 1753-12-31 23:59:59.999.
     ProbePlain,
     /// Measured only by the Insert() statement into a table without insert code (`LT SD Floor Row`:
-    /// record/filters/SqlDateFloor1753.al:1584-1633, Outside_Date_Insert, Outside_DateTime_Insert): the Date 1700-01-01,
+    /// corpus:"LT SD Floor 1753"/Outside_Date_Insert, corpus:"LT SD Floor 1753"/Outside_Date_Modify, corpus:"LT SD Floor 1753"/Outside_DateTime_Insert, Outside_Date_Insert, Outside_DateTime_Insert): the Date 1700-01-01,
     /// the DateTimes 1700-01-01 12:00 and 1752-12-31 23:59.
     ProbeOutside,
 }
@@ -266,10 +266,10 @@ fn edge_days() -> (i64, i64, i64, i64) {
 
 /// A Date before 1754-01-01 the column cannot hold, or `None` when it fits. Pinned: 1753-01-01 and 1752-12-31 (also as a
 /// closing date) fail, 0D and 0001-01-01 store (P130DateFilters.al:255-293; 0001-01-01 reads back as it was written, :261-262,
-/// which a blank date would not: types/date-time/Arithmetic.al:111-116). Every other date in 1753 fails, a closing date
-/// too, shown as MM/DD/YYYY with a `C` before a closing date (`C06/15/1753`): record/filters/SqlDateFloor1753.al:1274
-/// (Insert_Date_1753_1, _2), :1342-1400 (Modify_Date_ClosingAndOutside_1 to _5), and the reporter of al-runner issue 8006.
-/// 1700-01-01 fails as well, shown the same way (`01/01/1700`): SqlDateFloor1753.al:1584-1615 (Outside_Date_Insert,
+/// which a blank date would not: corpus:"LT DtT Arithmetic"/Date_Comparisons). Every other date in 1753 fails, a closing date
+/// too, shown as MM/DD/YYYY with a `C` before a closing date (`C06/15/1753`): corpus:"LT SD Floor 1753"/Insert_Date_1753_1
+/// (Insert_Date_1753_1, _2), corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_1, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_2, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_3, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_4, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_5 (Modify_Date_ClosingAndOutside_1 to _5), and the reporter of al-runner issue 8006.
+/// 1700-01-01 fails as well, shown the same way (`01/01/1700`): corpus:"LT SD Floor 1753"/Outside_Date_Insert, corpus:"LT SD Floor 1753"/Outside_Date_Modify (Outside_Date_Insert,
 /// Outside_Date_Modify). The days between 1700-01-01 and 1752-12-31 are not measured, and every other date before
 /// 1754-01-01 is refused.
 fn bad_date(d: i32, closing: bool) -> Result<Option<Shown>, Signal> {
@@ -300,8 +300,8 @@ fn bad_date(d: i32, closing: bool) -> Result<Option<Shown>, Signal> {
 }
 
 /// A DateTime the column cannot hold, or `None` when it fits. Pinned: 1753-01-01 00:00 and 1752-12-31 12:00 fail, and a value
-/// that rounds past 9999-12-31, which shows to the minute (P130DateFilters.al:285-293, :315). Pinned by
-/// record/filters/SqlDateFloor1753.al (Insert_DateTime_MorningHours_1 and _2, Insert_DateTime_AfternoonHours_1 and _2,
+/// that rounds past 9999-12-31, which shows to the minute (corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert, corpus:"LT P130 Date Filters"/TmDtm). Pinned by
+/// corpus:"LT SD Floor 1753" (Insert_DateTime_MorningHours_1 and _2, Insert_DateTime_AfternoonHours_1 and _2,
 /// Insert_DateTime_RoundingEdge_1) and the reporter of al-runner issue 8006: every other value on a day in 1753 fails and shows as MM/DD/YYYY hh:mm with AM or PM,
 /// the hour of the 12-hour clock in two digits and the time cut to the minute (00:00:01 `12:00 AM`, 01:00 `01:00 AM`, 13:00
 /// `01:00 PM`, 21:59:59 `09:59 PM`). 1753-12-31 23:59:59.999, which the column would round into 1754, fails too and shows
@@ -344,7 +344,7 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
         return Err(refuse());
     }
     let in_1753 = day >= d1753;
-    // Before 1753 only the measured values: 1700-01-01 12:00 and 1752-12-31 23:59 (SqlDateFloor1753.al:1620-1647,
+    // Before 1753 only the measured values: 1700-01-01 12:00 and 1752-12-31 23:59 (corpus:"LT SD Floor 1753"/Outside_DateTime_Insert, corpus:"LT SD Floor 1753"/Outside_DateTime_Modify,
     // Outside_DateTime_Insert, Outside_DateTime_Modify). The minutes between are not measured.
     let measured_before_1753 = (day == d1700 && in_day == 43_200_000) || (day == d1752 && in_day == 86_340_000);
     if !(in_1753 || measured_before_1753) {
@@ -420,7 +420,7 @@ pub(crate) fn bad_field(
 }
 
 /// Rounds the Time and DateTime values of `row` and checks its dates against what the column holds (`bad_field`). The cells
-/// of record/filters/SqlDateFloor1753.al write one such value per row; a row with two is refused (which one the error names
+/// of corpus:"LT SD Floor 1753" write one such value per row; a row with two is refused (which one the error names
 /// is not measured).
 pub(crate) fn store(
     t: &TableDef,
@@ -444,13 +444,13 @@ pub(crate) fn store(
                     ));
                 }
             }
-            return Ok(Stored::Bad(bad));
+            return Ok(Stored::Bad(Box::new(bad)));
         }
         // A primary key field the rounding changes is stored rounded like any other field: the row stands under the
         // rounded key while the record keeps its own value (P130DateFilters.al:527-735, al-runner issue 5689). The system
         // fields keep the value the runtime stamps: whether the buffer then holds the rounded value is not pinned.
         if f.stored && f.id < 2_000_000_000 && matches!(f.ty, RtType::Time | RtType::DateTime) {
-            // The pinned field shape keeps the rollover after the day (TimeRolledPastMidnight.al:143-158).
+            // The pinned field shape keeps the rollover after the day (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay).
             if matches!(&row[i], Value::Time(v) if rolls(*v)) && keeps_past_midnight(t, schema, i) {
                 row[i] = Value::Time(ROLLED);
             } else {

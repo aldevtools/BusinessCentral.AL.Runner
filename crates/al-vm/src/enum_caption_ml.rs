@@ -1,7 +1,7 @@
 //! The `CaptionML` of enum values in the session language (al-runner issue 7195).
 //!
 //! `Format` and `Evaluate` of an enum read the caption of the session language: `CaptionML = ENU = 'Open cap', NLB = 'Open BE'`
-//! gives `Open BE` under GlobalLanguage 2067 and `Open cap` under 1033 (format-evaluate/EvalLanguageBoolean.al EL_Enum_*, the
+//! gives `Open BE` under GlobalLanguage 2067 and `Open cap` under 1033 (corpus:"LT EL Evaluate Language" EL_Enum_*, the
 //! same on the three supported majors). A value that declares both a `Caption` and a `CaptionML`, and a language whose entry
 //! is not pinned (`al_builtins::format::ml_text_in_language`), are refused.
 
@@ -50,7 +50,7 @@ impl Session {
 
     /// Refuses reading a filter entry on a CaptionML enum field as text (GetFilter, GetFilters, GetView, GetRangeMin/Max,
     /// TestFilter.GetFilter) under another GlobalLanguage than the one it was set under (`FieldFilter::lang`). The corpus pins
-    /// only a filter set and read under the same language (format-evaluate/EnumCaptionReaders.al:573-662, ECR_FilterTexts_1033
+    /// only a filter set and read under the same language (corpus:"LT ECR Enum Readers"/FilterTexts, corpus:"LT ECR Enum Readers"/ECR_FilterTexts_1033, corpus:"LT ECR Enum Readers"/ECR_FilterTexts_2067, ECR_FilterTexts_1033
     /// and _2067, `GlobalLanguage(Lang)` before `SetRange`); which language's caption BC shows after a switch is not pinned
     /// (hard rule 4).
     pub(crate) fn enum_ml_filter_check(

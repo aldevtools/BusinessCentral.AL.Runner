@@ -306,20 +306,20 @@ fn run(routine: &str) -> String {
     al_testkit::text(al_testkit::run_in(&src, "Probe", routine))
 }
 
-// BgRunOnClient.al Y16_RunOnClient_CameraPageShape_ImplByValue: the static IsAvailable() through a by-value parameter answers
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_CameraPageShape_ImplByValue: the static IsAvailable() through a by-value parameter answers
 // No, the provider stays null and its event trigger never runs.
 #[test]
 fn the_camera_page_hands_its_provider_by_value() {
     assert_eq!(run("ByValue"), "ret=No isnull=Yes pictures=0");
 }
 
-// BgRunOnClient.al Y16_RunOnClient_CameraPageShape_OnOpenByVar.
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_CameraPageShape_OnOpenByVar.
 #[test]
 fn the_camera_page_hands_its_provider_by_var_and_stops_when_not_available() {
     assert_eq!(run("OnOpenByVar"), "available=No isnull=Yes");
 }
 
-// BgRunOnClient.al Y16_RunOnClient_CreateThroughVarParameter: the `var` parameter is the [RunOnClient] variable, so
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_CreateThroughVarParameter: the `var` parameter is the [RunOnClient] variable, so
 // Create() on it fails as on the variable itself.
 #[test]
 fn create_through_a_var_parameter_of_a_run_on_client_variable_fails() {
@@ -331,27 +331,27 @@ fn create_through_a_var_parameter_of_a_run_on_client_variable_fails() {
     );
 }
 
-// BgRunOnClient.al Y16_ServerTier_CameraProvider_IsAvailableAndCreate: without [RunOnClient] the calls run on the service
+// corpus:"LT BG RunOnClient" Y16_ServerTier_CameraProvider_IsAvailableAndCreate: without [RunOnClient] the calls run on the service
 // tier: IsAvailable() answers No and Create() gives null with no error.
 #[test]
 fn a_camera_provider_without_run_on_client_is_not_available_and_creates_null() {
     assert_eq!(run("ServerSide"), "ret=No ok [created isnull=Yes]");
 }
 
-// BgRunOnClient.al Y16_RunOnClient_RoleCenterPageNotifierGuard.
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_RoleCenterPageNotifierGuard.
 #[test]
 fn the_page_notifier_guard_skips_the_client_code() {
     assert_eq!(run("NotifierGuard"), "ok [not available] isnull=Yes");
 }
 
-// BgRunOnClient.al Y16_RunOnClient_FileManagementDirectory: File Management's client System.IO.Directory.
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_FileManagementDirectory: File Management's client System.IO.Directory.
 #[test]
 fn a_static_call_on_a_client_directory_fails() {
     let e = format!("error [{NOT_SUPPORTED}] code=DotNetFromAlNotSupported:DotNetFromAlNotSupported");
     assert_eq!(run("Directory"), format!("step=exists {e} | step=getfiles {e}"));
 }
 
-// BgRunOnClient.al Y16_RunOnClient_AssignBetweenClientAndServerVariables `client to server`: the null of a [RunOnClient]
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_AssignBetweenClientAndServerVariables `client to server`: the null of a [RunOnClient]
 // variable goes to a service-tier variable. The other direction needs a service-tier object, so it is tested with a fake .NET
 // host (al-vm/tests/dotnet.rs `a_service_tier_object_cannot_be_assigned_to_a_run_on_client_variable`).
 #[test]
@@ -359,7 +359,7 @@ fn the_null_of_a_run_on_client_variable_goes_to_a_service_tier_variable() {
     assert_eq!(run("ClientToServer"), "ok assigned isnull=Yes");
 }
 
-// BgRunOnClient.al Y16_RunOnClient_ClearAndVariant.
+// corpus:"LT BG RunOnClient" Y16_RunOnClient_ClearAndVariant.
 #[test]
 fn clear_and_a_variant_of_a_run_on_client_variable() {
     assert_eq!(run("ClearAndVariant"), "ok cleared isnull=Yes variant isdotnet=Yes");

@@ -28,6 +28,9 @@ pub(super) fn onrun_left(
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
         unfinished: None,
+        unknown: Default::default(),
+        unbounded: false,
+        storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
         // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
@@ -77,8 +80,11 @@ fn left_after_tests(
                 baseline: Some(baseline),
                 tables: Default::default(),
                 unfinished: None,
+                unknown: Default::default(),
+                unbounded: false,
                 storage_why: None,
                 everything: false,
+                storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
             }

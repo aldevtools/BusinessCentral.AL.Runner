@@ -13,7 +13,7 @@
 //! - the Event Subscription table's count of bound instances (`events.event_stats.active`, a cache): when the live
 //!   bound instances are the same after the stop as before, the cache is put back to main's;
 //! - the `Random` sequence ([`Session::mark_random_left`]): a later `Random` call refuses, until a `Randomize(seed)`
-//!   starts a sequence of its own (hostvalues.rs, types/TestRandomSeededContracts.al:111-131).
+//!   starts a sequence of its own (hostvalues.rs, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_InOneTest, corpus:"Probe Random Seeded"/RJ_Randomize_Seed7_RandomInTheNextTest).
 //!
 //! The mark lives until the runner session ends: a test session is a new session from the baseline's data (`baseline.rs`).
 //!

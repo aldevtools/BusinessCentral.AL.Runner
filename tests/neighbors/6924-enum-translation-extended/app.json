@@ -1,0 +1,47 @@
+{
+  "id": "6924e000-0000-4000-8000-000000000010",
+  "name": "NB EX Main",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50660,
+      "to": 50679
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "6924e000-0000-4000-8000-000000000001",
+      "name": "NB EX Enum App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "6924e000-0000-4000-8000-000000000002",
+      "name": "NB EX Plain App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "6924e000-0000-4000-8000-000000000003",
+      "name": "NB EX Ext No File",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "6924e000-0000-4000-8000-000000000004",
+      "name": "NB EX Ext NlBe",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "6924e000-0000-4000-8000-000000000005",
+      "name": "NB EX Ext Base Unit",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

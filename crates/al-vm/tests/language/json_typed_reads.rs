@@ -1,6 +1,6 @@
-//! JSON reads the corpus pins across types: AsText of typed values (json/json/P101ValueSetValue.al),
-//! GetChar of numbers and texts (P101PathValues.al), a Char read as a number (json/json/JsonTypedCharRead.al),
-//! IndexOf across number types (JsonTypedIndexOfCross.al), Values and RemoveAt (P101PathValues.al, json/JsonArrayBasics.al).
+//! JSON reads the corpus pins across types: AsText of typed values (corpus:"LT P101 Value SetValue"),
+//! GetChar of numbers and texts (corpus:"LT P101 Path Values"), a Char read as a number (corpus:"LT JsonTyped Char Read"),
+//! IndexOf across number types (corpus:"LT JsonTyped IndexOf Cross"), Values and RemoveAt (corpus:"LT P101 Path Values", corpus:"LT JsT Array Basics").
 
 fn run(decl: &str, body: &str) -> String {
     let src = format!("codeunit 50100 C {{ procedure F(): Text var S: Text; {decl} begin {body} end; }}");

@@ -1,10 +1,10 @@
 //! An error that AL code catches ends where it is caught: the parameters of the routine it left are not written back into
 //! the arguments of a later call. A caller writes its `var` arguments back from the routine the error left
-//! (errors/TestTryFunctionContracts.al:85-95,203-208; codeunits/TestScopeIsolationContracts.al:63-77,248-252). Here the
+//! (corpus:"Test TryFunction Contracts"/TryFunction_VarParam_SetBeforeError_VisibleToCaller, corpus:"Test TryFunction Contracts"/TrySetParamThenError; corpus:"Test Scope Isolation Contracts"/Test03AssertErrorVarParamChangesVisibleToCaller, corpus:"Test Scope Isolation Contracts"/SetVarAndError). Here the
 //! later call fails before its routine starts: a Variant holding an Integer meets a by-value Text parameter, TypeConversion
-//! (types/variant/VariantNumberToTextParam.al:53-80). Its `var` argument keeps its value, as it does when nothing failed
+//! (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers). Its `var` argument keeps its value, as it does when nothing failed
 //! before. The errors caught first: one an Isolated event swallows (`[IntegrationEvent(false, false, true)]`, corpus
-//! codeunits/ISOEventPublisher.Codeunit.al), one asserterror catches out of a table event subscriber under Validate, and
+//! corpus:"ISO Event Publisher"), one asserterror catches out of a table event subscriber under Validate, and
 //! one a page path swallows and writes as the last error itself (below).
 
 const SRC: &str = "
@@ -55,7 +55,7 @@ fn an_error_asserterror_caught_out_of_a_builtin_is_not_written_back_later() {
 }
 
 // A page path that swallows a trigger's error and writes the last error itself, not through caught_errors.rs: TestPage.New()
-// on a card opened for editing whose OnNewRecord raises a Dialog error (pages/draft.rs; corpus testpage/CcPageLeads.al:572-582
+// on a card opened for editing whose OnNewRecord raises a Dialog error (pages/draft.rs; corpus:"LT CC Page Leads"/TriggerError_OnNextRecord, corpus:"LT CC Page Leads"/TriggerError_OnNewRecord
 // TriggerError_OnNewRecord). The trigger left its parameter; the later call fails before its routine starts.
 const PAGE_SRC: &str = "
 table 50750 PRow { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }

@@ -84,9 +84,9 @@ TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT WILL YOU OR US BE
 
 A company or other legal entity signs this Agreement by email. A person authorized to sign for the entity sends the
 completed Agreement, with the entity's name and address, the signer's name and title, and the GitHub accounts of the
-employees who contribute on its behalf, to contact@stefanmaron.slmail.me. We confirm by email and allow those
-accounts to contribute. Each contributing employee also comments on their pull request as described in the
-Individual Agreement, naming the entity.
+employees who contribute on its behalf, to contact@stefanmaron.slmail.me. We confirm by email and record each of those accounts in the signature ledger of the project, with the entity's
+name, the signer and the date. A pull request from a recorded account needs no further signature: the signing check
+treats the account as signed. The employees do not comment on their pull requests.
 
 ## If you do not own the Copyright
 

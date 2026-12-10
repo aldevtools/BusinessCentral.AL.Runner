@@ -18,10 +18,10 @@ impl CallerRecord {
     }
 
     /// A failed run that returned false leaves the caller's record exactly as before the call, whatever OnRun did to Rec
-    /// (codeunits/run-onrun/RunFailedRecordState.al:287-484, every `fails` cell: the result-used static and variable forms, `if not`,
+    /// (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_RecordByForm, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_FieldChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_KeyChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_FilterChanges, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_KindOfFailure, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_CodeunitVariableState, corpus:"LT RFR Run Failed Record"/TempRows, corpus:"LT RFR Run Failed Record"/TempCase, corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord, every `fails` cell: the result-used static and variable forms, `if not`,
     /// field, key, filter and mark changes, a failure raised directly, in a nested procedure, in a subscriber).
-    /// The statement form under asserterror keeps the changes (RunFailedRecordState.al:305-307) and does not call this.
-    /// The rows of a temporary table are not part of the state: the run's row changes stay (:457-484).
+    /// The statement form under asserterror keeps the changes (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_RecordByForm) and does not call this.
+    /// The rows of a temporary table are not part of the state: the run's row changes stay (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord).
     /// The record methods the variable ran are the runner's own fact, not the record's content (`state_render::compared`
     /// leaves them out too): the live ones stay.
     pub(crate) fn restore(self) {

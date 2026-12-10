@@ -61,7 +61,7 @@ impl<'a> Lowerer<'a> {
     /// The connected family of interface `i`: every interface reachable from `i` over `extends`, in both directions, so a
     /// sibling base (another base of an interface that extends `i`) and its bases count too. The family the headers of
     /// IxMultiExtends.al and IxMultiExtendsDefaults.al judge for default members and apps.
-    fn connected_family(&self, i: usize) -> Vec<usize> {
+    pub(crate) fn connected_family(&self, i: usize) -> Vec<usize> {
         let mut out = vec![i];
         let mut next = 0;
         while next < out.len() {
@@ -107,7 +107,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether a call without a receiver of member of `iface` in a default body of the object being lowered calls it on the
-    /// instance the body runs on: a member of the same interface (codeunits/CwDefaultInterfaceMethods.al:30-33), or of a base of
+    /// instance the body runs on: a member of the same interface (corpus:interface:"LT CW I68"/Chain), or of a base of
     /// an interface of a family with a list of bases (IxMultiExtendsDefaults.al `OwnCall`, cell
     /// `OwnDefault_BasesHaveOnlyRequiredMembers_Omitted`).
     pub(crate) fn this_call_reaches(&self, iface: usize) -> bool {
