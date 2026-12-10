@@ -60,7 +60,10 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                     return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
                 if guid_code && !s.is_empty() && !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                    return Err("GetUrl bookmark of a Code next to a Guid that does not start with a letter (not pinned)".into());
+                    return Err(
+                        "GetUrl bookmark of a Code next to a Guid that does not start with a letter (not pinned)"
+                            .into(),
+                    );
                 }
                 if s.is_empty() && shape.len() > 1 && !two_codes && !enum_code && !guid_code {
                     return Err("GetUrl bookmark of an empty Code in a two-field key (not pinned)".into());

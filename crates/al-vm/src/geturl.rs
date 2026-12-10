@@ -737,7 +737,8 @@ impl Session {
         let shape: Vec<&RtType> = key.iter().map(|&p| &t.fields[p].ty).collect();
         // A key with a Guid: one Guid, or a Guid and a Code[10], for Web, Default and Windows (corpus PR 2098,
         // GetUrlGuidKeyBookmark.al, assumption `geturl-guid-key-bookmark`).
-        let guid_key = matches!(client, "Web" | "Default" | "Windows") && al_builtins::bookmark::url_guid_shape_pinned(&shape);
+        let guid_key =
+            matches!(client, "Web" | "Default" | "Windows") && al_builtins::bookmark::url_guid_shape_pinned(&shape);
         if !guid_key && !al_builtins::bookmark::url_shape_pinned(&shape) {
             return unsupported(
                 "GetUrl bookmark of a primary key other than Code[10], Code[20], Code[50], Integer, Code[20] and Integer, two Code[20], or (for Web, Default and Windows) a Guid alone or with a Code[10] (not pinned)",
