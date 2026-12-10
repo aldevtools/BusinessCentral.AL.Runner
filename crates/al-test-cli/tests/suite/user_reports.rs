@@ -4610,3 +4610,28 @@ codeunit 50120 T {{ Subtype = Test; [Test] procedure DoubleReturnsTwiceTheValue(
     assert!(codes.is_empty(), "{codes:?}");
     all_pass(outcomes);
 }
+
+#[test]
+fn committed_document_action_with_linked_parts_keeps_the_stored_header() {
+    let source = include_str!("../../../../tests/neighbors/document-part-action-save/src/StaleAction.al").replacen(
+        "codeunit 55219 \"Neutral Action Save Tests\"",
+        "codeunit 55219 T",
+        1,
+    );
+    let outcomes = run_with_deps(&[], &source);
+    assert_eq!(outcomes.len(), 4, "{outcomes:?}");
+    for (name, outcome) in outcomes {
+        match name.as_str() {
+            "CleanViewDocumentWithPartsAndModalKeepsCommittedWrite"
+            | "CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal"
+            | "CleanViewDocumentKeepsCommittedWriteAfterRestoringAField" => {
+                assert_eq!(outcome, Outcome::Pass, "{name}");
+            }
+            "DirtyDocumentWithPartsSavesEditBeforeAction" => assert!(
+                matches!(outcome, Outcome::NotRun(ref reason) if reason.contains("a page saves a row that code changed after the page read it")),
+                "{outcome:?}"
+            ),
+            _ => panic!("unexpected case: {name}"),
+        }
+    }
+}
