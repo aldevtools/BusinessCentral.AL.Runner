@@ -4,8 +4,12 @@ DocumentPartActionCalculatedFieldNotDirty => {
     tests: "Neutral Document with linked parts on native Business Central 27.5, 28.5 and 29.0. CleanViewDocumentWithPartsAndModalKeepsCommittedWrite, CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal, CleanViewDocumentKeepsCommittedWriteAfterRestoringAField and DirtyDocumentWithPartsSavesEditBeforeAction.",
     probe: "Extend pages/currpage/TestDocumentFlowFieldSave.al with the Document carrying a linked ListPart and facts. Check the stored value, the update count and the displayed header after the action. Cover the modal and plain actions, an unchanged assignment, an assignment restored before the action returns, and the edited-host control.",
     awaiting: Awaiting {
-        issues: &[],
-        cases: &["no-open-probe:DocumentPartActionSave"],
+        issues: &[10566],
+        cases: &[
+            r#"corpus-pr2089:"PAG DocumentFlowField Tests"/CleanViewDocumentWithPartsAndModalKeepsCommittedWrite"#,
+            r#"corpus-pr2089:"PAG DocumentFlowField Tests"/CleanViewDocumentWithPartsKeepsCommittedWriteWithoutModal"#,
+            r#"corpus-pr2089:"PAG DocumentFlowField Tests"/CleanViewDocumentKeepsCommittedWriteAfterRestoringAField"#,
+        ],
         since: "2026-12-10",
     },
 }
