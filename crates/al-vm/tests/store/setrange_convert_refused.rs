@@ -704,14 +704,14 @@ fn a_boolean_longer_than_a_code_field_raises_the_length_error_with_its_format_te
 }
 
 /// GuidFieldTextFilter.al (corpus PR 2022, assumption guid-field-text-filter) measures filter group 0, the filter texts `%1`,
-/// `<>%1` and `>%1` and eleven texts: another filter group, another filter text, another invalid text and a padded text refuse.
+/// `<>%1` and `>%1` and eleven texts: another filter group, another filter text and another invalid text refuse. (A padded
+/// text is measured by corpus PR 1985, the entry setrange-guid-text-setfilter: the test below.)
 #[test]
 fn a_text_into_a_guid_field_outside_the_measured_shape_is_refused() {
     for routine in [
         "GuidRecFilterGroup1",
         "GuidRecFilterOtherText",
         "GuidRecFilterOtherInvalid",
-        "GuidRecFilterPadded",
     ] {
         refused(routine);
     }
@@ -726,6 +726,18 @@ fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
         "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
     );
     assert!(take_hits().contains(&Assumption::GuidFieldTextFilter));
+}
+
+/// A Text with a blank at its start, a Guid, in `Record.SetFilter(G, '<>%1', T)`: not a text of corpus PR 2022, a cell of corpus PR
+/// 1985 (GuidSetFilterTextCells.al Rec_Txt_Padded), served through the entry setrange-guid-text-setfilter.
+#[test]
+fn a_padded_text_into_a_guid_field_runs_through_the_entry_of_corpus_pr_1985() {
+    clear_hits();
+    assert_eq!(
+        filter("GuidRecFilterPadded"),
+        "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
+    );
+    assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
 }
 
 /// GuidFieldTextFilterMore.al (corpus PR 2022): one `FieldRef.Value()` of a Text or Code field, and a temporary record, in each
