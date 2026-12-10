@@ -1571,6 +1571,7 @@ impl Session {
             // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => {
+                self.refresh_host_before_set_value(st, idx, PageMethod::Value)?;
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.control_set_value(st, idx, args)?;
                 self.resync_parts_linked_by(st, idx, before.as_deref())?;
