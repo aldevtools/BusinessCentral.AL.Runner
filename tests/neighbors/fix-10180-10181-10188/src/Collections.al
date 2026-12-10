@@ -204,6 +204,28 @@ codeunit 71880 "NSR Collections"
     end;
 
     [Test]
+    procedure DictionarySetOld_GuidKeyBooleanValue_Served()
+    var
+        D: Dictionary of [Guid, Boolean];
+        Old: Boolean;
+        K: Guid;
+    begin
+        K := CreateGuid();
+        Check(Format(D.Set(K, true, Old)) + Format(D.Set(K, false, Old)) + Format(Old), 'NoYesYes');
+    end;
+}
+
+codeunit 71879 "NSR Collections Unmeasured"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
     procedure ListSet_TwoArgs_TimeItems_PastEnd()
     var
         L: List of [Time];
@@ -219,17 +241,6 @@ codeunit 71880 "NSR Collections"
         Old: Integer;
     begin
         Check(Format(D.Set(0T, 1, Old)), 'No');
-    end;
-
-    [Test]
-    procedure DictionarySetOld_GuidKeyBooleanValue_Served()
-    var
-        D: Dictionary of [Guid, Boolean];
-        Old: Boolean;
-        K: Guid;
-    begin
-        K := CreateGuid();
-        Check(Format(D.Set(K, true, Old)) + Format(D.Set(K, false, Old)) + Format(Old), 'NoYesYes');
     end;
 }
 
