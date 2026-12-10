@@ -8,8 +8,9 @@
 //!
 //! `row_branch` is the one place that decides. The corpus (PR 2096 R9, RowUpdateWholePlain.al) found the fact behind it: only
 //! a whole-row copy (the SystemId of Rec changed, `Rec := Other`) moves the page; another key leaves it on its row, with
-//! OpenView or OpenEdit, with or without row triggers. `moved_other_row` therefore serves the pinned list only for a
-//! whole-row copy; the measured branch serves the pages without OnAfterGetRecord (whole-row only on a page with no row trigger).
+//! OpenView or OpenEdit, with or without row triggers. The pinned list of `moved_other_row` still answers
+//! another key too (Production Journal's Post, corpus RtFilteredGoneRow.al, moves on a key change); the page-with-triggers cells
+//! of PR 2096 (RowUpdateWholeTrig.al, key-only) disagree with that for a list: open, follow-up. The measured branch serves the pages without OnAfterGetRecord (whole-row only on a page with no row trigger).
 //! Entry points: `moved_other_row`, `refuse_moved_other_unpinned`, `settle_moved_other` (called by `action_invoke_body`).
 
 use super::post_left_new_line::PostStart;
@@ -74,12 +75,7 @@ impl Session {
             }
             _ => false,
         };
-        // R9: only a whole-row copy moves the page; another key alone leaves it on its row, which this branch does not serve.
-        let whole = match before {
-            Some(before) if moved => self.whole_row(&self.page_rec(st), before)?,
-            _ => false,
-        };
-        let pinned = moved && whole && self.row_branch(st) == Some(RowBranch::MovedOther);
+        let pinned = moved && self.row_branch(st) == Some(RowBranch::MovedOther);
         if pinned {
             st.borrow_mut().rec_moved_other = true;
         }
@@ -222,7 +218,7 @@ impl Session {
 
     /// Rec's system fields were copied from another row (`Rec := Other`, `TransferFields(Other, true)`): its SystemId is not the
     /// shown row's (R9, corpus PR 2096 RowUpdateWholePlain.al:108 m2, :128 m3, :154 m7). Key-only and field-wise copies keep it.
-    pub(super) fn whole_row(&mut self, rec: &Rec, shown: &[Value]) -> Result<bool, Signal> {
+    fn whole_row(&mut self, rec: &Rec, shown: &[Value]) -> Result<bool, Signal> {
         let table = self.table(rec)?;
         Ok(table
             .fields
