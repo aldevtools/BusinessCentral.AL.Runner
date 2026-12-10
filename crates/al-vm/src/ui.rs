@@ -795,13 +795,18 @@ impl Session {
         }))
     }
 
+    /// Whether a page run happens in install code with no client scope: the install rule (`install_page_run`) decides it.
+    pub(crate) fn install_run_without_client(&self) -> bool {
+        self.install_without_client && self.ui_state.scope.is_none()
+    }
+
     /// `Page.Run` or `Page.RunModal` of `page` in install code. `Page.Run` raises CallbackNotAllowed
     /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi); `Page.RunModal` with a write open raises the generic DB:Ok error
     /// (corpus:"LT CM Install Leads"/Item41_InstallCode_CallsInATryFunction, the rows written before it at corpus:"LT CM Install"/OnInstallAppPerCompany). Both are
     /// pinned for a page with no triggers and no extensions; whether a page's own triggers run before the error, and what
     /// RunModal does with no write open, are not: refused. `None`: not install code, the page runs as elsewhere.
     pub(crate) fn install_page_run(&self, page: usize, modal: bool) -> Option<Signal> {
-        if !self.install_without_client || self.ui_state.scope.is_some() {
+        if !self.install_run_without_client() {
             return None;
         }
         let o = &self.engine.program.objects[page];

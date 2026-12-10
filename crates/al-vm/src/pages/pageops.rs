@@ -1,5 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
+use super::no_source_events::RunRecord;
 use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
@@ -270,7 +271,20 @@ impl Session {
                         }
                     }
                 }
-                self.sourceless_static_list_run(&st, record.is_some(), field, modal && used, n == 0)?;
+                // The record the probe handed: a Record variable of the database, no filter, no marks, no other company
+                // (corpus PR 2024); a temporary record, a filtered one and a RecordRef in a Variant keep main's answer.
+                let handed = match (&record, args.get(1)) {
+                    (None, _) => RunRecord::None,
+                    (Some(_), Some(Value::Record(r))) if {
+                        let r = r.borrow();
+                        !r.temporary && r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.company.is_none()
+                    } =>
+                    {
+                        RunRecord::Plain
+                    }
+                    _ => RunRecord::Other,
+                };
+                self.sourceless_static_list_run(&st, handed, field, by_id && n != 0)?;
                 // `--dev-endpoint-ui` (al-runner issue 3697): the measured shape gets the dev endpoint's answer.
                 if let Some(v) =
                     self.dev_endpoint_page_run(&st, method == PageOp::PageRunModalStatic, record.is_some() || field)

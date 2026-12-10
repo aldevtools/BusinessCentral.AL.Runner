@@ -28,13 +28,22 @@ codeunit 50903 T
     begin
         Row.Id := 1; Row.Insert(); Host.OpenEdit(); Host.CallPart.Invoke();
     end;
+
+    [Test]
+    procedure AfterIt()
+    begin
+    end;
 }
 "#;
 
 /// Main's own rule for a sourceless part's Update (`no_source_part_own_update`, al-runner issue 10340) answers this shape with
-/// its own refusal text, so the test pins the refusal, not a panic, and not the text.
+/// its own refusal text. The runner reports a panic as `NotRun` too ("runtime panic (bug)"), so the test pins that the refusal is
+/// no panic, and that the test after it in the codeunit still runs and passes.
 #[test]
-fn part_update_of_a_sourceless_part_is_refused_by_page_name() {
+fn part_update_of_a_sourceless_part_is_refused_not_a_panic() {
     let got: Vec<_> = outcomes_in(SRC, "T").into_iter().map(|(_, o)| o).collect();
-    assert!(matches!(got.as_slice(), [Outcome::NotRun(_)]), "{got:?}");
+    assert!(
+        matches!(got.as_slice(), [Outcome::NotRun(r), Outcome::Pass] if !r.contains("runtime panic")),
+        "{got:?}"
+    );
 }

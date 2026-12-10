@@ -487,3 +487,117 @@ codeunit 50836 "PRP ReadOnly RMZeroRec"
         Page.RunModal(0, Row);
     end;
 }
+
+// ---- Review round 4 (bot round 1) neighbors: shapes next to the measured ones. Each runs as main does (no entry) unless
+// differences.tsv names it.
+
+page 50837 "PRP List FalseIns" { PageType = List; Editable = false; InsertAllowed = false; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
+page 50838 "PRP List FalseExt" { PageType = List; Editable = false; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
+pageextension 50839 "PRP Ext FalseExt" extends "PRP List FalseExt"
+{
+    trigger OnOpenPage() begin Log.Add('X.ext.OnOpenPage'); end;
+    var Log: Codeunit "PRP Log";
+}
+page 50840 "PRP Part Nosrc" { PageType = ListPart; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } trigger OnOpenPage() begin Log.Add('P.part.OnOpenPage'); end; var Txt: Text; Log: Codeunit "PRP Log"; }
+page 50841 "PRP List FalsePart" { PageType = List; Editable = false; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } part(P; "PRP Part Nosrc") { ApplicationArea = All; } } } var Txt: Text; }
+page 50842 "PRP List Plain" { PageType = List; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
+
+codeunit 50843 "PRP FalseIns RMId OK"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalseIns") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalseInsertDenied_RunModalId_OK() begin Act := Page.RunModal(Page::"PRP List FalseIns"); Error('MEASURED action=%1', Act); end;
+}
+codeunit 50844 "PRP FalseIns RMId Cancel"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalseIns") begin P.Cancel().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalseInsertDenied_RunModalId_Cancel() begin Act := Page.RunModal(Page::"PRP List FalseIns"); Error('MEASURED action=%1', Act); end;
+}
+codeunit 50845 "PRP FalseExt RMId OK"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalseExt") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalseExtension_RunModalId_OK() begin Log.Clr(); Act := Page.RunModal(Page::"PRP List FalseExt"); Error('MEASURED action=%1 log=%2', Act, Log.Dump()); end;
+}
+codeunit 50846 "PRP FalseExt RMId Cancel"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalseExt") begin P.Cancel().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalseExtension_RunModalId_Cancel() begin Log.Clr(); Act := Page.RunModal(Page::"PRP List FalseExt"); Error('MEASURED action=%1 log=%2', Act, Log.Dump()); end;
+}
+codeunit 50847 "PRP FalsePart RMId OK"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalsePart") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalsePart_RunModalId_OK() begin Log.Clr(); Act := Page.RunModal(Page::"PRP List FalsePart"); Error('MEASURED action=%1 log=%2', Act, Log.Dump()); end;
+}
+codeunit 50848 "PRP FalsePart RMId Cancel"
+{
+    Subtype = Test;
+    var Log: Codeunit "PRP Log"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List FalsePart") begin P.Cancel().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure FalsePart_RunModalId_Cancel() begin Log.Clr(); Act := Page.RunModal(Page::"PRP List FalsePart"); Error('MEASURED action=%1 log=%2', Act, Log.Dump()); end;
+}
+
+// A Page-typed handler returns its action through Response; main answers it without the hand-back, and so does head, with no flag.
+codeunit 50849 "PRP False PageHandler OK"
+{
+    Subtype = Test;
+    var Act: Action;
+    [ModalPageHandler] procedure H(var P: Page "PRP List False"; var Response: Action) begin Response := Action::LookupOK; end;
+    [Test] [HandlerFunctions('H')]
+    procedure False_RunModalId_PageHandlerOK() begin Act := Page.RunModal(Page::"PRP List False"); Error('MEASURED action=%1', Act); end;
+}
+codeunit 50850 "PRP False PageHandler Cancel"
+{
+    Subtype = Test;
+    var Act: Action;
+    [ModalPageHandler] procedure H(var P: Page "PRP List False"; var Response: Action) begin Response := Action::LookupCancel; end;
+    [Test] [HandlerFunctions('H')]
+    procedure False_RunModalId_PageHandlerCancel() begin Act := Page.RunModal(Page::"PRP List False"); Error('MEASURED action=%1', Act); end;
+}
+
+// The record handed to the Unset List: a temporary record, a filtered database record and a RecordRef in a Variant, for RunModal and Run.
+codeunit 50851 "PRP Unset TempRec"
+{
+    Subtype = Test;
+    var TempRow: Record "PRP Row" temporary; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List Unset") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunModalIdTempRec() begin Act := Page.RunModal(Page::"PRP List Unset", TempRow); Error('MEASURED action=%1', Act); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunIdTempRec() begin Page.Run(Page::"PRP List Unset", TempRow); end;
+}
+codeunit 50852 "PRP Unset FilteredRec"
+{
+    Subtype = Test;
+    var Row: Record "PRP Row"; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List Unset") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunModalIdFilteredRec() begin Row.SetRange(Id, 1, 5); Act := Page.RunModal(Page::"PRP List Unset", Row); Error('MEASURED action=%1', Act); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunIdFilteredRec() begin Row.SetRange(Id, 1, 5); Page.Run(Page::"PRP List Unset", Row); end;
+}
+codeunit 50853 "PRP Unset RecRefVariant"
+{
+    Subtype = Test;
+    var Row: Record "PRP Row"; RecRef: RecordRef; V: Variant; Act: Action;
+    [ModalPageHandler] procedure H(var P: TestPage "PRP List Unset") begin P.OK().Invoke(); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunModalIdRecRefVariant() begin RecRef.GetTable(Row); V := RecRef; Act := Page.RunModal(Page::"PRP List Unset", V); Error('MEASURED action=%1', Act); end;
+    [Test] [HandlerFunctions('H')]
+    procedure Unset_RunIdRecRefVariant() begin RecRef.GetTable(Row); V := RecRef; Page.Run(Page::"PRP List Unset", V); end;
+}
+

@@ -600,7 +600,13 @@ impl Session {
 
     /// `Page.RunModal(Id, Rec)` leaves the row the lookup was closed on in `Rec` (Gen. Journal Management's template
     /// selection reads it). Pinned by corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
-    pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
+    pub(in crate::pages) fn hand_back_selection(
+        &mut self,
+        st: &St,
+        handed: &Option<Rec>,
+        answer: &Value,
+    ) -> Result<(), Signal> {
+        self.sourceless_hand_back_measured(st)?;
         let statement = st.borrow().statement_run;
         let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
             || (statement && (a == "OK" || a == "Cancel"))));
@@ -613,14 +619,14 @@ impl Session {
         // `id=0`), so a later use of Rec refuses. A partner test reached it.
         let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));
         if closed_on_row && !statement && Self::empty_open_line_rec_unpinned(st, handed) {
-            return;
+            return Ok(());
         }
         if let (true, false, Some(r), None) = (lookup_ok, statement, handed, picked.as_ref()) {
             if self.has_source(st) && !self.page_view_has_rows(st) {
                 r.borrow_mut().unpinned_buffer = Some(
                     "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
                 );
-                return;
+                return Ok(());
             }
         }
         if let (true, Some(r), Some(fields)) = (closed_on_row, handed, picked) {
@@ -633,11 +639,12 @@ impl Session {
                             "Rec after Page.RunModal(Id, Rec) called as a statement, closed on another row (whether Rec takes that row is not pinned)",
                         );
                     }
-                    return;
+                    return Ok(());
                 }
                 r.borrow_mut().fields = fields.into();
             }
         }
+        Ok(())
     }
 
     /// Whether the table (or the temporary store) of the page's Rec holds a row, whatever its filters; `None` when the
