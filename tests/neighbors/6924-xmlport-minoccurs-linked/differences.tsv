@@ -1,0 +1,20 @@
+# key	entry
+# An explicit MinOccurs = Once on a linked line of an export: main refused it (the same text as the default, XpNestedMinOnceExport.al).
+NB ML Gate1::Gate1_LinkedMin_NoRows	PINNED corpus:"XP NMO Tests"/NMO_LinkedMin_Export
+NB ML Gate1::Gate1_LinkedMin_Rows	PINNED corpus:"XP NMO Tests"/NMO_LinkedMin_Export
+# Root with MaxOccurs = Once, MinOccurs = Zero and a linked line below it: main refused every such root; corpus PR 2069 (merged, not yet pinned) measures these ports.
+NB ML Served::ROZL_Utf16Default_NoHead	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16Default_NoHead)
+NB ML Served::ROZL_Utf16Default_OneHeadNoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16Default_OneHeadNoLines)
+NB ML Served::ROZL_Utf16Default_OneHeadTwoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16Default_OneHeadTwoLines)
+NB ML Served::ROZL_Utf16Default_TwoHeads	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16Default_TwoHeads)
+NB ML Served::ROZL_Utf16MinOnce_NoHead	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16MinOnce_NoHead)
+NB ML Served::ROZL_Utf16MinOnce_OneHeadNoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16MinOnce_OneHeadNoLines)
+NB ML Served::ROZL_Utf16MinOnce_OneHeadTwoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16MinOnce_OneHeadTwoLines)
+NB ML Served::ROZL_Utf16MinOnce_TwoHeads	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf16MinOnce_TwoHeads)
+NB ML Served::ROZL_Utf8MinOnce_NoHead	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf8MinOnce_NoHead)
+NB ML Served::ROZL_Utf8MinOnce_OneHeadNoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf8MinOnce_OneHeadNoLines)
+NB ML Served::ROZL_Utf8MinOnce_OneHeadTwoLines	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf8MinOnce_OneHeadTwoLines)
+NB ML Served::ROZL_Utf8MinOnce_TwoHeads	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows corpus PR 2069 (ROZL_Utf8MinOnce_TwoHeads)
+# A linked line with MinOccurs = Once that is a temporary table or has a SourceTableView: main refused it; corpus PR 2076 measures it. The cells also run after the refused tests of their codeunit (ADR-083, flagged ran-after-refused-step).
+NB ML Neighbors R1::Gate1_TempLinkedMin	ASSUMED ran-after-refused-step,xmlport-root-once-zero-lines corpus PR 2076 (ROZM_NmoTempLine)
+NB ML Neighbors R1::Gate1_ViewLinkedMin	ASSUMED ran-after-refused-step,xmlport-root-once-zero-lines corpus PR 2076 (ROZM_NmoViewLine)

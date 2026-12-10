@@ -6,11 +6,11 @@ use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
-/// Filter group `RunPageLink` filters land in (corpus testpage/TestActionRunPageLinkFilterGroup.al:
+/// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
 const RUN_LINK_GROUP: i32 = 0;
 /// Filter group the `where(...)` of `RunPageView` lands in (corpus
-/// testpage/TestPageActionRunPageView.al:RunPageView_Where_FiltersTheOpenedPage, `g3=KEEP`).
+/// corpus:"ARPV Tests"/RunPageView_Where_FiltersTheOpenedPage, `g3=KEEP`).
 const RUN_VIEW_GROUP: i32 = 3;
 
 impl Session {
@@ -25,11 +25,11 @@ impl Session {
             return unsupported(format!("RunObject action: {why}"));
         }
         // The test surface refuses these three before it looks at the target (corpus
-        // testpage/TestPageActionRunObjectKinds_Tests.al: RunObjectNamingAReportIsRefusedByTheTestPageSurface,
+        // corpus:"TPAROK Tests": RunObjectNamingAReportIsRefusedByTheTestPageSurface,
         // ...ReportWithNoRequestPageIsRefusedTheSameWay, ...AnXmlPortIsRefused..., ...AQueryIsRefusedBeforeItsMetadataIsResolved;
         // the same texts for objects of a precompiled app: ...KindsPrecompiled_Tests.al).
         match ro.kind {
-            // The code is pinned by events/page-events/PageActionEventsWithoutTrigger.al:529 `run_report.code`.
+            // The code is pinned by corpus:"LT PAN Action Events"/TargetHandler `run_report.code`.
             ir::RunKind::Report => {
                 return Err(error_code(
                     "The method RunReport is not supported for TestPages.",
@@ -52,8 +52,8 @@ impl Session {
 
     /// A codeunit target runs on the host's own record, filters and position included, whether or
     /// not `RunPageOnRec` is declared: what the codeunit moves or writes the host shows (corpus
-    /// testpage/TestPageActionRunObjectKinds_Tests.al:RunObjectNamingACodeunitRunsItOnTheHostsRow,
-    /// ...WithRunPageOnRecIsHandedTheHostsRow; testpage/TestPageActionRunObjectCodeunitRec_Tests.al).
+    /// corpus:"TPAROK Tests"/RunObjectNamingACodeunitRunsItOnTheHostsRow,
+    /// ...WithRunPageOnRecIsHandedTheHostsRow; corpus:"TPARCR Tests").
     fn run_object_codeunit(&mut self, st: &St, ro: &ir::RunObject) -> Result<(), Signal> {
         let engine = self.engine();
         let cu = ro.object.expect("a codeunit target");
@@ -107,7 +107,7 @@ impl Session {
             }
         }
         // The host reads its row again after a codeunit, even one that wrote nothing
-        // (testpage/TestPageRunObjectContracts.al:248-270).
+        // (corpus:"Probe RunObject Contracts"/RunObject_PageTargetThatWrote_HostIsReadAgain, corpus:"Probe RunObject Contracts"/WriteThroughCard, corpus:"Probe RunObject Contracts"/RunObject_CodeunitTarget_HostIsReadAgain_EvenWhenItWroteNothing).
         self.reread_host_row(st, true)?;
         if saved && !self.is_list(st) && st.borrow().open && !st.borrow().parts.is_empty() {
             self.sync_parts(st)?;
@@ -118,7 +118,7 @@ impl Session {
     /// A page target opens like `Page.Run` does, except in two things: the page opens and runs
     /// its OnOpenPage (and OnNewRecord) before BC looks for a handler, and nothing bound is no
     /// error for an ordinary page, while a dialog is refused afterwards (corpus
-    /// testpage/TestPageActionRunObjectNoHandler_Tests.al: arms 1 and 7-9;
+    /// corpus:"TPARONH Tests": arms 1 and 7-9;
     /// testpage/TestPageCreateModeNewRecordArgs.al:ActionCreate_NoHandler_*, DialogCreate_NoHandler_*).
     pub(super) fn run_object_page(&mut self, st: &St, ro: &ir::RunObject) -> Result<St, Signal> {
         let engine = self.engine();
@@ -129,11 +129,11 @@ impl Session {
             .as_ref()
             .map_or_else(|| "card".to_string(), |p| p.lower().to_string());
         // A StandardDialog is shown as a dialog and answered by a [ModalPageHandler]; a Card or a
-        // List is answered by a [PageHandler] (TestPageActionRunObject_Tests.al:
+        // List is answered by a [PageHandler] (corpus:"TPARO Tests":
         // RunObjectActionToAStandardDialogTargetIsAnsweredByTheModalHandler). Other page types are
         // not pinned.
         // List, Document, Worksheet and ListPlus targets are answered by a PageHandler; a
-        // NavigatePage by a ModalPageHandler (testpage/TestPageRunObjectContracts.al:288-326).
+        // NavigatePage by a ModalPageHandler (corpus:"Probe RunObject Contracts"/RunObject_PageTypes_AnsweredByTheirHandlers, corpus:"Probe RunObject Contracts"/ListHandler, corpus:"Probe RunObject Contracts"/DocumentHandler, corpus:"Probe RunObject Contracts"/WorksheetHandler, corpus:"Probe RunObject Contracts"/ListPlusHandler).
         let modal = match page_type.as_str() {
             "standarddialog" | "navigatepage" => true,
             "card" | "list" | "document" | "worksheet" | "listplus" => false,
@@ -145,7 +145,7 @@ impl Session {
             ir::RunMode::Create => PageMode::New,
         };
         // A page caught by TestPage.Trap() is not answered by a handler (corpus
-        // testpage/TestPageActionRunPageMode.al:RunPageModeCreate_Trapped_Triggers).
+        // corpus:"ARPM Tests"/RunPageModeCreate_Trapped_Triggers).
         let mut target_state = Rc::new(RefCell::new(PageState::closed(target as u32)));
         let mut trapped = false;
         if !modal {
@@ -172,10 +172,10 @@ impl Session {
         let record = self.run_object_record(st, &target_state, ro, mode)?;
         // What Rec holds in the target's OnOpenPage when only `RunPageLink` hands it the host's values: real BC fills the linked
         // fields and GetFilters() reads '' (corpus issue 712), the runtime holds the link as a filter. The corpus pins GetFilter
-        // per filter group there (testpage/TestActionRunPageLinkFilterGroup.al:119-131); the other reads refuse
+        // per filter group there (corpus:page:"ARLG Target"/OnOpenPage); the other reads refuse
         // (records.rs run_page_link_open_op).
         // A link of field(filter(...)) entries only is a filter in group 0 there, which GetFilters reads (pages/link-filter/
-        // Y37LinkFilterTests.al:357-383 `LL.open f0=[No.: A1|A3]`).
+        // corpus:"LT Y37 LF Tests"/LT_C311_RunPageLink_FilterValue `LL.open f0=[No.: A1|A3]`).
         let field_filters_only = ro
             .link
             .as_ref()
@@ -207,7 +207,7 @@ impl Session {
                 // BC refuses a dialog nobody answers, after it opened (NoHandler_Tests.al arms 7 and 8).
                 self.mark_closed(&target_state);
                 let id = crate::object_ids::declared_id(obj.id)?;
-                // Code: testpage/TestPageRunObjectContracts.al:228-240.
+                // Code: corpus:"Probe RunObject Contracts"/RunObject_DialogHandlerLeavesThePageOpen_PlatformClosesWithCancel, corpus:"Probe RunObject Contracts"/LeaveDialogOpen, corpus:"Probe RunObject Contracts"/RunObject_PageTargetThatWrote_HostIsReadAgain.
                 Err(error_code(
                     format!("TestPages that are invoked from a RunObject action must have a handler. Page No. = {id}"),
                     "TestPageInvokedWithoutHandler",
@@ -216,9 +216,9 @@ impl Session {
             None => {
                 // An ordinary page opens with nobody to answer it and AL is told nothing: it ran
                 // OnInit and OnOpenPage and is dropped without its close triggers
-                // (testpage/TestPageRunObjectContracts.al:330-346, TestPageActionRunObjectNoHandler_Tests.al arm 1).
+                // (corpus:"Probe RunObject Contracts"/NavigateModalHandler, corpus:"Probe RunObject Contracts"/RunObject_NavigatePageTarget_WithoutAModalHandler_IsRefused, corpus:"TPARONH Tests" arm 1).
                 // The platform's missing-handler error is raised off AL's call stack: the Invoke goes on, and the error is the last
-                // error, `Unhandled UI: Page <id>` with the code MissingUIHandler (events/page-events/PageActionEventsWithoutTrigger.al:
+                // error, `Unhandled UI: Page <id>` with the code MissingUIHandler (corpus:"LT PAN Action Events":
                 // 529 ActionEvents_Invoke_RunObjectReportAndPageWithLink `run_page_link.err`/`.code`, a Card target with a
                 // RunPageLink). The target opened with the link's filter before the error (`target-OnOpenPage(filter=1)`). Without a
                 // link the last error is not pinned and stays blank, as before.
@@ -242,8 +242,8 @@ impl Session {
     /// What an action's `RunPageLink` fills into the target's Rec before its OnOpenPage, in the shape the corpus pins: a List
     /// or Card target, no `RunPageView`, every entry `field(...)` or `const(...)` of a Code, Text or Integer field. Real BC
     /// fills the linked fields there and leaves the others blank, with or without a matching row
-    /// (testpage/TestActionRunPageLinkFilterGroup.al:292 QZ_RunPageLink_RecInOnOpenPage_List_Handler, :313 _List_Trap,
-    /// :333 _Card_Trap, :354 _Const, :369 _NoHandler; `open code=P1 number=7 line=0 note=`). With it come the link's filters,
+    /// (corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Handler, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_List_Trap _List_Trap,
+    /// corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_Card_Trap _Card_Trap, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_Const _Const, corpus:"ARLG Tests"/QZ_RunPageLink_RecInOnOpenPage_NoHandler _NoHandler; `open code=P1 number=7 line=0 note=`). With it come the link's filters,
     /// which a by-value copy of Rec does not carry (`filters=`). `None`: another shape, whose Rec stays not pinned.
     fn run_page_link_fill(
         &mut self,
@@ -252,8 +252,8 @@ impl Session {
         page_type: &str,
     ) -> Result<Option<al_builtins::value::RunPageLinkFill>, Signal> {
         let Some(link) = &ro.link else { return Ok(None) };
-        // A ListPlus, Document and Worksheet target behave as a List or Card (testpage/Y41RunPageLinkOnOpen.al:440,
-        // :571, :589).
+        // A ListPlus, Document and Worksheet target behave as a List or Card (corpus:"LT Y41 RunPageLink Open"/RPL_ListPlus_FieldLinks,
+        // corpus:"LT Y41 RunPageLink Open"/RPL_Document_FieldLink, corpus:"LT Y41 RunPageLink Open"/RPL_Worksheet_FieldLink).
         if !matches!(page_type, "list" | "card" | "listplus" | "document" | "worksheet") {
             return Ok(None);
         }
@@ -266,12 +266,12 @@ impl Session {
             .cloned()
             .collect();
         // A RunPageView beside the link: the field of each of its single-value filters is filled too, and GetFilters shows only
-        // the link (Y41RunPageLinkOnOpen.al:553 RPL_Card_LinkPlusView `code=P1 number=7 ... filters=Code: P1`).
+        // the link (corpus:"LT Y41 RunPageLink Open"/RPL_Card_LinkPlusView `code=P1 number=7 ... filters=Code: P1`).
         let view_filters: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.group == RUN_VIEW_GROUP).collect();
         // Only the link's own filters and the view's: a handed record carries nothing else (no RunPageOnRec).
         let only_link_and_view = link_filters.len() + view_filters.len() == r.filters.len();
         // A RunPageView of a sorting alone fills the linked fields too, and so does one whose filter holds more than one value (its
-        // field stays blank): corpus testpage/RunPageLinkOpenSetView.al (corpus PR 1150),
+        // field stays blank): corpus:"LT RSV RunPageLink SetView" (corpus PR 1150),
         // RSV_LinkAndView_NoSetView `rec=0/Inbound/T1/` with `sorting(RelationType, ID)`, RSV_LinkAndWhereView_NoSetView_Groups
         // `3:Information: <>HIDDEN|` and `rec=0/Inbound/T1/`.
         if !only_link_and_view
@@ -304,18 +304,18 @@ impl Session {
             fill.push((f.field, value));
         }
         for entry in &link.entries {
-            // A filter('P1') entry of one value is filled as a const one is (Y41RunPageLinkOnOpen.al:535 RPL_Card_FilterEntry
+            // A filter('P1') entry of one value is filled as a const one is (corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry
             // `code=P1`); a filter of more values fails the value check below.
             let pf = match entry {
                 ir::LinkEntry::Field(pf, _) | ir::LinkEntry::Filter(pf, _) => *pf,
                 ir::LinkEntry::FieldFilter(..) => return Ok(None),
             };
-            // An Option and a Date field are filled too (:499 RPL_Card_OptionLink `kind=B`, :517 RPL_Card_DateLink); a FlowFilter
+            // An Option and a Date field are filled too (corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink `kind=B`, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink); a FlowFilter
             // field of Code is filled with nothing, the link stays its filter (:458 RPL_List_FlowFilterLink `code= ... filters=Code
             // Filter: P1`), and so does a Date FlowFilter whose host filter is a range (pages/lt-y61-page-probes/
             // Y61RunPageLinkCopyFilter.al:407 G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`, `code=P1`). A
             // FlowFilter of Code, Integer or Date from a host FlowFilter keeps the host's filter, an expression too, and one the host
-            // has no filter on adds none (testpage/Y72RunPageLinkFlowFilter.al header, `HasFilter Yes`).
+            // has no filter on adds none (corpus:"LT Y72 RunPageLink FlowFilter" header, `HasFilter Yes`).
             let flow_filter = self.engine.field_facts[table.object as usize][pf].class == ir::FieldClass::FlowFilter;
             let ty = &table.fields[pf].ty;
             if flow_filter
@@ -351,9 +351,9 @@ impl Session {
 
     /// `field(F)` of a link whose host field F is a FlowFilter: the target takes the host's filter on F as it is, a value, a range or
     /// an expression, of a Code, Integer or Date FlowFilter; a host without a filter on F adds no filter (pages/lt-y72-page-probes/
-    /// Y72RunPageLinkFlowFilter.al header: Link_CodeFlowFilter_HostUnfiltered `Code: P1`, _HostOneValue `Dim Filter: D1`,
+    /// corpus:"LT Y72 RunPageLink FlowFilter" header: Link_CodeFlowFilter_HostUnfiltered `Code: P1`, _HostOneValue `Dim Filter: D1`,
     /// _HostExpression `D1|D2` `<>D1`, Link_IntegerFlowFilter, Link_DateFlowFilter_HostUnfiltered;
-    /// testpage/Y61RunPageLinkCopyFilter.al:407 G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`).
+    /// corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`).
     /// `None` for a host field that is no FlowFilter, `Some(None)` for no filter. Two filters on the host field, and a target field
     /// of another type than the host's, are refused (not pinned).
     fn link_of_host_flow_filter(
@@ -394,7 +394,7 @@ impl Session {
         let object = target.borrow().object as usize;
         let obj = &engine.program.objects[object];
         if obj.rec_slot.is_none() {
-            // RunPageOnRec alone to a page without a source table opens it as without the property (pages/W1RunObject.al:425
+            // RunPageOnRec alone to a page without a source table opens it as without the property (corpus:"W1 RunObject Tests"/TargetWithSourceTableView_OrNoSourceTable
             // NoSourceOnRec `ok, log=nosource:OnOpenPage;`). A link or a view there is not pinned.
             if ro.on_rec && ro.link.is_none() {
                 return Ok(None);
@@ -402,17 +402,17 @@ impl Session {
             return unsupported("RunPageOnRec, RunPageLink or RunPageView on a target page without a source table");
         }
         // A target that declares SourceTableView combines it with the handed record as Page.Run does (`open_page`): what its
-        // OnOpenPage reads is pinned (pages/W1RunObject.al:410 TargetWithSourceTableView_OrNoSourceTable, a Card: RunPageLink
+        // OnOpenPage reads is pinned (corpus:"W1 RunObject Tests"/TargetWithSourceTableView_OrNoSourceTable, a Card: RunPageLink
         // shows `id=0 filters=Grp: 2`, RunPageOnRec the host's row 3 and no filters, RunPageView no filters). On a List, RunPageLink
         // and the target's view both apply, a sorting order(descending) view opens on its first row in that order, a where view on
         // its first row, and the action's RunPageView where filter is added while its sorting does not replace the target's
-        // (testpage/RzRunPageLinkView.al, the RZ_Link_* tests). RunPageOnRec, and RunPageView without
+        // (corpus:"LT RZ RunPageLink View", the RZ_Link_* tests). RunPageOnRec, and RunPageView without
         // RunPageLink, on such a List are not pinned: an assumption.
         let target_view = al_ir::ObjectFacts::of(obj).has_source_table_view;
         // RunPageMode = Create beside them: the target's OnOpenPage sees the handed record, then the new row starts blank,
-        // a linked field stamped (pages/W1RunObject.al:388 Create_WithOnRec_Link_View, a Card: `id=3`, `filters=Grp: 2`,
-        // `filters=`; testpage/PnGRunObjectOptions.al:65 CreateModeCombinations, a Card with RunPageOnRec
-        // `Card.OnNewRecord;Card.AGCR(,)`, :89 CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
+        // a linked field stamped (corpus:"W1 RunObject Tests"/Create_WithOnRec_Link_View, a Card: `id=3`, `filters=Grp: 2`,
+        // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations, a Card with RunPageOnRec
+        // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
             return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
@@ -435,8 +435,8 @@ impl Session {
         if ro.on_rec {
             // The target's Rec is the STORED row, not what the host's page code left in its buffer,
             // and it carries none of the host's filters (corpus
-            // testpage/TestPageActionRunObjectPageStoredRow_Tests.al:TargetOnOpenPageSeesHostRow,
-            // testpage/TestPageActionRunObjectPageRec_Tests.al:FilteredHostTargetRowSet).
+            // corpus:"TPARPS Tests"/TargetOnOpenPageSeesHostRow,
+            // corpus:"TPARPR Tests"/FilteredHostTargetRowSet).
             let Some(host_rec) = &host_rec else {
                 return unsupported("RunPageOnRec from a page without a source table");
             };
@@ -452,7 +452,7 @@ impl Session {
         if let Some(link) = &ro.link {
             for (at, entry) in link.entries.iter().enumerate() {
                 // `field(filter(F))`: the host's value as a filter text in filter group 0, no filter when it is blank
-                // (pages/link-filter/Y37LinkFilterTests.al:357-383 `LL.open f0=[No.: A1|A3]`).
+                // (corpus:"LT Y37 LF Tests"/LT_C311_RunPageLink_FilterValue `LL.open f0=[No.: A1|A3]`).
                 if let ir::LinkEntry::FieldFilter(pf, hf) = entry {
                     let Some(host_rec) = &host_rec else {
                         return unsupported("RunPageLink from a page without a source table");
@@ -468,6 +468,7 @@ impl Session {
                     r.filters.retain(|f| !(f.group == RUN_LINK_GROUP && f.field == *pf));
                     if let Some(expr) = expr {
                         r.filters.push(FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -483,7 +484,7 @@ impl Session {
                             return unsupported("RunPageLink from a page without a source table");
                         };
                         // The host's current row; a host that shows no row links to the blank value
-                        // (as a part's link does, testpage/parts/TestPartProviderMove.al).
+                        // (as a part's link does, corpus:"PVD Provider Move Tests").
                         if let Some(expr) = self.link_of_host_flow_filter(host_rec, *hf, &ty)? {
                             let Some(expr) = expr else {
                                 continue;
@@ -505,7 +506,7 @@ impl Session {
                         if link.not_blank.contains(&at) {
                             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
                         }
-                        // An empty term selects the rows whose field is blank (testpage/AoTests.al:513-560 RunPageLink, :845-887
+                        // An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
                         // SubPageLink).
                         let ty = table.fields[*pf].ty.clone();
                         let expr = self
@@ -518,6 +519,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.filters.retain(|f| !(f.group == RUN_LINK_GROUP && f.field == field));
                 r.filters.push(FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -541,7 +543,7 @@ impl Session {
 
     /// After a page target closed: the host shows its current row as stored now, and its
     /// OnAfterGetRecord and OnAfterGetCurrRecord ran again for it. The row it holds in `xRec` stays
-    /// the one it loaded (corpus testpage/TestPageActionRunObjectPageRec_Tests.al:
+    /// the one it loaded (corpus:"TPARPR Tests":
     /// HostSaveAfterTheTargetEditedTheRowCarriesXRec, HostOnAfterGetRecordAfterTheTargetWroteTheRow).
     /// Whether the triggers also run when the target wrote nothing is not pinned.
     fn reread_host_row(&mut self, st: &St, always: bool) -> Result<(), Signal> {

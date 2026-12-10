@@ -1,0 +1,15 @@
+{
+  "id": "0c4f6a1e-6b2d-4f8e-9a1c-3e5d7b9f1a64",
+  "name": "Neighbors xRec additive layer",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 51900,
+      "to": 51909
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 //! Members of a RecordRef that is not open and of a KeyRef never assigned, where
-//! tests/al-language/recordref-fieldref/UhUnopenedRecordRef.al:277-764 (codeunit 66991) measures them (al-runner issues 7760,
+//! corpus:"LT UH Unopened RecordRef" (codeunit 66991) measures them (al-runner issues 7760,
 //! 7764, 8084, 8001), and some of them after `Open(0)` and after `Open` then `Clear`, where
-//! tests/al-language/streams/instream-outstream/UhUntouchedStreamsAfter.al:353-380 and :403-421 (codeunit 66996) measure them.
+//! corpus:"LT UH RecordRef After Calls"/AfterOpenZero_Members, corpus:"LT UH RecordRef After Calls"/AfterOpenClear_Members, corpus:"LT UH RecordRef After Calls"/KeyRef_AfterClear_Members (codeunit 66996) measure them.
 //! Every other shape keeps the answer of its owner in `refs.rs` (which refuses it).
 //!
 //! members of a RecordRef that is not open and of a KeyRef never assigned, and `RecordRef.GetTable`
-//! of a Variant that holds no record, where the corpus measures them (UhUnopenedRecordRef.al,
+//! of a Variant that holds no record, where the corpus measures them (corpus:"LT UH Unopened RecordRef",
 //! UhUntouchedStreamsAfter.al); a RecordRef never opened whose Open raised or whose Get left it not
 //! open counts as closed (`after_open_attempt`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
@@ -35,7 +35,7 @@ enum Measured {
     NeverOpened,
 }
 
-/// The members of a RecordRef that is not open that UhUnopenedRecordRef.al measured raising "The record is not open.", with the
+/// The members of a RecordRef that is not open that corpus:"LT UH Unopened RecordRef" measured raising "The record is not open.", with the
 /// call form and the arguments of the probe. `id` is the overload the call site picked, `used` whether the result is used. Each
 /// line cites its step and its tests.
 fn measured_member(id: &str, method: &str, args: &[Value], used: bool) -> Option<Measured> {
@@ -62,7 +62,7 @@ fn measured_member(id: &str, method: &str, args: &[Value], used: bool) -> Option
     }
 }
 
-/// The sources of `CopyLinks` the probe passed (UhUnopenedRecordRef.al:37-46): the Record variable `Rec` and the RecordRef `Src`
+/// The sources of `CopyLinks` the probe passed (corpus:"LT UH Unopened RecordRef"/Try): the Record variable `Rec` and the RecordRef `Src`
 /// just opened (`Src.Open(66990)`), each not temporary, with no filter, standing on no row and with nothing written to its buffer
 /// ([`fresh_source`]). `id` is the overload the call site picked: a Variant argument picks the Variant one (`#3`), which the probe
 /// did not pass; a Record or RecordRef argument picks a typed one (`#1` Record, `#2` RecordRef).
@@ -105,8 +105,8 @@ impl Session {
         let state_measured = match lib {
             LibraryValue::Empty => true,
             LibraryValue::ClosedRecordRef => measured == Measured::NeverOpenedAndClosed,
-            // UhUntouchedStreamsAfter.al:353-379 AfterOpenZero_Members and AfterOpenClear_Members (setups :219-225, members
-            // :228-248): exactly the never-opened-only members raise there.
+            // corpus:"LT UH RecordRef After Calls"/AfterOpenZero_Members, corpus:"LT UH RecordRef After Calls"/AfterOpenClear_Members AfterOpenZero_Members and AfterOpenClear_Members (setups corpus:"LT UH RecordRef After Calls"/Try, members
+            // corpus:"LT UH RecordRef After Calls"/Try): exactly the never-opened-only members raise there.
             LibraryValue::EmptiedRef(EmptiedRef::ClearedOpenRecordRef) => measured == Measured::NeverOpened,
             // And FieldCount after Open(0), pinned below.
             LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef) => {
@@ -118,19 +118,19 @@ impl Session {
             return None;
         }
         // FieldCount of a RecordRef never opened, with the result used, is also pinned by
-        // recordref-fieldref/recordref/RfTOpen.al:191 (Closed_Errors `fieldcount`) and, after `Open(0)`, :630 Open_Zero_Members.
+        // corpus:"LT RfT Open"/Closed_Errors (Closed_Errors `fieldcount`) and, after `Open(0)`, corpus:"LT RfT Open"/Open_Zero_Members#'fieldcount' Open_Zero_Members.
         Some(record_not_open())
     }
 
     /// `Some` with the error of the statement `RecordRef.GetTable(V)` when the Variant `V` holds no record and the shape is
-    /// measured; `None` to go on. Pinned (recordref-fieldref/recordref/GetTableVariantKinds.al): `V` holds nothing, on a RecordRef
-    /// never opened (:79-116: never assigned, a copy, cleared, a parameter) and on one open on a table that is not temporary
-    /// (:154-172, it stays open), "NavVariant variable not initialized."; `V` holds the Integer 5 or the Text 'ALT Universal' on
-    /// a RecordRef never opened (:119-144), the Conversion error naming NavInteger or NavText; the Boolean true, the null Guid, the
-    /// Date 01-02-2020 and the RecordId of table 60000 with key 1 while that row exists (:127-128, :139) on a RecordRef never opened (:133-148),
+    /// measured; `None` to go on. Pinned (corpus:"RRF GetTable Variant Kinds"): `V` holds nothing, on a RecordRef
+    /// never opened (corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_AssertError, corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_TryFunction: never assigned, a copy, cleared, a parameter) and on one open on a table that is not temporary
+    /// (corpus:"RRF GetTable Variant Kinds"/GetTable_UnassignedVariant_OnAnOpenRecordRef, it stays open), "NavVariant variable not initialized."; `V` holds the Integer 5 or the Text 'ALT Universal' on
+    /// a RecordRef never opened (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction), the Conversion error naming NavInteger or NavText; the Boolean true, the null Guid, the
+    /// Date 01-02-2020 and the RecordId of table 60000 with key 1 while that row exists (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction) on a RecordRef never opened (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction),
     /// the Conversion error naming NavBoolean, NavGuid, NavDate or NavRecordId; the Text '' or 'abc' on a RecordRef
-    /// never opened, the Conversion error naming NavText (recordref-fieldref/UhUnopenedRecordRef.al:687
-    /// GetTable_VariantEmptyText, :717 GetTable_VariantTextNonEmpty; steps :225-230 `gt_empty`, :242-247 `gt_text`). A RecordRef emptied by `Clear` or
+    /// never opened, the Conversion error naming NavText (corpus:"LT UH Unopened RecordRef"/GetTable_VariantEmptyText
+    /// GetTable_VariantEmptyText, corpus:"LT UH Unopened RecordRef"/GetTable_VariantTextNonEmpty; steps corpus:"LT UH Unopened RecordRef"/Try `gt_empty`, corpus:"LT UH Unopened RecordRef"/Try `gt_text`). A RecordRef emptied by `Clear` or
     /// `Open(0)` is not one never opened: no probe measured GetTable there.
     pub(crate) fn get_table_variant_not_record(&self, lib: &LibraryValue, arg: Option<&Value>) -> Option<Signal> {
         if self.ret_used {
@@ -166,8 +166,8 @@ impl Session {
 
 impl Session {
     /// The buffer GetTable copies from a Library value `src` (`name` its type) on the RecordRef `lib`: an open RecordRef's.
-    /// A RecordRef that is not open, through a Variant, is a Conversion error (recordref-fieldref/AsRecRefGetTable.al:110
-    /// FromNotOpen); a RecordId through a Variant is one for the measured value only (GetTableVariantKinds.al:139).
+    /// A RecordRef that is not open, through a Variant, is a Conversion error (corpus:"LT AS RecRef GetTable Ref"/FromNotOpen
+    /// FromNotOpen); a RecordId through a Variant is one for the measured value only (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction).
     pub(crate) fn get_table_ref_source(
         &self,
         lib: &LibraryValue,
@@ -193,8 +193,8 @@ impl Session {
 }
 
 impl Session {
-    /// The RecordId GetTableVariantKinds.al:139 hands to GetTable: table 60000 ("ALT Universal") with the key 1, while the
-    /// row it names exists (the probe inserts it, :127-128).
+    /// The RecordId corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction hands to GetTable: table 60000 ("ALT Universal") with the key 1, while the
+    /// row it names exists (the probe inserts it, corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction).
     fn probe_record_id(&self, l: &LibraryValue) -> bool {
         let LibraryValue::RecordId {
             table,
@@ -213,9 +213,9 @@ impl Session {
     }
 
     /// `Some` with "Microsoft.Dynamics.Nav.Runtime.NavKeyRef variable not initialized." (NotInitialized) for the members of a
-    /// KeyRef nothing assigned that UhUnopenedRecordRef.al measured, each with its result used: FieldCount and Active
-    /// (:248-251 `kr_fieldcount`, `kr_active`; tests :727, :737), FieldIndex(1) (:252-256, test :747) and Record (:257-261,
-    /// test :757); and on a KeyRef that held a key, after `Clear`, Active with its result used (UhUntouchedStreamsAfter.al:285-299
+    /// KeyRef nothing assigned that corpus:"LT UH Unopened RecordRef" measured, each with its result used: FieldCount and Active
+    /// (corpus:"LT UH Unopened RecordRef"/Try `kr_fieldcount`, `kr_active`; tests corpus:"LT UH Unopened RecordRef"/KeyRef_FieldCount, corpus:"LT UH Unopened RecordRef"/KeyRef_Active), FieldIndex(1) (corpus:"LT UH Unopened RecordRef"/Try, test corpus:"LT UH Unopened RecordRef"/KeyRef_FieldIndex) and Record (corpus:"LT UH Unopened RecordRef"/Try,
+    /// test corpus:"LT UH Unopened RecordRef"/KeyRef_Record); and on a KeyRef that held a key, after `Clear`, Active with its result used (UhUntouchedStreamsAfter.al:285-299
     /// `TryKeyRef`, test :418; FieldCount there is observed, not asserted, :419). `None` to go on.
     pub(crate) fn keyref_unassigned_measured(
         &self,
@@ -248,7 +248,7 @@ impl Session {
 
 impl Session {
     /// Whether the receiver of a KeyRef method is the variable shape UhUntouchedStreamsAfter.al measured Active on after `Clear`: a declared
-    /// local variable of a procedure of a codeunit (UhUntouchedStreamsAfter.al:285-299 `TryKeyRef`, `KR: KeyRef`), named as such
+    /// local variable of a procedure of a codeunit (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`), named as such
     /// (`blob_transfer::measured_local`). A parameter, a global, an array element and a returned value are not.
     pub(crate) fn keyref_receiver_measured(&self, receiver: Option<&crate::ir::Arg>, f: &crate::Frame) -> bool {
         let slot = match receiver {

@@ -1,17 +1,19 @@
-//! The facts of corpus PR 1829 (al-runner issue 6924, open, not yet merged or pinned: assumption `xrec-insert-delete-call`,
+//! The facts of corpus PR 1829 (merged, not pinned; al-runner issue 6924; assumption `xrec-insert-delete-call`,
 //! table-objects/extensions/xrec-insert-delete/XRecMsTablesTests.al, codeunit "LT XSM Tests") that the gate of
 //! `insert_delete_xrec.rs` reads, one predicate per fact:
 //! - [`MEASURED_1829_TABLES`] (`Session::of_1829`) and [`layout_measured`]: the tables and the layouts of their table
-//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger;
+//!   extensions the cells measure, with at most one declaring extension per app and insert or delete trigger on a 1829 table
+//!   (`Session::placement_pinned`: outside them the extensions' order of a call whose table code names xRec is assumed);
 //! - [`CellReads::measured`]: the record methods on Rec that leave the call measured, by where they run: the reads of Rec's
-//!   identity that Base Application's own subscribers run on the measured tables, and the methods the table's own
+//!   identity that Base Application's own subscribers run, and the methods the table's own
 //!   `OnInsert` or `OnDelete` may run for a single `Insert(true)` or `Delete(true)`;
-//! - `Session::call_site_measured`: the routines a measured call may stand in.
+//! - `Session::call_site_miss`: the routines a measured call may stand in.
 //!
 //! Every other shape keeps main's answer (the gate returns no call).
 //!
-//! Entry points: [`layout_measured`], [`CellReads::measured`], `Session::call_site_measured`.
+//! Entry points: [`layout_measured`], [`CellReads::measured`], `Session::call_site_miss`.
 
+use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallKind;
 use crate::Session;
 use al_builtins::record_op::RecordOp;
@@ -58,11 +60,14 @@ impl ExtLayout {
 ///   or four on Item, as the corpus app set holds them).
 ///
 /// On a table of [`MEASURED_1829_TABLES`] both only with one declaring extension per app and insert or delete trigger: in
-/// the cells one main-app extension declares them (54210-54216), and `ext_validate_order.rs` `cross_app_order` gives the
-/// cells' order (app by dependency) only for one per app; with two, main's id order runs (review of PR 9995 r1, H1).
+/// the cells one main-app extension declares them (54210-54216), and no cell on those tables has two declaring extensions
+/// in one app (review of PR 9995 r1, H1).
 ///
-/// Every other layout keeps main's answer: "XA XSM Many8" and "XA XSM Many10" (:637-738, two and three extensions per app
-/// that declare the same triggers) expect the app order, and the runner runs those in id order.
+/// Every other layout is outside main's placement (`insert_delete_xrec.rs` `Session::placement_pinned`): "XA XSM Many8"
+/// and "XA XSM Many10" (:637-738) on a table outside Microsoft's apps, and more than four extensions on a Microsoft table
+/// (corpus PR 1928, XRecExtOrderTests.al Territory :255, two in each of four apps). Where an extension declares an insert
+/// or delete trigger, the call still serves the copy at the call there, and the extensions' order of a call whose table
+/// code names xRec is assumed.
 pub(super) fn layout_measured(layout: &ExtLayout, microsoft_1829: bool, depends: impl Fn(u32, u32) -> bool) -> bool {
     let apps = &layout.exts;
     let up_to_four = (1..=4).contains(&apps.iter().map(|(_, n)| n).sum::<usize>());
@@ -97,8 +102,6 @@ fn placed_as_b_d_c_main(apps: &[(u32, usize)], depends: impl Fn(u32, u32) -> boo
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CellReads {
     pub(crate) kind: CallKind,
-    /// The call's table is one of [`MEASURED_1829_TABLES`] (`Session::of_1829`).
-    pub(crate) of_1829: bool,
     /// The table's own `OnInsert` or `OnDelete` of a single `Insert(true)` or `Delete(true)` statement runs now
     /// (`insert_delete_xrec.rs` `Session::run_insert_delete_table_trigger`); no cell measures a row of a `DeleteAll` there
     /// (review of PR 9995 r1, H2).
@@ -107,22 +110,23 @@ pub(crate) struct CellReads {
 
 impl CellReads {
     /// Whether record method `method`, run on Rec, leaves the xRec of the extensions' later triggers the caller's record:
-    /// - on a table of [`MEASURED_1829_TABLES`], anywhere in the call, `IsTemporary` and `RecordId`: the reads of Rec's
-    ///   identity that Base Application's own subscribers of those tables run (XRecMsTablesTests.al:109
-    ///   `SalesHeader_Insert_True` and the other Microsoft-table cells, :109-612, where every extension trigger after them
-    ///   still got the caller's record). Neither changes Rec.
+    /// - anywhere in the call, `IsTemporary` and `RecordId`: the reads of Rec's identity that Base Application's own subscribers
+    ///   run (XRecMsTablesTests.al:109 `SalesHeader_Insert_True` and the other Microsoft-table cells, :109-612, where every
+    ///   extension trigger after them still got the caller's record; corpus PR 1885 XRecSitesPurchLineTests.al:94 on Purchase
+    ///   Line). Neither changes Rec; which table runs them is no fact of the xRec.
     /// - in the table's own trigger ("XA XSM Own", XRecMsTablesTests.al): `Validate` (:823, :851), `TestField` (:877, :905),
     ///   `GetFilter` (:931, :961), `LockTable` (:989, :1017) and `CalcFields` (:1043, :1071) in `OnInsert` and `OnDelete`;
-    ///   `Get` of another row in `OnDelete` only (:1207; in `OnInsert` not measured); on a table of
-    ///   [`MEASURED_1829_TABLES`] also Sales Header's `FilterGroup` and `SetView` in `OnInsert` (SalesHeader_Insert_True,
-    ///   :109; the gate reads Rec's view at the extensions' triggers apart) and Item's `FieldNo` and `FieldCaption` in
-    ///   `OnDelete` (Item_Delete_True, :296).
+    ///   `Get` of another row in `OnDelete` only (:1207; in `OnInsert` not measured); `FilterGroup` and `SetView` in
+    ///   `OnInsert` (Sales Header's, SalesHeader_Insert_True, :109; the gate reads Rec's view at the extensions' triggers apart)
+    ///   and `FieldNo` and `FieldCaption` in `OnDelete` (Item_Delete_True, :296).
     ///
     /// Every other method (`Modify`, :1233, :1259, raises in `OnInsert`; `SetRange` changes Rec's view, which the gate reads
     /// apart) keeps the call unmeasured.
     pub(crate) fn measured(self, method: Option<RecordOp>) -> bool {
         let identity = matches!(method, Some(RecordOp::IsTemporary | RecordOp::RecordId));
-        (self.of_1829 && identity) || (self.own_trigger && self.own_trigger_method(method))
+        identity
+            || super::write_call_xrec::measured_act(method)
+            || (self.own_trigger && self.own_trigger_method(method))
     }
 
     fn own_trigger_method(self, method: Option<RecordOp>) -> bool {
@@ -136,21 +140,29 @@ impl CellReads {
                 | RecordOp::CalcFields,
             ) => true,
             Some(RecordOp::Get) => delete,
-            Some(RecordOp::FilterGroup | RecordOp::SetView) => self.of_1829 && insert,
-            Some(RecordOp::FieldNo | RecordOp::FieldCaption) => self.of_1829 && delete,
+            Some(RecordOp::FilterGroup | RecordOp::SetView) => insert,
+            Some(RecordOp::FieldNo | RecordOp::FieldCaption) => delete,
             _ => false,
         }
     }
 }
 
 impl Session {
-    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application, by app id (the cells run
-    /// Base Application's own tables; a table of the same id in another app is not one, recurring-findings item 25).
-    pub(super) fn of_1829(&self, table: usize) -> bool {
+    /// The id of table object `table` when it is a table of Microsoft's Base Application, by app id (the cells of corpus PRs
+    /// 1829 and 2010 run Base Application's own tables; a table of the same id in another app is not one, recurring-findings
+    /// item 25).
+    pub(super) fn base_application_table_id(&self, table: usize) -> Option<u32> {
         let o = &self.engine.program.objects[table];
-        self.of_microsoft_app(o.app)
-            && self.of_base_application(o.app)
-            && o.id.is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
+        (self.of_microsoft_app(o.app) && self.of_base_application(o.app))
+            .then_some(o.id)
+            .flatten()
+    }
+
+    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application
+    /// ([`Self::base_application_table_id`]).
+    pub(super) fn of_1829(&self, table: usize) -> bool {
+        self.base_application_table_id(table)
+            .is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
     }
 
     /// The call of `kind` on table object `table` stands where a measured cell's statement stands: in a `[Test]` method or a
@@ -164,22 +176,28 @@ impl Session {
     /// Not measured, so main's answer: a codeunit's `OnRun` (the cells start it by `Codeunit.Run(Codeunit::X)`; the runner does
     /// not tell that from `Cu.Run()`), a procedure that such a trigger or subscriber called, another trigger, a table event
     /// subscriber.
-    pub(super) fn call_site_measured(&self, kind: CallKind, table: usize) -> bool {
-        if self.no_trigger_frame() {
-            return true;
+    ///
+    /// Not measured: the first fact that does not hold, of the alternative whose frame stands right above the call (the test
+    /// method's frames when it is neither).
+    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize) -> Result<(), ExtXrecMiss> {
+        let direct = self.plain_frames_miss(self.frames.len());
+        if direct.is_ok() {
+            return direct;
         }
         let Some(top) = self.frames.len().checked_sub(1) else {
-            return false;
+            return direct;
         };
         let objects = &self.engine.program.objects;
         let (o, f) = (self.frames[top], &self.call_stack[top]);
         let routine = &objects[o].routines[f.routine];
         if f.event {
-            return false;
+            return direct;
         }
         let trigger = match kind {
             CallKind::Insert => "OnInsert",
             CallKind::Delete => "OnDelete",
+            // No cell starts a Modify or a Rename from another table's trigger or a subscriber (corpus PR 1912).
+            CallKind::Modify | CallKind::Rename => return direct,
         };
         let other_table_trigger = objects[o].kind == ObjKind::Table
             && o != table
@@ -188,16 +206,19 @@ impl Session {
             && routine.name.eq_ignore_ascii_case(trigger)
             && self.statement_table_triggers.contains(&top);
         if other_table_trigger {
-            return self.plain_frames_below(top);
+            return self.plain_frames_miss(top);
         }
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
             && top >= 1
-            && matches!(subscribed.as_slice(), [(p, _)] if objects[*p].kind == ObjKind::Codeunit
-                && self.frames[top - 1] == *p
+            && matches!(subscribed.as_slice(), [(p, _)] if self.frames[top - 1] == *p
+                && objects[*p].kind == ObjKind::Codeunit
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
-        integration_subscriber && self.plain_frames_below(top - 1)
+        if integration_subscriber {
+            return self.plain_frames_miss(top - 1);
+        }
+        direct
     }
 }
 
@@ -234,7 +255,8 @@ mod tests {
         }
         assert!(!layout_measured(&layout([1, 1, 1, 5]), true, cell_apps));
         assert!(!layout_measured(&layout([2, 1, 1, 1]), true, cell_apps));
-        // Many8 and Many10: more than four extensions on a table outside the 1829 tables.
+        // Many8 and Many10: more than four extensions on a table outside the 1829 tables, outside these layouts
+        // (`Session::placement_pinned` is false for them).
         assert!(!layout_measured(&layout([2, 2, 2, 2]), false, cell_apps));
         assert!(!layout_measured(&layout([3, 2, 2, 3]), false, cell_apps));
         // Two extensions of one app declare the same trigger (review of PR 9995 r1, H1): on a 1829 table in no layout; on

@@ -1,9 +1,9 @@
-//! InStream.Read(Text) and Read(Text, Length) on every encoding, as streams/instream-outstream/StreamReadMatrix.al (codeunit
+//! InStream.Read(Text) and Read(Text, Length) on every encoding, as corpus:"LT TF Stream Read Matrix" (codeunit
 //! 67081) observes them: the count, the character codes, EOS and what a second Read(Text) gives for the rest.
 
 use al_testkit::text;
 
-/// Runs the corpus `Run` procedure of StreamReadMatrix.al:56-92 over `bytes` written one Byte at a time through a stream of the
+/// Runs the corpus `Run` procedure of corpus:"LT TF Stream Read Matrix"/Run over `bytes` written one Byte at a time through a stream of the
 /// default encoding. `enc` is `def` (no encoding) or a TextEncoding member; `len` -1 reads without a length.
 fn run(bytes: &str, enc: &str, len: i32) -> String {
     let open = if enc == "def" {
@@ -80,7 +80,7 @@ fn check(bytes: &str, expected: [&str; 15]) {
     }
 }
 
-// StreamReadMatrix.al:145-159 Matrix_Abc.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Abc Matrix_Abc.
 #[test]
 fn abc_without_a_terminator() {
     check(
@@ -105,7 +105,7 @@ fn abc_without_a_terminator() {
     );
 }
 
-// StreamReadMatrix.al:116-130 Matrix_Empty.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Empty Matrix_Empty.
 #[test]
 fn an_empty_stream() {
     check(
@@ -130,7 +130,7 @@ fn an_empty_stream() {
     );
 }
 
-// StreamReadMatrix.al:175-189 Matrix_AbcZero.
+// corpus:"LT TF Stream Read Matrix"/Matrix_AbcZero Matrix_AbcZero.
 #[test]
 fn abc_and_a_zero_byte() {
     check(
@@ -155,7 +155,7 @@ fn abc_and_a_zero_byte() {
     );
 }
 
-// StreamReadMatrix.al:208-222 Matrix_AbcZeroDef.
+// corpus:"LT TF Stream Read Matrix"/Matrix_AbcZeroDef Matrix_AbcZeroDef.
 #[test]
 fn abc_a_zero_byte_and_def() {
     check(
@@ -180,7 +180,7 @@ fn abc_a_zero_byte_and_def() {
     );
 }
 
-// StreamReadMatrix.al:236-250 Matrix_TwoZeros.
+// corpus:"LT TF Stream Read Matrix"/Matrix_TwoZeros Matrix_TwoZeros.
 #[test]
 fn two_zero_bytes() {
     check(
@@ -205,7 +205,7 @@ fn two_zero_bytes() {
     );
 }
 
-// StreamReadMatrix.al:264-278 Matrix_EacuteUtf8.
+// corpus:"LT TF Stream Read Matrix"/Matrix_EacuteUtf8 Matrix_EacuteUtf8.
 #[test]
 fn e_acute_in_utf8() {
     check(
@@ -230,7 +230,7 @@ fn e_acute_in_utf8() {
     );
 }
 
-// StreamReadMatrix.al:291-305 Matrix_EacuteLatin1.
+// corpus:"LT TF Stream Read Matrix"/Matrix_EacuteLatin1 Matrix_EacuteLatin1.
 #[test]
 fn e_acute_in_latin1() {
     check(
@@ -255,7 +255,7 @@ fn e_acute_in_latin1() {
     );
 }
 
-// StreamReadMatrix.al:318-336 Matrix_ByteFF.
+// corpus:"LT TF Stream Read Matrix"/Matrix_ByteFF Matrix_ByteFF.
 #[test]
 fn the_byte_ff() {
     check(
@@ -280,7 +280,7 @@ fn the_byte_ff() {
     );
 }
 
-// StreamReadMatrix.al:350-364 Matrix_TruncatedUtf8.
+// corpus:"LT TF Stream Read Matrix"/Matrix_TruncatedUtf8 Matrix_TruncatedUtf8.
 #[test]
 fn a_truncated_utf8_sequence() {
     check(
@@ -305,7 +305,7 @@ fn a_truncated_utf8_sequence() {
     );
 }
 
-// StreamReadMatrix.al:380-394 Matrix_Crlf.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Crlf Matrix_Crlf.
 #[test]
 fn cr_lf() {
     check(
@@ -330,7 +330,7 @@ fn cr_lf() {
     );
 }
 
-// StreamReadMatrix.al:410-424 Matrix_Utf16Ab.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Ab Matrix_Utf16Ab.
 #[test]
 fn utf16_ab() {
     check(
@@ -355,7 +355,7 @@ fn utf16_ab() {
     );
 }
 
-// StreamReadMatrix.al:439-453 Matrix_Utf16Odd.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Odd Matrix_Utf16Odd.
 #[test]
 fn utf16_with_an_odd_byte() {
     check(
@@ -380,7 +380,7 @@ fn utf16_with_an_odd_byte() {
     );
 }
 
-// StreamReadMatrix.al:469-483 Matrix_EuroUtf8.
+// corpus:"LT TF Stream Read Matrix"/Matrix_EuroUtf8 Matrix_EuroUtf8.
 #[test]
 fn the_euro_sign_in_utf8() {
     check(
@@ -405,7 +405,7 @@ fn the_euro_sign_in_utf8() {
     );
 }
 
-// StreamReadMatrix.al:499-513 Matrix_Utf8Bom.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Utf8Bom Matrix_Utf8Bom.
 #[test]
 fn a_utf8_byte_order_mark() {
     check(
@@ -430,7 +430,7 @@ fn a_utf8_byte_order_mark() {
     );
 }
 
-// StreamReadMatrix.al:529-547 Matrix_Utf16Bom.
+// corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf16Bom.
 #[test]
 fn a_utf16_byte_order_mark() {
     check(
@@ -455,7 +455,7 @@ fn a_utf16_byte_order_mark() {
     );
 }
 
-// streams/PnE04Streams.al:162-183 (`utf16` reads `4|w` of 77 00 F6 00 72 00) and :237-250 (`utf16len4` reads `4|h` of `hey!`):
+// corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator (`utf16` reads `4|w` of 77 00 F6 00 72 00) and corpus:"LT PnE Stream Read"/ReadTextLength_Encodings (`utf16len4` reads `4|h` of `hey!`):
 // bytes written one Byte at a time through a UTF-16 OutStream read otherwise than the matrix shows; that stays refused.
 #[test]
 fn a_utf16_read_of_bytes_written_through_a_utf16_out_stream_is_refused() {
@@ -480,8 +480,8 @@ codeunit 50198 C
 }
 
 // Read(Text) of MS-DOS bytes outside code page 1252 reads each byte as ReadText does: F0 is 218 (Ú), also through a stream
-// of the default encoding (streams/instream-outstream/StreamRawBytes.al P175_Raw_Emoji_Read `utf8 none`, `utf8 msdos`;
-// the 128 high bytes in session-system/Y18NavAppResourceEncodings.al HighBytesMsDos `msdos read`).
+// of the default encoding (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read `utf8 none`, `utf8 msdos`;
+// the 128 high bytes in corpus:"LT Y18 Res Encodings" HighBytesMsDos `msdos read`).
 #[test]
 fn ms_dos_bytes_outside_code_page_1252() {
     assert_eq!(
@@ -495,7 +495,7 @@ fn ms_dos_bytes_outside_code_page_1252() {
 }
 
 // Read(Text) on a UTF-16 stream of a surrogate pair: both units, counted as two characters
-// (streams/instream-outstream/StreamRawBytes.al P175_Raw_Emoji_Read `utf16 utf16` `ret=10;len=4`).
+// (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read `utf16 utf16` `ret=10;len=4`).
 #[test]
 fn a_utf16_surrogate_pair() {
     assert_eq!(
@@ -505,14 +505,14 @@ fn a_utf16_surrogate_pair() {
 }
 
 // Read(Text) on a UTF-8 stream of a 4-byte lead cut at the end with an ASCII byte after it raises
-// (streams/instream-outstream/StreamRawBytes.al P175_Raw_Emoji_Read `trunc utf8`).
+// (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read `trunc utf8`).
 #[test]
 fn a_utf8_lead_cut_at_the_end_by_an_ascii_byte() {
     assert_eq!(run("97, 240, 159, 98", "UTF8", -1), "error InvalidStreamData");
 }
 
 // Read(Text) on a UTF-8 stream of a byte that cannot start a character raises: FC and 80 between ASCII
-// (streams/instream-outstream/StreamRawBytes.al P175_Raw_UUml_Read, P175_Raw_Euro_Read `single utf8`).
+// (corpus:"LT P175 Stream Raw" P175_Raw_UUml_Read, P175_Raw_Euro_Read `single utf8`).
 #[test]
 fn a_utf8_byte_that_cannot_start_a_character() {
     assert_eq!(run("97, 252, 98", "UTF8", -1), "error InvalidStreamData");

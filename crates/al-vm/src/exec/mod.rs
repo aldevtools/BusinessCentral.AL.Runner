@@ -46,6 +46,13 @@ pub(crate) enum Op {
         d: u16,
         i: u32,
     },
+    /// `d := Global i`, the receiver of a builtin that may write it and read nothing it held
+    /// (`single_unmeasured::receiver_unread`): when the value is one it reads nothing of (`unread_value`), a write, so the
+    /// mark of a single instance is not checked; otherwise a read.
+    LoadGlobalUnread {
+        d: u16,
+        i: u32,
+    },
     /// Global `i` is about to be written in place by the next builtin or call (`Clear`, `Get`, a `Find`, `List.Add`, a
     /// `var` argument): the SingleInstance notes count it as a write, not as a read of what it held (ADR-066 amendment 3,
     /// R1). See [`SingleWriteKind`].
@@ -75,6 +82,12 @@ pub(crate) enum Op {
         /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
+    },
+    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
+    /// `Session::store_record_of_variant`).
+    StoreRecordOfVariant {
+        p: u32,
+        a: u16,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -536,6 +549,7 @@ pub(crate) enum AuxSite {
     EnumImpl {
         by_ordinal: Vec<(i32, usize)>,
         unknown: Option<usize>,
+        cast_index: Option<u32>,
     },
     Control {
         control: usize,
@@ -609,7 +623,7 @@ pub(crate) struct ForeachSite {
     pub items: u16,
     pub at: u16,
     /// Registers that hold the List being run over and its version at the start: a change to the list ends the loop with an error
-    /// (collections/RefSemantics.al:Foreach_ListAddWhileIterating).
+    /// (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating).
     pub watch: u16,
     pub ver: u16,
     /// The collection when it is a variable (the text of the error of a .NET variable that holds nothing).

@@ -5,11 +5,11 @@
 //! [`Session::store_variant_copy`] decides for a record. A `try` call yields a Boolean, never a Variant.
 //!
 //! The pinned neighbors stay where they are: a record variable put into a Variant is a by-value copy over an empty table
-//! of its own (recordref-fieldref/recordref/PWRecordMisc.al:234-250, `Interp::write_as`), a temporary record handed to a
-//! Variant parameter keeps its table (PWRecordMisc.al:221-231, `call_inner`).
+//! of its own (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, `Interp::write_as`), a temporary record handed to a
+//! Variant parameter keeps its table (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue, `call_inner`).
 //!
-//! Pinned by tests/al-language/types/variant/VariantFromVariantTempRecord.al (codeunit 96471 "LT VFV Tests"): in its cells
-//! C1-C7 and C9 (C1 :95 to C7 :202, C9 :228; [`Session::measured`]) the new Variant holds a record over the same temporary
+//! Pinned by corpus:"LT VFV Tests" (codeunit 96471 "LT VFV Tests"): in its cells
+//! C1-C7 and C9 (C1 corpus:"LT VFV Tests"/C1_ResultIntoLocalVariant to C7 corpus:"LT VFV Tests"/C7_FilteredTemporaryRecord, C9 corpus:"LT VFV Tests"/C9_TargetAlreadyHoldsAValue; [`Session::measured`]) the new Variant holds a record over the same temporary
 //! table, one table for both holders. Every other temporary record moved that way gets main's store, a by-value copy over an
 //! empty table of its own, and that table is marked (`TempId::mark_rows_unmeasured`): its field values read as on main, every read of its rows and every write
 //! refuses (`Session::store_for`, which every read of rows and every write passes). Anything that is not a temporary
@@ -20,7 +20,7 @@
 //! target keeps `Op::StoreLocal`, whose record branch finds the site by its place; any other target
 //! gets `Op::StoreVariantCopy`; `source_of`: a Variant local or parameter, a global or element, a
 //! procedure call, a ternary of these, an interface method); `Session::store_variant_copy` shares the
-//! table in the cells of types/variant/VariantFromVariantTempRecord.al (`is_cell`,
+//! table in the cells of corpus:"LT VFV Tests" (`is_cell`,
 //! `Session::measured`), and gives every other temporary record main's by-value copy with its rows
 //! marked (`TempId::mark_rows_unmeasured`, al-builtins `value.rs`): `Session::store_for` refuses a
 //! read of its rows or a write, `keep_rows_mark` carries the mark to a copy into another Variant.
@@ -140,8 +140,8 @@ enum Filters {
     OneValueRange,
 }
 
-/// Whether a move of these facts is a cell of tests/al-language/types/variant/VariantFromVariantTempRecord.al (codeunit 96471):
-/// C1 :95, C2 :110, C3 :131, C4 :152, C5 :169, C6 :181, C7 :202, C9 :228. Every cell keeps the rows and the temporary state, and the copy holds the same
+/// Whether a move of these facts is a cell of corpus:"LT VFV Tests" (codeunit 96471):
+/// C1 corpus:"LT VFV Tests"/C1_ResultIntoLocalVariant, C2 corpus:"LT VFV Tests"/C2_ByValueParameterIntoLocalVariant, C3 corpus:"LT VFV Tests"/C3_VarParameterIntoLocalVariant, C4 corpus:"LT VFV Tests"/C4_LocalVariantIntoLocalVariant, C5 corpus:"LT VFV Tests"/C5_ResultIntoGlobalVariant, C6 corpus:"LT VFV Tests"/C6_WriteThroughEitherSide, C7 corpus:"LT VFV Tests"/C7_FilteredTemporaryRecord, C9 corpus:"LT VFV Tests"/C9_TargetAlreadyHoldsAValue. Every cell keeps the rows and the temporary state, and the copy holds the same
 /// table as its source.
 fn is_cell(cell: (Source, Target, Held, Filters)) -> bool {
     use self::{Filters as F, Held as H, Source as S, Target as T};

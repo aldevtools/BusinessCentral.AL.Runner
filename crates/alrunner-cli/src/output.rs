@@ -384,7 +384,7 @@ pub struct RowOf<'a> {
     pub ui_answered: &'a [String],
     pub slept_ms: u64,
     pub assumptions: &'a [al_builtins::assumptions::Assumption],
-    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass only).
+    /// ADR-083 decision 5: the reporter line of a test after a refused step (written for a pass or a failure).
     pub ran_after_refused: Option<&'a str>,
     pub refusal: Option<&'a al_testrun::explain::TestDetail>,
 }
@@ -439,8 +439,8 @@ pub fn test_row(r: RowOf) -> serde_json::Map<String, serde_json::Value> {
     if matches!(r.outcome, Outcome::Pass) && !r.assumptions.is_empty() {
         row.insert("flagged".into(), serde_json::json!(true));
     }
-    // ADR-083 decision 5: a pass after a refused step names it (a failure carries the line in its message).
-    if let (Outcome::Pass, Some(line)) = (r.outcome, r.ran_after_refused) {
+    // ADR-083 decision 5: a pass or a failure after a refused step names it (a failure also carries the line in its message).
+    if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (r.outcome, r.ran_after_refused) {
         row.insert("ranAfterRefused".into(), serde_json::json!(line));
     }
     if let (Outcome::NotRun(_), Some(site)) = (r.outcome, r.refusal) {
@@ -508,6 +508,18 @@ pub fn tdd_block(results: &[&TestResult], all: &[String]) -> Vec<String> {
     out
 }
 
+/// How a row of `tests[]` names its test: `name`, `codeunit`, `codeunitName`, `method`; also a test of serve's
+/// `listTests` (al-runner issue 10245).
+pub fn test_identity(codeunit: u32, codeunit_name: &str, test: &str) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::json;
+    let mut t = serde_json::Map::new();
+    t.insert("name".into(), json!(crate::run::qualified(codeunit, test)));
+    t.insert("codeunit".into(), json!(codeunit));
+    t.insert("codeunitName".into(), json!(codeunit_name));
+    t.insert("method".into(), json!(test));
+    t
+}
+
 /// One row of `tests[]` of the `--output-json` document, also the body of a `test` line of `al-runner serve`.
 pub fn json_row(
     codeunit: u32,
@@ -518,11 +530,7 @@ pub fn json_row(
     time: std::time::Duration,
 ) -> serde_json::Map<String, serde_json::Value> {
     use serde_json::json;
-    let mut t = serde_json::Map::new();
-    t.insert("name".into(), json!(format!("Codeunit{codeunit}.{test}")));
-    t.insert("codeunit".into(), json!(codeunit));
-    t.insert("codeunitName".into(), json!(codeunit_name));
-    t.insert("method".into(), json!(test));
+    let mut t = test_identity(codeunit, codeunit_name, test);
     let (status, message) = match outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
@@ -549,6 +557,38 @@ pub fn json_row(
         t.insert("stackTrace".into(), json!(stack_lines(call_stack).join("\n")));
     }
     t
+}
+
+/// The `frames` of a failed test's line (issue 9985): one object per line of `stackFrames`, in its order (innermost
+/// first). `name` is `Object.Routine`, as the debugger names a frame; `objectType` is BC's name of the kind, as the stack
+/// text and a profile have it (`CodeUnit`, `Table`, ...); `objectId` is left out for an object without one. `file`
+/// (named as `coverage[].file` is), `line` and `column` are where the statement the frame was running starts: the
+/// `Error` call in the innermost frame, the call of the next frame in the others; all three are left out where the run
+/// has no source of it, or `files` no name for its app (`coverage::AppFiles::absolute`).
+pub fn frames_json(
+    frames: &[al_testrun::events::FrameAt],
+    files: &dyn Fn(usize, &str) -> Option<String>,
+) -> serde_json::Value {
+    use serde_json::json;
+    let list = frames.iter().map(|f| {
+        let mut m = serde_json::Map::new();
+        m.insert("name".into(), json!(format!("{}.{}", f.object_name, f.routine)));
+        m.insert(
+            "objectType".into(),
+            json!(al_testrun::profiling::bc_object_type(f.object_kind)),
+        );
+        if let Some(id) = f.object_id {
+            m.insert("objectId".into(), json!(id));
+        }
+        m.insert("routine".into(), json!(f.routine));
+        if let Some((at, file)) = (f.at.as_ref()).and_then(|at| Some((at, files(at.app, &at.file)?))) {
+            m.insert("file".into(), json!(file));
+            m.insert("line".into(), json!(at.line));
+            m.insert("column".into(), json!(at.column));
+        }
+        serde_json::Value::Object(m)
+    });
+    serde_json::Value::Array(list.collect())
 }
 
 /// The clock that stopped a test the time limit stopped (issue 5793): `virtual` when the time its `Sleep` calls asked
@@ -676,8 +716,8 @@ fn suites_of<'a>(
                                 p.push(("stubbed".into(), r.stubs.join(", ")));
                             }
                             p.extend(crate::dev_endpoint_ui::junit_property(r));
-                            // ADR-083 decision 5: the reporter line of a pass after a refused step.
-                            if let (Outcome::Pass, Some(line)) = (&r.outcome, &r.ran_after_refused) {
+                            // ADR-083 decision 5: the reporter line of a pass or failure after a refused step.
+                            if let (Outcome::Pass | Outcome::Fail(_), Some(line)) = (&r.outcome, &r.ran_after_refused) {
                                 p.push(("ran_after_refused".into(), line.clone()));
                             }
                             // ADR-070: why a failed test may pass in BC's order (decision 3), and the carried state a
@@ -755,6 +795,28 @@ pub fn junit_parts(parts: &[JunitPart], wall_s: f64) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    // al-runner issue 10150 / ADR-083 decision 5: a failure after a refused step carries `ranAfterRefused` like a pass.
+    #[test]
+    fn a_failure_after_a_refused_step_has_the_ran_after_refused_field_and_junit_property() {
+        let line = "ran after refused test X (no answer); the missing state may cause this";
+        for (outcome, has) in [
+            (Outcome::Pass, true),
+            (Outcome::Fail(format!("boom\n{line}")), true),
+            (Outcome::NotRun("r".into()), false),
+        ] {
+            let mut res = r(50100, "T", "A", outcome);
+            res.ran_after_refused = Some(line.into());
+            let row = test_row(RowOf::from(&res));
+            assert_eq!(
+                row.get("ranAfterRefused").and_then(|v| v.as_str()),
+                has.then_some(line),
+                "{row:?}"
+            );
+            let xml = junit(&[&res], None, 0.0, &|_, _| false, &[]);
+            assert_eq!(xml.contains("ran_after_refused"), has, "{xml}");
+        }
+    }
 
     #[test]
     fn the_time_line_has_the_total_first_then_compile_run_and_rate() {
@@ -837,6 +899,7 @@ pub(crate) mod tests {
             test: test.into(),
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             coverage: Vec::new(),
@@ -1149,12 +1212,12 @@ pub(crate) mod tests {
             x.contains(&format!("name=\"T2\" time=\"0.000\"><properties><property name=\"assumptions\" value=\"ran-after-refused-step\" /><property name=\"ran_after_refused\" value=\"{line}\" /></properties></testcase>")),
             "{x}"
         );
-        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 1, "{x}");
+        assert_eq!(x.matches("name=\"ran_after_refused\"").count(), 2, "{x}");
         let row = test_row(RowOf::from(&pass));
         assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert_eq!(row["flagged"], serde_json::json!(true));
         let row = test_row(RowOf::from(&fail));
-        assert!(row.get("ranAfterRefused").is_none(), "{row:?}");
+        assert_eq!(row["ranAfterRefused"], serde_json::json!(line));
         assert!(row["message"].as_str().unwrap().ends_with(line), "{row:?}");
         // The console shows a failure's first line; the reporter line goes under it.
         assert!(

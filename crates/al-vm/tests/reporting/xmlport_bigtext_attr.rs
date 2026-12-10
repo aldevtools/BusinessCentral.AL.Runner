@@ -1,7 +1,7 @@
 //! `TextType = BigText` on a text attribute of a table element: its variable is a BigText, an import fills it and an export
-//! writes it (corpus reports/runtime/UReportObjects.al:150, UPropertyTests.al:311-330 `bigLength=8 big=bigvalue`,
-//! :399-400 `BigAttr="big"`). Text and BigText on a text attribute of the root text element and of a table element, and Text on a
-//! container text element, run too (streams/Y72XpTextTypeBlankEnum.al); BigText on a container does not.
+//! writes it (corpus:xmlport:"LT U XmlPort", corpus:"LT U Property Tests"/XmlPort_Import_Occurrence_Validation_TextType `bigLength=8 big=bigvalue`,
+//! corpus:"LT U Property Tests"/XmlPort_Export_OptionalAttributes `BigAttr="big"`). Text and BigText on a text attribute of the root text element and of a table element, and Text on a
+//! container text element, run too (corpus:"LT Y72 XP TextType Enum"); BigText on a container does not.
 
 use al_builtins::native::Signal;
 use al_testkit::run;
@@ -76,7 +76,7 @@ fn a_bigtext_attribute_of_a_table_element_imports_and_exports() {
 
 #[test]
 fn texttype_text_and_bigtext_on_attributes_of_the_root_and_a_table_element_run() {
-    // Y72XpTextTypeBlankEnum.al TextTypeText_OnTextAttribute_ExportImport, TextTypeBigText_RootAttribute.
+    // corpus:"LT Y72 XP TextType Enum" TextTypeText_OnTextAttribute_ExportImport, TextTypeBigText_RootAttribute.
     for schema in [
         "textelement(Root) { textattribute(V) { TextType = BigText; } }",
         "textelement(Root) { textattribute(V) { TextType = Text; } }",

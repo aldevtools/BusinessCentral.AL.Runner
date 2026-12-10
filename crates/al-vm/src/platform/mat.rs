@@ -122,7 +122,7 @@ pub(crate) fn single_value(e: &al_builtins::filter::FilterExpr) -> bool {
 /// pattern (with or without `@`) of ASCII characters, and none matches `name` even without regard to case. A row a
 /// lookup by name finds is still kept only when it passes the filter (`passes` at the end of
 /// [`Mat::found_by_name`]), so such an alternative leaves the row out whether or not its lookup sees the row, which
-/// is pinned only for an alternative of names (metadata/platform-tables/FieldTimestampRowTableTypes.al:103). A part
+/// is pinned only for an alternative of names (corpus:"LT FTS Timestamp Row Types"/ObserveTable). A part
 /// of other characters, or of another kind, is not decided here (al-runner issue 8462).
 fn misses_the_name(alts: &[al_builtins::filter::FilterExpr], name: &Value) -> bool {
     use al_builtins::filter::FilterExpr;
@@ -728,11 +728,11 @@ impl Mat {
     ///
     /// An equality on the name finds the row, with or without a filter on the table number, and next to filters on
     /// its other columns, which apply as on any row: ObsoleteState `No` and `<>Removed`, Type, Class, Enabled, a
-    /// TableNo range of one table and an alternative of two tables (types/AjMisc.al:689-731
-    /// SG_FieldTable_RowVersion_NameWithOtherFilters, :733-748 _NameAlone; Data Type Management.FindFieldByName
-    /// :750-772). A case-insensitive (`@TIMESTAMP`), wildcard (`times*`) or alternative (`timestamp|No.`) filter on
-    /// the name does not see it (:712-717), nor does a not-equal, an `&` of not-equals, a comparison or a range
-    /// (metadata/FieldNameNotEqualFilter.al:57-120). An alternative with a wildcard that cannot match the row's name
+    /// TableNo range of one table and an alternative of two tables (corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters
+    /// SG_FieldTable_RowVersion_NameWithOtherFilters, corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameAlone _NameAlone; Data Type Management.FindFieldByName
+    /// corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_FindFieldByName). A case-insensitive (`@TIMESTAMP`), wildcard (`times*`) or alternative (`timestamp|No.`) filter on
+    /// the name does not see it (corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters), nor does a not-equal, an `&` of not-equals, a comparison or a range
+    /// (corpus:"LT R6 Field Name Filter"/NotEqual_FourAuditNames, corpus:"LT R6 Field Name Filter"/NotEqual_OneName, corpus:"LT R6 Field Name Filter"/OtherOperators). An alternative with a wildcard that cannot match the row's name
     /// leaves it out ([`misses_the_name`]); another form of name filter, and a filter in the OR group, refuse.
     fn found_by_name(&self, t: &TableDef, i: usize, filters: &[FieldFilter], key: usize) -> Result<bool, StoreError> {
         super::refuse_unpinned(filters)?;
@@ -763,8 +763,8 @@ impl Mat {
                 let unseen = match &f.expr {
                     e if single_value(e) => !e.matches_checked(&r[col]),
                     FilterExpr::Like(..) => true,
-                    // An alternative of names does not see it (types/AjMisc.al:712-717; metadata/platform-tables/
-                    // FieldTimestampRowTableTypes.al:103 with :164 on every probed kind of table). An alternative with a
+                    // An alternative of names does not see it (corpus:"LT AJ Misc"/SG_FieldTable_RowVersion_NameWithOtherFilters; metadata/platform-tables/
+                    // corpus:"LT FTS Timestamp Row Types"/ObserveTable with corpus:"LT FTS Timestamp Row Types"/FieldTable_TimestampRow_OwnTemporaryTypeTable on every probed kind of table). An alternative with a
                     // wildcard or a case-insensitive part refuses unless no part can match the row's name (next arm).
                     FilterExpr::Or(alts) if alts.iter().all(|a| matches!(a, FilterExpr::Eq(_))) => true,
                     // An alternative none of whose parts can match the row's name keeps it out whether or not the
@@ -777,7 +777,7 @@ impl Mat {
                         ));
                     }
                     // A not-equal, an `&` of not-equals, a comparison and a range of two names do not see it either, with or
-                    // without the Class, Enabled and ObsoleteState filters (metadata/FieldNameNotEqualFilter.al:57-120, staging
+                    // without the Class, Enabled and ObsoleteState filters (corpus:"LT R6 Field Name Filter"/NotEqual_FourAuditNames, corpus:"LT R6 Field Name Filter"/NotEqual_OneName, corpus:"LT R6 Field Name Filter"/OtherOperators, staging
                     // r6980; al-runner issue 6995).
                     FilterExpr::Ne(_)
                     | FilterExpr::Lt(_)
@@ -988,6 +988,7 @@ mod tests {
             vec![Entry::ok(row(1, "a")), Entry::ok(row(2, "b")).assuming_in(a, vec![1])],
         );
         let name = |v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1054,6 +1055,7 @@ mod tests {
             ],
         );
         let text = |field: usize, v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1096,6 +1098,7 @@ mod tests {
 
     fn id_filter(lo: i32, hi: i32) -> FieldFilter {
         FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 0,
             expr: FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))),
@@ -1120,6 +1123,7 @@ mod tests {
         assert_eq!(m.count(&t, &[id_filter(1, 1)]).ok(), Some(1));
         // A filter on Name would read row 2's value: refused, with the reason.
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1162,6 +1166,7 @@ mod tests {
             ],
         );
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1224,6 +1229,7 @@ mod tests {
             ],
         );
         let name_is_a = FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("a".into())),
@@ -1268,6 +1274,7 @@ mod tests {
             ],
         );
         let name = |n: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(n.into())),
@@ -1327,6 +1334,7 @@ mod tests {
     fn a_big_listing_scanned_again_with_the_same_filters_does_not_look_at_every_row_again() {
         let (t, m) = (table(), big_of(5000));
         let name3 = [FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text("n3".into())),
@@ -1356,6 +1364,7 @@ mod tests {
         let f = [
             id_filter(1000, 1099),
             FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: 1,
                 expr: FilterExpr::Eq(Value::Text("n3".into())),
@@ -1378,6 +1387,7 @@ mod tests {
     fn a_step_of_a_big_listing_does_not_look_at_every_row_for_its_name_only_columns() {
         let t = table();
         let name = |v: &str| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field: 1,
             expr: FilterExpr::Eq(Value::Text(v.into())),
@@ -1427,6 +1437,7 @@ mod tests {
     fn the_band_changes_no_answer_on(t: &TableDef, m: &Mat) {
         use FilterExpr as E;
         let flt = |field, expr| FieldFilter {
+            typed_equal_ends: false,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,

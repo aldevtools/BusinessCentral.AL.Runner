@@ -370,7 +370,7 @@ impl Session {
     /// each global of the instance holds its declared value: AL code cannot tell them apart, `Clear` gives both a fresh
     /// instance and `ClearAll` resets both in place (open corpus PR 1560, codeunits/clear-instance/ClearSharedCodeunit.al,
     /// every cell alike with X unused and used once; assumption clear-shared-codeunit). Only for a codeunit: a report
-    /// variable's first call runs OnInitReport (reports/TestProbeReportContracts.al:ReportVariable_RunTwice_GlobalsReset).
+    /// variable's first call runs OnInitReport (corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset).
     /// The declared values come from `slot_defaults`, never `Session::instance`, which would mark the session's records as
     /// blob copy sources (`blob_transfer::new_variable`). The instance counts so only while no other variable holds it (one
     /// that does sees what is written through it later), and only when its globals hold their declared values by a
@@ -428,7 +428,7 @@ impl Session {
                     })
             }
             // A RecordRef never opened that no other variable holds: what a fresh one holds, every member reads as on one never
-            // opened (recordref-fieldref/UhUnopenedRecordRef.al:487 Untouched_Number). A closed or cleared one holds another
+            // opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number). A closed or cleared one holds another
             // state (al-builtins `recordref_closed.rs`). It has no fingerprint (al-builtins `value_codec`).
             (Value::Library(k, a), Value::Library(_, b)) if *k == al_builtins::library_kind::LibraryKind::RecordRef => {
                 let (Ok(x), Ok(y)) = (a.try_borrow(), b.try_borrow()) else {
@@ -461,9 +461,9 @@ impl Session {
     /// Whether temporary record `a` (held in `rc`) holds what `b`, a fresh variable's temporary record, holds: its table was
     /// never written (no store yet, or one whose change counter never moved, so no row was ever there) and no other record
     /// holds it, and every other part of the record state equals `b`'s. A temporary record's rows are seen only through the
-    /// records that share its table: a second variable has a table of its own (record/TestTempTableContracts.al:37-46), and so
-    /// do a copy made with `Copy(x, false)` (:82-97) and a copy handed by value (:118-126); `Copy(x, true)` (:101-112) and a var
-    /// parameter (:130-138) share it, so a table another record holds (`TempId::sharers`) or a record state another holder
+    /// records that share its table: a second variable has a table of its own (corpus:"Test Temp Table Contracts"/TempOnly_TwoVariables_IsolatedBuffers), and so
+    /// do a copy made with `Copy(x, false)` (corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareFalse_IndependentBuffers) and a copy handed by value (corpus:"Test Temp Table Contracts"/TempVar_PassedByValue_CallerNotAffected); `Copy(x, true)` (corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareTrue_SharedBuffer) and a var
+    /// parameter (corpus:"Test Temp Table Contracts"/TempVar_PassedByRef_CallerSeesInsert) share it, so a table another record holds (`TempId::sharers`) or a record state another holder
     /// holds counts as changed, as does a by-value copy's table and one whose rows are not measured. The table's number
     /// (`temp_id`) is the identity those shares name, and `probed_source` is the Blob probes' mark of the variable
     /// (al-builtins `ProbedSource`): neither is compared. The caller's copy of the globals holds `rc` once besides the
@@ -579,7 +579,7 @@ fn same_view_but_filters(a: &RecordState, b: &RecordState) -> bool {
         && a.ascending == b.ascending
         && a.field_descending == b.field_descending
         && a.auto_calc == b.auto_calc
-        && a.load.request == b.load.request
+        && a.load.list == b.load.list
         && a.load.partial == b.load.partial
         && !a.touched
         && !a.assigned
@@ -652,6 +652,27 @@ impl Session {
     /// store inside the session, AL code never sees it, and al-testrun's watched and partner logins call `left_stamp`
     /// the same way.
     pub fn state_lines(&mut self) -> StateLines {
+        let mut out = self.left_lines(true);
+        self.counter_lines(&mut out);
+        out
+    }
+
+    /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
+    /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
+    /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
+    /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
+    /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
+    pub fn left_lines_but_singles(&mut self) -> StateLines {
+        let mut out = self.left_lines(false);
+        out.lines.push(format!("last error {}", content(&self.last_error)));
+        out.lines.extend(self.read_field_lines());
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] of what [`LeftStamp`] takes; the SingleInstance codeunits' globals only when
+    /// `singles`.
+    fn left_lines(&mut self, singles: bool) -> StateLines {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
@@ -659,7 +680,7 @@ impl Session {
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);
-        for (&o, single) in &stamp.singles {
+        for (&o, single) in stamp.singles.iter().filter(|_| singles) {
             let inst = self.singletons.get(&o).map(|i| i.borrow());
             for (g, fp) in single.globals.iter().enumerate() {
                 let value = inst.as_ref().and_then(|i| i.globals.get(g));
@@ -700,6 +721,12 @@ impl Session {
             self.carried_draws
         ));
         out.lines.push(format!("group1 {}", content(&stamp.group1)));
+        out
+    }
+
+    /// The lines of [`Session::state_lines`] after [`Session::left_lines`]: the counters, the last error, the facts and the
+    /// session fields.
+    fn counter_lines(&mut self, out: &mut StateLines) {
         out.lines.push(format!(
             "counters clock {} draws {} key {} last stamp {} guid key {} draws {} row versions {} committed {}",
             self.waited_ms,
@@ -718,7 +745,6 @@ impl Session {
         // Every field the login image writes or keeps from its target (`login_image/fields.rs`), last: the lines above
         // name what AL code reads, so a difference is named by them first.
         out.lines.extend(self.field_lines());
-        out
     }
 }
 
@@ -875,7 +901,7 @@ codeunit 50104 Driver
         }
     }
 
-    // A report variable's first call runs OnInitReport (reports/TestProbeReportContracts.al:ReportVariable_RunTwice_GlobalsReset),
+    // A report variable's first call runs OnInitReport (corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset),
     // so its first use stays a change.
     #[test]
     fn a_report_global_first_used_is_a_change() {
@@ -894,7 +920,7 @@ codeunit 50104 Driver
     }
 
     // A RecordRef the SingleInstance codeunit holds directly and never opened holds what a fresh one holds: every member reads
-    // as on one never opened (recordref-fieldref/UhUnopenedRecordRef.al:487 Untouched_Number), so it is no change, with no
+    // as on one never opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number), so it is no change, with no
     // mark. One another RecordRef variable holds is a change.
     #[test]
     fn a_never_opened_record_ref_global_is_no_change_unless_shared() {
@@ -1319,7 +1345,7 @@ codeunit 50113 TempDriver
     }
 
     // A temporary table written to (even emptied again), shared with another record (`Copy(x, true)`,
-    // record/TestTempTableContracts.al:101-112) or filtered is a change.
+    // corpus:"Test Temp Table Contracts"/TempVar_Copy_ShareTrue_SharedBuffer) or filtered is a change.
     #[test]
     fn a_written_shared_or_filtered_temporary_record_global_is_a_change() {
         for made in [true, false] {

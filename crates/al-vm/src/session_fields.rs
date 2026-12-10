@@ -163,6 +163,7 @@ macro_rules! session_fields {
                 clock_key: u64,
                 clock_draws: u64,
                 caption_translations: Vec<(String, i32, String)>,
+                full_get_rows: crate::partial::FullGetRows,
                 ui_caption_translated: Vec<(String, i32)>,
             }
             runner {
@@ -223,6 +224,9 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
+                // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
+                xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,
@@ -359,6 +363,7 @@ macro_rules! session_fields {
                 ext_xrec_triggers => |s: &Session| s.ext_xrec_triggers == 0,
                 ext_before_watch => |s: &Session| s.ext_before_watch.borrow().is_empty(),
                 insert_delete_calls => |s: &Session| s.insert_delete_calls.borrow().is_empty(),
+                write_calls => |s: &Session| s.write_calls.borrow().is_empty(),
                 statement_table_triggers => |s: &Session| s.statement_table_triggers.is_empty(),
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).

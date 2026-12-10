@@ -1,6 +1,6 @@
-//! Platform page events on pages without a source table (issue 7430). events/page-events/NoSourcePageEvents.al pins them for a
+//! Platform page events on pages without a source table (issue 7430). corpus:"LT PNS Events" pins them for a
 //! Card, a List, a Worksheet, a ListPlus, a StandardDialog, a NavigatePage, a CardPart and a ListPart (the corpus runs them); a
-//! Role Center opens its parts in its own order there (NoSourcePageEvents.al:1628), which the client does not build, so a Role
+//! Role Center opens its parts in its own order there (corpus:"LT PNS Events"/NoSourceRoleCenter_OpenView_EventLog), which the client does not build, so a Role
 //! Center with such a subscriber is still refused when it opens, before any of its code runs, whatever the event.
 
 use al_builtins::native::Signal;

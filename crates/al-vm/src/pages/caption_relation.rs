@@ -1,5 +1,5 @@
 //! The part a list's caption takes from a DataCaptionFields field with a TableRelation (corpus probe
-//! pages/properties/Y45ListCaptionRelation.al, file header lines 6-11, measured on BC 27.5, 28.5, 29.0 and
+//! corpus:"LT Y45 List Caption Relation", file header lines 6-11, measured on BC 27.5, 28.5, 29.0 and
 //! the BC 29 SaaS sandbox).
 //!
 //! What a list caption adds for a DataCaptionFields field with a TableRelation. Entry points:
@@ -15,7 +15,7 @@ impl Session {
     /// record has the value (:147 List_Dcf_FilterRefNoMissingRef_Caption, :418: no suffix).
     /// A relation with where() clauses, or to a field of a table whose key has several fields, takes the first row of the related
     /// table, in its primary key order, whose related field holds the value: the where() clauses are not applied, and a blank
-    /// DataCaptionFields value of that row is left out (testpage/Y72CaptionRelationWhere.al header;
+    /// DataCaptionFields value of that row is left out (corpus:"LT Y72 Caption Relation Where" header;
     /// Caption_WhereField_OtherTemplate `- BAT ∙ Batch one` for template T2, Caption_WhereField_NoDescription `- OTHER`,
     /// Caption_WhereConst_OneKey `- X2 ∙ y` for a row the const leaves out, `Z9` no suffix). A conditional relation, a where
     /// filter() with operators, and a related row whose DataCaptionFields values are all blank are not pinned.
@@ -68,6 +68,7 @@ impl Session {
             self.store.get(&cx, &related, std::slice::from_ref(&key))
         } else {
             let filters = [al_builtins::filter::FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: at,
                 expr: al_builtins::filter::FilterExpr::Eq(key.clone()),

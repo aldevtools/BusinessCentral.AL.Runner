@@ -1,9 +1,10 @@
 //! `DeleteAll` with row code over two or more rows of a record sorted descending (`Ascending(false)` or
-//! `SetAscending(Field, false)`): the rows are deleted one by one in the record's scan order, each with its row code,
-//! then the next row (al-runner issue 9401; assumption `delete-all-row-code-scan-order`, corpus PR 1659).
+//! `SetAscending(Field, false)`), other than a `DeleteAll(true)` statement of AL code on a Record variable (which runs
+//! through the live cursor of `delete_all.rs`): the rows are deleted one by one in the record's scan order, each with its
+//! row code, then the next row (al-runner issue 9401; assumption `delete-all-row-code-scan-order`, corpus PR 1659).
 //!
-//! `scan_order_measured` is the one predicate for the record and table facts the probe measured; everything else keeps
-//! main's refusal. While it runs, the row code of each row may read no stored row of any table (a record read, or a read
+//! `scan_order_measured` is the one predicate for the record and table facts the probe measured, for this path and the
+//! cursor's; everything else keeps main's refusal. While it runs, the row code of each row may read no stored row of any table (a record read, or a read
 //! without a record operation: `Session::note_row_code_read`), may write no row of the table in any company but the row's
 //! own Delete, may write another table only by an Insert into a database table in the session's company, and may not
 //! commit, roll back or raise an error (none of that is measured): else the run refuses with main's text, and the
@@ -12,6 +13,7 @@
 //!
 //! Entry point: `Session::delete_all_in_scan_order`, called by `delete_all_selected` (delete_all.rs).
 
+use super::insert_delete_xrec::RowOf;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -20,7 +22,7 @@ use al_builtins::assumptions::{Assumption, assume};
 pub(crate) type RowCodeUnmeasured = RefCell<Vec<bool>>;
 
 /// Main's refusal, kept for every shape the probe did not measure.
-const UNMEASURED: &str = "DeleteAll with delete events, database triggers or OnDelete over two or more rows of a record sorted \
+pub(super) const UNMEASURED: &str = "DeleteAll with delete events, database triggers or OnDelete over two or more rows of a record sorted \
                           descending: the order of the row code is not pinned";
 
 impl Session {
@@ -33,7 +35,7 @@ impl Session {
     /// - every table extension delete trigger in the table's own app (tableextension 90664, :113-135);
     /// - a table of the normal type (no `TableType`, :28-111), on a record that never called `ChangeCompany` (the probe's
     ///   records call it nowhere; `ChangeCompany(CompanyName())` and `ChangeCompany('')` leave `company` empty).
-    fn scan_order_measured(&self, t: &TableDef, rec: &Rec) -> bool {
+    pub(super) fn scan_order_measured(&self, t: &TableDef, rec: &Rec) -> bool {
         let table_of_an_app = self.engine.program.objects[t.object as usize]
             .id
             .is_some_and(|id| id < 2_000_000_000);
@@ -88,22 +90,37 @@ impl Session {
         let shared = al_builtins::value::TableGlobals::new_shared();
         for row in rows {
             let row = super::delete_all::row_record(rec, row, &shared);
-            let pk = Self::sql_key(&row, t, &row.borrow().fields);
-            let mark = self.tx.write_log_mark();
-            let temp_writes = self.temp_table_writes(rec)?;
-            self.row_code_unmeasured.borrow_mut().push(false);
-            let deleted = self.delete_row(t, &row, run, None);
-            let unmeasured = self.row_code_unmeasured.borrow_mut().pop().unwrap_or(false);
-            match deleted {
-                Err(Signal::Error(_)) => return unsupported(UNMEASURED),
-                other => other?,
-            };
-            if unmeasured || !self.wrote_measured(t, rec, &pk, mark, temp_writes)? {
-                return unsupported(UNMEASURED);
-            }
+            self.delete_row_in_scan_order(t, rec, &row, run, None)?;
         }
         assume(Assumption::DeleteAllRowCodeScanOrder);
         Ok(Value::Null)
+    }
+
+    /// The `Delete(run)` of `row`, one row of a descending DeleteAll with row code on `rec` (`delete_all`: the caller of a
+    /// statement of AL code, as `delete_row` takes it), refused with main's text once its row code did what the probe did
+    /// not measure ([`Self::delete_all_in_scan_order`]).
+    pub(super) fn delete_row_in_scan_order(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        row: &Rec,
+        run: bool,
+        delete_all: Option<RowOf>,
+    ) -> Result<(), Signal> {
+        let pk = Self::sql_key(row, t, &row.borrow().fields);
+        let mark = self.tx.write_log_mark();
+        let temp_writes = self.temp_table_writes(rec)?;
+        self.row_code_unmeasured.borrow_mut().push(false);
+        let deleted = self.delete_row(t, row, run, delete_all);
+        let unmeasured = self.row_code_unmeasured.borrow_mut().pop().unwrap_or(false);
+        match deleted {
+            Err(Signal::Error(_)) => return unsupported(UNMEASURED),
+            other => other?,
+        };
+        if unmeasured || !self.wrote_measured(t, rec, &pk, mark, temp_writes)? {
+            return unsupported(UNMEASURED);
+        }
+        Ok(())
     }
 
     /// Notes a read of a stored row (any table and company, temporary or not) for every running descending DeleteAll row,
