@@ -573,8 +573,12 @@ codeunit 79629 "NB NU Library"
         SibSeedHost: Record "NB NU Sib Seed Host";
         SibLine: Record "NB NU Sib Line";
         Other: Record "NB NU Other";
+        ClearHost: Record "NB NU Clear Host";
+        SubSeedHost: Record "NB NU Sub Seed Host";
         Line: Record "NB NU Line";
     begin
+        ClearHost.DeleteAll();
+        SubSeedHost.DeleteAll();
         SubHost.DeleteAll();
         AfterSubHost.DeleteAll();
         KeyHost.DeleteAll();
@@ -3134,6 +3138,237 @@ codeunit 79724 "NB NUT OpenEditNewTraced"
         P.Lines.Visible();
         Lib.CheckLog('[H.OnInsert:;]');
         Lib.CheckHosts(2);
+        P.Close();
+    end;
+}
+
+// The host table's OnInsert assigns the key K1, then an OnAfterInsertEvent subscriber clears the key in the page's Rec after
+// the store took K1 (review round 4 H2): the shown key is no longer the stored one. Not measured.
+table 79725 "NB NU Clear Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+        if "No." = '' then
+            "No." := 'K1';
+    end;
+}
+
+codeunit 79726 "NB NU Clear Host Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB NU Clear Host", 'OnAfterInsertEvent', '', false, false)]
+    local procedure ClearKey(var Rec: Record "NB NU Clear Host"; RunTrigger: Boolean)
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('S.OnAfterInsertEvent:' + Rec."No.");
+        Rec."No." := '';
+    end;
+}
+
+page 79727 "NB NU Clear ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Clear Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 79728 "NB NUT KeyClearedAfterInsert"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure KeyCleared_ThenKeyTyped()
+    var
+        P: TestPage "NB NU Clear ListPlus";
+        Host: Record "NB NU Clear Host";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;S.OnAfterInsertEvent:K1;]');
+        if not Host.Get('K1') then
+            Error('no stored host K1');
+        P."No.".SetValue('A1');
+        if Host.Count() <> 1 then
+            Error('host rows after the typed key: %1', Host.Count());
+        P.Close();
+    end;
+}
+
+// The same line insert as "NB NU Seed Host"'s OnInsert, from an OnBeforeInsertEvent subscriber of the host table instead
+// (review round 4 H3): only the seed from the table's OnInsert is measured.
+table 79729 "NB NU Sub Seed Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB NU Log";
+    begin
+        Log.Add('H.OnInsert:' + "No.");
+    end;
+}
+
+codeunit 79730 "NB NU Sub Seed Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB NU Sub Seed Host", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Seed(var Rec: Record "NB NU Sub Seed Host"; RunTrigger: Boolean)
+    var
+        Log: Codeunit "NB NU Log";
+        Line: Record "NB NU Line";
+    begin
+        Log.Add('S.OnBeforeInsertEvent');
+        Line."Line No." := 10000;
+        Line.Note := 'S';
+        Line.Insert();
+    end;
+}
+
+page 79731 "NB NU Sub Seed ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Sub Seed Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 79732 "NB NUT SubscriberSeed"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SubscriberSeed_PartVisible()
+    var
+        P: TestPage "NB NU Sub Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckLog('[S.OnBeforeInsertEvent;H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+}
+
+// The table's OnInsert seeds the part's line on a row New() started (review round 4 H4): the seed is measured on the row
+// OpenNew opened alone (corpus PR 2062 Seed_*), the routes with a host-only insert (Route_*).
+codeunit 79733 "NB NUT SeedNewRoute"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_Seed_PartVisible()
+    var
+        P: TestPage "NB NU Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_Seed_PartVisible()
+    var
+        P: TestPage "NB NU Seed ListPlus";
+        SeedHost: Record "NB NU Seed Host";
+    begin
+        Lib.Initialize();
+        SeedHost."No." := 'H1';
+        SeedHost.Insert(false);
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_Seed_PartVisible()
+    var
+        P: TestPage "NB NU Seed ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if P.Lines.Note.Value() <> 'S' then
+            Error('part note after Visible(): %1', P.Lines.Note.Value());
         P.Close();
     end;
 }

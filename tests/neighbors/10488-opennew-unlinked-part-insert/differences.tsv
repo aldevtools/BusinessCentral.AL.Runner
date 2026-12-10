@@ -62,10 +62,10 @@ NB NUT VetoEditable::Veto_PartEditable	REFUSED the page's OnInsertRecord answere
 NB NUT VetoTwice::VetoTwice_PartVisible	REFUSED Visible on a part without a link after the insert of its new host failed or was vetoed (only Close is pinned)
 NB NUT ErrorColumnValue::Error_ColumnValue	REFUSED a failed insert of a new host that Value() of a part without a link or of one of its columns tried, other than Visible() of the part
 NB NUT TestFieldVisible::TestField_PartVisible	REFUSED an error other than Dialog in the insert of a new host that Visible of its part tried (only Dialog is pinned)
-NB NUT SeedFirst::Seed_PartFirst	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
-NB NUT SeedTracedPart::SeedTracedPart_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
-NB NUT SeedCalledTwoParts::SeedCalledTwoParts_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host
-NB NUT SeedSibling::SeedSibling_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's table its OnInsert inserted)
+NB NUT SeedFirst::Seed_PartFirst	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
+NB NUT SeedTracedPart::SeedTracedPart_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, on a part with a trigger or not alone on its host (not pinned)
+NB NUT SeedCalledTwoParts::SeedCalledTwoParts_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made gave the part rows, on a part with a trigger or not alone on its host (not pinned)
+NB NUT SeedSibling::SeedSibling_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
 NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
 NB NUT ExtTriggerError::ExtTriggerError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
 # The other first calls on a row New() started, on the ListPlus host (review round 3 H1 and H6; corpus PR 2062 round 9).
@@ -81,3 +81,10 @@ NB NUT RouteColumnValue::OpenEditEmptyNew_ColumnValue	ASSUMED new-host-unlinked-
 # A host the table's OnInsert gives a key (review round 3 H3; corpus PR 2062 round 9): main inserts nothing; the head
 # stores the row with that key and keeps it when another key is typed.
 NB NUT KeyAssignedThenKey::KeyAssigned_ThenKeyTyped	ASSUMED new-host-unlinked-part-read (corpus PR 2062: KeyAssigned_ListPlus_PartVisible_ThenKeyTyped)
+# Review round 4 (H2, H3, H4): a host table with an event subscriber (a key cleared after the store, a seed from
+# OnBeforeInsertEvent) and a seed on a row New() started are not measured.
+NB NUT KeyClearedAfterInsert::KeyCleared_ThenKeyTyped	REFUSED the insert of a new host that the first call on a part without a link made, whose table has a table extension or an event subscriber (not pinned)
+NB NUT SeedNewRoute::OpenEditEmptyNew_Seed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
+NB NUT SeedNewRoute::OpenEditNew_Seed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
+NB NUT SeedNewRoute::OpenNewNew_Seed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
+NB NUT SubscriberSeed::SubscriberSeed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made, whose table has a table extension or an event subscriber (not pinned)

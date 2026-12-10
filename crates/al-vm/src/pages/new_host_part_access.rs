@@ -256,7 +256,8 @@ impl Session {
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         let mark = self.tx.write_log_mark();
         self.insert_new_host_for_part(host, m, false, part_visible)?;
-        self.unlinked_insert_wrote_measured(host, child, mark, no_row, part_visible)
+        let seed_measured = part_visible && route == NewRowRoute::OpenNew;
+        self.unlinked_insert_wrote_measured(host, child, mark, no_row, seed_measured)
     }
 
     /// The insert that the first call on part `child` made (or tried) wrote, since `mark`, what one of the measured cells
@@ -264,16 +265,21 @@ impl Session {
     /// - nothing, after a veto or a swallowed error (corpus PR 2062 Veto_*, Error_*, PageError_*, SubscriberError_*: 0 hosts);
     /// - the host's own Insert alone, while no part of the host shows the host's table (every other cell);
     /// - one Insert into the part's table, then the host's, when the part showed no row (Seed_*: the table's OnInsert inserted
-    ///   the line): the part shows it (`show_seeded_part_row`).
+    ///   the line, at Visible() of the part on the row OpenNew opened, `seed_measured`): the part shows it
+    ///   (`show_seeded_part_row`).
     ///
-    /// Anything else (a write to another table, a row seeded into another part, a second row) is refused.
+    /// A stored host's table has no table extension and no event subscriber in every cell: then the table's OnInsert is the
+    /// only code of the insert that can write a row, and nothing changes the page's Rec after the store took its key, so the
+    /// key the page shows is the stored one (`host_stored_by_part_access`). Anything else (a write to another table, a row
+    /// seeded into another part, a second row, a seed on a row New() started, a host table with an extension or a subscriber)
+    /// is refused.
     fn unlinked_insert_wrote_measured(
         &mut self,
         host: &St,
         child: &St,
         mark: crate::state::WriteLogMark,
         no_row: bool,
-        part_visible: bool,
+        seed_measured: bool,
     ) -> Result<bool, Signal> {
         use crate::state::TxWriteKind;
         let host_table = self.table(&self.page_rec(host))?.object;
@@ -303,16 +309,34 @@ impl Session {
                 .collect()
         });
         let host_alone = !shown_tables.contains(&host_table);
+        if !swallowed && !self.host_table_runs_no_other_insert_code(host_table as usize) {
+            return unsupported(
+                "the insert of a new host that the first call on a part without a link made, whose table has a table extension or an event subscriber (not pinned)",
+            );
+        }
         match inserts.as_deref() {
             Some([]) if swallowed => Ok(true),
             Some([h]) if !swallowed && *h == host_table && host_alone => Ok(true),
-            Some([p, h]) if !swallowed && *p == part_table && *h == host_table && host_alone && no_row => {
-                self.show_seeded_part_row(host, child, part_visible)
+            Some([p, h])
+                if !swallowed && *p == part_table && *h == host_table && host_alone && no_row && seed_measured =>
+            {
+                self.show_seeded_part_row(host, child)
             }
             _ => unsupported(
-                "the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's table its OnInsert inserted) (not pinned)",
+                "the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's table its OnInsert inserted at Visible() of the part on the row OpenNew opened) (not pinned)",
             ),
         }
+    }
+
+    /// Whether host table object `table` has no table extension and no event subscriber: its own OnInsert is all the code its
+    /// insert runs (every cell of corpus PR 2042, 2048 and 2062 whose insert stores the host).
+    fn host_table_runs_no_other_insert_code(&self, table: usize) -> bool {
+        let engine = self.engine();
+        engine.program.objects[table]
+            .table
+            .as_ref()
+            .is_some_and(|x| x.extensions.is_empty())
+            && !engine.events.any_subscriber_of(table)
     }
 
     /// How the new row the host stands on was started, for a page the test opened itself (not modal, not a part, its mode
@@ -342,7 +366,7 @@ impl Session {
     /// the part shows it (corpus PR 2062 Seed_{ListPlus,Card,Document}_PartVisible: `shown_note` = `S`, the note of the line
     /// the table's OnInsert inserted). Measured for a part with no page trigger and no other part on the host; any other call
     /// or page is refused.
-    fn show_seeded_part_row(&mut self, host: &St, child: &St, part_visible: bool) -> Result<bool, Signal> {
+    fn show_seeded_part_row(&mut self, host: &St, child: &St) -> Result<bool, Signal> {
         let idx = child.borrow().host.as_ref().map(|(_, i)| *i);
         let plain = {
             let engine = self.engine();
@@ -350,9 +374,9 @@ impl Session {
                 && host.borrow().parts.len() == 1
                 && host.borrow().hidden_parts.is_empty()
         };
-        let Some(idx) = idx.filter(|_| part_visible && plain) else {
+        let Some(idx) = idx.filter(|_| plain) else {
             return unsupported(
-                "the insert of a new host that the first call on a part without a link made gave the part rows, other than at Visible() of a part with no trigger alone on its host (not pinned)",
+                "the insert of a new host that the first call on a part without a link made gave the part rows, on a part with a trigger or not alone on its host (not pinned)",
             );
         };
         self.sync_part(host, idx, child)?;
