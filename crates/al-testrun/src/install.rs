@@ -1496,9 +1496,8 @@ fn open_test_session_company(
     let mut wrote = CompanyOpenWrites::default();
     // The login (`login.rs`, al-runner issue 7343): raised through the dependency apps' OnCompanyOpen and
     // OnCompanyOpenCompleted subscribers (codeunit 151 raises OnAfterInitialization from the first and OnAfterLogin from
-    // the second; corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin,
-    // tests/al-language-install-session/IsInstallSessionTests.al:167), in codeunit id order with the apps under test's own, for a test codeunit that can see what the login
-    // leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
+    // the second; corpus 600cb7324e tests/al-language-install-session/IsInstallSessionTests.al:167), in codeunit id order with the apps under test's own, for a test
+    // codeunit that can see what the login leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
     let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
