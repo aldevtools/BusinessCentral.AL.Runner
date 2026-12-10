@@ -1,0 +1,15 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-106550000001",
+  "name": "Neighbors 10655 host no row part read",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 79650,
+      "to": 79699
+    }
+  ],
+  "dependencies": []
+}

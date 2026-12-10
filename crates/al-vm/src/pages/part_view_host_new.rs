@@ -55,6 +55,7 @@ impl Session {
                 unlinked: false,
                 sibling_parts: false,
                 user_filter: false,
+                temporary: false,
             }
         }
         use PageMethod as M;

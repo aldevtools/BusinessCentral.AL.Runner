@@ -27,6 +27,7 @@ const REFRESH_PAGES: PinnedPart = PinnedPart {
     unlinked: false,
     sibling_parts: false,
     user_filter: false,
+    temporary: false,
 };
 
 /// One exact host-and-part shape measured by the original reporter or corpus PR 1574.
