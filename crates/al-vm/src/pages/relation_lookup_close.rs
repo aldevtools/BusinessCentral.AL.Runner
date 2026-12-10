@@ -18,6 +18,9 @@ use super::relation_lookup_cells::{Cell, CellOrigin, CloseError, MAX_ROWS, MISS,
 use super::*;
 use al_builtins::page_op::PageMethod;
 
+/// The refusal of an error out of the close that no cell of the row has.
+const CLOSE_ERROR_NOT_MEASURED: &str = "an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)";
+
 /// The start of the text of an error out of OnClosePage (`page_close`, corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage).
 pub(crate) const CLOSING_ERRORS: &str = "One or more errors occurred while closing the page.";
 
@@ -556,6 +559,15 @@ impl Session {
         Err(Signal::Error(e))
     }
 
+    /// An error of OnQueryClosePage that a MessageHandler took, out of a close from a List or OpenView whose row has no such error:
+    /// refused (an unhandled one is `relation_lookup_error`).
+    pub(super) fn refuse_relation_query_error(&self, st: &St) -> Result<(), Signal> {
+        if Self::open_is_the_cells(st) && !self.relation_close_errors_served(st, CloseError::Query)? {
+            return unsupported(CLOSE_ERROR_NOT_MEASURED);
+        }
+        Ok(())
+    }
+
     /// An error of OnClosePage `r` when an action or the platform closes the relation's list page from a pinned place: the page
     /// closes, and the error comes out wrapped as at `TestPage.Close()`, for an AL error and for a Confirm no handler took
     /// (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerOkFirstRow_ClosePageError `One or more errors occurred while closing the
@@ -575,10 +587,7 @@ impl Session {
         match self.relation_close_errors_served(st, kind) {
             Ok(true) => {}
             Ok(false) if Self::open_is_the_cells(st) => {
-                return unsupported::<bool>(
-                    "an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
-                )
-                .err();
+                return unsupported::<bool>(CLOSE_ERROR_NOT_MEASURED).err();
             }
             Ok(false) => return None,
             Err(refused) => return Some(refused),

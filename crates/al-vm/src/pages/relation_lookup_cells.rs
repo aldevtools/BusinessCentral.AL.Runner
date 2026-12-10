@@ -79,6 +79,18 @@ pub(crate) enum CellOrigin {
     Card,
 }
 
+/// What a GoToKey does on a lookup page of a List after the handler changed, inserted or deleted a related row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GotoAfterChange {
+    /// The earlier GoToKey, which reads the table (the plain page: its open is the earlier path's).
+    Earlier,
+    /// The move goes to the row the window kept at the open (corpus-pr2114:"CEM Lookup Bare More Tests"
+    /// `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`).
+    Snapshot,
+    /// No cell measures it: the move refuses when the table is no longer the window.
+    Refuse,
+}
+
 /// The most related rows a cell has; a table with more has no row (`relation_origin` reads one more to see it).
 pub(super) const MAX_ROWS: usize = 4;
 
@@ -104,10 +116,8 @@ pub(crate) struct Cell {
     pub(super) confirm_error: Modes,
     /// The modes in which the handler raises an error before it asks for any close (no call, or a GoToKey to a missing key).
     pub(super) handler_error: Modes,
-    /// A GoToKey to a row of the window moves to the row the window kept at the open, also when the handler changed the table
-    /// since (corpus-pr2114:"CEM Lookup Bare More Tests" `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_*`); every
-    /// other row refuses a GoToKey after a changed related row.
-    pub(super) goto_snapshot: bool,
+    /// What a GoToKey does after the handler changed a related row.
+    pub(super) goto: GotoAfterChange,
     /// An error of the handler after OK leaves the row in the field (BT `*HandlerOkThenError_Error` `fieldAfter`).
     pub(super) writes_before_error: bool,
     /// The page opens as the earlier path opens it (no OnOpenPage, no row trigger): a handler mode, an error or a veto the row
@@ -128,7 +138,11 @@ const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStar
         close_error: NONE,
         confirm_error: NONE,
         handler_error: NONE,
-        goto_snapshot: false,
+        goto: if matches!(page, CodePage::Plain) {
+            GotoAfterChange::Earlier
+        } else {
+            GotoAfterChange::Refuse
+        },
         writes_before_error: false,
         main_open: matches!(page, CodePage::Bare),
     }
@@ -165,14 +179,14 @@ const CELLS: &[Cell] = &[
     // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
     // handler changes the code table, then GoToKey C2 and OK.
     Cell {
-        goto_snapshot: true,
+        goto: GotoAfterChange::Snapshot,
         main_open: true,
         ..cell(Plain, List, 3, BLANK, GO1)
     },
     // LT ListFieldHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2*,PicksC1*}_NoError (C2 of three); BM
     // ListFieldHolds_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}.
     Cell {
-        goto_snapshot: true,
+        goto: GotoAfterChange::Snapshot,
         ..cell(Plain, List, 3, MIDDLE_OF_3, BASIC | GOTO_SECOND | GOTO_FIRST)
     },
     // LT ListFieldHoldsNoRow_Lookup_Handler{OkFirstRow,Returns}_NoError (C9).

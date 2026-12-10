@@ -423,6 +423,7 @@ impl Session {
                     return r;
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                self.refuse_relation_query_error(st)?;
                 st.borrow_mut().close.refused_by_error();
                 // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
                 // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another

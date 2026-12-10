@@ -9,7 +9,7 @@
 //! The close, the write-back and the errors are `relation_lookup_close.rs`.
 
 use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
-use super::relation_lookup_cells::{CellOrigin, CodePage, MAX_ROWS};
+use super::relation_lookup_cells::{CellOrigin, CodePage, GotoAfterChange, MAX_ROWS};
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
 
@@ -174,10 +174,12 @@ impl Session {
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Action)
             .collect();
-        let card_page = program.objects[object]
+        let card_page_value = program.objects[object]
             .properties
             .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("cardpageid"));
+            .find(|(k, _)| k.eq_ignore_ascii_case("cardpageid"))
+            .map(|(_, v)| v.trim().trim_matches('"'));
+        let card_page = card_page_value.is_some();
         let open_text = page
             .triggers
             .iter()
@@ -209,6 +211,7 @@ impl Session {
                     && c.ext_triggers.is_empty()
                     && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
             })
+            && card_page_value.is_none_or(|v| Self::card_page_is_plain(&engine, v))
             && page.ext_triggers.iter().all(|(n, _, _)| n != QUERY)
             && !engine.events.is_subscribed(object, "onqueryclosepageevent")
             && !engine.events.any_missing_of(object)
@@ -239,6 +242,32 @@ impl Session {
             want.push((subs[0].object, subs[0].routine, added_text(ev, 'b', true)?));
         }
         bodies_are(&engine, &want).then_some(shape)
+    }
+
+    /// The page a CardPageID names is a Card with no trigger, no extension, no subscriber and a field of Rec without trigger for
+    /// every control, as the cells' card pages are (corpus-pr2059:"CEM Lookup Trigger Tests" page K's "CEM Code Card",
+    /// corpus-pr2114:"CEM Lookup Bare Tests" "CEM Code Card N"): the value is read, the lookup page never opens it.
+    fn card_page_is_plain(engine: &Engine, name: &str) -> bool {
+        let found = engine
+            .program
+            .objects
+            .iter()
+            .position(|o| o.is_kind(al_ir::ObjKind::Page) && super::relation_lookup::named(o, name));
+        found.is_some_and(|i| {
+            engine.object_facts[i].page_type == Some(ir::PageType::Card)
+                && !engine.events.any_subscriber_of(i)
+                && engine.program.objects[i].page.as_ref().is_some_and(|p| {
+                    p.triggers.is_empty()
+                        && p.extensions.is_empty()
+                        && p.ext_triggers.is_empty()
+                        && p.controls.iter().all(|c| {
+                            c.kind == ir::ControlKind::Field
+                                && matches!(c.binding, ir::Binding::Field(_))
+                                && c.triggers.is_empty()
+                                && c.ext_triggers.is_empty()
+                        })
+                })
+        })
     }
 
     /// The start of the lookup from a List: what the field held, against the related rows of the cells (`rows`: the rows of the
@@ -310,9 +339,10 @@ impl Session {
     }
 
     /// GoToKey on a relation lookup page of a List with a row of the table of cells, to a row of its window:
-    /// - a row with `goto_snapshot` (the plain page over three rows) moves to the row the window kept at the open, also when the
-    ///   handler changed, inserted or deleted a related row since (corpus-pr2114:"CEM Lookup Bare More Tests"
-    ///   `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`);
+    /// - a row with `GotoAfterChange::Snapshot` (the plain page over three rows) moves to the row the window kept at the open, also
+    ///   when the handler changed, inserted or deleted a related row since (corpus-pr2114:"CEM Lookup Bare More Tests"
+    ///   `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`); the other plain page rows take
+    ///   the earlier GoToKey (`Earlier`);
     /// - on every other page the view must still be the snapshot, else the move refuses (no cell measures it); a page whose open
     ///   deferred its reads then moves to the row of the window and reads nothing and runs no trigger (corpus-pr2059:"CEM Lookup
     ///   Trigger Tests":227-483 `R:D1; R:D2; R:D3; R:D2;` after a GoToKey to the second row, `R:D1; R:D2; R:D3; R:D1;` after one to
@@ -326,7 +356,11 @@ impl Session {
         want: &[Value],
         result_used: bool,
     ) -> Result<Option<Value>, Signal> {
-        let Some(cell) = st.borrow().relation_cell.filter(|c| c.origin != CellOrigin::Card) else {
+        let Some(cell) = st
+            .borrow()
+            .relation_cell
+            .filter(|c| c.origin != CellOrigin::Card && c.goto != GotoAfterChange::Earlier)
+        else {
             return Ok(None);
         };
         let row = st
@@ -344,7 +378,7 @@ impl Session {
             };
         };
         let rec = self.page_rec(st);
-        if !cell.goto_snapshot {
+        if cell.goto == GotoAfterChange::Refuse {
             // The window is the snapshot the open took: a handler that changed a related row (an ordinary Record variable) before
             // the GoToKey leaves the page showing rows no cell measured, so the move refuses when the view is not the snapshot.
             let view = self.view_rows(&rec, MAX_ROWS + 1)?;

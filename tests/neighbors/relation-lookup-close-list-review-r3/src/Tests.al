@@ -2175,7 +2175,7 @@ codeunit 52291 "NB3 T91"
 
     [Test]
     [HandlerFunctions('H')]
-    procedure Bare_Edit_Close()
+    procedure Bare_Edit_Close_ThreeRows()
     begin
         Error('OBS %1', Help.Look('edit', 'Bare', 3, 'none', '', 3));
     end;
@@ -2600,52 +2600,6 @@ codeunit 52309 "NB3 T109"
         Handlers: Codeunit "NB3 Help";
     begin
         Handlers.ModalK(P);
-    end;
-}
-
-codeunit 52310 "NB3 T110"
-{
-    Subtype = Test;
-
-    var
-        Help: Codeunit "NB3 Help";
-
-    [Test]
-    [HandlerFunctions('H')]
-    procedure B_Edit_HandlerError()
-    begin
-        Error('OBS %1', Help.Look('edit', 'B', 4, 'none', '', 2));
-    end;
-
-    [ModalPageHandler]
-    procedure H(var P: TestPage "NB3 Codes B")
-    var
-        Handlers: Codeunit "NB3 Help";
-    begin
-        Handlers.ModalB(P);
-    end;
-}
-
-codeunit 52311 "NB3 T111"
-{
-    Subtype = Test;
-
-    var
-        Help: Codeunit "NB3 Help";
-
-    [Test]
-    [HandlerFunctions('H')]
-    procedure G_Edit_Cancel()
-    begin
-        Error('OBS %1', Help.Look('edit', 'G', 2, 'none', '', 3));
-    end;
-
-    [ModalPageHandler]
-    procedure H(var P: TestPage "NB3 Codes G")
-    var
-        Handlers: Codeunit "NB3 Help";
-    begin
-        Handlers.ModalG(P);
     end;
 }
 

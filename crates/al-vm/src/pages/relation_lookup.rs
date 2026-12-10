@@ -285,7 +285,7 @@ pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
 }
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
-fn named(o: &al_ir::Object, n: &str) -> bool {
+pub(super) fn named(o: &al_ir::Object, n: &str) -> bool {
     o.name.eq_ignore_ascii_case(n) || o.id.is_some_and(|i| i.to_string() == n)
 }
 
