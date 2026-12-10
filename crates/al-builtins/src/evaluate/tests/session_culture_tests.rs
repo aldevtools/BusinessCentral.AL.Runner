@@ -31,7 +31,7 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
         |ctx: &mut crate::native::tests::TestCtx, text: &str| match de_read(ctx, Value::Decimal(Decimal::ZERO), text) {
             Ok((Value::Boolean(true), Value::Decimal(d))) => Some(d),
             Ok((Value::Boolean(false), _)) => None,
-            other => panic!("{text}: {:?}", other.is_err()),
+            other => panic!("{text}: the read answered neither a value nor false"),
         };
     let half = Decimal::new(5, 1);
     assert_eq!(dec(&mut ctx, "-0,5"), Some(-half));
@@ -53,7 +53,7 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
                 de_read(&mut ctx, Value::Decimal(Decimal::ZERO), text),
                 Ok((Value::Boolean(false), _))
             ),
-            "{text:?}"
+            "text {text}"
         );
         assert_eq!(
             crate::native::Ctx::last_error(&ctx).message,
@@ -105,7 +105,7 @@ fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
                 de_read(&mut ctx, Value::Date(0, false), text),
                 Err(Signal::Unsupported(_))
             ),
-            "{text:?}"
+            "text {text}"
         );
     }
     let ms = 9 * 3_600_000 + 5 * 60_000 + 7 * 1000;
@@ -215,6 +215,6 @@ fn a_de_de_session_raises_the_measured_temporal_error_texts() {
     ctx.result_ignored = true;
     match de_read(&mut ctx, Value::Date(0, false), "00.00.0000") {
         Err(Signal::Error(e)) => assert_eq!(e.message, entity),
-        other => panic!("statement date error: {:?}", other.is_err()),
+        other => panic!("statement date error: the read did not raise"),
     }
 }
