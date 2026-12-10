@@ -1112,6 +1112,13 @@ impl Session {
     /// calls a procedure on Rec: the procedure shares it, so its write shows at every later site of the operation (corpus PR 2109
     /// XRecOwnWritesTests.al `Rename_TR_Proc*`, `Rename_ER_Proc*`, `Rename_SBR_Proc*`, `Rename_EAR_Proc*`).
     pub(super) fn rename_trigger_xrec(&self, rc: &Rec, f: &Frame) -> Option<Rec> {
+        // A Rename that opened no call (the caller's view is not measured): its trigger's xRec is the one xRec of the operation too.
+        if let Some((_, r, x)) = self.instance_rec_xrec(f)
+            && Rc::ptr_eq(&r, rc)
+            && self.xrec_operation.of_unmeasured_rename(&x)
+        {
+            return Some(x);
+        }
         let call = self.live_write_call(rc)?;
         if call.kind != CallKind::Rename {
             return None;

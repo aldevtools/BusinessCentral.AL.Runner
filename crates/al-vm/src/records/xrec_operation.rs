@@ -119,9 +119,28 @@ pub(crate) struct XrecOperation {
     rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
+    /// The xRecs (addresses) of the triggers of a `Rename` that opened no call (`write_call_xrec` answered `None`: the caller's
+    /// view is not measured), while they run: a view method on one refuses (`Session::xrec_view_write`).
+    unmeasured_rename_xrecs: Vec<usize>,
 }
 
 impl XrecOperation {
+    /// Whether `x` is the xRec of a running `Rename` that opened no call.
+    pub(crate) fn of_unmeasured_rename(&self, x: &super::Rec) -> bool {
+        self.unmeasured_rename_xrecs
+            .contains(&(std::rc::Rc::as_ptr(x) as usize))
+    }
+
+    /// The triggers of a `Rename` that opened no call (`start`) run with `x`, or return.
+    pub(crate) fn unmeasured_rename_runs(&mut self, x: &super::Rec, start: bool) {
+        let at = std::rc::Rc::as_ptr(x) as usize;
+        if start {
+            self.unmeasured_rename_xrecs.push(at);
+        } else {
+            self.unmeasured_rename_xrecs.retain(|p| *p != at);
+        }
+    }
+
     /// A table extension trigger of a row of a `DeleteAll(true)` got a served xRec (`insert_delete_xrec.rs`): neither 1864
     /// nor 1876 measures a Variant that keeps it, so clause (1) keeps main's refusal for the rest of the session.
     pub(crate) fn note_delete_all_row_xrec(&mut self) {

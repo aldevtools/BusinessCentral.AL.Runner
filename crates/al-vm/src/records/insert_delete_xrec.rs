@@ -1025,7 +1025,7 @@ impl Session {
         if !super::write_call_xrec::writes_view(Some(method)) || matches!(method, RecordOp::Copy | RecordOp::Clear) {
             return Ok(());
         }
-        if self.xrec_of_live_rename(x) {
+        if self.xrec_of_live_rename(x) || self.xrec_operation.of_unmeasured_rename(x) {
             // Rule 6 for a Rename: the view holds until the extension's `OnRename` and is the caller's again at the After sites.
             return Err(Signal::unsupported(format!(
                 "Record.{}() on the xRec of a Rename: its view is Rec's until the extension's OnRename and the caller's again after (corpus PR 2109 rule 6), not measured",
