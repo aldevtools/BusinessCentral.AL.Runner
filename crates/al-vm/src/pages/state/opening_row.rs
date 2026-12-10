@@ -54,11 +54,6 @@ impl OpeningRow {
         *self = taken;
     }
 
-    /// The mark stands for a Rec with no stored row (`left_without_stored_row`).
-    pub fn without_stored_row(&self) -> bool {
-        self.first_last_only
-    }
-
     /// The reason the opening row is not pinned, while it still is the page's row.
     pub fn unmeasured(&self) -> Option<&str> {
         self.unmeasured.as_deref()
@@ -92,7 +87,6 @@ mod tests {
     fn a_start_without_a_stored_row_allows_first_and_last_only() {
         let mut row = OpeningRow::default();
         row.left_without_stored_row("why".into());
-        assert!(row.without_stored_row());
         assert!(row.move_started(PageMethod::GoToKey).is_none());
         assert!(row.move_started(PageMethod::GoToRecord).is_none());
         assert!(row.move_started(PageMethod::Next).is_none());
@@ -101,7 +95,6 @@ mod tests {
         row.restore(taken);
         assert_eq!(row.unmeasured(), Some("why"));
         row.left_unmeasured("again".into());
-        assert!(!row.without_stored_row());
         assert!(
             row.move_started(PageMethod::GoToKey).is_some(),
             "a pinned start allows GoToKey"

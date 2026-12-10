@@ -1,10 +1,9 @@
 //! A page whose open cannot tell which row it opens on (al-runner issue 10012): the open goes on, and the refusal waits for
 //! the first call that can observe that row. The open sites that do not pin the row (`pages/open/page_open.rs`
 //! `rec_moved_by_onopenpage`, `read_rec_in_its_key`, `open_on_rec_moved_by_onopenpage`, `pages/open/temp_list_key.rs`) call `leave_opening_row_unmeasured` with the refusal they raised before, and open on the
-//! first row of the view, which nothing reads while the mark stands. A Rec on a start no stored row matches (a request page,
-//! a Card or List in a key outside a modal run, a flat temporary Worksheet) goes the same way through
-//! `leave_opening_row_without_stored_row` and the assumption `opening-row-no-stored-row` (corpus PR 1902): only First and Last
-//! may leave that mark. Every other such start keeps its refusal at the open.
+//! first row of the view, which nothing reads while the mark stands. A Rec on a start no stored row matches goes the same way
+//! when it is a measured cell of corpus PR 1902 (`open/unstored_start.rs`, assumption `opening-row-no-stored-row`, marked at
+//! the open): only First and Last may leave that mark. Every other such start keeps its refusal at the open.
 //!
 //! What observes the opening row, each refused with that reason (`refuse_unmeasured_opening_row`):
 //! - page code: every routine of the page or of a part of it run by the test client (`Session::page_call`: triggers,
@@ -26,7 +25,6 @@
 //! `PageState::opening_row` (`pages/state/opening_row.rs`).
 
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageOp, PageRecv};
 
 /// The page triggers that run on the row the page opens on.
@@ -42,8 +40,8 @@ const ROW_EVENTS: [&str; 2] = ["onaftergetrecordevent", "onaftergetcurrrecordeve
 impl Session {
     /// The open of `st` cannot tell which row it opens on; `why` is the refusal it raised before. A page whose row triggers
     /// (its own or an extension's) or row event subscribers run at the open observes the row there: refused now. So is a Rec
-    /// that is not a stored row (its primary key no row has, or values its row does not hold) unless the caller serves it
-    /// (`leave_opening_row_of_a_modal_list`). Otherwise the page records `why` and the caller opens it on the first row of its
+    /// that is not a stored row (its primary key no row has, or values its row does not hold): the measured ones go through
+    /// `leave_unstored_start` (`open/unstored_start.rs`), not through here. Otherwise the page records `why` and the caller opens it on the first row of its
     /// view.
     pub(super) fn leave_opening_row_unmeasured(&mut self, st: &St, why: &str) -> Result<(), Signal> {
         self.refuse_row_observed_at_open(st, why)?;
@@ -54,49 +52,28 @@ impl Session {
         Ok(())
     }
 
-    /// A List run modally outside lookup mode, over a database or temporary source, in a key other than the primary key: a Rec
-    /// that is a stored row leaves it as `leave_opening_row_unmeasured` does, any other Rec goes through
-    /// `opening-row-no-stored-row` (corpus PR 1902 ListDbKey_Modal_*, ListTempKey_Modal_*: First and Last only).
-    pub(super) fn leave_opening_row_of_a_modal_list(&mut self, st: &St, why: &str) -> Result<(), Signal> {
-        if self.rec_is_its_stored_row(st)? {
-            self.leave_opening_row_unmeasured(st, why)
-        } else if self.page_rec(st).borrow().filters.is_empty() {
-            self.leave_opening_row_without_stored_row(st, why)
-        } else {
-            unsupported(why.to_string())
-        }
-    }
-
     /// The Rec of `st` holds the values of the row its primary key names.
-    fn rec_is_its_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn rec_is_its_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         Ok(self
             .stored_row(&rec)?
             .is_some_and(|row| Self::same_values(&row, &rec.borrow().fields)))
     }
 
-    /// The same for a Rec with no stored row, served through `opening-row-no-stored-row` (corpus PR 1902): the page opens on
-    /// the first row of its view and only First and Last may leave it. A page with a part or a hidden part keeps `why`. The
-    /// assumption is marked when such a move answers true (`opening_row_call`): a test that refuses at a read is not flagged.
-    pub(super) fn leave_opening_row_without_stored_row(&mut self, st: &St, why: &str) -> Result<(), Signal> {
-        if !Self::without_parts(st) {
+    /// A page whose row triggers (its own or an extension's) or row event subscribers run at the open observes the row there.
+    fn refuse_row_observed_at_open(&self, st: &St, why: &str) -> Result<(), Signal> {
+        if self.row_observed_at_open(st) {
             return unsupported(why.to_string());
         }
-        self.refuse_row_observed_at_open(st, why)?;
-        st.borrow_mut().opening_row.left_without_stored_row(why.to_string());
         Ok(())
     }
 
-    /// A page whose row triggers (its own or an extension's) or row event subscribers run at the open observes the row there.
-    fn refuse_row_observed_at_open(&self, st: &St, why: &str) -> Result<(), Signal> {
+    /// A row trigger of `st` (its own or an extension's) or a row event subscriber runs at the open.
+    pub(super) fn row_observed_at_open(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
-        if ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(st, t))
+        ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(st, t))
             || ROW_EVENTS.iter().any(|e| engine.events.is_subscribed(object, e))
-        {
-            return unsupported(why.to_string());
-        }
-        Ok(())
     }
 
     /// The reason the row `st`, or the page it is a part of, opened on is not pinned, until the page opens again or a move
@@ -149,11 +126,9 @@ impl Session {
             return f(self);
         };
         let r = f(self);
-        if matches!(r, Ok(Value::Boolean(true))) {
-            if taken.without_stored_row() {
-                assume(Assumption::OpeningRowNoStoredRow);
-            }
-        } else if let Some(st) = page.as_ref().and_then(std::rc::Weak::upgrade) {
+        if !matches!(r, Ok(Value::Boolean(true)))
+            && let Some(st) = page.as_ref().and_then(std::rc::Weak::upgrade)
+        {
             st.borrow_mut().opening_row.restore(taken);
         }
         r

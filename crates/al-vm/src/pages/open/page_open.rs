@@ -1187,27 +1187,18 @@ impl Session {
         {
             return refuse("with find or record triggers");
         }
-        // Rec after OnOpenPage, against its stored row, with and without a filter. Served (`opening-row-no-stored-row`,
-        // corpus PR 1902 Req_NoRow_*, Req_Changed_*, Req_Filtered_*): no stored row, values its row does not hold, and a filter
-        // with the stored row unchanged. A stored row unchanged and unfiltered is pinned (above). The rest keeps the refusal.
+        // Rec after OnOpenPage, against its stored row. A stored row unchanged and unfiltered is pinned (above). Every other
+        // start is a measured cell of corpus PR 1902 (`unstored_start.rs`: Req_NoRow_*, Req_Changed_*, Req_Filtered_*) or keeps
+        // the refusal main raised for it.
         let filtered = !rec.borrow().filters.is_empty();
         let stored = self.stored_row(&rec)?;
-        let unchanged = stored
-            .as_ref()
-            .is_some_and(|row| Self::same_values(row, &rec.borrow().fields));
-        match (stored.is_some(), unchanged, filtered) {
-            (true, true, false) => Ok(true),
-            (false, _, false) => self
-                .leave_opening_row_without_stored_row(st, &why("on a key no row has"))
-                .map(|()| false),
-            (true, false, false) => self
-                .leave_opening_row_without_stored_row(st, &why("holding values its stored row does not"))
-                .map(|()| false),
-            (true, true, true) => self
-                .leave_opening_row_without_stored_row(st, &why("with a filter set"))
-                .map(|()| false),
-            _ => refuse("with a filter set"),
-        }
+        let what = match &stored {
+            _ if filtered => "with a filter set",
+            None => "on a key no row has",
+            Some(row) if Self::same_values(row, &rec.borrow().fields) => return Ok(true),
+            Some(_) => "holding values its stored row does not",
+        };
+        self.leave_unstored_start(st, &why(what)).map(|()| false)
     }
 
     /// A Card or List over a database table opened without a record, in a key other than the primary key, whose Rec is still the
@@ -1253,7 +1244,7 @@ impl Session {
     /// (`"No." := 'C'` without a read opens on `C|bravo`: the stored row's Name is what the key finds from),
     /// QS_KeyWhere_Card_GetD `O:D;R:D;R:C;C:C;` (D is outside the view's WHERE, read all the same), QS_KeyWhere_Card_Run_GetD
     /// (Page.Run). A card run modally does not read first (QS_KeyDesc_Card_RunModal_FindLast `O:D;R:D;C:D;`); a list run modally
-    /// in such a key, and a key no row has, are not pinned (a Rec on a primary key no row has: `leave_opening_row_without_stored_row` for a Card or List outside a modal run, else refused at the open; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
+    /// in such a key, and a key no row has, are not pinned (a Rec that is not a stored row: `leave_unstored_start`; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
     /// (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`). True when the open left the opening row unmeasured: the page opens on its first row.
     pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1287,7 +1278,7 @@ impl Session {
         if st.borrow().modal && !worksheet {
             if self.is_list(st) {
                 return self
-                    .leave_opening_row_of_a_modal_list(
+                    .leave_opening_row_in_a_key(
                         st,
                         "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
                     )
@@ -1298,13 +1289,10 @@ impl Session {
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
             let why = "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)";
-            // Served (`opening-row-no-stored-row`, corpus PR 1902 CardDbKey_*, ListDbKey_*, CardDbSetKey_*, ListDbSetKey_*): a
-            // Card or List opened outside a modal run, without a filter on Rec.
-            if !worksheet && !st.borrow().modal && rec.borrow().filters.is_empty() {
-                self.leave_opening_row_without_stored_row(st, why)?;
-                return Ok(true);
-            }
-            return unsupported(why);
+            // A measured cell (`unstored_start.rs`, corpus PR 1902 CardDbKey_*, ListDbKey_*, CardDbSetKey_*, ListDbSetKey_*) opens
+            // on the first row; any other is refused.
+            self.leave_unstored_start(st, why)?;
+            return Ok(true);
         }
         self.populate_current(st).map(|()| false)
     }

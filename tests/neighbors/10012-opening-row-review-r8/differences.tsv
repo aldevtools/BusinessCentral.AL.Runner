@@ -1,0 +1,6 @@
+# key	entry
+# Main refused these at the open. The head serves the measured cells of corpus PR 1902 (merged, not yet in the pin), flagged at the open.
+# Every other test of this app differs from a measured cell in one fact and refuses at the open on both sides.
+ORE Tests::ListMissingKey_RunModal_First	ASSUMED opening-row-no-stored-row corpus PR 1902 ListDbKey_Modal_First
+ORE Tests::ReqInsideFilter_FirstThenOK	ASSUMED opening-row-no-stored-row corpus PR 1902 Req_Filtered_First
+ORE Tests::ListMissingKey_HelperOpensAndDropsTheHandle	ASSUMED opening-row-no-stored-row corpus PR 1902 ListDbKey_Open_First (the open alone; flagged at the open)
