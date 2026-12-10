@@ -782,16 +782,7 @@ impl<'a> Compiler<'a> {
             E::BaseInstance => {
                 self.emit(Op::BaseInstance { d });
             }
-            E::Ternary(c, a, b) => {
-                let jf = self.cond_jump(c, 0)?;
-                self.expr_into(a, d)?;
-                let jend = self.emit(Op::Jump { t: 0 });
-                let else_at = self.here();
-                self.patch(jf, else_at);
-                self.expr_into(b, d)?;
-                let end = self.here();
-                self.patch(jend, end);
-            }
+            E::Ternary(c, a, b) => self.ternary_into(c, a, b, d)?,
             E::InterfaceTest { value, objects, cast } => {
                 let a = self.expr_any(value)?;
                 self.aux(
@@ -917,6 +908,19 @@ impl<'a> Compiler<'a> {
         let a = self.expr_any(inner)?;
         let why = why.to_string();
         self.aux(AuxSite::Fit { max, why }, d, a);
+        Ok(())
+    }
+
+    /// `c ? a : b`: each branch writes its value into `d`.
+    fn ternary_into(&mut self, c: &'a ir::Expr, a: &'a ir::Expr, b: &'a ir::Expr, d: u16) -> R<()> {
+        let jf = self.cond_jump(c, 0)?;
+        self.expr_into(a, d)?;
+        let jend = self.emit(Op::Jump { t: 0 });
+        let else_at = self.here();
+        self.patch(jf, else_at);
+        self.expr_into(b, d)?;
+        let end = self.here();
+        self.patch(jend, end);
         Ok(())
     }
 
