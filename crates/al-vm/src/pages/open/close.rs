@@ -606,7 +606,7 @@ impl Session {
         handed: &Option<Rec>,
         answer: &Value,
     ) -> Result<(), Signal> {
-        self.sourceless_hand_back_measured(st)?;
+        self.sourceless_hand_back(st)?;
         let statement = st.borrow().statement_run;
         let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
             || (statement && (a == "OK" || a == "Cancel"))));

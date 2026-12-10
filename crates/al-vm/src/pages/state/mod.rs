@@ -559,6 +559,9 @@ pub struct PageState {
     /// The static `Page.Run(Id, Rec)` or `Page.RunModal(Id, Rec)` of AL code runs this page with a record and no field number
     /// (`PageState::static_run`).
     pub static_run_record_only: bool,
+    /// The static `Page.Run` or `Page.RunModal` that runs this page, as its call site declares it and as it ran
+    /// (`pages/sourceless_list_call.rs`). Set once, on the fresh state the call makes; `None` on every other page.
+    pub static_call: Option<crate::pages::StaticRunCall>,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through

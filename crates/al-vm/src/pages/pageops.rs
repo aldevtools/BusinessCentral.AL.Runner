@@ -1,5 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
-use super::no_source_events::RunRecord;
+use super::sourceless_list_call::{HandedRecord, RunMethod, StaticRunCall};
 use super::*;
 use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
@@ -101,6 +101,7 @@ impl Session {
             }
             None if method == PageOp::PageRunStatic || method == PageOp::PageRunModalStatic => {
                 let used = self.ret_used;
+                let declared = self.static_run_args.take();
                 // The run names its page by id and hands a record (`PageRunCall::of_static`).
                 let (by_id, record_arg) = (
                     matches!(args.first(), Some(Value::Integer(_))),
@@ -250,6 +251,15 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                // The call as its site declares it and as it runs, for the cells of `sourceless_list_call.rs`.
+                st.borrow_mut().static_call = declared.map(|args| StaticRunCall {
+                    args,
+                    method: if modal { RunMethod::RunModal } else { RunMethod::Run },
+                    result_used: used,
+                    id_zero: n == 0,
+                    record: HandedRecord::of(record.as_ref()),
+                    install: self.install_run_without_client(),
+                });
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
@@ -271,25 +281,7 @@ impl Session {
                         }
                     }
                 }
-                // The record the probe handed: a Record variable of the database, no filter, no marks, no other company
-                // (corpus PR 2024); a temporary record, a filtered one and a RecordRef in a Variant keep main's answer.
-                let handed = match (&record, args.get(1)) {
-                    (None, _) => RunRecord::None,
-                    (Some(_), Some(Value::Record(r)))
-                        if {
-                            let r = r.borrow();
-                            !r.temporary
-                                && r.filters.is_empty()
-                                && r.marks.is_empty()
-                                && !r.marked_only
-                                && r.company.is_none()
-                        } =>
-                    {
-                        RunRecord::Plain
-                    }
-                    _ => RunRecord::Other,
-                };
-                self.sourceless_static_list_run(&st, handed, field, by_id && n != 0)?;
+                self.sourceless_list_record_check(&st)?;
                 // `--dev-endpoint-ui` (al-runner issue 3697): the measured shape gets the dev endpoint's answer.
                 if let Some(v) =
                     self.dev_endpoint_page_run(&st, method == PageOp::PageRunModalStatic, record.is_some() || field)

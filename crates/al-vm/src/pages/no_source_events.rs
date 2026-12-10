@@ -53,25 +53,6 @@ const HANDLER_ERROR_CLOSE_TYPES: [&str; 3] = ["navigatepage", "cardpart", "listp
 /// (corpus:"LT PNS Events"/NoSourceCard_RunModal_Cancel_EventLog, corpus:"LT PNS Events"/NoSourceList_RunModal_Cancel_EventLog List, corpus:"LT PNS Events"/NoSourceWorksheet_RunModal_Cancel_EventLog Worksheet, corpus:"LT PNS Events"/NoSourceListPlus_RunModal_Cancel_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceStdDialog_RunModal_Cancel_EventLog StandardDialog).
 const LOOKUP_CANCEL_TYPES: [&str; 6] = ["", "card", "list", "worksheet", "listplus", "standarddialog"];
 
-/// The `Editable` values of a List over no table that corpus PR 2024 measured for a static run.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::pages) enum NoSourceListEditable {
-    /// No Editable property (the pins of corpus:"LT PNS Events"/NoSourceList_RunModal_OK_EventLog are this page).
-    Unset,
-    /// `Editable = false`.
-    False,
-}
-
-/// The record a static `Page.Run` or `Page.RunModal` was handed.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::pages) enum RunRecord {
-    None,
-    /// A Record variable of the database with no filter, mark or other company.
-    Plain,
-    /// A temporary or filtered record, or a RecordRef.
-    Other,
-}
-
 /// What OpenNew does on a page over no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum NoSourceNew {
@@ -91,99 +72,11 @@ const RAISED: [&str; 4] = [
 
 impl Session {
     /// Whether `st` is a page over no table, not a request page (it has its own rules), of a page type in `types`.
-    fn no_source_of(&self, st: &St, types: &[&str]) -> bool {
+    pub(in crate::pages) fn no_source_of(&self, st: &St, types: &[&str]) -> bool {
         let object = st.borrow().object as usize;
         !self.has_source(st)
             && !self.is_request_page(st)
             && types.contains(&self.engine.object_facts[object].page_type_lower())
-    }
-
-    /// The `Editable` of a List over no table that a static `Page.Run` or `Page.RunModal` runs, when it is one of the two values
-    /// the probe of corpus PR 2024 measured (`Unset`, `False`); a List with Editable = true, a property, a control other than a field or a page extension the probe pages lacked, another page type, a page with a
-    /// source table and a request page give `None` and keep what they had.
-    pub(in crate::pages) fn no_source_static_list(&self, st: &St) -> Option<NoSourceListEditable> {
-        if !self.no_source_of(st, &["list"]) {
-            return None;
-        }
-        let object = st.borrow().object as usize;
-        let only_measured_properties = self.engine.program.objects[object].properties.iter().all(|(k, _)| {
-            ["PageType", "ApplicationArea", "UsageCategory", "Editable"]
-                .iter()
-                .any(|p| k.eq_ignore_ascii_case(p))
-        });
-        // The probe pages had field controls only and no page extension; a part, an action, a group or an extension may add an
-        // open or close trigger or an action the probe did not run.
-        let only_measured_layout = self.engine.program.objects[object]
-            .page
-            .as_ref()
-            .is_some_and(|p| p.extensions.is_empty() && p.controls.iter().all(|c| c.kind == al_ir::ControlKind::Field));
-        if !only_measured_properties || !only_measured_layout {
-            return None;
-        }
-        match self.object_property(object, "Editable") {
-            None => Some(NoSourceListEditable::Unset),
-            Some(v) if v.eq_ignore_ascii_case("false") => Some(NoSourceListEditable::False),
-            Some(_) => None,
-        }
-    }
-
-    /// A static `Page.Run` or `Page.RunModal` of a List over no table (`no_source_static_list`), checked before anything opens.
-    /// A Record variable of the database (`RunRecord::Plain`) handed to it is of another table than the page's, which BC
-    /// refuses with `The table IDs do not match.` before a trigger, an event or the handler runs, whether the result is used
-    /// (corpus PR 2024: Unset_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch, Unset_RunModalIdRec_Statement_TableIdMismatch,
-    /// Unset_RunModalIdRec_InIf_TableIdMismatch, Unset_RunIdRec_TableIdMismatch and the same for False;
-    /// `assumption sourceless-list-record-table-mismatch`). Install code keeps the install rule first (`run_page_ui_with`: it
-    /// refuses a record there, and nothing measured the error's priority). The other shapes (a temporary or filtered record, a
-    /// RecordRef, a field argument, a page name, id 0, Editable = true, another page type) keep what they had.
-    pub(in crate::pages) fn sourceless_static_list_run(
-        &self,
-        st: &St,
-        handed: RunRecord,
-        field: bool,
-        explicit_id: bool,
-    ) -> Result<(), Signal> {
-        if handed != RunRecord::Plain || field || !explicit_id || self.install_run_without_client() {
-            return Ok(());
-        }
-        if self.no_source_static_list(st).is_none() {
-            return Ok(());
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessListRecordTableMismatch);
-        Err(table_id_mismatch())
-    }
-
-    /// After the TestPage handler of a static `Page.RunModal` whose result is used ran, over a page with no table: main read the
-    /// page's Rec for the hand-back (`empty_open_hand_back`) and panicked for `Page.RunModal(0, Rec)` and for a List with
-    /// `Editable = false`. The List of the probe (`no_source_static_list` = `False`, an explicit id) answers as the pinned List
-    /// with Editable unset does: OK reads LookupOK, Cancel LookupCancel with one more OnAfterGetCurrRecord pair after the
-    /// handler (corpus PR 2024: False_RunModalId_OK_ActionAndEventLog, False_RunModalId_Cancel_ActionAndEventLog;
-    /// `assumption sourceless-list-readonly-runmodal`). The rest of the shapes main panicked on stay not run.
-    pub(in crate::pages) fn sourceless_hand_back_measured(&self, st: &St) -> Result<(), Signal> {
-        let (static_lookup, zero) = {
-            let s = st.borrow();
-            (
-                s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run,
-                s.lookup_page_from_table,
-            )
-        };
-        let object = st.borrow().object as usize;
-        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
-        let readonly = self
-            .object_property(object, "Editable")
-            .is_some_and(|v| v.eq_ignore_ascii_case("false"));
-        let main_read_rec = static_lookup
-            && !self.has_source(st)
-            && (zero || list && readonly && self.object_property(object, "SourceTableTemporary").is_none());
-        if !main_read_rec {
-            return Ok(());
-        }
-        if !zero && self.no_source_static_list(st) == Some(NoSourceListEditable::False) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessListReadonlyRunmodal);
-            return Ok(());
-        }
-        unsupported(
-            "the hand-back of Page.RunModal over a page without a source table, other than the measured read-only List (not pinned)",
-        )
     }
 
     /// A page over no table of a page type corpus:"LT PNS Events" pins for open and close.

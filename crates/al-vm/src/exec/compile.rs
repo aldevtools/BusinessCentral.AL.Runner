@@ -74,6 +74,7 @@ fn compile_form(
         debug,
         params: r.params,
         by_var: &r.by_var,
+        globals: &program.objects[o].globals,
         ret_local: r.ret_local,
         trigger: r.is_trigger,
         kept_params: if kept {
@@ -133,6 +134,8 @@ struct Compiler<'a> {
     params: usize,
     /// Which parameters are `var`.
     by_var: &'a [bool],
+    /// The globals of the routine's object.
+    globals: &'a [ir::Slot],
     /// The local of the named return value.
     ret_local: Option<usize>,
     /// The routine is a trigger.
@@ -699,6 +702,11 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
+                    static_run: crate::pages::StaticRunArgs::of_site(*id, args, |p| match p {
+                        ir::Place::Local(i) => self.locals_ty.get(*i),
+                        ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
+                        _ => None,
+                    }),
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });

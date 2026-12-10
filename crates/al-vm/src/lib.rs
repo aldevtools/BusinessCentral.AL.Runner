@@ -1103,6 +1103,9 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The arguments of the static `Page.Run` or `Page.RunModal` about to run, as its call site declares them
+    /// (`BuiltinSite::static_run`): set by the call site, taken by the run (`pages/pageops.rs`).
+    pub(crate) static_run_args: Option<crate::pages::StaticRunArgs>,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1585,6 +1588,7 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            static_run_args: None,
             exited_with_value: false,
             field_error_form: None,
             error_finals: None,
