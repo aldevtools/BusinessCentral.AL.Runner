@@ -247,13 +247,16 @@ pub struct FieldWrite {
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
-/// Both frames measured the same values, so one match serves both. A Variant is served by the Integer it holds: an
-/// Integer in a Variant is BC's Integer whether a typed Integer (LTP89IsMisc.al:175, :196), a local option's member
-/// constant (:187, :208) or a record Option field's member constant filled it, and the last two write as the Integer 1
-/// does in both frames and by both calls, corpus PR 2088 (merged at 245ca3a4, not yet pinned),
-/// FvcOptionMemberVariantIntoDate.al:121-397. An Option variable and an Enum fill a Variant with an Option
-/// (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option field's value, as no `Value::Integer`, so
-/// this answer does not take them.
+/// Both frames measured the same values, so one match serves both. A Variant is served by the Integer 0, 1 or 31 it
+/// holds when written, whatever filled it. The measured sources: a literal (corpus PRs 1629 and 1984 above); the member
+/// constant B of a local option and of a record Option field, corpus PR 2088 (merged at 245ca3a4, not yet pinned),
+/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (open draft, at 9bb2fc35, observe run
+/// 48495340149), FvcVariantIntegerSourcesIntoDate.al:158-1090: a typed Integer local (1 and 31), `I * 1`, a stored
+/// row's Integer field, an Integer procedure result, `FieldRef.Value` of an Integer field, `Row.O::A`, a Variant set to
+/// an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to 1 (that frame only). Each
+/// holds an Integer at the write and writes as the typed Integer does. An Option variable and an Enum fill a Variant
+/// with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option field's value, as no
+/// `Value::Integer`, so this answer does not take them.
 /// The record state and the steps before the write are no
 /// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the

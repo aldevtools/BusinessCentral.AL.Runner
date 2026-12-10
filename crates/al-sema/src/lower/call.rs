@@ -404,7 +404,8 @@ impl Lowerer<'_> {
     ///   routine (the parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of
     ///   FvcIntegerIntoDateAssertError.al:40 and :179, the Variant parameter `X` of FvcTemporalIntoNumberPlaces.al:787,
     ///   the Variant parameter `V` of corpus PR 2088's FvcOptionMemberVariantIntoDate.al:100-109 and its local `V` at
-    ///   :167 and :229).
+    ///   :167 and :229, the Variant parameter `V` and local `V` of corpus PR 2097's
+    ///   FvcVariantIntegerSourcesIntoDate.al:121-146 and :227).
     ///
     /// They tell al-builtins `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering
     /// knows that, since the run-time value of a Variant holding an Integer is that Integer. Each writes as

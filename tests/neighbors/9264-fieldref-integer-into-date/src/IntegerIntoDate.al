@@ -7,7 +7,10 @@
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
 // RecordRef.Open. Corpus PR 2088 (merged at 245ca3a4, FvcOptionMemberVariantIntoDate.al:121-397) measured a Variant filled
 // with an Option member constant, the record's (V := Row.O::B) or a local option's (V := LocalO::B): it holds the Integer 1
-// and its write gives the same answers (OptionMember_ tests). Head gives the error on BC 28 and 29, typed and in a Variant,
+// and its write gives the same answers (OptionMember_ tests). Corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al at
+// 9bb2fc35, run 48495340149) measured nine other sources of the Integer (a typed Integer, an expression, a stored field, a
+// procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or inside the TryFunction): each writes
+// as the Integer does (Reached_Variant tests). Head gives the error on BC 28 and 29, typed and in a Variant,
 // flagged with fieldref-value-integer-into-date; BC 27 keeps main's conversion error on every test. A Variant that holds no
 // Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
@@ -2070,6 +2073,126 @@ codeunit 50331 "FND Tests"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
+    // Other sources of the Integer in the Variant, in the shape of corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al
+    // at 9bb2fc35): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1 after
+    // an Option. The Variant copied from another Variant is no source 2097 wrote. The write reads only the Integer the
+    // Variant holds, so head serves each.
+    [Test]
+    procedure Reached_VariantTypedInteger_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        I := 1;
+        V := I;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantIntegerExpression_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        I: Integer;
+        V: Variant;
+    begin
+        I := 1;
+        V := I * 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Reached_VariantIntegerField_TryFunction_Value()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        Row.K := 1;
+        Row.N := 1;
+        Row.Insert();
+        Clear(Row);
+        Row.Get(1);
+        V := Row.N;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantRecordOptionMemberA_AssertError_Assign()
+    var
+        Row: Record "FND Row";
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := Row.O::A;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('0'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Reached_VariantReassignedAfterOption_TryFunction_Assign()
+    var
+        LocalO: Option A,B,C;
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        LocalO := LocalO::B;
+        V := LocalO;
+        V := 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantCopiedFromVariant_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        V2: Variant;
+    begin
+        V2 := 31;
+        V := V2;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('31'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
     // A lone asserterror and a used TryFunction in the OnRun of a Codeunit.Run whose result is used.
     [Test]
     procedure Unmeasured_Int1_LoneAssertInUsedCodeunitRun()
@@ -2617,8 +2740,9 @@ codeunit 50334 "FND Same Tests"
 
 }
 
-// A Variant that holds no Integer: main's answers, kept. A codeunit of its own, so the refusals of Byte and BigInteger,
-// on both binaries, flag no test of another codeunit.
+// A Variant that holds no Integer when written: main's answers, kept. An Option, an Enum, a Duration or a Boolean keeps main's
+// error; a Byte, a Char, a BigInteger or a Decimal keeps main's refusal. A codeunit of its own, so those refusals, on both
+// binaries, flag no test of another codeunit.
 codeunit 50335 "FND Variant Same Tests"
 {
     Subtype = Test;
@@ -2640,6 +2764,9 @@ codeunit 50335 "FND Variant Same Tests"
         E: Enum "FND Enum";
         B: Byte;
         Bi: BigInteger;
+        C: Char;
+        Dec: Decimal;
+        Du: Duration;
         RR: RecordRef;
         FR: FieldRef;
         V: Variant;
@@ -2670,6 +2797,31 @@ codeunit 50335 "FND Variant Same Tests"
                 begin
                     Bi := 1;
                     V := Bi;
+                end;
+            'char':
+                begin
+                    C := 1;
+                    V := C;
+                end;
+            'decimal':
+                begin
+                    Dec := 1;
+                    V := Dec;
+                end;
+            'duration':
+                begin
+                    Du := 1;
+                    V := Du;
+                end;
+            'boolean':
+                V := true;
+            'enum_literal':
+                V := "FND Enum"::B;
+            'integer_then_option':
+                begin
+                    V := 1;
+                    LocalO := LocalO::B;
+                    V := LocalO;
                 end;
         end;
         ClearLastError();
@@ -2713,6 +2865,42 @@ codeunit 50335 "FND Variant Same Tests"
     procedure Same_VariantBigInteger_TryFunction()
     begin
         VariantNoInteger('biginteger', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantChar_TryFunction()
+    begin
+        VariantNoInteger('char', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantDecimal_AssertError()
+    begin
+        VariantNoInteger('decimal', 'asserterror');
+    end;
+
+    [Test]
+    procedure Same_VariantDuration_TryFunction()
+    begin
+        VariantNoInteger('duration', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantBoolean_AssertError()
+    begin
+        VariantNoInteger('boolean', 'asserterror');
+    end;
+
+    [Test]
+    procedure Same_VariantEnumLiteral_TryFunction()
+    begin
+        VariantNoInteger('enum_literal', 'try');
+    end;
+
+    [Test]
+    procedure Same_VariantIntegerThenOption_AssertError()
+    begin
+        VariantNoInteger('integer_then_option', 'asserterror');
     end;
 }
 
