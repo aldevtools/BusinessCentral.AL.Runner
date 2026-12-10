@@ -42,7 +42,7 @@ enum Shape {
 /// How the walk reached each JSON cell, by address: as a value of a kind (`Some`), or as a child of a tree (`None`).
 pub(crate) type JsonKinds = HashMap<usize, Option<LibraryKind>>;
 
-fn is_json(kind: &LibraryKind) -> bool {
+pub(crate) fn is_json(kind: &LibraryKind) -> bool {
     matches!(
         kind,
         LibraryKind::JsonObject | LibraryKind::JsonArray | LibraryKind::JsonToken | LibraryKind::JsonValue
@@ -143,10 +143,10 @@ impl Maker<'_> {
             Shape::Object(entries) => JsonNode::Object(
                 entries
                     .iter()
-                    .map(|(k, id)| (k.clone(), self.library_handle(*id)))
+                    .map(|(k, id)| (k.clone(), self.json_handle(*id)))
                     .collect(),
             ),
-            Shape::Array(items) => JsonNode::Array(items.iter().map(|id| self.library_handle(*id)).collect()),
+            Shape::Array(items) => JsonNode::Array(items.iter().map(|id| self.json_handle(*id)).collect()),
             Shape::Value(v) => JsonNode::Scalar(Scalar::Val(self.value(v))),
             Shape::Null => JsonNode::Scalar(Scalar::Null),
             Shape::Undefined => JsonNode::Scalar(Scalar::Undefined),
@@ -155,7 +155,7 @@ impl Maker<'_> {
         };
         LibraryValue::Json(JsonCell {
             node,
-            parent: j.parent.map(|id| Rc::downgrade(&self.library_handle(id))),
+            parent: j.parent.map(|id| Rc::downgrade(&self.json_handle(id))),
             unpinned: j.unpinned,
             unassigned_null: j.unassigned_null,
         })

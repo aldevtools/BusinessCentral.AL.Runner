@@ -150,12 +150,13 @@ impl Maker<'_> {
         }
     }
 
-    /// The handle of a library node; a stand-in, noted as broken, where node `id` is not one.
-    pub(crate) fn library_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
+    /// The handle of a JSON node (the child or the parent of a JSON tree); a stand-in, noted as broken, where node `id` is
+    /// not a library cell of a JSON kind: the JSON writer visits every child as JSON.
+    pub(crate) fn json_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
         match self.made(id) {
-            Some(Made::Library(_, r)) => r.clone(),
+            Some(Made::Library(kind, r)) if super::json::is_json(kind) => r.clone(),
             _ => {
-                self.broke("a library node names another kind of node");
+                self.broke("a JSON tree names a node that is not a JSON cell");
                 Rc::default()
             }
         }
@@ -197,11 +198,21 @@ impl Maker<'_> {
     fn unlink(&self) {
         for made in self.made.iter().flatten() {
             match made {
-                Made::Instance(r) => r.borrow_mut().globals.clear(),
+                Made::Instance(r) => {
+                    let mut inst = r.borrow_mut();
+                    inst.globals.clear();
+                    inst.exts.clear();
+                }
                 Made::Array(r) => r.borrow_mut().clear(),
                 Made::List(r) => *r.borrow_mut() = ListVec::default(),
                 Made::Dictionary(r) => r.borrow_mut().clear(),
                 Made::Library(_, r) => *r.borrow_mut() = LibraryValue::Empty,
+                Made::Query(r) => r.borrow_mut().instance = None,
+                Made::DotNet(d) => {
+                    if let al_builtins::value::DotNetKind::Internal { state, .. } = &d.kind {
+                        state.borrow_mut().clear();
+                    }
+                }
                 _ => {}
             }
         }
@@ -533,5 +544,85 @@ mod tests {
         };
         assert!(settle(m, thawn).is_err());
         assert!(weak.upgrade().is_none(), "the refused thaw freed the array");
+    }
+    fn maker(arena: &Arena, made: Vec<Option<Made>>) -> Maker<'_> {
+        Maker {
+            arena,
+            made,
+            store_counter: 0,
+            temp_counters: HashMap::new(),
+            broken: Cell::new(None),
+            temps: Vec::new(),
+            callstacks: Vec::new(),
+            emptied: Vec::new(),
+        }
+    }
+
+    fn library(kind: LibraryKind) -> Option<Made> {
+        Some(Made::Library(kind, Rc::default()))
+    }
+
+    // Reviewer bot, PR 9497, round 2: a JSON tree names a node that is a library cell, but not a JSON one; the JSON writer
+    // visits every child as JSON.
+    #[test]
+    fn a_json_link_to_a_non_json_cell_is_broken() {
+        let arena = Arena { nodes: Vec::new() };
+        let m = maker(
+            &arena,
+            vec![library(LibraryKind::RecordId), library(LibraryKind::JsonToken)],
+        );
+        m.json_handle(NodeId(1));
+        assert!(m.broken.get().is_none(), "a JSON child, parent or nested tree thaws");
+        m.json_handle(NodeId(0));
+        assert!(
+            m.broken.get().is_some(),
+            "a RecordId cell as a JSON child or parent is refused"
+        );
+    }
+
+    // Reviewer bot, PR 9497, round 2: the saved SystemId of a record's read is a field value, never an array.
+    #[test]
+    fn a_saved_system_id_that_names_an_array_is_broken() {
+        let arena = Arena { nodes: Vec::new() };
+        let ok = maker(&arena, Vec::new());
+        let id = ok.field_values(&[Frozen::Plain(super::super::plain::Plain::Null)]);
+        assert!(ok.broken.get().is_none() && id.len() == 1);
+        let m = maker(&arena, vec![Some(Made::Array(Rc::default()))]);
+        m.field_values(&[Frozen::Node(NodeId(0))]);
+        assert!(m.broken.get().is_some());
+    }
+
+    // Reviewer bot, PR 9497, round 2: a refused thaw clears the strong links an instance holds to its extensions.
+    #[test]
+    fn a_refused_thaw_frees_an_instance_that_extends_itself() {
+        let arena = Arena { nodes: Vec::new() };
+        let inst = al_builtins::instance_cycles::shared(Instance::default());
+        inst.borrow_mut().exts = vec![(1, inst.clone())];
+        let weak = Rc::downgrade(&inst);
+        let m = maker(&arena, vec![Some(Made::Instance(inst))]);
+        assert!(weak.upgrade().is_some(), "the instance holds itself");
+        m.unlink();
+        drop(m);
+        assert!(weak.upgrade().is_none(), "unlink freed the instance");
+    }
+
+    #[test]
+    fn a_refused_thaw_frees_a_dotnet_object_that_holds_itself() {
+        let arena = Arena { nodes: Vec::new() };
+        let d = Rc::new(al_builtins::value::DotNetObject::new(
+            al_builtins::value::DotNetKind::Internal {
+                type_name: "T".into(),
+                state: RefCell::new(Vec::new()),
+            },
+        ));
+        if let al_builtins::value::DotNetKind::Internal { state, .. } = &d.kind {
+            state.borrow_mut().push(Value::DotNet(d.clone()));
+        }
+        let weak = Rc::downgrade(&d);
+        let m = maker(&arena, vec![Some(Made::DotNet(d))]);
+        assert!(weak.upgrade().is_some(), "the object holds itself");
+        m.unlink();
+        drop(m);
+        assert!(weak.upgrade().is_none(), "unlink freed the object");
     }
 }
