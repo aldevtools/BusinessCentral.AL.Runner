@@ -1,7 +1,7 @@
 //! TestPage `GoToKey()` and `Filter.SetFilter()` of a top-level List or Card host opened with OpenView, whose parts are the
 //! measured kinds (al-runner issue 10448): a part without a SubPageLink keeps its row and runs nothing, a part linked by field
 //! terms reads its rows for the host's new row as after a Next (the new row after the old one) or a Previous (before it), and a
-//! GoToKey that stays on the row reads no part. Probe testpage/parts/FirstStayParts.al (open corpus pull request 2005)
+//! GoToKey that stays on the row reads no part. Probe testpage/parts/FirstStayParts.al (corpus pull request 2005, merged, not pinned yet)
 //! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
 //! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
 //! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads

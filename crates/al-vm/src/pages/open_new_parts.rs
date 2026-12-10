@@ -1,6 +1,6 @@
 //! TestPage `OpenNew()` of a top-level List, Card, Document or ListPlus host whose part controls are the measured kinds
 //! (`host_moves_quiet_parts.rs` `measured_part_controls`; al-runner issue 10448, from 10394). Probe testpage/parts/
-//! FirstStayParts.al (open corpus pull request 2005) FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays
+//! FirstStayParts.al (corpus pull request 2005, merged, not pinned yet) FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays
 //! (cells 39-41) and FSP_List_NewDirtyFirst (cell 51), through the assumption `host-move-unlinked-parts-keep`. Every other
 //! shape opens as main did. Entry points: `linked_list_part_of_new_host` (from `open/landing.rs`), `open_new_answer` (from
 //! `first_last_stays.rs` `stay_answer_or_move`, before the call), `open_new_store_reads_linked_only` (from `draft.rs`, as the new
@@ -105,7 +105,7 @@ impl Session {
                     && !dirty
                     && st.borrow().draft_from_open
                     && self.plain_write(st, *c)?
-                    && self.row_stored(st)?
+                    && self.page_row_stored(st)?
                     && self.new_row_sorts_first(st)? =>
             {
                 OpenNewAnswer::Yes
@@ -148,7 +148,7 @@ impl Session {
     }
 
     /// The row `st` stands on is in the table.
-    fn row_stored(&mut self, st: &St) -> Result<bool, Signal> {
+    fn page_row_stored(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         Ok(self.stored_row(&rec)?.is_some())
     }
