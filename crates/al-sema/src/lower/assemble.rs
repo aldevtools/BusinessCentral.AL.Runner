@@ -1935,6 +1935,7 @@ fn split_pages(staged: &mut StagedList, provided: &(dyn Fn(usize) -> bool + Sync
             c.ext_triggers.clear();
             c.caption_modifies.clear();
             c.ext_replaced.clear();
+            c.ext_modifies.clear();
         }
         let area_of = |i: usize| {
             page.action_areas

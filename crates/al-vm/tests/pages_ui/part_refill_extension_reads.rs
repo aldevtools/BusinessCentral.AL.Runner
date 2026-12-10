@@ -1,11 +1,11 @@
 //! The refill of a ListPart whose one page extension adds OnAfterGetRecord, after its host control's OnValidate asked the part's
 //! `CurrPage.Update(false)` (al-runner issue 10515; corpus PR 2038 testpage/PnF06FindListMoves.al writer WD, merged as effc1f4,
-//! and probe PR 2064; assumption part-refill-with-extension-reads). The objects are those of `find_list_first_above_held_rows`
+//! probe PRs 2064 and 2117; assumption part-refill-with-extension-reads). The objects are those of `find_list_first_above_held_rows`
 //! with a page extension of the part and a host whose control refills it.
 //!
-//! The part reads its rows again as without the extension, the extension's OnAfterGetRecord (`XR`) after each read. A `=>` that
-//! finds nothing is refused. A route, an ask or an extension shape the probes do not measure keeps main's path: the part is not
-//! read again.
+//! The part reads its rows again as without the extension, the extension's OnAfterGetRecord (`XR`) after each read, also when
+//! `=>` or both finds find nothing (probe PR 2117). A route, an ask or an extension shape the probes do not measure keeps main's
+//! path: the part is not read again.
 
 use super::find_list_first_above_held_rows::SRC;
 use al_builtins::assumptions::{self, Assumption};
@@ -48,6 +48,17 @@ page 50161 "Wide Day Ext Refill Host"
                         CurrPage.Lines.Page.Refill(RefillCode);
                     end;
                 }
+                // Three asks: no refill measures them, so the part's refresh is left waiting.
+                field(ThriceCode; ThriceCode)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.Refill(ThriceCode);
+                        CurrPage.Lines.Page.Refill(ThriceCode);
+                        CurrPage.Lines.Page.Refill(ThriceCode);
+                    end;
+                }
             }
             part(Lines; "Wide Day Part")
             {
@@ -56,13 +67,44 @@ page 50161 "Wide Day Ext Refill Host"
         }
     }
 
+    // Asks mode 0 (the cells): one Update(false) of the part; 1: two; 2: one Update(true) and no Refill; 3: no ask.
     trigger OnAfterGetRecord()
     begin
-        CurrPage.Lines.Page.Refill(Rec.Code);
+        case Asks.Mode() of
+            0:
+                CurrPage.Lines.Page.Refill(Rec.Code);
+            1:
+                begin
+                    CurrPage.Lines.Page.Refill(Rec.Code);
+                    CurrPage.Lines.Page.Refill(Rec.Code);
+                end;
+            2:
+                CurrPage.Lines.Page.Update(true);
+        end;
     end;
 
     var
+        Asks: Codeunit "Wide Day Asks";
         RefillCode: Code[10];
+        ThriceCode: Code[10];
+}
+
+codeunit 50167 "Wide Day Asks"
+{
+    SingleInstance = true;
+
+    var
+        AsksMode: Integer;
+
+    procedure SetMode(NewMode: Integer)
+    begin
+        AsksMode := NewMode;
+    end;
+
+    procedure Mode(): Integer
+    begin
+        exit(AsksMode);
+    end;
 }
 
 codeunit 50162 T5
@@ -131,19 +173,48 @@ codeunit 50162 T5
         exit(Observed + ' close=' + Log.Take());
     end;
 
+    // The host's Next by OpenEdit after the refill, its OnAfterGetRecord asking the part's Update as Asks mode Mode says; mode 3
+    // asks nothing in the Next, a SetValue of ThriceCode before it left the part's refresh waiting.
+    procedure HostNextAsks(Mode: Integer): Text
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Ext Refill Host";
+        Asks: Codeunit "Wide Day Asks";
+        Observed: Text;
+        Moved: Boolean;
+    begin
+        Seed(HostRow);
+        HostRow.Reset();
+        Asks.SetMode(0);
+        Host.OpenEdit();
+        Host.RefillCode.SetValue('R');
+        if Mode = 3 then
+            Host.ThriceCode.SetValue('T');
+        Asks.SetMode(Mode);
+        Log.Take();
+        Moved := Host.Next();
+        Observed := Format(Moved) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Host.Close();
+        Asks.SetMode(0);
+        exit(Observed + ' close=' + Log.Take());
+    end;
+
     // The refill of the part whose OnFindRecord finds nothing from the SetValue on.
     procedure RefillGone(): Text
     var
         HostRow: Record "Wide Day Host";
         Host: TestPage "Wide Day Gone Host";
+        Observed: Text;
     begin
         Seed(HostRow);
         Host.OpenEdit();
+        Log.Take();
         Gone.SetGone(true);
         Host.RefillCode.SetValue('R');
+        Observed := Host.Lines."Day No.".Value() + '|' + Log.Take();
         Host.Close();
         Gone.SetGone(false);
-        exit(Log.Take());
+        exit(Observed + ' close=' + Log.Take());
     end;
 
     var
@@ -315,16 +386,14 @@ fn a_find_forward_that_finds_nothing_refills_from_the_row_find_back_finds() {
     assert_eq!(text(refill(&mut b, 1, 29)), format!("29|{log} close=R29;XR;"));
 }
 
-// `=>` and `=><` both find nothing: no probe measures it with the extension's OnAfterGetRecord. Refused.
+// `=>` and `=><` both find nothing: the part shows no row as without the extension, XR after the read of the row it stood on,
+// and its host's close reads nothing (probe PR 2117 WD_DayReadHost_OpenEdit_Refill_NoFindFinds_Close).
 #[test]
-fn a_refill_whose_finds_both_find_nothing_is_refused() {
+fn a_refill_whose_finds_both_find_nothing_shows_no_row() {
     let mut b = built();
     let (oi, ri) = b.routine_in("T5", "RefillGone");
     let r = b.call(oi, ri, vec![]).map(|(v, _)| v);
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("whose OnFindRecord('=>') and OnFindRecord('=><') find nothing")),
-        "{r:?}"
-    );
+    assert_eq!(text(r), "|U(R):10;R30;XR; close=");
 }
 
 fn host_move(b: &mut Built, route: i32, mv: i32) -> Result<Value, Signal> {
@@ -365,4 +434,46 @@ fn a_host_opened_by_open_view_keeps_mains_path() {
     assert!(observed.starts_with("30|U(R):10;"), "{observed}");
     assert!(!observed.contains("F(=>)"), "{observed}");
     assert!(!assumptions::take_hits().contains(&Assumption::PartRefillWithExtensionReads));
+}
+
+// The host's Next after the refill refills the part only when its OnAfterGetRecord asked exactly one Update(false) of the part
+// in that Next, as in the cells (probe PR 2064 WD_DayReadHost_OpenEdit_Refill_ThenHostNext_Close, `SetLength`): two
+// Update(false), one Update(true), or no ask in the Next with a refresh left waiting from before it keep main's path.
+#[test]
+fn a_host_next_whose_asks_no_cell_measures_keeps_mains_path() {
+    for mode in 1..=3 {
+        let mut b = built();
+        assumptions::clear_hits();
+        let (oi, ri) = b.routine_in("T5", "HostNextAsks");
+        let observed = text(b.call(oi, ri, vec![Value::Integer(mode)]).map(|(v, _)| v));
+        let moved = observed.split(" close=").next().unwrap_or_default();
+        assert!(moved.starts_with("Yes|B|"), "{mode}: {observed}");
+        assert!(!moved.contains("F(=>)"), "{mode}: {observed}");
+    }
+}
+
+// A `modify` block of the extension on a control of the part is not measured, whether its property is new to the control (an
+// added literal, `Style`) or replaces one it states (`ApplicationArea`): main's path, the part is not read again.
+#[test]
+fn an_extension_that_modifies_a_control_of_the_part_keeps_mains_path() {
+    for prop in ["Style = Strong;", "ApplicationArea = Basic;"] {
+        let modify = format!(
+            "    layout\n    {{\n        modify(\"Day No.\") {{ {prop} }}\n    }}\n\n    trigger OnAfterGetRecord()\n    begin\n        Log.Add('XR');"
+        );
+        let more = MORE.replacen(
+            "    trigger OnAfterGetRecord()\n    begin\n        Log.Add('XR');",
+            &modify,
+            1,
+        );
+        assert_ne!(more, MORE);
+        let mut b = Built::from_source(&format!("{SRC}{more}"));
+        assumptions::clear_hits();
+        let observed = text(refill(&mut b, 1, 60));
+        assert!(observed.starts_with("30|U(R):10;"), "{prop}: {observed}");
+        assert!(!observed.contains("F(=>)"), "{prop}: {observed}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::PartRefillWithExtensionReads),
+            "{prop}"
+        );
+    }
 }

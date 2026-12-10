@@ -23,6 +23,12 @@ codeunit 51531 "NBX Host Moves"
     end;
 
     local procedure SetAndMove(var Host: TestPage "NBX Host"; LastDayAtSet: Integer; Move: Text)
+    begin
+        SetAndMoveFrom(Host, LastDayAtSet, Move, 0);
+    end;
+
+    // AtMove: from the move on, the last day the walker serves (above 0) or no row at all (-1).
+    local procedure SetAndMoveFrom(var Host: TestPage "NBX Host"; LastDayAtSet: Integer; Move: Text; AtMove: Integer)
     var
         Moved: Boolean;
     begin
@@ -31,6 +37,10 @@ codeunit 51531 "NBX Host Moves"
             Walker.SetLastDay(LastDayAtSet);
         Host.RefillKind.SetValue(0);
         Seen := Host.Lines."Day No.".Value() + '|' + Log.Take();
+        if AtMove > 0 then
+            Walker.SetLastDay(AtMove);
+        if AtMove < 0 then
+            Walker.SetGone(true);
         case Move of
             'Next':
                 Moved := Host.Next();
@@ -68,6 +78,42 @@ codeunit 51531 "NBX Host Moves"
         SetAndMove(Host, 0, 'Next');
     end;
 
+    // The walker serves days 1 to 29 from the SetValue on, on the Trap route (probe PR 2117
+    // WD_DayReadHost_Trap_Refill_FindForwardFindsNothing_Close): head reads back from day 29.
+    [Test]
+    procedure TrapFindForwardNothing_ExtPart_FindsBack()
+    var
+        Host: TestPage "NBX Host";
+    begin
+        Host.Trap();
+        Page.Run(Page::"NBX Host", Seed());
+        SetAndMove(Host, 29, '');
+    end;
+
+    // The host's own Next by OpenEdit, the walker serving days 1 to 29 from it on (probe PR 2117
+    // WD_DayReadHost_OpenEdit_Refill_ThenHostNext_FindForwardFindsNothing_Close): head refills from day 29.
+    [Test]
+    procedure HostNext_FindForwardNothing_ExtPart_FindsBack()
+    var
+        Host: TestPage "NBX Host";
+    begin
+        Seed();
+        Host.OpenEdit();
+        SetAndMoveFrom(Host, 0, 'Next', 29);
+    end;
+
+    // The host's own Next by OpenEdit, the walker serving no row from it on (probe PR 2117
+    // WD_DayReadHost_OpenEdit_Refill_ThenHostNext_NoFindFinds_Close): head shows no row, the close reads nothing.
+    [Test]
+    procedure HostNext_BothFindsNothing_ExtPart_ShowsNoRow()
+    var
+        Host: TestPage "NBX Host";
+    begin
+        Seed();
+        Host.OpenEdit();
+        SetAndMoveFrom(Host, 0, 'Next', -1);
+    end;
+
     // The host's Last by OpenEdit: not measured, main's path on both sides.
     [Test]
     procedure HostLast_AfterRefill_ExtPart_MainsPath()
@@ -91,13 +137,14 @@ codeunit 51531 "NBX Host Moves"
     end;
 }
 
-// Every OnFindRecord of the refill finds nothing ('=>' and '=><'): head refuses.
+// Every OnFindRecord of the refill finds nothing ('=>' and '=><'; probe PR 2117 WD_DayReadHost_OpenEdit_Refill_NoFindFinds_Close):
+// head shows no row and its close reads nothing.
 codeunit 51532 "NBX Finds Nothing"
 {
     Subtype = Test;
 
     [Test]
-    procedure BothFindsNothing_ExtPart_Refused()
+    procedure BothFindsNothing_ExtPart_ShowsNoRow()
     var
         HostRow: Record "NBX Host Row";
         Log: Codeunit "NBX Log";
