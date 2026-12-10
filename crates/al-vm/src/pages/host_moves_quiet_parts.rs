@@ -440,10 +440,8 @@ impl Session {
             }
         }
         // Where a part is moving, the host made no call since it opened (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst).
-        if moving.is_some() {
-            if !matches!(super::pinned_shape::test_moves(&st.borrow()).as_deref(), Some([])) {
-                return Ok(false);
-            }
+        if moving.is_some() && !matches!(super::pinned_shape::test_moves(&st.borrow()).as_deref(), Some([])) {
+            return Ok(false);
         }
         let object = st.borrow().object as usize;
         if !matches!(
