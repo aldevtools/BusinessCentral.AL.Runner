@@ -610,6 +610,31 @@ fn copystream_into_a_dotnet_stream_hands_the_unread_bytes_to_the_host_and_ends_t
     );
 }
 
+/// assumption `instream-live-view`: CopyStream into a DotNet stream reads like ReadText, so a reader that read to the end of an
+/// old content that was replaced by a shorter one refuses (BC returns freed memory there), and nothing reaches the host.
+#[test]
+fn copystream_into_a_dotnet_stream_refuses_a_reader_past_the_end_of_replaced_content() {
+    let host = Fake::new(|r| match r {
+        Req::Construct(..) => reply(handle(9, "System.IO.MemoryStream")),
+        other => panic!("{other:?}"),
+    });
+    let r = run(
+        &host,
+        "M: DotNet MemoryStream; B: Record \"ALT Blob\" temporary; C: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; T: Text;",
+        "B.Code := 'a'; B.Insert(); B.Data.CreateOutStream(O); O.WriteText('abcdefghijkl'); B.Modify(); \
+         C.Code := 'b'; C.Insert(); C.Data.CreateOutStream(O); O.WriteText('hello'); C.Modify(); C.CalcFields(Data); B.CalcFields(Data); \
+         B.Data.CreateInStream(I); I.ReadText(T); B.Data := C.Data; M := M.MemoryStream(); CopyStream(M, I);",
+        "",
+    );
+    let why = unsupported(&r);
+    assert!(why.contains("stands past the end"), "{why}");
+    assert!(
+        !host.log().iter().any(|q| matches!(q, Req::StreamWrite(..))),
+        "{:?}",
+        host.log()
+    );
+}
+
 #[test]
 fn foreach_over_a_dotnet_value_uses_get_enumerator_move_next_and_current() {
     use std::sync::atomic::{AtomicI32, Ordering};

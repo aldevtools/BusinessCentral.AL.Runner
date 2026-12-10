@@ -373,7 +373,7 @@ mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_update_left_view;
 mod part_visible_gate;
-mod pinned_body;
+pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod provider_no_row;
