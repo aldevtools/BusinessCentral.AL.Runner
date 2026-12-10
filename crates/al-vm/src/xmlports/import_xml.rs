@@ -92,13 +92,13 @@ impl Session {
                 // blocked by the first one's rows
                 // (corpus:"Test XmlPort Import Write Tx"/GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport).
                 if self.tx_model != TxModel::AutoRollback {
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 Ok(Value::Boolean(true))
             }
             Ok(()) => {
                 if began_world {
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 Ok(Value::Null)
             }
@@ -456,6 +456,7 @@ impl Session {
         let LibraryValue::InStream(st) = &mut *g else {
             return unsupported("XmlPort import without SetSource (a file dialog is not supported)");
         };
+        al_builtins::stream_live_view::follow_for_read(st)?;
         // An XML import reads the whole stream, also one read to its end before SetSource, and leaves its read position where it
         // was (corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource `source at end` No, on corpus writer TT's
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not

@@ -1,0 +1,19 @@
+# key	entry
+SO Tests::AttrInnerText_Call_AttributeVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::AttrInnerText_Property_AttributeVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::AttrInnerText_Property_NodeVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::AttrInnerXml_Property_NodeVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::DocumentInnerText_Call_DocumentVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::DocumentInnerText_Property_NodeVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Tests::AttrInnerText_Assign_ThenRead	PINNED corpus:"LT R6897 DotNet Member Case"/PropertySet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::AttrInnerText_AssignAsCall_ThenRead	PINNED corpus:"LT R6897 DotNet Member Case"/PropertySet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::AttrValue_Property_Control	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::ElementInnerText_Property_Control	PINNED corpus:"LT R6897 DotNet Member Case"/PropertyGet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup; clean now because it no longer runs after a refused test
+SO Tests::Indexer_ItemOf_Control	PINNED corpus:"LT AE XmlAttributeCollection"/Attributes_Count_ItemOfName unchanged lookup; clean now because it no longer runs after a refused test
+SO Walk Tests::DataDocInnerText_DataDocVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::PipeReadMode_PipeStreamVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::PipeReadMode_ServerVariable	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::SyncCapacity_CallWrite	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::SyncCapacity_PropertyWrite	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::SyncCapacity_WriteBelowCount	ASSUMED dotnet-one-accessor-override (corpus PR 1893)
+SO Walk Tests::ListCapacity_OwnSetter_Control	PINNED corpus:"LT R6897 DotNet Member Case"/PropertySet_WrittenInAnotherCase_BindsToTheDotNetProperty unchanged lookup (own setter); clean now because no refused test runs before it in its codeunit

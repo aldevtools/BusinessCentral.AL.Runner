@@ -1,0 +1,263 @@
+//! A stream on a Blob field is a view of the buffer the field holds, with a position of its own: when a measured route
+//! replaces that buffer's content, an `InStream` made before reads the new content from where it stood, and an `OutStream`
+//! made before writes into the new content at its own position (assumption `instream-live-view`, al-runner issue 10529,
+//! open corpus PR 2077, InStreamBeforeBlobWrite.al and InStreamBeforeBlobWriteCells.al). A copy of a buffer is no part of
+//! that view, and neither is a record that holds the same buffer: only the streams of the record whose field is assigned follow.
+//!
+//! BC measured on 27.5, 28.5 and 29.0: a reader made before `Temp Blob.FromFieldRef`, `FromRecord`, `FromRecordRef` or
+//! `Rec.Data := Other.Data` (:154, :183, :212, :241, :511, :765) reads the new content, and `Clear` of the Temp Blob leaves
+//! it reading nothing (:330). An assignment on a copy of the record (a by-value parameter, `Copy := Rec`, `Copy`, a temporary
+//! copy) reaches no stream of the first variable (Cells.al:227-357); a `var` parameter does (:246). The runner replaces the
+//! field's buffer by a copy at an assignment (al-vm `blob_transfer`), so the old buffer lists the buffers that took its place
+//! ([`assigned_over`], [`detached`]). The VM notes on each stream the record field it was made on ([`View::set_holder`], called
+//! after `Blob.CreateInStream` and `Blob.CreateOutStream`), and the stream follows a link only to the buffer its own field
+//! holds now ([`follow`], [`follow_out`]). A buffer a `CalcFields` loads other bytes into in place counts [`LiveView::reloads`].
+//!
+//! A stream that stood past the end of a replaced content reads bytes of freed memory in BC (:154, :511, :670 `full` cells,
+//! and CellsAl :865-2300 for positions of 7 and more): [`refuse_read_past_end`] refuses a read there. EOS, Length, Position,
+//! ResetPosition and `Position :=` answer (every cell of Cells.al:865-2300 asserts them). The mark is the stream's own
+//! ([`View::replaced`]): a stream made after the replace never refuses.
+//!
+//! Entry points: [`follow`], [`follow_for_read`], [`follow_out`], [`refuse_read_past_end`], [`assigned_over`], [`detached`], [`load_bytes`],
+//! [`View`], [`LiveView`].
+
+use crate::assumptions::{Assumption, assume};
+use crate::native::{Signal, unsupported};
+use crate::stream::{BlobBuf, BlobRef, InState, Source, new_blob};
+use crate::value::{RecordState, Value};
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+
+/// What happened to a buffer under the streams that read or write it.
+#[derive(Debug, Default)]
+pub struct LiveView {
+    /// The buffers an assignment put in the place of this one in a field (one per holder that assigned).
+    successors: Vec<BlobRef>,
+    /// The buffer a `Clear` of the Temp Blob put in the place of this one: the streams on it read and write nothing visible.
+    detached: Option<BlobRef>,
+    /// How often a `CalcFields` loaded other bytes into this buffer in place.
+    reloads: u32,
+}
+
+/// A copy of a buffer stands in no view: it replaced nothing and nothing replaced it.
+impl Clone for LiveView {
+    fn clone(&self) -> Self {
+        LiveView::default()
+    }
+}
+
+impl LiveView {
+    /// Whether `other` links to the same buffers and counts the same reloads (`BlobBuf::differing_fields`).
+    pub(crate) fn same_as(&self, other: &LiveView) -> bool {
+        self.reloads == other.reloads
+            && self.successors.len() == other.successors.len()
+            && self
+                .successors
+                .iter()
+                .zip(&other.successors)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+            && match (&self.detached, &other.detached) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+    }
+}
+
+/// The record field a stream was made on, and what the stream did about replaced buffers.
+#[derive(Debug, Clone, Default)]
+pub struct View {
+    /// The record and field `Blob.CreateInStream` or `Blob.CreateOutStream` ran on; `None` for a stream made otherwise.
+    holder: Option<(Weak<RefCell<RecordState>>, usize)>,
+    /// The stream moved to another buffer: every use of it runs through the assumption.
+    moved: bool,
+    /// The stream predates a replace of the content it reads (it moved, or a `CalcFields` loaded other bytes in place).
+    pub replaced: bool,
+    /// [`LiveView::reloads`] of the buffer the stream read when it last looked.
+    seen_reloads: u32,
+}
+
+impl View {
+    /// The view of a stream just made on `buf`.
+    pub(crate) fn of(buf: &BlobRef) -> View {
+        View {
+            seen_reloads: buf.borrow().live_view.reloads,
+            ..View::default()
+        }
+    }
+
+    /// Whether the stream moved to another buffer (assumption `instream-live-view`).
+    pub fn moved(&self) -> bool {
+        self.moved
+    }
+
+    /// The stream was made on field `field` of `record`.
+    pub fn set_holder(&mut self, record: &Rc<RefCell<RecordState>>, field: usize) {
+        self.holder = Some((Rc::downgrade(record), field));
+    }
+
+    /// The buffer the holder's field holds now, when the holder lives and is not borrowed.
+    fn held(&self) -> Option<BlobRef> {
+        let (record, field) = self.holder.as_ref()?;
+        let record = record.upgrade()?;
+        let record = record.try_borrow().ok()?;
+        match record.fields.get(*field) {
+            Some(Value::Blob(b)) => Some(b.clone()),
+            _ => None,
+        }
+    }
+
+    /// The buffer that replaced `buf` for this stream, if one did: the buffer its field holds now when `buf` leads there
+    /// through assignments, else the buffer a `Clear` of the Temp Blob left.
+    fn replacement(&self, buf: &BlobRef) -> Option<Replacement> {
+        if buf.borrow().live_view.successors.is_empty() && buf.borrow().live_view.detached.is_none() {
+            return None;
+        }
+        if let Some(held) = self.held()
+            && !Arc::ptr_eq(&held, buf)
+            && reaches(buf, &held)
+        {
+            return Some(Replacement::Assigned(held));
+        }
+        buf.borrow().live_view.detached.clone().map(Replacement::Detached)
+    }
+
+    /// Moves the stream's view of `buf` to the buffer that replaced it; notes a reload of the content in place.
+    fn settle(&mut self, buf: &BlobRef) -> Option<BlobRef> {
+        let reloads = buf.borrow().live_view.reloads;
+        if reloads != self.seen_reloads {
+            self.seen_reloads = reloads;
+            self.replaced = true;
+        }
+        let next = self.replacement(buf);
+        // A stream the Temp Blob's `Clear` detached reads and writes an empty buffer at any position: every cell measures it
+        // (Cells.al:1909-2235), so it never stands in freed memory.
+        match &next {
+            Some(Replacement::Assigned(_)) => {
+                self.moved = true;
+                self.replaced = true;
+            }
+            Some(Replacement::Detached(_)) => self.moved = true,
+            None => {}
+        }
+        if self.moved {
+            assume(Assumption::InstreamLiveView);
+        }
+        next.map(|r| match r {
+            Replacement::Assigned(b) | Replacement::Detached(b) => b,
+        })
+    }
+}
+
+/// The buffer that took the place of one a stream was made on.
+enum Replacement {
+    /// The buffer the stream's own field holds after assignments.
+    Assigned(BlobRef),
+    /// The empty buffer of a `Clear` of the Temp Blob.
+    Detached(BlobRef),
+}
+
+/// Whether the buffers `from` lists as successors lead to `to`.
+fn reaches(from: &BlobRef, to: &BlobRef) -> bool {
+    let mut open = vec![from.clone()];
+    while let Some(b) = open.pop() {
+        for next in b.borrow().live_view.successors.iter() {
+            if Arc::ptr_eq(next, to) {
+                return true;
+            }
+            open.push(next.clone());
+        }
+    }
+    false
+}
+
+/// `Target.Field := Source` (al-vm `blob_transfer`) gave the field the buffer `new` in the place of `old`: the streams of that
+/// field on `old` read `new` (corpus PR 2077, InStreamBeforeBlobWrite.al:511 Rec.Data := Other.Data, :154 FromFieldRef).
+pub fn assigned_over(old: &BlobRef, new: &BlobRef) {
+    if !Arc::ptr_eq(old, new) {
+        old.borrow_mut().live_view.successors.push(new.clone());
+    }
+}
+
+/// `Clear` of the Temp Blob that holds `old` (InStreamBeforeBlobWrite.al:330): the streams on it read nothing from now on.
+pub fn detached(old: &BlobRef) {
+    old.borrow_mut().live_view.detached = Some(new_blob());
+}
+
+/// `CalcFields` loaded `bytes` into `buf` in place (InStreamBeforeBlobWrite.al:670): a stream past their end reads freed
+/// memory in BC (`refuse_read_past_end`).
+pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
+    if buf.bytes != bytes {
+        buf.live_view.reloads = buf.live_view.reloads.wrapping_add(1);
+    }
+    buf.bytes = bytes;
+}
+
+/// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
+/// `instream-live-view`).
+pub fn follow(s: &mut InState) {
+    let Some(buf) = s.live_blob().cloned() else {
+        return;
+    };
+    if let Some(next) = s.view.settle(&buf) {
+        s.source = Source::Live(next);
+        s.on_blob_field = false;
+    }
+}
+
+/// [`follow`] for a consumer that reads the rest of the stream (`XmlDocument.ReadFrom`, `Media.ImportStream`, an XMLport import,
+/// `CopyStream` into a .NET stream): a read like `ReadText`, so it refuses where `ReadText` does ([`refuse_read_past_end`]).
+pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
+    follow(s);
+    refuse_read_past_end(s, false)
+}
+
+/// Before a write through an `OutStream` on `b`: moves it to the buffer that replaced `b`, at the position it stood at. The write
+/// goes over the new content from there, and where the position lies beyond the new content the bytes between are those of
+/// the old buffer (InStreamBeforeBlobWriteCells.al:495 `XYllo`, :534 `hellofXY`). A position beyond the old content is not
+/// measured and refuses.
+pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal> {
+    let Some(next) = view.settle(b) else {
+        return Ok(());
+    };
+    {
+        let old = b.borrow();
+        let mut new = next.borrow_mut();
+        let at = old.write_pos;
+        if at > new.bytes.len() {
+            let have = new.bytes.len();
+            let Some(stale) = old.bytes.get(have..at) else {
+                return unsupported(
+                    "a write through an OutStream made before its Blob was replaced, from a position beyond the old content (not measured)",
+                );
+            };
+            new.bytes.extend_from_slice(stale);
+        }
+        new.write_pos = at;
+    }
+    *b = next;
+    Ok(())
+}
+
+/// Whether a write through the OutStream on `b` with view `view` reaches no buffer a field holds: a `Clear` of the Temp Blob
+/// detached it (InStreamBeforeBlobWriteCells.al:604: the write is accepted and the Blob stays as the new OutStream left it).
+pub fn writes_nowhere(b: &BlobRef, view: &View) -> bool {
+    (view.moved && !view.replaced) || matches!(view.replacement(b), Some(Replacement::Detached(_)))
+}
+
+/// A read through `s` (any use but the ones `served` marks: EOS, Length, Position, `ResetPosition` and `Position :=`)
+/// refuses when `s` stands past the end of a Blob whose content was replaced under it: BC returns bytes of freed memory
+/// there, no value is measured. The refusal sits at the read, where those bytes would enter an AL variable, a copy or an output.
+pub(crate) fn refuse_read_past_end(s: &InState, served: bool) -> Result<(), Signal> {
+    if s.view.replaced && !served && s.pos > s.len() {
+        return unsupported(
+            "use of an InStream that stands past the end of a Blob whose content was replaced under it (BC returns bytes of freed memory; only EOS, Length, Position, ResetPosition and Position := are measured)",
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "stream_live_view_tests.rs"]
+mod tests;
