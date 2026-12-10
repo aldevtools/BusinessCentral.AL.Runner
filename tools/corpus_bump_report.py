@@ -5,7 +5,7 @@ Usage: corpus_bump_report.py DIR
 
 DIR holds what the bump wrote: meta.json (sha, old, run, repo), bump.log (tools/corpus_bump.sh), corpus-log.txt
 (the corpus commits of the bump), NAME.txt and NAME.code for the checks diff (al-test-cli --baseline-diff),
-awaiting (--awaiting-assumptions), gates (al-version gate_completeness), harness (corpus_harness) and golden
+awaiting (--awaiting-assumptions), gates (al-test-cli gate_completeness), harness (corpus_harness) and golden
 (corpus_resolve_deps, the generated pinned_columns.rs), and the
 JUnit files of the old pin (before/) and the new pin (after/).
 
@@ -152,7 +152,7 @@ def main(d):
                      [quote(read(d, "awaiting.txt"))]))
     if code(d, "gates") != 0:
         left.append(("Version guards without a gate, or gate evidence without a guard "
-                     "(`cargo test -p al-version --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
+                     "(`cargo test -p al-test-cli --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
     if code(d, "harness") != 0:
         left.append(("The corpus harness test fails: a count the bump script does not update "
                      "(`cargo test --release -p al-test-cli --test corpus_harness`)", [quote(read(d, "harness.txt"))]))
