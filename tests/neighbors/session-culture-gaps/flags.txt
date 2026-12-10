@@ -1,0 +1,2 @@
+# The neighbor shapes of ADR-012 amendment 2026-12-08 the reviewer listed, run with `--culture de-DE`.
+--culture de-DE

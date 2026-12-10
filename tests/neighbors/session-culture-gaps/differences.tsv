@@ -1,0 +1,21 @@
+# key	entry
+# No active entry: this app adds no runtime change, so the head and the main binary answer every test alike and any
+# entry would be stale. Under `--culture de-DE` the head reports:
+#
+# refused, not run, with the typed refusal:
+#   NSCG SetValue Decimal::TestPage_SetValue_Decimal	a test page value in session culture de-DE
+#   NSCG Value Decimal::TestPage_Value_Decimal	a test page value in session culture de-DE
+#   NSCG SetValue Date::TestPage_SetValue_Date	a test page value in session culture de-DE
+#   NSCG Value Date::TestPage_Value_Date	a test page value in session culture de-DE
+#   NSCG Format Duration::Format_Duration	Format of a Duration in session culture de-DE
+#   NSCG Integer Format 1::Format_Integer_Standard_1	Format of an Integer with standard format 1 in session culture de-DE
+#   NSCG Integer Format 2::Format_Integer_Standard_2	Format of an Integer with standard format 2 in session culture de-DE
+#   NSCG Integer Format 3::Format_Integer_Standard_3	Format of an Integer with standard format 3 in session culture de-DE
+#   NSCG Integer Format 4::Format_Integer_Standard_4	Format of an Integer with standard format 4 in session culture de-DE
+#   NSCG Evaluate Duration::Evaluate_Duration	Evaluate into Duration (0 ms) in session culture de-DE
+# served, passing:
+#   NSCG Served::SetFilter_GetFilter_Decimal	GetFilter `>1,5`
+#   NSCG Served::SetFilter_GetFilter_Date	GetFilter `01.04.24`
+#   NSCG Served::SetFilter_GetFilter_Code	GetFilter `ABC|DEF`
+# The main binary of the comparison does not take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side
+# for it.
