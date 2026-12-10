@@ -1,3 +1,0 @@
-# al-runner's own runner with TestIsolation = Function (issue 10450).
---isolation
-test
