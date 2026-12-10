@@ -2,7 +2,7 @@
 NXA Attr Context::Attr_Detached_Nodes_ChildOfParent_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Attr_List_Holding_Nodes_Kept	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
 NXA Attr Context::Attr_List_Holding_Nodes_Kept_Statement	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
-NXA Attr Context::Attr_MissedGet_Uninitialised	ASSUMED xml-xpath-attribute-context (corpus PR 2102, issue 10153)
+NXA Attr Context::Attr_MissedGet_Uninitialised	ASSUMED ran-after-refused-step,xml-xpath-attribute-context (corpus PR 2102, issue 10153)
 NXA Attr Context::Attr_Nodes_SelfNode	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Attr_Nodes_Self_WithManager_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Attr_Single_Holding_Node_Unpinned	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
