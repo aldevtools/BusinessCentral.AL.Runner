@@ -1615,12 +1615,11 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
-            let before = self.replace_record_fields(
-                dst,
-                &mut d,
-                (s.fields.clone(), rec),
-                crate::records::WholeWriter::SetTable,
-            );
+            let write = crate::records::whole_write_cells::WholeWrite::SetTable {
+                args: args.len(),
+                source_temporary: s.temporary,
+            };
+            let before = self.replace_record_fields(dst, &mut d, s.fields.clone(), write);
             // The Blobs move as `BlobMove::set_table` says.
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
@@ -1820,7 +1819,7 @@ impl Session {
                     {
                         crate::recmeta::tdd_fits(f, v)?;
                     }
-                    let v = self.fieldref_value_into(&t, pos, &field.ty, v)?;
+                    let v = self.fieldref_value_into(&rec, &t, pos, &field.ty, v)?;
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }

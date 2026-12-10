@@ -163,7 +163,7 @@ fn the_second_last_row_set_in_onopenpage_is_read_again_before_stepping_back() {
     );
 }
 
-/// Without a row set in OnOpenPage the list is asked `=><` (AiListOrderTests.al:37).
+/// Without a row set in OnOpenPage the list is asked `=><` (corpus:"LT AI List Update Order"/Keep_Nav).
 #[test]
 fn without_a_row_set_in_onopenpage_the_open_find_is_unchanged() {
     let mut b = Built::from_source(SRC);

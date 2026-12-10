@@ -1,7 +1,7 @@
-//! Record behaviour pinned by the corpus probes of cdf315a (record/TestRecordRuntimeTextsAndViews.al,
-//! record/TestTableEventSequenceContracts.al, record/TestCalcFieldsTruncateUniqueContracts.al) and
-//! by the batch 2 probes (record/TestFilterTextBooleanFindContracts.al,
-//! record/TestRecordViewCopyMarkContracts.al, record/TestValidateRaisesAndHandlerAsserterrorContracts.al).
+//! Record behaviour pinned by the corpus probes of cdf315a (corpus:"Probe Record Texts",
+//! corpus:"Probe Table Events", corpus:"Probe CalcFields Truncate") and
+//! by the batch 2 probes (corpus:"Probe Filter Text Bool Find",
+//! corpus:"Probe Record View Copy Mark", corpus:"Probe Validate Rollback Tests").
 //! Each test mirrors a probe test so the behaviour has a red/green
 //! test here as well as in the corpus run.
 
@@ -70,8 +70,8 @@ fn failing_writes_run_before_event_and_trigger_then_raise() {
     );
 }
 
-// ---- batch 2: filters, views, Copy, Mark (record/TestFilterTextBooleanFindContracts.al,
-// record/TestRecordViewCopyMarkContracts.al) ----
+// ---- batch 2: filters, views, Copy, Mark (corpus:"Probe Filter Text Bool Find",
+// corpus:"Probe Record View Copy Mark") ----
 
 const UNI: &str = r#"
 table 50400 Uni
@@ -113,8 +113,8 @@ fn text_filter_is_case_sensitive_unless_it_starts_with_at() {
             U.SetFilter(\"Code Field\", 'ap*'); R += Format(U.Count()) + ',';
             U.Reset(); U.SetFilter(\"Code Field\", 'apple'); R += Format(U.Count());
             exit(R); end;");
-    // record/TestFilterTextBooleanFindContracts.al:58 (SetFilter_CodeField_IsCaseInsensitive), :73
-    // (SetFilter_TextField_IsCaseSensitive_UnlessItStartsWithAt), :90 (SetFilter_QuotedValue_...)
+    // corpus:"Probe Filter Text Bool Find"/SetFilter_CodeField_IsCaseInsensitive (SetFilter_CodeField_IsCaseInsensitive), corpus:"Probe Filter Text Bool Find"/SetFilter_TextField_IsCaseSensitive_UnlessItStartsWithAt
+    // (SetFilter_TextField_IsCaseSensitive_UnlessItStartsWithAt), corpus:"Probe Filter Text Bool Find"/SetFilter_QuotedValue_AtSignInsideQuotesStillMeansCaseInsensitive (SetFilter_QuotedValue_...)
     assert_eq!(text(run(&src, "F")), "1,2,1,2,1,0,0,1");
 }
 
@@ -167,7 +167,7 @@ fn kd(body: &str) -> String {
 
 #[test]
 fn set_rec_filter_keeps_filters_on_other_fields() {
-    // record/TestRecordViewCopyMarkContracts.al:41
+    // corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey
     // (SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey)
     let src = kd("procedure F(): Text var K: Record Kd; R: Text; begin Seed();
             K.Get(1); K.SetRange(Name, 'zzz'); K.SetRecFilter();
@@ -182,7 +182,7 @@ fn set_rec_filter_keeps_filters_on_other_fields() {
 
 #[test]
 fn copy_carries_filters_of_all_groups_and_checks_share_table() {
-    // record/TestRecordViewCopyMarkContracts.al:Copy_CarriesBufferFiltersOfAllGroupsKeyAndDirection,
+    // corpus:"Probe Record View Copy Mark"/Copy_CarriesBufferFiltersOfAllGroupsKeyAndDirection,
     // Copy_ShareTable_RequiresBothRecordsToBeTemporary
     let src = kd(
         "procedure F(): Text var K: Record Kd; C: Record Kd; T: Record Kd temporary; R: Text; begin Seed();
@@ -205,7 +205,7 @@ fn copy_carries_filters_of_all_groups_and_checks_share_table() {
 
 #[test]
 fn mark_returns_the_new_state() {
-    // record/TestRecordViewCopyMarkContracts.al:Mark_ReturnsTheNewState
+    // corpus:"Probe Record View Copy Mark"/Mark_ReturnsTheNewState
     let src = kd("procedure F(): Text var K: Record Kd; R: Text; begin Seed(); K.Get(1);
             R += Format(K.Mark(true)) + Format(K.Mark(true)) + Format(K.Mark(false)) + Format(K.Mark());
             K.Reset(); K.MarkedOnly(true); exit(R + Format(K.Count())); end;");
@@ -214,7 +214,7 @@ fn mark_returns_the_new_state() {
 
 #[test]
 fn set_view_replaces_filters_keeps_direction_and_rejects_garbage() {
-    // record/TestRecordViewCopyMarkContracts.al:SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage
+    // corpus:"Probe Record View Copy Mark"/SetView_ReplacesTheFilters_KeepsTheDirection_AndRejectsGarbage
     let src = kd(
         "procedure F(): Text var K: Record Kd; R: Text; Cr: Text[1]; begin Seed();
             K.SetView('SORTING(Amount) ORDER(Descending) WHERE(Entry No.=FILTER(1..2))'); R += K.GetView() + '|';
@@ -231,7 +231,7 @@ fn set_view_replaces_filters_keeps_direction_and_rejects_garbage() {
 
 #[test]
 fn a_validate_that_raises_restores_the_whole_record() {
-    // record/TestValidateRaisesAndHandlerAsserterrorContracts.al:68
+    // corpus:"Probe Validate Rollback Tests"/Validate_ThatRaises_RestoresTheWholeRecord
     // (Validate_ThatRaises_RestoresTheWholeRecord)
     let src = "table 50420 VR
         {
@@ -253,7 +253,7 @@ fn a_validate_that_raises_restores_the_whole_record() {
 
 #[test]
 fn a_temporary_record_has_no_system_id_and_the_duplicate_texts_are_pinned() {
-    // record/TestSystemFieldStampsContracts.al:TemporaryRecord_HasNoStampsAndNoSystemId,
+    // corpus:"Probe System Field Stamps"/TemporaryRecord_HasNoStampsAndNoSystemId,
     // SystemId_Duplicate_And_ModifyAll_Texts
     let src = "table 50430 SF
         {

@@ -1,5 +1,5 @@
 //! al-runner issue 7524: a read of a table of a dependency app (the Base Application) under a permission set that
-//! does not grant it. Pinned by permissions/permission-sets/AEDependencyTableReads.al (PR 1267; BC 27, 28, 29): with rows
+//! does not grant it. Pinned by corpus:"LT AE Dependency Reads" (PR 1267; BC 27, 28, 29): with rows
 //! in the table the read is denied (DB:ClientReadDenied); on an empty table typed reads raise nothing.
 //!
 //! A table of a dependency app that is empty in the store is known to be empty only when test data (the restored

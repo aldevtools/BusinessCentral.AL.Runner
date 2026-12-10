@@ -34,13 +34,13 @@ codeunit 69992 C
 
 #[test]
 fn assert_equals_on_a_code_control_ignores_the_case_of_the_expected_text() {
-    // corpus testpage/TestPageAssertEqualsOption.al:167, :179.
+    // corpus:"LT TAO Tests"/AssertEquals_CodeControl_NumbersAndText.
     assert_eq!(text(al_testkit::run_in(CODE_SRC, "C", "Lower")), "ok");
 }
 
 #[test]
 fn a_mismatch_on_a_code_control_shows_the_expected_text_as_written() {
-    // corpus reports/TestRequestPageControlErrorName.al:281, :397.
+    // corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_TextControl_AssertEquals_Mismatch_NamesTheControl, corpus:"RPN Request Page Control Name"/Ext5803Handler.
     assert_eq!(
         al_testkit::error_message(al_testkit::run_in(CODE_SRC, "C", "LowerMismatch")),
         "AssertEquals for Field: Cde Expected = 'abd', Actual = 'ABC'"
@@ -88,8 +88,8 @@ codeunit 69995 C
 
 #[test]
 fn a_closing_date_shows_its_mark_where_the_field_or_the_control_sets_closing_dates() {
-    // corpus record/table-properties/XTablePropsTests.al:523-524, pages/extensions/ZModifyControls.al:290-291,
-    // pages/properties/P119ReportFields.al:174.
+    // corpus:"LT X Table Props Tests"/TableExt_ModifyClosingDates_FormatAndValidate, pages/extensions/ZModifyControls.al:290-291,
+    // corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate.
     assert_eq!(
         text(al_testkit::run_in(CLOSING_SRC, "C", "Shown")),
         "C12/31/2025|C12/31/2025|12/31/2025"
@@ -185,7 +185,7 @@ codeunit 69999 C
 
 #[test]
 fn a_control_caption_class_is_resolved_when_the_page_fills_and_read_from_there() {
-    // corpus testpage/W2CaptionClass.al:92 (at open), :113-116 (no event at either read).
+    // corpus:"W2 Caption Tests"/OpenPage_WhatTheEventSees (at open), corpus:"W2 Caption Tests"/ClaimedArea_CaptionReadTwice (no event at either read).
     assert_eq!(
         text(al_testkit::run_in(CAPTION_SRC, "C", "ReadTwice")),
         "resolve(Hello)resolve()|resolved:Hello||resolved:Hello|"
@@ -194,7 +194,7 @@ fn a_control_caption_class_is_resolved_when_the_page_fills_and_read_from_there()
 
 #[test]
 fn a_caption_class_expression_is_resolved_again_only_when_its_text_changes() {
-    // corpus testpage/W2CaptionClass.al:174-178: after SetValue only the changed expression raises the event.
+    // corpus:"W2 Caption Tests"/ExpressionFromPageVariable_FollowsTheVariable: after SetValue only the changed expression raises the event.
     assert_eq!(
         text(al_testkit::run_in(CAPTION_SRC, "C", "FollowsTheVariable")),
         "resolved:||resolve(World)|resolved:World|"
@@ -312,7 +312,7 @@ fn a_second_read_of_a_literal_field_caption_class_reuses_its_resolution() {
 }
 
 /// A page field bound to a bare field name of the source table (no `Rec.`, warning AL0604) is that field: its caption is the
-/// field's (pages/controls/AaControls.al:684-692, `SystemId` gives 'System ID'), its value the record's, and
+/// field's (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId` gives 'System ID'), its value the record's, and
 /// SystemId is not editable.
 #[test]
 fn a_control_bound_to_a_bare_field_name_is_the_field() {
@@ -380,7 +380,7 @@ codeunit 69992 C {{ procedure F(): Text var P: TestPage "CT Card"; begin P.OpenV
 
 /// The session keeps what it translated (types/PSCaptionClass.al:94-115): a page fill after SetValue whose CaptionClass expression
 /// gives the text it gave before raises no OnResolveCaptionClass and keeps the caption (pages/extensions/
-/// ZModifyControls.al:424-440 runs through it).
+/// corpus:"LT Z Modify Controls Tests"/ZShowMandatory_NotEnforced runs through it).
 #[test]
 fn a_caption_class_that_gives_the_same_text_at_a_later_fill_is_kept() {
     let src = r#"

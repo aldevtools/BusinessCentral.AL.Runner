@@ -690,22 +690,11 @@ fn day_end(day: i32) -> Value {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DateFilterContext {
     pub today: i32,
-    /// The work date; read it with [`DateFilterContext::work_date`], which passes on its marks.
-    pub work_day: i32,
-    /// The marks the login gave the work date (ADR-086 stage 1): they reach the test only where a filter text takes it.
-    pub work_date_marks: crate::assumptions::HitBits,
+    pub work_date: i32,
     pub language: i32,
     /// The fiscal year of the work date, read from the Accounting Period table when the filter text holds a `Y` (the session
     /// fills it; `None`: not looked up or not decidable from the rows the runtime holds).
     pub fiscal_year: Option<(i32, i32)>,
-}
-
-impl DateFilterContext {
-    /// The work date, for a filter text that takes it: its marks reach the reader.
-    pub fn work_date(&self) -> i32 {
-        crate::assumptions::marks_reach(self.work_date_marks);
-        self.work_day
-    }
 }
 
 /// The last day of the demo data the corpus company holds in Accounting Period (36 months from 2025-01-01, ADR-047 rejected
@@ -2024,15 +2013,13 @@ fn date_letter_filter(t: &str) -> Option<Result<FilterExpr, String>> {
     }
     let c = DATE_CONTEXT.with(std::cell::Cell::get).filter(|c| c.language == 1033)?;
     let date = |d: i32| Value::Date(d, false);
-    // `CM` alone does not take the work date (its marks reach only the other letters).
-    let work = if t == "CM" { c.work_day } else { c.work_date() };
-    let (wy, _, _) = crate::format::civil_from_day(work);
+    let (wy, _, _) = crate::format::civil_from_day(c.work_date);
     Some(Ok(match t {
         // 2024-01-01 was a Monday.
         "M" => FilterExpr::Eq(date(
-            work - (work - crate::format::day_from_civil(2024, 1, 1)).rem_euclid(7),
+            c.work_date - (c.work_date - crate::format::day_from_civil(2024, 1, 1)).rem_euclid(7),
         )),
-        "D" => FilterExpr::Eq(date(work)),
+        "D" => FilterExpr::Eq(date(c.work_date)),
         "CM" => {
             let (y, m, _) = crate::format::civil_from_day(c.today);
             FilterExpr::Eq(date(crate::format::day_from_civil(
@@ -2042,9 +2029,10 @@ fn date_letter_filter(t: &str) -> Option<Result<FilterExpr, String>> {
             )))
         }
         _ if let Some((start, end)) = c.fiscal_year => FilterExpr::Range(Some(date(start)), Some(date(end))),
-        _ if crate::format::civil_from_day(c.today).0 == wy => {
-            FilterExpr::Range(Some(date(work)), Some(date(crate::format::day_from_civil(wy, 12, 31))))
-        }
+        _ if crate::format::civil_from_day(c.today).0 == wy => FilterExpr::Range(
+            Some(date(c.work_date)),
+            Some(date(crate::format::day_from_civil(wy, 12, 31))),
+        ),
         _ => {
             return Some(Err(
                 "the Date filter letter `Y` with a work date outside the year of Today (not pinned)".to_string(),
@@ -2073,11 +2061,11 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
         || format!("text filter value `{t}` for Date: the session's dates are not known here (not pinned)");
     match t {
         "T" | "t" => return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session),
-        "W" | "w" => return ctx.map(|c| Value::Date(c.work_date(), false)).ok_or_else(needs_session),
+        "W" | "w" => return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session),
         _ if english && ctx.is_some() && t_weeks(t).is_some() => {
             let week = t_weeks(t).unwrap_or(0);
             return Ok(Value::Date(
-                tuesday_of_iso_week(ctx.map_or(0, |c| c.work_date()), week),
+                tuesday_of_iso_week(ctx.map_or(0, |c| c.work_date), week),
                 false,
             ));
         }
@@ -2092,7 +2080,7 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
             return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session);
         }
         if t.eq_ignore_ascii_case("workdate") {
-            return ctx.map(|c| Value::Date(c.work_date(), false)).ok_or_else(needs_session);
+            return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session);
         }
     }
     // The dotted spelling reads like the slashed one in German: `1.1.2027` is the first of January, `17.01.27` has no month 17.
@@ -2169,7 +2157,7 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
     // :GetRange_SixDigits_German `four_digits`; `0113` reads, `1301` does not).
     if (english || german) && text.len() == 4 && digits_only {
         if let Some(c) = ctx {
-            let year = crate::format::civil_from_day(c.work_date()).0;
+            let year = crate::format::civil_from_day(c.work_date).0;
             let spelled = format!("{}/{}/{year:04}", &text[0..2], &text[2..4]);
             if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &spelled) {
                 return Ok(v);
@@ -2180,10 +2168,8 @@ fn date_filter_value(t: &str) -> Result<Value, String> {
     }
     // A month and a day without a year, and slash forms with impossible numbers (`date_filter_forms`).
     if let Some(c) = ctx.filter(|_| english)
-        && let Some(read) = crate::date_filter_forms::english_date(text, c.work_day)
+        && let Some(read) = crate::date_filter_forms::english_date(text, c.work_date)
     {
-        // A month and a day take the year of the work date (an impossible slash form reads it not; its marks still reach).
-        crate::assumptions::marks_reach(c.work_date_marks);
         return read.map_err(|()| format!("{INVALID_DATE}{t}"));
     }
     // The texts the corpus pins as invalid: a number of 4 to 8 digits that is no date, `0`, a text with a letter no
@@ -2282,7 +2268,7 @@ mod tests {
         let today = crate::format::day_from_civil(2026, 10, 15);
         let ctx = DateFilterContext {
             today,
-            work_day: today + 1,
+            work_date: today + 1,
             language: 1033,
             ..Default::default()
         };
@@ -2317,7 +2303,7 @@ mod tests {
         );
         let ctx = DateFilterContext {
             today: 1,
-            work_day: 1,
+            work_date: 1,
             language: 1033,
             ..Default::default()
         };
@@ -2356,7 +2342,7 @@ mod tests {
         use crate::value::RtType as T;
         let ctx = DateFilterContext {
             today: 1,
-            work_day: 1,
+            work_date: 1,
             language: 1033,
             ..Default::default()
         };
@@ -2423,7 +2409,7 @@ mod tests {
         );
         let ctx = DateFilterContext {
             today: 1,
-            work_day: 1,
+            work_date: 1,
             language: 1033,
             ..Default::default()
         };

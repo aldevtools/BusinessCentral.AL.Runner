@@ -46,25 +46,12 @@ pub(crate) struct GlobalSetup {
     /// What else of the held login the ask read: a code that takes the answer again reads it again
     /// ([`Session::reads_again`]).
     pub held: crate::held_login::AskReads,
-    /// The marks of the marked values the ask used (ADR-086 stage 1: a marked row the subscribers read, the login's
-    /// values, `login_marks.rs`): the answer carries them, and a take of an answer that raises an event uses them
-    /// ([`GlobalSetup::take`]).
-    pub marks: al_builtins::assumptions::HitBits,
 }
 
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
     pub(crate) fn answer(&self) -> [bool; 5] {
         [self.global_rename, self.insert, self.modify, self.delete, self.rename]
-    }
-
-    /// The answer is taken: when it enables an event, what the event's subscribers do follows from the marked values
-    /// the ask used, so their marks reach the taker (`assumptions::marks_reach`). An answer that enables none decides
-    /// nothing a test sees.
-    fn take(&self) {
-        if self.answer().contains(&true) {
-            al_builtins::assumptions::marks_reach(self.marks);
-        }
     }
 }
 
@@ -79,6 +66,8 @@ pub(crate) enum GlobalOp {
 /// The Rename bit of the table trigger mask. The corpus sets all four bits (15) and nothing else.
 const MASK_RENAME: i32 = 8;
 const MASK_ALL: i32 = 15;
+/// The trigger setup ask of "Global Triggers", by its lowercase event name.
+pub(crate) const SETUP_ASK: &str = "getdatabasetabletriggersetup";
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
@@ -90,7 +79,7 @@ impl Session {
     /// the raise watch, when one runs (raise_watch.rs).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.raise_watch_boundary(Some(call.event));
-        let m = self.sql.mute_begin(self.calls_made);
+        let m = self.sql.mute_begin(self.calls_made, call.event == SETUP_ASK);
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         self.raise_watch_boundary(None);
@@ -111,29 +100,18 @@ impl Session {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table).cloned() {
             self.reads_again(&s.uses, &s.held);
-            s.take();
             return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let (((asked, uses), held), marks) = al_builtins::assumptions::value_scope(|| {
-            self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)))
-        });
+        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup {
-                    uses,
-                    held,
-                    marks,
-                    ..setup
-                };
-                setup.take();
+                let setup = GlobalSetup { uses, held, ..setup };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
             Err(e) => {
-                // The error ends what the taker does: it may follow from the marked values the ask used.
-                al_builtins::assumptions::marks_reach(marks);
                 self.events.global_setups.remove(&table);
                 Err(e)
             }
@@ -178,7 +156,7 @@ impl Session {
             }
             setup.global_rename = low & MASK_RENAME != 0;
         }
-        if !no_company && self.engine.events.is_subscribed(key, "getdatabasetabletriggersetup") {
+        if !no_company && self.engine.events.is_subscribed(key, SETUP_ASK) {
             let mut args = [
                 Value::Integer(id),
                 Value::Boolean(false),
@@ -195,7 +173,7 @@ impl Session {
             ]);
             let call = EventCall {
                 object: key,
-                event: "getdatabasetabletriggersetup",
+                event: SETUP_ASK,
                 element: None,
                 isolated: false,
                 names: &n,

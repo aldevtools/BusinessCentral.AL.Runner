@@ -1,5 +1,5 @@
 //! A Worksheet over a temporary source that empties and refills Rec (Reset, DeleteAll, insert numbered from 1, FindFirst) from
-//! a filter field's OnValidate and from an action (corpus testpage/RmTempRefill.al, al-runner issues 5779 and
+//! a filter field's OnValidate and from an action (corpus:"LT RM Refill Tests", al-runner issues 5779 and
 //! 5780): the page then shows the new rows, from the row the refill left Rec on, wherever the client stood.
 
 use al_testkit::text;
@@ -110,7 +110,7 @@ fn from_row(routine: &str, row: i32) -> String {
 
 #[test]
 fn a_filter_validate_from_the_first_row_shows_the_rows_of_the_refill() {
-    // RmTempRefill.al:215 RM_Filter_B_FromOpen, :235 RM_Filter_B_OpenEdit.
+    // corpus:"LT RM Refill Tests"/RM_Filter_B_FromOpen RM_Filter_B_FromOpen, corpus:"LT RM Refill Tests"/RM_Filter_B_OpenEdit RM_Filter_B_OpenEdit.
     assert_eq!(
         from_row("FilterFromRow", 1),
         "R:B1;R:B2;R:B1;R:B1;C:B1;|B1|YesB2|R:B2;R:B2;C:B2;|B1 B2"
@@ -119,7 +119,7 @@ fn a_filter_validate_from_the_first_row_shows_the_rows_of_the_refill() {
 
 #[test]
 fn a_filter_validate_from_row_23_shows_the_rows_of_the_refill() {
-    // RmTempRefill.al:254 RM_Filter_B_FromRow23.
+    // corpus:"LT RM Refill Tests"/RM_Filter_B_FromRow23 RM_Filter_B_FromRow23.
     assert_eq!(
         from_row("FilterFromRow", 23),
         "R:B1;R:B2;R:B1;R:B1;C:B1;|B1|YesB2|R:B2;R:B2;C:B2;|B1 B2"
@@ -128,7 +128,7 @@ fn a_filter_validate_from_row_23_shows_the_rows_of_the_refill() {
 
 #[test]
 fn an_action_refill_from_row_23_shows_the_first_row() {
-    // RmTempRefill.al:323 RM_Action_Recalculate_FromRow23, :344 _Next.
+    // corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow23 RM_Action_Recalculate_FromRow23, corpus:"LT RM Refill Tests"/RM_Action_Recalculate_FromRow23_Next _Next.
     let mut log = String::from("R:A23;R:A1;");
     for i in 1..=20 {
         log += &format!("R:A{i};");
@@ -139,7 +139,7 @@ fn an_action_refill_from_row_23_shows_the_first_row() {
 
 #[test]
 fn a_filter_validate_from_row_2_stays_on_the_row_with_that_key() {
-    // RmTempRefill.al:279 RM_Filter_B_FromRow2_Previous: shows B2.
+    // corpus:"LT RM Refill Tests"/RM_Filter_B_FromRow2_Previous RM_Filter_B_FromRow2_Previous: shows B2.
     assert_eq!(
         from_row("FilterFromRow", 2),
         "R:B2;R:B2;R:B1;R:B2;R:B2;C:B2;|B2|NoB2||B1 B2"

@@ -315,11 +315,11 @@ fn a_delete_of_another_row_three_commits_later_lets_the_stale_delete_delete() {
     assert!(take_hits().is_empty());
 }
 
-// The neighbours the stale-buffer matrix measured (record/crud/StaleRuleMatrix.al): table contact writes, no contact refuses.
+// The neighbours the stale-buffer matrix measured (corpus:"REC StaleMx Probe"): table contact writes, no contact refuses.
 #[test]
 fn the_neighbours_the_matrix_measured_follow_the_rule() {
     clear_hits();
-    // StaleRuleMatrix.al NoContact_2C_A `kl_ki`: LockTable on another table and an Insert there.
+    // corpus:"REC StaleMx Probe" NoContact_2C_A `kl_ki`: LockTable on another table and an Insert there.
     assert_eq!(text(al_testkit::run_in(SRC, "C", "LockTwoNoRead")), "DB:RecordChanged");
     // TableContact_* `oi_od_on`, `om_ki`, `kl_om`, BulkSameTable_* `oma`: another row of the table written.
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ModifyThreeAndInsert")), "start|5");
@@ -332,7 +332,7 @@ fn the_neighbours_the_matrix_measured_follow_the_rule() {
     assert!(take_hits().is_empty());
 }
 
-// A locking ReadIsolation read without contact with the row is measured four Commits later only (WbStaleUpdLockTests.al:16).
+// A locking ReadIsolation read without contact with the row is measured four Commits later only (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged).
 #[test]
 fn the_unmeasured_neighbours_are_refused() {
     let r = al_testkit::run_in(SRC, "C", "LockTwoUpdLock");
@@ -347,7 +347,7 @@ fn the_neighbours_writers_te_and_th_measured_follow_one_rule_at_any_commit_count
             &format!("codeunit 50160 C\n{{\n    procedure Probe(): Text begin exit({call}); end;"),
             1,
         );
-        // Pinned at every count (SbStaleOwnModify.al Y2_4C_*, Y2_5C_*, Y2_10C_*, Y2_12C_*): no assumption.
+        // Pinned at every count (corpus:"LT SB Stale Own Modify" Y2_4C_*, Y2_5C_*, Y2_10C_*, Y2_12C_*): no assumption.
         text(al_testkit::run_in(&src, "C", "Probe"))
     };
     // The three shapes of 6028 (two Commits, lock; three Commits, Modify or Delete of another row) keep their own assumption.

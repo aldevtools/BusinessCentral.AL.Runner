@@ -1250,9 +1250,6 @@ pub(crate) struct CompanyOpenWrites {
     pub partner_login: crate::partner_login::PartnerLogin,
     /// The login was raised to every subscriber (`login::Login::Raise`): what it left is what `login_replay.rs` checks.
     pub raised: bool,
-    /// The marks of the values the login left (ADR-086 stage 1, al-vm login_marks.rs): kept with the login, so every
-    /// path a session gets it by hands them to `Session::mark_login_values` (runtime/held_login.rs `carried_marks`).
-    pub value_marks: al_builtins::assumptions::HitBits,
 }
 
 impl CompanyOpenWrites {
@@ -1837,9 +1834,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
                 inst.globals[g] = Value::Date(day, flag);
             }
         }
-        // A run that is replayed left only WorkDate and Date globals: what it used are marks of those values (ADR-086
-        // stage 1, al-vm login_marks.rs), as when it ran.
-        al_builtins::assumptions::marks_reach(run.hits);
+        al_builtins::assumptions::add_hit_bits(run.hits);
         session.set_work_date(run.day);
         return Ok(());
     }
@@ -1851,13 +1846,11 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.last_error.clone(),
     );
     session.enable_impact_trace();
-    let (called, rows) =
-        al_builtins::assumptions::value_scope(|| session.call(object, routine, instance.clone(), Vec::new()));
+    let called = session.call(object, routine, instance.clone(), Vec::new());
     let touches = session.take_impact_trace();
     session.disable_impact_trace();
-    let path = al_builtins::assumptions::take_hit_bits();
-    let hits = path | rows;
-    al_builtins::assumptions::add_hit_bits(hits_before);
+    let hits = al_builtins::assumptions::take_hit_bits();
+    al_builtins::assumptions::add_hit_bits(hits_before | hits);
     let after = (
         session.store_mut().change_counter(),
         session.work_date(),
@@ -1875,15 +1868,6 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         }
         _ => None,
     };
-    // A run kept for replay left only WorkDate and Date globals: everything it used marks those values (ADR-086 stage 1);
-    // any other run's path hits are the test's, and the marked rows it read reach the open value scope.
-    match recorded {
-        Some(_) => al_builtins::assumptions::marks_reach(hits),
-        None => {
-            al_builtins::assumptions::add_hit_bits(path);
-            al_builtins::assumptions::marks_reach(rows);
-        }
-    }
     {
         let mut state = memo.state.lock().unwrap_or_else(PoisonError::into_inner);
         match recorded {
@@ -2301,25 +2285,22 @@ fn run_install_code(
         return Err(stopped(reason, true));
     }
     session.clear_fault_site();
-    // Each row the routine writes rests on the assumptions it hit before the write (`Session::carrying_install_hits`).
-    session.carrying_install_hits(|session| {
-        let called = if subscriber {
-            session.call_parameterless_subscriber(oi, ri)
-        } else {
-            let inst = session.instance(oi);
-            session.call(oi, ri, inst, Vec::new()).map(|_| ())
-        };
-        match called {
-            Ok(()) => Ok(true),
-            // The reason names the routine and statement the refusal left from (al-runner issue 8142).
-            Err(Signal::Unsupported(r)) => {
-                let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
-                Err(stopped(format!("{}{at}", r.into_reason()), true))
-            }
-            Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
-            Err(_) => Ok(false),
+    let called = if subscriber {
+        session.call_parameterless_subscriber(oi, ri)
+    } else {
+        let inst = session.instance(oi);
+        session.call(oi, ri, inst, Vec::new()).map(|_| ())
+    };
+    match called {
+        Ok(()) => Ok(true),
+        // The reason names the routine and statement the refusal left from (al-runner issue 8142).
+        Err(Signal::Unsupported(r)) => {
+            let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
+            Err(stopped(format!("{}{at}", r.into_reason()), true))
         }
-    })
+        Err(Signal::Error(e)) => Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false)),
+        Err(_) => Ok(false),
+    }
 }
 
 /// The tables a routine that could not run touches, with those of the event subscribers it would have set off.

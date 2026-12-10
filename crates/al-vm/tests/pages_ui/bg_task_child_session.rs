@@ -1,5 +1,5 @@
 //! The worker of a page background task runs in a child session (al-runner issue 7342; corpus
-//! pages/background-tasks/PbtChildSession.al on corpus master, PR 1230): another `SessionId()`, a fresh SingleInstance
+//! corpus:"PBT Child Session Tests" on corpus master, PR 1230): another `SessionId()`, a fresh SingleInstance
 //! state per task that the test does not see afterwards, no manual binding of the test, the automatic subscribers; the
 //! Completed and Error triggers run in the test session. Mirrors the corpus cases until the submodule pin has them.
 
@@ -208,7 +208,7 @@ fn worker_does_not_see_or_change_the_single_instance_state_of_the_test() {
 
 #[test]
 fn every_task_starts_with_a_fresh_single_instance_codeunit() {
-    // Three completions on BC (PbtChildSession.al:266): whatever the runtime's count of tasks, each saw a counter of 1.
+    // Three completions on BC (corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_SecondTask_SingleInstanceCounter): whatever the runtime's count of tasks, each saw a counter of 1.
     let got = run("SecondTask");
     let (calls, rest) = got.split_once('|').unwrap();
     assert!(

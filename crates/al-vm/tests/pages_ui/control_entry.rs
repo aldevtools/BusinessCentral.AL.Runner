@@ -190,7 +190,7 @@ codeunit 69963 C
 }
 "#;
 
-/// record/table-properties/XTablePropsTests.al:104: a Code control upper-cases the entry, so the refused character is named
+/// corpus:"LT X Table Props Tests"/CharAllowed_TestPage_AllowedAndDisallowed: a Code control upper-cases the entry, so the refused character is named
 /// upper-cased. A Code control whose CharAllowed holds letters is not pinned and is refused.
 #[test]
 fn char_allowed_on_a_code_control_names_the_upper_cased_character() {
@@ -201,7 +201,7 @@ fn char_allowed_on_a_code_control_names_the_upper_cased_character() {
     refused(al_testkit::run_in(CARD, "C", "CodeCharAllowedLetters"), "CharAllowed");
 }
 
-/// testpage/AhPageTests.al:176, :808-811: CharAllowed of several pairs takes a character in any of the ranges and
+/// corpus:"LT AH Card Tests"/Close_AfterRefusedCharAllowed, corpus:"LT AH CharAllowed Tests"/ThreeRanges_AcceptedCharacters: CharAllowed of several pairs takes a character in any of the ranges and
 /// lists them comma-separated. An odd number of characters or a range from a higher to a lower character is not pinned.
 #[test]
 fn char_allowed_with_several_ranges() {
@@ -213,7 +213,7 @@ fn char_allowed_with_several_ranges() {
     refused(al_testkit::run_in(CARD, "C", "BackwardsCharAllowed"), "CharAllowed");
 }
 
-/// testpage/AhPageTests.al:112-113, :133-134: on a card, a text that is not a number says why, with TestValidation.
+/// corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion: on a card, a text that is not a number says why, with TestValidation.
 #[test]
 fn a_failed_number_conversion_on_a_card_says_why() {
     assert_eq!(
@@ -226,9 +226,9 @@ fn a_failed_number_conversion_on_a_card_says_why() {
     );
 }
 
-/// testpage/AhPageTests.al:73, :94: a card that holds a refused entry stores none of its edits at Close;
-/// :220 a corrected entry clears it and the edits are stored. After a refusal raised by OnValidate, Close leaves that
-/// error as the last error (:155-159).
+/// corpus:"LT AH Card Tests"/Close_AfterRefusedMaxValue_KeepsValidEdits, corpus:"LT AH Card Tests"/Close_AfterRefusedMinValueDecimal: a card that holds a refused entry stores none of its edits at Close;
+/// corpus:"LT AH Card Tests"/Close_AfterRefusedThenValidOnSameField a corrected entry clears it and the edits are stored. After a refusal raised by OnValidate, Close leaves that
+/// error as the last error (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
 #[test]
 fn close_after_a_refused_entry_on_a_card_drops_the_edits() {
     assert_eq!(
@@ -256,7 +256,7 @@ fn not_blank_on_the_page_control() {
     refused(al_testkit::run_in(CARD, "C", "NotBlankVariableControl"), "NotBlank");
 }
 
-/// testpage/AhPageTests.al:444-535 (GVE_TwoOnOne_*): a second refusal on one control replaces the first.
+/// corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_count, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_no_index, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_1, corpus:"LT AH Card Tests"/GVE_TwoOnOne_page_2, corpus:"LT AH Card Tests"/GVE_TwoOnOne_qty_count, corpus:"LT AH Card Tests"/GVE_TwoOnOne_qty_1 (GVE_TwoOnOne_*): a second refusal on one control replaces the first.
 /// When another control's refusal came in between, the order is not pinned: refused.
 #[test]
 fn a_second_refusal_on_one_control_replaces_the_first() {
@@ -267,7 +267,7 @@ fn a_second_refusal_on_one_control_replaces_the_first() {
     refused(al_testkit::run_in(CARD, "C", "InterleavedOnOne"), "refusal");
 }
 
-/// pages/controls/PageEnumControlCaptionless.al:107, :109: after a refusal an Enum control shows the ordinal,
+/// corpus:"LT P161 Enum Control"/P161_EnumControl_SetValueSpellings_Captionless: after a refusal an Enum control shows the ordinal,
 /// and an empty entry is that ordinal's text, which is refused too.
 #[test]
 fn an_empty_entry_on_an_enum_control_after_a_refusal_is_the_ordinal() {
@@ -277,7 +277,7 @@ fn an_empty_entry_on_an_enum_control_after_a_refusal_is_the_ordinal() {
     );
 }
 
-/// pages/properties/ABLayouts.al:68, :70: a Text control in a cuegroup with CuegroupLayout = Wide on a Card reads '0';
+/// corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead: a Text control in a cuegroup with CuegroupLayout = Wide on a Card reads '0';
 /// pages/controls/AaControls.al:422 a Decimal one reads its value. In a cuegroup without it on a Card a Text reads '0', and in a
 /// wide one an Integer its value (corpus pull request 1538, testpage/GetFieldByControlId.al:742 `TextWord` `0|0` and
 /// `WideIntValue` `5|5`, assumption cuegroup-field-value; al-vm pages/cue_value.rs).

@@ -136,7 +136,7 @@ fn f(body: &str) -> String {
     text(run(&format!("procedure F(): Text {body}")))
 }
 
-// codeunits/TestCodeunitRunGuard.al:GuardedRun_TrapsInnerError_ReturnsFalse
+// corpus:"Test Codeunit Run Guard"/GuardedRun_TrapsInnerError_ReturnsFalse
 #[test]
 fn a_guarded_run_traps_the_inner_error_and_returns_false() {
     assert_eq!(
@@ -145,7 +145,7 @@ fn a_guarded_run_traps_the_inner_error_and_returns_false() {
     );
 }
 
-// codeunits/TestCodeunitRunGuard.al:UnguardedRun_PropagatesInnerError
+// corpus:"Test Codeunit Run Guard"/UnguardedRun_PropagatesInnerError
 #[test]
 fn an_unguarded_run_propagates_the_inner_error() {
     assert_eq!(
@@ -154,7 +154,7 @@ fn an_unguarded_run_propagates_the_inner_error() {
     );
 }
 
-// codeunits/TestCodeunitRunGuard.al:GuardedRun_InstanceForm_TrapsInnerError_ReturnsFalse
+// corpus:"Test Codeunit Run Guard"/GuardedRun_InstanceForm_TrapsInnerError_ReturnsFalse
 // and UnguardedRun_InstanceForm_PropagatesInnerError
 #[test]
 fn the_instance_form_is_guarded_the_same_way() {
@@ -168,7 +168,7 @@ fn the_instance_form_is_guarded_the_same_way() {
     );
 }
 
-// codeunits/TestCodeunitRunGuard.al:GuardedRun_InstanceForm_WriteThenError_RollsBackInsertedRow
+// corpus:"Test Codeunit Run Guard"/GuardedRun_InstanceForm_WriteThenError_RollsBackInsertedRow
 #[test]
 fn a_failed_guarded_run_rolls_back_its_own_writes() {
     assert_eq!(
@@ -180,7 +180,7 @@ fn a_failed_guarded_run_rolls_back_its_own_writes() {
     );
 }
 
-// codeunits/TestCodeunitRunGuard.al:GuardedRun_StaticForm_CommitThenError_KeepsCommittedRowOnly
+// corpus:"Test Codeunit Run Guard"/GuardedRun_StaticForm_CommitThenError_KeepsCommittedRowOnly
 #[test]
 fn a_failed_guarded_run_keeps_what_it_committed_and_loses_what_it_wrote_after() {
     assert_eq!(
@@ -192,7 +192,7 @@ fn a_failed_guarded_run_keeps_what_it_committed_and_loses_what_it_wrote_after() 
     );
 }
 
-// codeunits/TestCodeunitRunGuard.al:GuardedRun_InstanceForm_CommitThenError_KeepsCommittedRowOnly
+// corpus:"Test Codeunit Run Guard"/GuardedRun_InstanceForm_CommitThenError_KeepsCommittedRowOnly
 #[test]
 fn the_instance_form_keeps_the_committed_row_too() {
     assert_eq!(
@@ -204,7 +204,7 @@ fn the_instance_form_keeps_the_committed_row_too() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns
+// corpus:"Test Codeunit Run Write Tx"/GuardedRun_WithUncommittedWrite_IsRefused_AndCodeunitNeverRuns
 #[test]
 fn a_guarded_run_is_refused_while_the_caller_has_an_uncommitted_write() {
     // The full text is quoted in corpus docs/handoff-2026-05-25-test-failures.md:242; the
@@ -222,7 +222,7 @@ fn a_guarded_run_is_refused_while_the_caller_has_an_uncommitted_write() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:UnguardedRun_WithUncommittedWrite_IsAllowed_AndCodeunitRuns
+// corpus:"Test Codeunit Run Write Tx"/UnguardedRun_WithUncommittedWrite_IsAllowed_AndCodeunitRuns
 #[test]
 fn an_unguarded_run_is_allowed_with_an_uncommitted_write() {
     assert_eq!(
@@ -236,7 +236,7 @@ fn an_unguarded_run_is_allowed_with_an_uncommitted_write() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_AfterCommit_IsAllowed_AndCodeunitRuns
+// corpus:"Test Codeunit Run Write Tx"/GuardedRun_AfterCommit_IsAllowed_AndCodeunitRuns
 #[test]
 fn a_guarded_run_after_a_commit_runs_and_returns_true() {
     assert_eq!(
@@ -249,7 +249,7 @@ fn a_guarded_run_after_a_commit_runs_and_returns_true() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_LeavingUncommittedWrite_DoesNotBlockTheNextGuardedRun
+// corpus:"Test Codeunit Run Write Tx"/GuardedRun_LeavingUncommittedWrite_DoesNotBlockTheNextGuardedRun
 #[test]
 fn a_write_a_guarded_run_leaves_uncommitted_does_not_block_the_next_guarded_run() {
     assert_eq!(
@@ -263,7 +263,7 @@ fn a_write_a_guarded_run_leaves_uncommitted_does_not_block_the_next_guarded_run(
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:GuardedRun_LeavingUncommittedWrite_CommitsItWithTheRunsOwnTransaction
+// corpus:"Test Codeunit Run Write Tx"/GuardedRun_LeavingUncommittedWrite_CommitsItWithTheRunsOwnTransaction
 #[test]
 fn a_successful_guarded_run_commits_its_own_transaction() {
     assert_eq!(
@@ -277,8 +277,8 @@ fn a_successful_guarded_run_commits_its_own_transaction() {
     );
 }
 
-// codeunits/TestCodeunitRunContracts.al:Codeunit_Run_SetsErrorTextOnFailure (statement form, no
-// OnRun) and types/TestLanguageEdgeCases.al:CodeunitRun_Success_ReturnsTrue (guarded, no OnRun)
+// corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure (statement form, no
+// OnRun) and corpus:"Test Language Edge Cases"/CodeunitRun_Success_ReturnsTrue (guarded, no OnRun)
 #[test]
 fn a_codeunit_without_onrun_runs_as_a_no_op() {
     assert_eq!(
@@ -289,7 +289,7 @@ fn a_codeunit_without_onrun_runs_as_a_no_op() {
     );
 }
 
-// codeunits/TestCodeunitVariableDispatch.al:CodeunitRun_ReachesOnRunAndNotTheProcedures and
+// corpus:"Test Codeunit Var Dispatch"/CodeunitRun_ReachesOnRunAndNotTheProcedures and
 // RunOnAVariable_ReachesThatVariablesOwnInstance
 #[test]
 fn the_static_form_runs_its_own_instance_and_the_instance_form_the_variables() {
@@ -311,7 +311,7 @@ fn the_static_form_runs_its_own_instance_and_the_instance_form_the_variables() {
     );
 }
 
-// codeunits/TestCodeunitSingleInstanceLeak_Tests.al:TestCodeunit_SingleInstance_SurvivesACodeunitBoundary
+// corpus:"Test Codeunit SIC Leak"/TestCodeunit_SingleInstance_SurvivesACodeunitBoundary
 #[test]
 fn a_single_instance_codeunit_keeps_its_state_across_a_run() {
     assert_eq!(
@@ -338,7 +338,7 @@ fn a_nested_guarded_run_that_fails_leaves_the_outer_run_working() {
     );
 }
 
-// codeunits/TestCodeunitRunErrorTextsAndModels.al:162-196: text and code of a run of an id no object declares. The number
+// corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_Guarded_SameCode: text and code of a run of an id no object declares. The number
 // is the emit version of the run's build (assumption `missing-object-emit-version-from-artifact`).
 #[test]
 fn running_a_codeunit_id_that_does_not_exist_raises_the_metadata_error() {
@@ -362,7 +362,7 @@ fn running_a_codeunit_id_that_does_not_exist_raises_the_metadata_error() {
     assert_eq!(e.code, "AL:MetadataNotFound");
 }
 
-// ---- [CommitBehavior] (errors/TestCommitBehaviorAttribute.al) ----
+// ---- [CommitBehavior] (corpus:"Test Commit Behavior Attr") ----
 
 const CB: &str = r#"
     [CommitBehavior(CommitBehavior::Ignore)]
@@ -445,7 +445,7 @@ fn the_scope_ends_when_the_attributed_procedure_fails() {
 // ---- mutation-testing additions (docs/status.md debt) ----
 
 // An unguarded Codeunit.Run in the default model does not commit the caller's pending write
-// (codeunits/TestCodeunitRunWriteTransaction.al:UnguardedRun_WithUncommittedWrite_IsAllowed_AndCodeunitRuns
+// (corpus:"Test Codeunit Run Write Tx"/UnguardedRun_WithUncommittedWrite_IsAllowed_AndCodeunitRuns
 // shows the write is still there afterwards; only a guarded run commits, see
 // a_successful_guarded_run_commits_its_own_transaction).
 #[test]
@@ -483,7 +483,7 @@ fn under_transaction_model_none_a_run_may_write_and_the_refusal_returns_after_it
     assert_eq!(text(r), format!("{none}|No|{none}"));
 }
 
-// codeunits/TestCodeunitRunNestedTestCodeunit.al:CodeunitRun_TestCodeunitFromTest_Guarded_StillThrows:
+// corpus:"NTC Nested Run Tests"/CodeunitRun_TestCodeunitFromTest_Guarded_StillThrows:
 // only a codeunit with Subtype = Test counts as a test codeunit.
 #[test]
 fn only_a_test_codeunit_is_refused_when_run_from_a_test() {
@@ -503,7 +503,7 @@ fn only_a_test_codeunit_is_refused_when_run_from_a_test() {
 
 // Only the OnRun *trigger* runs: a procedure that happens to be called OnRun is not it, and
 // neither is another trigger. The codeunit without a trigger is a no-op that succeeds
-// (types/TestLanguageEdgeCases.al:CodeunitRun_Success_ReturnsTrue).
+// (corpus:"Test Language Edge Cases"/CodeunitRun_Success_ReturnsTrue).
 #[test]
 fn only_the_on_run_trigger_is_run() {
     let extra = "codeunit 50932 NamedOnRun { procedure OnRun() begin Error('procedure ran'); end; }
@@ -521,8 +521,8 @@ fn only_the_on_run_trigger_is_run() {
     assert_eq!(text(r), "YesYes");
 }
 
-// testpage/TestPageActionRunObjectKinds_Tests.al:ProbeControlEachTargetRecordsItsOwnExecution
-// (:143-150): the record handed to Codeunit.Run is the Rec OnRun reads.
+// corpus:"TPAROK Tests"/ProbeControlEachTargetRecordsItsOwnExecution
+// (corpus:"TPAROK Tests"/ProbeControlEachTargetRecordsItsOwnExecution): the record handed to Codeunit.Run is the Rec OnRun reads.
 #[test]
 fn codeunit_run_hands_the_record_to_a_tableno_codeunit_as_rec() {
     assert_eq!(
@@ -570,7 +570,7 @@ fn refused(r: Result<Value, Signal>) -> String {
     }
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:211-235 RN_LockTable_WriteTransactionState and :237-252 (temporary: No).
+// corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState and corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState (temporary: No).
 #[test]
 fn locktable_starts_the_write_transaction_until_commit() {
     assert_eq!(
@@ -588,7 +588,7 @@ fn locktable_starts_the_write_transaction_until_commit() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:254-278 RN_ReadIsolation_WriteTransactionState.
+// corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState RN_ReadIsolation_WriteTransactionState.
 #[test]
 fn updlock_set_and_a_repeatable_read_start_the_write_transaction() {
     assert_eq!(
@@ -606,7 +606,7 @@ fn updlock_set_and_a_repeatable_read_start_the_write_transaction() {
     );
 }
 
-// codeunits/TestCodeunitRunWriteTransaction.al:280-293 RN_GuardedRun_AfterLockTable: DB:Ok, the codeunit does not run.
+// corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterLockTable RN_GuardedRun_AfterLockTable: DB:Ok, the codeunit does not run.
 #[test]
 fn a_guarded_run_after_locktable_fails_with_db_ok() {
     assert_eq!(
@@ -621,9 +621,9 @@ fn a_guarded_run_after_locktable_fails_with_db_ok() {
 }
 
 // Not pinned: a FindFirst under a RepeatableRead set in an earlier transaction. What IsInWriteTransaction answers is refused.
-// The assignment alone opens the write transaction (corpus PR 896, format-evaluate/Np4Misc.al
+// The assignment alone opens the write transaction (corpus PR 896, corpus:"LT NP4 Misc Tests"
 // Y9_RepeatableRead_SetAfterCommit_FirstRead). A RecordRef.LockTable on a database table opens it too
-// (recordref-fieldref/WcRecordRefLockTable.al:28-51).
+// (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction).
 #[test]
 fn an_unpinned_lock_shape_refuses_is_in_write_transaction() {
     let m = refused(run("procedure F(): Text var R: Record \"TX T\"; begin
@@ -670,7 +670,7 @@ fn a_readuncommitted_read_opens_no_write_transaction() {
     );
 }
 
-// [CommitBehavior] on an event declaration governs the Commit of its subscribers (errors/CuCommitTests.al
+// [CommitBehavior] on an event declaration governs the Commit of its subscribers (corpus:"LT CU Commit Tests"
 // SP_CommitBehaviorIgnore_OnIntegrationEvent_SubscriberCommitIgnored, SP_CommitBehaviorError_OnIntegrationEvent_SubscriberCommitFails).
 const EVENT_CB: &str = r#"
 codeunit 50150 Pub {

@@ -464,7 +464,7 @@ table 50101 \"LT Place Table\"
     }
 
     /// A range from an object's declaration line to a line inside it names the object, not the members it touches
-    /// (`Y19PermObjects.al:9-27` is the whole table "LT Y19 Row"; hand check of PR 9454, round 1).
+    /// (`corpus:table:"LT Y19 Row"` is the whole table "LT Y19 Row"; hand check of PR 9454, round 1).
     #[test]
     fn a_range_from_the_declaration_line_names_the_object() {
         assert_eq!(t(&[(2, 22)]), Ok(vec![Target::Object(0)]));
