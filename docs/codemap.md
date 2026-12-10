@@ -218,7 +218,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (19 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs` (AL0926 AL0198 AL0104 AL0107), `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
+- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -424,7 +424,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Engine and Session, construction…
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
-- `table_facts.rs`: Per-table facts, built once. Entry: `of_heads`.
+- `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_filter_captions.rs`: The CaptionML captions `Evaluate` into a TableFilter reads in the session language. Entries: `table`, `field`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
@@ -457,7 +457,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (47 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
+- `records/` (50 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
