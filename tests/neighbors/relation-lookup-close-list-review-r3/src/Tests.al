@@ -3384,3 +3384,26 @@ codeunit 52345 "NB3 T145"
         Handlers.ModalBare(P);
     end;
 }
+
+codeunit 52346 "NB3 T146"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewOther_Ok()
+    begin
+        Error('OBS %1', Help.Look('newother', 'Bare', 1, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes Bare")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalBare(P);
+    end;
+}

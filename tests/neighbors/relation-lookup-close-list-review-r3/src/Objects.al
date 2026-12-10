@@ -1890,6 +1890,13 @@ codeunit 52099 "NB3 Help"
                     L.OpenEdit();
                     L.New();
                 end;
+            'newother':
+                begin
+                    L.OpenEdit();
+                    L.New();
+                    L."Code".SetValue('R9');
+                    L.RefK.SetValue('C1');
+                end;
             'newdup':
                 begin
                     L.OpenEdit();

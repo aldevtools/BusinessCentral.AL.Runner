@@ -110,3 +110,4 @@ NB3 T96::D_Edit_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR
 NB3 T97::P_Edit_GoToSecondOk_Changed_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_HandlerPicksC2Ok_RowChanged)
 NB3 T98::P_Edit_GoToSecondOk_Deleted_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_HandlerPicksC2Ok_RowDeleted)
 NB3 T99::P_Edit_Held_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldHolds_Lookup_HandlerPicksC2Ok_RowDeleted)
+NB3 T146::Bare_NewOther_Ok	ASSUMED relation-lookup-close-list (a second field typed stores the new row, so the lookup starts from a stored row: the cells of an existing row, corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerOkFirstRow_NoError; the result is main's)
