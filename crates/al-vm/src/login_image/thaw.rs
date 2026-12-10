@@ -278,45 +278,6 @@ fn settle(m: Maker<'_>, thawn: Thawn) -> Result<Thawn, &'static str> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // An array that holds itself is a strong cycle; a refused thaw that dropped its handles only would keep it alive,
-    // with everything it holds (reviewer bot, PR 9497, round 1).
-    #[test]
-    fn a_refused_thaw_frees_an_array_that_holds_itself() {
-        let arena = Arena {
-            nodes: vec![Node::Array(vec![Frozen::Node(NodeId(0))])],
-        };
-        let array = Rc::<RefCell<Vec<Value>>>::default();
-        let weak = Rc::downgrade(&array);
-        let mut m = Maker {
-            arena: &arena,
-            made: vec![Some(Made::Array(array))],
-            store_counter: 0,
-            temp_counters: HashMap::new(),
-            broken: Cell::new(None),
-            temps: Vec::new(),
-            callstacks: Vec::new(),
-            emptied: Vec::new(),
-        };
-        fill(&mut m);
-        assert!(weak.upgrade().is_some(), "the array holds itself");
-        m.broke("a singleton names an array");
-        let thawn = Thawn {
-            temps: Vec::new(),
-            callstacks: Vec::new(),
-            emptied: Vec::new(),
-            singletons: Vec::new(),
-            bindings: Vec::new(),
-            temp_blob_fields: Vec::new(),
-        };
-        assert!(settle(m, thawn).is_err());
-        assert!(weak.upgrade().is_none(), "the refused thaw freed the array");
-    }
-}
-
 impl Thawn {
     /// Makes `session` hold the graph [`make`] built.
     pub(crate) fn install(self, session: &mut Session) {
@@ -534,4 +495,43 @@ fn fill(m: &mut Maker<'_>) {
     }
     m.callstacks = callstacks;
     m.emptied = emptied;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // An array that holds itself is a strong cycle; a refused thaw that dropped its handles only would keep it alive,
+    // with everything it holds (reviewer bot, PR 9497, round 1).
+    #[test]
+    fn a_refused_thaw_frees_an_array_that_holds_itself() {
+        let arena = Arena {
+            nodes: vec![Node::Array(vec![Frozen::Node(NodeId(0))])],
+        };
+        let array = Rc::<RefCell<Vec<Value>>>::default();
+        let weak = Rc::downgrade(&array);
+        let mut m = Maker {
+            arena: &arena,
+            made: vec![Some(Made::Array(array))],
+            store_counter: 0,
+            temp_counters: HashMap::new(),
+            broken: Cell::new(None),
+            temps: Vec::new(),
+            callstacks: Vec::new(),
+            emptied: Vec::new(),
+        };
+        fill(&mut m);
+        assert!(weak.upgrade().is_some(), "the array holds itself");
+        m.broke("a singleton names an array");
+        let thawn = Thawn {
+            temps: Vec::new(),
+            callstacks: Vec::new(),
+            emptied: Vec::new(),
+            singletons: Vec::new(),
+            bindings: Vec::new(),
+            temp_blob_fields: Vec::new(),
+        };
+        assert!(settle(m, thawn).is_err());
+        assert!(weak.upgrade().is_none(), "the refused thaw freed the array");
+    }
 }
