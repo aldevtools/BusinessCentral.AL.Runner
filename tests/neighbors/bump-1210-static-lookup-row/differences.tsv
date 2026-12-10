@@ -1,4 +1,3 @@
 # key	entry
 NS Static Lookup Tests::RunModal0_OneRowNoFilter_Cancel	PINNED corpus:"ELK Empty Lookup Tests"/RunModal0_NonEmpty_NoFilter
-NS Static Lookup Tests::RunModal0_OneRowNonKeyFilter_Cancel	PINNED corpus:"ELK Empty Lookup Tests"/RunModal0_NonEmpty_PkFg0_FailFlag the filter is not part of the rule; a filter off the key is not pinned by itself
 NS Static Lookup Tests::RunModalId_TempPage_OneRowKeyFilter_Cancel	PINNED corpus:"ELK Empty Lookup Tests"/RunModalTemp_RecNormalWithRow_PkFg0

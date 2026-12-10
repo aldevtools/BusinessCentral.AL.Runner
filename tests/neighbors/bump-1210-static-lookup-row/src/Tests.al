@@ -83,7 +83,7 @@ codeunit 79701 "NS Static Lookup Tests"
         Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;AGR(ORD-001);AGCR(ORD-001);Close', Log.Value());
     end;
 
-    // Rule 1, served: the filters decide nothing.
+    // Rule 1, refused: a filter off the key alone is measured by no pin; main's result stays (no re-read before the close).
     [Test]
     [HandlerFunctions('ListCancel')]
     procedure RunModal0_OneRowNonKeyFilter_Cancel()
@@ -94,7 +94,36 @@ codeunit 79701 "NS Static Lookup Tests"
         Start(1);
         Hdr.SetRange("Group Code", '');
         Result := Page.RunModal(0, Hdr);
-        Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;AGR(ORD-001);AGCR(ORD-001);Close', Log.Value());
+        Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;Close', Log.Value());
+    end;
+
+    // Rule 1, refused: two filters.
+    [Test]
+    [HandlerFunctions('ListCancel')]
+    procedure RunModal0_OneRowTwoFilters_Cancel()
+    var
+        Hdr: Record "NS Hdr";
+        Result: Action;
+    begin
+        Start(1);
+        Hdr.SetRange("No.", 'ORD-001');
+        Hdr.SetRange("Doc Type", Hdr."Doc Type"::Order);
+        Result := Page.RunModal(0, Hdr);
+        Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;Close', Log.Value());
+    end;
+
+    // Rule 1, refused: a range of two values on the key.
+    [Test]
+    [HandlerFunctions('ListCancel')]
+    procedure RunModal0_OneRowRangeFilter_Cancel()
+    var
+        Hdr: Record "NS Hdr";
+        Result: Action;
+    begin
+        Start(1);
+        Hdr.SetRange("No.", 'ORD-000', 'ORD-009');
+        Result := Page.RunModal(0, Hdr);
+        Check('AGR(ORD-001);AGR(ORD-001);AGCR(ORD-001);H;Close', Log.Value());
     end;
 
     // Rule 1, served: a page over a temporary table.
