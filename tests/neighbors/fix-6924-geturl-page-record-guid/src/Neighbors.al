@@ -50,9 +50,9 @@ table 76349 "N6924 Guid Three"
     keys { key(PK; Id, "Code", Code2) { Clustered = true; } }
 }
 
-// One test per neighbor shape of the GetUrl change for the 5-argument page form with a record, the other object types with a
-// RecordRef and the Guid key bookmark (al-runner issue 6924). A test without a check ends in a refusal on both binaries.
-codeunit 76341 "N6924 GetUrl Neighbors"
+
+// Shapes the change serves (main refuses them), one test per neighbor shape (al-runner issue 6924). The expected texts are those of corpus PR 2098 GetUrlPageRecordClients.al and GetUrlGuidKeyBookmark.al, with the table numbers of this app.
+codeunit 76341 "N6924 GetUrl Served"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -288,20 +288,6 @@ codeunit 76341 "N6924 GetUrl Neighbors"
     end;
 
     [Test]
-    procedure Windows_Report_RecordRef_UseFiltersFalse()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, RecRef, false);
-        if R <> '' then Error('expected the empty text, got %1', R);
-    end;
-
-    [Test]
     procedure Windows_Table_RecordRef_UseFiltersFalse()
     var
         Row: Record "N6924 Row";
@@ -456,20 +442,6 @@ codeunit 76341 "N6924 GetUrl Neighbors"
     end;
 
     [Test]
-    procedure Default_GuidKey_UseFiltersTrue_MainServesNoBookmark()
-    var
-        Row: Record "N6924 Guid Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
-        Has(R, 'My%20Company/runpage?page=21');
-    end;
-
-    [Test]
     procedure Web_GuidThenCode10_RecordRef()
     var
         Row: Record "N6924 Guid Code10";
@@ -515,6 +487,89 @@ codeunit 76341 "N6924 GetUrl Neighbors"
     end;
 
     [Test]
+    procedure Web_Code10ThenGuid_BlankCode()
+    var
+        Row: Record "N6924 Code10 Guid";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."Code" := '';
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
+        Has(R, 'bookmark=29%3bOCoBAAJ7AAAAAJEEAwIBBgUIBwkKCwwNDg8Q');
+    end;
+}
+
+// Shapes main answers already and the change leaves alone.
+codeunit 76350 "N6924 GetUrl Main Serves"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Has(Url: Text; Tail: Text)
+    begin
+        if not Url.EndsWith(Tail) then
+            Error('expected the text to end in %1, got %2', Tail, Url);
+    end;
+
+    [Test]
+    procedure Windows_Report_RecordRef_UseFiltersFalse()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6, RecRef, false);
+        if R <> '' then Error('expected the empty text, got %1', R);
+    end;
+
+    [Test]
+    procedure Default_GuidKey_UseFiltersTrue_MainServesNoBookmark()
+    var
+        Row: Record "N6924 Guid Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 21, Row, true);
+        Has(R, 'My%20Company/runpage?page=21');
+    end;
+
+    [Test]
+    procedure Current_Page_Record_FiveArguments_MainServesAsWeb()
+    var
+        Row: Record "N6924 Row";
+        RecRef: RecordRef;
+        R: Text;
+    begin
+        Row.Init();
+        Row."No." := 'A1';
+        RecRef.GetTable(Row);
+        R := GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 21, Row);
+        if R = '' then Error('expected a URL');
+    end;
+}
+
+// Shapes that stay refused on both binaries (a test without a check ends in the refusal).
+codeunit 76351 "N6924 GetUrl Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Has(Url: Text; Tail: Text)
+    begin
+        if not Url.EndsWith(Tail) then
+            Error('expected the text to end in %1, got %2', Tail, Url);
+    end;
+
+    [Test]
     procedure Phone_Page_Record_FiveArguments_Refused()
     var
         Row: Record "N6924 Row";
@@ -551,20 +606,6 @@ codeunit 76341 "N6924 GetUrl Neighbors"
         Row."No." := 'A1';
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Desktop, 'My Company', ObjectType::Page, 21, Row);
-    end;
-
-    [Test]
-    procedure Current_Page_Record_FiveArguments_MainServesAsWeb()
-    var
-        Row: Record "N6924 Row";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."No." := 'A1';
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Current, 'My Company', ObjectType::Page, 21, Row);
-        if R = '' then Error('expected a URL');
     end;
 
     [Test]
@@ -859,21 +900,6 @@ codeunit 76341 "N6924 GetUrl Neighbors"
         Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
         RecRef.GetTable(Row);
         R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-    end;
-
-    [Test]
-    procedure Web_Code10ThenGuid_BlankCode()
-    var
-        Row: Record "N6924 Code10 Guid";
-        RecRef: RecordRef;
-        R: Text;
-    begin
-        Row.Init();
-        Row."Code" := '';
-        Evaluate(Row.Id, '{01020304-0506-0708-090A-0B0C0D0E0F10}');
-        RecRef.GetTable(Row);
-        R := GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, RecRef);
-        Has(R, 'bookmark=29%3bOCoBAAJ7AAAAAJEEAwIBBgUIBwkKCwwNDg8Q');
     end;
 
     [Test]

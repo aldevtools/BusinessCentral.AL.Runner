@@ -245,14 +245,15 @@ impl Session {
                         _ => matches!(args.get(5), Some(Value::Boolean(false))),
                     } =>
                 {
+                    let rec = record_arg(self, args.get(4))?;
+                    url.push_str(&format!("runpage?page={id}"));
+                    let part = self.url_record_part(&rec, false, client)?;
                     if args.len() == 5 {
                         al_builtins::assumptions::assume(
                             al_builtins::assumptions::Assumption::GetUrlPageRecordFiveArguments,
                         );
                     }
-                    let rec = record_arg(self, args.get(4))?;
-                    url.push_str(&format!("runpage?page={id}"));
-                    if let Some(part) = self.url_record_part(&rec, false, client)? {
+                    if let Some(part) = part {
                         url.push('&');
                         url.push_str(&part);
                     }
@@ -737,15 +738,16 @@ impl Session {
         // A key with a Guid: one Guid, or a Guid and a Code[10], for Web, Default and Windows (corpus PR 2098,
         // GetUrlGuidKeyBookmark.al, assumption `geturl-guid-key-bookmark`).
         let guid_key = matches!(client, "Web" | "Default" | "Windows") && al_builtins::bookmark::url_guid_shape_pinned(&shape);
-        if guid_key {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidKeyBookmark);
-        } else if !al_builtins::bookmark::url_shape_pinned(&shape) {
+        if !guid_key && !al_builtins::bookmark::url_shape_pinned(&shape) {
             return unsupported(
                 "GetUrl bookmark of a primary key other than Code[10], Code[20], Code[50], Integer, Code[20] and Integer, two Code[20], or (for Web, Default and Windows) a Guid alone or with a Code[10] (not pinned)",
             );
         }
         let values: Vec<&Value> = key.iter().map(|&p| &r.fields[p]).collect();
         let (size, data) = al_builtins::bookmark::encode(table_id, &shape, &values).map_err(Signal::unsupported)?;
+        if guid_key {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GetUrlGuidKeyBookmark);
+        }
         let b64 = base64(&data)
             .replace('+', "%2b")
             .replace('/', "%2f")
