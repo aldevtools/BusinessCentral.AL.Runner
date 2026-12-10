@@ -231,6 +231,7 @@ mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
+mod first_last_stays;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
@@ -240,6 +241,7 @@ mod empty_list_one_row;
 mod held_above;
 #[cfg(test)]
 mod page_rec_refusal;
+mod held_above_close;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;
@@ -278,6 +280,7 @@ mod code_inserted_coded;
 mod code_inserted_extra;
 mod code_inserted_joined_beside;
 mod code_inserted_joined_visible;
+mod code_inserted_literal_relation;
 mod code_inserted_new_line;
 mod code_inserted_pinned;
 mod modal_close_save_error;
@@ -301,6 +304,7 @@ mod empty_after_action;
 mod empty_view_update;
 use empty_view_update::EmptyViewMove;
 mod ext_column_visible;
+mod ext_validate_part_reads;
 mod failed_step_blank;
 mod fn_controls;
 mod format;
@@ -344,7 +348,8 @@ mod ui_caption_translate;
 mod update_refresh_card;
 pub(crate) mod validate_xrec;
 mod validation_text;
-pub(crate) use open::{SavedRow, written_by_routine};
+pub use open::{FunctionRunner, PageValuesCheckpoint};
+pub(crate) use open::{SavedRow, TestEndValues, written_by_routine};
 mod action_body;
 mod card_part_new_host;
 mod empty_part_rec;
@@ -356,6 +361,7 @@ mod hidden_part_journal_code;
 mod list_card_action;
 mod no_row_part_cells;
 mod no_row_part_served;
+mod no_source_part_pins;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
@@ -368,11 +374,12 @@ mod part_host_update;
 mod part_insert_swallowed;
 mod part_kept_view;
 mod part_kept_view_pins;
+pub(crate) mod part_refill_from_host;
 mod part_refill_pins;
 mod part_refresh_find_forward;
 mod part_update_left_view;
 mod part_visible_gate;
-mod pinned_body;
+pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
 mod provider_no_row;
@@ -392,6 +399,7 @@ mod temp_list_refill;
 mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
+mod typed_new_host_part_visible;
 mod validate_view_cells;
 mod validate_view_refresh;
 mod walk_parts;
@@ -680,9 +688,7 @@ impl Session {
             let rec = self.page_rec(st)?;
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
-            if !s.agr_rows.contains(&key) {
-                s.agr_rows.insert(key.clone(), ());
-            }
+            s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
@@ -1258,15 +1264,24 @@ impl Session {
 
 /// Whether any statement of `body` executes `exit(value)`.
 pub(super) fn has_value_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, true)
+}
+
+/// Whether any statement of `body`, nested ones included, executes `exit`, with a value or without.
+pub(super) fn has_exit(body: &[ir::Stmt]) -> bool {
+    any_exit(body, false)
+}
+
+fn any_exit(body: &[ir::Stmt], with_value: bool) -> bool {
     use ir::Stmt;
     body.iter().any(|s| match s {
-        Stmt::Exit(Some(_)) => true,
-        Stmt::If(_, a, b) => has_value_exit(a) || has_value_exit(b),
-        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => has_value_exit(b),
-        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => has_value_exit(body),
+        Stmt::Exit(v) => v.is_some() || !with_value,
+        Stmt::If(_, a, b) => any_exit(a, with_value) || any_exit(b, with_value),
+        Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => any_exit(b, with_value),
+        Stmt::For { body, .. } | Stmt::Foreach { body, .. } => any_exit(body, with_value),
         Stmt::Case {
             branches, otherwise, ..
-        } => branches.iter().any(|(_, b)| has_value_exit(b)) || has_value_exit(otherwise),
+        } => branches.iter().any(|(_, b)| any_exit(b, with_value)) || any_exit(otherwise, with_value),
         _ => false,
     })
 }

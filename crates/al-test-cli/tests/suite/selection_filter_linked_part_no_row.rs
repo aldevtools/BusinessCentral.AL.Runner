@@ -1,7 +1,7 @@
 //! CurrPage.SetSelectionFilter in OnAfterGetCurrRecord of a ListPart whose SubPageLink selects no row (al-runner issue 6964; Base
 //! Application's "Doc. Attachment List Factbox"): the part's Rec holds the linked fields and the selection is that record, a filter on
 //! its key and a count of 0, whether the table has rows of other documents or none (corpus branch al-runtime-rs-staging-r6962,
-//! pages/parts/SelectionFilterLinkedPartNoRow.al).
+//! corpus:"LT SFL Tests").
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -72,7 +72,7 @@ codeunit 50125 T
 }
 "#;
 
-/// SelectionFilterLinkedPartNoRow.al: `rec=95656/A/0 count=0 filters=Table ID: 95656, No.: A, Line No.: 0` (_TableHasOtherRows,
+/// corpus:"LT SFL Tests": `rec=95656/A/0 count=0 filters=Table ID: 95656, No.: A, Line No.: 0` (_TableHasOtherRows,
 /// _TableEmpty), `rec=95656/A/7 count=1 filters=... Line No.: 7` (_OnOwnRow), here with table 50120.
 #[test]
 fn selection_of_a_linked_part_on_no_row_is_its_linked_record() {

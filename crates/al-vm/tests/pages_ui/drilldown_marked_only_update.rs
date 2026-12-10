@@ -1,6 +1,6 @@
 //! A field's OnDrillDown sets marks and MarkedOnly on Rec and calls `CurrPage.Update(false)`: the page then lists only the
 //! marked row, whether or not the page declares OnAfterGetRecord and OnAfterGetCurrRecord (al-runner issue 5844, the
-//! reporter's run on real BC 29.0.54011.55407, 4/4 tests). Pinned by testpage/ScDrillDownMarkedOnly.al.
+//! reporter's run on real BC 29.0.54011.55407, 4/4 tests). Pinned by corpus:"LT SC Marked DrillDown Tests".
 
 use al_testkit::{Built, boolean, text};
 

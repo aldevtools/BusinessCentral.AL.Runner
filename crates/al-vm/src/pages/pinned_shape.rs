@@ -156,6 +156,12 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
     s.tree_calls.len() < KEPT_TREE_CALLS
 }
 
+/// The calls the test made on page `s` since it opened, the running one last and reads of a control left out; `None` when
+/// there were too many to keep.
+pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
+    (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
+}
+
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
 /// the pages asked may declare nothing outside it.
 pub(super) struct PinnedPart<'a> {
@@ -347,6 +353,7 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
+        r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
                 part,
@@ -364,6 +371,7 @@ impl Session {
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
+        r.tree_call_running = false;
         if result.is_err()
             && let Some(last) = r.tree_calls.last_mut()
         {
@@ -374,6 +382,19 @@ impl Session {
         {
             last.no = true;
         }
+    }
+
+    /// The test's call on the host of `part` itself that runs now (`PageState::tree_call_running`); `None` when no call on the
+    /// host runs, when the calls do not tell (`PageState::tree_calls_unknown`), and for a page that is no direct part of a
+    /// top-level page.
+    pub(super) fn running_host_call(part: &St) -> Option<TestCall> {
+        let (host, idx) = Self::tree_root(part);
+        idx?;
+        let h = host.borrow();
+        if h.host.is_some() || h.tree_calls_unknown || !h.tree_call_running {
+            return None;
+        }
+        h.tree_calls.last().filter(|c| c.part.is_none()).map(|c| c.call)
     }
 
     /// The calls the test made on the host of `part` and on its parts since the host opened, as `part` sees them, the running

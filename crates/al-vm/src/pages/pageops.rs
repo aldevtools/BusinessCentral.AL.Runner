@@ -1,5 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
+use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -393,18 +394,7 @@ impl Session {
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
-        let before = if matches!(
-            name,
-            PageMethod::First | PageMethod::Last | PageMethod::GoToKey | PageMethod::GoToRecord
-        ) && st.borrow().host.is_none()
-            && !st.borrow().parts.is_empty()
-            && st.borrow().open
-            && self.has_source(st)
-        {
-            Some(self.row_key(&self.page_rec(st)?)?)
-        } else {
-            None
-        };
+        let before = self.host_row_before(st, name)?;
         let journal_before = self.journal_before_move(st, name)?;
         let waiting = if st.borrow().host.is_none() && !st.borrow().parts.is_empty() {
             self.parts_waiting_refresh(st)
@@ -566,7 +556,7 @@ impl Session {
             st.borrow_mut().settled_first_row = false;
         }
         let triggers_before = st.borrow().triggers_run;
-        let r = match self.test_page_op_inner(method, st, args) {
+        let r = match self.stay_answer_or_move(method, st, args, before.as_ref(), &waiting) {
             // `CurrPage` and a `Page` variable are the page's own code, not a TestPage the test closed: BC does not raise
             // "The TestPage is not open." for them. What a method of a page that is not open (any more) does is not pinned, so
             // the call is refused instead of failing with the TestPage error (Posted Sales Document Lines.CopyLineToDoc reads
@@ -631,15 +621,16 @@ impl Session {
                 // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
             } else {
                 // First and Last that move the host, Next and Previous: only the linked parts follow
-                // (`sync_parts_after_move`, corpus:"LT PartReads Open"/Next_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation). What a First or
-                // Last that stays on the row does, and what GoToKey, GoToRecord, the Find*Field methods and New do
-                // to a part without a link, is not pinned: they keep re-reading every part as before.
-                let stayed = match &before {
-                    Some(key) => self.has_source(st) && Self::same_key(&self.row_key(&self.page_rec(st)?)?, key),
-                    None => false,
-                };
-                let skipped_unlinked = match name {
-                    PageMethod::Next | PageMethod::Previous => {
+                // (`sync_parts_after_move`, corpus:"LT PartReads Open"/Next_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation); a measured First/Last stay reads none
+                // (`first_last_stays.rs`). Other moves re-read every part, unpinned for a part without a link.
+                let stayed = self.stayed_on(st, before.as_ref())?;
+                let skipped_unlinked = match (name, stayed) {
+                    (PageMethod::First | PageMethod::Last, Some(b))
+                        if self.first_last_stayed(st, name, b, &waiting)? =>
+                    {
+                        false
+                    }
+                    (PageMethod::Next | PageMethod::Previous, _) => {
                         if name == PageMethod::Next {
                             self.restore_held_xrec_of_empty_parts(st);
                         }
@@ -647,21 +638,21 @@ impl Session {
                         self.journal_part_after_host_move(st, name, journal_before.as_ref())?;
                         true
                     }
-                    PageMethod::First | PageMethod::Last if before.is_some() && !stayed => {
+                    (PageMethod::First | PageMethod::Last, None) if before.is_some() => {
                         self.sync_parts_after_move(st, name == PageMethod::First)?;
                         true
                     }
-                    PageMethod::GoToKey | PageMethod::GoToRecord if stayed && !st.borrow().walk_synced_parts => {
+                    (PageMethod::GoToKey | PageMethod::GoToRecord, Some(_)) if !st.borrow().walk_synced_parts => {
                         self.during_host_move(HostMove::stayed(name), |s| s.sync_parts_stayed(st))?;
                         false
                     }
-                    PageMethod::New => {
+                    (PageMethod::New, _) => {
                         self.sync_parts_after_new(st, new_from_row)?;
                         false
                     }
                     _ => {
                         self.during_host_move(HostMove::moved(name), |s| {
-                            s.sync_parts_after_other_move(st, name, before.is_some() && !stayed)
+                            s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
                         })?;
                         false
                     }
@@ -677,6 +668,8 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
+        Self::note_update_asked_on_rows_held(st);
+        Self::note_part_update_in_host_validate(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
@@ -985,7 +978,7 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().in_action {
+                        } else if st.borrow().running_action.is_some() {
                             st.borrow_mut().editable_set_later = Some(on);
                         }
                         Ok(Value::Null)
@@ -1185,8 +1178,8 @@ impl Session {
                     );
                 }
                 dst.borrow_mut().filters.clear();
-                let fields = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, crate::records::WholeWriter::Page);
+                let new = src.borrow().fields.clone();
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).

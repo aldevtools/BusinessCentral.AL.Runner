@@ -129,7 +129,16 @@ impl Session {
     ///   (ListNewLineExtraCodeCodedSecondSetValue.al:859), or on the landing control (`coded_landing_related_field`, issue
     ///   9604), and no trigger but OnValidate; actions with no property but
     ///   ApplicationArea and no trigger but OnAction; three part controls (`coded_extra_parts`).
+    ///
+    /// Beside these, the sorted page with a TableRelation and the literal pair whose differences from its corpus page are all
+    /// measured (`sorted_literal_relation_page_served`). A page either one takes is served, so a page main's gate serves
+    /// keeps its result.
     pub(super) fn coded_extra_shape(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self.coded_plain_or_wide_shape(st)? || self.sorted_literal_relation_page_served(st)?)
+    }
+
+    /// Whether `coded_extra_shape_as` serves host `st` with the plain or the wide properties: main's gate, before the walk.
+    pub(super) fn coded_plain_or_wide_shape(&self, st: &St) -> Result<bool, Signal> {
         Ok(self.coded_extra_shape_as(st, PropertyKinds::Plain)?
             || self.coded_extra_shape_as(st, PropertyKinds::Wide)?)
     }
@@ -468,7 +477,10 @@ impl Session {
     }
 
     /// The number of fields `coded_sorting_view` sorts on, when it takes `(name, value)`.
-    fn coded_sorting_view_fields((name, value): &(String, String), table: &al_data::TableDef) -> Option<usize> {
+    pub(super) fn coded_sorting_view_fields(
+        (name, value): &(String, String),
+        table: &al_data::TableDef,
+    ) -> Option<usize> {
         if !name.eq_ignore_ascii_case("SourceTableView") {
             return None;
         }
@@ -534,8 +546,9 @@ impl Session {
     /// OnPageBackgroundTaskCompleted, and OnPageBackgroundTaskError as well (ListNewLineExtraCodeCodedTaskError.al:135-192).
     ///
     /// Under `PartsFit::InfoCaption` the parts are the cells', and the first part's page may declare a Caption too
-    /// (`sorted_bare_literal` in `coded_extra_shape_as`).
-    fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
+    /// (`sorted_bare_literal` in `coded_extra_shape_as`). Under `PartsFit::PageCaption` the page of each part may declare a
+    /// Caption (`sorted_literal_relation_page_served`).
+    pub(super) fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let host_object = st.borrow().object as usize;
         let key = self.table(&self.page_rec(st)?)?.keys[0].clone();
@@ -607,6 +620,7 @@ impl Session {
                 matches!(p.0.to_ascii_lowercase().as_str(), "pagetype" | "sourcetable")
                     || (wide && Self::coded_wide_part_page_property(p))
                     || (fit == PartsFit::InfoCaption && want == wanted[0] && p.0.eq_ignore_ascii_case("caption"))
+                    || (fit == PartsFit::PageCaption && p.0.eq_ignore_ascii_case("caption"))
             });
             let enqueues = !want.contains(&"onaftergetcurrrecord")
                 || part_page
@@ -816,7 +830,7 @@ impl Session {
     }
 
     /// Whether a manual subscriber of `table` has an instance bound now.
-    fn has_bound_subscriber(&self, table: usize) -> bool {
+    pub(super) fn has_bound_subscriber(&self, table: usize) -> bool {
         let engine = self.engine();
         let subscribers = engine.events.manual_subscribers_of(table);
         drop(engine);
@@ -915,11 +929,12 @@ impl Session {
         // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
         let (later_related, later_extended) = match self.table(&self.page_rec(st)?) {
             Ok(table) if extra => {
+                let code_ok = self.literal_relation_walk_only(st);
                 let engine = self.engine();
                 let relations: Vec<LaterRelation> = page_of(&engine, st)
                     .controls
                     .iter()
-                    .filter_map(|c| Self::later_relation_exact(&engine, c, &table))
+                    .filter_map(|c| Self::later_relation_exact_as(&engine, c, &table, code_ok))
                     .collect();
                 (!relations.is_empty(), relations.contains(&LaterRelation::OtherCount))
             }
@@ -1321,12 +1336,13 @@ impl Session {
         // Into a control of `coded_later_related_with_code` BC takes the typed value whatever the related table holds
         // (ListNewLineExtraCodeCodedLaterRelationCode.al :430 no row, :444 the line's row, :460 an inactive row, :475 another
         // line's row, :491 the line's row in another case, :507 a row that starts with the typed value).
+        let code_ok = self.literal_relation_walk_only(&root);
         let with_code = self.table(&self.page_rec(&root)?).is_ok_and(|table| {
             let engine = self.engine();
             page_of(&engine, &root)
                 .controls
                 .get(idx)
-                .is_some_and(|c| Self::coded_later_related_with_code(&engine, c, &table))
+                .is_some_and(|c| Self::coded_later_related_with_code(&engine, c, &table, code_ok))
         });
         let measured = match relation {
             None => true,
@@ -1447,7 +1463,7 @@ impl Session {
     /// Whether control `idx` of host `st`, a page of the page-with-code shape with other code, takes the later SetValue
     /// ListNewLineExtraCodeCodedSecondSetValue.al measures: a control the later SetValue may write, other than the control
     /// whose SetValue landed: either the own-OnValidate shape without a TableRelation (`later_value_field`), or the measured
-    /// relation shape (`coded_related_value_field`).
+    /// relation shape (`coded_related_value_field`); on the walk's pages only as `literal_relation_write_into` takes it.
     fn extra_value_control(&self, st: &St, idx: usize) -> bool {
         let landing = match Self::test_calls(st).as_deref() {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
@@ -1456,18 +1472,19 @@ impl Session {
         let Some(table) = self.source_table_def(st) else {
             return false;
         };
+        let walk_only = self.literal_relation_walk_only(st);
         let engine = self.engine();
         idx != landing
-            && page_of(&engine, st)
-                .controls
-                .get(idx)
-                .is_some_and(|c| match c.prop("tablerelation") {
-                    Some(_) => {
-                        Self::coded_related_value_field(&engine, c, &table)
-                            || Self::coded_later_related_with_code(&engine, c, &table)
+            && page_of(&engine, st).controls.get(idx).is_some_and(|c| {
+                Self::literal_relation_write_into(walk_only, &c.name)
+                    && match c.prop("tablerelation") {
+                        Some(_) => {
+                            Self::coded_related_value_field(&engine, c, &table)
+                                || Self::coded_later_related_with_code(&engine, c, &table, walk_only)
+                        }
+                        None => Self::later_value_field(&engine, c, &table),
                     }
-                    None => Self::later_value_field(&engine, c, &table),
-                })
+            })
     }
 
     /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
@@ -1488,6 +1505,7 @@ impl Session {
         let Some(table) = self.source_table_def(st) else {
             return Vec::new();
         };
+        let code_ok = self.literal_relation_walk_only(st);
         let engine = self.engine();
         page_of(&engine, st)
             .controls
@@ -1496,7 +1514,7 @@ impl Session {
             .filter(|(_, c)| {
                 c.prop("tablerelation").is_some()
                     && !Self::coded_related_value_field(&engine, c, &table)
-                    && Self::coded_landing_related_field(&engine, c, &table)
+                    && Self::coded_landing_related_field_as(&engine, c, &table, code_ok)
             })
             .map(|(i, _)| i)
             .collect()
@@ -1525,6 +1543,19 @@ impl Session {
     /// never looked up (:574 no row, :588 the row filtered out, :603 the row in another case, :633 a row that starts
     /// with it: BC shows and saves what was typed).
     fn coded_landing_related_field(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
+        Self::coded_landing_related_field_as(engine, control, table, false)
+    }
+
+    /// `coded_landing_related_field`, and when `code_ok` over a Code field too, as the cells of
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationWideShapes.al (corpus pull request 1965, open, LT UL0, :22561) and
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLandingShapes.al (corpus pull request 1967, open, LT WL0, :19308)
+    /// measure it beside the literal pair (`literal_relation_walk_only`).
+    pub(super) fn coded_landing_related_field_as(
+        engine: &crate::Engine,
+        control: &ir::Control,
+        table: &al_data::TableDef,
+        code_ok: bool,
+    ) -> bool {
         let ir::Binding::Field(f) = control.binding else {
             return false;
         };
@@ -1539,7 +1570,7 @@ impl Session {
         let field_ok = control.trigger("onvalidate").is_some()
             && control.ext_triggers.is_empty()
             && !table.keys[0].contains(&f)
-            && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)))
+            && Self::text_or_code(table, f, code_ok)
             && d.ext_before_validate.is_empty()
             && d.ext_after_validate.is_empty()
             && (!d.relation || Self::coded_landing_field_relation(control, d))
@@ -1597,9 +1628,22 @@ impl Session {
     /// conditions the cells of corpus pull request 1722 measure. A table field without code (`coded_related_value_field`)
     /// and a Code field are other shapes. The value typed is never looked up (:430 no row, :460 the row inactive, :475
     /// another line's row, :491 the line's row in another case, :507 a row that starts with it: BC shows and saves what
-    /// was typed).
-    fn coded_later_related_with_code(engine: &crate::Engine, control: &ir::Control, table: &al_data::TableDef) -> bool {
-        Self::later_relation_exact(engine, control, table).is_some()
+    /// was typed). When `code_ok` a Code field too, as the cells of
+    /// ListNewLineExtraCodeCodedSortedViewLiteralRelationLaterShapes.al (corpus pull request 1964, open, LT TJ0, :12488)
+    /// and ListNewLineExtraCodeCodedSortedViewLiteralRelationWideLaterShapes.al (corpus pull request 1966, open, LT VJ0,
+    /// :12927) measure it beside the literal pair (`literal_relation_walk_only`).
+    fn coded_later_related_with_code(
+        engine: &crate::Engine,
+        control: &ir::Control,
+        table: &al_data::TableDef,
+        code_ok: bool,
+    ) -> bool {
+        Self::later_relation_exact_as(engine, control, table, code_ok).is_some()
+    }
+
+    /// Whether field `f` of `table` is a Text field, or a Code field when `code_ok`.
+    fn text_or_code(table: &al_data::TableDef, f: usize, code_ok: bool) -> bool {
+        text_field(table, f) || (code_ok && matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Code(_))))
     }
 
     /// For a control of `coded_later_related_with_code`, whether its relation is exactly the one of the cells of corpus
@@ -1622,6 +1666,16 @@ impl Session {
         control: &ir::Control,
         table: &al_data::TableDef,
     ) -> Option<LaterRelation> {
+        Self::later_relation_exact_as(engine, control, table, false)
+    }
+
+    /// `later_relation_exact`, and when `code_ok` over a Code field too (`coded_later_related_with_code`).
+    pub(super) fn later_relation_exact_as(
+        engine: &crate::Engine,
+        control: &ir::Control,
+        table: &al_data::TableDef,
+        code_ok: bool,
+    ) -> Option<LaterRelation> {
         let ir::Binding::Field(f) = control.binding else {
             return None;
         };
@@ -1630,7 +1684,7 @@ impl Session {
             .as_ref()
             .and_then(|t| t.fields.get(f))
             .is_some_and(|d| d.on_validate.is_some());
-        let text = matches!(table.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_)));
+        let text = Self::text_or_code(table, f, code_ok);
         if !(own_code && text && Self::later_value_field(engine, control, table)) {
             return None;
         }
@@ -1852,11 +1906,12 @@ impl Session {
 const MEASURED_RELATION_COUNTS: [(usize, usize); 8] = [(3, 3), (3, 1), (2, 3), (0, 0), (1, 1), (2, 0), (2, 2), (4, 3)];
 
 /// Whether `coded_extra_parts` takes the parts of the cells' pages (`Cells`), or the cells' parts with a Caption allowed on
-/// the first part's page (`InfoCaption`).
+/// the first part's page (`InfoCaption`) or on the page of each part (`PageCaption`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PartsFit {
+pub(super) enum PartsFit {
     Cells,
     InfoCaption,
+    PageCaption,
 }
 
 /// What a control of a sorted bare literal page is to `sorted_bare_extras_measured`: the repeater; the landing control with
@@ -2014,7 +2069,7 @@ const THIRTY_SHOWN: std::ops::RangeInclusive<i32> = 1..=19;
 
 /// The page properties of `coded_wide_page_property`, by name in sort order: under the sorted view a host carries them all or
 /// none (`coded_extra_shape_as`).
-const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
+pub(super) const SORTED_WIDE_PAGE: &[&str] = &["caption", "editable", "extensible"];
 
 /// Where a control sits, for the properties it may carry under `PropertyKinds::Wide`.
 #[derive(Clone, Copy)]
@@ -2030,7 +2085,7 @@ pub(super) enum Place {
 }
 
 /// The type of the global variable named `name` among `globals`, in any case.
-fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
+pub(super) fn global_type<'a>(globals: &'a [ir::Slot], name: &str) -> Option<&'a RtType> {
     let name = name.trim();
     globals
         .iter()
@@ -2093,7 +2148,7 @@ impl Session {
 
     /// The names of the host page properties of `properties` that `coded_wide_page_property` takes, lowercased and sorted,
     /// to compare with `SORTED_WIDE_PAGE`.
-    fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
+    pub(super) fn coded_wide_page_set(properties: &[(String, String)]) -> Vec<String> {
         let mut set: Vec<String> = properties
             .iter()
             .filter(|p| Self::coded_wide_page_property(p))
@@ -2149,7 +2204,7 @@ impl Session {
     }
 
     /// Whether field control `c` carries one of the literals of `literal_prop`.
-    fn carries_literal(c: &ir::Control) -> bool {
+    pub(super) fn carries_literal(c: &ir::Control) -> bool {
         c.props.iter().any(|(k, v)| literal_prop(k, v))
     }
 
@@ -2186,7 +2241,7 @@ impl Session {
     /// (`literal_composition_measured` in `coded_extra_shape_as`) stands on host `st`: an array-element control
     /// (`coded_array_element_page`), a cue-group part (`coded_cue_part`) or a FactBox that enqueues its task through a
     /// procedure (`coded_indirect_enqueue_page`) (reviews of al-runner PRs 9735 and 9666, 2026-12-02 and 2026-12-03).
-    fn coded_beside_unmeasured(engine: &crate::Engine, st: &St) -> bool {
+    pub(super) fn coded_beside_unmeasured(engine: &crate::Engine, st: &St) -> bool {
         Self::coded_array_element_page(engine, st)
             || Self::coded_cue_part(engine, st)
             || Self::coded_indirect_enqueue_page(engine, st)
@@ -2568,11 +2623,20 @@ impl Session {
     /// as the later control's Editable (`Editable = ValueEditable`,
     /// ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationSix.al:331).
     fn page_variable_prop(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> bool {
+        Self::page_variable_of(engine, object, v).is_some()
+    }
+
+    /// The variable of the page other than Rec whose `exit` property value `v` of a control of object `object` is
+    /// (`page_variable_prop`).
+    pub(super) fn page_variable_of(engine: &crate::Engine, object: usize, v: &ir::PropVal) -> Option<usize> {
         let rec = engine.program.objects.get(object).and_then(|o| o.rec_slot);
-        matches!(v, ir::PropVal::Routine(r) if matches!(
-            Self::exit_expression(engine, object, *r),
-            Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec
-        ))
+        match v {
+            ir::PropVal::Routine(r) => match Self::exit_expression(engine, object, *r) {
+                Some(ir::Expr::Load(ir::Place::Global(g))) if Some(*g) != rec => Some(*g),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// Whether routine `routine` of object `object` (a property expression or a read-only binding) is one of the forms the

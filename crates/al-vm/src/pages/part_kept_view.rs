@@ -58,7 +58,9 @@
 //!   only at a GoToRecord on the trapped route. Every other such part keeps main's path. What runs after the move runs as on main.
 //!
 //! A part whose view still equals the one to set back, and every part on a host without OnAfterGetCurrRecord but for the
-//! quiet logging card's, keeps main's path.
+//! quiet logging card's, keeps main's path. A part without a source table has no view and keeps nothing; whether BC's
+//! answer for its Update is measured is `no_source_part_own_update`'s rule, which serves the measured shapes and refuses
+//! the others (al-runner issue 10340).
 
 use super::part_kept_view_pins::PartCells;
 use super::parts::LINK_GROUP;
@@ -93,11 +95,10 @@ enum CellMove {
 }
 
 impl Session {
-    /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate or an action of its top-level host, and
-    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module).
-    ///
-    /// A part without a source table holds no view to keep. What BC does with its own Update there is not served here (draft
-    /// PR 10371 serves it): the step is refused, not a panic.
+    /// Part `st` asked for `CurrPage.Update`: inside a control's OnValidate or an action of its top-level host, and
+    /// outside a host move and the open, the part keeps the view its Rec holds now (see the module). A part without a source
+    /// table has no Rec and keeps nothing; whether BC's answer for it is known is `no_source_part_own_update`'s rule
+    /// (al-runner issue 10340).
     pub(super) fn keep_part_view(&mut self, st: &St) -> Result<(), Signal> {
         if self.host_move_running.is_some() || self.part_open_running {
             return Ok(());
@@ -108,12 +109,16 @@ impl Session {
         }
         let asked_by_host = {
             let h = host.borrow();
-            h.open && (h.control_onvalidate.is_some() || h.in_action)
+            h.open && (h.control_onvalidate.is_some() || h.running_action.is_some())
         };
-        if asked_by_host {
-            let view = Self::view_outside_link(&self.page_rec(st)?.borrow());
-            st.borrow_mut().part_kept_view.keep(view);
+        if !asked_by_host {
+            return Ok(());
         }
+        if !self.has_source(st) {
+            return self.no_source_part_own_update(st, &host);
+        }
+        let view = Self::view_outside_link(&self.page_rec(st)?.borrow());
+        st.borrow_mut().part_kept_view.keep(view);
         Ok(())
     }
 
@@ -166,8 +171,9 @@ impl Session {
         };
         let (fresh, fields) = self.link_filters(host, idx, child, link)?;
         assume(LINK_ENTRY);
-        if quiet && self.opened_view_back(child) {
+        if let Some(opened) = quiet.then(|| self.opened_view_if_changed(child)).flatten() {
             assume(QUIET_ENTRY);
+            self.set_part_view(child, opened)?;
         }
         let rec = self.page_rec(child)?;
         let mut r = rec.borrow_mut();
@@ -236,16 +242,10 @@ impl Session {
     /// OnAfterGetCurrRecord over the part with the Update keeps `g0=I1`), in the measured cells only; elsewhere main's path.
     /// Whether it came back: the caller then puts the link first.
     pub(super) fn opened_view_at_host_open(&mut self, host: &St, idx: usize, child: &St) -> Result<bool, Signal> {
-        let differs = {
-            let c = child.borrow();
-            c.part_kept_view.opened().is_some_and(|opened| {
-                let Some(rec) = self.rec_of(child) else { return false };
-                !Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), opened)
-            })
-        };
-        if !differs {
+        // The view is compared before the page gates, which render the pages line for line.
+        let Some(opened) = self.opened_view_if_changed(child) else {
             return Ok(false);
-        }
+        };
         let (_, quiet_cells) = self.log_cells(host);
         let entry = if self.declares(host, "onaftergetcurrrecord")
             && Self::measured_route(host)
@@ -258,7 +258,8 @@ impl Session {
             return Ok(false);
         };
         assume(entry);
-        Ok(self.opened_view_back(child))
+        self.set_part_view(child, opened)?;
+        Ok(true)
     }
 
     /// The logging cells of `host`'s kind: the card with OnAfterGetCurrRecord or the one without, each over the part whose
@@ -271,18 +272,18 @@ impl Session {
         }
     }
 
-    /// Part `child`'s filters outside the link become the view it opened with. Whether they changed.
-    fn opened_view_back(&self, child: &St) -> bool {
-        let Some(rec) = self.rec_of(child) else { return false };
+    /// The filters of the view part `child` opened with, when its view outside the link now differs from it.
+    fn opened_view_if_changed(&self, child: &St) -> Option<Vec<FieldFilter>> {
         let c = child.borrow();
-        let Some(opened) = c.part_kept_view.opened() else {
-            return false;
-        };
-        if Self::same_view_outside_link(&Self::view_outside_link(&rec.borrow()), opened) {
-            return false;
-        }
-        Self::set_view_outside_link(&mut rec.borrow_mut(), opened.filters.clone());
-        true
+        let opened = c.part_kept_view.opened()?;
+        let now = Self::view_outside_link(&self.rec_of(child)?.borrow());
+        (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
+    }
+
+    /// Part `child`'s filters outside the link become `filters`.
+    fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) -> Result<(), Signal> {
+        Self::set_view_outside_link(&mut self.page_rec(child)?.borrow_mut(), filters);
+        Ok(())
     }
 
     /// `rec` keeps its link filters and takes `filters` for every other filter group.

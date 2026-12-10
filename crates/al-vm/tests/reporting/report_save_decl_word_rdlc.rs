@@ -1,6 +1,6 @@
 //! A rendering save of a report whose `WordLayout` and `RDLCLayout` properties declare its layouts (`DefaultLayout = Word`,
 //! no rendering section, one data item, no trigger, no extension), saved to a stream with dataset rows: the two cells of
-//! reports/html-email-body/RxdDeclLayoutTests.al and RxdDeclEmailBodyTests.al (`report_save::cells_decl`). Every other
+//! corpus:"RXD Decl Layout Tests" and corpus:"RXD Decl Email Body Tests" (`report_save::cells_decl`). Every other
 //! neighbor, a save with no dataset row, a false answer while a data item declares a trigger or a computed column, and every save while the test
 //! can see a subscriber to a layout event, refuses.
 
@@ -164,7 +164,7 @@ codeunit 51404 "RD Tests"
 }
 "#;
 
-/// A manual subscriber of one layout event each: no cell of RxdDeclLayoutTests.al has one.
+/// A manual subscriber of one layout event each: no cell of corpus:"RXD Decl Layout Tests" has one.
 const SUBSTITUTE: &str = r#"
 codeunit 51405 "RD Substitute"
 {
@@ -256,8 +256,8 @@ const PLACEHOLDERS: [Assumption; 4] = [
     Assumption::ReportHtmlPlaceholder,
 ];
 
-/// RxdDeclLayoutTests.al:130, :177, :219, :266: the company's "RDLC (built-in)" row renders the RDLC layout as Pdf, Word and
-/// Excel; Html answers false with ReportUnsupportedFormat, and the statement form raises it (:284).
+/// corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Excel, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Pdf, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Word, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html: the company's "RDLC (built-in)" row renders the RDLC layout as Pdf, Word and
+/// Excel; Html answers false with ReportUnsupportedFormat, and the statement form raises it (corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempEmpty_Html).
 #[test]
 fn decl_word_rdlc_the_companys_rdlc_row_renders_the_rdlc_layout() {
     for p in ["RdlcPdf", "RdlcWord", "RdlcExcel"] {
@@ -270,7 +270,7 @@ fn decl_word_rdlc_the_companys_rdlc_row_renders_the_rdlc_layout() {
     }
 }
 
-/// RxdDeclLayoutTests.al:313, :340, :367, :391, :811: a temporary selection of a user-defined Word layout renders it as Html,
+/// corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Html, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Word, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Pdf, corpus:"RXD Decl Layout Tests"/SaveAs_NoRow_TempGuid_Excel, corpus:"RXD Decl Layout Tests"/SaveAs_RdlcCompany_TempGuid_Html: a temporary selection of a user-defined Word layout renders it as Html,
 /// Word and Pdf, alone and over the company's RDLC row; Excel answers false and its statement raises.
 #[test]
 fn decl_word_rdlc_a_temporary_selection_renders_the_selected_word_layout() {
@@ -285,7 +285,7 @@ fn decl_word_rdlc_a_temporary_selection_renders_the_selected_word_layout() {
     }
 }
 
-/// A report trigger, an `ExcelLayout` property, or no dataset row: not a cell of RxdDeclLayoutTests.al. A stored RDLC row
+/// A report trigger, an `ExcelLayout` property, or no dataset row: not a cell of corpus:"RXD Decl Layout Tests". A stored RDLC row
 /// refuses as on main; an Html save under the temporary selection keeps main's row (HtRenderedTextTests.al:494, which reads
 /// neither the trigger nor the layout properties), and a save that writes with no dataset row refuses as on main.
 #[test]
@@ -316,8 +316,8 @@ fn decl_word_rdlc_neighbors_keep_mains_answer() {
 }
 
 /// A test that binds a subscriber to SubstituteReport, OnDocumentReady or SelectedBuiltinLayoutType: BC raises
-/// SubstituteReport first for a static SaveAs (events/platform-triggers/PeVTests.al:721) and this runtime raises none of them
-/// to a test's subscriber, and RxdDeclLayoutTests.al measured no subscriber. Every save refuses. Main refused these shapes too,
+/// SubstituteReport first for a static SaveAs (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_HtmlFormat) and this runtime raises none of them
+/// to a test's subscriber, and corpus:"RXD Decl Layout Tests" measured no subscriber. Every save refuses. Main refused these shapes too,
 /// except a temporary Word selection saved as Html with a SelectedBuiltinLayoutType subscriber, which main answered (flagged).
 #[test]
 fn decl_word_rdlc_a_subscriber_to_a_layout_event_refuses() {
@@ -343,13 +343,13 @@ fn decl_word_rdlc_a_subscriber_to_a_layout_event_refuses() {
 }
 
 /// With no dataset row, Html of the company's RDLC row and Excel of the temporary selection: every cell of
-/// RxdDeclLayoutTests.al saved with dataset rows (`Rows(2)`, RxdDeclFixtures.al:54), so these refuse after the run.
+/// corpus:"RXD Decl Layout Tests" saved with dataset rows (`Rows(2)`, corpus:"RXD Decl Helper"/Rows), so these refuse after the run.
 #[test]
 fn decl_word_rdlc_false_answers_with_no_dataset_row_refuse() {
     refused(&["NoRowsRdlcHtml", "NoRowsTempExcel", "NoRowsRdlcHtmlStatement"]);
 }
 
-/// A data item with a trigger: the probe's data item has none (RxdDeclFixtures.al:39), so whether BC runs it before the false
+/// A data item with a trigger: the probe's data item has none (corpus:report:"RXD Decl Word"), so whether BC runs it before the false
 /// answer is not measured, and the false answers refuse before the run. A save that renders runs it, as every run does.
 #[test]
 fn decl_word_rdlc_false_answers_with_a_data_item_trigger_refuse() {
@@ -357,7 +357,7 @@ fn decl_word_rdlc_false_answers_with_a_data_item_trigger_refuse() {
     marked("ItemTriggerRdlcPdf", "Yes|Yes|");
 }
 
-/// A column whose source is not a plain field of the data item's table: the probe's columns are (RxdDeclFixtures.al:41-42),
+/// A column whose source is not a plain field of the data item's table: the probe's columns are (corpus:report:"RXD Decl Word"),
 /// so whether BC evaluates such a source before the false answer is not measured, and the false answers refuse before the
 /// run. A save that renders runs it, as every run does.
 #[test]

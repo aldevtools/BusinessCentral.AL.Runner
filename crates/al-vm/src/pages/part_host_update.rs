@@ -200,7 +200,7 @@ impl Session {
     /// `CurrPage.Update` inside a host action while a part stands on a later row: BC reads the part before the action runs,
     /// which is known only by looking into the action (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`). Refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if !st.borrow().in_action {
+        if st.borrow().running_action.is_none() {
             return Ok(());
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();

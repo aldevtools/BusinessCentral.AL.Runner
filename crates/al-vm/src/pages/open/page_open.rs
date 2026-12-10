@@ -1669,15 +1669,20 @@ fn forget_earlier_open_flags(s: &mut crate::pages::PageState, r: &Reopen) -> boo
 /// GoToKey, one SetValue, the Next whose save failed, Close; then the running OpenEdit of the reopen (corpus:"PG6 FL Reopen State"/SaveFailed_CloseReopen_SaveAgain).
 fn measured_first_open(s: &crate::pages::PageState) -> bool {
     use crate::pages::pinned_shape::TestCall;
+    use TestCall::Page;
     use al_builtins::page_op::PageMethod;
-    let mut calls = s.test_calls.iter().filter(|c| **c != TestCall::Read);
-    !s.test_calls_overflow
-        && calls.next() == Some(&TestCall::Page(PageMethod::GoToKey))
-        && matches!(calls.next(), Some(TestCall::Write(_)))
-        && calls.next() == Some(&TestCall::Page(PageMethod::Next))
-        && calls.next() == Some(&TestCall::Page(PageMethod::Close))
-        && calls.next() == Some(&TestCall::Page(PageMethod::OpenEdit))
-        && calls.next().is_none()
+    crate::pages::pinned_shape::test_calls_but_reads(s).is_some_and(|calls| {
+        matches!(
+            calls[..],
+            [
+                Page(PageMethod::GoToKey),
+                TestCall::Write(_),
+                Page(PageMethod::Next),
+                Page(PageMethod::Close),
+                Page(PageMethod::OpenEdit)
+            ]
+        )
+    })
 }
 
 /// Notes whether a record handed to page `st` at its open is in the primary key, ascending, with no ad hoc sort order, as

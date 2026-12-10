@@ -176,8 +176,13 @@ impl Session {
         // first is written, with one OnAfterGetRecord (TS_Again_TrMember on branch al-runtime-rs-staging-pub-ts); the row the
         // record holds afterwards is not pinned, so its buffer is marked ([`crate::records::XP_ROW_AFTER_ONCE`]).
         let mut ends_on = None;
+        let mut read_ahead = false;
         let mut ends_unpinned = false;
         let mut nested_after = false;
+        let once_zero_root = once_zero_root(schema, node);
+        root_lines::assume_min_once_line_source(schema, node)?;
+        let rows_read = rows.len();
+        let mut flowed = false;
         let nested_once = n.max_unbounded == Some(false) && nested_table(schema, node) && n.link_node.is_some();
         if nested_once {
             // A linked one below another table element (writer TT's branch al-runtime-rs-staging-tt, corpus:"LT QR XP Container Tests"
@@ -197,6 +202,23 @@ impl Session {
                 rows.truncate(1);
                 nested_after = true;
             }
+        } else if once_zero_root {
+            // The root with MaxOccurs = Once and MinOccurs = Zero (xmlports/shapes-properties/XpRootTableOnceZeroExport.al:204-274):
+            // the first row is written; the record OnPostXmlPort reads is the last row read, the row after the first when there are
+            // two or more (read ahead), with and without OnAfterGetRecord, which runs once (corpus PR 2016,
+            // XpRootTableOnceZeroRows.al ROR_NoTrigger_ZeroToThreeRows, ROR_LoggingTrigger_ZeroToThreeRows, assumption
+            // `xmlport-root-once-zero-rows`). The read ahead comes after OnAfterGetRecord, from the position the record holds then, and
+            // sees the table as the trigger left it (ROR_Write_* of the same file: another variable's Modify or Delete of the second
+            // row, a Delete of the current row, a Get or Next in the body). A Break ends the read at the first row.
+            // With a line element below it the UTF-16 cells have at most two heads (ROZL_Utf16*_TwoHeads); with Encoding = UTF8
+            // the cells run three (ROZM_Existing_ThreeHeads).
+            if zero_once_root_with_lines(schema, node) && !schema.xp().xml_utf8 && rows.len() > 2 {
+                return unsupported(
+                    "XmlPort export of a UTF-16 root with MaxOccurs = Once and a linked line element over three or more rows (not pinned)",
+                );
+            }
+            read_ahead = true;
+            rows.truncate(1);
         } else if n.max_unbounded == Some(false) && rows.len() > 1 {
             // Without export triggers, a table element without LinkTable below another one with MinOccurs = Once holds the second of
             // two rows afterwards: the next pass without rows writes it (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows
@@ -290,14 +312,31 @@ impl Session {
             // Skip leaves the row out, Break ends the rows; BreakUnbound ends the trigger and the row goes on (P112_Export_Skip,
             // _Break, _BreakUnbound at getRec2).
             match self.xp_site(inst, schema, node, "onaftergetrecord") {
-                Ok(Some(Flow::Break | Flow::Skip)) if ends_on.is_some() || nested_after => {
+                Ok(Some(Flow::Break | Flow::Skip)) if (ends_on.is_some() && !once_zero_root) || nested_after => {
                     return unsupported(
                         "XmlPort export of a table element with MaxOccurs = Once and two rows whose first OnAfterGetRecord skips or breaks (not pinned)",
                     );
                 }
+                // Skip and Break at the first row of the root leave the declaration alone (XpRootTableOnceZeroRows.al ROR_Skip_FirstRow,
+                // ROR_Break_FirstRow); after a Break the record holds the first row, after a Skip the second.
+                Ok(Some(Flow::Break)) if once_zero_root => {
+                    read_ahead = false;
+                    flowed = true;
+                    break;
+                }
+                Ok(Some(Flow::Skip)) if once_zero_root => {
+                    flowed = true;
+                    continue;
+                }
                 Ok(Some(Flow::Break)) => break,
                 Ok(Some(Flow::Skip)) => continue,
-                Err(Signal::Exit(None)) if Self::xp_quit(inst) => return Ok(out),
+                // XpRootTableOnceZeroRows.al ROR_Quit_FirstRow: a Quit leaves the declaration alone, no OnPostXmlPort, no error.
+                Err(Signal::Exit(None)) if Self::xp_quit(inst) => {
+                    if once_zero_root {
+                        assume_once_zero_rows(schema, node, rows_read, true);
+                    }
+                    return Ok(out);
+                }
                 Err(e) => return Err(e),
                 Ok(_) => {}
             }
@@ -312,8 +351,17 @@ impl Session {
                 return Ok(out);
             }
         }
+        if read_ahead && rows_read > 0 {
+            // One step: the port calls Next() on its record as the body left it (ROR_Write_W6b: Next in the body, then the read ahead,
+            // gives post C3; W3, W5: it reads the table as the body left it). The body's filters, key, direction, key values and
+            // Rename are record states Next() serves through its own owner (`RecordOp::Next`), not a second copy here.
+            self.record_op(RecordOp::Next, &rec, &mut [])?;
+        }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;
+        }
+        if once_zero_root {
+            assume_once_zero_rows(schema, node, rows_read, flowed);
         }
         if ends_unpinned {
             rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_ROW_AFTER_ONCE);
