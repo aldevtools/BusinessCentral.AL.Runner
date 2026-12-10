@@ -2299,6 +2299,7 @@ impl Session {
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
+        self.static_lookup_list_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 

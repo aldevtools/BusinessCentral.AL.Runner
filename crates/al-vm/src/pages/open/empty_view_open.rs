@@ -42,7 +42,7 @@ pub(in crate::pages) enum EmptyOpen {
 
 /// How the page was run, read from its state by equality.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Opener {
+pub(super) enum Opener {
     /// `Page.RunModal(0, Rec)` with its return value used.
     StaticZeroLookup,
     /// `Page.RunModal(Id, Rec)` with its return value used.
@@ -147,7 +147,7 @@ impl Session {
     }
 
     /// The opener of `st`, when it is one the probe ran: a top-level page, a record handed, no field number.
-    fn empty_view_opener(&self, st: &St) -> Option<Opener> {
+    pub(super) fn empty_view_opener(&self, st: &St) -> Option<Opener> {
         let s = st.borrow();
         if s.host.is_some() || s.field_run || s.mode != PageMode::Edit {
             return None;
@@ -174,7 +174,7 @@ impl Session {
 
     /// The page code and layout of the probe's pages: no extension, no OnFindRecord or OnNextRecord, no tree, a repeater
     /// without Editable, only the measured properties.
-    fn empty_view_page_measured(&self, st: &St) -> bool {
+    pub(super) fn empty_view_page_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
