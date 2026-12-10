@@ -111,7 +111,11 @@ impl Workspace {
             // Table twins: a file that has the namespace of one twin and a `using` of another twin's is not measured
             // (corpus:"LT SN Own Ns Tests" has no `using`); codeunit twins are, by corpus:"LT SN Own Using Tests".
             let using_a_twin = f.usings.iter().any(|u| !in_ns(&Some(u.clone())).is_empty());
-            return if kind == ObjKind::Table && using_a_twin { None } else { only(own) };
+            return if kind == ObjKind::Table && using_a_twin {
+                None
+            } else {
+                only(own)
+            };
         }
         only(f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect())
     }
