@@ -224,11 +224,30 @@ fn format_in_region(
     )
 }
 
+/// The one language corpus PR 1862 measures translated captions in (localization/app-xliff/TranslatedCaptionsDa.al: a da-DK
+/// file, GlobalLanguage 1030; al-runner issues 10063 to 10068). The caption paths that serve only its cells compare the session
+/// language with it; every other language keeps main's answer there. The Label cut (`xliff-label-cut-to-maxlength`) serves any
+/// language and does not read it.
+pub const TRANSLATED_CAPTIONS_PROBE_LANGUAGE: i32 = 1030;
+
+/// Whether session language `language` is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`]: the one language check of the caption paths
+/// that serve only 1030.
+pub fn under_probe_language(language: i32) -> bool {
+    language == TRANSLATED_CAPTIONS_PROBE_LANGUAGE
+}
+
 /// The text of a multi-language property (`ENU = 'a,b', DEU = 'x,y'`) in session language `language`: the entry of its
 /// language code, else the ENU entry. Pinned for OptionCaptionML (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage on a
 /// table field: 1033 ENU, 1031 DEU, 1036 falls back to ENU; corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage on a report column: an ENU-only list in 1031 gives ENU).
 /// Another language and a list without the entry and without ENU are not pinned: the error says why.
 pub fn ml_text_in_language(ml: &str, language: i32) -> Result<String, String> {
+    let (text, code) = ml_entry_in_language(ml, language)?;
+    text.ok_or_else(|| format!("`{ml}` has neither a {code} nor an ENU entry (not pinned)"))
+}
+
+/// [`ml_text_in_language`] that tells a list without the language's entry and without ENU (`Ok((None, code))`, with the
+/// language code) apart from a list it cannot read or a language that is not pinned (`Err`).
+pub fn ml_entry_in_language(ml: &str, language: i32) -> Result<(Option<String>, &'static str), String> {
     let code = match language {
         1033 => "ENU",
         1031 => "DEU",
@@ -275,9 +294,7 @@ pub fn ml_text_in_language(ml: &str, language: i32) -> Result<String, String> {
             .find(|(k, _)| k.eq_ignore_ascii_case(c))
             .map(|(_, t)| t.clone())
     };
-    find(code)
-        .or_else(|| find("ENU"))
-        .ok_or_else(|| format!("`{ml}` has neither a {code} nor an ENU entry (not pinned)"))
+    Ok((find(code).or_else(|| find("ENU")), code))
 }
 
 /// Why a format did not produce a text.
@@ -325,7 +342,8 @@ fn bigtext_text(l: &crate::value::LibraryValue) -> Result<String, String> {
     }
 }
 
-/// The values `Format` does not read: a column a platform row leaves unknown (refused), and a SQL counter value.
+/// The values `Format` does not read: a column a platform row leaves unknown (refused), a SQL counter value, and a RecordId of
+/// a table number no table has.
 fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String, FormatFail>> {
     match v {
         Value::Unknown(why) => Some(Err(FormatFail::Unsupported(why.to_string()))),
@@ -344,6 +362,11 @@ fn format_unread(v: &Value, length: i32, standard: i32) -> Option<Result<String,
         Value::SqlCount(_) => Some(Err(FormatFail::Unsupported(crate::sqlcount::refusal_text(
             "Format with a length or a standard format",
         )))),
+        // Served by `System.FormatRecordId#1` only (`native::format_fns::format_record_id_no_table`).
+        v if crate::value::record_id_no_table(v).is_some() => Some(Err(FormatFail::Unsupported(
+            "a RecordId of a table number no table has, formatted other than by Format with format 0 or 9 (not pinned)"
+                .into(),
+        ))),
         _ => None,
     }
 }
@@ -676,27 +699,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
                 // corpus:"LT P79 RId Blank Temp"/NeverRead_BlankRecordId, a blank Date too).
                 let key = key
                     .iter()
-                    .map(|k| {
-                        format_value(k, 0, key_standard, ctx).map(|t| {
-                            // A text that starts with a double quote is quoted and doubles its quotes (format-evaluate/
-                            // corpus:"LT EVR Tests"/RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
-                            // is left as it is (corpus:"LT P79 RId Format Numbers"/CompositeKey_SpecialCharacters: `A"B`).
-                            // An Option key value whose member is a blank (` `) is quoted too: `" "`
-                            // (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
-                            if t.is_empty()
-                                || (matches!(k, Value::Option(..)) && t.trim().is_empty())
-                                || (matches!(k, Value::Text(_) | Value::Code(_))
-                                    && (t.contains(',') || t.starts_with('"')))
-                                // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
-                                // corpus master). A trailing blank is not pinned.
-                                || (matches!(k, Value::Text(_)) && t.starts_with(' '))
-                            {
-                                format!("\"{}\"", t.replace('"', "\"\""))
-                            } else {
-                                t
-                            }
-                        })
-                    })
+                    .map(|k| recordid_key_text(k, key_standard, ctx))
                     .collect::<Result<Vec<_>, _>>()?;
                 let shown = recordid_number::table_shown(standard, *table, name, ctx)?;
                 // A RecordId made by Evaluate from a table name alone has no key values and reads as the name
@@ -1570,6 +1573,41 @@ fn format_date(day: i32, closing: bool, standard: i32, lang: i32) -> Result<Stri
         9 => format!("{y:04}-{m:02}-{d:02}"),
         n => return Err(no_such_format(n, "Date")),
     })
+}
+
+/// The text of one key value `k` of a RecordId, quoted when the RecordId's text quotes it.
+fn recordid_key_text(k: &Value, key_standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    format_value(k, 0, key_standard, ctx).map(|t| {
+        // A text that starts with a double quote is quoted and doubles its quotes (format-evaluate/
+        // corpus:"LT EVR Tests"/RoundTrip_KeyValueWithComma `dquote`: `"Q"` reads `"""Q"""`); a quote further in
+        // is left as it is (corpus:"LT P79 RId Format Numbers"/CompositeKey_SpecialCharacters: `A"B`).
+        // An Option key value whose member is a blank (` `) is quoted too: `" "`
+        // (corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey).
+        if t.is_empty()
+            || (matches!(k, Value::Option(..)) && t.trim().is_empty())
+            || (matches!(k, Value::Text(_) | Value::Code(_))
+                && (t.contains(',') || t.starts_with('"')))
+            // A Text key that starts with a blank is quoted: `" lead"` (corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey,
+            // corpus master). A trailing blank is not pinned.
+            || (matches!(k, Value::Text(_)) && t.starts_with(' '))
+            || decimal_with_comma(k, &t)
+        {
+            format!("\"{}\"", t.replace('"', "\"\""))
+        } else {
+            t
+        }
+    })
+}
+
+/// Whether the key value `k` of a RecordId is a Decimal whose text `t` holds a comma, which the RecordId's text quotes:
+/// `ERK Decimal: "1,000"` (corpus PR 1877, format-evaluate/EvaluateRecordIdValueForms.al:430 and the other `"1,000"` rows; assumption
+/// `evaluate-record-id-key-values`).
+fn decimal_with_comma(k: &Value, t: &str) -> bool {
+    let quoted = matches!(k, Value::Decimal(_)) && t.contains(',');
+    if quoted {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdKeyValues);
+    }
+    quoted
 }
 
 #[cfg(test)]

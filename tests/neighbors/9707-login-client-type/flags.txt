@@ -1,0 +1,2 @@
+# The test session is a web-service session (al-runner issue 9707); the app's own login subscriber runs when the company opens.
+--no-client

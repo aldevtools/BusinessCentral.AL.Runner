@@ -58,10 +58,7 @@ impl Steps {
                 runner,
                 instance,
                 rows_from: std::cell::Cell::new(session.row_versions_handed_out()),
-                rows: match super::suite_rows::reads_rows(&engine.program, runner) {
-                    true => super::suite_rows::tables(&engine.program),
-                    false => Default::default(),
-                },
+                rows: super::suite_rows::tables_of_runner(&engine.program, Some(runner)),
                 on_run_error: Default::default(),
                 served: served.to_vec(),
             },
@@ -120,7 +117,7 @@ impl Steps {
         session: &mut Session,
         obj: &al_ir::Object,
         routine: &al_ir::Routine,
-        skipped: &mut bool,
+        (skipped, scratch): (&mut bool, &mut super::Scratch),
     ) -> Result<(), String> {
         if let Some(why) = session.seed_refusal() {
             return Err(why.to_string());
@@ -132,6 +129,7 @@ impl Steps {
             }
             false => {
                 *skipped = true;
+                scratch.skip(&routine.name, super::accounted::BY_RUNNER);
                 Err("skipped by the test runner".into())
             }
         }
@@ -321,6 +319,8 @@ impl Steps {
         }
         let permissions = codeunit_permissions(obj);
         let on_run_wrote = session.row_versions_handed_out() != rows_from.get();
+        // An OnRun the time limit stopped: OnAfterTestRun runs to its end, as after a stopped test method (`after`).
+        session.clear_stop();
         after_test_run(session, *runner, instance, obj, "OnRun", &permissions, success)?;
         if !on_run_wrote {
             rows_from.set(session.row_versions_handed_out());

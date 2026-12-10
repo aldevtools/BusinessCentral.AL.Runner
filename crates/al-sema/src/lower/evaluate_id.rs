@@ -21,7 +21,7 @@ impl Lowerer<'_> {
         }
         // An IsolationLevel variable of the routine's `var` section: the target carries its declared type, which the reader of the
         // numbers 5 to 10 measured on such a variable is gated on (al-builtins `option_text::field`,
-        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, W4PlatformOptions.al:19-44, two arguments). A global,
+        // corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, corpus:"W4 Platform Option Tests"/TryEvalIsolation, corpus:"W4 Platform Option Tests"/IsolationLevel_OrdinalsByEvaluate, two arguments). A global,
         // a parameter, an array element and a call with a format number keep the plain id.
         if arity == 2 && self.declared_isolation_level(a) && self.declared_local(a) {
             return "System.EvaluateIsolationLevelVariable#1";
@@ -30,7 +30,7 @@ impl Lowerer<'_> {
         // member name is a plain rejection (P86Eval.al:Eval Option, `Bet`, `-1`, `1,0`). A field may name a member by its
         // caption, which the value does not carry, so a field keeps the id that refuses it.
         // An element of an Option array variable reads as the variable does: an unknown name answers false and keeps the
-        // element (types/arrays/PnC14OptionArray.al:51-78, OptionArray_Evaluate_And_Out_Of_Range).
+        // element (corpus:"LT PnC Option Array"/OptionArray_Evaluate_And_Out_Of_Range, OptionArray_Evaluate_And_Out_Of_Range).
         let var = if a.kind() == SyntaxKind::IndexExpr {
             a.children().next()
         } else {
@@ -58,10 +58,23 @@ impl Lowerer<'_> {
                 return "System.EvaluateEnumField#1";
             }
         }
+        // A Guid or a RecordId variable of the routine's `var` section or `var` parameter: the hex-group text of a Guid and the
+        // table number of a RecordId were measured on these targets only (corpus PR 1863, EvaluateGuidHexGroups.al:15-50,
+        // EvaluateRecordIdTableNumber.al:65-90; al-builtins `evaluate/guid_hex_groups.rs`, al-vm `recordid_table_name.rs`).
+        // A field, a global, a value parameter, a return value and an array element keep the plain id.
+        let guid_or_record_id = matches!(self.ty_of(a), Ty::Guid) || self.is_record_id(a);
+        if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
+            return "System.EvaluateLocalVariable#1";
+        }
         if matches!(self.ty_of(a), Ty::Text(Some(_)) | Ty::Code(Some(_))) {
             return "System.EvaluateBounded#1";
         }
         "System.Evaluate#1"
+    }
+
+    /// Whether `a` is typed RecordId.
+    pub(super) fn is_record_id(&self, a: &SyntaxNode) -> bool {
+        matches!(self.ty_of(a), Ty::Builtin(b) if b.eq_ignore_ascii_case("RecordId"))
     }
 
     /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
@@ -74,6 +87,16 @@ impl Lowerer<'_> {
             .is_some_and(|&slot| slot >= self.var_params.len() && Some(slot) != self.named_ret)
     }
 
+    /// `a` names a `var` parameter of the routine.
+    fn var_parameter(&self, a: &SyntaxNode) -> bool {
+        let Some(Res::Local(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
+            return false;
+        };
+        self.locals
+            .get(n)
+            .is_some_and(|&slot| self.var_params.get(slot) == Some(&true))
+    }
+
     /// The target is a `var` parameter declared `Option` without members, or an element of a `var` array parameter of such
     /// Options (`var_option_arg::memberless_var_option_param`): it reads the caller's members, the Evaluate natives of these ids
     /// read the text against them (al-builtins `evaluate::option_text`).
@@ -84,5 +107,59 @@ impl Lowerer<'_> {
             _ => return None,
         };
         self.memberless_var_option_param(a).map(|_| id)
+    }
+
+    /// The extra arguments of an `Evaluate` (`id`, lowered to `emit_id`) into an Option field, appended to `out`. The text goes
+    /// through `System.TranslatedText#1`, refused where a translation file could change the captions (ADR-053 step 1); the
+    /// OptionCaption goes along as a fourth argument and where it comes from as a fifth (al-builtins `evaluate::option_captions`;
+    /// none for a plain OptionCaption). A plain OptionCaption of a numbered table also takes the table and field numbers
+    /// (fifth argument `TRANSLATABLE`): under the probe language the Evaluate reads the translated captions itself, and the text
+    /// read gets a last `true` that leaves the text to it (al-builtins `evaluate::translated_caption`).
+    pub(super) fn evaluate_option_field_args(
+        &mut self,
+        id: &str,
+        emit_id: &str,
+        args: &[SyntaxNode],
+        option_captions: Option<(String, super::stmt::OptionCaptions)>,
+        out: &mut Vec<ir::Arg>,
+    ) -> L<()> {
+        let mut numbers = None;
+        if id == "System.Evaluate#1" && matches!(out.get(1), Some(ir::Arg::Value(_))) {
+            if let Some(owner) = args.first().and_then(|a| self.option_caption_owner(a)) {
+                let members = self.option_field_members(&args[0]).unwrap_or_default();
+                if emit_id == "System.EvaluateOptionField#1"
+                    && matches!(option_captions, Some((_, super::stmt::OptionCaptions::Caption)))
+                {
+                    numbers = owner.field.as_ref().map(|(t, f, _)| (*t, *f));
+                }
+                let placeholder = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
+                if let ir::Arg::Value(v) = std::mem::replace(&mut out[1], placeholder) {
+                    let mut read = self.translated_option_text(v, owner, Some(&members))?;
+                    if let (Some(_), ir::Expr::Builtin { args, .. }) = (numbers, &mut read) {
+                        args.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(true))));
+                    }
+                    out[1] = ir::Arg::Value(read);
+                }
+            }
+        }
+        let (true, Some((captions, kind))) = (emit_id == "System.EvaluateOptionField#1", option_captions) else {
+            return Ok(());
+        };
+        while out.len() < 3 {
+            out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0))));
+        }
+        out.push(ir::Arg::Value(ir::Expr::Const(ir::Const::Text(captions))));
+        let int = |n: i32| ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(n)));
+        use al_builtins::evaluate::option_captions as from;
+        match (kind, numbers) {
+            (super::stmt::OptionCaptions::Ml, _) => out.push(int(from::ML)),
+            (super::stmt::OptionCaptions::None, _) => out.push(int(from::NONE)),
+            (super::stmt::OptionCaptions::SameAsNames, _) => out.push(int(from::SAME_AS_NAMES)),
+            (super::stmt::OptionCaptions::Caption, Some((table, field))) => {
+                out.extend([int(from::TRANSLATABLE), int(table as i32), int(field as i32)]);
+            }
+            (super::stmt::OptionCaptions::Caption, None) => {}
+        }
+        Ok(())
     }
 }

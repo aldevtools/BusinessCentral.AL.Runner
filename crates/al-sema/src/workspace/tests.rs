@@ -182,7 +182,10 @@ fn a_table_moved_to_another_app_does_not_make_its_name_ambiguous() {
     }
 }
 
+mod implied_use;
+mod interface_bases;
 mod relation_target;
+mod verbatim;
 
 /// Issue 15: one eager run of Microsoft's apps reported a parse error in a report that parsed fine in every
 /// other run (a stray token next to a synthetic column routine). A parse is a function of the text, so

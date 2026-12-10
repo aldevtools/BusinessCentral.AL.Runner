@@ -1,6 +1,6 @@
 //! A TransactionType = Update report run with no request page, by the moment it runs at. The corpus measures the platform's
-//! transaction-world decision at the start of the test method (record/TestTxModelReportRun.al:177-211 Test07/Test08;
-//! record/TestTxModelReportExec.al:137-171, :213-257 Test06/07/10/11/12), and the open probe of al-runner issue 8324
+//! transaction-world decision at the start of the test method (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused Test07/Test08;
+//! corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns Test06/07/10/11/12), and the open probe of al-runner issue 8324
 //! (corpus pull request 1488, record/TxTypeUpdateReport.al, copied to fixtures/outside-fb/Issue8324Probe.al) measures it
 //! after a Commit and after a CurrentTransactionType set: no world while the session's type is Update, a world for every
 //! other type. Every other moment (a rollback, a Codeunit.Run, a read and a write, a TryFunction, a lock, TransactionModel
@@ -782,10 +782,10 @@ fn an_update_report_without_its_page_runs_at_the_measured_moments_and_is_refused
             "AfterCommitWithoutWrite after Update: expected its own refusal, got {other:?}"
         )),
     }
-    // A test refused while it ran whose reach sets the type leaves a type that is not known: the next test's pinned shape
-    // refuses. One whose reach sets none leaves the type it had.
+    // A test refused while it ran after it set the type: the next test runs from the type it left (ADR-083 decision 1),
+    // a moment no cell measures, so it is refused with its own reason. One whose reach sets none leaves the type it had.
     match run_alone(&["SetSnapshotAtTestStart", "AtTestStartWithoutWrite"]) {
-        Outcome::NotRun(r) if r.contains("did not run to its end and could set it") => {}
+        Outcome::NotRun(r) if r.starts_with("TransactionType = Update report") && r.contains(UNMEASURED) => {}
         other => wrong.push(format!(
             "AtTestStartWithoutWrite after a refused test that sets the type: expected a refusal, got {other:?}"
         )),

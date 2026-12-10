@@ -1,5 +1,5 @@
 //! AutoSplitKey on a ListPart that is not read in primary key order: a SubPageView or the part's own SourceTableView in a
-//! secondary key, or the primary key descending (pages/parts/PartSplitKeyOtherSortKey.al, codeunit 62622, measured on BC 27.5,
+//! secondary key, or the primary key descending (corpus:"PG SK Split Key Other Order", codeunit 62622, measured on BC 27.5,
 //! 28.5 and 29.0). The number is still numbered in the primary key, from the row the line was started below (`lower`) and the
 //! row the grid shows after it (`upper`):
 //! - an `upper` whose number is below `lower` raises "The line cannot be split." at `New()` (`split_view_check_at_new`);
@@ -23,7 +23,7 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use rust_decimal::Decimal as D;
 
-/// "The line cannot be split." (code TestWrapped, testpage/TestPageAutoSplitKeyMoreShapes.al:134-149).
+/// "The line cannot be split." (code TestWrapped, corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit).
 const CANNOT_SPLIT: &str = "The line cannot be split.";
 
 impl Session {
@@ -33,13 +33,13 @@ impl Session {
         r.key != 0 || !r.ascending
     }
 
-    /// The pinned scenario (PartSplitKeyOtherSortKey.al, pages 62613..62621 and codeunit 62622), every fact required; any
+    /// The pinned scenario (corpus:"PG SK Split Key Other Order", pages 62613..62621 and codeunit 62622), every fact required; any
     /// other part read in another order is refused as before:
     /// - the pages (`part_pages_are`): a Card host with no trigger whose controls are fields of Rec and this part; a ListPart
     ///   that declares AutoSplitKey, with or without DelayedInsert, a SourceTableView that only sorts, and no trigger but
-    ///   OnNewRecord and OnInsertRecord (:104, :111; they only log, so a part with fewer runs less code); controls over fields
+    ///   OnNewRecord and OnInsertRecord (corpus:page:"PG SK Lines"/OnNewRecord, corpus:page:"PG SK Lines"/OnInsertRecord; they only log, so a part with fewer runs less code); controls over fields
     ///   of Rec without a trigger; no page extension, table extension or subscriber;
-    /// - the link and the view: `SubPageLink = "Head Code" = field(Code)` (:211) on every primary key field but the last,
+    /// - the link and the view: `SubPageLink = "Head Code" = field(Code)` (corpus:page:"PG SK Host PkAsc") on every primary key field but the last,
     ///   which is an Integer (:50); a SubPageView that only sorts (:233, :256, :278); no filter in any filter group but the
     ///   link's (no `where`, no filter the part's code or the test set), a stored table, no marks;
     /// - how the host opened: the test's OpenEdit, or the static `Page.RunModal` whose handler gets the page (:560);
@@ -115,8 +115,8 @@ impl Session {
     }
 
     /// `New()` below a row whose next row in the grid has a lower number raises "The line cannot be split." before the line
-    /// starts (PartSplitKeyOtherSortKey.al:643 SeqAsc_NewAfterFirst, :694 SeqAsc_NewWithNoMove, :741, :759 in a modal handler,
-    /// :853 SeqDesc_NewAfterFirstAndNext, :1024 and :1043 PkDesc, :1185 OwnSeq, :1361 SeqDelayed).
+    /// starts (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/SeqAsc_NewWithNoMove, corpus:"PG SK Split Key Other Order"/SeqAsc_TwoNewRowsInARow, corpus:"PG SK Split Key Other Order"/SeqAsc_RunModalHandlerAddsRowThenOK in a modal handler,
+    /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirstAndNext, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirstAndNext PkDesc, corpus:"PG SK Split Key Other Order"/OwnSeq_NewAfterFirst OwnSeq, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewAfterFirst SeqDelayed).
     pub(in crate::pages) fn split_view_check_at_new(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
@@ -146,7 +146,7 @@ impl Session {
     }
 
     /// The number of the row the grid shows after `lower`: the next row of the part's view, or, for the row this part numbered
-    /// last, the row it was numbered below of (the grid keeps a new row where it was started: PartSplitKeyOtherSortKey.al:920
+    /// last, the row it was numbered below of (the grid keeps a new row where it was started: corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow
     /// SeqDesc_TwoNewRowsInARow, the second line below 35000 is 37500, not after the last row of the view).
     pub(in crate::pages) fn split_view_upper(
         &mut self,
@@ -175,9 +175,9 @@ impl Session {
     }
 
     /// `number` when no stored row of the same leading key holds it; else the number between that row and the next stored row
-    /// in primary key order (PartSplitKeyOtherSortKey.al:599 SeqAsc_NewAfterLast: below 20000 with no row after it, 30000 is
-    /// taken, the line is 35000; :650 SeqAsc_NewAfterFirstAndNext: between 10000 and 40000, 20000 is taken, 25000; :808
-    /// SeqDesc_NewAfterFirst 35000; :775 SeqDesc_NewAfterLast: 40000 is taken and no row follows, 50000; :980 PkDesc_NewAfterLast
+    /// in primary key order (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast: below 20000 with no row after it, 30000 is
+    /// taken, the line is 35000; corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirstAndNext: between 10000 and 40000, 20000 is taken, 25000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirst
+    /// SeqDesc_NewAfterFirst 35000; corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast: 40000 is taken and no row follows, 50000; corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterLast
     /// 25000). No whole number between that row and the next one is not pinned: refused.
     pub(in crate::pages) fn split_view_free(&mut self, rec: &Rec, number: D) -> Result<D, Signal> {
         let Some(after) = self.split_stored_after(rec, number, true)? else {
@@ -204,7 +204,7 @@ impl Session {
     }
 
     /// The number `auto_split_key` gives a line of a part read in another order, from the numbers of `lower` and `upper`. Pinned:
-    /// an empty part (20000, PartSplitKeyOtherSortKey.al:701 SeqAsc_NewOnEmptyPart, :890, :1067, :1243, :1419), a line after
+    /// an empty part (20000, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/PkDesc_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/OwnSeq_NewOnEmptyPart, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewOnEmptyPart), a line after
     /// the last row or between two rows with numbers that are not negative (see `split_view_free`). A line started from the
     /// placeholder line or typed on it, and negative numbers, are not pinned in another order: refused.
     pub(in crate::pages) fn split_in_view_number(
@@ -244,7 +244,7 @@ impl Session {
     }
 
     /// The last row of the view of an AutoSplitKey part read in another order, read again: a line the part inserted goes to its
-    /// place in the view, the last one too (PartSplitKeyOtherSortKey.al:920 SeqDesc_TwoNewRowsInARow `INS 35000 ... | NEW 0
+    /// place in the view, the last one too (corpus:"PG SK Split Key Other Order"/SeqDesc_TwoNewRowsInARow `INS 35000 ... | NEW 0
     /// x=35000`: Seq No. 0 sorts last in descending order). `None` for any other part (`part_new_xrec` keeps the window's last
     /// row).
     pub(in crate::pages) fn split_view_last_row(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
@@ -281,6 +281,7 @@ impl Session {
             p.filters.clear();
             let mut range = |field: usize, expr| {
                 p.filters.push(al_builtins::filter::FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,

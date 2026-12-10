@@ -1,0 +1,4 @@
+# key	entry
+# The later control with a TableRelation that carries only an Editable expression (the review of al-runner PR 9836): main kept its
+# refusal; the head runs it, as corpus pull request 1846 measures that set (al-runner issue 10023).
+LT NT2 Nb Tests::NewLine_SortedViewPagePropertiesLaterRelationWithOnlyAnEditableExpression	ASSUMED list-new-line-extra-code-coded-later-relation-code,list-new-line-extra-code-coded-page-properties,list-new-line-extra-code-coded-sorted-view-page-properties,list-new-line-extra-code-coded-sorted-view,list-new-line-extra-code-coded,list-new-line-extra-code,list-new-line-writes-other-table (corpus PR 1846, merged at b622b2ca, not pinned yet: ListNewLineExtraCodeCodedSortedViewPagePropertiesRelationEditable.al:451)

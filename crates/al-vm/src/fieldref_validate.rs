@@ -12,7 +12,7 @@ use std::rc::Rc;
 impl Session {
     /// `FieldRef.Validate` of the field at `pos`: validates the record's field. An Enum field given the caption of a member that
     /// is no member name raises the Evaluate error of an Option from BC 28 and `The type NavOption is unknown.` before, and keeps
-    /// its value (text/text-methods/Y49FieldRefIntoText.al:271-317, `fieldref validate text`). Another text into an
+    /// its value (corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate, `fieldref validate text`). Another text into an
     /// Enum field is not pinned and is refused where it is converted.
     pub(crate) fn fieldref_validate(
         &mut self,
@@ -34,8 +34,8 @@ impl Session {
 
     /// `Record.Validate(Field, V)` with `V` written as a Variant (lowering picks `Record.ValidateVariant#1`): the value converts
     /// into the field as `FieldRef.Validate` converts it, in all 192 cells of the matrix of the field types and the kinds a Variant
-    /// holds (corpus record/validate/RecordValidateVariant.al, every test, against
-    /// recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al;
+    /// holds (corpus:"REC Validate Variant Tests", every test, against
+    /// corpus:"LT Y67 FV Tests";
     /// al-runner issue 6975: a Variant holding an Enum goes into a Text field as its name).
     pub(crate) fn record_validate_variant(
         &mut self,
@@ -117,8 +117,8 @@ impl Session {
         validate: bool,
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let ty = &t.fields[pos].ty;
-        // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (Y67FieldRefValidateVariant.al
-        // Validate_Into_G_B `text abc`), a Text variable the GUID format error (recordref-fieldref/fieldref/TestFieldRefValue.al:282
+        // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (corpus:"LT Y67 FV Tests"
+        // Validate_Into_G_B `text abc`), a Text variable the GUID format error (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
         // FieldRef_Value_TextIntoBooleanDateGuidOption, `FieldRef.Value :=` only). The runtime does not see which of the two the
         // caller passed: `FieldRef.Value :=` keeps the Text's pinned error, `FieldRef.Validate`, which no test pins for a Text, is
         // refused.
@@ -133,13 +133,10 @@ impl Session {
             });
         }
         if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
-            let named = match self.members_of_field(t, pos)? {
-                Some((_, members)) => members.iter().any(|(_, name, caption)| {
-                    name.eq_ignore_ascii_case(s.as_str()) || caption.eq_ignore_ascii_case(s.as_str())
-                }),
-                None => true,
-            };
-            if named {
+            if let Some(r) = self.fieldref_option_text(t, pos, s.as_str(), validate)? {
+                return Ok(Some(r));
+            }
+            if self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
                 return Ok(None);
             }
         }

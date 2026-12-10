@@ -69,6 +69,85 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
+    /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
+    check: bool,
+    /// Where the check stopped.
+    bad: Option<Unwritable>,
+}
+
+/// Where `WriteTo` met the first character XML 1.0 does not allow ([`serialize_checked`]).
+pub(super) struct Unwritable {
+    /// The character.
+    pub(super) c: char,
+    /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
+    pub(super) in_text: bool,
+    /// What was written before the node that holds it.
+    pub(super) written: String,
+    /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
+    /// 77586 measured (corpus PR 1867, XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
+    /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
+    /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
+    /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
+    /// ([`Lead`]). `None` in every other place.
+    pub(super) value_start: Option<(String, Place)>,
+}
+
+/// Where the value [`Unwritable::value_start`] names sits.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Place {
+    /// A text, CDATA, comment or processing instruction written on its own.
+    Alone,
+    /// A text inside an element.
+    TextInElement,
+    /// A CDATA or comment inside an element.
+    MarkupInElement,
+    /// A processing instruction that is a child of the element written or of the root of the document written, where that
+    /// element has no text before it.
+    PiInTree,
+    /// A processing instruction beside the root of the document written.
+    PiBesideRoot,
+    /// The first or second attribute of the element written, or the first of the root of the document written.
+    OwnAttribute,
+    /// The first attribute of an element inside another.
+    NestedAttribute,
+}
+
+/// What stands between what is written and the start of a checked value ([`Unwritable::value_start`]). The markup is built
+/// only when the check stops.
+#[derive(Clone, Copy)]
+enum Lead<'a> {
+    /// The text, CDATA, comment or processing instruction node `h` holds the value.
+    Node(&'a Handle),
+    /// The value of the attribute `name` of the element `local`, after the attribute `earlier` (name, value) when it is the
+    /// second.
+    Attribute {
+        local: &'a str,
+        name: &'a str,
+        earlier: Option<(&'a str, &'a str)>,
+    },
+}
+
+/// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
+/// U+007F (corpus PR 1856, XmlWriteToErrors.al:365 DocumentType_PublicId_WriteTo).
+const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
+
+/// The values of `d` that `WriteTo` checks: whether each is a text node's value, the characters it refuses beyond those XML
+/// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's names, namespaces and attributes are checked
+/// in `Writer::element`.
+fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char], bool)> {
+    match d {
+        XData::Text(t) => vec![(t.clone(), true, &[], true)],
+        XData::CData(t) | XData::Comment(t) => vec![(t.clone(), false, &[], true)],
+        XData::Pi { data, .. } => vec![(data.clone(), false, &[], true)],
+        XData::Attribute { value, .. } => vec![(value.clone(), false, &[], false)],
+        XData::DocType { public, subset, .. } => {
+            vec![
+                (public.clone(), false, PUBLIC_ID_MEASURED, false),
+                (subset.clone(), false, &[], false),
+            ]
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl Writer {
@@ -82,16 +161,105 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
+            check: false,
+            bad: None,
+        }
+    }
+
+    /// With the check on, stops at the first character of `value` XML 1.0 does not allow, or one of `also`, with the error
+    /// `WriteTo` raises. `lead`: where the value starts ([`Unwritable::value_start`]).
+    fn guard(&mut self, value: &str, in_text: bool, also: &[char], lead: Option<Lead>) -> Result<(), Signal> {
+        if !self.check {
+            return Ok(());
+        }
+        if let Some(c) = value
+            .chars()
+            .find(|c| parse::is_invalid_xml_char(*c) || also.contains(c))
+        {
+            let value_start = lead.and_then(|lead| self.value_start(lead));
+            self.bad = Some(Unwritable {
+                c,
+                in_text,
+                written: self.out.clone(),
+                value_start,
+            });
+            return Err(nav_argument());
+        }
+        Ok(())
+    }
+
+    /// [`Unwritable::value_start`] of a value at `lead`, in the places 77583 measured (XmlWriteToStreamWriters.al:155): a
+    /// text, CDATA or comment inside an element (forms 1, 2, 9-12, 14) or written on its own (forms 4-6, 13), a processing
+    /// instruction written on its own (form 7), the first attribute of an element inside another (forms 9 and 10); and those
+    /// 77586 measured (XmlWriteToStreamReceivers.al:296-:418): the first attribute of the element written (`own attr`, :302)
+    /// or of the root of the document written (`document own attr`, :338), the second attribute of the element written
+    /// (`own attr second`, :331), a processing instruction that is a child of the element written or of the root, after an
+    /// element or first, (`element pi`, :352, :403) or beside the root (`document pi`, :380).
+    fn value_start(&self, lead: Lead) -> Option<(String, Place)> {
+        let (inside, receiver) = (self.level > 0, (self.level, self.out.is_empty()) == (0, true));
+        let place = |p: Place| if receiver { Place::Alone } else { p };
+        match lead {
+            Lead::Attribute { local, name, earlier } => {
+                let before = match earlier {
+                    None => String::new(),
+                    Some((n, v)) => {
+                        let mut s = format!(" {n}=\"");
+                        escape_attr(v, &mut s);
+                        s.push('"');
+                        s
+                    }
+                };
+                let at = format!("{}{}<{local}{before} {name}=\"", self.out, self.pending_break());
+                Some((
+                    at,
+                    if inside {
+                        Place::NestedAttribute
+                    } else {
+                        Place::OwnAttribute
+                    },
+                ))
+            }
+            Lead::Node(h) => with(h, |d| match d {
+                XData::Text(_) if inside || receiver => Some((self.out.clone(), place(Place::TextInElement))),
+                XData::CData(_) if inside || receiver => {
+                    Some((format!("{}<![CDATA[", self.out), place(Place::MarkupInElement)))
+                }
+                XData::Comment(_) if inside || receiver => Some((
+                    format!("{}{}<!--", self.out, self.pending_break()),
+                    place(Place::MarkupInElement),
+                )),
+                // Measured at document level and one level down, not after text (77586 forms 29-31, 33, 36).
+                XData::Pi { target, .. } if (self.level <= 1, self.mixed) == (true, false) => Some((
+                    format!("{}{}<?{target} ", self.out, self.pending_break()),
+                    place(if inside { Place::PiInTree } else { Place::PiBesideRoot }),
+                )),
+                _ => None,
+            }),
+        }
+    }
+
+    /// [`Self::guard`] on each value of the node `h` that [`checked_values`] names.
+    fn guard_node(&mut self, h: &Handle) -> Result<(), Signal> {
+        if self.check {
+            for (value, in_text, also, lead) in with(h, |d| checked_values(d)) {
+                self.guard(&value, in_text, also, lead.then_some(Lead::Node(h)))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The line end and indentation a markup node starts with here.
+    fn pending_break(&self) -> String {
+        if self.indent && !self.mixed && self.out.len() != self.text_end {
+            format!("\r\n{}", "  ".repeat(self.level))
+        } else {
+            String::new()
         }
     }
 
     fn break_line(&mut self) {
-        if self.indent && !self.mixed && self.out.len() != self.text_end {
-            self.out.push_str("\r\n");
-            for _ in 0..self.level {
-                self.out.push_str("  ");
-            }
-        }
+        let b = self.pending_break();
+        self.out.push_str(&b);
     }
 
     /// Every line end the writer is given is written as CR LF, as .NET's writer replaces them (corpus
@@ -124,6 +292,7 @@ impl Writer {
     }
 
     fn node(&mut self, h: &Handle) -> Result<(), Signal> {
+        self.guard_node(h)?;
         enum Plan {
             Element {
                 prefix: String,
@@ -254,6 +423,32 @@ impl Writer {
                 })
             })
             .collect();
+        self.guard(ns, false, &[], None)?;
+        let alone = (self.level, self.out.is_empty()) == (0, true);
+        for (i, (_, al, ans, av)) in items.iter().enumerate() {
+            self.guard(ans, false, &[], None)?;
+            // The start tag up to the value, for the first attribute of an element without a namespace or prefix, when neither
+            // has one (77583 `element attr`: `<c x="`), and for the second of the element written on its own when both are
+            // plain (77586 `own attr second`: `<a x="1" y="`).
+            let plain = |j: usize| {
+                let (p, l, n, _) = &items[j];
+                (prefix, ns, p.as_str(), n.as_str()) == ("", "", "", "") && l != "xmlns"
+            };
+            let lead = match i {
+                0 if plain(0) => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: None,
+                }),
+                1 if plain(0) && plain(1) && alone => Some(Lead::Attribute {
+                    local,
+                    name: al,
+                    earlier: Some((items[0].1.as_str(), items[0].3.as_str())),
+                }),
+                _ => None,
+            };
+            self.guard(av, false, &[], lead)?;
+        }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
         for (ap, al, ans, av) in &items {
@@ -310,11 +505,12 @@ impl Writer {
                     return unsupported("an xmlns attribute on an element with a prefix (not pinned)");
                 }
                 if av != ns {
-                    return Err(error(
-                        format!(
-                            "The following exception was encountered when processing XML data: 'The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag.' at line 0 and position 0."
+                    return Err(xml_data_error(
+                        &format!(
+                            "The prefix '' cannot be redefined from '{ns}' to '{av}' within the same start element tag."
                         ),
-                        "Xml:Xml",
+                        0,
+                        0,
                     ));
                 }
                 if ns.is_empty() {
@@ -441,10 +637,42 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
 
 /// [`serialize`] with or without the indentation (`XmlWriteOptions.PreserveWhitespace` writes none).
 pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal> {
-    if let Some(t) = attribute_markup(h) {
-        return t;
-    }
     let mut w = Writer::new(indent);
+    write_tree(h, &mut w)?;
+    Ok(w.out)
+}
+
+/// [`serialize_with`] for `WriteTo` without `XmlWriteOptions`, which raises `NavNCLArgumentException` with code `Argument` for a
+/// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
+/// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
+/// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
+/// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
+/// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
+/// or declaration written on its own is not checked.
+pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {
+    let mut w = Writer::new(indent);
+    w.check = matches!(
+        kind(h),
+        "XmlDocument"
+            | "XmlElement"
+            | "XmlText"
+            | "XmlCData"
+            | "XmlComment"
+            | "XmlProcessingInstruction"
+            | "XmlAttribute"
+    );
+    match write_tree(h, &mut w) {
+        Ok(()) => Ok(Ok(w.out)),
+        Err(e) => w.bad.take().map(Err).ok_or(e),
+    }
+}
+
+fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
+    if let Some(t) = attribute_markup(h) {
+        w.guard_node(h)?;
+        w.out = t?;
+        return Ok(());
+    }
     let is_doc = with(h, |d| matches!(d, XData::Document { .. }));
     if is_doc {
         let decl = with(h, |d| match d {
@@ -514,7 +742,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     } else {
         w.node(h)?;
     }
-    Ok(w.out)
+    Ok(())
 }
 
 /// The content of `h` without indentation (`InnerXml`).

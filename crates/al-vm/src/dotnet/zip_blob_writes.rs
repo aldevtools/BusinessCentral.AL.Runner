@@ -4,7 +4,7 @@
 //!
 //! Pinned: the Dispose of `ZipArchive(OutStream, Update, false, Encoding)` over an OutStream AL copied a zip into, with the
 //! Blob unchanged since, makes the Blob the archive's whole content (tests/al-language/streams/blob-tempblob/
-//! ZipBlobFieldUpdate.al:5-8; al-runner issue 8360).
+//! the file header of corpus:"GZZ Zip Blob Update"; al-runner issue 8360).
 //!
 //! Assumed (`zip-blob-writes`, corpus PR 1633, tests/al-language-onprem-dotnet/dotnet/zip-blob-writes/, the same values on
 //! every BC version the corpus runs), each fact by equality:
@@ -28,7 +28,7 @@
 //!    later AL write is not measured: it keeps the mark.
 //!
 //! Each served rewrite sets `BlobBuf::dotnet_rewritten`: the probes read the Blob after it, never write it (BC keeps the AL
-//! and the .NET write positions apart, SgDotNetStreams.al:154-172), so the next write marks the Blob
+//! and the .NET write positions apart, corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_MixedWithALWrites), so the next write marks the Blob
 //! (`al_builtins::stream::note_write`) and handing its stream to .NET again refuses, as on main after an overwrite.
 //!
 //! Every assumed rewrite needs the stamp of the stream handed to .NET, at the rewrite as when the bridge was made
@@ -147,7 +147,7 @@ pub(super) fn fresh_update_seed(buf: &BlobBuf, opened_at: Option<u32>) -> bool {
 /// [`still_stamped`] in `rewrite_verdict` after it).
 pub(crate) fn unstamp_out_stream(v: &Value) {
     if let Value::Library(al_builtins::library_kind::LibraryKind::OutStream, h) = v
-        && let al_builtins::value::LibraryValue::OutStream(.., opened_at) = &mut *h.borrow_mut()
+        && let al_builtins::value::LibraryValue::OutStream(_, _, _, opened_at, _) = &mut *h.borrow_mut()
     {
         *opened_at = None;
     }
@@ -202,7 +202,7 @@ fn still_stamped(state: &super::DotNetState, bridge: &Bridge) -> bool {
         return false;
     };
     let opened_at = match &*cell.borrow() {
-        al_builtins::value::LibraryValue::OutStream(blob, .., opened_at) if Arc::ptr_eq(blob, &bridge.blob) => {
+        al_builtins::value::LibraryValue::OutStream(blob, _, _, opened_at, _) if Arc::ptr_eq(blob, &bridge.blob) => {
             *opened_at
         }
         _ => None,
@@ -326,6 +326,7 @@ mod tests {
             al_builtins::stream::Encoding::Utf8,
             None,
             Some(1),
+            Default::default(),
         )))
     }
 

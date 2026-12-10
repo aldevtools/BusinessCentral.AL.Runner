@@ -1,5 +1,5 @@
 //! A Code field stored as an integer (`SQLDataType = Integer`) and a BigInteger field stored as the row version
-//! (`SQLTimestamp = true`): corpus record/table-properties/XTablePropsTests.al:293-415.
+//! (`SQLTimestamp = true`): corpus:"LT X Table Props Tests"/SQLDataType_Code_ReadRowsAndKeys, corpus:"LT X Table Props Tests"/SQLDataType_Code_GetRowWithNine, corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToZeroErrors, corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToLeadingZeroErrors, corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToText, corpus:"LT X Table Props Tests"/SQLTimestamp_BigIntegerField_ReadsRowVersion.
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -128,13 +128,13 @@ fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
     al_testkit::run_in(SRC, "C", routine)
 }
 
-// XTablePropsTests.al:322-325: by the integer key the empty value comes first and 9 before 10; by the Varchar key text order.
+// corpus:"LT X Table Props Tests"/SQLDataType_Code_ReadRowsAndKeys: by the integer key the empty value comes first and 9 before 10; by the Varchar key text order.
 #[test]
 fn an_integer_code_key_sorts_by_number() {
     assert_eq!(text(run("Order")), "31,3,2,1|13");
 }
 
-// XTablePropsTests.al:352-353 ('0'), :368-369 ('007'), :384-385 ('ABC').
+// corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToZeroErrors ('0'), corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToLeadingZeroErrors ('007'), corpus:"LT X Table Props Tests"/SQLDataType_Code_ModifyToText ('ABC').
 #[test]
 fn modify_to_a_value_that_is_no_integer_fails() {
     let head = "The SDT Row table contains a value that is not valid in an integer Code field:\\\\Id='1'\\Error code: ";
@@ -158,8 +158,8 @@ fn modify_to_a_value_that_is_no_integer_fails() {
     }
 }
 
-// Y82InsertTests.al SecFInt_Insert_Abc: an Insert of such a value fails like a Modify. A range filter compares numbers (Y82PkTests.al
-// PkInt_NumericOrder `range 2..10`), and a BigInteger Code key sorts by number (Y82SecTests.al SecFBig_NumericOrder).
+// corpus:"LT Y82 Insert Tests" SecFInt_Insert_Abc: an Insert of such a value fails like a Modify. A range filter compares numbers (corpus:"LT Y82 Pk Tests"
+// PkInt_NumericOrder `range 2..10`), and a BigInteger Code key sorts by number (corpus:"LT Y82 Sec Tests" SecFBig_NumericOrder).
 #[test]
 fn an_integer_code_field_filters_and_sorts_by_number() {
     let e = al_testkit::error_message(run("InsertText"));
@@ -173,20 +173,20 @@ fn an_integer_code_field_filters_and_sorts_by_number() {
     assert_eq!(al_testkit::int(run("BigIntegerOrder")), 3);
 }
 
-// XTablePropsTests.al:412-415.
+// corpus:"LT X Table Props Tests"/SQLTimestamp_BigIntegerField_ReadsRowVersion.
 #[test]
 fn an_sql_timestamp_field_reads_the_row_version() {
     assert_eq!(text(run("Stamp")), "YesYesYes");
 }
 
-// record/temporary/QrTempTimestamp.al:76-85 (stays 0 through Insert, Modify, Rename and Get), :111-115 (an assigned
+// corpus:"LT QR Temp Timestamp"/QR_Temp_InsertModifyGet (stays 0 through Insert, Modify, Rename and Get), corpus:"LT QR Temp Timestamp"/QR_Temp_AssignStamp (an assigned
 // value is kept).
 #[test]
 fn a_temporary_record_never_stamps_its_sql_timestamp_field() {
     assert_eq!(text(run("TempStamp")), "000000|7");
 }
 
-// QrTempTimestamp.al:160-170 (a copy of a database row keeps its values), :221-226 (Init of the shared copy keeps them).
+// corpus:"LT QR Temp Timestamp"/QR_Temp_CopyOfDatabaseRow (a copy of a database row keeps its values), corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp (Init of the shared copy keeps them).
 #[test]
 fn a_temporary_copy_of_a_database_row_keeps_its_stamps() {
     assert_eq!(text(run("TempCopyOfDbRow")), "YesYes");

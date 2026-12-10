@@ -3,12 +3,14 @@
 # follows the corpus branch master without a person starting it. Three steps, each usable on its own:
 #
 #   tools/corpus_bump_bot.sh find
-#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push or nightly (schedule) run whose commit
-#       is on master after the pin and passes the checks of tools/corpus_bump.sh (--dry-run). Prints nothing when there
-#       is none.
+#       Prints `run=ID` and `sha=COMMIT` of the newest green corpus CI push, nightly (schedule) or by-hand
+#       (workflow_dispatch) run whose commit is on master after the pin and passes the checks of tools/corpus_bump.sh
+#       (--dry-run). Prints nothing when there is none. When no green run of these is at master's head, it says on
+#       stderr how to start one; it never starts one (owner, 2026-12-02, "Cron plus a run per bump").
 #   tools/corpus_bump_bot.sh bump RUN OUT
 #       In the checkout this script belongs to: the corpus outcomes on the old pin, then tools/corpus_bump.sh RUN
-#       without the not-passing lists (pin, oracle, harness counts), then one run on the new pin that writes the two
+#       without the not-passing lists (pin, oracle, harness counts, citations, and the tables derived from corpus files,
+#       tools/corpus_tables.sh, so the diff run measures with the new pin's tables), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
 #       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
@@ -23,7 +25,9 @@
 #       lists metrics/*/not-passing*.txt (and the strict-order lists, whose renamed lines a bump moves), and files of
 #       crates/, docs/ and metrics/strict-order-codeunits.txt whose every changed line holds a citation token (the
 #       citations the bump rewrote to the new pin, ADR-065 amendment 2), and the files of an assumption the awaiting
-#       check removed by itself with docs/probes-needed.md (ADR-081). Any other changed path is refused. A list
+#       check removed by itself with docs/probes-needed.md (ADR-081), and the tables of tools/corpus_tables.sh whose
+#       generator test passes without UPDATE_GOLDEN (each is what the new pin generates). Any other changed path is
+#       refused. A list
 #       may only gain lines for cases the base oracle (HEAD) did not have and lose lines: `al-test-cli --list-changes
 #       HEAD` must find no line for a case HEAD's oracle had (that line would hide a regression; adding one is the
 #       owner's decision, CLAUDE.md hard rule 2) and no passing case the corpus rename map sends to no oracle (ADR-065
@@ -72,6 +76,16 @@ find_run() {
     --json databaseId,headSha,createdAt)"
   nightly="$("$gh" run list -R "$repo" --workflow "$workflow" --event schedule --branch master --status success -L 40 \
     --json databaseId,headSha,createdAt)"
+  # A full run started by hand on master (owner, 2026-12-02: the orchestrator starts one when master's head has no
+  # green full run; the corpus writes its manifest only without inputs, and corpus_bump.sh refuses one without).
+  byhand="$("$gh" run list -R "$repo" --workflow "$workflow" --event workflow_dispatch --branch master --status success \
+    -L 40 --json databaseId,headSha,createdAt)"
+  # Master is tested on a schedule that can start hours late (corpus PR 1828), so its head may have no green run yet.
+  head="$(git -C "$corpus" rev-parse "$ref")"
+  if ! python3 -c 'import json, sys; sys.exit(0 if any(r["headSha"] == sys.argv[1] for a in sys.argv[2:]
+for r in json.loads(a)) else 1)' "$head" "$nightly" "$byhand"; then
+    echo "no green full master run on ${head:0:12}: start one with gh workflow run ci.yml -R $repo --ref master" >&2
+  fi
   # Both lists merged, newest created first.
   while read -r id sha; do
     [ -n "$id" ] || continue
@@ -89,9 +103,9 @@ find_run() {
     echo "run $id: refused by the bump checks, skipped" >&2
   done < <(python3 -c '
 import json, sys
-runs = json.loads(sys.argv[1]) + json.loads(sys.argv[2])
+runs = [r for a in sys.argv[1:] for r in json.loads(a)]
 for r in sorted(runs, key=lambda r: r["createdAt"], reverse=True):
-    print(r["databaseId"], r["headSha"])' "$push" "$nightly")
+    print(r["databaseId"], r["headSha"])' "$push" "$nightly" "$byhand")
   echo "no green corpus run after the pin ${pin:0:12}" >&2
 }
 
@@ -126,10 +140,18 @@ citations_only() { # repository, path
 }
 
 commit_bump() { # repository, commit, run
-  local r="$1" sha="$2" run="$3" bad=0 path cited=()
+  local r="$1" sha="$2" run="$3" bad=0 path cited=() tables=() table_rc
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "commit $sha is not a full commit id"
   while IFS= read -r path; do
     [ -n "$path" ] || continue
+    # A table derived from corpus files (tools/corpus_tables.sh, regenerated by the bump's step 6e) is taken only when
+    # its generator test passes without UPDATE_GOLDEN: the file is what the new pin generates, never a hand edit.
+    table_rc=0
+    bash "$here/corpus_tables.sh" check "$r" "$path" || table_rc=$?
+    case "$table_rc" in
+      0) tables+=("$path"); continue ;;
+      1) echo "corpus bump bot: $path is not what its generator writes for the new pin (tools/corpus_tables.sh)" >&2; bad=1; continue ;;
+    esac
     case "$path" in
       metrics/*/not-passing*.txt) ;;
       # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
@@ -204,6 +226,8 @@ commit_bump() { # repository, commit, run
   [ ! -e "$r/$harness" ] || git -C "$r" add -- "$harness"
   # The citations the bump rewrote (checked above: every changed line holds a token).
   [ "${#cited[@]}" = 0 ] || git -C "$r" add -- "${cited[@]}"
+  # The tables derived from corpus files (checked above against their generator).
+  [ "${#tables[@]}" = 0 ] || git -C "$r" add -- "${tables[@]}"
   if git -C "$r" diff --cached --quiet; then
     echo "corpus bump bot: nothing to commit" >&2
     return 0

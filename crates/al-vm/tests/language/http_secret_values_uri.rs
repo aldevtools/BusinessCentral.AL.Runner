@@ -1,5 +1,5 @@
-//! HttpHeaders.GetSecretValues (corpus xml/xml/P97HdrSecretValues.al) and
-//! HttpRequestMessage.SetSecretRequestUri / GetSecretRequestUri (P97ReqSecretUri.al).
+//! HttpHeaders.GetSecretValues (corpus:"LT P97 Hdr SecretValues") and
+//! HttpRequestMessage.SetSecretRequestUri / GetSecretRequestUri (corpus:"LT P97 Req SecretUri").
 
 use al_testkit::text;
 
@@ -76,7 +76,7 @@ codeunit 69798 C
 
 #[test]
 fn get_secret_values_fills_an_array_or_appends_to_a_list() {
-    // P97HdrSecretValues.al:GetSecretValues_Array, _List, _ListIsClearedOrAppended, _UninitialisedHeaders.
+    // corpus:"LT P97 Hdr SecretValues"/GetSecretValues_Array, corpus:"LT P97 Hdr SecretValues"/GetSecretValues_List, corpus:"LT P97 Hdr SecretValues"/GetSecretValues_ListIsClearedOrAppended, corpus:"LT P97 Hdr SecretValues"/GetSecretValues_UninitialisedHeaders.
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Values")),
         "Yes|No|Yes|Yes;Yes|No|No|Yes;No|Yes|Yes|Yes;No|Yes|Yes|Yes;No|Yes|Yes|Yes;No|Yes|Yes|Yes;\
@@ -86,7 +86,7 @@ fn get_secret_values_fills_an_array_or_appends_to_a_list() {
 
 #[test]
 fn a_secret_request_uri_hides_the_plain_one() {
-    // P97ReqSecretUri.al:SecretUri_RoundTrip, PlainUri_ThenSecretGetter, SecretUri_InvalidValues, SecretUri_Method_Unchanged.
+    // corpus:"LT P97 Req SecretUri"/SecretUri_RoundTrip, PlainUri_ThenSecretGetter, SecretUri_InvalidValues, SecretUri_Method_Unchanged.
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Uri")),
         "Yes;No|Yes|;No|Yes|;No|Yes|;Yes|No|;Yes|No|;No;Yes|No|;https://example.invalid/d;POST"

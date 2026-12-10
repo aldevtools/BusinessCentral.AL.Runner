@@ -174,8 +174,47 @@ pub fn outcomes_and_marks_in(
     src: &str,
     codeunit: &str,
 ) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, None, false)
+}
+
+/// [`outcomes_and_marks_in`] on an engine that runs as `target` (ADR-015 3.4), as `al-runner test --bc-version` does.
+#[cfg(feature = "runner")]
+pub fn outcomes_and_marks_on(
+    src: &str,
+    codeunit: &str,
+    target: Option<al_version::Target>,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, target, false)
+}
+
+/// [`outcomes_and_marks_in`] with each test in a run of its own (`run_codeunit_each_test_alone`): for a test whose point is
+/// one test's result, not the run order, so no test is marked for what an earlier refused test left (ADR-083).
+#[cfg(feature = "runner")]
+pub fn outcomes_and_marks_alone_in(
+    src: &str,
+    codeunit: &str,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
+    marks_in(src, codeunit, None, true)
+}
+
+/// [`outcomes_and_marks_alone_in`] without the marks.
+#[cfg(feature = "runner")]
+pub fn outcomes_alone_in(src: &str, codeunit: &str) -> Vec<(String, al_testrun::Outcome)> {
+    marks_in(src, codeunit, None, true)
+        .into_iter()
+        .map(|(n, o, _)| (n, o))
+        .collect()
+}
+
+#[cfg(feature = "runner")]
+fn marks_in(
+    src: &str,
+    codeunit: &str,
+    target: Option<al_version::Target>,
+    alone: bool,
+) -> Vec<(String, al_testrun::Outcome, Vec<al_builtins::assumptions::Assumption>)> {
     let l = compile_apps(vec![app(src)]);
-    let engine = Engine::new(l.program.clone(), blocked(&l));
+    let engine = Engine::with_config(l.program.clone(), blocked(&l), target, Default::default());
     let oi = l
         .program
         .objects
@@ -183,19 +222,24 @@ pub fn outcomes_and_marks_in(
         .position(|o| o.name == codeunit)
         .unwrap_or_else(|| panic!("no object named {codeunit}"));
     let mut hits = Vec::new();
-    let outcomes = al_testrun::runtime::run_codeunit_full(
-        &engine,
-        &l,
-        oi,
-        None,
-        al_testrun::isolation::TestIsolation::Codeunit,
-        None,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut hits,
-        None,
-        al_testrun::host::RunClock::begin(),
-    );
+    let isolation = al_testrun::isolation::TestIsolation::Codeunit;
+    let outcomes = if alone {
+        al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits)
+    } else {
+        al_testrun::runtime::run_codeunit_full(
+            &engine,
+            &l,
+            oi,
+            None,
+            isolation,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut hits,
+            None,
+            al_testrun::host::RunClock::begin(),
+        )
+    };
     outcomes
         .into_iter()
         .map(|(n, o)| {

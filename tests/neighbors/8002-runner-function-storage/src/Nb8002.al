@@ -322,7 +322,8 @@ codeunit 50809 "Nb8002 Chain Second Next"
 }
 
 
-// Neighbor: no Commit() in the test before its Next (the E cells commit first): refused.
+// Neighbor: no Commit() in the test before its Next (the E cells commit first). On BC 28 and 29 it is the calls of corpus
+// PR 1749's D2 (one Next on a sequence of the company, no Commit()): served by runner-function-no-commit.
 codeunit 50810 "Nb8002 Next Without Commit"
 {
     Subtype = Test;
@@ -643,7 +644,8 @@ codeunit 50822 "Nb8002 K3 Set Fails Back"
 }
 
 
-// Neighbor: DataScope Company (the K cells use Module): refused.
+// Neighbor: DataScope Company (the K cells use Module). On BC 28 and 29 it is corpus PR 1749's K5: put back, served by
+// runner-function-no-commit.
 codeunit 50823 "Nb8002 Key Company Scope"
 {
     Subtype = Test;

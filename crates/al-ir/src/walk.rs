@@ -547,6 +547,7 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             value,
             by_ordinal,
             unknown,
+            ..
         } => {
             walk_expr(value, v);
             match by_ordinal.first() {
@@ -873,6 +874,7 @@ pub fn walk_page_contribution<V: RefVisitor>(c: &mut crate::sym::PageContributio
             name: _,
             props,
             triggers: _,
+            client_arithmetic: _,
         } = m;
         for (_, p) in props.iter_mut() {
             if let PropVal::Ext(o, r) = p {
@@ -935,6 +937,7 @@ fn walk_control<V: RefVisitor>(
         array_element: _,
         bare_quoted_ext_source: _,
         visible_row_field: _,
+        client_arithmetic: _,
         source_text: _,
         factbox: _,
         fixed_or_grid: _,
@@ -1117,6 +1120,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
             auto_replace: _,
             use_temporary: _,
             min_zero: _,
+            min_once: _,
             max_unbounded: _,
             width: _,
             ns_prefix: _,
@@ -1224,6 +1228,8 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_flag_slot: _,
         request_rec_routines: _,
         request_page_ok_only: _,
+        request_page_ext_triggers: _,
+        request_page_assumes: _,
         bare_processing_only: _,
         output: _,
         unsupported: _,

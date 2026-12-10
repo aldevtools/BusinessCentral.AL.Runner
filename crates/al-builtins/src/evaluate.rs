@@ -8,17 +8,22 @@ mod date_forms;
 mod datetime_forms;
 mod duration;
 mod enum_text;
+mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
 mod option_text;
 mod platform_options;
 mod short_us_date;
+mod table_filter_names;
+mod table_filter_value;
+mod translated_caption;
 use crate::describe::Describe;
 use crate::format::day_from_civil;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
+pub use translated_caption::translated_member_text;
 
 /// Whether `t` is a short list of numbers: two or three pieces of digits (one may hold a point) or nothing, with blanks around them,
 /// joined by one of `;`, `|`, `:`, `/` or `&` used throughout. Format number 0 rejects such a text for Decimal, Integer and BigInteger
@@ -1486,8 +1491,10 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 }
 
 /// `Evaluate` into a Date or DateTime local variable or parameter (`System.EvaluateDateVariable#1`: the shapes of
-/// `short_us_date`, else [`evaluate`]) or into an Enum variable of the routine's `var` section
-/// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable).
+/// `short_us_date`, else [`evaluate`]), into an Enum variable of the routine's `var` section
+/// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable), or into a Guid or a RecordId
+/// variable of the routine's `var` section or `var` parameter (`System.EvaluateLocalVariable#1`: `guid_hex_groups` and the
+/// table number of `into_record_id`).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
@@ -1525,6 +1532,9 @@ pub mod option_captions {
     pub const NONE: i32 = 2;
     /// The OptionCaption repeats the member names entry by entry.
     pub const SAME_AS_NAMES: i32 = 3;
+    /// A plain OptionCaption (the fourth argument), followed by the table and field numbers: the Evaluate reads the captions
+    /// a translation file gives under the probe language itself (`translated_caption::field`).
+    pub const TRANSLATABLE: i32 = 4;
 }
 
 /// `Evaluate` into an Enum record field named directly: `enum_text` reads the shapes measured on such a field.
@@ -1535,8 +1545,9 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
 /// The place the lowering chose an `Evaluate` id for, where a reader needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
-    /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter) or `System.EvaluateEnumVariable#1` (an Enum
-    /// variable of the routine's `var` section).
+    /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter), `System.EvaluateEnumVariable#1` (an Enum
+    /// variable of the routine's `var` section) or `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
+    /// routine's `var` section or `var` parameter).
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
@@ -1598,6 +1609,9 @@ pub fn evaluate_option_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 
 /// [`evaluate_option_field`] of a field named directly (`direct`) or through a FieldRef.
 fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+    if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
+        return translated_caption::field(c, a, direct);
+    }
     // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
     // shape as a field without these captions (`option_text::same_as_names_measured`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
@@ -1761,18 +1775,14 @@ pub fn evaluate_typed(
     })
 }
 
-/// The tail of the error for an unknown table name: a space, then each part after a real backslash and six spaces, the last one after
-/// four spaces (corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText, corpus:"LT Y88 XmlPort Probes"/Y88_XmlPortImport_UnqualifiedFilterErrorText; corpus:"W4 Platform Tests"/TableFilterEvaluate_ErrorsAsStatement pins the head up to the backslash).
-const METADATA_NOT_FOUND_TAIL: &str = " \\      The metadata object Table -1 was not found.\\      The application might be incompatible with the current compiler. Please unpublish the application that contains the application object Table -1 and republish it. \\      Or, run a technical upgrade of the application database with the 'Force' flag set.\\    ";
-
 /// `Evaluate(TableFilterField, Text)` (al-runner issues 5998 and 6006), pinned by corpus:"W4 Platform Tests" (writer SI:
 /// TableFilterEvaluate_AcceptedForms, _RejectedForms, _ErrorsAsStatement, _StoredValue; writer SR: TableFilterEvaluate_SeveralCodeFields,
 /// _SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms, _SrStoredSpaceValue). The text is
-/// `<table>: <field>=<filter>,<field>=<filter>`: the table by its name in any casing, quoted or by number (not by caption); `:`
-/// with or without a space; the conditions split at each comma, trimmed, a trailing comma dropped; each field by name or caption
-/// in any casing, quoted or not. The stored value names the table by its name and each field by its caption, the conditions in
+/// `<table>: <field>=<filter>,<field>=<filter>`: the table by its name in any casing, quoted or by number (not by caption), else by
+/// a prefix of its name (`Ctx::table_filter_table`); `:` with or without a space; the conditions split at each comma, trimmed, a
+/// trailing comma dropped; each field by name, caption, number or prefix, quoted or not ([`table_filter_names::field`]). The stored value names the table by its name and each field by its caption, the conditions in
 /// the order of their field numbers (a field given twice keeps both), joined by a comma alone; Format with 0 and 9 gives it
-/// back. The empty text stores the empty value. Each filter is read by [`table_filter_value`]; a form it does not know, another
+/// back. The empty text stores the empty value. Each filter is read by [`table_filter_value::table_filter_value`]; a form it does not know, another
 /// field type and every format number but 0 and 9 are refused.
 fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> Result<Value, Signal> {
     let refuse = |why: &str| {
@@ -1784,10 +1794,11 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         return refuse("format number");
     }
     let ret_used = c.ret_used();
+    let language = c.session_locale().map_or(1033, |l| l.0);
     // A rejected text: with the result used false and the error as the last one, else the error.
-    let reject = |c: &mut dyn Ctx, more: &str, code: &str| -> Result<Value, Signal> {
+    let fail = |c: &mut dyn Ctx, message: String, code: &str| -> Result<Value, Signal> {
         let e = crate::native::AlError {
-            message: format!("The value \"{text}\" can't be evaluated into type TableFilter.{more}"),
+            message,
             code: code.into(),
             ..Default::default()
         };
@@ -1797,6 +1808,7 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         }
         Err(Signal::Error(Box::new(e)))
     };
+    let reject = |c: &mut dyn Ctx, more: &str, code: &str| fail(c, table_filter_names::english(text, more), code);
     if text.is_empty() {
         return Ok(store_table_filter(a, ""));
     }
@@ -1809,13 +1821,22 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
         .and_then(|t| t.strip_suffix('"'))
         .unwrap_or(table);
     let def = match c.table_filter_table(table) {
-        Some(Ok(Some(def))) => def,
-        // An unknown table name: the whole text is pinned by corpus:"LT Y88 XmlPort Probes"/Y88_EvaluateTableFilter_UnqualifiedErrorText (Y88_EvaluateTableFilter_
-        // UnknownTableErrorText, 27-29), see METADATA_NOT_FOUND_TAIL.
-        Some(Ok(None)) if table.parse::<i64>().is_err() => {
-            return reject(c, METADATA_NOT_FOUND_TAIL, "Evaluate:MetadataNotFound");
+        Some(Ok(crate::native::TableFilterLookup::Table(def))) => def,
+        // A table part that names no table (table_filter_names::unknown_table).
+        Some(Ok(crate::native::TableFilterLookup::NoTable)) => {
+            return fail(
+                c,
+                table_filter_names::unknown_table(text, table_filter_names::UnknownTable::of(table), language),
+                "Evaluate:MetadataNotFound",
+            );
         }
-        Some(Ok(None)) => return reject(c, "", "Evaluate:MetadataNotFound"),
+        Some(Ok(crate::native::TableFilterLookup::KeepMain)) => {
+            return fail(
+                c,
+                table_filter_names::keep_main(text, table),
+                "Evaluate:MetadataNotFound",
+            );
+        }
         Some(Err(e)) => return Err(e),
         None => return unsupported("Evaluate into TableFilter without a program"),
     };
@@ -1853,69 +1874,13 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             .strip_prefix('"')
             .and_then(|f| f.strip_suffix('"'))
             .unwrap_or(field);
-        let mut by_name = def.fields.iter().filter(|f| f.name.eq_ignore_ascii_case(field));
-        let found = match (by_name.next(), by_name.next()) {
-            (Some(f), None) => Some(f),
-            (Some(_), Some(_)) => return refuse("a field name two fields have"),
-            (None, _) => {
-                let mut by_caption = def
-                    .fields
-                    .iter()
-                    .filter(|f| f.caption.as_ref().is_ok_and(|c| c.eq_ignore_ascii_case(field)));
-                match (by_caption.next(), by_caption.next()) {
-                    (Some(f), None) => Some(f),
-                    (Some(_), Some(_)) => return refuse("a field caption two fields have"),
-                    // The declared Caption of a field with a CaptionClass is not pinned as a field of the text.
-                    (None, _)
-                        if def
-                            .fields
-                            .iter()
-                            .any(|f| f.class_caption.as_ref().is_some_and(|c| c.eq_ignore_ascii_case(field))) =>
-                    {
-                        return refuse("the declared caption of a field with a CaptionClass");
-                    }
-                    (None, _) => None,
-                }
+        let f = match table_filter_names::field(&def, field) {
+            Ok(Some(f)) => f,
+            Ok(None) => {
+                let message = table_filter_names::field_not_found(text, field, &def, language);
+                return fail(c, message, "Evaluate:FieldNotFound");
             }
-        };
-        // A field by its number when no name or caption matches (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue
-        // TableFilter_Evaluate_NumericIds_NormalizesValue: `67021: 2=1`). A number no field has is not pinned.
-        let found = match found {
-            None if !field.is_empty() && field.chars().all(|ch| ch.is_ascii_digit()) => {
-                match field
-                    .parse::<u32>()
-                    .ok()
-                    .and_then(|n| def.fields.iter().find(|f| f.number == n))
-                {
-                    Some(f) => Some(f),
-                    None => return refuse("a field number no field has"),
-                }
-            }
-            found => found,
-        };
-        let Some(f) = found else {
-            // The system fields' captions are refused; they are named as their names (SystemId, SystemCreatedAt, ...).
-            // A field with a literal CaptionClass is not found by the caption it resolves to: `Displayed Price`, which a bound
-            // OnResolveCaptionClass subscriber gives for `Nominal Price`, is an unknown field (format-evaluate/tablefilter-neutral/
-            // TableFilterEnumForms.al:551 TableFilter_Evaluate_ResolvedCaptionClass_RejectsUnknownField, pinned by corpus PR 1157).
-            if def
-                .fields
-                .iter()
-                .any(|f| f.caption.is_err() && f.class_caption.is_none() && f.number < 2_000_000_000)
-            {
-                return refuse("an unknown field of a table whose captions are refused");
-            }
-            if def.fields.iter().any(|f| f.class_caption.is_some()) {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterCaptionClassDeclared);
-            }
-            return reject(
-                c,
-                &format!(
-                    " The supplied field number '{field}' cannot be found in the '{}' table.",
-                    def.caption
-                ),
-                "Evaluate:FieldNotFound",
-            );
+            Err(why) => return refuse(&why),
         };
         let caption = match (&f.caption, &f.class_caption) {
             (Ok(caption), _) => caption.clone(),
@@ -1929,7 +1894,26 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
             }
             (Err(why), None) => return unsupported(why.clone()),
         };
-        match table_filter_value(f, value)? {
+        if let Some(blank) = crate::evaluate_table_filter_member::quoted_blank_of(f, value) {
+            let assume = || crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
+            match blank {
+                crate::evaluate_table_filter_member::QuotedBlank::BlankMember => {
+                    assume();
+                    conditions.push((f.number, format!("{caption}=' '")));
+                    continue;
+                }
+                // Rejected like any other text: false and the last error, or the error; the field keeps its filter.
+                // Measured under GlobalLanguage 1033 only.
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum(more) if language == 1033 => {
+                    assume();
+                    return reject(c, &format!(" {more}"), "Evaluate:InvalidFilterExpression");
+                }
+                crate::evaluate_table_filter_member::QuotedBlank::NoBlankEnum(_) => {
+                    return refuse("`''` on an Enum without a blank member under another language than 1033");
+                }
+            }
+        }
+        match table_filter_value::table_filter_value(f, value)? {
             Ok(v) => conditions.push((f.number, format!("{caption}={v}"))),
             Err(more) => return reject(c, &format!(" {more}"), "Evaluate:InvalidFilterExpression"),
         }
@@ -1937,203 +1921,6 @@ fn into_table_filter(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
     conditions.sort_by_key(|(n, _)| *n);
     let joined = conditions.into_iter().map(|(_, s)| s).collect::<Vec<_>>().join(",");
     Ok(store_table_filter(a, &format!("{}: {joined}", def.name)))
-}
-
-/// The filter `value` of a TableFilter condition on field `f` as the stored text gives it back, `Ok(Err(text))` with the error
-/// text after `can't be evaluated into type TableFilter.`, or a refusal for a form no test pins (corpus:"W4 Platform Tests"):
-/// - a value starting `'`: a comma inside cut it at the split, `An single quote (') is missing.` (`single_quoted_comma`); a Code
-///   value in quotes is unquoted, kept in quotes when it holds `|` (`single_quoted_space`, `single_quoted_pipe`); a Code value in
-///   double quotes is unquoted (`double_quoted_value`);
-/// - Code: trimmed and in capitals, of letters, digits and inner spaces, with `<>` before one value, `|` and `..` between values
-///   (`range_space_values`, `or_space_values`, `not_equal_value`) or `@` and `*` (`code_wildcard`); one value too long gives the
-///   length error (`value_too_long`); the empty value is kept (`empty_value`);
-/// - Text: letters, digits and spaces kept as written (`text_space_value`);
-/// - Integer: numbers with `<>` before one, `..` and `|` (`integer_expression`, `integer_not_zero`); letters give the Integer
-///   error (`ret_bad_integer`);
-/// - Option: one member by name in any casing, caption or ordinal, stored as its caption (`name_form`, `option_caption_value`,
-///   `option_number_value`); letters that are none give `'X' is not an option` (`ret_bad_option`); `FILTER(` or `CONST(` gives
-///   the `(` error (`filter_wrapper`, `const_wrapper`).
-fn table_filter_value(f: &crate::native::TableFilterField, value: &str) -> Result<Result<String, String>, Signal> {
-    use crate::value::RtType;
-    let refuse = || {
-        unsupported(format!(
-            "Evaluate into TableFilter of the filter `{value}` on field {} (not pinned by the corpus)",
-            f.name
-        ))
-    };
-    let v = value.trim();
-    // Chains of values with spaces on a Code or Text field, `''|A` too (crate::evaluate_table_filter_forms::spaced_chain_form).
-    if v == value {
-        if let Some(stored) = crate::evaluate_table_filter_forms::spaced_chain_form(&f.ty, v) {
-            return Ok(Ok(stored));
-        }
-    }
-    if v.starts_with('\'') && (v.len() < 2 || !v.ends_with('\'')) {
-        return Ok(Err("An single quote (') is missing.".into()));
-    }
-    let words = |s: &str| {
-        !s.is_empty()
-            && s.split(' ')
-                .all(|w| !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphanumeric()))
-    };
-    // Forms stored as pinned by corpus:"LT TF Stored Test" (al-runner issues 7188 and 7190).
-    let ordinals: Option<Vec<i32>> = match &f.options {
-        Ok(Some(m)) => Some(m.iter().map(|x| x.0).collect()),
-        _ => None,
-    };
-    if let Some(r) = crate::evaluate_table_filter_forms::kept_form(&f.ty, v, ordinals.as_deref()) {
-        return Ok(r.map(|(text, assumed)| {
-            if assumed {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedCommaTextKept);
-            }
-            text
-        }));
-    }
-    match &f.ty {
-        RtType::Code(len) => {
-            if v.is_empty() {
-                return Ok(Ok(String::new()));
-            }
-            // `<>''`: the nonempty codes (format-evaluate/tablefilter-neutral/TableFilterEnumForms.al:485
-            // TableFilter_Evaluate_NotEqualQuotedBlankCode_SelectsNonemptyCode, pinned by corpus pull request 1152). The text is
-            // kept as written; that stored form is an assumption.
-            // `''` alone and in a compound condition: the blank codes (TableFilterEnumForms.al:579
-            // TableFilter_Evaluate_QuotedBlankCode10_SelectsBlankService and :587 _CompoundQuotedBlankCode10_SelectsBlankService,
-            // pinned by corpus pull request 1157). Kept as written too.
-            if v == "<>''" || v == "''" {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
-                return Ok(Ok(v.to_string()));
-            }
-            if let Some(inner) = v.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
-                if inner.contains('\'') {
-                    return refuse();
-                }
-                if inner.contains('|') && inner.split('|').all(words) {
-                    return Ok(Ok(format!("'{}'", inner.to_uppercase())));
-                }
-                if words(inner) {
-                    return Ok(Ok(inner.to_uppercase()));
-                }
-                return refuse();
-            }
-            if let Some(inner) = v.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-                if words(inner) && !inner.contains(' ') {
-                    return Ok(Ok(inner.to_uppercase()));
-                }
-                return refuse();
-            }
-            if words(v) {
-                if let Some(n) = len.filter(|n| v.chars().count() > *n as usize) {
-                    // The error shows the value as given: pinned for a value in capitals (`value_too_long`).
-                    if v.chars().any(|ch| ch.is_ascii_lowercase()) {
-                        return refuse();
-                    }
-                    return Ok(Err(format!(
-                        "The length of the string is {}, but it must be less than or equal to {n} characters. Value: {v}",
-                        v.chars().count()
-                    )));
-                }
-                return Ok(Ok(v.to_uppercase()));
-            }
-            let fits = |w: &str| words(w) && len.is_none_or(|n| w.chars().count() <= n as usize);
-            if let Some(w) = v.strip_prefix("<>").filter(|w| fits(w)) {
-                return Ok(Ok(format!("<>{}", w.to_uppercase())));
-            }
-            if let Some((x, y)) = v.split_once("..").filter(|(x, y)| fits(x) && fits(y)) {
-                return Ok(Ok(format!("{}..{}", x.to_uppercase(), y.to_uppercase())));
-            }
-            if v.contains('|') && v.split('|').all(fits) {
-                return Ok(Ok(v.to_uppercase()));
-            }
-            if let Some(w) = v.strip_prefix('@').and_then(|w| w.strip_suffix('*')) {
-                if !w.is_empty() && w.chars().all(|ch| ch.is_ascii_alphanumeric()) {
-                    return Ok(Ok(format!("@{}*", w.to_uppercase())));
-                }
-            }
-            if crate::evaluate_table_filter_forms::code_chained_form(v, *len) {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterCodeChainedKept);
-                return Ok(Ok(v.to_string()));
-            }
-            refuse()
-        }
-        // Words joined by `|` are kept as written too (xmlports/shapes-properties/Y67XpTableFilter.al:52 `Note=a|b`).
-        RtType::Text(len)
-            if (words(v) || (v.contains('|') && v.split('|').all(words)))
-                && v == value
-                && len.is_none_or(|n| v.chars().count() <= n as usize) =>
-        {
-            Ok(Ok(v.to_string()))
-        }
-        RtType::Integer => {
-            let int = |s: &str| {
-                let d = s.strip_prefix('-').unwrap_or(s);
-                !d.is_empty() && d.chars().all(|ch| ch.is_ascii_digit()) && s.parse::<i32>().is_ok()
-            };
-            let range = |s: &str| int(s) || s.split_once("..").is_some_and(|(x, y)| int(x) && int(y));
-            if v.strip_prefix("<>").is_some_and(int) || v.split('|').all(range) {
-                return Ok(Ok(v.to_string()));
-            }
-            // A number in quotes is stored without them (corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms `Id='1'` gives `Id=1`).
-            if let Some(n) = v
-                .strip_prefix('\'')
-                .and_then(|w| w.strip_suffix('\''))
-                .filter(|w| int(w))
-            {
-                return Ok(Ok(n.to_string()));
-            }
-            // An alternative after `|` that reads as another condition, `<name>=...`: the name is the bad Integer
-            // (corpus:"LT Y67 TF Tests"/TableFilterField_Evaluate_Forms `Id=1..5|Note=a`, `The value "Note" can't be evaluated into type Integer.`).
-            let (first, rest) = v.split_once('|').unwrap_or((v, ""));
-            if range(first) {
-                if let Some((name, _)) = rest
-                    .split_once('=')
-                    .filter(|(n, _)| !n.is_empty() && n.chars().all(|ch| ch.is_ascii_alphabetic()))
-                {
-                    return Ok(Err(format!(
-                        "The value \"{name}\" can't be evaluated into type Integer."
-                    )));
-                }
-            }
-            if !v.is_empty() && v.chars().all(|ch| ch.is_ascii_alphabetic()) {
-                return Ok(Err(format!("The value \"{v}\" can't be evaluated into type Integer.")));
-            }
-            refuse()
-        }
-        // Decimal `>=<digits>`: the rows at or above it (format-evaluate/tablefilter-neutral/TableFilterEnumForms.al:539
-        // TableFilter_Evaluate_CaptionClassFieldName_SelectsPricedRow, pinned by corpus pull request 1157: `Nominal Price=>=40`
-        // selects 42.5, not 17.5, through page Table Filter). Kept as written; that stored form is an assumption. Every other
-        // Decimal filter is not pinned.
-        RtType::Decimal
-            if v.strip_prefix(">=")
-                .is_some_and(|d| !d.is_empty() && d.len() <= 9 && d.chars().all(|ch| ch.is_ascii_digit())) =>
-        {
-            crate::assumptions::assume(crate::assumptions::Assumption::TablefilterDecimalAtLeastKept);
-            Ok(Ok(v.to_string()))
-        }
-        // Option and Enum members, one or in a list, `<>` or a range (crate::evaluate_table_filter_member).
-        RtType::Option(_) | RtType::Enum(_) => {
-            let members = match &f.options {
-                Ok(Some(m)) => m,
-                Ok(None) => return refuse(),
-                Err(why) => return unsupported(why.clone()),
-            };
-            // `''` on an Enum with a blank member: that member (TableFilterEnumForms.al:468
-            // TableFilter_Evaluate_QuotedBlankEnum_SelectsBlankMember, pinned by corpus pull request 1152). Kept as written; that
-            // stored form is an assumption. An Option, or an Enum without a blank member, is not pinned.
-            if v == "''" && matches!(f.ty, RtType::Enum(_)) && members.iter().any(|m| m.1.trim().is_empty()) {
-                crate::assumptions::assume(crate::assumptions::Assumption::TablefilterQuotedBlankKept);
-                return Ok(Ok(v.to_string()));
-            }
-            match crate::evaluate_table_filter_member::member_filter(members, v) {
-                // One Option member: corpus:"W4 Platform Tests". Enum members by name, caption or ordinal, lists, `<>` and ranges of
-                // Option and Enum members: corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumMemberForms
-                // TableFilterEvaluate_EnumMemberForms, corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumExpressions _EnumExpressions, corpus:"LT R6951 Tests"/TableFilterEvaluate_OptionExpressions _OptionExpressions, corpus:"LT R6951 Tests"/TableFilterEvaluate_EnumRoundTrip _EnumRoundTrip.
-                Some(r) => Ok(r),
-                None => refuse(),
-            }
-        }
-        _ => refuse(),
-    }
 }
 
 /// The TableFilter field `a[0]` holds `text`; Evaluate answers true.
@@ -2153,7 +1940,8 @@ fn store_table_filter(a: &mut [Value], text: &str) -> Value {
 /// is none of its field's type is rejected: with the result used the answer is false, the RecordId stays as it was and the error is the
 /// last error; with the result unused the error is raised (`garbageResult`, `garbageUnusedErr`, Evaluate_WrongNumberOfValues). The
 /// errors are `The value "<text>" can't be evaluated into type RecordID.` (code Evaluate) and the error of the value that failed.
-fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> Result<Value, Signal> {
+/// `place`: `Place::Variable` reads a table number in place of the name (`Ctx::evaluate_record_id_variable`).
+fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, place: Place) -> Result<Value, Signal> {
     if !matches!(&a[0], Value::Library(..)) {
         return unsupported("Evaluate into a RecordId that is no RecordId");
     }
@@ -2170,7 +1958,11 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) -> 
     let new = if text.trim().is_empty() {
         crate::value::LibraryValue::Empty
     } else {
-        match c.evaluate_record_id(text, number) {
+        let read = match place {
+            Place::Variable => c.evaluate_record_id_variable(text, number),
+            Place::Field | Place::Other => c.evaluate_record_id(text, number),
+        };
+        match read {
             Some(Ok(Some(v))) => v,
             Some(Ok(None)) => {
                 let Err(e) = crate::native::raise::<()>(
@@ -2353,6 +2145,17 @@ fn evaluate_with_max(
         Some(Value::Integer(n)) => i64::from(*n),
         Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
     };
+    // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
+    // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
+    if place == Place::Variable
+        && matches!(a[0], Value::Guid(_))
+        && guid_hex_groups::NUMBERS.contains(&number)
+        && let Some(g) = guid_hex_groups::read(&text)
+    {
+        crate::assumptions::assume(crate::assumptions::Assumption::EvaluateGuidHexGroups);
+        a[0] = Value::Guid(g);
+        return Ok(Value::Boolean(true));
+    }
     let Some(number) = pinned_number(number, &a[0], variable_option) else {
         return unsupported(format!(
             "Evaluate with format number {number} (not pinned by the corpus)"
@@ -2362,7 +2165,7 @@ fn evaluate_with_max(
         return into_field_ref(c, a, number);
     }
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::RecordId, _)) {
-        return into_record_id(c, a, &text, number);
+        return into_record_id(c, a, &text, number, place);
     }
     if matches!(&a[0], Value::Library(name, _) if name == "TableFilter") {
         return into_table_filter(c, a, &text, number);

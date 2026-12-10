@@ -270,7 +270,7 @@ fn issue_6044_dependency_apps_on_a_workspace_app_through_other_dependency_apps_w
 
 /// al-runner issue 6367: during an app's first install, `ModuleInfo.DataVersion()` of that app is 0.0.0.0 whoever
 /// reads it, also a helper in a dependency app that calls `NavApp.GetModuleInfo(<installing app id>)`
-/// (install-upgrade/install-order/X3FirstInstallVersions.al:76-85, corpus PR 874).
+/// (corpus:"LT X3 First Install Versions"/FirstInstall_PerCompany_OwnCodeAndDependency, corpus PR 874).
 #[test]
 fn issue_6367_data_version_of_the_app_being_installed_is_zero_from_a_dependency_app() {
     let d = tempfile::tempdir().unwrap();
@@ -415,6 +415,23 @@ fn issue_7139_a_missing_dependency_under_no_download_stops_the_run() {
         "{t}"
     );
     assert!(t.contains("--allow-missing-dependencies"), "{t}");
+}
+
+/// al-runner issue 10252: exit 6 (nothing selected) is decided after the whole setup and the compile. A selection that
+/// matches no test, on an app whose dependency cannot be found under `--no-download`, answers the setup error (exit 2).
+#[test]
+fn issue_10252_a_setup_error_wins_over_a_selection_that_matches_no_test() {
+    let d = tempfile::tempdir().unwrap();
+    let mut args = missing_dependency_app(d.path());
+    args.extend(["--test".into(), "Nothing".into()]);
+    let all: Vec<&str> = args.iter().map(String::as_str).collect();
+    let o = alrunner(&all);
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(2), "{t}");
+    assert!(
+        t.contains("Contoso Lib") && t.contains("--allow-missing-dependencies"),
+        "{t}"
+    );
 }
 
 #[test]

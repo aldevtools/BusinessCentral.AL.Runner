@@ -1,5 +1,5 @@
 //! CurrReport.Quit in OnInitReport of a processing-only report with a request page, then each way to start the report
-//! (al-runner issue 7964 item 3; reports/runtime/ReportQuitInOnInit.al:235-355). The probe's objects; its test codeunit's RunForm is the driver's `Form`, which
+//! (al-runner issue 7964 item 3; corpus:"LT RqI Quit OnInit"). The probe's objects; its test codeunit's RunForm is the driver's `Form`, which
 //! answers `Yes|result|log`, or `No|error text`.
 
 use al_builtins::value::Value;
@@ -346,7 +346,7 @@ fn request_page_after_the_quit_with_parameters_the_probe_does_not_measure_is_ref
 
 #[test]
 fn clear_drops_the_kept_quit_and_the_next_run_is_a_first_run() {
-    // Clear gives the variable a new instance (as for Execute, reports/request-page/ExecuteParamsTwiceAndViews.al:146-183),
+    // Clear gives the variable a new instance (as for Execute, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable),
     // so the quit UseRequestPage(false) kept stays with the old one: the Run runs OnInitReport again, which quits, as mode 4.
     let mut b = al_testkit::Built::from_source(&with_neighbor_forms(SRC));
     assert_eq!(form(&mut b, 17), "Yes||OnInitReport;OnInitReport;");

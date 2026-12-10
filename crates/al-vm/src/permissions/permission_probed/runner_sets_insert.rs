@@ -5,17 +5,17 @@
 //! (`al-testrun` `runner_reset.rs`). Those sets are not enforced (assumption `runner-permission-sets-grant-all`), except
 //! in the shape corpus al-language-testlibraries/test-framework/testpermissions pins: a test method calls a procedure of
 //! a codeunit of its own app, which inserts a row into an empty table of that app with the statement `Insert();`
-//! (BiTpHelper.al:56-63), and BC raises `Sorry, the current permissions prevented the action. (TableData <id> <name>
+//! (corpus:"LT BI TP Probe"/InsertThenFail), and BC raises `Sorry, the current permissions prevented the action. (TableData <id> <name>
 //! Insert: <app>)` with code DB:ClientInsertDenied, for the codeunit property Restrictive, NonRestrictive or none, and for
-//! a method attribute Restrictive or NonRestrictive under codeunit Disabled (BiTpDefault.al:35-45, BiTpRestr.al:36-46,
-//! BiTpNonRestr.al:36-46, BiTpDisMRestr.al:38-48, BiTpDisMNonRestr.al:38-48; BC 27, 28 and 29), and, under codeunit
+//! a method attribute Restrictive or NonRestrictive under codeunit Disabled (corpus:"LT BI TP Default"/BiTpDefault_Insert, corpus:"LT BI TP Restr"/BiTpRestr_Insert,
+//! corpus:"LT BI TP NonRestr"/BiTpNonRestr_Insert, corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert, corpus:"LT BI TP DisMNonRestr"/BiTpDisMNonRestr_Insert; BC 27, 28 and 29), and, under codeunit
 //! Restrictive with no method attribute, also when the inserting procedure has the attribute `[InherentPermissions]` `'R'` or `'I'` with scope
-//! Entitlements (BiInherentPerms.al:202-213, :232-243). Every other access keeps main's answer.
+//! Entitlements (corpus:"LT BI IP Tests"/BiIp_InherentR, corpus:"LT BI IP Tests"/BiIp_ScopeEntitlements). Every other access keeps main's answer.
 //!
 //! The one access the test runner's permission sets (Tests-TestLibraries codeunit 130302) deny: a
 //! procedure of a codeunit of the test's app inserts with `Insert()` into an empty table of that app,
 //! with no `[InherentPermissions]` or one of the two measured to deny (al-language-
-//! testlibraries/test-framework/testpermissions/BiTp*.al, BiInherentPerms.al); every other access
+//! testlibraries/test-framework/testpermissions/BiTp*.al, corpus:"LT BI IP Tests"); every other access
 //! under those sets keeps assumption `runner-permission-sets-grant-all`. Called from the Record
 //! branch of `ctx.rs`. Entry points: `Session::runner_sets_insert`.
 use crate::Session;
@@ -38,7 +38,7 @@ impl Session {
         };
         let access = |op| Access { kind: 0, id, op };
         // No assigned set names the table: its level is blank for every table data permission (BiTpHelper.al:11,
-        // BiInherentPerms.al:6-7).
+        // the file header of corpus:"LT BI IP Tests").
         let blank = [Op::Read, Op::Insert, Op::Modify, Op::Delete]
             .into_iter()
             .all(|op| eff.level(access(op)) == 0);
@@ -71,14 +71,14 @@ impl Session {
                 .iter()
                 .map(String::as_str)
                 .eq(MEASURED_ROLES.iter().copied());
-        // The statement form `Own.Insert();` on a Record variable that is not temporary (BiTpHelper.al:62).
+        // The statement form `Own.Insert();` on a Record variable that is not temporary (corpus:"LT BI TP Probe"/InsertThenFail).
         let (table, temporary) = {
             let r = rec.borrow();
             (r.table as usize, r.temporary)
         };
         let statement = !self.ret_used && !temporary;
         // The test method of the running test codeunit calls a procedure of a codeunit of the same app, which inserts
-        // (BiTpDefault.al:41 -> BiTpHelper.al:62).
+        // (corpus:"LT BI TP Default"/BiTpDefault_Insert -> corpus:"LT BI TP Probe"/InsertThenFail).
         let (&[test, by], true) = (&self.frames[..], runner_sets_only && statement) else {
             return Ok(None);
         };
@@ -87,8 +87,8 @@ impl Session {
         let codeunit = |o: usize| heads[o].kind == al_ir::ObjKind::Codeunit;
         let app = heads[table].app;
         // The declared properties: on the test codeunit Subtype = Test and at most TestPermissions (BiTpDefault.al:10,
-        // BiTpRestr.al:10-11); none on the inserting codeunit (BiTpHelper.al:31, BiInherentPerms.al:38); on the table at most
-        // DataClassification = SystemMetadata (BiTpHelper.al:18, BiInherentPerms.al:18).
+        // corpus:"LT BI TP Restr"); none on the inserting codeunit (corpus:"LT BI TP Probe", corpus:"LT BI IP Probe"); on the table at most
+        // DataClassification = SystemMetadata (corpus:table:"LT BI TP Row", corpus:table:"LT BI IP Row").
         let properties = |o: usize, measured: &dyn Fn(&str, &str) -> bool| {
             heads[o].properties.iter().all(|(k, v)| measured(k, v.trim()))
         };
@@ -118,7 +118,7 @@ impl Session {
         if !measured {
             return Ok(None);
         }
-        // The table holds no row (BiTpHelper.al:56-63: every variant's insert is rolled back by its asserterror).
+        // The table holds no row (corpus:"LT BI TP Probe"/InsertThenFail: every variant's insert is rolled back by its asserterror).
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
         let rows = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &[])
@@ -130,11 +130,11 @@ impl Session {
     }
 
     /// The two routines on the stack in the measured cells. The test method: a procedure with `[Test]`, whose attributes
-    /// are among `[Test]`, `[HandlerFunctions]` and `[TestPermissions]` (BiTpDefault.al:33-34, BiTpDisMRestr.al:35-37), and
+    /// are among `[Test]`, `[HandlerFunctions]` and `[TestPermissions]` (corpus:"LT BI TP Default"/BiTpDefault_Insert, corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert), and
     /// whose (codeunit TestPermissions, method TestPermissions) pair is one of the five measured cells. The inserting
-    /// routine: a procedure with no attribute (BiTpHelper.al:56), or with exactly one of the two `[InherentPermissions]`
+    /// routine: a procedure with no attribute (corpus:"LT BI TP Probe"/InsertThenFail), or with exactly one of the two `[InherentPermissions]`
     /// attributes whose denial is measured, under codeunit Restrictive with no method attribute: `'R'`
-    /// (BiInherentPerms.al:64-72, :202-213) or `'I'` with scope Entitlements (:84-92, :232-243), both on the inserted
+    /// (corpus:"LT BI IP Probe"/InsertInherentR, corpus:"LT BI IP Tests"/BiIp_InherentR) or `'I'` with scope Entitlements (corpus:"LT BI IP Probe"/InsertScopeEntitlements, corpus:"LT BI IP Tests"/BiIp_ScopeEntitlements), both on the inserted
     /// table. The letters are compared as written; keywords and the table name in any case.
     fn runner_sets_insert_routines(&self, test: usize, by: usize, table: &str) -> bool {
         let [method, helper] = &self.call_stack[..] else {
@@ -199,15 +199,15 @@ impl Session {
     }
 }
 
-/// The attributes of the measured test methods (BiTpDefault.al:33-34, BiTpDisMRestr.al:35-37).
+/// The attributes of the measured test methods (corpus:"LT BI TP Default"/BiTpDefault_Insert, corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert).
 const TEST_METHOD_ATTRIBUTES: &[&str] = &["Test", "HandlerFunctions", "TestPermissions"];
 
 /// Codeunit TestPermissions = Restrictive with no method attribute (BiTpRestr.al:11, BiInherentPerms.al:168).
 const RESTRICTIVE: (Option<&str>, Option<&str>) = (Some("restrictive"), None);
 
 /// The measured (codeunit TestPermissions, method `[TestPermissions]`) pairs, values in lower case: none and none
-/// (BiTpDefault.al:35-45), Restrictive and none (BiTpRestr.al:36-46), NonRestrictive and none (BiTpNonRestr.al:36-46),
-/// Disabled and Restrictive (BiTpDisMRestr.al:38-48), Disabled and NonRestrictive (BiTpDisMNonRestr.al:38-48).
+/// (corpus:"LT BI TP Default"/BiTpDefault_Insert), Restrictive and none (corpus:"LT BI TP Restr"/BiTpRestr_Insert), NonRestrictive and none (corpus:"LT BI TP NonRestr"/BiTpNonRestr_Insert),
+/// Disabled and Restrictive (corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert), Disabled and NonRestrictive (corpus:"LT BI TP DisMNonRestr"/BiTpDisMNonRestr_Insert).
 const MEASURED_CELLS: &[(Option<&str>, Option<&str>)] = &[
     (None, None),
     RESTRICTIVE,

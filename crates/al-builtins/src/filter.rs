@@ -319,10 +319,18 @@ pub const INVALID_GUID: &str = "invalid Guid filter value: ";
 /// caller decides whether the text is a shape it answers (al-vm `option_negative_error`); every other caller refuses it.
 pub const OPTION_NEGATIVE: &str = "Option filter value that is a negative number: ";
 
-/// The prefix of the error for a word of ASCII letters that is no member of an Option field; the word as the token holds it
+/// The prefix of the error for a word of ASCII letters (`words_of_letters`) that is no member of an Option field; the word as the token holds it
 /// follows. The caller decides whether the text is a shape it answers (al-vm `option_non_member_error`); every other caller
 /// refuses it.
 pub const OPTION_NOT_MEMBER: &str = "Option filter word that is no member: ";
+
+/// Whether `word` is words of letters with one blank between them (`Nonsense`, `Closed Cap`): the words an Option filter
+/// reports as [`OPTION_NOT_MEMBER`] (record/filters/FilterNonMemberOptionEnum.al:137; corpus PR 1861,
+/// format-evaluate/OptionEnumTextConversion.al:984).
+pub fn words_of_letters(word: &str) -> bool {
+    word.split(' ')
+        .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
+}
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
@@ -1405,13 +1413,14 @@ impl Parser<'_> {
             T::Option(m) => match m
                 .iter()
                 .position(|x| !x.is_empty() && x.trim().eq_ignore_ascii_case(text.trim()))
+                .or_else(|| crate::filter_option_caption::member(&text))
             {
                 Some(i) => Value::Option(i as i32, m.clone()),
                 None if text.parse::<i32>().is_ok_and(|n| n < 0) => return Err(format!("{OPTION_NEGATIVE}{text}")),
                 None => Value::Option(
                     text.parse().map_err(|_| {
                         let word = text.trim();
-                        if !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphabetic()) {
+                        if words_of_letters(word) {
                             format!("{OPTION_NOT_MEMBER}{text}")
                         } else if matches!(word, "\" \"" | "\"\"") {
                             format!(
@@ -1844,6 +1853,9 @@ pub struct FieldFilter {
     pub expr: FilterExpr,
     /// The filter group it was set in (`FilterGroup(n)`); every group applies at once.
     pub group: i32,
+    /// `SetFilter` set it from a text without placeholders that is a range with two equal ends (`'X..X'`), which `expr` holds as
+    /// `SetRange(F, X, X)` holds it. Only the stamp of a page over an empty view reads it (al-vm `pages/open/or_group.rs`).
+    pub typed_equal_ends: bool,
 }
 
 impl FilterExpr {
@@ -1902,6 +1914,7 @@ impl FieldFilter {
             field,
             expr,
             group,
+            typed_equal_ends: false,
         }
     }
 }
@@ -2538,6 +2551,7 @@ mod tests {
     #[test]
     fn the_or_group_is_alternatives_and_the_other_groups_all_apply() {
         let ff = |field, v: i32, group| FieldFilter {
+            typed_equal_ends: false,
             lang: crate::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),

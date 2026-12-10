@@ -24,8 +24,9 @@ pub fn markdown(r: &Report) -> String {
     } else {
         String::new()
     };
+    let inherited = al_builtins::assumptions::inherited_summary().map_or_else(String::new, |l| format!("  - {l}\n"));
     format!(
-        "- {version}{} passed{flagged}, {} failed, {} not run of {} ({:.1}%){time}\n",
+        "- {version}{} passed{flagged}, {} failed, {} not run of {} ({:.1}%){time}\n{inherited}",
         c.pass,
         c.fail,
         c.not_run,

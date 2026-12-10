@@ -107,7 +107,7 @@ const EXPORTED: &str = "Rec.Get('A'); B.Code := 'B'; B.Insert(); B.Src.CreateOut
 
 // MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, :754 _UpperCaseExtension, :820 _DotxExtension, :856 _DocmExtension: the import
 // gives the field a media; BC stores a re-zipped package whose bytes depend on the host, so a read of the stored or exported bytes
-// is refused on every major. A .docx in any letter case with any zip content (a cut package too) was main's answer (MediaFiles.al:489-519 pins the
+// is refused on every major. A .docx in any letter case with any zip content (a cut package too) was main's answer (corpus:"LT S Media Files"/RD_Media_ImportFile_Docx pins the
 // import of a lower-case one) and takes no assumption; .dotx and .docm are new answers under `media-word-package-rezipped`.
 #[test]
 fn import_file_of_a_word_package_has_a_value_and_its_bytes_are_refused_on_every_major() {
@@ -323,7 +323,7 @@ fn word_document_shapes_no_probe_measured_are_refused() {
 }
 
 // Neighbors that keep main's answer: a package imported from a stream with no MIME type exports its bytes
-// (streams/media/Y44MediaExportStream.al:262-264 Media_Binary_ExportStream; MediaDocxRezip.al:563 Docx_MediaImportStream_NoMime
+// (corpus:"LT Y44 Media ExportStream"/Media_Binary_ExportStream Media_Binary_ExportStream; MediaDocxRezip.al:563 Docx_MediaImportStream_NoMime
 // measures it too), application/zip over text or with a file name keeps the refusal of a look at the export, and a .zip file keeps
 // the refusal of the import. None of them takes an assumption of this area.
 #[test]

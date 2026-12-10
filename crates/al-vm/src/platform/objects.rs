@@ -3,9 +3,9 @@
 //! app: the ones the checker reached are compiled, the others are shells that keep their id,
 //! name, namespace, owning app and the properties written in the object body (ADR-013).
 //!
-//! The corpus pins these in record/TestAllObjVirtualTable.al, TestAllObjOwningAppPerKind.al,
-//! TestCodeunitMetadataVirtualTable.al, TestCodeunitInventoryOrder.al and
-//! TestTableMetadataVirtualTable.al. AL Runner measured the rest by decompiling the platform's
+//! The corpus pins these in record/TestAllObjVirtualTable.al, corpus:"Test AllObj Owning App Kinds",
+//! corpus:"Test Codeunit Metadata Virt T", corpus:"Test Codeunit Inventory Order" and
+//! corpus:"Test Table Metadata Virt Tbl". AL Runner measured the rest by decompiling the platform's
 //! providers (`docs/virtual-tables-allobj.md` there); where a column is not pinned by the corpus
 //! the rule used is stated at the column.
 
@@ -123,9 +123,9 @@ pub(super) fn split_top(body: &str) -> Option<Vec<&str>> {
 }
 
 /// The APIVersion column of Page Metadata and Query Metadata, with the assumption a row that holds it rests on.
-/// Undeclared reads BC's own default `beta` (record/TestPageMetadataProperties.al:156-158, queries/W7QueryFilters.al
+/// Undeclared reads BC's own default `beta` (corpus:"Test Page Metadata Properties"/Record_PageMetadata_PageDeclaringNoPropertiesColumns_ReportsDefaults, corpus:"W7 Query Filters"
 /// QueryMetadata_NormalQuery_ApiColumnsAreBlank); one declared version reads as declared
-/// (pages/properties/PageMetadataApi.al:75, queries/TestQueryMetadataVirtualTable.al). Two to four declared versions read
+/// (corpus:"LT P163 PM Api"/P163_PageMetadata_ApiPage_Row, corpus:"Test Query Metadata VT"). Two to four declared versions read
 /// in declared order joined by `,` under assumption `api-version-list-comma-joined` (corpus PR 1602,
 /// pages/properties/PageMetadataMultiApiVersion.al:98-395); five or more are not measured and are refused. A value that
 /// is not a list of literals keeps the first literal, as before.
@@ -196,7 +196,7 @@ const QUERY_TYPES: &[&str] = &["Normal", "API"];
 const CODEUNIT_SUBTYPES: &[&str] = &["Normal", "Test", "TestRunner", "Upgrade", "Install"];
 
 /// The members of CodeUnit Metadata TestType and RequiredTestIsolation in ordinal order
-/// (codeunits/procedures/XObjectProps.al:255-256, :267-268).
+/// (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2).
 const TEST_TYPES: &[&str] = &["None", "UnitTest", "IntegrationTest", "Uncategorized", "AITest"];
 const TEST_ISOLATIONS: &[&str] = &["None", "Disabled", "Codeunit", "Function"];
 
@@ -212,6 +212,8 @@ pub(super) struct Catalog<'a> {
     /// a permission guard asks once per control of a page): a provider that reads only `objects` and `apps` (a Field row by
     /// its key) does not pay for them.
     maps: &'a std::sync::OnceLock<Maps>,
+    /// Which app depends on which (`app_graph.rs`).
+    graph: &'a crate::app_graph::AppGraph,
 }
 
 #[derive(Default)]
@@ -221,8 +223,8 @@ pub(crate) struct Maps {
     names: HashMap<(al_ir::ObjKind, String), Vec<(u32, bool)>>,
     /// The same, with the index of the app that declares each object (for [`Catalog::id_of_from`]).
     named_in: HashMap<(al_ir::ObjKind, String), Vec<u32>>,
-    /// Per app index: the app indexes it sees (itself and its dependencies, transitively).
-    sees: Vec<Vec<bool>>,
+    /// The index of the platform's own app, seen from every app (for [`Catalog::id_of_from`]).
+    platform: Option<usize>,
     /// Table id to the first table object of that id that is not declared `ObsoleteState = Moved`, else the first.
     tables: HashMap<u32, usize>,
     /// Page id to the page extensions that extend it, in program order.
@@ -239,6 +241,7 @@ impl<'a> Catalog<'a> {
             full: &program.objects,
             apps: &program.apps,
             maps: &engine.catalog_maps,
+            graph: &engine.events.apps,
         }
     }
 
@@ -259,7 +262,7 @@ impl<'a> Catalog<'a> {
                         .or_default()
                         .push(o.app);
                     if o.kind == al_ir::ObjKind::Table {
-                        // A moved table is not in the runtime app (metadata/platform-tables/AwTests.al:426-442): the
+                        // A moved table is not in the runtime app (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite, corpus:"LT AW Moved Tests"/MovedTable_BaseApp_NoSeries_AllObjRows): the
                         // table it moved to holds the id (al-runner issue 6716).
                         let first = m.tables.entry(id).or_insert(i);
                         if moved(&self.objects[*first]) && !moved(o) {
@@ -280,7 +283,7 @@ impl<'a> Catalog<'a> {
                     m.own_app_extensions.entry(base).or_default().push(i);
                 }
             }
-            m.sees = sees(self.apps);
+            m.platform = (self.apps.iter()).position(|a| a.id.eq_ignore_ascii_case(al_sema_platform_app_id()));
             m
         })
     }
@@ -321,8 +324,8 @@ impl<'a> Catalog<'a> {
 
     /// [`id_of`](Self::id_of) as the code of app `from` resolves the name: only objects of that app, of the apps it depends
     /// on (transitively) and of the platform count, as the AL compiler resolves a name from the declaring app. Corpus
-    /// Y94AbpActionRef.al Y94_Ref_GrantsB: D365 BASIC of the Base Application names table 8613 "Config. Package Table" although
-    /// the corpus app declares a table of that name too (_fixtures/ALTRelationNameCollisionTables.al:28); BC composes the set.
+    /// corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsB: D365 BASIC of the Base Application names table 8613 "Config. Package Table" although
+    /// the corpus app declares a table of that name too (corpus:table:"Config. Package Table"); BC composes the set.
     pub(super) fn id_of_from(&self, kind: al_ir::ObjKind, value: &str, from: Option<u32>) -> Result<u32, String> {
         let v = value.trim();
         let v = v.split_once("::").map_or(v, |(_, rest)| rest);
@@ -333,22 +336,27 @@ impl<'a> Catalog<'a> {
         let key = (kind, name.to_lowercase());
         let maps = self.maps();
         let all = maps.names.get(&key).map_or(&[][..], Vec::as_slice);
-        let seen: Vec<(u32, bool)>;
-        let found = match (from.and_then(|a| maps.sees.get(a as usize)), maps.named_in.get(&key)) {
-            (Some(sees), Some(apps)) => {
-                seen = all
-                    .iter()
-                    .zip(apps)
-                    .filter(|(_, a)| sees.get(**a as usize).copied().unwrap_or(true))
-                    .map(|(f, _)| *f)
-                    .collect();
-                // The app's code compiled, so a name it sees in none of its apps means the dependency list read here is
-                // short (an app known under another id): the name is looked up in every app, as before.
-                if seen.is_empty() { all } else { &seen[..] }
+        // The platform's own app is seen from every app.
+        let platform = maps.platform;
+        let lookup = |graph: crate::app_graph::View<'_>| {
+            match (from.filter(|&a| (a as usize) < graph.apps()), maps.named_in.get(&key)) {
+                (Some(from), Some(apps)) => {
+                    let sees = |a: usize| a == from as usize || Some(a) == platform || graph.depends(from as usize, a);
+                    let seen: Vec<(u32, bool)> = all
+                        .iter()
+                        .zip(apps)
+                        .filter(|(_, a)| (**a as usize) >= graph.apps() || sees(**a as usize))
+                        .map(|(f, _)| *f)
+                        .collect();
+                    // The app's code compiled, so a name it sees in none of its apps means the dependency list read here
+                    // is short (an app known under another id): the name is looked up in every app, as before.
+                    one_id(if seen.is_empty() { all } else { &seen[..] })
+                }
+                _ => one_id(all),
             }
-            _ => all,
         };
-        match one_id(found) {
+        // The answer rests on an implied dependency where it differs without them (`app_graph.rs`).
+        match self.graph.answer(lookup) {
             Some(Ok(id)) => Ok(id),
             None => Err(format!("no {kind} named `{name}`")),
             Some(Err(())) => Err(format!("more than one {kind} is named `{name}`")),
@@ -366,34 +374,6 @@ fn gives_way(o: &ObjectHead) -> bool {
     })
 }
 
-/// Per app index: the app indexes it sees, itself and its dependencies (transitively, by app id), and the platform's own app.
-fn sees(apps: &[al_ir::AppInfo]) -> Vec<Vec<bool>> {
-    let index = |id: &str| apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
-    let platform = index(al_sema_platform_app_id());
-    (0..apps.len())
-        .map(|from| {
-            let mut seen = vec![false; apps.len()];
-            if let Some(p) = platform {
-                seen[p] = true;
-            }
-            let mut todo = vec![from];
-            while let Some(a) = todo.pop() {
-                if std::mem::replace(&mut seen[a], true) && a != from {
-                    continue;
-                }
-                todo.extend(
-                    apps[a]
-                        .dependencies
-                        .iter()
-                        .filter_map(|d| index(d))
-                        .filter(|&d| !seen[d]),
-                );
-            }
-            seen
-        })
-        .collect()
-}
-
 /// The one id the objects of a name stand for: the stubs give way to the live objects, and objects of one id are one
 /// object to a grant, which is keyed on (object type, id) (al-runner issue 6716: Base Application 29's moved table 231
 /// "Reason Code" and Business Foundation's). `None` for no object, `Err` for two ids.
@@ -404,6 +384,8 @@ fn one_id(found: &[(u32, bool)]) -> Option<Result<u32, ()>> {
     Some(if ids.all(|id| id == first) { Ok(first) } else { Err(()) })
 }
 
+/// The id of Microsoft's `System` app. A copy of `al_sema::workspace::PLATFORM_APP_ID`, because al-sema is only a
+/// dev-dependency of al-vm; the test `the_platform_app_id_is_al_semas` keeps the two equal (ADR-084 section 7).
 pub(crate) fn al_sema_platform_app_id() -> &'static str {
     "8874ed3a-0643-4247-9ced-7a7002f7135d"
 }
@@ -466,7 +448,7 @@ pub(super) fn truncate(s: &str, max: usize) -> String {
 }
 
 /// The object caption: the `Caption` property's literal, else the object name. A tableextension's row names it by its name:
-/// its Caption is the caption of the table it extends (table-objects/extensions/TestTableExtFieldModify.al:174-179).
+/// its Caption is the caption of the table it extends (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata).
 pub(super) fn caption<O: ObjectInfo + ?Sized>(o: &O) -> String {
     if o.kind() == al_ir::ObjKind::TableExtension {
         return o.name().to_string();
@@ -589,7 +571,7 @@ fn package_of<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
 }
 
 /// "App Runtime Package ID": the package id for an object of the app under test, a different one for an object of a
-/// dependency app (Base Application), and none for a platform object (metadata/W6AllObj.al:
+/// dependency app (Base Application), and none for a platform object (corpus:"W6 AllObj Probe":
 /// AllObj_PackageIds_ThisApp_BaseApp_Platform, BC 27.5 and 29.0).
 fn runtime_package_id<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     if is_platform(o) {
@@ -599,7 +581,7 @@ fn runtime_package_id<O: ObjectInfo + ?Sized>(c: &Catalog, o: &O) -> [u8; 16] {
     ids::runtime_package_id(c.owner(o), dependency)
 }
 
-/// The codeunits of Microsoft's Test Runner app that BC's test environment has (BaTpEnv.al:28).
+/// The codeunits of Microsoft's Test Runner app that BC's test environment has (corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits).
 const TEST_RUNNER_APP_CODEUNITS: std::ops::RangeInclusive<u32> = 130_450..=130_455;
 
 /// A table declared `ObsoleteState = Moved`.
@@ -618,7 +600,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 return None;
             };
             // A table declared ObsoleteState = Moved is not in the runtime app and has no row
-            // (metadata/platform-tables/AwTests.al:413-423).
+            // (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_AllObj).
             if moved(o) {
                 return None;
             }
@@ -634,7 +616,7 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         },
     );
     // BC's test environment has the codeunits of Microsoft's Test Runner app, 130450-130455 (permissions/
-    // lt-ba-testpermissions/BaTpEnv.al:26-28). Every run loads that app from source (ADR-013, "The test environment's
+    // corpus:"LT BA TP Env"/BaTpEnv_InstalledFrameworkCodeunits). Every run loads that app from source (ADR-013, "The test environment's
     // apps"), and its objects are rows like any other app's. A run that found no package for it (offline, no feed) has
     // no such codeunit: a read that may land on one of them is refused.
     for id in TEST_RUNNER_APP_CODEUNITS {
@@ -682,8 +664,8 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     let key = |o: &ObjectHead, ty: i32| Some(vec![(1, option(t, 1, ty)), (3, Value::Integer(o.id? as i32))]);
     let mut out = entries(&c, t, |o| key(o, object_type(o.kind)?), |o, r| caption_row(&c, t, o, r));
     // Every table has a TableData row next to its Table row, with its name, caption and subtype (metadata/session-system/
-    // AllObjNamespace.al:156-218 PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its package ids, app id and namespace
-    // are taken to be the Table row's, as AllObj's TableData row has them (:220-262): assumption
+    // corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its package ids, app id and namespace
+    // are taken to be the Table row's, as AllObj's TableData row has them (corpus:"LT P163 AllObj Namespace"/UgRow, corpus:"LT P163 AllObj Namespace"/UG_AllObj_TableDataRow_OfContact_AllColumns, corpus:"LT P163 AllObj Namespace"/UG_AllObj_TableDataRow_OfMissingTable_EveryAccessForm): assumption
     // allobjwithcaption-tabledata-columns until corpus writer Y64's probe lands. A table declared Moved has none.
     let tables = |o: &ObjectHead| {
         (o.kind == al_ir::ObjKind::Table && !moved(o))
@@ -703,13 +685,13 @@ fn caption_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result
     let owner = c.owner(o);
     r[pos(t, 4)] = Value::Text(o.name.clone().into());
     // "Name" (5, BC 29 on, Text[100]): the object name, as Metadata Permission's "AL Object Name" looks it up
-    // (permissions/permission-sets/Y59MetadataPermissionNames.al:257-266, corpus master 9cf26907).
+    // (corpus:"LT Y59 Metadata Perm Names"/Y59_ObjectName_ThroughRecordRef_FieldRef, corpus:"LT Y59 Metadata Perm Names"/Y59_OtherColumns_Values, corpus master 9cf26907).
     if let Some(p) = t.fields.iter().position(|f| f.id == 5) {
         r[p] = Value::Text(o.name.chars().take(100).collect());
     }
     r[pos(t, 20)] = caption_value(o, 249);
     // A subtype the runtime has no pinned text for (a CDS table) leaves only that column unknown: the other
-    // columns still answer a filter or a count (metadata/CmInstallObjects.al:73-79).
+    // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
     r[pos(t, 30)] = match subtype_text(c, o) {
         Ok(s) => Value::Text(s.into()),
         Err(why) => Value::Unknown(format!("AllObjWithCaption: {why}").into()),
@@ -725,8 +707,8 @@ fn caption_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result
 
 /// One row per object, keyed as AllObj names it (Runtime Package ID, Object Type, Object ID) and Emit Version 0: Microsoft's
 /// ODataUtility.GetTenantWebServiceMetadata finds a query's row with `Get(AllObj."App Runtime Package ID", type, id)`, the
-/// missing Emit Version taking its blank value (tests/al-language-onprem-dotnet/dotnet/dotnet/QxDotNetDemoShapes.al:173-181,
-/// dotnet/dotnet/ReQueryMetadataShapes.al:116-140: the reader it builds is not null). Only a query's Metadata is pinned, and
+/// missing Emit Version taking its blank value (corpus:"LT QX DotNet Demo Shapes"/QX_QueryMetadataReader_TenantWebServiceColumns,
+/// corpus:"LT RE Query Metadata Shapes"/RE_QueryMetadataReader_FlowFieldNestedCount: the reader it builds is not null). Only a query's Metadata is pinned, and
 /// only as the input of QueryMetadataReader.FromStream: the Blob holds the query's id under the mark
 /// `stream::QUERY_METADATA`, which refuses any other look. The other columns are unknown (`mark_unpinned`), and the row of
 /// any other object type is refused: nothing pins what it holds.
@@ -784,7 +766,7 @@ pub(super) fn codeunit_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> 
                 Some(v) => member(CODEUNIT_SUBTYPES, v)
                     .ok_or_else(|| format!("codeunit '{}': Subtype `{v}` is not understood", o.name))?,
             };
-            // Install does not reach the metadata: the compiler writes Normal (TestCodeunitMetadataVirtualTable.al,
+            // Install does not reach the metadata: the compiler writes Normal (corpus:"Test Codeunit Metadata Virt T",
             // `InstallCodeunit_ReportsSubtypeNormal`, `QuotedSubtypeInstall_ReportsSubtypeNormal`).
             let ordinal = match subtype {
                 "Test" => 1,
@@ -800,8 +782,8 @@ pub(super) fn codeunit_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> 
             r[pos(t, 7)] = Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into());
             r[pos(t, 8)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
             // TestType and RequiredTestIsolation read the declared member; a test codeunit without them reads
-            // UnitTest and None (codeunits/procedures/XObjectProps.al:255-256, :267-268, :279), any other
-            // codeunit None and None (record/TestCodeunitMetadataVirtualTable.al:415-419, :456-459). A non-test
+            // UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3), any other
+            // codeunit None and None (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_TestCodeunit_ReportsTestTypeUnitTest, corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_RequiredTestIsolation_ReportsNoneForEveryCodeunit). A non-test
             // codeunit that declares either is not pinned: refused.
             let declared = |name: &str, members: &[&str]| -> Result<Option<i32>, String> {
                 match prop(o, name) {
@@ -914,7 +896,7 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 }
             };
             r[pos(t, 2)] = Value::Text(o.name.clone().into());
-            // Caption is a Text[80] field that holds a 120-character caption whole (metadata/session-system/CyLongCaption.al:
+            // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
             // 47-56); a longer one is not pinned.
             r[pos(t, 3)] = if caption(o).chars().count() > 120 {
                 Value::Unknown(
@@ -927,14 +909,14 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             } else {
                 caption_value(o, 120)
             };
-            // DataPerCompany defaults to true (TestTableMetadataVirtualTable.al, `DeclaredTable_ReturnsMatchingRow`).
+            // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
             r[pos(t, 4)] = Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy));
             r[pos(t, 5)] = Value::Integer(page("LookupPageId")?);
             r[pos(t, 6)] = Value::Integer(page("DrillDownPageId")?);
             // DataCaptionFields: the ids of the fields it names, comma-joined; a table extension's counts (link merges it,
-            // record/table-properties/XTablePropsTests.al:578, :586 `1,4`).
+            // corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption `1,4`).
             r[pos(t, 7)] = Value::Text(data_caption_field_ids(o)?.into());
-            // LinkedObject (XTablePropsTests.al:579-591: `Yes` on a table that declares it, `No` without).
+            // LinkedObject (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption: `Yes` on a table that declares it, `No` without).
             r[pos(t, 9)] = Value::Boolean(prop(o, "LinkedObject").is_some_and(truthy));
             // PasteIsValid defaults to true in AL; no corpus test reads it.
             r[pos(t, 8)] = Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy));
@@ -949,7 +931,7 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             r[pos(t, 16)] = Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy));
             r[pos(t, 17)] = option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?);
             r[pos(t, 18)] = Value::Guid(c.owner(o));
-            // InherentPermissions: `X` as declared, blank when not (permissions/W6PermissionColumns.al
+            // InherentPermissions: `X` as declared, blank when not (corpus:"W6 Permission Columns"
             // Y17_TableMetadata_InherentPermissions, corpus master 97c29f86); another value is not pinned.
             r[pos(t, 19)] = match ident(prop(o, "InherentPermissions").unwrap_or("")) {
                 v if v.is_empty() || v == "X" => Value::Text(v.into()),
@@ -971,6 +953,11 @@ pub(super) fn table_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_platform_app_id_is_al_semas() {
+        assert_eq!(al_sema_platform_app_id(), al_sema::workspace::PLATFORM_APP_ID);
+    }
 
     /// Two catalogs of one engine share one set of lookups: a page with guarded controls asks for a guard's object
     /// id once per control, and building the lookups walks every object of the program.

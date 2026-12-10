@@ -3,12 +3,12 @@
 //! (`exec/compile/discarded_operand.rs`); this module owns the rule: which reads it holds back ([`Session::held_back_compare`]) and when
 //! the held-back read stays unread ([`joined`]).
 //!
-//! AL evaluates both operands of `or`, in order (types/TestTypeSystemContracts.al:204-219
-//! `Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated`, operators-expressions/ExpressionBinaryOperators.al:230 and :257
+//! AL evaluates both operands of `or`, in order (corpus:"Test Type System Contracts"/Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated
+//! `Boolean_OR_TrueLeftOperand_RightOperandIsStillEvaluated`, corpus:"LT Binary Operators"/P195_Binary_BooleanOperands
 //! `or-short-circuit-calls` 2), so both still run here: the field is read, the comparison is built and the other operand runs
 //! with every effect. Only the refusal of the unmeasured value waits: with the other operand true, `or` is true for either
-//! value of the comparison (TestTypeSystemContracts.al:147-148 `true or false`, `true or true`; ExpressionBinaryOperators.al:213
-//! and :241 `or-ft` Yes), so the value is not observable and nothing refuses. With the other operand false the result is
+//! value of the comparison (corpus:"Test Type System Contracts"/Boolean_TruthTable_ORAndAND `true or false`, `true or true`; corpus:"LT Binary Operators"/P195_Binary_BooleanOperands
+//! and corpus:"LT Binary Operators"/P195_Binary_BooleanOperands#'or-ft' `or-ft` Yes), so the value is not observable and nothing refuses. With the other operand false the result is
 //! the comparison's value, which is not measured, so it refuses with the mark's own reason, as a read of the field does.
 //!
 //! Only the pairs of stored values whose comparison cannot raise on any value of the held field ([`measured_pair`]): a
@@ -16,7 +16,7 @@
 //! Every other pair (a Code beside a Guid raises InvalidGuidFormat for a text that is no GUID) reads as main does, and the
 //! read refuses. `and` is not admitted: `false and false`, one of the cells it needs, is not pinned.
 
-use super::{XREC_OF_RUNNING_CALL, buffer_read_refused};
+use super::XREC_OF_RUNNING_CALL;
 use crate::Session;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -25,7 +25,7 @@ use al_builtins::value::Value;
 /// read refuses, `buffer_read_refused`), with the field's stored value; None for every other operand.
 fn held_back_mark(v: &Value, pos: Option<usize>) -> Option<(&'static str, Value)> {
     let Value::Record(rc) = v else { return None };
-    let why = buffer_read_refused(rc).filter(|w| *w == XREC_OF_RUNNING_CALL)?;
+    let why = rc.borrow().unpinned_buffer.filter(|w| *w == XREC_OF_RUNNING_CALL)?;
     Some((why, stored(v, Some(pos?))?))
 }
 

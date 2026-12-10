@@ -1,11 +1,12 @@
 //! `Page.GetRecord`, and the case of it after a TestPage handler cancelled a lookup list that showed no row of a table that has rows: the record
-//! holds the values the page's view filters its primary key fields to (pages/run-modal/Y68LookupGetRecord.al:446
+//! holds the values the page's view filters its primary key fields to (corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
 //! Q3_TestPageHandler_Cancel_NoRow_NonEditableList: `SetRange("No.", 'ZZ')` gives `no=[ZZ] name=[] rank=0`, corpus master
-//! 0d01b0cc). A filter on another field is not carried (testpage/P129PageMisc.al:749
+//! 0d01b0cc). A filter on another field is not carried (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupCancel_FilteredToNoRow
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
-//! hands back the blank record (Y68LookupGetRecord.al:253-335).
+//! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
 use super::*;
+use crate::records::whole_write_cells::WholeWrite;
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -25,12 +26,12 @@ impl Session {
         }
         if st.borrow().cursor != Cursor::Row {
             // A page that ran over a table with no row at all hands back the blank record, whatever the record held
-            // (testpage/P129PageMisc.al:P129_GetRecord_AfterRunModalCancelledOnEmptyTable,
+            // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable,
             // _AfterRunModalOkOnEmptyTable, _PageTypedHandlerOnEmptyTable: `id=0|grp=|qty=0`). So does a list with no
             // Editable property that closed on no row of a table that has rows, after OK, LookupOK, LookupCancel and
             // SetRecord of a row (P129PageMisc.al:675-818 on corpus master, TV_GetRecord_*_FilteredToNoRow). Other pages
             // on no row of a table that has rows, and a page on its new-row line, are not pinned.
-            // A page that never ran hands back the record SetRecord gave it (pages/parts/NeverRanSetRecord.al:
+            // A page that never ran hands back the record SetRecord gave it (corpus:"LT NeverRan SetRecord":
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
             let given = st
@@ -40,22 +41,29 @@ impl Session {
                 .filter(|_| !st.borrow().ran && st.borrow().host.is_some());
             if let Some(given) = given.filter(|g| g.borrow().table == dst.borrow().table) {
                 let fields = given.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWrite::Page);
                 return Ok(Value::Null);
             }
             let initial = self.initial_fields(dst.borrow().table as usize);
-            let src_blank = self.is_blank_row(&src);
+            // What a served open over an empty view left counts as the blank Rec main read there, when no measured rule
+            // (`empty_open_get_record`) answers: so after OK on no row raised in the handler GetRecord hands back the blank
+            // record (corpus PR 1882 at db4db9015, GetRecordPageVarCloseKinds.al PageVar_Empty_KeyFg0_Val_TpOK `Quote////`).
+            let src_blank = self.reads_as_blank(st, &src);
             // After a Page-typed handler called SetRecord, GetRecord hands back that record, for LookupOK and Cancel
-            // (pages/run-modal/PageTypedHandlerRec.al:214-266 PageVariable_LookupMode_HandlerSetRecord_*;
-            // a SetTableView view does not bound the page's Rec, :116 SettableView_ThenAssignRecOutsideView).
+            // (corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_LookupOK, corpus:"LT THR Tests"/PageVariable_LookupMode_HandlerSetRecord_Cancel PageVariable_LookupMode_HandlerSetRecord_*;
+            // a SetTableView view does not bound the page's Rec, corpus:"LT THR Tests"/SettableView_ThenAssignRecOutsideView).
             // So does an empty temporary Card or NavigatePage handed a record by SetRecord (`empty_temp_card_by_set_record`).
             if st.borrow().handler_set_record || self.empty_temp_card_by_set_record(st, &src)? {
                 let fields = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWrite::Page);
+                return Ok(Value::Null);
+            }
+            if let Some(fields) = self.empty_open_get_record(st, &src)? {
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWrite::Page);
                 return Ok(Value::Null);
             }
             if let Some(fields) = self.cancelled_lookup_key_fields(st, &src)? {
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into());
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWrite::Page);
                 return Ok(Value::Null);
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
@@ -64,11 +72,11 @@ impl Session {
                     "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
                 );
             }
-            self.replace_record_fields(dst, &mut dst.borrow_mut(), initial);
+            self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWrite::Page);
             return Ok(Value::Null);
         }
         let fields = src.borrow().fields.clone();
-        self.replace_record_fields(dst, &mut dst.borrow_mut(), fields);
+        self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWrite::Page);
         Ok(Value::Null)
     }
 
@@ -76,13 +84,27 @@ impl Session {
     /// Page.RunModal) of a list page that opened, closed with LookupCancel, whose Rec is blank and whose filters are all
     /// single values on primary key fields.
     pub(super) fn cancelled_lookup_key_fields(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        if !self.reads_as_blank(st, src) {
+            return Ok(None);
+        }
+        self.cancelled_lookup_filter_keys(st, src)
+    }
+
+    /// Whether GetRecord reads the page's Rec `src` as the blank record: it is blank, or it still holds what a served open
+    /// over an empty view left (`empty_open_left_in`).
+    fn reads_as_blank(&mut self, st: &St, src: &Rec) -> bool {
+        self.is_blank_row(src) || Self::empty_open_left_in(st, src)
+    }
+
+    /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.
+    pub(super) fn cancelled_lookup_filter_keys(&mut self, st: &St, src: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         {
             let s = st.borrow();
             if !s.ran || s.lookup_kind == LookupKind::StaticRunModal || s.result.as_deref() != Some("LookupCancel") {
                 return Ok(None);
             }
         }
-        if !self.is_list_page(st) || !self.is_blank_row(src) {
+        if !self.is_list_page(st) {
             return Ok(None);
         }
         let table = src.borrow().table as usize;

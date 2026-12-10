@@ -9,8 +9,8 @@
 use super::page_args::ArgFields;
 use super::page_view::PageRecFacts;
 use super::posting_entry::PostingEntry;
-use super::set_site::Setters;
-use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, OtherUse, RunArg, RunEnd, RunStart};
+use super::set_site::{MarkerUse, Setters};
+use super::{ArgFacts, ArgTable, ConsistentMark, MarkState, MarkerUses, OtherUse, RunArg, RunEnd, RunStart};
 use crate::Session;
 use crate::transactions::CommitBehavior;
 use al_builtins::assumptions::{Assumption, assume};
@@ -33,10 +33,10 @@ enum PreviewArg {
         date_end: i32,
     },
     /// A record of a table whose primary key is an Enum, a Code and an Integer field (`GRV A3`), with `SetRange("Source
-    /// Type", 39)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside the key, then
-    /// `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd` 'ThreeKey'
-    /// and 'ThreeKeyInvt').
-    ThreeKey { ordinal: i32 },
+    /// Type", <source_type>)` on an Integer field outside the key, `SetRange("Source No.", 'S1')` on a Code field outside
+    /// the key, then `SetRange("Activity Type", <member>)` on the Enum key field, the member with this ordinal (`RecThenEnd`
+    /// 'ThreeKey', 'ThreeKeyInvt' and the pick shapes of corpus PR 1748; `THREE_KEY_CELLS` names the measured pairs).
+    ThreeKey { source_type: i32, ordinal: i32 },
     /// A record of a table whose primary key is a Code then an Integer field (`GRV S2`), with `SetRange("No.", '1')` on the
     /// Code key field (`RecThenEnd` 'KeyFirst').
     CodeKeyFirst,
@@ -44,17 +44,49 @@ enum PreviewArg {
     NoFilter,
 }
 
+/// The ThreeKey cells (marks R M at the end, the run fails with code Dialog, no lift, no use of another variable) by
+/// (Source Type, Activity Type ordinal), each with the assumption that serves it. Corpus PR 1709 at 9f6ebb6c3: Source Type
+/// 39 with Put-away (A3_ThreeKey_ReleasedThenHeld :2341) and Invt. Put-away (A3_ThreeKeyInvt_ReleasedThenHeld :2356).
+/// Corpus PR 1748 at 36087bb10: Source Type 37 with Invt. Pick (A3_ThreeKeyInvtPick_ReleasedThenHeld :2410), 39 with Invt.
+/// Pick (A3_ThreeKeyInvtPickPurch_ReleasedThenHeld :2425), 37 with Invt. Put-away (A3_ThreeKeyInvtSales_ReleasedThenHeld
+/// :2440) and 37 with Pick (A3_ThreeKeyPickSales_ReleasedThenHeld :2455). Every other pair keeps main's result.
+const THREE_KEY_CELLS: [((i32, i32), Assumption); 6] = [
+    ((39, 1), Assumption::GuardedRunConsistentPreview),
+    ((39, 4), Assumption::GuardedRunConsistentPreview),
+    ((37, 5), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((39, 5), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((37, 4), Assumption::GuardedRunConsistentPreviewInvtPick),
+    ((37, 2), Assumption::GuardedRunConsistentPreviewInvtPick),
+];
+
+/// The assumption that serves the ThreeKey cell of this pair (`THREE_KEY_CELLS`); `None` for a pair no cell measures.
+fn three_key_cell(source_type: i32, ordinal: i32) -> Option<Assumption> {
+    THREE_KEY_CELLS
+        .iter()
+        .find(|(pair, _)| *pair == (source_type, ordinal))
+        .map(|&(_, cell)| cell)
+}
+
 impl PreviewArg {
     /// The posting entry point from which this arm is served with uses of variables that never mark (`posting_entry.rs`):
-    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Invt. Put-away only
-    /// (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` :6154-:7946); Put-away (ordinal 1) keeps
-    /// only its no-use cell (A3_ThreeKey_ReleasedThenHeld :2341).
+    /// the shape the Microsoft tests of that entry reach; `None` for every other shape. ThreeKey: Source Type 39 with Invt.
+    /// Put-away (ordinal 4; the put-away previews of codeunit 134779 and `OVP_A3Invt_*` of corpus PR 1709 :6154-:7946) and
+    /// Source Type 37 with Invt. Pick (ordinal 5; the inventory pick previews of codeunit 134778 and `OVP_A3InvtPick_*` of
+    /// corpus PR 1748 :8117-:9909); every other pair keeps only its no-use cell (`THREE_KEY_CELLS`).
     fn posting_entry(self) -> Option<PostingEntry> {
         match self {
-            PreviewArg::ThreeKey { ordinal: 4 } => Some(PostingEntry::WhseActivity),
+            PreviewArg::ThreeKey {
+                source_type: 39,
+                ordinal: 4,
+            }
+            | PreviewArg::ThreeKey {
+                source_type: 37,
+                ordinal: 5,
+            } => Some(PostingEntry::WhseActivity),
             PreviewArg::CodeKeyFirst => Some(PostingEntry::WhseShipment),
             PreviewArg::NoFilter => Some(PostingEntry::Sales),
-            PreviewArg::ThreeKey { .. } | PreviewArg::DocView { .. } => None,
+            PreviewArg::DocView { .. } => Some(PostingEntry::Purchase),
+            PreviewArg::ThreeKey { .. } => None,
         }
     }
 
@@ -98,14 +130,16 @@ impl PreviewArg {
             ([RtType::Enum(_), RtType::Code(_), RtType::Integer], [source_type, source_no, kind], []) => {
                 let k1 = fields.key_field_at(0)?;
                 let outside = |f: &FieldFilter| fields.one_value(f) && fields.key_position(f).is_none();
-                let type_39 =
-                    outside(source_type) && matches!(&source_type.expr, FilterExpr::Range(Some(Value::Integer(39)), _));
+                let source_type = match &source_type.expr {
+                    FilterExpr::Range(Some(Value::Integer(t)), _) if outside(source_type) => *t,
+                    _ => return None,
+                };
                 let code = outside(source_no) && matches!(&source_no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
                 let ordinal = match &kind.expr {
                     FilterExpr::Range(Some(Value::Enum(_, o)), _) if kind.field == k1 && fields.one_value(kind) => *o,
                     _ => return None,
                 };
-                (type_39 && code).then_some(PreviewArg::ThreeKey { ordinal })
+                code.then_some(PreviewArg::ThreeKey { source_type, ordinal })
             }
             ([RtType::Code(_), RtType::Integer], [no], []) => {
                 let code = matches!(&no.expr, FilterExpr::Range(Some(Value::Code(_)), _));
@@ -136,6 +170,13 @@ enum Lifted {
     /// holder's global, marked again by another's, then lifted by the setter and by the other in that order
     /// (`_AgainLiftedTwoHoldersInterleaved` steps `hfa,hfb,hta,htb`): BC ends the run as when both lifted.
     Interleaved { at: usize },
+    /// One or more marks of one table, each set by a database variable and lifted by it from the routine of the same
+    /// codeunit instance it set it from, one after the other (a table holds one mark at a time), and that table named by
+    /// no end mark (`end_table` false) or by the one end mark, set by a database variable (`end_table` true): the deep
+    /// cells' holders A and B (steps `deferred,blf,bl`, `deferred,blf`; GRV GL Post.FinishPosting :1037-:1349) and the
+    /// purchase posting of the Microsoft tests of assumption `guarded-run-consistent-preview-purchase`. Read only from the
+    /// purchase entries.
+    EachBySetter { end_table: bool },
 }
 
 impl Lifted {
@@ -154,7 +195,7 @@ impl Lifted {
         let lifted_there =
             |s: Setters, m: &ConsistentMark| m.lift_site.as_ref().is_some_and(|l| s.lifted_there(&m.site, l));
         let named_at_end = |table: u32| end.iter().filter(|m| m.table == table).count();
-        match (lifted, end) {
+        let named = match (lifted, end) {
             ([], _) => {
                 let interleaved = |m: &ConsistentMark| {
                     let (Some(again), [(true, by_setter), (false, by_again)]) =
@@ -183,20 +224,102 @@ impl Lifted {
                 }
             }
             ([a, b], _) if a.table == b.table && by_setter(a) && by_setter(b) && named_at_end(a.table) == 0 => {
-                let s = setters(a, b)?;
-                (lifted_there(s, a) && lifted_there(s, b)).then_some(Lifted::TwiceOtherTable(s))
+                setters(a, b)
+                    .filter(|&s| lifted_there(s, a) && lifted_there(s, b))
+                    .map(Lifted::TwiceOtherTable)
             }
-            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => {
-                let s = setters(a, m)?;
+            ([a], [m]) if a.table == m.table && by_setter(a) && by_setter(m) => setters(a, m).and_then(|s| {
                 lifted_there(s, a).then_some(Lifted::OnceEndTable {
                     commits_before: a.commits_at_set.checked_sub(start_commits)?,
                     setters: s,
                 })
-            }
+            }),
             _ => None,
-        }
+        };
+        named.or_else(|| {
+            let [first, ..] = lifted else {
+                return None;
+            };
+            let each = |m: &ConsistentMark| {
+                m.table == first.table
+                    && by_setter(m)
+                    && m.lift_site.as_ref().is_some_and(|l| m.site.same_routine_of_instance(l))
+            };
+            let end_table = match end
+                .iter()
+                .filter(|m| m.table == first.table)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                [] => false,
+                [m] if by_setter(m) => true,
+                _ => return None,
+            };
+            lifted.iter().all(each).then_some(Lifted::EachBySetter { end_table })
+        })
     }
 }
+
+/// Whether the DocView arm serves a run whose other variables did `other_use`, on the arm's `path` (the cells measure
+/// `OtherUse::Measured` on that path only; `OtherUse::Unmeasured` and `OtherUse::Unnamed` nowhere). The purchase entries
+/// serve the record methods and field writes of the variables that never mark (`Measured`, `Unmeasured`) with the lifts of
+/// their evidence only (`EachBySetter`, the deep cells); every other lift shape keeps main's answer. A use of a kind the
+/// text does not name (`Unnamed`: stream write, record assignment, SetTable, Evaluate, write-back, a
+/// setter's use before its own mark) is refused on every path. Every `OtherUse` has its own arm: a kind the text refuses
+/// cannot be served by an arm of another.
+fn other_uses_served(other_use: OtherUse, path: bool, purchase: bool, each_by_setter: bool) -> bool {
+    match other_use {
+        OtherUse::None => true,
+        OtherUse::Measured if path => true,
+        OtherUse::Measured | OtherUse::Unmeasured => purchase && each_by_setter,
+        OtherUse::Unnamed => false,
+    }
+}
+
+/// The two DocView arms the purchase entries serve.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PurchaseArm {
+    Preview,
+    Post,
+}
+
+/// The uses of the variables that mark, after their `Consistent`, that the evidence of `guarded-run-consistent-preview-purchase`
+/// measures, each list exactly as a run made it:
+/// - the deep cells (both arms): the holders' `FinishPosting` runs `Init`, field assignments and `Insert()` on its global
+///   entry record (codeunit 88470 GRV GL Post, within :1037-:1349; Doc_*_DeepHolders, Post_InvoiceCard_DeepHoldersCommitsThenFieldError);
+/// - the Microsoft previews of codeunit 134762 (preview arm) and DeleteNonPostedInvoice of codeunit 134328 (Post arm), on
+///   their G/L Entry record: `Insert(true)`, `TestField(Field)`, `RecordId`, `CopyLinks(Rec)`, field and record
+///   assignments, and in the previews `IsTemporary`.
+const PURCHASE_MARKER_USES: [(PurchaseArm, MarkerUses); 4] = {
+    use MarkerUse::*;
+    [
+        (PurchaseArm::Preview, MarkerUses::of(&[Init, Insert, FieldAssign])),
+        (PurchaseArm::Post, MarkerUses::of(&[Init, Insert, FieldAssign])),
+        (
+            PurchaseArm::Preview,
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                IsTemporary,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
+        ),
+        (
+            PurchaseArm::Post,
+            MarkerUses::of(&[
+                InsertRunTrigger,
+                RecordId,
+                TestField,
+                CopyLinks,
+                FieldAssign,
+                RecordAssign,
+            ]),
+        ),
+    ]
+};
 
 /// Who called `Codeunit.Run`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -246,8 +369,8 @@ impl Session {
     ///   globals of two holder instances that are its locals (Doc_Order_Again :2191 to Doc_InvoiceTpFilter_AgainLifted
     ///   :2326, Doc_Order_AgainLiftedTwoVars :2461 to Doc_InvoiceTpFilter_AgainLiftedTwoHolders :2596); on the Invoice
     ///   page under Trap also two locals each on the row it inserted (:2626) and two holders interleaved (:2611);
-    /// - ThreeKey with Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld :2341,
-    ///   A3_ThreeKeyInvt_ReleasedThenHeld :2356);
+    /// - ThreeKey with Source Type 39 and Put-away or Invt. Put-away, R M, fails with code Dialog (A3_ThreeKey_ReleasedThenHeld
+    ///   :2341, A3_ThreeKeyInvt_ReleasedThenHeld :2356); the pick pairs of corpus PR 1748 the same (`THREE_KEY_CELLS`);
     /// - CodeKeyFirst, A M, fails with code Dialog (S2_KeyFirst_AgainThenHeld :2371, _StartAgainThenHeld :2386);
     /// - NoFilter, M M, fails with code DB:Ok, the error of a Commit under CommitBehavior Error
     ///   (D_NoFilter_CommitProhibited :2401);
@@ -259,6 +382,11 @@ impl Session {
     ///   from a table procedure under CommitBehavior Allow, with one Commit since the start,
     ///   before the lifted mark was set (Post_InvoiceCard_CommitThenFieldError :2416), or two, both before it
     ///   (_TwoCommitsThenFieldError :2431) or one before and one after the lift (_CommitAfterLiftThenFieldError :2446).
+    ///
+    /// The two DocView arms opened from a purchase entry (`posting_entry.rs`), when only Microsoft's code made the run's
+    /// marks and uses (`RunStart::microsoft_code_only`), are served also with the lift shape `Lifted::EachBySetter` (the
+    /// Post arm then with two Commits, both before the first mark of the run was set), the sets of uses of the variables that mark in `PURCHASE_MARKER_USES` and any use
+    /// of other variables (the deep cells and the Microsoft tests, assumption `guarded-run-consistent-preview-purchase`).
     pub(super) fn preview_run_end(
         &self,
         start: &RunStart,
@@ -277,7 +405,6 @@ impl Session {
         let run_shape = top_level
             && start.marks.is_empty()
             && !start.runs_inside
-            && !start.marker_used
             && !start.marks_dropped_inside
             && facts.table == ArgTable::Unmarked
             && facts.kept_and_passive()
@@ -287,19 +414,39 @@ impl Session {
         }
         let r = record.rec.borrow();
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
-        let (Some(arg), Some(lifted), Some(caller)) = (
-            PreviewArg::of(&r, &fields),
-            Lifted::of(
-                start.lifted,
-                &self.tx.open.inconsistent,
-                start.commits,
-                start.caller_frame,
-            ),
-            self.run_caller(start),
-        ) else {
+        let (Some(arg), Some(caller)) = (PreviewArg::of(&r, &fields), self.run_caller(start)) else {
             return false;
         };
         drop(r);
+        // The purchase entries (`posting_entry.rs`) serve the DocView arms also with the lifts, the uses of the variables
+        // that mark and the uses of other variables of their evidence, when only Microsoft's code made the run's marks and
+        // uses (`RunStart::microsoft_code_only`): the preview arm from `PostingEntry::Purchase`, the Post arm from
+        // `purchase_post_entry`.
+        let purchase = start.microsoft_code_only
+            && match (arg, caller) {
+                (PreviewArg::DocView { .. }, RunCaller::Subscriber) => arg.posting_entry() == self.posting_entry(start),
+                (PreviewArg::DocView { .. }, RunCaller::TableProcedure) => self.purchase_post_entry(start),
+                _ => false,
+            };
+        let Some(lifted) = Lifted::of(
+            start.lifted,
+            &self.tx.open.inconsistent,
+            start.commits,
+            start.caller_frame,
+        ) else {
+            return false;
+        };
+        // Uses of the variables that mark: none, or with the purchase entries' lifts the kinds of `PURCHASE_MARKER_USES`.
+        let no_marker_use = start.marker_uses == MarkerUses::NONE;
+        let marker_uses_of = |arm: PurchaseArm| match lifted {
+            Lifted::EachBySetter { .. } => {
+                purchase
+                    && PURCHASE_MARKER_USES
+                        .iter()
+                        .any(|&(of, uses)| of == arm && uses == start.marker_uses)
+            }
+            _ => no_marker_use,
+        };
         // The DocView argument is the Rec of a Document page, or a Record.Copy of a Variant parameter's copy of it
         // (`PageRecFacts`), with the view and the group-0 filters the page's open and the TestPage filter left, run while an
         // action of that page runs.
@@ -331,25 +478,51 @@ impl Session {
         // Record methods and field writes on variables that never mark, after the run's first mark (`other_vars.rs`): the
         // OV cells measure them on the Order card's Preview path and the Invoice card's Post path only
         // (OV_Preview_* :3082-:4601, OV_Post_* :4618-:6138).
+        // The marks this run ends with: the lifted ones and the open ones, all set inside the run (`start.marks` is empty).
+        let run_marks = || start.lifted.iter().chain(self.tx.open.inconsistent.iter());
         // The two locals of `_AgainLiftedTwoVarsTwoRows` (:2626) each insert their row before they mark (steps `iwa1,iwb2`);
         // `Setters::of` judged what the setters of the lifted marks did before their first mark, so those uses are not
         // uses of other variables.
         let judged: Vec<_> = match lifted {
             Lifted::TwiceOtherTable(_) => start.lifted.iter().map(|m| m.by.as_ptr()).collect(),
+            Lifted::EachBySetter { .. } => run_marks().flat_map(ConsistentMark::markers).collect(),
             Lifted::None | Lifted::OnceEndTable { .. } | Lifted::Interleaved { .. } => Vec::new(),
         };
-        let other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
-        let others_measured_on = |path: bool| match other_use {
-            OtherUse::None => true,
-            OtherUse::Measured => path,
-            OtherUse::Unmeasured => false,
+        let mut other_use = start.other_uses.map_or(OtherUse::None, |u| u.except(&judged));
+        // Each variable that set or marked again a mark this run ends with ran no use of its own before its own
+        // `Consistent(false)` in the evidence, but `Init()` of those of a table other than the lifted one (GRV Y of the
+        // deep cells: the local of each of the two `PreventCommit` instances, the first sets Y's mark and the second marks
+        // it again, each after `Y.Init()` while X's mark is held, codeunit 88469 :1045; the Microsoft tests' G/L Entry
+        // global runs its uses after its mark, `PURCHASE_MARKER_USES`): `other_uses` holds what such a variable ran
+        // before its mark. No cell releases a mark the run ends with by another variable (`kept_unreleased`), and none
+        // writes the run's own argument with a kind the text does not name (`OtherUses::argument_unnamed`).
+        if let (Lifted::EachBySetter { .. }, Some(first)) = (lifted, start.lifted.first()) {
+            let (lifted_table, other_tables): (Vec<_>, Vec<_>) = run_marks().partition(|m| m.table == first.table);
+            let vars = |ms: Vec<&ConsistentMark>| ms.into_iter().flat_map(ConsistentMark::markers).collect::<Vec<_>>();
+            let uses_measured = start.other_uses.is_none_or(|u| {
+                u.of(&vars(lifted_table)) == OtherUse::None && u.only_init(&vars(other_tables)) && !u.argument_unnamed()
+            });
+            if !(uses_measured && run_marks().all(ConsistentMark::kept_unreleased)) {
+                other_use = other_use.max(OtherUse::Unnamed);
+            }
+        }
+        // Whether the purchase entry served what the cells do not measure: the flag of its assumption.
+        let purchase_used = std::cell::Cell::new(matches!(lifted, Lifted::EachBySetter { .. }));
+        let others_measured_on = |path: bool| {
+            let served = other_uses_served(other_use, path, purchase, matches!(lifted, Lifted::EachBySetter { .. }));
+            if served && other_use != OtherUse::None && !(other_use == OtherUse::Measured && path) {
+                purchase_used.set(true);
+            }
+            served
         };
         // The ThreeKey, CodeKeyFirst and NoFilter cells use no other variable; with such uses these arms are served only from
         // the posting entry point of the Microsoft tests that reach the arm (`posting_entry.rs`).
         let posting_used = std::cell::Cell::new(false);
+        // The assumption of the measured cell: the inventory pick shapes of corpus PR 1748 have their own (`THREE_KEY_CELLS`).
+        let mut served_by = Assumption::GuardedRunConsistentPreview;
         let posting_others = || match other_use {
             OtherUse::None => true,
-            OtherUse::Measured | OtherUse::Unmeasured => {
+            OtherUse::Measured | OtherUse::Unmeasured | OtherUse::Unnamed => {
                 let from_entry = arg
                     .posting_entry()
                     .is_some_and(|entry| self.posting_entry(start) == Some(entry));
@@ -387,20 +560,30 @@ impl Session {
                         trapped || tp_filter
                     }
                     Lifted::TwiceOtherTable(Setters::TwoLocalsTwoRows) | Lifted::Interleaved { .. } => invoice_trapped,
-                    Lifted::OnceEndTable { .. } => false,
+                    Lifted::OnceEndTable { .. } | Lifted::EachBySetter { end_table: true } => false,
+                    // The purchase preview entry: the deep cells' holders (Doc_*_DeepHolders), the Microsoft previews.
+                    Lifted::EachBySetter { end_table: false } => purchase && (trapped || tp_filter),
                 };
                 // The Order card's Preview action: the page run with a record under Trap, member Order.
                 let order_path = trapped && ordinal == 1;
-                preview && lifts && doc_view(date_end) && others_measured_on(order_path)
+                preview
+                    && lifts
+                    && marker_uses_of(PurchaseArm::Preview)
+                    && doc_view(date_end)
+                    && others_measured_on(order_path)
             }
-            (PreviewArg::ThreeKey { ordinal: 1 | 4 }, [R, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others()
+            (PreviewArg::ThreeKey { source_type, ordinal }, [R, M], RunEnd::Failed("Dialog")) => {
+                let Some(cell) = three_key_cell(source_type, ordinal) else {
+                    return false;
+                };
+                served_by = cell;
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::CodeKeyFirst, [A, M], RunEnd::Failed("Dialog")) => {
-                preview && lifted == Lifted::None && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (PreviewArg::NoFilter, [M, M], RunEnd::Failed("DB:Ok")) => {
-                preview && lifted == Lifted::None && posting_others()
+                preview && lifted == Lifted::None && no_marker_use && posting_others()
             }
             (
                 PreviewArg::DocView {
@@ -413,18 +596,32 @@ impl Session {
             ) => {
                 // The end mark set by the variable that set the lifted one, by another local or by another holder
                 // (Post_InvoiceCard_* :2416-:2446, *OtherVariable and *OtherHolder :2641-:2716).
-                let Lifted::OnceEndTable {
-                    commits_before,
-                    setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
-                } = lifted
-                else {
-                    return false;
-                };
                 // Commits since the start, and before the lifted mark was set: (1, 1) commit,fwa,twa,fwa; (2, 2)
-                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa.
-                let commits_measured = matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1));
+                // commit,commit,fwa,twa,fwa; (2, 1) commit,fwa,twa,commit,fwa. The purchase Post entry: two Commits, both
+                // before every mark of the run was set (every lifted mark and the end mark: `commits_at_set` is the count
+                // of the two), as the deep Post cell (Post_InvoiceCard_DeepHoldersCommitsThenFieldError, steps seqstop,
+                // commit,commit,deferred,blf,ferr), its lifts `Lifted::EachBySetter` with the end table. A holder that
+                // marked, inserted and lifted before a Commit (assumption guarded-run-consistent-preview-purchase): no cell.
+                let after_both_commits = |m: &ConsistentMark| m.commits_at_set.checked_sub(start.commits) == Some(2);
+                let commits_measured = match lifted {
+                    Lifted::OnceEndTable {
+                        commits_before,
+                        setters: Setters::One | Setters::TwoLocals | Setters::TwoHolders,
+                    } => matches!((commits, commits_before), (1, 1) | (2, 2) | (2, 1)),
+                    Lifted::EachBySetter { end_table: true } => {
+                        purchase
+                            && commits == 2
+                            && start
+                                .lifted
+                                .iter()
+                                .chain(&self.tx.open.inconsistent)
+                                .all(after_both_commits)
+                    }
+                    _ => false,
+                };
                 // The page's Rec itself, the page opened by OpenEdit and GoToRecord (Post_InvoiceCard_* :2416-:2446).
                 caller == RunCaller::TableProcedure
+                    && marker_uses_of(PurchaseArm::Post)
                     && others_measured_on(true)
                     && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
                     && behavior == CommitBehavior::Allow
@@ -434,9 +631,13 @@ impl Session {
             _ => false,
         };
         if measured {
-            assume(Assumption::GuardedRunConsistentPreview);
-            if posting_used.get() {
+            // The pick entry covers its no-use cells and its 7323 entry with other uses (`OVP_A3InvtPick_*`).
+            assume(served_by);
+            if served_by == Assumption::GuardedRunConsistentPreview && posting_used.get() {
                 assume(Assumption::GuardedRunConsistentPreviewPosting);
+            }
+            if purchase_used.get() {
+                assume(Assumption::GuardedRunConsistentPreviewPurchase);
             }
         }
         measured
@@ -445,22 +646,78 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{PostingEntry, PreviewArg};
+    use super::{Assumption, OtherUse, PostingEntry, PreviewArg, other_uses_served, three_key_cell};
 
-    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Invt. Put-away
-    /// (ordinal 4), the member of the Microsoft tests of codeunit 134779 and of the `OVP_A3Invt_*` cells; Put-away
-    /// (ordinal 1) has no posting entry and keeps main's refusal.
+    /// The purchase entries' allowance for uses of other variables is for the `EachBySetter` lifts of their evidence; the
+    /// other lift shapes (no marker use, `Lifted::None`) keep main's answer: `Measured` off the path and `Unmeasured` refused.
     #[test]
-    fn three_key_posting_entry_is_invt_put_away_only() {
-        assert_eq!(
-            PreviewArg::ThreeKey { ordinal: 4 }.posting_entry(),
-            Some(PostingEntry::WhseActivity)
-        );
-        assert_eq!(PreviewArg::ThreeKey { ordinal: 1 }.posting_entry(), None);
+    fn other_uses_beyond_the_cells_are_served_for_each_by_setter_only() {
+        for use_ in [OtherUse::Measured, OtherUse::Unmeasured] {
+            assert!(other_uses_served(use_, false, true, true), "{use_:?}");
+            assert!(!other_uses_served(use_, false, true, false), "{use_:?}");
+            assert!(!other_uses_served(use_, false, false, true), "{use_:?}");
+        }
+        assert!(other_uses_served(OtherUse::Measured, true, false, false));
+        assert!(other_uses_served(OtherUse::None, false, false, false));
+    }
+
+    /// A stream write is neither a record method nor a field write: refused on every path, also where main serves an
+    /// `Unmeasured` use (the purchase entries' lifts).
+    #[test]
+    fn a_use_the_text_does_not_name_is_served_nowhere() {
+        for (path, purchase, each_by_setter) in [(true, true, true), (false, true, true), (true, false, false)] {
+            assert!(!other_uses_served(OtherUse::Unnamed, path, purchase, each_by_setter));
+        }
+    }
+
+    fn three_key(source_type: i32, ordinal: i32) -> PreviewArg {
+        PreviewArg::ThreeKey { source_type, ordinal }
+    }
+
+    /// With uses of variables that never mark, the ThreeKey arm is served from the 7323 entry only for Source Type 39 with
+    /// Invt. Put-away (the put-away previews of codeunit 134779, `OVP_A3Invt_*`) and Source Type 37 with Invt. Pick (the
+    /// pick previews of codeunit 134778, `OVP_A3InvtPick_*`); every other pair has no posting entry and keeps main's result.
+    #[test]
+    fn three_key_posting_entry_is_invt_put_away_or_invt_pick_only() {
+        assert_eq!(three_key(39, 4).posting_entry(), Some(PostingEntry::WhseActivity));
+        assert_eq!(three_key(37, 5).posting_entry(), Some(PostingEntry::WhseActivity));
+        for (source_type, ordinal) in [(39, 1), (39, 5), (37, 4), (37, 2), (37, 1), (39, 2), (38, 5)] {
+            assert_eq!(
+                three_key(source_type, ordinal).posting_entry(),
+                None,
+                "({source_type}, {ordinal})"
+            );
+        }
         assert_eq!(
             PreviewArg::CodeKeyFirst.posting_entry(),
             Some(PostingEntry::WhseShipment)
         );
         assert_eq!(PreviewArg::NoFilter.posting_entry(), Some(PostingEntry::Sales));
+        let doc_view = PreviewArg::DocView {
+            ordinal: 2,
+            no_filter: false,
+            date_end: 0,
+        };
+        assert_eq!(doc_view.posting_entry(), Some(PostingEntry::Purchase));
+    }
+
+    /// The ThreeKey cells: the pairs of corpus PR 1709 run through `guarded-run-consistent-preview`, the pick pairs of
+    /// corpus PR 1748 through `guarded-run-consistent-preview-invt-pick`; (37, 1), (39, 2) and Source Type 38 are no cell.
+    #[test]
+    fn three_key_cells_name_the_measured_pairs_and_their_assumption() {
+        let cell = |(source_type, ordinal): (i32, i32)| three_key_cell(source_type, ordinal);
+        for pair in [(39, 1), (39, 4)] {
+            assert_eq!(cell(pair), Some(Assumption::GuardedRunConsistentPreview), "{pair:?}");
+        }
+        for pair in [(37, 5), (39, 5), (37, 4), (37, 2)] {
+            assert_eq!(
+                cell(pair),
+                Some(Assumption::GuardedRunConsistentPreviewInvtPick),
+                "{pair:?}"
+            );
+        }
+        for pair in [(37, 1), (39, 2), (38, 5), (39, 3)] {
+            assert_eq!(cell(pair), None, "{pair:?}");
+        }
     }
 }

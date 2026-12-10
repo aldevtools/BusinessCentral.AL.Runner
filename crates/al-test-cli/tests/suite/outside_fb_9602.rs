@@ -6,7 +6,8 @@
 
 use al_builtins::assumptions::Assumption::{
     ListNewLineExtraCode, ListNewLineExtraCodeCoded, ListNewLineExtraCodeCodedLandingRelation,
-    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedPageProperties,
+    ListNewLineExtraCodeCodedLaterRelationCode, ListNewLineExtraCodeCodedLiteralProperties,
+    ListNewLineExtraCodeCodedPageProperties,
 };
 use al_test_cli::report::Outcome;
 
@@ -19,7 +20,7 @@ const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9602-page-prop
 /// The neighbors the review of PR 9617 asks for, each with BC's answer (BC 29.1).
 const REVIEW: &str = include_str!("../../../../tests/neighbors/9602-page-properties/src/ReviewNeighbors.al");
 
-/// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, open, 24 of 24
+/// The probe of the properties on pages with a related landing or later control (corpus pull request 1737, merged at 8b14db4a, not pinned yet, 24 of 24
 /// green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
 const RELATION: &str =
     include_str!("../../../../tests/neighbors/9602-page-properties/src/ProbePagePropertiesRelation.al");
@@ -45,13 +46,22 @@ fn issue_9602_probe_cells() {
     }
 }
 
-/// Visible as the literal false, a StyleExpr that is an expression, a page property the cells do not declare and a Style
-/// value they do not set keep main's refusal at the landing's refresh.
+/// A StyleExpr that is an expression, a page property the cells do not declare and a Style value they do not set keep main's
+/// refusal at the landing's refresh. Visible as the literal false on a control the handler reads is a literal of
+/// ListNewLineExtraCodeCodedLiteralProperties.al (issue 9655): the page takes the steps and the read raises BC's error.
 #[test]
-fn issue_9602_neighbors_keep_main() {
+fn issue_9602_neighbors_keep_main_and_the_hidden_literal_runs() {
     let o = super::outside_fb_8712::outcomes(&format!("{PROBE}\n{NEIGHBORS}"), "LT NZ5 Nb Tests");
     assert_eq!(o.len(), 4);
-    for (name, r, _) in &o {
+    for (name, r, marks) in &o {
+        if name.contains("VisibleAsTheLiteralFalse") {
+            assert_eq!(*r, Outcome::Pass, "{name}");
+            assert!(
+                marks.contains(&ListNewLineExtraCodeCodedLiteralProperties),
+                "{name}: {marks:?}"
+            );
+            continue;
+        }
         match r {
             Outcome::NotRun(why) => assert!(
                 why.starts_with("CurrPage.Update on a page that shows no row"),

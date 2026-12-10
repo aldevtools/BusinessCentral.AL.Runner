@@ -18,9 +18,11 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 mod dump;
+mod implied_use;
 mod moved_tables;
 pub(crate) mod stored;
 mod subscriber_publisher;
+mod verbatim;
 
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};
@@ -186,6 +188,8 @@ pub struct ObjectSym {
     pub ordinal: usize,
     /// `extends X` of an extension object, as name parts.
     pub extends: Option<Vec<String>>,
+    /// The names after the first of an interface's `extends` list, as name parts (`interface I extends A, B`: B).
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     /// Event subscriptions it declares, for objects of scanned files.
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
@@ -268,8 +272,8 @@ pub struct Workspace {
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
-    /// For an interface that `extends` another, the interface it extends.
-    iface_base: HashMap<usize, usize>,
+    /// For an interface that `extends` others, the interfaces it extends directly, in the order of its list.
+    iface_base: HashMap<usize, Vec<usize>>,
     /// For an interface, the interfaces that extend it directly, in object order.
     iface_derived: HashMap<usize, Vec<usize>>,
     /// Per object: whether it can be used (see `usable`); filled on first ask.
@@ -287,13 +291,28 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// Whether every table has the four user-name system FlowFields (`members::USER_NAME_FIELDS`): the target is BC 29 or
-    /// later. The default is the corpus symbol of the gate's BC major (`BC<major>PLUS`); a compile with a target sets it from the target's runtime
-    /// ([`Workspace::set_user_name_fields_for`]).
-    user_name_fields: bool,
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`], which every compile with a
+    /// target calls), else the highest `BC<major>PLUS` of the `symbols` the load was given, else none. Only a compile
+    /// without a target reads the symbols: al-test-cli's must-not-compile check and the unit tests pass
+    /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
+    /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
+    bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
+    /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
+    /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
+    propagate_dependencies: Vec<(String, bool)>,
+    /// The dependencies the caller added for the apps' floors, and whether the compile used one (`implied_use.rs`).
+    implied: implied_use::ImpliedUse,
+}
+
+/// What a load is given besides the apps' files ([`Workspace::load_given`]).
+enum Given {
+    /// A fresh load: per app id, the dependency ids the caller added for its floors (`implied_use.rs`).
+    Fresh(Vec<(String, Vec<String>)>),
+    /// A stored workspace's load: its diagnostics, so its references are not resolved again (`stored.rs`).
+    Stored(Vec<Diagnostic>),
 }
 
 /// The gate that says from which BC major every table has the user-name system FlowFields.
@@ -313,13 +332,18 @@ impl Workspace {
 
     /// Whether every table has the user-name system FlowFields (SystemCreatedByUserName and the others, BC 29 and later).
     pub fn user_name_fields(&self) -> bool {
-        self.user_name_fields
+        self.bc_major.is_some_and(|m| m >= USER_NAME_FIELDS_GATE.since_bc())
     }
 
-    /// Sets [`Workspace::user_name_fields`] from the run target's BC major; `None` (no target) keeps the default.
-    pub fn set_user_name_fields_for(&mut self, bc_major: Option<u16>) {
-        if let Some(m) = bc_major {
-            self.user_name_fields = m >= USER_NAME_FIELDS_GATE.since_bc();
+    /// The BC major the compile targets, if known (see the field).
+    pub fn bc_major(&self) -> Option<u16> {
+        self.bc_major
+    }
+
+    /// Sets [`Workspace::bc_major`] to the run target's; `None` (no target) keeps the one of the load's symbols.
+    pub fn set_bc_major(&mut self, bc_major: Option<u16>) {
+        if bc_major.is_some() {
+            self.bc_major = bc_major;
         }
     }
 
@@ -373,7 +397,21 @@ impl Workspace {
         kinds: Vec<AppKind>,
         symbols: &BTreeSet<String>,
         app_symbols: &[Option<BTreeSet<String>>],
+        lazy: Vec<Option<LazyDep>>,
+    ) -> Workspace {
+        Workspace::load_apps_implied(apps, kinds, symbols, app_symbols, lazy, Vec::new())
+    }
+
+    /// [`load_apps_symbols`](Self::load_apps_symbols) where `implied` names, per app id, the dependency ids the caller
+    /// added to the app's `dependencies` for its floors (`implied_use.rs`): the load's own visibility tests (extension
+    /// targets, subscribers, unresolved references) record a use too.
+    pub fn load_apps_implied(
+        apps: Vec<AppSource>,
+        kinds: Vec<AppKind>,
+        symbols: &BTreeSet<String>,
+        app_symbols: &[Option<BTreeSet<String>>],
         mut lazy: Vec<Option<LazyDep>>,
+        implied: Vec<(String, Vec<String>)>,
     ) -> Workspace {
         let symbols_of: Vec<BTreeSet<String>> = (0..apps.len())
             .map(|i| app_symbols.get(i).cloned().flatten().unwrap_or_else(|| symbols.clone()))
@@ -392,11 +430,20 @@ impl Workspace {
             .into_iter()
             .map(|l| l.map(|l| l.index.into_iter().map(GivenFile::scanned).collect()))
             .collect();
-        Workspace::load_given(apps, kinds, symbols, symbols_of, loaders, indexes, None)
+        Workspace::load_given(
+            apps,
+            kinds,
+            symbols,
+            symbols_of,
+            loaders,
+            indexes,
+            Given::Fresh(implied),
+        )
     }
 
-    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app)
-    /// and, with `diagnostics`, the references not resolved again (`stored.rs`).
+    /// The load of [`load_apps_symbols`](Self::load_apps_symbols), with the files of some apps given (`indexes`, by app):
+    /// a fresh load names the implied dependencies, a stored one gives the diagnostics instead of resolving the references
+    /// again (`stored.rs`).
     fn load_given(
         apps: Vec<AppSource>,
         kinds: Vec<AppKind>,
@@ -404,7 +451,7 @@ impl Workspace {
         symbols_of: Vec<BTreeSet<String>>,
         loaders: Vec<Option<std::sync::Arc<dyn SourceLoader>>>,
         indexes: Vec<Option<Vec<GivenFile>>>,
-        diagnostics: Option<Vec<Diagnostic>>,
+        given: Given,
     ) -> Workspace {
         let indexes = indexes.into_iter().map(|l| l.map(Vec::into_iter)).collect();
         let mut ws = Workspace {
@@ -432,11 +479,20 @@ impl Workspace {
             loaders,
             lazy_text: Vec::new(),
             loaded_files: 0,
-            user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
+            bc_major: al_version::corpus_symbols_major(symbols),
             internals_granted: Vec::new(),
+            propagate_dependencies: Vec::new(),
+            implied: Default::default(),
         };
         let all: Vec<&AppSource> = apps.iter().collect();
         ws.visible = (0..apps.len()).map(|i| visible_from(&all, i)).collect();
+        let diagnostics = match given {
+            Given::Fresh(implied) => {
+                ws.set_implied_dependencies(implied);
+                None
+            }
+            Given::Stored(diagnostics) => Some(diagnostics),
+        };
         ws.ingest(apps, indexes, diagnostics);
         ws
     }
@@ -497,6 +553,7 @@ impl Workspace {
         self.loaders.extend((0..apps.len()).map(|_| None));
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         self.ingest(apps, (0..self.kinds.len()).map(|_| None).collect(), None);
         Ok(())
     }
@@ -542,7 +599,7 @@ impl Workspace {
         self.ext_of.retain(|&k, v| k < n_obj && keep(v));
         self.implementers_of.retain(|_, v| keep(v));
         self.iface_derived.retain(|&k, v| k < n_obj && keep(v));
-        self.iface_base.retain(|&k, &mut b| k < n_obj && b < n_obj);
+        self.iface_base.retain(|&k, v| k < n_obj && keep(v));
         self.subscribers_of.retain(|_, v| {
             v.retain(|&(o, _)| o < n_obj);
             !v.is_empty()
@@ -554,6 +611,7 @@ impl Workspace {
         self.loaded_files = self.files.len();
         self.compiled = OnceLock::new();
         self.unreached = OnceLock::new();
+        self.implied.reset();
         removed
     }
 
@@ -632,6 +690,7 @@ impl Workspace {
                 }
             })
             .collect();
+        let mut duplicates = Vec::new();
         for ((ai, file_in_app, lazy, path, _), (file, added)) in inputs.into_iter().zip(parsed) {
             for e in &file.errors {
                 ws.diagnostics.push(Diagnostic {
@@ -675,7 +734,7 @@ impl Workspace {
                 });
             }
             for (ordinal, o) in file.objects.into_iter().enumerate() {
-                ws.add_object(ObjectSym {
+                duplicates.extend(ws.add_object(ObjectSym {
                     app: ai,
                     file: fi,
                     kind: o.kind,
@@ -685,13 +744,14 @@ impl Workspace {
                     offset: o.offset,
                     ordinal,
                     extends: o.extends,
+                    extends_more: o.extends_more,
                     implements: o.implements,
                     subscribers: o.subscribers,
                     scanned_properties: o.properties,
                     scanned_layouts: o.layouts,
                     install: o.install,
                     manual_subscribers: o.manual_subscribers,
-                });
+                }));
             }
         }
         ws.apps.extend(apps);
@@ -700,10 +760,12 @@ impl Workspace {
         ws.usable_cache
             .extend((first_object..ws.objects.len()).map(|_| OnceLock::new()));
         ws.index_extensions_and_subscribers(first_object);
+        // A stored compile's diagnostics already hold the AR0001 clashes of the full load.
         if let Some(stored) = diagnostics {
             ws.diagnostics = stored;
             return;
         }
+        ws.report_duplicates(duplicates);
         ws.resolve_references(first_object);
         let mut diagnostics = std::mem::take(&mut ws.diagnostics);
         ws.file_order().sort(&mut diagnostics);
@@ -757,7 +819,8 @@ impl Workspace {
         let same = in_file.len() == parsed.objects.len()
             && in_file.iter().zip(&parsed.objects).all(|(&i, n)| {
                 let o = &self.objects[i];
-                (o.kind, o.id, &o.name, &o.extends, &o.implements) == (n.kind, n.id, &n.name, &n.extends, &n.implements)
+                (o.kind, o.id, &o.name, &o.extends, &o.extends_more, &o.implements)
+                    == (n.kind, n.id, &n.name, &n.extends, &n.extends_more, &n.implements)
             })
             && parsed.namespace == self.files[fi].namespace
             && parsed.usings == self.files[fi].usings;
@@ -811,13 +874,19 @@ impl Workspace {
         }
         for i in first..self.objects.len() {
             let o = &self.objects[i];
-            if let (ObjKind::Interface, Some(parts)) = (o.kind, &o.extends) {
-                // Like the extension targets above: no parse of the base interface's file.
-                if let Resolution::Found(b) =
-                    self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
-                {
-                    self.iface_base.insert(i, b);
-                    self.iface_derived.entry(b).or_default().push(i);
+            if let (ObjKind::Interface, Some(first_base)) = (o.kind, &o.extends) {
+                // Like the extension targets above: no parse of the base interface's file. A base that does not resolve
+                // is left out (`alcodes::interface_extends` reports it).
+                for parts in std::iter::once(first_base).chain(&o.extends_more) {
+                    if let Resolution::Found(b) =
+                        self.resolve_in_scope(o.file, ObjKind::Interface, parts, Tiers::Compiler, false)
+                    {
+                        let bases = self.iface_base.entry(i).or_default();
+                        if !bases.contains(&b) {
+                            bases.push(b);
+                            self.iface_derived.entry(b).or_default().push(i);
+                        }
+                    }
                 }
             }
         }
@@ -839,20 +908,45 @@ impl Workspace {
         }
     }
 
-    /// The interfaces interface `i` extends, nearest first (`interface I extends J`, and J's own
-    /// base after it). A cycle ends the list. Pinned by codeunits/TestInterfaceRuntimeContracts.al:
-    /// `Probe IBar extends Probe IFoo` (:19).
+    /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
+    /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
+    /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
+    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut at = i;
-        while let Some(&b) = self.iface_base.get(&at) {
-            if b == i || out.contains(&b) {
-                break;
+        let mut out: Vec<usize> = Vec::new();
+        let mut next = 0;
+        let mut at = vec![i];
+        while next < at.len() {
+            for &b in self.interface_direct_bases(at[next]) {
+                if b != i && !out.contains(&b) {
+                    out.push(b);
+                    at.push(b);
+                }
             }
-            out.push(b);
-            at = b;
+            next += 1;
         }
         out
+    }
+
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
+    /// `interface-multi-extends` (a diamond needs two bases too).
+    pub fn interface_multi_extends(&self, i: usize) -> bool {
+        self.interface_family(i)
+            .into_iter()
+            .chain(self.interface_bases(i))
+            .any(|k| self.interface_direct_bases(k).len() >= 2)
+    }
+
+    /// The interfaces of the `extends` list of interface `i` that resolve, in its order.
+    pub fn interface_direct_bases(&self, i: usize) -> &[usize] {
+        self.iface_base.get(&i).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether interface `i` declares a member with a body (a default member, runtime 18).
+    pub fn interface_has_default_member(&self, i: usize) -> bool {
+        ast::routines_in(self.object_ast(i).syntax())
+            .iter()
+            .any(|r| r.body().is_some())
     }
 
     /// Interface `i` and every interface that extends it, directly or through others.
@@ -873,6 +967,16 @@ impl Workspace {
     /// The object `i` extends, if it is an extension and the target is in the workspace.
     pub fn extension_target(&self, i: usize) -> Option<usize> {
         self.ext_target[i]
+    }
+
+    /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
+    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    pub fn base_page(&self, i: usize) -> Option<usize> {
+        if self.objects[i].kind == ObjKind::PageExtension {
+            return self.extension_target(i);
+        }
+        let parts = self.object_ast(i).customizes_parts()?;
+        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
     }
 
     /// The extensions of object `i`, in object order.
@@ -1027,6 +1131,7 @@ impl Workspace {
                         name: o.name.clone(),
                         offset: o.offset,
                         extends: o.extends.clone(),
+                        extends_more: o.extends_more.clone(),
                         implements: o.implements.clone(),
                         subscribers: o.subscribers.clone(),
                         properties: o.scanned_properties.clone(),
@@ -1115,12 +1220,19 @@ impl Workspace {
         self.flakes.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// The byte ranges of file `fi`'s parsed text that the compiler added (page expression routines).
+    /// The byte ranges of file `fi`'s parsed text that the workspace added: the routines of expression properties and
+    /// of report columns, which the AL compilers never see.
     pub fn synthetic(&self, fi: usize) -> &[ByteRange] {
         if self.files[fi].synthetic.get().is_none() {
             self.green(fi);
         }
         self.files[fi].synthetic.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether byte `at` of file `fi`'s parsed text lies in text the workspace added ([`Self::synthetic`]): a check
+    /// that walks the author's members passes over such a node.
+    pub fn is_synthetic_at(&self, fi: usize, at: usize) -> bool {
+        self.synthetic(fi).iter().any(|&(start, end)| start <= at && at < end)
     }
 
     /// Why the objects of file `fi` cannot be used: its source does not parse cleanly.
@@ -1228,7 +1340,7 @@ impl Workspace {
     /// alias `C` declared in namespace `A.B`, never a .NET full type name (Microsoft's System
     /// Application declares `type("System.DateTime"; "DateTime")` in `namespace System;` and its AFS
     /// Format Helper `DotNet System.DateTime`; al-runner issue 6488, corpus writer Y20,
-    /// al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al, must-not-compile 2357, 2358).
+    /// corpus:"LT Y20 DotNet Full Type Name", must-not-compile 2357, 2358).
     pub fn resolve_dotnet(&self, file: usize, alias: &str) -> Option<usize> {
         let app = self.files[file].app;
         let (namespace, name) = match alias.rsplit_once(crate::types::QUAL_SEP) {
@@ -1247,64 +1359,89 @@ impl Workspace {
                 .iter()
                 .position(|d| d.app == a && d.decl.alias.eq_ignore_ascii_case(name) && in_namespace(d))
         };
-        find(app).or_else(|| self.visible[app].iter().find_map(|&a| find(a)))
+        find(app).or_else(|| {
+            self.visible[app]
+                .iter()
+                .find_map(|&a| find(a).filter(|_| self.sees(app, a)))
+        })
     }
 
-    fn add_object(&mut self, o: ObjectSym) {
+    /// Adds object `o` to the indexes. Returns its AR0001 clashes, each with the earlier objects it clashes with; the
+    /// caller reports them once every object is loaded (`report_duplicates`).
+    fn add_object(&mut self, o: ObjectSym) -> Vec<moved_tables::Duplicate> {
         let oi = self.objects.len();
         let file = self.files[o.file].path.clone();
+        let mut clashes = Vec::new();
         // The AL compiler has already vetted a dependency app; its clashes are not ours to report.
         let report = self.kinds[o.app] != AppKind::Dependency;
         if let Some(id) = o.id {
             let ids = self.by_id.entry((o.kind, id)).or_default();
             if !ids.is_empty() && report {
-                self.diagnostics.push(Diagnostic {
+                let diagnostic = Diagnostic {
                     file: file.clone(),
                     app: o.app,
                     offset: o.offset,
                     code: "AR0001",
                     message: format!("duplicate {} id {id}", o.kind.label()),
+                };
+                clashes.push(moved_tables::Duplicate {
+                    object: oi,
+                    with: ids.clone(),
+                    diagnostic,
                 });
             }
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
         let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
-        let clash = names.iter().any(|&j| {
-            let other = &self.objects[j];
-            other.app == o.app || eq_ns(&other.namespace, &o.namespace)
-        });
-        if clash && report {
-            self.diagnostics.push(Diagnostic {
+        let with: Vec<usize> = names
+            .iter()
+            .copied()
+            .filter(|&j| {
+                let other = &self.objects[j];
+                other.app == o.app || eq_ns(&other.namespace, &o.namespace)
+            })
+            .collect();
+        if !with.is_empty() && report {
+            let diagnostic = Diagnostic {
                 file,
                 app: o.app,
                 offset: o.offset,
                 code: "AR0001",
                 message: format!("duplicate {} name `{}`", o.kind.label(), o.name),
+            };
+            clashes.push(moved_tables::Duplicate {
+                object: oi,
+                with,
+                diagnostic,
             });
         }
         names.push(oi);
         self.objects.push(o);
+        clashes
     }
 
     /// Whether `app` is a dependency app that stands on a workspace app, directly or through other dependency apps
     /// (al-runner issue 6044: a `--dep` app on a workspace app).
     pub fn dependency_on_workspace(&self, app: usize) -> bool {
-        self.kinds.get(app) == Some(&AppKind::Dependency)
-            && self.visible[app]
-                .iter()
-                .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+        self.kinds.get(app) == Some(&AppKind::Dependency) && {
+            let on_workspace = |v: &BTreeSet<usize>| {
+                v.iter()
+                    .any(|&a| self.kinds.get(a).is_some_and(|k| *k != AppKind::Dependency))
+            };
+            self.record_if_differs(app, on_workspace(&self.visible[app]), |v, _| on_workspace(v))
+        }
     }
 
     /// Whether `app` sees `other`: itself or one of its dependencies, directly or through others.
     pub fn app_sees(&self, app: usize, other: usize) -> bool {
-        self.visible.get(app).is_some_and(|v| v.contains(&other))
+        self.visible.get(app).is_some() && self.sees(app, other)
     }
 
     /// How many apps `app` can see (itself and its transitive dependencies). A dependent sees
     /// more than anything it depends on, so this orders dependencies before their dependents.
     pub fn app_depth(&self, app: usize) -> usize {
-        self.visible[app].len()
+        self.record_if_differs(app, self.visible[app].len(), |v, _| v.len())
     }
 
     /// Resolves an object reference written in `file`. `parts` is the name
@@ -1350,7 +1487,7 @@ impl Workspace {
             .get(&(kind, name.to_lowercase()))
             .into_iter()
             .flatten()
-            .filter(|&&i| self.visible[f.app].contains(&self.objects[i].app))
+            .filter(|&&i| self.sees(f.app, self.objects[i].app))
             .any(|&i| {
                 let ns = &self.objects[i].namespace;
                 ns.is_none() || eq_ns(ns, &f.namespace) || f.usings.iter().any(|u| eq_ns(ns, &Some(u.clone())))
@@ -1365,7 +1502,7 @@ impl Workspace {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&i| self.visible[app].contains(&self.objects[i].app))
+            .filter(|&i| self.sees(app, self.objects[i].app))
             .collect()
     }
 
@@ -1380,13 +1517,19 @@ impl Workspace {
     /// The `Application` aggregate is never loaded (it has no source) and declares no objects: it hides nothing once Base
     /// Application, which depends on the rest of the aggregate, is among the apps `app` sees.
     pub fn has_unloaded_dependency(&self, app: usize) -> bool {
+        let answer = self.any_unloaded(&self.visible[app], |a| &self.apps[a].dependencies);
+        self.record_if_differs(app, answer, |v, declared| self.any_unloaded(v, |a| &declared[a]))
+    }
+
+    /// Whether an app of `visible` names, in its dependency ids `lists(a)`, an app that is not loaded (the aggregate
+    /// excepted once Base Application is among `visible`).
+    fn any_unloaded<'a>(&'a self, visible: &BTreeSet<usize>, lists: impl Fn(usize) -> &'a [String]) -> bool {
         let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let sees_base = self.visible[app]
+        let sees_base = visible
             .iter()
             .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-        self.visible[app].iter().any(|&a| {
-            self.apps[a]
-                .dependencies
+        visible.iter().any(|&a| {
+            lists(a)
                 .iter()
                 .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
         })
@@ -1406,7 +1549,7 @@ impl Workspace {
     /// when no tier above it could hold a Base Application object of that name. That is the
     /// file's own namespace; the `using`s when the file has no namespace of its own; the global
     /// namespace when it has neither. Anything else is `Missing`, never a guess (corpus fieldref/
-    /// TestRelationTargetNamespaceScope.al and TestRelationOwnNamespaceDependency.al: an
+    /// corpus:"Test Relation Target NS Scope" and corpus:"Test Relation Own NS Dep": an
     /// imported or global workspace table must not stand in for a Base Application one).
     pub fn resolve_ref_certain(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         self.resolve_in_scope(file, kind, parts, Tiers::Certain, true)
@@ -1415,25 +1558,29 @@ impl Workspace {
     /// Whether Microsoft's Base Application is among the apps `app` sees. Then no app is absent that
     /// could shadow a name, and the tiers resolve as the compiler resolves them.
     pub(crate) fn sees_base_application(&self, app: usize) -> bool {
-        self.visible[app].iter().any(|&a| {
-            self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
-        })
+        let sees = |visible: &BTreeSet<usize>| {
+            visible.iter().any(|&a| {
+                self.kinds[a] == AppKind::Dependency && self.apps[a].name.eq_ignore_ascii_case("Base Application")
+            })
+        };
+        self.record_if_differs(app, sees(&self.visible[app]), |v, _| sees(v))
     }
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
     /// saw (`visible`), as BC fixed it when the app compiled: a same-named table of a dependent app
-    /// is not a candidate (corpus recordref-fieldref/fieldref/TestRelationTargetNameCollision.al). The file of a
+    /// is not a candidate (corpus:"Test Relation Name Collision"). The file of a
     /// workspace app resolves it the same way when no app it could see is absent: when it sees Base Application, or
     /// when every app it could see is loaded ([`no_app_absent`](Self::no_app_absent)). The name then means what it
-    /// means to the compiler: its own namespace, its usings (TestRelationTargetNamespaceScope.al:235, a table of the app
+    /// means to the compiler: its own namespace, its usings (corpus:"Test Relation Target NS Scope"/RelationScope_Third_RelationAnswersTheLocalTableThroughUsing, a table of the app
     /// reached through a using), the global namespace, and a unique match in any namespace only from a file without a
-    /// namespace (types/PZMisc.al:27, :31 `Field."No."` and metadata/CmInstallObjects.al:217 `AllObj."Object ID"`, a
+    /// namespace (corpus:table:"PZ Rel Row" `Field."No."` and corpus:table:"LT Y64 Install Setup" `AllObj."Object ID"`, a
     /// platform table named from a file without namespace or using). A file with a namespace does not reach a table of
     /// another namespace without a using (must-not-compile 2081-namespace-record-integer-without-using.al, AL0185).
     /// Otherwise it resolves as `resolve_ref_certain` does.
     pub fn resolve_relation_target(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         let app = self.files[file].app;
-        if self.kinds[app] == AppKind::Dependency || self.sees_base_application(app) || self.no_app_absent(app) {
+        // `no_app_absent` first: where it holds, whether the app sees Base Application does not decide (`implied_use.rs`).
+        if self.kinds[app] == AppKind::Dependency || self.no_app_absent(app) || self.sees_base_application(app) {
             self.resolve_in_scope(file, kind, parts, Tiers::Relation, true)
         } else {
             self.resolve_ref_certain(file, kind, parts)
@@ -1453,8 +1600,7 @@ impl Workspace {
         let certain_only = tiers == Tiers::Certain;
         let f = &self.files[file];
         let visible = |i: &usize| {
-            self.visible[f.app].contains(&self.objects[*i].app)
-                && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
+            self.sees(f.app, self.objects[*i].app) && (!check_usable || (self.in_compile(*i) && self.usable(*i)))
         };
         let Some(name) = parts.last() else {
             return Resolution::Missing;
@@ -1462,6 +1608,7 @@ impl Workspace {
         if parts.len() == 1 {
             if let Ok(id) = name.parse::<u32>() {
                 return self.pick_real(
+                    Some(f.app),
                     self.by_id
                         .get(&(kind, id))
                         .into_iter()
@@ -1483,6 +1630,7 @@ impl Workspace {
         if parts.len() > 1 {
             let ns = Some(parts[..parts.len() - 1].join("."));
             return self.pick_real(
+                Some(f.app),
                 cands
                     .into_iter()
                     .filter(|&i| eq_ns(&self.objects[i].namespace, &ns))
@@ -1520,7 +1668,7 @@ impl Workspace {
         ];
         for tier in tiers {
             if !tier.is_empty() {
-                return self.pick_real(tier);
+                return self.pick_real(Some(f.app), tier);
             }
         }
         Resolution::Missing
@@ -1537,13 +1685,20 @@ impl Workspace {
     /// removed and a real candidate names the real one (Subscription Billing's SubContrAnalysisEntry.Table.al,
     /// no namespace and no `using`, `TableRelation = "Dimension Set Entry"`: Base Application's table and Power BI
     /// Report embeddings' removed table 36950 of that name).
-    fn pick_real(&self, tier: Vec<usize>) -> Resolution {
-        pick(self.without_moved_stubs(tier))
+    ///
+    /// From an app that BC lets see a moved stub's app and not its live table's app, the name binds the stub
+    /// ([`Self::binds_moved_stub`]).
+    fn pick_real(&self, from: Option<usize>, tier: Vec<usize>) -> Resolution {
+        pick(self.without_moved_stubs(from, tier))
     }
 
     /// The candidates of `tier` without the stubs that give way (see [`Self::pick_real`]): unchanged when it holds one candidate
     /// or only stubs.
-    fn without_moved_stubs(&self, tier: Vec<usize>) -> Vec<usize> {
+    fn without_moved_stubs(&self, from: Option<usize>, tier: Vec<usize>) -> Vec<usize> {
+        if let Some(stub) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_stub(from, i))) {
+            let live = self.moved_table_of_dependency(stub);
+            return tier.into_iter().filter(|&i| Some(i) != live).collect();
+        }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
                 n.eq_ignore_ascii_case("ObsoleteState")
@@ -1568,9 +1723,7 @@ impl Workspace {
     /// Resolves a reference as seen from `from_app` (None = from anywhere).
     pub fn lookup(&self, from_app: Option<usize>, kind: ObjKind, name_or_id: &str) -> Option<usize> {
         let visible = |i: &&usize| {
-            from_app.is_none_or(|a| self.visible[a].contains(&self.objects[**i].app))
-                && self.in_compile(**i)
-                && self.usable(**i)
+            from_app.is_none_or(|a| self.sees(a, self.objects[**i].app)) && self.in_compile(**i) && self.usable(**i)
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),
@@ -1579,7 +1732,7 @@ impl Workspace {
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
         let first = seen.next()?;
-        match self.pick_real(std::iter::once(first).chain(seen).collect()) {
+        match self.pick_real(from_app, std::iter::once(first).chain(seen).collect()) {
             Resolution::Found(i) => Some(i),
             _ => Some(first),
         }
@@ -1590,10 +1743,22 @@ impl Workspace {
         self.kinds[self.objects[i].app] == AppKind::Dependency
     }
 
+    /// Whether object `i` is declared by an app of the workspace (not a dependency app).
+    pub fn is_workspace(&self, i: usize) -> bool {
+        self.kinds[self.objects[i].app] == AppKind::Workspace
+    }
+
     /// The syntax node of object `i`.
     pub fn object_ast(&self, i: usize) -> ast::Object {
         self.object_node(&self.objects[i])
             .expect("object node at recorded offset")
+    }
+
+    /// Whether object `i` sets its own `Caption` or `CaptionML` property.
+    pub(crate) fn sets_caption(&self, i: usize) -> bool {
+        self.object_ast(i)
+            .properties()
+            .any(|p| p.name().eq_ignore_ascii_case("Caption") || p.name().eq_ignore_ascii_case("CaptionML"))
     }
 
     /// Objects are direct children of the file's root, so look there rather than
@@ -1698,6 +1863,8 @@ pub struct FileObject {
     pub name: String,
     pub offset: usize,
     pub extends: Option<Vec<String>>,
+    #[serde(default)]
+    pub extends_more: Vec<Vec<String>>,
     pub implements: Vec<Vec<String>>,
     pub subscribers: Vec<al_syntax::scan::ScannedSubscriber>,
     pub properties: Vec<(String, String)>,
@@ -1764,6 +1931,7 @@ fn parsed_file(parse: al_syntax::Parse) -> ParsedFile {
                 name: o.name(),
                 offset: o.syntax().text_range().start().into(),
                 extends: o.extends_parts(),
+                extends_more: o.extends_all_parts().into_iter().skip(1).collect(),
                 implements: o.implements_parts(),
                 subscribers: Vec::new(),
                 properties: Vec::new(),
@@ -1806,6 +1974,7 @@ fn scanned_file(src: &str, symbols: &BTreeSet<String>) -> ParsedFile {
                 name: o.name,
                 offset: o.offset,
                 extends: o.extends,
+                extends_more: o.extends_more,
                 implements: o.implements,
                 subscribers: o.subscribers,
                 properties: o.properties,
@@ -1835,7 +2004,7 @@ fn pick(c: Vec<usize>) -> Resolution {
 
 /// Id of Microsoft's `Application` aggregate: a package without source or objects that only depends on System
 /// Application, Business Foundation and Base Application (al-deps `select::APPLICATION_APP_ID`).
-pub const APPLICATION_AGGREGATE_APP_ID: &str = "c1335042-3002-4257-bf8a-75c898ccb1b8";
+pub const APPLICATION_AGGREGATE_APP_ID: &str = al_builtins::moduleinfo::APPLICATION_APP_ID;
 
 /// Id of Microsoft's Base Application.
 pub const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";

@@ -2,7 +2,7 @@
 
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
-use crate::storage_checkpoint::runner_rollback::Kind;
+use crate::storage_checkpoint::runner_rollback::{Kind, writes};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -61,12 +61,12 @@ fn big(args: &[Value], i: usize) -> Option<i64> {
 }
 
 /// The connection string of the platform's own test connection, the one a CRM table connection
-/// may use in a test (corpus session-system/TestDatabaseTableConnectionCrm.al:8-14).
+/// may use in a test (corpus the file header of corpus:"Test Database TableConn CRM").
 const TEST_CONNECTION: &str = "@@test@@";
 
 impl Session {
     /// `Database.{Register,Unregister,Has,SetDefault,GetDefault}TableConnection`. Only the CRM
-    /// test connection is modelled (session-system/TestDatabaseTableConnectionCrm.al); names match
+    /// test connection is modelled (corpus:"Test Database TableConn CRM"); names match
     /// ignoring case (:Database_HasTableConnection_CrmTest_NameIsCaseInsensitive).
     fn table_connection_op(&mut self, method: &str, args: &[Value]) -> Result<Value, Signal> {
         let kind = match args.first() {
@@ -79,8 +79,8 @@ impl Session {
         };
         match (method, kind.1.as_str()) {
             // A Cloud extension may not register an external SQL, Exchange or Microsoft Graph connection: the error and its code
-            // (session-system/session/TableConnectionTypeRegister.al:Register_ExternalSql_Result,
-            // Register_Exchange_Result, Register_MicrosoftGraph_Result; session-system/TestMiscComplete.al:185-194). Query is not pinned.
+            // (corpus:"LT TCT Register"/Register_ExternalSql_Result,
+            // Register_Exchange_Result, Register_MicrosoftGraph_Result; corpus:"Test Misc Complete"/Database_RegisterTableConnection_InvalidConnection_Throws). Query is not pinned.
             ("Register", k @ ("ExternalSQL" | "Exchange" | "MicrosoftGraph")) => {
                 return error_code(
                     format!(
@@ -95,8 +95,8 @@ impl Session {
             ("Has", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Boolean(false)),
             ("GetDefault", "ExternalSQL") => return Ok(Value::Text(String::new().into())),
             // Unregistering a name that was never registered is no error, for every connection type
-            // (errors/P137TableConnRisky.al:P137_Unregister_NeverRegistered_OtherTypes
-            // for ExternalSQL, Exchange and MicrosoftGraph; P137TableConn.al:P137_Unregister_NeverRegistered for CRM).
+            // (corpus:"LT P137 Table Conn Types"/P137_Unregister_NeverRegistered_OtherTypes
+            // for ExternalSQL, Exchange and MicrosoftGraph; corpus:"LT P137 Table Conn"/P137_Unregister_NeverRegistered for CRM).
             ("Unregister", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Null),
             (_, "CRM") => {}
             (m, k) => return unsupported(format!("{m}TableConnection of type {k} (not pinned)")),
@@ -130,7 +130,7 @@ impl Session {
                         // (:Database_RegisterTableConnection_CrmTest_Duplicate_Throws).
                         if !self.table_connections.insert(key.clone()) {
                             // The name as written in this call (record/crud/
-                            // TableConnectionDuplicateRegister.al:P161_RegisterTwice_SameAndOtherCase `twiceUpper`).
+                            // corpus:"LT P161 Table Connections"/P161_RegisterTwice_SameAndOtherCase `twiceUpper`).
                             return error_code(
                                 format!("Table connection {name} for table type CRM has already been registered."),
                                 "Argument",
@@ -140,7 +140,7 @@ impl Session {
                         Ok(Value::Null)
                     }
                     "Unregister" => {
-                        // Not registered: no error and nothing changes (P137TableConn.al:P137_Unregister_NeverRegistered,
+                        // Not registered: no error and nothing changes (corpus:"LT P137 Table Conn"/P137_Unregister_NeverRegistered,
                         // _Twice `unregister_second`, _OtherNameAndOtherCase `unregister_b` and `unregister_a_again`).
                         if !self.table_connections.remove(&key) {
                             return Ok(Value::Null);
@@ -176,7 +176,7 @@ impl Session {
     }
 
     /// The key of sequence `args[0]`; `scope` is the position of the optional CompanySpecific
-    /// argument (company specific when omitted, as the default overload is: session-system/TestNumberSequence.al:15-30).
+    /// argument (company specific when omitted, as the default overload is: corpus:"Test Number Sequence"/NumberSequence_Next_DefaultScopeHonorsSeedAndIncrement).
     /// Refused when an earlier test of the codeunit left that sequence unmeasured (`storage_checkpoint.rs`).
     fn sequence_key(&self, args: &[Value], scope: usize) -> Result<(String, String), Signal> {
         let Some(name) = args.first().and_then(al_builtins::native::text_of) else {
@@ -233,7 +233,7 @@ impl Session {
         }
         if id == ids::SESSIONINFORMATION_CALLSTACK_1 {
             // Frames innermost first, a backslash after each, the runner's below
-            // (session-system/TestSessionInformationCallstackContracts.al:130-143).
+            // (corpus:"Probe Session Callstack"/AppSuffix).
             return match self.live_call_stack() {
                 Some(text) => Ok(Value::Text(text.into())),
                 None => unsupported(
@@ -245,7 +245,7 @@ impl Session {
             return self.company_display_name();
         }
         if id == ids::COMPANYPROPERTY_ID_1 {
-            // The `Id` of the company's row of the Company table (session-system/company/CompanyRecord.al:ID_EqualsTheCompanyRecordId).
+            // The `Id` of the company's row of the Company table (corpus:"LT P160 Company Record"/ID_EqualsTheCompanyRecordId).
             if let Some(t) = self.company_table() {
                 let key = al_builtins::ops::convert(Value::Text(self.cx.company.to_string().into()), &t.fields[0].ty);
                 if let (Ok(key), Some(at)) = (key, t.fields.iter().position(|f| f.name == "Id")) {
@@ -272,7 +272,7 @@ impl Session {
         }
         if id == ids::COMPANYPROPERTY_URLNAME_1 {
             // The company name as it stands in a URL: unreserved characters kept, the rest percent-encoded
-            // (session-system/TestProbeSessionMiscContracts.al:Company_Names scrubs both the name and its `%20` form).
+            // (corpus:"PA Misc Contracts"/Company_Names scrubs both the name and its `%20` form).
             return Ok(Value::Text(url_name(&self.cx.company).into()));
         }
         if id == ids::DATABASE_COPYCOMPANY_1 {
@@ -280,7 +280,7 @@ impl Session {
         }
         if id == ids::DATABASE_COMPANYNAME_1 {
             // The company of the session, the same name `Record.CurrentCompany` answers
-            // (session-system/TestDatabase.al:69-75, session-system/TestSessionFunctions.al:25).
+            // (corpus:"Test Database"/Database_CurrentCompany_MatchesCompanyName, corpus:"Test Session Functions"/Session_CompanyName_ReturnsNonEmpty).
             return Ok(Value::Text(self.cx.company.clone().into()));
         }
         match id {
@@ -293,7 +293,7 @@ impl Session {
             // `min_row_version.rs`.
             ids::DATABASE_MINIMUMACTIVEROWVERSION_1 => return self.minimum_active_row_version(),
             // Set when given a value, read otherwise; the default is the documented one
-            // (docs/probes-needed.md). session-system/TestSystemExtended.al:608-630 only calls it.
+            // (docs/probes-needed.md). corpus:"Test System Extended"/DatabaseLockTimeout_GetValue_ReturnsBoolean, corpus:"Test System Extended"/DatabaseLockTimeout_SetValue_NotThrow, corpus:"Test System Extended"/DatabaseLockTimeout_SetFalseAndTrue_NotThrow only calls it.
             ids::DATABASE_LOCKTIMEOUT_1 => {
                 match args.first() {
                     None | Some(Value::Null) => {}
@@ -302,7 +302,7 @@ impl Session {
                 }
                 return Ok(Value::Boolean(self.tx.lock_timeout));
             }
-            // Set when given a value, read otherwise. Only "positive" is pinned (corpus types/PVLabelSplitForeach.al
+            // Set when given a value, read otherwise. Only "positive" is pinned (corpus:"PV Label Foreach Probe"
             // on the staging branch: positive, 10 ms on the probe tier, "the exact default is a server setting").
             ids::DATABASE_LOCKTIMEOUTDURATION_1 => {
                 match args.first() {
@@ -321,7 +321,7 @@ impl Session {
         }
         if id == ids::SYSTEM_CODECOVERAGELOG_1 {
             // With a state it records or stops and answers the state it was given; without one it
-            // answers whether it is recording (codeunits/TestCodeCoverageStartStop.al:30-102). The
+            // answers whether it is recording (corpus:"Test Code Coverage Start Stop"). The
             // MultiSession flag changes nothing observable here.
             return match args.first() {
                 None => Ok(Value::Boolean(self.coverage.code_coverage)),
@@ -349,26 +349,14 @@ impl Session {
         if let Some(v) = self.error_collection_op(id, args) {
             return v;
         }
-        let isolated = match id {
-            ids::ISOLATEDSTORAGE_CONTAINS_1 => Some(("Contains", 1)),
-            ids::ISOLATEDSTORAGE_CONTAINS_2 => Some(("Contains", 2)),
-            ids::ISOLATEDSTORAGE_DELETE_1 => Some(("Delete", 1)),
-            ids::ISOLATEDSTORAGE_GET_1 => Some(("Get", 1)),
-            ids::ISOLATEDSTORAGE_GET_2 => Some(("Get", 2)),
-            ids::ISOLATEDSTORAGE_GET_3 => Some(("Get", 3)),
-            ids::ISOLATEDSTORAGE_GET_4 => Some(("Get", 4)),
-            ids::ISOLATEDSTORAGE_SET_1 => Some(("Set", 1)),
-            ids::ISOLATEDSTORAGE_SET_2 => Some(("Set", 2)),
-            ids::ISOLATEDSTORAGE_SETENCRYPTED_1 => Some(("SetEncrypted", 1)),
-            ids::ISOLATEDSTORAGE_SETENCRYPTED_2 => Some(("SetEncrypted", 2)),
-            _ => None,
-        };
-        if let Some((method, n)) = isolated {
+        if let Some((method, n)) = isolated_storage_method(id) {
+            self.note_storage_call();
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
+        self.note_storage_call();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -380,22 +368,22 @@ impl Session {
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
         let name = key.1.clone();
-        // session-system/TestNumberSequenceRuntimeContracts.al:NumberSequence_MissingSequence_Texts: the name is
+        // corpus:"Probe Number Sequence"/NumberSequence_MissingSequence_Texts: the name is
         // quoted and the code is `AL`.
         let missing = || error_code::<Value>(format!("The number sequence '{name}' does not exist."), "AL");
         match method {
             "Insert" => {
                 // Seed 0 and Increment 1 when omitted
-                // (session-system/TestNumberSequenceRuntimeContracts.al:NumberSequence_Insert_WithoutArguments_StartsAtZeroAndStepsByOne).
+                // (corpus:"Probe Number Sequence"/NumberSequence_Insert_WithoutArguments_StartsAtZeroAndStepsByOne).
                 let seed = big(args, 1).unwrap_or(0);
                 let increment = big(args, 2).unwrap_or(1);
                 // Inserting a name that exists raises, and the sequence is gone afterwards, in this
                 // test and the next (:NumberSequence_Insert_OfAnExistingName_RaisesAndLeavesTheSequenceGone).
-                if self.sequences.remove(&key).is_some() {
+                if self.remove_sequence(&key).is_some() {
                     return error_code(format!("The number sequence '{name}' already exists."), "AL");
                 }
                 // An Increment of 0 raises the SQL error and creates nothing
-                // (metadata/platform-tables/PlTNumberSequence.al:Insert_ZeroIncrement; the name exists already: not pinned).
+                // (corpus:"LT PlT NumberSequence Err"/Insert_ZeroIncrement; the name exists already: not pinned).
                 if increment == 0 {
                     return error_code(
                         "An unexpected error occurred after a database command was cancelled.".to_string(),
@@ -407,14 +395,15 @@ impl Session {
                     seed,
                     last: None,
                 };
+                self.note_sequence_tx_change(&key);
                 self.insert_sequence(key, sequence);
                 Ok(Value::Null)
             }
             "Exists" => Ok(Value::Boolean(self.sequences.contains_key(&key))),
             // Deleting a sequence that is not there is not an error
-            // (errors/TestNumberSequenceTrappableErrors.al:117-126).
+            // (corpus:"Test NumberSeq Trappable"/NumberSequence_Delete_Missing_TryFunction_ReturnsTrue, corpus:"Test NumberSeq Trappable"/TryCurrent).
             "Delete" => {
-                if let Some(before) = self.sequences.remove(&key) {
+                if let Some(before) = self.remove_sequence(&key) {
                     self.note_sequence_change(key, before, crate::sequence_start::SequenceStep::Delete);
                 }
                 Ok(Value::Null)
@@ -428,7 +417,7 @@ impl Session {
                     match args.get(1) {
                         Some(Value::Integer(n)) if *n >= 1 => i64::from(*n),
                         // :NumberSequence_Range_Zero_ThrowsSqlError (the sequence must exist first); a negative count
-                        // of -3 too (metadata/platform-tables/PlTNumberSequence.al:180-181,191-192 Range_Variants).
+                        // of -3 too (corpus:"LT PlT NumberSequence"/Range_Variants).
                         // Other negative counts are not pinned and stay refused.
                         Some(Value::Integer(n)) if (*n == 0 || *n == -3) && self.sequences.contains_key(&key) => {
                             return error_code(
@@ -456,10 +445,10 @@ impl Session {
                 let last = first.and_then(|f| s.increment.checked_mul(count - 1).and_then(|d| f.checked_add(d)));
                 let (Some(first), Some(last)) = (first, last) else {
                     // A Next past the BigInteger range raises the SQL error and the sequence is gone afterwards
-                    // (PlTNumberSequence.al:372-394 UpperLimit_NoCycle, :397-414 LowerLimit_Descending, :416-432
+                    // (corpus:"LT PlT NumberSequence Limits"/UpperLimit_NoCycle, corpus:"LT PlT NumberSequence Limits"/LowerLimit_Descending, corpus:"LT PlT NumberSequence Limits"/LargeIncrement_NoCycle
                     // LargeIncrement_NoCycle). A Range past it is not pinned.
                     if method == "Next" {
-                        self.sequences.remove(&key);
+                        self.remove_sequence(&key);
                         return error_code(
                             "An unexpected error occurred after a database command was cancelled.".to_string(),
                             "Sql:Sql",
@@ -490,8 +479,20 @@ impl Session {
 }
 
 impl Session {
+    /// Removes `key`, noting the change for the one-owner model when there was one.
+    fn remove_sequence(&mut self, key: &(String, String)) -> Option<Sequence> {
+        if self.sequences.contains_key(key) {
+            self.note_sequence_tx_change(key);
+        }
+        self.sequences.remove(key)
+    }
+
     /// Restarts `key` at `seed`, noting the change; `false`: there is no such sequence.
     fn restart_sequence(&mut self, key: (String, String), seed: i64) -> bool {
+        if !self.sequences.contains_key(&key) {
+            return false;
+        }
+        self.note_sequence_tx_change(&key);
         let Some(s) = self.sequences.get_mut(&key) else {
             return false;
         };
@@ -534,7 +535,7 @@ fn secret_text(s: String) -> Value {
 
 impl Session {
     /// The key a data scope names. Module is the default and is one app's store; Company adds the
-    /// session company, and the app boundary holds there too (session-system/TestIsolatedStoragePerApp.al:
+    /// session company, and the app boundary holds there too (corpus:"Test Isolated Storage Per App":
     /// 100-120). The user scopes need a user identity, which the runtime does not have.
     /// The app that owns the code calling IsolatedStorage, not the app that raised the event it handles
     /// (session-system/TestIsolatedStoragePerApp.al:140-160).
@@ -547,13 +548,21 @@ impl Session {
         !scope.contains(':')
     }
 
+    /// The slot scope of DataScope::Company of `company`, as [`Session::storage_scope`] writes it.
+    pub(crate) fn company_scope(scope: &str, company: &str) -> bool {
+        scope
+            .split_once(':')
+            .and_then(|(_, rest)| rest.strip_prefix("company:"))
+            == Some(company)
+    }
+
     fn storage_scope(&self, scope: Option<&Value>) -> Result<String, Signal> {
         let app = self.calling_app();
         match scope {
             None => Ok(format!("app{app}")),
             Some(Value::Option(0, _)) => Ok(format!("app{app}")),
             Some(Value::Option(1, _)) => Ok(format!("app{app}:company:{}", self.cx.company)),
-            // The user scopes add the session user (session-system/TestProbeSessionMiscContracts.al:IsolatedStorage_Behaviour:
+            // The user scopes add the session user (corpus:"PA Misc Contracts"/IsolatedStorage_Behaviour:
             // nothing was set there, a Get answers false).
             Some(Value::Option(2, _)) => Ok(format!("app{app}:user:{}", self.host.identity.user_id())),
             Some(Value::Option(3, _)) => Ok(format!(
@@ -570,13 +579,13 @@ impl Session {
     /// (a rollback undoes it, see `Session::isolated_committed`). Corpus: session-system/TestIsolatedStorage.al:30-125.
     fn isolated_storage_op(&mut self, method: &str, n: u32, args: &mut [Value]) -> Result<Value, Signal> {
         // A Guid key is its text form `{XXXXXXXX-...}`, for Set, Contains, Get and Delete in every scope
-        // (session-system/isolated-storage/IsoStorageGuidKey.al). Other key types are not pinned (probe wanted).
+        // (corpus:"LT P175 Iso Guid Key"). Other key types are not pinned (probe wanted).
         let key = match args.first() {
             Some(Value::Guid(g)) => Some(al_builtins::format::format_guid(g)),
             other => other.and_then(al_builtins::native::text_of).map(String::from),
         };
         // A Variant key that holds an Integer, Decimal, Boolean or Date raises a type-conversion error from every
-        // method in every scope; nothing is stored (session-system/isolated-storage/IsolatedStorageVariantKey.al:
+        // method in every scope; nothing is stored (corpus:"LT ISK Variant Key":
         // 125-136 Integer, 160-171 Decimal, 175-186 Boolean, 190-201 Date). Other types are not pinned.
         if key.is_none()
             && matches!(
@@ -604,19 +613,24 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
-        self.check_unmeasured_key(&scope, &key)?;
+        self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
-        // The runner log keeps the writes by name, a Set of a value that is not a Text apart; a read is logged as one
-        // (runner_rollback.rs).
+        // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
+        // logged as one (runner_rollback.rs).
+        let text = matches!(args.get(1), Some(Value::Text(_)));
         let logged = match method {
-            "Set" if matches!(args.get(1), Some(Value::Text(_))) => "Set",
+            "Set" if text => "Set",
             "Set" => "SetNotText",
-            "SetEncrypted" => "SetEncrypted",
+            "SetEncrypted" if text => "SetEncrypted",
+            "SetEncrypted" => "SetEncryptedNotText",
             "Delete" => "Delete",
             _ => "Get",
         };
         self.runner_log_call(Kind::Storage, logged, &slot);
+        if writes(Kind::Storage, logged) {
+            self.note_hub_key_written(&slot);
+        }
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {
@@ -624,7 +638,7 @@ impl Session {
                     return unsupported("IsolatedStorage.Set without a value");
                 };
                 // A Guid value is stored as its text `{XXXXXXXX-...}`, upper case with braces, and reads back into a Text
-                // or a SecretText (types/operators-expressions/Y71ValueConversions.al:333-436).
+                // or a SecretText (corpus:"LT Y71 Value Conversions"/DoStorage, corpus:"LT Y71 Value Conversions"/Storage, corpus:"LT Y71 Value Conversions"/IsolatedStorage_GuidKeyAndValue).
                 let (secret, value) = match arg {
                     Value::Guid(g) => (false, al_builtins::format::format_guid(g)),
                     _ => (
@@ -634,7 +648,7 @@ impl Session {
                 };
                 if self.pages.bg_worker.is_some() {
                     // A worker runs read-only: a Set of a new key is refused as an Insert into table 2000000107
-                    // (session-system/CnIsolatedStorageLeads.al:104-117). A Set over an existing key and a
+                    // (corpus:"LT CN BgTask Iso"/BgTask_IsolatedStorageSet). A Set over an existing key and a
                     // SetEncrypted are not pinned there.
                     if method != "Set" || self.isolated_storage.contains_key(&slot) {
                         return unsupported(format!(
@@ -645,9 +659,9 @@ impl Session {
                 }
                 if method == "SetEncrypted" {
                     // The limit is on the UTF-8 bytes: 214 ASCII and 107 two-byte characters are kept, 216 ASCII and 108
-                    // two-byte characters fail (session-system/CnIsolatedStorageLeads.al:368-424; the header at
-                    // :12-13 says 216 and more fail with BC's own length check). 215 bytes fails on the Linux container with
-                    // an OpenSSL error (:380-388, Linux suspect), characters of three or four bytes and SecretText values
+                    // two-byte characters fail (corpus:"LT CN SetEncrypted Len"/SetEncrypted_214Ascii, corpus:"LT CN SetEncrypted Len"/SetEncrypted_215Ascii, corpus:"LT CN SetEncrypted Len"/SetEncrypted_216Ascii, corpus:"LT CN SetEncrypted Len"/SetEncrypted_107NonAscii, corpus:"LT CN SetEncrypted Len"/SetEncrypted_108NonAscii; the header at
+                    // the file header of corpus:"LT CN BgTask Iso" says 216 and more fail with BC's own length check). 215 bytes fails on the Linux container with
+                    // an OpenSSL error (corpus:"LT CN SetEncrypted Len"/SetEncrypted_215Ascii, Linux suspect), characters of three or four bytes and SecretText values
                     // near the limit are not pinned.
                     let bytes = value.len();
                     if value.chars().any(|c| c.len_utf8() > 2) {
@@ -668,9 +682,9 @@ impl Session {
                     }
                 }
                 // Set opens the write transaction in every scope (session-system/CnIsolatedStorageLeads.al:
-                // 238-263); a SetEncrypted is undone by a rollback (errors/CuTryTests.al:220-230), so it is
+                // 238-263); a SetEncrypted is undone by a rollback (corpus:"LT CU Try Tests"/SecretText_GetIntoText_Direct), so it is
                 // a write of the transaction too. A plain Set over an existing plain key right after a Commit opens it as
-                // well, also with the same value (session-system/CnIsolatedStorageLeads.al:293-317
+                // well, also with the same value (corpus:"LT CN Iso WriteTx"/TO_IsoOverwrite_OutsideWriteTransaction
                 // TO_IsoOverwrite_OutsideWriteTransaction); SetEncrypted over an existing key, and a Set over an encrypted one,
                 // are assumed alike (assumption isolated-storage-overwrite-tx). Inside a write transaction the phase cannot change.
                 if self.tx.phase != crate::transactions::TxPhase::Write
@@ -701,7 +715,7 @@ impl Session {
                     hit = None;
                 }
                 // The isSecret answer is false for a missing key, a plain one and one SetEncrypted stored from a Text
-                // (session-system/P107IsoStorage.al:24-36, :45-52). For a value stored from a SecretText it is not pinned.
+                // (corpus:"LT P107 IsoStorage"/P107_ContainsIsSecret). For a value stored from a SecretText it is not pinned.
                 if n == 2 {
                     if hit.as_ref().is_some_and(|(_, _, secret)| *secret) {
                         return unsupported(
@@ -715,7 +729,7 @@ impl Session {
             "Delete" => {
                 if self.pages.bg_worker.is_some() {
                     // A worker runs read-only: a Delete of a stored key is refused as a Delete on table 2000000107
-                    // (session-system/CnIsolatedStorageLeads.al:119-134). A missing key is not pinned there.
+                    // (corpus:"LT CN BgTask Iso"/BgTask_IsolatedStorageDelete). A missing key is not pinned there.
                     if !self.isolated_storage.contains_key(&slot) {
                         return unsupported(
                             "IsolatedStorage.Delete of a missing key in a page background task (not pinned)",
@@ -725,13 +739,13 @@ impl Session {
                 }
                 match self.isolated_storage.remove(&slot) {
                     Some(_) => {
-                        // A Delete opens the write transaction (session-system/CnIsolatedStorageLeads.al:254-255).
+                        // A Delete opens the write transaction (corpus:"LT CN Iso WriteTx"/IsoSet_OpensWriteTransaction).
                         self.tx.phase = crate::transactions::TxPhase::Write;
                         self.tx.write_counts.note_unmeasured();
                         Ok(Value::Boolean(true))
                     }
                     // A Delete of a missing key answers false and still opens the write transaction (misc/lt-y76-assumptions/
-                    // Y76IsolatedStorage.al Y76_PlainStorage_Transactions `delete_missing`: ret=No tx=Yes).
+                    // corpus:"LT Y76 Iso Storage" Y76_PlainStorage_Transactions `delete_missing`: ret=No tx=Yes).
                     None if found => {
                         self.tx.phase = crate::transactions::TxPhase::Write;
                         Ok(Value::Boolean(false))
@@ -757,7 +771,7 @@ impl Session {
                 }
                 match stored {
                     // A value stored from a SecretText cannot be read into a Text, also in a TryFunction; the target keeps
-                    // its value (errors/CuTryTests.al:181-232).
+                    // its value (corpus:"LT CU Try Tests"/SecretText_GetIntoText_InTryFunction, corpus:"LT CU Try Tests"/SecretText_GetIntoText_Direct).
                     Some((_, _, true)) if n == 2 || n == 4 => al_builtins::native::raise(
                         "The operation was aborted to prevent exposing a secret value.",
                         "ForbiddenSecretAccess",
@@ -770,7 +784,7 @@ impl Session {
                         };
                         Ok(Value::Boolean(true))
                     }
-                    // A missing key empties the target (session-system/TestProbeSessionMiscContracts.al:IsolatedStorage_Behaviour,
+                    // A missing key empties the target (corpus:"PA Misc Contracts"/IsolatedStorage_Behaviour,
                     // `get_missing` shows `No ` with the variable cleared).
                     None if found => {
                         args[target] = if n == 1 || n == 3 {
@@ -813,14 +827,14 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
 
 impl Session {
     /// `EncryptionEnabled`, `EncryptionKeyExists`, `Encrypt` and `Decrypt`, for a tier that has an
-    /// encryption key (types/TestVersionCreateEncryptionContracts.al, BC 27.5 on bc-linux). Encrypted text is
+    /// encryption key (corpus:"Probe Version Encryption", BC 27.5 on bc-linux). Encrypted text is
     /// 344 characters (256 bytes in base 64) and differs on every call; this session remembers what it
     /// encrypted, so `Decrypt` returns it. Text that is not encrypted data raises the pinned error;
     /// text that looks like encrypted data this session did not make is refused.
     fn encryption_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Option<Result<Value, Signal>> {
         Some(match id {
             ids::SYSTEM_ENCRYPTIONENABLED_1 => match self.encryption_key {
-                // A key made after a delete counts as a key (session/lt-encryption-key-lifecycle/EncryptionKeyLifecycle.al:
+                // A key made after a delete counts as a key (corpus:"LT Encryption Key Lifecycle":
                 // EncryptionKey_Lifecycle_StateAfterEachCall `after_create_enabled`).
                 crate::EncryptionKey::Present | crate::EncryptionKey::Recreated => Ok(Value::Boolean(true)),
                 crate::EncryptionKey::Deleted => Ok(Value::Boolean(false)),
@@ -830,14 +844,14 @@ impl Session {
             }
             // Pinned: a key exists at the start; DeleteEncryptionKey with a key leaves none and EncryptionEnabled No, a second one
             // with no key runs without error; CreateEncryptionKey with no key makes one (session-system/isolated-storage/
-            // EncryptionKeyDelete.al:Delete_WithKey_ThenWithout_ThenRestore). Creating while a key exists is not pinned.
+            // corpus:"LT Encryption Key Delete"/Delete_WithKey_ThenWithout_ThenRestore). Creating while a key exists is not pinned.
             ids::SYSTEM_DELETEENCRYPTIONKEY_1 => {
                 self.encryption_key = crate::EncryptionKey::Deleted;
                 self.encrypted.clear();
                 Ok(Value::Null)
             }
             ids::SYSTEM_CREATEENCRYPTIONKEY_1 => {
-                // With a key in place the call raises, and the key stays (EncryptionKeyLifecycle.al `create_when_present`, `create_again`).
+                // With a key in place the call raises, and the key stays (corpus:"LT Encryption Key Lifecycle" `create_when_present`, `create_again`).
                 if self.encryption_key != crate::EncryptionKey::Deleted {
                     return Some(Err(crate::transactions::al_error_code(
                         "Unable to create a new encryption key. An encryption key already exists.",
@@ -850,7 +864,7 @@ impl Session {
                 self.encryption_key = crate::EncryptionKey::Recreated;
                 Ok(Value::Null)
             }
-            // Encrypt with no key raises; with a key made after a delete it works (EncryptionKeyLifecycle.al `after_delete_encrypt`,
+            // Encrypt with no key raises; with a key made after a delete it works (corpus:"LT Encryption Key Lifecycle" `after_delete_encrypt`,
             // `after_create_encrypt`). Decrypt after a delete is not pinned.
             ids::SYSTEM_ENCRYPT_1 if self.encryption_key == crate::EncryptionKey::Deleted => {
                 Err(crate::transactions::al_error_code(
@@ -899,6 +913,24 @@ impl Session {
             }
             _ => return None,
         })
+    }
+}
+
+/// The IsolatedStorage method of session builtin `id` and its overload number; `None`: another builtin.
+fn isolated_storage_method(id: al_ir::BuiltinId) -> Option<(&'static str, u32)> {
+    match id {
+        ids::ISOLATEDSTORAGE_CONTAINS_1 => Some(("Contains", 1)),
+        ids::ISOLATEDSTORAGE_CONTAINS_2 => Some(("Contains", 2)),
+        ids::ISOLATEDSTORAGE_DELETE_1 => Some(("Delete", 1)),
+        ids::ISOLATEDSTORAGE_GET_1 => Some(("Get", 1)),
+        ids::ISOLATEDSTORAGE_GET_2 => Some(("Get", 2)),
+        ids::ISOLATEDSTORAGE_GET_3 => Some(("Get", 3)),
+        ids::ISOLATEDSTORAGE_GET_4 => Some(("Get", 4)),
+        ids::ISOLATEDSTORAGE_SET_1 => Some(("Set", 1)),
+        ids::ISOLATEDSTORAGE_SET_2 => Some(("Set", 2)),
+        ids::ISOLATEDSTORAGE_SETENCRYPTED_1 => Some(("SetEncrypted", 1)),
+        ids::ISOLATEDSTORAGE_SETENCRYPTED_2 => Some(("SetEncrypted", 2)),
+        _ => None,
     }
 }
 
