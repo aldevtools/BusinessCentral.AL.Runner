@@ -238,8 +238,9 @@ impl Session {
     /// adds are fields over its own variables with literal properties and no triggers, and no `modify` block of any extension
     /// names a control of the part, whatever it sets (corpus PR 2038 page extension 89335 "TP FL Wide Day Read Part Ext",
     /// OnAfterGetRecord alone; probe PR 2064 page extension 89348 "TP FL Wide Day Field Part Ext", which adds a Decimal field
-    /// its OnAfterGetRecord fills). What the trigger does is not read: probe PR 2117 page extension 89358 "TP FL Wide Day Effect
-    /// Part Ext" changes the shared Rec or writes a stored row, and the part reads the same way.
+    /// its OnAfterGetRecord fills). The trigger's body is not read; the measured effects are logging, filling its own field, and
+    /// (probe PR 2117 page extension 89358 "TP FL Wide Day Effect Part Ext") changing the shared Rec or writing a stored row,
+    /// after which the part reads the same way. An Error, a Commit or a CurrPage.Update in it are not in the cells.
     fn extension_reads_only(page: &ir::Page, ext: usize) -> bool {
         let trigger = matches!(page.ext_triggers.as_slice(), [(name, e, _)] if name == "onaftergetrecord" && *e == ext);
         let controls = page.controls.iter().all(|c| {
