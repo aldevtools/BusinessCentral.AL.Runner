@@ -1057,6 +1057,8 @@ pub enum VersionHow {
     FindSetNext,
     /// A forward Next in a FindSet loop after the previous row's target was modified.
     FindSetNextAfterModify,
+    /// A forward FindSet over an equality-filtered primary-key prefix in the batch-copy probe.
+    FilteredBatchFindSet,
     /// Another read: GetBySystemId, a read through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
@@ -2591,8 +2593,8 @@ mod tests {
     #[test]
     fn utf16_length() {
         assert_eq!(Value::text_len("abc"), 3);
-        assert_eq!(Value::text_len("ä"), 1);
-        assert_eq!(Value::text_len("😀"), 2, "a surrogate pair counts as two");
+        assert_eq!(Value::text_len("Ã¤"), 1);
+        assert_eq!(Value::text_len("ðŸ˜€"), 2, "a surrogate pair counts as two");
     }
 
     #[test]

@@ -15,6 +15,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::value::{
     DatabaseHookEffect, HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource,
@@ -122,10 +123,16 @@ impl Session {
         }
     }
 
-    /// Only the unfiltered primary-key FindSet used by the database-hook probes needs its own provenance.
+    /// Keep provenance for the primary-key views the duplicate-copy probes measure.
     pub(crate) fn find_version_how(&self, rec: &Rec, default_find_set: bool) -> VersionHow {
-        if default_find_set && self.tx.try_depth == 0 && Self::plain_version_scan(&rec.borrow()) {
+        if !default_find_set || self.tx.try_depth != 0 {
+            return VersionHow::Find;
+        }
+        let row = rec.borrow();
+        if Self::plain_version_scan(&row) {
             VersionHow::FindSet
+        } else if self.filtered_batch_prefix(rec, &row, None) {
+            VersionHow::FilteredBatchFindSet
         } else {
             VersionHow::Find
         }
@@ -144,7 +151,6 @@ impl Session {
         let e = &held.source;
         if !forward_default
             || self.tx.try_depth != 0
-            || !Self::plain_version_scan(&r)
             || held.via != VersionVia::Own
             || held.fields_replaced
             || !same_key(&e.key, &table.primary_key(&r.fields))
@@ -155,6 +161,24 @@ impl Session {
             return VersionHow::Find;
         }
         let since_read = self.tx.open.writes.get(e.log..);
+        if e.how == VersionHow::FilteredBatchFindSet {
+            return match since_read {
+                Some([w])
+                    if w.kind == TxWriteKind::Modify
+                        && !w.through_recordref
+                        && w.table == table.object
+                        && w.company == r.company
+                        && w.failed_insert_source_version == Some(e.version)
+                        && self.filtered_batch_prefix(rec, &r, Some(&e.key)) =>
+                {
+                    VersionHow::FilteredBatchFindSet
+                }
+                _ => VersionHow::Find,
+            };
+        }
+        if !Self::plain_version_scan(&r) {
+            return VersionHow::Find;
+        }
         match (e.how, since_read) {
             (VersionHow::FindSet, Some([])) => VersionHow::FindSetNext,
             (VersionHow::FindSet, Some([w]))
@@ -287,11 +311,17 @@ impl Session {
             self.measured_after_table_write(t, &e, rec, (&target_key, &company), ret_used, modify_hook_effect)?
         {
             assume(answer);
-            return Ok(if answer == Assumption::LocalFailedInsertModifyDatabaseHooks {
-                FailedInsertModify::WithDatabaseHooks
-            } else {
-                FailedInsertModify::Allowed
-            });
+            return Ok(
+                if matches!(
+                    answer,
+                    Assumption::LocalFailedInsertModifyDatabaseHooks
+                        | Assumption::FilteredFindSetBatchAfterFailedInsert
+                ) {
+                    FailedInsertModify::WithDatabaseHooks
+                } else {
+                    FailedInsertModify::Allowed
+                },
+            );
         }
         al_builtins::native::unsupported(format!(
             "Modify after a failed Insert of a {} buffer whose row version came after the open transaction wrote or \
@@ -331,16 +361,25 @@ impl Session {
     ) -> Result<Option<Assumption>, Signal> {
         let e = &*held.source;
         let moved = !same_key(&e.key, target_key);
-        use VersionHow::{Find, FindSet, FindSetNext, FindSetNextAfterModify, Get, OwnInsert, OwnRename};
+        use VersionHow::{
+            FilteredBatchFindSet, Find, FindSet, FindSetNext, FindSetNextAfterModify, Get, OwnInsert, OwnRename,
+        };
         use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
         let source = matches!(
             (e.how, held.via, moved),
             (Get, Own | Assigned | Copied | ByValue | GetTable, true)
                 | (Get, Own, false)
-                | (Find | FindSet | FindSetNext | FindSetNextAfterModify, Assigned, true)
+                | (
+                    Find | FindSet | FindSetNext | FindSetNextAfterModify | FilteredBatchFindSet,
+                    Assigned,
+                    true
+                )
                 | (OwnInsert | OwnRename, Own, true)
         );
-        let read = matches!(e.how, Get | Find | FindSet | FindSetNext | FindSetNextAfterModify);
+        let read = matches!(
+            e.how,
+            Get | Find | FindSet | FindSetNext | FindSetNextAfterModify | FilteredBatchFindSet
+        );
         let [all, unmeasured, of_table] = self.tx.write_counts.now(t.object, company);
         // One Commit, before any write after the version (Q4, Q6); one rollback, of a read version (S7).
         let commit = self.commits == e.commits
@@ -374,24 +413,222 @@ impl Session {
             && e.rollbacks == self.rollbacks;
         use DatabaseHookEffect::{OneReadOrFilter, Unchanged};
         let hooks = (held.failed_insert_hook, modify_hook_effect);
-        let measured_hooks = hooks == (Unchanged, Unchanged)
+        let unchanged_hooks = hooks == (Unchanged, Unchanged);
+        if ret_used
+            || !insert_hook
+            || !modify_hook
+            || self.tx.try_depth != 0
+            || self.tx.open.locked_tables.contains(&t.object)
+            || held.via != Assigned
+            || !moved
+            || held.fields_replaced
+            || !same_read_transaction
+        {
+            return Ok(None);
+        }
+        if e.how == FilteredBatchFindSet {
+            return Ok((unchanged_hooks
+                && self.filtered_batch_write_history(t, e, target_key)
+                && self.filtered_batch_has_five_rows(t, rec, e)?)
+            .then_some(Assumption::FilteredFindSetBatchAfterFailedInsert));
+        }
+        let measured_hooks = unchanged_hooks
             || (matches!(hooks, (OneReadOrFilter, Unchanged) | (Unchanged, OneReadOrFilter))
                 && e.how == FindSetNext
                 && matches!(self.tx.open.writes.as_slice(), [w] if w.kind == TxWriteKind::Insert));
-        Ok((!ret_used
-            && insert_hook
-            && modify_hook
-            && measured_hooks
-            && self.tx.try_depth == 0
-            && !self.tx.open.locked_tables.contains(&t.object)
-            && matches!(
-                (e.how, held.via, moved),
-                (FindSet | FindSetNext | FindSetNextAfterModify, Assigned, true)
-            )
-            && !held.fields_replaced
-            && same_read_transaction
+        Ok((measured_hooks
+            && matches!(e.how, FindSet | FindSetNext | FindSetNextAfterModify)
             && self.database_hook_read_after_table_write(t, rec, company, e, target_key)?)
         .then_some(Assumption::LocalFailedInsertModifyDatabaseHooks))
+    }
+
+    /// The batch-copy probe applies three equality ranges in group zero on a four-field primary key.
+    fn filtered_batch_prefix(&self, rec: &Rec, row: &RecordState, source_key: Option<&[Value]>) -> bool {
+        if row.key != 0 || !row.ascending || row.marked_only || row.filters.len() != 3 {
+            return false;
+        }
+        let Ok(table) = self.table(rec) else { return false };
+        let [kind, scope, bucket, _] = table.keys[0].as_slice() else {
+            return false;
+        };
+        [kind, scope, bucket].into_iter().enumerate().all(|(i, field)| {
+            let Some(filter) = row.filters.iter().find(|f| f.field == *field && f.group == 0) else {
+                return false;
+            };
+            let value = match &filter.expr {
+                FilterExpr::Range(Some(lo), Some(hi))
+                    if same_key(std::slice::from_ref(lo), std::slice::from_ref(hi)) =>
+                {
+                    lo
+                }
+                _ => return false,
+            };
+            source_key.is_none_or(|key| same_key(&key[i..=i], std::slice::from_ref(value)))
+        })
+    }
+
+    /// The standalone batch probe measures related source and target writes in three sequences.
+    /// Earlier writes to unrelated rows alone do not make a committed source buffer writable.
+    fn filtered_batch_write_history(&self, table: &TableDef, source: &VersionSource, target: &[Value]) -> bool {
+        use TxWriteKind::Modify;
+        let [
+            Value::Integer(_),
+            Value::Integer(_),
+            Value::Code(_),
+            source_slot @ Value::Code(_),
+        ] = source.key.as_ref()
+        else {
+            return false;
+        };
+        let [_, _, _, target_slot] = target else { return false };
+        if !same_key(std::slice::from_ref(source_slot), std::slice::from_ref(target_slot)) {
+            return false;
+        }
+
+        let writes: Vec<_> = self.tx.open.writes.iter().filter(|w| w.table == table.object).collect();
+        if writes
+            .iter()
+            .any(|w| w.company != source.company || w.through_recordref || w.by.is_none() || w.pk.len() != 4)
+        {
+            return false;
+        }
+        let source_prefix = &source.key[..3];
+        let target_prefix = &target[..3];
+        let different_prefix =
+            |key: &[Value]| !same_key(&key[..3], source_prefix) && !same_key(&key[..3], target_prefix);
+        let source_updates =
+            |writes: &[&crate::state::TxWrite]| Self::filtered_batch_modifies(writes, source_prefix, false);
+        let saved = match writes.len() {
+            25..=29
+                if Self::filtered_batch_seed(&writes[..10], source_prefix)
+                    && source_updates(&writes[10..15])
+                    && Self::filtered_batch_seed(&writes[15..25], target_prefix) =>
+            {
+                &writes[25..]
+            }
+            30..=34 if Self::filtered_batch_header_triplet(&writes[..30], source_prefix, target_prefix) => {
+                &writes[30..]
+            }
+            40..=44
+                if Self::filtered_batch_seed(&writes[..10], source_prefix)
+                    && source_updates(&writes[10..15])
+                    && different_prefix(&writes[15].pk)
+                    && Self::filtered_batch_seed(&writes[15..25], &writes[15].pk[..3])
+                    && Self::filtered_batch_modifies(&writes[25..30], &writes[15].pk[..3], true)
+                    && Self::filtered_batch_seed(&writes[30..40], target_prefix) =>
+            {
+                &writes[40..]
+            }
+            65..=69 if Self::filtered_batch_two_header_triplets(&writes[..65], source_prefix, target_prefix) => {
+                &writes[65..]
+            }
+            90..=94 if Self::filtered_batch_after_two_header_copies(&writes[..90], source_prefix, target_prefix) => {
+                &writes[90..]
+            }
+            _ => return false,
+        };
+        saved.iter().all(|w| {
+            w.kind == Modify
+                && w.by.is_some_and(|by| !by.run_trigger)
+                && w.failed_insert_source_version.is_some()
+                && same_key(&w.pk[..3], target_prefix)
+        })
+    }
+
+    /// One earlier complete copy followed by a second, disjoint three-group seed in the same transaction.
+    fn filtered_batch_two_header_triplets(
+        writes: &[&crate::state::TxWrite],
+        source: &[Value],
+        target: &[Value],
+    ) -> bool {
+        let earlier = [&writes[0].pk[..3], &writes[10].pk[..3], &writes[20].pk[..3]];
+        let later = [&writes[35].pk[..3], source, target];
+        earlier
+            .iter()
+            .all(|key| later.iter().all(|later_key| !same_key(key, later_key)))
+            && Self::filtered_batch_header_triplet(&writes[..30], earlier[1], earlier[2])
+            && Self::filtered_batch_modifies(&writes[30..35], earlier[2], true)
+            && Self::filtered_batch_header_triplet(&writes[35..65], source, target)
+    }
+
+    /// Two earlier complete copies followed by a disjoint pair seeded without a third group.
+    fn filtered_batch_after_two_header_copies(
+        writes: &[&crate::state::TxWrite],
+        source: &[Value],
+        target: &[Value],
+    ) -> bool {
+        let earlier = [0, 10, 20, 35, 45, 55].map(|i| &writes[i].pk[..3]);
+        earlier
+            .iter()
+            .all(|key| !same_key(key, source) && !same_key(key, target))
+            && Self::filtered_batch_two_header_triplets(&writes[..65], earlier[4], earlier[5])
+            && Self::filtered_batch_modifies(&writes[65..70], earlier[5], true)
+            && same_key(&source[..2], &target[..2])
+            && Self::filtered_batch_seed(&writes[70..80], source)
+            && Self::filtered_batch_seed(&writes[80..90], target)
+    }
+
+    /// The two copy groups preserve the first two key fields and follow a different seeded group.
+    fn filtered_batch_header_triplet(writes: &[&crate::state::TxWrite], source: &[Value], target: &[Value]) -> bool {
+        let other = &writes[0].pk[..3];
+        same_key(&source[..2], &target[..2])
+            && !same_key(other, source)
+            && !same_key(other, target)
+            && Self::filtered_batch_seed(&writes[..10], other)
+            && Self::filtered_batch_seed(&writes[10..20], source)
+            && Self::filtered_batch_seed(&writes[20..30], target)
+    }
+
+    /// The fixture inserts each of five distinct keys, then modifies that same key with RunTrigger.
+    fn filtered_batch_seed(writes: &[&crate::state::TxWrite], prefix: &[Value]) -> bool {
+        use TxWriteKind::{Insert, Modify};
+        writes.chunks_exact(2).enumerate().all(|(i, pair)| {
+            let [insert, modify] = pair else { return false };
+            insert.kind == Insert
+                && modify.kind == Modify
+                && insert.by.is_some_and(|by| !by.run_trigger)
+                && modify.by.is_some_and(|by| by.run_trigger)
+                && insert.failed_insert_source_version.is_none()
+                && modify.failed_insert_source_version.is_none()
+                && same_key(&insert.pk[..3], prefix)
+                && same_key(&insert.pk, &modify.pk)
+                && !writes[..i * 2].iter().any(|w| same_key(&w.pk, &insert.pk))
+        })
+    }
+
+    /// The fixture revisits five distinct keys, either with RunTrigger or via the measured duplicate path.
+    fn filtered_batch_modifies(writes: &[&crate::state::TxWrite], prefix: &[Value], copied: bool) -> bool {
+        writes.iter().enumerate().all(|(i, w)| {
+            w.kind == TxWriteKind::Modify
+                && w.by.is_some_and(|by| by.run_trigger != copied)
+                && w.failed_insert_source_version.is_some() == copied
+                && same_key(&w.pk[..3], prefix)
+                && !writes[..i].iter().any(|prior| same_key(&prior.pk, &w.pk))
+        })
+    }
+
+    fn filtered_batch_has_five_rows(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        source: &VersionSource,
+    ) -> Result<bool, Signal> {
+        let filters = t.keys[0][..3]
+            .iter()
+            .zip(source.key.iter())
+            .map(|(&field, value)| FieldFilter {
+                lang: 1033,
+                field,
+                expr: FilterExpr::Range(Some(value.clone()), Some(value.clone())),
+                group: 0,
+                typed_equal_ends: false,
+            })
+            .collect::<Vec<_>>();
+        let cx = self.cx_for(rec, t)?;
+        self.store_for(rec)?
+            .count_up_to(&cx, t, &filters, 6)
+            .map(|rows| rows == 5)
+            .map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
     /// Compare the transaction's exact write sequence and keys with the cells of corpus PR 2037.

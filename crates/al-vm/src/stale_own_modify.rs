@@ -244,7 +244,10 @@ impl Session {
                 held.failed_inserts == failed_inserts
                     && matches!(
                         held.source.how,
-                        VersionHow::FindSet | VersionHow::FindSetNext | VersionHow::FindSetNextAfterModify
+                        VersionHow::FindSet
+                            | VersionHow::FindSetNext
+                            | VersionHow::FindSetNextAfterModify
+                            | VersionHow::FilteredBatchFindSet
                     )
                     && held.via == VersionVia::Assigned
             })
