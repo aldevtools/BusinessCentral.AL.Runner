@@ -24,7 +24,7 @@ NB7 T22::P_NewRow_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus P
 NB7 T23::P_NewRow_Close_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerClose_ClosePageError)
 NB7 T24::P_NewRow_Ok_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkFirstRow_ClosePageConfirmUnhandled)
 NB7 T25::P_NewRow_CancelThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
-NB7 T26::P_NewRow_Close_QueryError	REFUSED an error of OnQueryClosePage of a TableRelation lookup from a List in a handler mode no cell has
+NB7 T26::P_NewRow_Close_QueryError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB7 T27::P_NewRow_Returns_ClosePageError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB7 T28::P_NewRow_Ok_Veto	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
 NB7 T29::P_NewRow_Returns_Veto	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
@@ -42,3 +42,5 @@ NB7 T45::Bare_New_HandlerError	REFUSED an error of a TableRelation lookup from a
 NB7 T46::Bare_New_OkThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB7 T47::Bare_New_CancelThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
 NB7 T48::Bare_New_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRow_Lookup_Rows3HandlerPicksSecondOk_NoError)
+NB7 T33::P_NewRow_GoToSecondOk	ASSUMED relation-lookup-close-list (the new-row cell opens the lookup (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError); a GoToKey to the second row then OK has no cell there and keeps the earlier path result)
+NB7 T44::Bare_OpenNew_Returns	ASSUMED relation-lookup-close-list (the OpenNew cell opens the lookup (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowOpenNew_Lookup_Rows3Handler{OkFirstRow,Cancel}_NoError); a return has no cell there and keeps the earlier path result)

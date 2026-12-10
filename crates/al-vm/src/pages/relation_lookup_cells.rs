@@ -130,8 +130,10 @@ pub(crate) struct Cell {
     pub(super) goto: GotoAfterChange,
     /// An error of the handler after OK leaves the row in the field (BT `*HandlerOkThenError_Error` `fieldAfter`).
     pub(super) writes_before_error: bool,
-    /// The page opens as the earlier path opens it (no OnOpenPage, no row trigger): a handler mode, an error or a veto the row
-    /// does not have keeps the earlier path, which answers the whole lookup; a page that opens the cells' way refuses at the close.
+    /// The page opens as the earlier path opens it (no OnOpenPage, no row trigger): a handler mode the row does not have keeps the
+    /// earlier path, which answers the whole lookup; a page that opens the cells' way refuses at the close. Where the first ask is
+    /// not the earlier path's either (a new row, `draft`), an error or a veto the row lacks in a mode of the row refuses
+    /// (`first_ask_is_the_cells`).
     pub(super) main_open: bool,
 }
 

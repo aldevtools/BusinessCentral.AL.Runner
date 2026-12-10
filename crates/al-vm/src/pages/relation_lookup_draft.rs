@@ -3,11 +3,13 @@
 //! `relation_lookup_cells.rs` with `draft`). The control's key was typed with SetValue and the row is not stored: a confirmed
 //! pick goes into the draft row and stores nothing, so the stored rows stay as they were and the field shows the value
 //! (`value=N1 ... (1 rows)`); the page stores the row when the List closes, with the value
-//! (`I-listy  N1; Q-listy OK; C-listy;`). A Cancel in the handler stores the row, blank, before the lookup returns
-//! (`value= | I-listy  ; | Y1=start Y9= (2 rows)`). Returns and Close() leave the draft as it was.
-//! Owner of: the entry fact of a new row (`relation_new_row_typed`), the write into the draft (`relation_pick_into_draft`) and the
-//! store at Cancel (`relation_cancel_stores_draft`). The close action, the write-back of an existing row and the errors are
-//! `relation_lookup_close.rs`.
+//! (`I-listy  N1; Q-listy OK; C-listy;`). A Cancel in the handler stores the row, blank, when the lookup page is asked to close
+//! (`value= | I-listy  ; | Y1=start Y9= (2 rows)`; on the plain page `I-list ; T-ins R9 ; Q-codes LookupOK;`). Returns and Close()
+//! leave the draft as it was (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldNewRowEnd_*`).
+//! Owner of: the entry fact of a new row (`relation_new_row_typed`), the origin's OnInsertRecord and table triggers the cells ran
+//! (`OriginInsert`, `relation_draft_origin_code_is`), the write into the draft (`relation_pick_into_draft`), the store at Cancel
+//! (`relation_cancel_stores_draft`) and the error codes of the two stores (`relation_draft_save_error`). The close action, the
+//! write-back of an existing row and the errors are `relation_lookup_close.rs`.
 
 use super::relation_lookup_cells::Cell;
 use super::relation_lookup_close::RelationClose;

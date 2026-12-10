@@ -245,8 +245,10 @@ impl Session {
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = picked.borrow().fields[pos].clone();
-        // A lookup from the new row of a List: the value goes into the draft row (`relation_lookup_draft.rs`).
+        // A lookup from the new row of a List, in a handler mode of its cell: the value goes into the draft row
+        // (`relation_lookup_draft.rs`); another mode keeps the write the lookup had.
         if related.borrow().relation_cell.is_some_and(|c| c.draft)
+            && Self::pinned_origin(related).is_some()
             && self.relation_pick_into_draft(st, idx, &table_def.fields[pos].ty, value.clone())
         {
             return Ok(());

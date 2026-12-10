@@ -214,7 +214,8 @@ impl Session {
 
     /// The origin List's own code is only what the cells' List has: its triggers OnModifyRecord, OnInsertRecord,
     /// OnQueryClosePage and OnClosePage, and its table's OnInsert and OnModify (CemFixtures.al "CEM List", "CEM Row"; the cells
-    /// of corpus PR 2059 never run them in a lookup).
+    /// of corpus PR 2059 never run them in a lookup; the cells of a new row run OnInsertRecord and the table's OnInsert at a Cancel,
+    /// and compare their bodies, `relation_draft_origin_code_is`).
     fn list_origin_code_ok(&self, st: &St, table: usize) -> bool {
         let engine = self.engine();
         let page_ok = page_of(&engine, st).triggers.iter().all(|(n, _)| {
