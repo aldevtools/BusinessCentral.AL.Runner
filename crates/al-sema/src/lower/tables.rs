@@ -932,7 +932,7 @@ impl Lowerer<'_> {
                             // A member of the field's enum, by name; a blank-named member too
                             // (corpus:"BEI Blank Enum Init Tests").
                             // A member named in single quotes, `InitValue = 'G/L Account';` (al-runner issue 6585;
-                            // record/crud/Y47EnumInitQuoted.al:146-209, :332, :458).
+                            // corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_AfterInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_FreshVariable, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_InsertGet, corpus:"LT Y47 Enum Init Quoted"/CountGl, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_RecordRefInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Lower, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Space).
                             Ty::Enum(_) => {
                                 let file = self.ws.objects[f.declared_in.unwrap_or(oi)].file;
                                 let v = v.trim();

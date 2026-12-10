@@ -409,7 +409,7 @@ impl Lowerer<'_> {
     /// keeps `FieldRef.Value#1`: a literal, an expression, a global, a `var` parameter, a field, a call, and a Variant.
     /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
     /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
-    /// Variant (LTP89IsMisc.al:187, :208), and the constant formats as its member name (TestCodeCoverageTable.al:100).
+    /// Variant (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger), and the constant formats as its member name (corpus:"Test Code Coverage Table"/CodeCoverage_AfterRecording_LineRowsFollowTheSource).
     pub(super) fn fieldref_value_written_id(
         &self,
         receiver: Option<&SyntaxNode>,
@@ -1327,7 +1327,7 @@ impl Lowerer<'_> {
     /// `GetLastErrorText(true)`: a string literal; a Label or TextConst variable of the object or of the routine
     /// (corpus:"LT Err Text Exclude Label", lt-last-error-text-forms/
     /// corpus:"LT LET TextConst", corpus:"LT FETC FieldError Const"); a Text or Code variable of the routine, a
-    /// concatenation with `+` or a `StrSubstNo` call (LastErrorTextExcludeTextVariable.al:16-54, :129,
+    /// concatenation with `+` or a `StrSubstNo` call (corpus:"LT LET TextVar"/TryTextVar, corpus:"LT LET TextVar"/TryTextVarPercentNoArg, corpus:"LT LET TextVar"/TryTextVarWithArg, corpus:"LT LET TextVar"/TryCodeVar, corpus:"LT LET TextVar"/TryTextVarEmpty, corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag,
     /// corpus:"LT FET FieldError Text"/FieldErrorTextVariable_FilledField_ExcludeFlag, corpus:"LT Err Text Exclude Label"/TryStrSubstNo). Anything else (a global Text variable, a field,
     /// another call that is not a procedure with a Text result) is `Other`.
     /// The catalog id of `Error(Label, ...)` or `Error(Variable, ...)`: the text `GetLastErrorText(true)` answers depends on
@@ -1399,7 +1399,7 @@ impl Lowerer<'_> {
         }
         match (self.res(a), ty) {
             // A local Label or TextConst answers as a global one does, for every argument type and property
-            // (LastErrorTextExcludeLabel.al:423-540, :564-585; LastErrorTextExcludeTextConst.al:107-125).
+            // (corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelNoArgsOneArgTwoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelArgumentTypes, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelCommentLockedMaxLengthCrLf, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelHandedOnAsText, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LocalLabelAsserterrorAndCodeunitRun; corpus:"LT LET TextConst"/ErrorTextConst_LocalTextConst_ExcludeFlag).
             (Some(Res::Global(_) | Res::Local(_)), Ty::Label) => ErrorTextForm::Constant,
             (Some(Res::Local(_)), Ty::Text(_) | Ty::Code(_)) => ErrorTextForm::Computed,
             _ => ErrorTextForm::Other,

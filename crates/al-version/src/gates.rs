@@ -1306,8 +1306,8 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
-    // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
-    // exist from BC 28 only (:255-405).
+    // (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
+    // exist from BC 28 only (corpus:"B64 LineBreaks InStream"/ByteCodes, corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
     Evidence(r#"corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall"#),
     Evidence(r#"corpus:"B64 LineBreaks InStream"/ByteCodes"#),
     Evidence(r#"corpus:"LT OB Field"/OptionBlank_FS_Field_Evaluate"#),
