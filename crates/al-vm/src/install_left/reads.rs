@@ -192,6 +192,11 @@ impl Session {
                 |s| s.media.outside_tenant.borrow().canon(),
             ),
             value(
+                self.media.clear_released.borrow().is_empty(),
+                "media.clear_released",
+                |s| s.media.clear_released.borrow().canon(),
+            ),
+            value(
                 self.media_removed.0.is_empty() && self.media_removed.1.is_empty() && self.media_set_added.is_empty(),
                 "media_removed",
                 |s| {

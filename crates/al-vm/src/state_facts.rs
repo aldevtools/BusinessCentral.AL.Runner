@@ -76,12 +76,14 @@ impl Session {
         let issued: BTreeMap<_, _> = m.issued.borrow().iter().map(|(k, v)| (*k, *v)).collect();
         let removed: std::collections::BTreeSet<_> = m.removed.borrow().iter().copied().collect();
         let outside: std::collections::BTreeSet<_> = m.outside_tenant.borrow().iter().copied().collect();
+        let cleared: std::collections::BTreeSet<_> = m.clear_released.borrow().iter().copied().collect();
         format!(
-            "media objects {} issued set indexes {} removed {} outside tenant {} removed by writes {} set items added {}",
+            "media objects {} issued set indexes {} removed {} outside tenant {} clear released {} removed by writes {} set items added {}",
             content(&objects),
             content(&issued),
             content(&removed),
             content(&outside),
+            content(&cleared),
             content(&self.media_removed),
             content(&self.media_set_added)
         )

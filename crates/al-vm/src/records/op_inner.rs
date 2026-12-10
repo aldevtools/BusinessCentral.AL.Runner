@@ -2340,10 +2340,12 @@ impl Session {
                         }
                     }
                     _ => {
-                        if *now == [0; 16] {
-                            assume(Assumption::MediaTextGuidAndTenantMedia);
+                        self.release_media(cx, t, i, *was)?;
+                        // A cleared field: the Modify is pinned without a read of the Tenant Media row
+                        // (corpus:"LT StT Media"/MediaClearFieldAndTwoFields); the readers of the removed row mark the assumption.
+                        if *now == [0; 16] && !self.media.objects.borrow().contains_key(was) {
+                            self.media.clear_released.borrow_mut().insert(*was);
                         }
-                        self.release_media(cx, t, i, *was)?
                     }
                 }
             }

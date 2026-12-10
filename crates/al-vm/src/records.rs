@@ -1068,6 +1068,7 @@ impl Session {
         // assumption `media-text-guid-and-tenant-media`). Only a Delete that removes a row runs through it: a missing row
         // keeps the pinned result below.
         let in_a_set = self.media_set_holds_item(id)?;
+        self.media.reads_clear_released(id);
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {
             Some(obj) => {
