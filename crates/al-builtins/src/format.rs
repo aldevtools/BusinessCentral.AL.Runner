@@ -1178,6 +1178,8 @@ fn type_phrase(v: &Value) -> String {
         Value::TestControl(_) => "a TestPage control",
         Value::Query(_) => "a Query",
         Value::Duration(_) => "a Duration",
+        Value::Integer(_) => "an Integer",
+        Value::BigInteger(_) => "a BigInteger",
         Value::DotNet(_) => "a DotNet value",
         Value::Library(name, _) => return format!("a {name}"),
         // The remaining types have a text form, so this is only reached when one is added
