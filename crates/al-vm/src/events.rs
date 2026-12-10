@@ -753,14 +753,7 @@ impl Registry {
                             let measured = by_id.is_some_and(|id| {
                                 by_id_measured((heads, &program.apps), o, kind, id, &event, (found, &args))
                             });
-                            if !measured
-                                && reg.list_dependency_platform_by_id(
-                                    &program.apps,
-                                    (o, &r.name),
-                                    (kind, by_id),
-                                    &event,
-                                )
-                            {
+                            if reg.list_refused_by_id(&program.apps, (o, &r.name), (kind, by_id), &event, measured) {
                                 continue;
                             }
                             // The page client raises the caption class event under a key of its own,
@@ -1145,15 +1138,19 @@ impl Registry {
     /// Lists subscriber routine `name` of object `o` when it is a dependency app's subscriber to an event of
     /// [`platform_by_id_events`] written with the bare id `by_id` (kind `kind`): not measured, so it is registered nowhere
     /// and every test runs after it as a refused step, flagged (ADR-083, [`Registry::dependency_platform_by_id`]). Whether it listed it.
-    fn list_dependency_platform_by_id(
+    fn list_refused_by_id(
         &mut self,
         apps: &[ir::AppInfo],
         (o, name): (&ir::ObjectHead, &str),
         (kind, by_id): (ObjKind, Option<&str>),
         event: &str,
+        measured: bool,
     ) -> bool {
+        // A bare-id shape the corpus measured is registered as the name form is, not a refused step.
         let Some(id) = by_id.filter(|&id| {
-            platform_by_id_events(kind, id).contains(&event) && apps.get(o.app as usize).is_some_and(|a| a.dependency)
+            !measured
+                && platform_by_id_events(kind, id).contains(&event)
+                && apps.get(o.app as usize).is_some_and(|a| a.dependency)
         }) else {
             return false;
         };
