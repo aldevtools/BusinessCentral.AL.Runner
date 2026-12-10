@@ -37,10 +37,7 @@ impl Session {
         else {
             return false;
         };
-        let new_row = {
-            let h = host.borrow();
-            h.draft && !h.draft_stored && h.draft_from_open
-        };
+        let new_row = new_row_unstored(&host.borrow());
         let linked = super::host_moves_quiet_parts::link_kind(
             page_of(&self.engine(), &host).controls[control].part_link.as_ref(),
         ) == super::host_moves_quiet_parts::LinkKind::Fields;
@@ -67,7 +64,7 @@ impl Session {
         let (new_row, stored_by_part, dirty) = {
             let s = st.borrow();
             (
-                s.draft && !s.draft_stored && s.draft_from_open,
+                new_row_unstored(&s),
                 s.host_stored_blank_key && s.draft_from_open,
                 s.dirty,
             )
@@ -116,8 +113,8 @@ impl Session {
         Ok(Some(answer))
     }
 
-    /// The control at `control` of `st` is bound to a field outside the primary key and has no trigger (FSP_List_NewDirtyFirst
-    /// sets `ParentCode`).
+    /// The control at `control` of `st` is bound to a field outside the primary key and has no trigger, and the write and the
+    /// insert of the row run no table code (FSP_List_NewDirtyFirst sets `ParentCode` of ALT Parent, which has none).
     fn plain_write(&mut self, st: &St, control: usize) -> Result<bool, Signal> {
         let (pos, triggers) = {
             let engine = self.engine();
@@ -128,7 +125,8 @@ impl Session {
             (pos, !c.triggers.is_empty() || !c.ext_triggers.is_empty())
         };
         let rec = self.page_rec(st);
-        Ok(!triggers && !self.table(&rec)?.keys[0].contains(&pos))
+        let table = rec.borrow().table as usize;
+        Ok(!triggers && !self.table(&rec)?.keys[0].contains(&pos) && self.table_runs_no_code_for(table, pos))
     }
 
     /// The new row `st` stands on sorts first in its view (sorted by its primary key ascending): no row of the view comes before
@@ -170,7 +168,10 @@ impl Session {
             && s.mode == PageMode::New
             && !s.modal
             && !s.lookup
+            && !s.editable_off
+            && s.editable_set_later.is_none()
             && s.hidden_parts.is_empty()
+            && self.cells_host_code(st, false)
             && matches!(
                 self.engine.object_facts[object].page_type,
                 Some(PageType::List | PageType::Card | PageType::Document | PageType::ListPlus)
@@ -191,10 +192,18 @@ impl Session {
         use TestCall::{Page, Write};
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
+        // The Card and Document host's row is stored by a read of a part field: the test only read the parts.
+        let parts_read_only = st
+            .borrow()
+            .parts
+            .iter()
+            .all(|(_, c)| c.borrow().test_calls.iter().all(|t| *t == TestCall::Read));
         let measured = match (page_type, calls.as_deref()) {
-            (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => true,
+            (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => parts_read_only,
             (Some(PageType::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => true,
-            (Some(PageType::List), Some([Write(c)] | [Write(c), Page(First)])) => self.plain_write(st, *c)?,
+            (Some(PageType::List), Some([Write(c)] | [Write(c), Page(First)])) => {
+                self.plain_write(st, *c)? && self.new_row_sorts_first(st)?
+            }
             _ => false,
         };
         if measured {
@@ -202,4 +211,9 @@ impl Session {
         }
         Ok(measured)
     }
+}
+
+/// The page stands on the new row its OpenNew started, which nobody stored yet.
+fn new_row_unstored(s: &PageState) -> bool {
+    s.draft && !s.draft_stored && s.draft_from_open
 }

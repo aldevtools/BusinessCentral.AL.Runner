@@ -6,6 +6,15 @@ table 62600 "NB HM Parent"
     {
         field(1; "Entry No."; Integer) { }
         field(2; "Code"; Code[20]) { }
+        field(3; Note; Text[50])
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NB HM Log";
+            begin
+                Log.Add('P.Note');
+            end;
+        }
     }
 
     keys
@@ -118,6 +127,14 @@ codeunit 62605 "NB HM Data"
             Free."Entry No." := I;
             Free.Insert();
         end;
+    end;
+
+    procedure EmptyParent(ParentNo: Integer)
+    var
+        Child: Record "NB HM Child";
+    begin
+        Child.SetRange("Parent Entry No.", ParentNo);
+        Child.DeleteAll();
     end;
 }
 
@@ -837,6 +854,165 @@ page 62631 "NB HM Card Desc Host"
     trigger OnAfterGetCurrRecord()
     begin
         Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62632 "NB HM List OpenPage Host"
+{
+    PageType = List;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('H.Open');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62633 "NB HM List EditPart Host"
+{
+    PageType = List;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Edit Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62634 "NB HM List Note Host"
+{
+    PageType = List;
+    SourceTable = "NB HM Parent";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+                field(ParentNote; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+page 62613 "NB HM Edit Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB HM Child";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(RowNo; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('L.AGCR' + Format(Rec."Entry No."));
     end;
 
     var

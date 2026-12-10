@@ -565,12 +565,11 @@ impl Session {
                 )
             });
         // The measured Worksheet opened with OpenView reads every part as the host lands on its new line
-        // (`host_moves_quiet_parts.rs` `worksheet_view_new_line`; FSP_Wks_SingleRow `next log` `H.AGCR0;S.AGCR;S.Sub;L.AGCR0;
-        // U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;`, cell 35).
-        let onto_view_line =
-            name == PageMethod::Next && st.borrow().cursor == Cursor::NewLine && self.worksheet_view_new_line(st);
-        if onto_view_line {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
+        // (`host_moves_quiet_parts.rs` `worksheet_view_next_reads_every_part`, cell 35).
+        if name == PageMethod::Next
+            && st.borrow().cursor == Cursor::NewLine
+            && self.worksheet_view_next_reads_every_part(st)?
+        {
             return self.with_blank_landing(st, |s| s.sync_parts(st));
         }
         if !onto_line {

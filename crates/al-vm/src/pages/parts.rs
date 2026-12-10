@@ -644,7 +644,11 @@ impl Session {
                         // SH_FindRecordPart_HostFirstAfterGoToKey `first part log`, SH_FindRecordPart_HostNextLastPrevious
                         // `previous part log`).
                         if !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")) {
-                            child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
+                            let held_no_row = child.borrow().window.is_empty();
+                            child.borrow_mut().read_backwards = Some(match held_no_row {
+                                true => crate::pages::ReadBackwards::AfterMoveFromNoRow,
+                                false => crate::pages::ReadBackwards::AfterMove,
+                            });
                         }
                     }
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first

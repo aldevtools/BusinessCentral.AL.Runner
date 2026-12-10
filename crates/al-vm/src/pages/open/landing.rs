@@ -33,12 +33,13 @@ impl Session {
             && !self.lookup_list(st)
             && !prop_false("Editable")
             && !flag_denied(&engine, object, "InsertAllowed")?;
-        if offered && measured_worksheet_view {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
-        }
         drop(engine);
         // A repeater whose Editable is false shows no line (`repeater_line`).
-        Ok(offered && self.repeater_line(st)? != RepeaterLine::Denied)
+        let shown = offered && self.repeater_line(st)? != RepeaterLine::Denied;
+        if shown && measured_worksheet_view {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        Ok(shown)
     }
 
     /// Whether `st` is a List page in lookup mode. Such a list has no new-row line, pinned for each kind of lookup:

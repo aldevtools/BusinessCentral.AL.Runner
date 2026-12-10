@@ -167,7 +167,114 @@ codeunit 62640 "NB HM Tests"
         Error('first %1', Seen);
     end;
 
+    [Test]
+    procedure Card_EmptyThenOneRowFirst()
+    var
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // FSP_CardWide_NextFirst `first log` K: the part shows no row on row 2 and one row on row 1.
+        Data.Seed(3, 1);
+        Data.EmptyParent(2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Next()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Error('next, first %1', Seen);
+    end;
+
     // Neighbors outside the measured shapes: main's answer, shown in the message.
+
+    [Test]
+    procedure List_GoToKeyOtherRowThenGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // The first GoToKey goes to another row (main's way), so the GoToKey after the First is not served either.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.GoToKey(2);
+        Host.First();
+        Log.Take();
+        Host.GoToKey(3);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Card_FilterTwoRowsFirstClear()
+    var
+        Host: TestPage "NB HM Card Host";
+    begin
+        // The first SetFilter leaves two rows (main's way), so the clear after the First is not served either.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.Filter.SetFilter("Entry No.", '2..3');
+        Host.First();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '');
+        Error('clear %1|%2', Log.Take(), Host.ParentNo.Value);
+    end;
+
+    [Test]
+    procedure ListOpenPage_GoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List OpenPage Host";
+    begin
+        // A host with OnOpenPage.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure ListEditPart_GoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List EditPart Host";
+    begin
+        // A linked part that is not Editable = false.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
+        Log.Take();
+        Host.GoToKey(2);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure ListNote_NewWriteFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Note Host";
+        Seen: Text;
+    begin
+        // A SetValue on a field with an OnValidate trigger on the new row, then First.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentNote.SetValue('x');
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
+
+    [Test]
+    procedure Wks_SingleRowLastNext()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // The Next onto the new line after one Last only (the cell has First, Last).
+        Data.Seed(1, 2);
+        Host.OpenView();
+        Host.Last();
+        Log.Take();
+        Error('next %1|%2', Format(Host.Next()), Log.Take());
+    end;
 
     [Test]
     procedure ListDesc_ViewNext()

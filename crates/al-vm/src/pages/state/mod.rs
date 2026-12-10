@@ -309,6 +309,8 @@ pub enum ReadBackwards {
     AtOpen,
     /// The host moved back with Previous or First: 1, 2 and 3 rows are pinned.
     AfterMove,
+    /// `AfterMove` of a part that showed no row before the move (`host_moves_quiet_parts.rs` `one_row_read_twice`).
+    AfterMoveFromNoRow,
 }
 
 /// What the repeater's page-variable controls show for a row: (control index, value) (`PageState::row_vars`).

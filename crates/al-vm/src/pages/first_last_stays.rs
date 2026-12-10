@@ -335,19 +335,9 @@ fn after_one(before: HostBefore) -> bool {
 /// The host's calls before the running one (`pinned_shape::test_calls_but_reads`), the open aside; `after_stay` is
 /// `StayBefore::after_stay`.
 fn host_before(st: &St, after_stay: bool) -> HostBefore {
-    let Some(calls) = super::pinned_shape::test_calls_but_reads(&st.borrow()) else {
+    let Some(calls) = super::pinned_shape::test_moves(&st.borrow()) else {
         return HostBefore::Other;
     };
-    let calls: Vec<TestCall> = calls
-        .into_iter()
-        // `Host.Filter` is noted as a call of its own before the SetFilter on it.
-        .filter(|c| {
-            !matches!(
-                c,
-                TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Filter)
-            )
-        })
-        .collect();
     let served = st.borrow().quiet_moves_served;
     use PageMethod::{First, GoToKey, Invoke, Last, Next, Previous, SetFilter};
     use TestCall::{Other, Page, Write};
@@ -501,8 +491,8 @@ impl Session {
     /// assumption: FSP_*_OpenViewFirst `first log`; FSP_ListInfo_First; FSP_CardLinked_First; FSP_ListWide_FirstStays,
     /// FSP_CardWide_FirstStays; FSP_*_EmptyFirst; the other cells by test in `measured_stay`), whether or not the part runs
     /// code. What the host did before does not matter: an action or a Next and Previous that came back (FSP_*_ActionFirst,
-    /// FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a GoToKey or a filter too on BC (FSP_*_GoToKeyFirst,
-    /// FSP_*_FilterFirst), though here those fail before the First, as on main (al-runner issue 10391). A page without a
+    /// FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a GoToKey or a filter too (FSP_*_GoToKeyFirst,
+    /// FSP_*_FilterFirst), where `host_moves_quiet_parts.rs` served each one (`host_before`). A page without a
     /// PageType gives the Card host's values (FSP_NoType_*).
     ///
     /// Returns whether the stay was served: a `Measured` stay over parts that show it (`parts_show_a_stay`), or an `Answer` stay
@@ -532,9 +522,9 @@ impl Session {
         }
     }
 
-    /// The test client's call `name` on `st` (`test_page_op_inner`), or BC's answer on the host when a First or Last stays on
-    /// a measured shape whose answer the host's own move does not give (`stay_answer`). `before` and `waiting` are
-    /// `first_last_stayed`'s.
+    /// The test client's call `name` on `st` (`test_page_op_inner`), or BC's answer on the host: on the measured hosts opened
+    /// with OpenNew (`open_new_parts.rs` `open_new_answer`), and when a First or Last stays on a measured shape whose answer
+    /// the host's own move does not give (`stay_answer`). `before` and `waiting` are `first_last_stayed`'s.
     pub(super) fn stay_answer_or_move(
         &mut self,
         method: PageOp,

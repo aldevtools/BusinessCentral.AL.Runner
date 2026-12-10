@@ -1,14 +1,20 @@
-//! TestPage `GoToKey()` and `Filter.SetFilter()` of a top-level List or Card host opened with OpenView, whose parts are the
-//! measured kinds (al-runner issue 10448): a part without a SubPageLink keeps its row and runs nothing, a part linked by field
-//! terms reads its rows for the host's new row as after a Next (the new row after the old one) or a Previous (before it), and a
-//! GoToKey that stays on the row reads no part. Probe testpage/parts/FirstStayParts.al (corpus pull request 2005, merged, not pinned yet)
-//! FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst (cells 10-11) and FSP_List_FilterFirst, FSP_Card_FilterFirst (cells 12-13),
-//! through the assumption `host-move-unlinked-parts-keep`. A part's own GoToKey or GoToRecord onto its second and last row reads
-//! that row as its Last does (FSP_*_PartGoToKeyFirst, FSP_*_PartGoToRecFirst, cells 84, 85, 89, 90). Every other shape reads
-//! every part as main did. The part kinds are one predicate, `measured_part_controls`, which `open_new_parts.rs` shares. Entry points: `quiet_parts` (from `test_page_op`), `const_link_part_keeps`, `part_reads_reversed` (from `parts.rs`, a host's
-//! measured Next, First or Last), `one_row_read_twice` (from `read_backwards.rs`), `worksheet_view_new_line` (from
-//! `open/landing.rs` and `list_factbox_new_line.rs`), `quiet_parts_key_before_filter`
-//! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`).
+//! Host moves on a top-level host whose page code and parts are the measured ones (al-runner issue 10448; probe
+//! testpage/parts/FirstStayParts.al, corpus pull request 2005, merged, not pinned yet; through the assumption
+//! `host-move-unlinked-parts-keep`). Five rules, each gated to its cells:
+//! - the host's GoToKey and Filter.SetFilter on a List or Card host opened with OpenView: a part without a link keeps its
+//!   row and runs nothing, a part linked by field terms reads as after a Next or a Previous, a GoToKey that stays reads no
+//!   part (cells 10-13);
+//! - a part's own GoToKey or GoToRecord onto its second row reads it as its Last does (cells 84, 85, 89, 90);
+//! - the wide hosts' moves: a const-linked part reads nothing, a part sorted descending by its own view reads in the other
+//!   order, a one-row part reads twice on the move back (cells 28-29);
+//! - a Worksheet opened with OpenView offers its new line, and the measured Next onto it reads every part (cells 32, 35);
+//! - the shared predicates: the cells' part controls (`measured_part_controls`, also used by `open_new_parts.rs`), host code
+//!   (`cells_host_code`), link kind (`link_kind`) and sort (`sorted_by_primary_key`).
+//!
+//! Every other shape runs as main did. Entry points: `quiet_parts` (from `test_page_op`), `quiet_parts_key_before_filter`
+//! and `quiet_parts_after_set_filter` (from `filter.rs`), `part_go_to_key_held` (from `rows.rs`), `const_link_part_keeps` and
+//! `part_reads_reversed` (from `parts.rs`), `one_row_read_twice` (from `read_backwards.rs`), `worksheet_view_new_line` (from
+//! `open/landing.rs`) and `worksheet_view_next_reads_every_part` (from `list_factbox_new_line.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -75,10 +81,11 @@ impl Session {
     ) -> Result<Option<QuietParts>, Signal> {
         let calls = Self::calls_before(st, PageMethod::GoToKey);
         let first_call = matches!(&calls, Some(c) if c.is_empty());
+        // The GoToKey before the First was served (the cells' first GoToKey stays on the row).
         let after_go_to_key_first = matches!(
             &calls,
             Some(c) if c[..] == [TestCall::Page(PageMethod::GoToKey), TestCall::Page(PageMethod::First)]
-        );
+        ) && st.borrow().quiet_moves_served == 1;
         if !(first_call || after_go_to_key_first) || !self.quiet_parts_shape(st)? {
             return Ok(None);
         }
@@ -110,7 +117,11 @@ impl Session {
         let set_filter = TestCall::Other(PageMethod::SetFilter);
         let backward = match Self::calls_before(st, PageMethod::SetFilter) {
             Some(c) if c.is_empty() => false,
-            Some(c) if c[..] == [set_filter, TestCall::Page(PageMethod::First)] => true,
+            Some(c)
+                if c[..] == [set_filter, TestCall::Page(PageMethod::First)] && st.borrow().quiet_moves_served == 1 =>
+            {
+                true
+            }
             _ => return Ok(None),
         };
         if !self.quiet_parts_shape(st)? {
@@ -194,10 +205,14 @@ impl Session {
     pub(super) fn const_link_part_keeps(&mut self, st: &St, i: usize, child: &St) -> bool {
         let engine = self.engine();
         let part = child.borrow().object as usize;
+        let control = &page_of(&engine, st).controls[i];
+        let untouched = child.borrow().test_calls.iter().all(|t| *t == TestCall::Read);
         let measured = self.measured_wide_move(st).is_some()
-            && link_kind(page_of(&engine, st).controls[i].part_link.as_ref()) == LinkKind::Consts
+            && link_kind(control.part_link.as_ref()) == LinkKind::Consts
+            && control.prop("visible").is_none()
             && engine.object_facts[part].page_type_lower() == "listpart"
-            && plain_part_page(&engine.program.objects[part], &[]);
+            && cells_part_page(&engine.program.objects[part], &[])
+            && untouched;
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
@@ -213,7 +228,7 @@ impl Session {
         let mut calls = super::pinned_shape::test_calls_but_reads(&h)?;
         calls.retain(|c| *c != TestCall::Page(PageMethod::OpenView));
         let page_type = self.engine.object_facts[h.object as usize].page_type.clone();
-        let sorted = sorted_by_primary_key(&self.page_rec(host).borrow());
+        let sorted = sorted_by_primary_key(&self.page_rec(host).borrow()) && !h.editable_off;
         use PageMethod::{First, Last, Next};
         use TestCall::Page;
         let backward = match (page_type, &calls[..]) {
@@ -221,7 +236,8 @@ impl Session {
             (Some(PageType::Card), [Page(Next), Page(First)]) => true,
             _ => return None,
         };
-        (open && sorted).then_some(backward)
+        drop(h);
+        (open && sorted && self.cells_host_code(host, true)).then_some(backward)
     }
 
     /// The measured move of `host` (`measured_wide_move`) reaches part `child`, a ListPart linked by field terms only with only
@@ -231,8 +247,10 @@ impl Session {
         let control = child.borrow().host.as_ref().map(|(_, i)| *i)?;
         let part = child.borrow().object as usize;
         let linked = link_kind(page_of(&engine, host).controls[control].part_link.as_ref()) == LinkKind::Fields;
+        let untouched = child.borrow().test_calls.iter().all(|t| *t == TestCall::Read);
         let kind = engine.object_facts[part].page_type_lower() == "listpart"
-            && plain_part_page(&engine.program.objects[part], &["sourcetableview"]);
+            && cells_part_page(&engine.program.objects[part], &["sourcetableview"])
+            && untouched;
         if !(linked && kind) {
             return None;
         }
@@ -269,14 +287,17 @@ impl Session {
         reversed
     }
 
-    /// Part `st`, with one row and OnAfterGetCurrRecord, reads that row once more before OnAfterGetCurrRecord on the measured
-    /// move back of its host (FSP_CardWide_NextFirst `first log` `K.AGR91;K.AGR91;K.AGCR91;`).
-    pub(super) fn one_row_read_twice(&self, st: &St) -> bool {
+    /// Part `st`, which held no row before (`held_no_row`; K on row 2 shows `K.AGCR0`) and now reads one row, with
+    /// OnAfterGetRecord and OnAfterGetCurrRecord, reads that row once more before OnAfterGetCurrRecord on the measured move back
+    /// of its host (FSP_CardWide_NextFirst `next log` `K.AGCR0`, `first log` `K.AGR91;K.AGR91;K.AGCR91;`).
+    pub(super) fn one_row_read_twice(&self, st: &St, held_no_row: bool) -> bool {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return false;
         };
-        let measured =
-            self.declares(st, "onaftergetcurrrecord") && self.measured_wide_move_part(&host, st) == Some(true);
+        let measured = held_no_row
+            && self.declares(st, "onaftergetrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+            && self.measured_wide_move_part(&host, st) == Some(true);
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
@@ -296,15 +317,54 @@ impl Session {
         opened
             && self.engine.object_facts[object].page_type == Some(PageType::Worksheet)
             && !self.page_rec(st).borrow().temporary
+            && self.cells_host_code(st, false)
             && self.measured_part_controls(object)
+    }
+
+    /// The test's Next on the measured Worksheet opened with OpenView (`worksheet_view_new_line`) goes from its only row onto
+    /// its new line after one First and one Last, and every part reads (FSP_Wks_SingleRow `next log` `H.AGCR0;S.AGCR;S.Sub;
+    /// L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;`, cell 35). Any other Next onto that line runs as on a page opened with
+    /// OpenEdit.
+    pub(super) fn worksheet_view_next_reads_every_part(&mut self, st: &St) -> Result<bool, Signal> {
+        let calls = Self::calls_before(st, PageMethod::Next);
+        let measured = matches!(
+            calls.as_deref(),
+            Some([TestCall::Page(PageMethod::First), TestCall::Page(PageMethod::Last)])
+        ) && self.worksheet_view_new_line(st)
+            && self.view_row_count(st)? == 1;
+        if measured {
+            assume(Assumption::HostMoveUnlinkedPartsKeep);
+        }
+        Ok(measured)
+    }
+
+    /// The page code of host `st` is the cells' hosts' (FirstStayPartsPages.al): no trigger but OnAfterGetRecord and
+    /// OnAfterGetCurrRecord, only the plain page properties, no event subscriber, no control trigger but an action's OnAction,
+    /// and no page extension (with `extended`, page extensions that add controls only, as "TP FSP List Wide Ext" does).
+    pub(super) fn cells_host_code(&self, st: &St, extended: bool) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        page.triggers.iter().all(|(n, _)| CELL_TRIGGERS.contains(&n.as_str()))
+            && (extended || page.extensions.is_empty())
+            && page.ext_triggers.is_empty()
+            && !engine.events.any_subscriber_of(object)
+            && engine.program.objects[object]
+                .properties
+                .iter()
+                .all(|(k, _)| super::pinned_shape::PLAIN_PROPERTIES.contains(&k.to_ascii_lowercase().as_str()))
+            && page.controls.iter().all(|c| {
+                c.ext_triggers.is_empty()
+                    && c.triggers
+                        .iter()
+                        .all(|(n, _)| c.kind == ir::ControlKind::Action && n == "onaction")
+            })
     }
 
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
     /// as another method of the filter, `TestCall::Other`); `None` when they were too many to keep.
     fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
-        let mut calls = super::pinned_shape::test_calls_but_reads(&st.borrow())?;
-        // `Host.Filter` is noted as a call of its own before the SetFilter on it.
-        calls.retain(|c| !matches!(c, TestCall::Page(PageMethod::OpenView | PageMethod::Filter)));
+        let mut calls = super::pinned_shape::test_moves(&st.borrow())?;
         match calls.pop()? {
             TestCall::Page(m) | TestCall::Other(m) if m == running => Some(calls),
             _ => None,
@@ -351,6 +411,7 @@ impl Session {
             self.engine.object_facts[object].page_type,
             Some(PageType::List | PageType::Card)
         ) || !sorted_by_primary_key(&self.page_rec(st).borrow())
+            || !self.cells_host_code(st, false)
             || !self.measured_part_controls(object)
             || !self.parts_waiting_refresh(st).is_empty()
         {
@@ -401,11 +462,6 @@ impl Session {
         parts.peek().is_some()
             && parts.all(|(c, p)| {
                 let has_source = engine.program.objects[p].rec_slot.is_some();
-                let finds_rows = engine.program.objects[p].page.as_ref().is_none_or(|pg| {
-                    pg.triggers
-                        .iter()
-                        .any(|(n, _)| n == "onfindrecord" || n == "onnextrecord")
-                });
                 let kind = match (
                     engine.object_facts[p].page_type_lower(),
                     link_kind(c.part_link.as_ref()),
@@ -414,7 +470,7 @@ impl Session {
                     ("listpart", LinkKind::None | LinkKind::Fields) => has_source,
                     _ => false,
                 };
-                kind && plain_part_page(&engine.program.objects[p], &[]) && !finds_rows && c.prop("visible").is_none()
+                kind && cells_part_page(&engine.program.objects[p], &[]) && c.prop("visible").is_none()
             })
     }
 
@@ -471,13 +527,27 @@ pub(super) fn link_kind(link: Option<&ir::PartLink>) -> LinkKind {
     }
 }
 
-/// The part page declares no property but the plain ones, Editable and `also` (lower case): no SourceTableTemporary, as the
-/// cells' parts.
-fn plain_part_page(object: &ir::Object, also: &[&str]) -> bool {
-    object.properties.iter().all(|(k, _)| {
-        let k = k.to_ascii_lowercase();
-        super::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "editable" || also.contains(&k.as_str())
-    })
+/// The triggers the cells' hosts and parts declare (FirstStayPartsPages.al).
+const CELL_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
+
+/// The part page is as the cells' parts are: no trigger but OnAfterGetRecord and OnAfterGetCurrRecord (so no OnFindRecord,
+/// OnNextRecord or OnOpenPage), no page extension, Editable = false, and no other property but the plain ones and `also`
+/// (lower case; no SourceTableTemporary).
+fn cells_part_page(object: &ir::Object, also: &[&str]) -> bool {
+    let read_only = object
+        .properties
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("editable") && v.trim().eq_ignore_ascii_case("false"));
+    read_only
+        && object.page.as_ref().is_some_and(|pg| {
+            pg.triggers.iter().all(|(n, _)| CELL_TRIGGERS.contains(&n.as_str()))
+                && pg.extensions.is_empty()
+                && pg.ext_triggers.is_empty()
+        })
+        && object.properties.iter().all(|(k, _)| {
+            let k = k.to_ascii_lowercase();
+            super::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "editable" || also.contains(&k.as_str())
+        })
 }
 
 /// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).

@@ -32,7 +32,8 @@ impl Session {
         }
         // At open 2 and 3 rows are pinned (see `view_names_link_field`); after a move back 1, 2 and 3
         // (corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation).
-        let after_move = why == crate::pages::ReadBackwards::AfterMove;
+        let held_no_row = why == crate::pages::ReadBackwards::AfterMoveFromNoRow;
+        let after_move = why == crate::pages::ReadBackwards::AfterMove || held_no_row;
         if after_move && rows.len() > 3 {
             // Kept, not pinned: a part of more than 3 rows after its host moved back reads first to last, as every
             // refill did before the backward order was pinned (keeps corpus:"LT PnG Part Rows":
@@ -58,7 +59,7 @@ impl Session {
         // Y80_SV_F3_OpenView `F3.agr(H1/20000);F3.agr(H1/10000);F3.agr(H1/20000);F3.agr(H1/20000);F3.agcr(H1/20000)`,
         // Y80_SV_F1_HostMoves `previous log`; needs corpus bump).
         // One row after the measured move back is read once more before OnAfterGetCurrRecord (`host_moves_quiet_parts.rs`).
-        if rows.len() == 1 && after_move && self.one_row_read_twice(st) {
+        if rows.len() == 1 && after_move && self.one_row_read_twice(st, held_no_row) {
             rec.borrow_mut().fields = rows[0].stored.clone().into();
             self.populate_current(st)?;
             rows[0].shown = rec.borrow().fields.to_vec();
