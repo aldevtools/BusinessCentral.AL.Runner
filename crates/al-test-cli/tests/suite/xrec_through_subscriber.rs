@@ -906,9 +906,6 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
             outcome.starts_with(&format!("NotRun(\"{XREC_REFUSED}"))
         } else if name.starts_with("RefusedAssign_") {
             outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
-        } else if name.starts_with("OneXrec_") {
-            // The nest `nested_validate_xrec` gives one xRec (assumption xrec-one-across-nested-validate).
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecOneAcrossNestedValidate]
         } else if name.starts_with("Composed_") {
             // The event raised by a procedure the trigger called, or with another parameter by value: shapes only the open
             // probe of assumption xrec-sites-composed measured (corpus PR 1885).

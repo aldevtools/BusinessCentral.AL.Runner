@@ -9,8 +9,7 @@
 //! Only in the measured nest of `nested_validate_xrec` (one Validate, or up to three sharing one xRec), the record untouched
 //! when the filter is set. Every other xRec keeps its own view, as before.
 
-use super::nested_validate::{NESTED_VALIDATES_MEASURED, ValidateRun, ValidateSite};
-use super::running_call_xrec::XrecView;
+use super::nested_validate::{NESTED_VALIDATES_MEASURED, ValidateRun};
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_op::RecordOp;
@@ -42,31 +41,19 @@ impl Session {
     }
 
     /// The record of the Validate nest whose shared xRec is `x`, when the nest and the code running now are the measured
-    /// shape (the checks of `Session::nested_validate_xrec`, for the one Validate or the nested ones sharing the xRec) and the
+    /// shape (`Session::nest_shape_measured`, for the one Validate or the nested ones sharing the xRec) and the
     /// record still has the view of its Insert.
     fn measured_nest_record(&self, x: &Rec) -> Option<Rec> {
         let handle = self.validate_sites.iter().find(|v| Rc::ptr_eq(&v.xrec, x))?.handle;
         let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
-        let (first, innermost) = (runs.first()?, runs.last()?);
-        let from_al = Some(ValidateSite::AlRecordValidate);
-        let rec = first.rec.upgrade()?;
-        let table = rec.borrow().table as usize;
-        let (o, i) = (innermost.depth, self.call_stack.len());
+        let rec = runs.first()?.rec.upgrade()?;
+        let (o, i) = (runs.last()?.depth, self.call_stack.len());
         let measured = o < i
             && i == self.frames.len()
             && !self.stamp_validating.contains(&handle)
             && runs.len() <= NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, x))
-            && first.site == from_al
-            && first.with_value
-            && self.outer_callers_measured(first.depth)
-            && self.field_on_validate_at(table, o)
-            && i - o - 1 <= super::running_call_xrec::NESTING_PROCEDURES_MEASURED
-            && self.own_procedures_between(table, o, i)
-            && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty())
-            && Self::buffer_of_own_insert(&rec.borrow())
-            && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
-            && XrecView::of(&rec.borrow()).untouched();
+            && self.nest_shape_measured(&rec, &runs);
         measured.then_some(rec)
     }
 }
