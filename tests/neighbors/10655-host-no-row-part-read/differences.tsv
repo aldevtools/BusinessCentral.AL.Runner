@@ -1,4 +1,4 @@
 # key	entry
-NB HNR Tests::Card_OpenView_SelfFilledPart_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB HNR Tests::Card_OpenView_Twice_SelfFilledPart_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB HNR Refused Tests::Card_OpenView_SelfFilledPart_FilterLandsAgain	REFUSED a part that filled itself in its own OnOpenPage, landing again after a call of the test
+NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
+NB OFR Tests::Cell_OpenView_Twice_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
+NB OFR Tests::Cell_OpenView_FilterLandsAgain_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
