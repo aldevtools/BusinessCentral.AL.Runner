@@ -112,4 +112,81 @@ codeunit 93002 "NB10563 Tests"
         TP.Go.Invoke();
         TP.Close();
     end;
+
+    [Test]
+    procedure Update_True_KeyOther_View()
+    var
+        TP: TestPage "NB10563 P93019";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure FieldTable_Update_True_View()
+    var
+        TP: TestPage "NB10563 P93020";
+    begin
+        Setup();
+        TP.OpenView();
+        asserterror TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure WholeRow_WithFilter_View()
+    var
+        TP: TestPage "NB10563 P93021";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure WholeRow_NoFilter_View()
+    var
+        TP: TestPage "NB10563 P93022";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure TransferFields_NoFilter_View()
+    var
+        TP: TestPage "NB10563 P93023";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure NameEdit_NoUpdate_View()
+    var
+        TP: TestPage "NB10563 P93024";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
+
+    [Test]
+    procedure WholeRow_UpdateTrue_View()
+    var
+        TP: TestPage "NB10563 P93025";
+    begin
+        Setup();
+        TP.OpenView();
+        TP.Go.Invoke();
+        TP.Close();
+    end;
 }
