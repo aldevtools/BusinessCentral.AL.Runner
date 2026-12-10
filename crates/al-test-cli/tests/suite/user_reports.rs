@@ -3843,10 +3843,9 @@ fn issue_7881_card_with_on_after_get_record_keeps_main_result() {
     );
 }
 
-/// Issue 7882: a Document switched to view mode by the built-in View action, and a Document with a part, were not
-/// measured: the action keeps main's result.
+/// Issue 7882: a Document opened directly in view mode with a linked ListPart preserves the committed write on native BC.
 #[test]
-fn issue_7882_view_action_and_document_with_part_keep_main_result() {
+fn issue_7882_linked_part_preserves_write_and_view_action_keeps_refusal() {
     let source = include_str!("../fixtures/rework-flowfield-action.al");
     let goto = "        Document.GoToRecord(Header);\n";
     let view_action = source
@@ -3866,16 +3865,19 @@ page 50925 "Action Link Part"
     layout { area(Content) { repeater(Rows) { field(Code; Rec.Code) { } } } }
 }
 "#;
-    for (shape, changed) in [("View action", view_action), ("part", with_part)] {
-        let outcome = outcome_named(&run_with_deps(&[], &changed), "CalculatedFieldDoesNotSaveStaleDocument");
-        assert_eq!(
-            outcome,
-            Outcome::NotRun(
-                "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
-            ),
-            "{shape}"
-        );
-    }
+    let test = "CalculatedFieldDoesNotSaveStaleDocument";
+    assert_eq!(
+        outcome_named(&run_with_deps(&[], &view_action), test),
+        Outcome::NotRun(
+            "Modify(true) of a stale committed-read Action Header Row buffer from a Find (not pinned)".into()
+        ),
+        "switched to view mode after opening"
+    );
+    assert_eq!(
+        outcome_named(&run_with_deps(&[], &with_part), test),
+        Outcome::Pass,
+        "opened directly in view mode with a linked ListPart"
+    );
 }
 
 /// Issue 7886: a second drilldown, or a read of a part field, between the drilldown and the host's SetValue was not
