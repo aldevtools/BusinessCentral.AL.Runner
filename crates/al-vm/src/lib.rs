@@ -1444,18 +1444,6 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
-/// The instance stamp (`Born`) is a thread-local that `assign_permission_set` sets. A session that ends with permissions lowered
-/// (a test whose lowering was refused leaves them) takes its own mark with it, so the next session built on this thread does not
-/// stamp its unrestricted instances as restricted. Building a session never touches the mark: a restricted session that is
-/// alive keeps its stamp.
-impl Drop for Session {
-    fn drop(&mut self) {
-        if self.permissions.is_some() {
-            al_builtins::value::set_born_restricted(false);
-        }
-    }
-}
-
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1716,6 +1704,14 @@ impl Session {
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
         session
+    }
+
+    /// The stamp of an instance this session makes now (ADR-062 stage 3): whether its own permissions are lowered. The thread-local
+    /// mark (`BORN_RESTRICTED`) is written from this session's state at each instance it makes, so another session built, lowered or
+    /// ended on the thread never decides it.
+    pub(crate) fn born_now(&self) -> al_builtins::value::Born {
+        al_builtins::value::set_born_restricted(self.permissions.is_some());
+        al_builtins::value::Born::default()
     }
 
     /// What the AL test runner does before each test method: every application area on, and the transaction type of the
@@ -2212,7 +2208,7 @@ impl Session {
             base: None,
             exts: Vec::new(),
             xp_text: Vec::new(),
-            born: Default::default(),
+            born: self.born_now(),
             single: false,
             unmeasured: None,
             live: Default::default(),
@@ -2256,7 +2252,7 @@ impl Session {
             base: None,
             exts: Vec::new(),
             xp_text: Vec::new(),
-            born: Default::default(),
+            born: self.born_now(),
             single: false,
             unmeasured: None,
             live: Default::default(),

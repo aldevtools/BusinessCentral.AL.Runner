@@ -65,3 +65,32 @@ fn a_restricted_session_keeps_denying_a_plain_report_run_while_another_session_i
         "{msg}"
     );
 }
+
+fn denies(b: &mut Built) {
+    let msg = al_testkit::error_message(b.run_in("PS Probe", "RunPlain"));
+    assert!(
+        msg.starts_with("Sorry, the current permissions prevented the action. (Report 50120 PS Plain Execute"),
+        "{msg}"
+    );
+}
+
+/// Two restricted sessions on one thread: the one that ends takes nothing from the other.
+#[test]
+fn a_restricted_session_keeps_denying_when_another_restricted_session_ends() {
+    let mut a = built();
+    a.run_in("PS Probe", "Lower").expect("lowers");
+    let mut b = built();
+    b.run_in("PS Probe", "Lower").expect("lowers");
+    drop(b);
+    denies(&mut a);
+}
+
+#[test]
+fn a_restricted_session_keeps_denying_when_the_session_built_before_it_ends() {
+    let mut a = built();
+    a.run_in("PS Probe", "Lower").expect("lowers");
+    let mut b = built();
+    b.run_in("PS Probe", "Lower").expect("lowers");
+    drop(a);
+    denies(&mut b);
+}

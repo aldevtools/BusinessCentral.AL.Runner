@@ -646,6 +646,16 @@ report 51616 "RX Both"
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'Both'; Log.Insert(); end;
 }
+report 51617 "RX InitQuit"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; Log.Insert(); CurrReport.Quit(); end;
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'pre'; Log.Insert(); end;
+}
 codeunit 51663 "RX Pub"
 {
     [IntegrationEvent(false, false)]
@@ -677,6 +687,10 @@ codeunit 51664 "RX Sub"
             exit;
         end;
         case Which of
+            41:
+                Report.Run(Report::"RX InitQuit");
+            42:
+                Report.RunModal(Report::"RX InitQuit");
             11:
                 Report.Run(Report::"RX X");
             12:
@@ -733,6 +747,10 @@ codeunit 51620 "RX Cell"
                 Report.Run(Report::"RX X");
             104:
                 Result := Report.SaveAs(Report::"RX X", '', ReportFormat::Xml, OutS);
+            105:
+                Report.Run(Report::"RX InitQuit");
+            106:
+                Report.RunModal(Report::"RX InitQuit");
         end;
     end;
 }
@@ -753,6 +771,10 @@ codeunit 51722 "RX S22" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51723 "RX S23" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_X_Save_Incomplete() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX F', 104); end; }
 codeunit 51730 "RX S30" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_X_Run_ViaHelper() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 211); end; }
 codeunit 51731 "RX S31" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_Ent_Save_ViaHelper() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 223); end; }
+codeunit 51740 "RX S40" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_InitQuit_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 41); end; }
+codeunit 51741 "RX S41" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Sub_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 42); end; }
+codeunit 51742 "RX S42" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Run() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 105); end; }
+codeunit 51743 "RX S43" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Direct_InitQuit_Modal() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX D', 106); end; }
 "#;
 
 /// Every start of a report that declares either property, called from an event subscriber, is refused: the probe measured direct
@@ -762,6 +784,10 @@ codeunit 51731 "RX S31" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 fn a_start_of_a_report_with_a_property_called_from_a_subscriber_is_refused() {
     let rt = run_app(SUBSCRIBER);
     let cells: &[(&str, usize)] = &[
+        ("Sub_InitQuit_Run", 51617),
+        ("Sub_InitQuit_Modal", 51617),
+        ("Direct_InitQuit_Run", 51617),
+        ("Direct_InitQuit_Modal", 51617),
         ("Sub_X_Run_ViaHelper", 51611),
         ("Sub_Ent_Save_ViaHelper", 51612),
         ("Direct_Ent_Run_Incomplete", 51612),

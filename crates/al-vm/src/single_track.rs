@@ -623,7 +623,7 @@ impl Session {
         if self.singles_unclaimed.remove(&object)
             && let Some(inst) = self.singletons.get(&object)
         {
-            inst.borrow_mut().born = al_builtins::value::Born::default();
+            inst.borrow_mut().born = self.born_now();
         }
     }
 }

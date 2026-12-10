@@ -48,9 +48,9 @@ impl Session {
         self.is_subscriber_routine(object, frame)
     }
 
-    /// Whether a routine of the call stack is an event subscriber, however deep the call under it is (a helper the subscriber calls
-    /// included). The start gate of a report that declares InherentPermissions or InherentEntitlements refuses such a start: the
-    /// probe (corpus PR 2075) starts directly, and what BC checks below a subscriber is measured for its immediate callee only.
+    /// Whether an event subscriber is on the call stack (a boundary the probe did not cross): the subscriber's own body, or code it
+    /// called. The start gate of a report that declares InherentPermissions or InherentEntitlements refuses such a start: the
+    /// probe (corpus PR 2075) starts from test code, and what BC checks below a subscriber is measured for its immediate callee only.
     pub(crate) fn permission_stack_has_subscriber(&self) -> bool {
         self.frames
             .iter()

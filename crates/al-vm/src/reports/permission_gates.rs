@@ -1,5 +1,5 @@
 //! Execute on a report under lowered permissions, where a report declares `InherentPermissions` or `InherentEntitlements`.
-//! Served, when made directly by the test's code (not from an event subscriber, however deep) and under an Execute verdict that is
+//! Served, when no event subscriber is on the call stack (a boundary the probe did not cross) and under an Execute verdict that is
 //! known (not `Verdict::Refuse`): `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no
 //! SubstituteReport, of a report of the probe's shape (`measured_report`: an RDLC layout, one data item, no request page, no
 //! reportextension, OnPreReport its only trigger), whose properties are exactly one of: `InherentPermissions = X` alone or
@@ -8,6 +8,8 @@
 //! three BC versions) under `SetExactPermissionSet` of one set (assumption `report-inherent-permissions-execute`). Everything
 //! else a report declaring either property is started with refuses where an Execute denial would be raised, before any routine
 //! of the report runs (`report_start_gate` on every Run and every SaveAs start; `report_denial_refused` at the denial).
+//! The checks no start form changes (a subscriber on the stack, an unknown verdict) and the shape check run in `report_admission`
+//! before OnInitReport, so a CurrReport.Quit there cannot skip them.
 //! A report without either property keeps the denial.
 
 use super::*;
@@ -158,7 +160,7 @@ impl Session {
     ///   (Report_Run_ExactSetWithoutExecute, Report_Modal_ExactSetWithoutExecute and Report_Save_ExactSetWithoutExecute: ap_ and ab_);
     /// - a served start of such a report with `InherentEntitlements = X` alone is main's (the Run raises the denial, the
     ///   SaveAs answers false: ae_run, ae_modal, ae_save);
-    /// - every start called from an event subscriber, or below one, and every start whose Execute verdict is not known (sets not fully
+    /// - every start with an event subscriber on the call stack, and every start whose Execute verdict is not known (sets not fully
     ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one.
@@ -177,19 +179,8 @@ impl Session {
         if inherent == ReportInherent::Absent && !replaced_declares {
             return self.plain_start(start.kind, object);
         }
-        // The probe started every report directly, under a verdict it could read; a start called from an event subscriber
-        // (whose calls the routine check skips, so OnPreReport would run) and a verdict not known (`Verdict::Refuse`) are
-        // not measured, whatever the arm.
-        if self.permission_stack_has_subscriber() {
-            let o = &self.engine.program.objects.heads()[object];
-            return Err(Signal::unsupported(format!(
-                "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, called from an event subscriber: the probe measured direct starts only; the test is not run",
-                o.id.unwrap_or_default(),
-                o.name
-            )));
-        }
-        let determinate = !matches!(self.execute_verdict(object), Verdict::Refuse(_));
-        let served = start.served && replaced.is_none() && determinate && measured_report(&self.engine, object);
+        self.admit_declaring(object)?;
+        let served = start.served && replaced.is_none() && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
             ReportInherent::Entitlements if served && self.entitlements_start_measured(object) => {
@@ -202,6 +193,39 @@ impl Session {
                 self.permission_gate_execute_refusing(object)
             }
         }
+    }
+
+    /// What no start form changes, for a report that declares either property: the probe started every report from test code, under a
+    /// verdict it could read. A start with an event subscriber on the call stack (whose calls the routine check skips, so a trigger
+    /// would run) and a start under a verdict that is not known (`Verdict::Refuse`) are not measured, whatever the arm.
+    fn admit_declaring(&mut self, object: usize) -> Result<(), Signal> {
+        if self.permission_stack_has_subscriber() {
+            let o = &self.engine.program.objects.heads()[object];
+            return Err(Signal::unsupported(format!(
+                "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, with an event subscriber on the call stack: the probe measured starts from test code only; the test is not run",
+                o.id.unwrap_or_default(),
+                o.name
+            )));
+        }
+        match self.execute_verdict(object) {
+            Verdict::Refuse(_) => self.permission_gate_execute_refusing(object),
+            _ => Ok(()),
+        }
+    }
+
+    /// The admission of a report before its first trigger, whichever start reaches it (`report_init_by`, before OnInitReport: a
+    /// CurrReport.Quit there returns from the start without reaching `report_start_gate`): the checks of every start form, and
+    /// the Execute denial of a report outside the probe's shape, which no start form serves (`measured_report` has no OnInitReport).
+    pub(super) fn report_admission(&mut self, inst: &Inst, object: usize) -> Result<(), Signal> {
+        if self.permissions.is_none() || !inst.borrow().born.0 || self.report_inherent(object) == ReportInherent::Absent
+        {
+            return Ok(());
+        }
+        self.admit_declaring(object)?;
+        if measured_report(&self.engine, object) {
+            return Ok(());
+        }
+        self.permission_gate_execute_refusing(object)
     }
 
     /// The measured calls of an `InherentEntitlements = X` start whose verdict is known: one assigned set where the set grants no

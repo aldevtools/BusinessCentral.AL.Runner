@@ -75,9 +75,11 @@ report 50920 "RSU From"
     trigger OnPreReport()
     var
         Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
     begin
         Log.Name := 'RSU From';
         Log.Insert();
+        Obs.Add('pre');
     end;
 }
 
@@ -109,9 +111,11 @@ report 50921 "RSU To"
     trigger OnPreReport()
     var
         Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
     begin
         Log.Name := 'RSU To';
         Log.Insert();
+        Obs.Add('pre');
     end;
 }
 
@@ -141,9 +145,11 @@ report 50922 "RSU Ent"
     trigger OnPreReport()
     var
         Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
     begin
         Log.Name := 'RSU Ent';
         Log.Insert();
+        Obs.Add('pre');
     end;
 }
 
@@ -173,9 +179,11 @@ report 50923 "RSU X"
     trigger OnPreReport()
     var
         Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
     begin
         Log.Name := 'RSU X';
         Log.Insert();
+        Obs.Add('pre');
     end;
 }
 
@@ -206,9 +214,134 @@ report 50924 "RSU Both"
     trigger OnPreReport()
     var
         Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
     begin
         Log.Name := 'RSU Both';
         Log.Insert();
+        Obs.Add('pre');
+    end;
+}
+
+report 50925 "RSU XInit"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('init');
+    end;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
+    begin
+        Log.Name := 'RSU XInit';
+        Log.Insert();
+        Obs.Add('pre');
+    end;
+}
+
+report 50926 "RSU XQuit"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('init');
+        CurrReport.Quit();
+    end;
+
+    trigger OnPreReport()
+    var
+        Log: Record "RSU Log";
+        Obs: Codeunit "RSU Obs";
+    begin
+        Log.Name := 'RSU XQuit';
+        Log.Insert();
+        Obs.Add('pre');
+    end;
+}
+
+// What a start did, kept past the rollback of asserterror: a SingleInstance codeunit is not rolled back, a table row is.
+codeunit 50955 "RSU Obs"
+{
+    SingleInstance = true;
+
+    var
+        Seen: Text;
+        SaveResult: Text;
+
+    procedure Reset()
+    begin
+        Seen := '';
+        SaveResult := '';
+    end;
+
+    procedure Add(What: Text)
+    begin
+        if Seen <> '' then
+            Seen += ',';
+        Seen += What;
+    end;
+
+    procedure SetResult(Result: Boolean)
+    begin
+        SaveResult := Format(Result);
+    end;
+
+    procedure Triggers(): Text
+    begin
+        exit(Seen);
+    end;
+
+    procedure Result(): Text
+    begin
+        exit(SaveResult);
     end;
 }
 
@@ -225,6 +358,7 @@ codeunit 50954 "RSU Start"
 {
     procedure Start(Which: Integer; var OutS: OutStream)
     var
+        Obs: Codeunit "RSU Obs";
         Result: Boolean;
     begin
         case Which of
@@ -235,6 +369,7 @@ codeunit 50954 "RSU Start"
             13:
                 begin
                     Result := Report.SaveAs(Report::"RSU X", '', ReportFormat::Xml, OutS);
+                    Obs.SetResult(Result);
                     Error('RSU save %1', Result);
                 end;
             21:
@@ -244,8 +379,17 @@ codeunit 50954 "RSU Start"
             23:
                 begin
                     Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+                    Obs.SetResult(Result);
                     Error('RSU save %1', Result);
                 end;
+            41:
+                Report.Run(Report::"RSU XInit");
+            42:
+                Report.RunModal(Report::"RSU XInit");
+            51:
+                Report.Run(Report::"RSU XQuit");
+            52:
+                Report.RunModal(Report::"RSU XQuit");
             31:
                 Report.Run(Report::"RSU Both");
             32:
@@ -253,6 +397,7 @@ codeunit 50954 "RSU Start"
             33:
                 begin
                     Result := Report.SaveAs(Report::"RSU Both", '', ReportFormat::Xml, OutS);
+                    Obs.SetResult(Result);
                     Error('RSU save %1', Result);
                 end;
         end;
@@ -270,6 +415,7 @@ codeunit 50953 "RSU Ent Sub"
     local procedure OnStart(Which: Integer)
     var
         Start: Codeunit "RSU Start";
+        Obs: Codeunit "RSU Obs";
         Result: Boolean;
     begin
         Row.Data.CreateOutStream(OutS);
@@ -284,6 +430,7 @@ codeunit 50953 "RSU Ent Sub"
                 13:
                     begin
                         Result := Report.SaveAs(Report::"RSU X", '', ReportFormat::Xml, OutS);
+                        Obs.SetResult(Result);
                         Error('RSU save %1', Result);
                     end;
                 21:
@@ -293,8 +440,17 @@ codeunit 50953 "RSU Ent Sub"
                 23:
                     begin
                         Result := Report.SaveAs(Report::"RSU Ent", '', ReportFormat::Xml, OutS);
+                        Obs.SetResult(Result);
                         Error('RSU save %1', Result);
                     end;
+                41:
+                    Report.Run(Report::"RSU XInit");
+                42:
+                    Report.RunModal(Report::"RSU XInit");
+                51:
+                    Report.Run(Report::"RSU XQuit");
+                52:
+                    Report.RunModal(Report::"RSU XQuit");
                 31:
                     Report.Run(Report::"RSU Both");
                 32:
@@ -302,6 +458,7 @@ codeunit 50953 "RSU Ent Sub"
                 33:
                     begin
                         Result := Report.SaveAs(Report::"RSU Both", '', ReportFormat::Xml, OutS);
+                        Obs.SetResult(Result);
                         Error('RSU save %1', Result);
                     end;
             end;
@@ -360,6 +517,7 @@ codeunit 50960 "RSU Cells"
     procedure Observe(Role: Code[20]; Which: Integer): Text
     var
         Seeded: Record "RSU Row";
+        Obs: Codeunit "RSU Obs";
         ErrorText: Text;
         ErrorCode: Text;
     begin
@@ -369,13 +527,15 @@ codeunit 50960 "RSU Cells"
         Seeded.Insert();
         Commit();
         Row.Data.CreateOutStream(OutS);
+        Obs.Reset();
         Lower.SetExact(Role);
         asserterror Op(Which);
         ErrorText := GetLastErrorText();
         ErrorCode := GetLastErrorCode();
         Lower.Restore();
         ClearLastError();
-        exit(ErrorText + '|' + ErrorCode + '|' + Format(Log.Count()));
+        // Triggers that ran and the SaveAs Boolean come from the SingleInstance RSU Obs: the log rows are rolled back with the error.
+        exit(ErrorText + '|' + ErrorCode + '|triggers=' + Obs.Triggers() + '|saveas=' + Obs.Result());
     end;
 
     local procedure Op(Which: Integer)
@@ -829,5 +989,131 @@ codeunit 50991 "RSU Tests 91"
         Cells: Codeunit "RSU Cells";
     begin
         Error(Cells.Observe('RSU D', 223));
+    end;
+}
+
+codeunit 50927 "RSU Tests 32"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_X_Direct_NoInit()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 11));
+    end;
+}
+
+codeunit 50928 "RSU Tests 33"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_XInit_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 41));
+    end;
+}
+
+codeunit 50929 "RSU Tests 34"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_XInit_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 42));
+    end;
+}
+
+codeunit 50930 "RSU Tests 35"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_XQuit_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 51));
+    end;
+}
+
+codeunit 50931 "RSU Tests 36"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_XQuit_Direct()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 52));
+    end;
+}
+
+codeunit 50932 "RSU Tests 37"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_XInit_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 141));
+    end;
+}
+
+codeunit 50933 "RSU Tests 38"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_XInit_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 142));
+    end;
+}
+
+codeunit 50934 "RSU Tests 39"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_XQuit_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 151));
+    end;
+}
+
+codeunit 50935 "RSU Tests 40"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Modal_XQuit_FromSubscriber()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 152));
     end;
 }
