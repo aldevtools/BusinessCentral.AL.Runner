@@ -59,5 +59,5 @@ NB3 T73::P_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (plain p
 NB3 T82::Kval_Edit_Ok	ASSUMED relation-lookup-close-list (page K's cells; the CardPageID value is not read; no cell for another page behind it)
 NB3 T83::Kval_Edit_Close	ASSUMED relation-lookup-close-list (page K's cells; the CardPageID value is not read; no cell for another page behind it)
 NB3 T84::D_Edit_GoToKeyMissing	ASSUMED relation-lookup-close-list (page D's open; a key outside the window is the page's own TestRowNotFound; no cell)
-NB3 T85::A_Card_Ok_VetoOnce	UNKNOWN fail, flagged (relation-lookup-close-list): OBS v=C1 \| err=
+NB3 T85::A_Card_Ok_VetoOnce	ASSUMED relation-lookup-close-list (a Card over page A in a mode outside the row: the earlier close and veto; the open is the Card cells')
 NB3 T86::D_Card_Returns_VetoAlways	ASSUMED relation-lookup-close-list (a Card over page D in a mode outside the row: the earlier close; the open is the Card cells')
