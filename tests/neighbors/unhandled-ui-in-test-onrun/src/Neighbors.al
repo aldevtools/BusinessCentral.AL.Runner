@@ -64,71 +64,7 @@ codeunit 52914 "NU Host Confirm"
     end;
 }
 
-codeunit 52916 "NU Try MsgUnguarded"
-{
-    trigger OnRun()
-    begin
-        Message('G message');
-    end;
-    procedure Answer(): Boolean begin exit(Reply); end;
-    var Reply: Boolean;
-}
-
-// A test codeunit whose OnRun runs "NU Try MsgUnguarded" and drops the result.
-codeunit 52917 "NU Host MsgUnguarded"
-{
-    Subtype = Test;
-    trigger OnRun()
-    var Row: Record "NU Seen"; Try: Codeunit "NU Try MsgUnguarded"; Ok: Boolean;
-    begin
-        ClearLastError();
-        Try.Run();
-        Row.K := 'MsgUnguarded';
-        Row.Info := Format(Ok) + '|' + Format(Try.Answer()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode();
-        Row.Insert();
-    end;
-
-    [Test]
-    procedure OnRunResult_MsgUnguarded()
-    var Row: Record "NU Seen";
-    begin
-        Row.Get('MsgUnguarded');
-    end;
-}
-
-codeunit 52919 "NU Try ConfirmUnguarded"
-{
-    trigger OnRun()
-    begin
-        Reply := Confirm('H confirm?', true);
-    end;
-    procedure Answer(): Boolean begin exit(Reply); end;
-    var Reply: Boolean;
-}
-
-// A test codeunit whose OnRun runs "NU Try ConfirmUnguarded" and drops the result.
-codeunit 52920 "NU Host ConfirmUnguarded"
-{
-    Subtype = Test;
-    trigger OnRun()
-    var Row: Record "NU Seen"; Try: Codeunit "NU Try ConfirmUnguarded"; Ok: Boolean;
-    begin
-        ClearLastError();
-        Try.Run();
-        Row.K := 'ConfirmUnguarded';
-        Row.Info := Format(Ok) + '|' + Format(Try.Answer()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode();
-        Row.Insert();
-    end;
-
-    [Test]
-    procedure OnRunResult_ConfirmUnguarded()
-    var Row: Record "NU Seen";
-    begin
-        Row.Get('ConfirmUnguarded');
-    end;
-}
-
-codeunit 52922 "NU Try StrMenu"
+codeunit 52916 "NU Try StrMenu"
 {
     trigger OnRun()
     begin
@@ -139,7 +75,7 @@ codeunit 52922 "NU Try StrMenu"
 }
 
 // A test codeunit whose OnRun runs "NU Try StrMenu" and uses the result.
-codeunit 52923 "NU Host StrMenu"
+codeunit 52917 "NU Host StrMenu"
 {
     Subtype = Test;
     trigger OnRun()
@@ -160,7 +96,7 @@ codeunit 52923 "NU Host StrMenu"
     end;
 }
 
-codeunit 52925 "NU Try Error"
+codeunit 52919 "NU Try Error"
 {
     trigger OnRun()
     begin
@@ -171,7 +107,7 @@ codeunit 52925 "NU Try Error"
 }
 
 // A test codeunit whose OnRun runs "NU Try Error" and uses the result.
-codeunit 52926 "NU Host Error"
+codeunit 52920 "NU Host Error"
 {
     Subtype = Test;
     trigger OnRun()
@@ -189,5 +125,69 @@ codeunit 52926 "NU Host Error"
     var Row: Record "NU Seen";
     begin
         Row.Get('Error');
+    end;
+}
+
+codeunit 52922 "NU Try MsgUnguarded"
+{
+    trigger OnRun()
+    begin
+        Message('G message');
+    end;
+    procedure Answer(): Boolean begin exit(Reply); end;
+    var Reply: Boolean;
+}
+
+// A test codeunit whose OnRun runs "NU Try MsgUnguarded" and drops the result.
+codeunit 52923 "NU Host MsgUnguarded"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var Row: Record "NU Seen"; Try: Codeunit "NU Try MsgUnguarded"; Ok: Boolean;
+    begin
+        ClearLastError();
+        Try.Run();
+        Row.K := 'MsgUnguarded';
+        Row.Info := Format(Ok) + '|' + Format(Try.Answer()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode();
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure OnRunResult_MsgUnguarded()
+    var Row: Record "NU Seen";
+    begin
+        Row.Get('MsgUnguarded');
+    end;
+}
+
+codeunit 52925 "NU Try ConfirmUnguarded"
+{
+    trigger OnRun()
+    begin
+        Reply := Confirm('H confirm?', true);
+    end;
+    procedure Answer(): Boolean begin exit(Reply); end;
+    var Reply: Boolean;
+}
+
+// A test codeunit whose OnRun runs "NU Try ConfirmUnguarded" and drops the result.
+codeunit 52926 "NU Host ConfirmUnguarded"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var Row: Record "NU Seen"; Try: Codeunit "NU Try ConfirmUnguarded"; Ok: Boolean;
+    begin
+        ClearLastError();
+        Try.Run();
+        Row.K := 'ConfirmUnguarded';
+        Row.Info := Format(Ok) + '|' + Format(Try.Answer()) + '|' + GetLastErrorText() + '|' + GetLastErrorCode();
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure OnRunResult_ConfirmUnguarded()
+    var Row: Record "NU Seen";
+    begin
+        Row.Get('ConfirmUnguarded');
     end;
 }

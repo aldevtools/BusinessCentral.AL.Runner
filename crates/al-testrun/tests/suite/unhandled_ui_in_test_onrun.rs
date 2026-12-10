@@ -65,14 +65,20 @@ fn a_confirm_in_a_guarded_run_of_the_on_run_is_an_unhandled_dialog_and_the_answe
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
 }
 
-/// Neighbors that stay refused: a run whose result nobody uses (the local reading is that such a codeunit gets no result), and
-/// the other dialog kinds.
 #[test]
-fn a_dialog_in_an_unguarded_run_and_other_dialog_kinds_stay_refused() {
+fn a_strmenu_in_a_guarded_run_of_the_on_run_is_an_unhandled_dialog_with_the_options_only() {
+    let src = source("if StrMenu('a,b', 1, 'pick') > 0 then;", true).replace("EXPECTED", "Unhandled UI: StrMenu a,b");
+    let o = outcomes_over(&src, NO_DEP);
+    assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
+}
+
+/// Neighbors that stay refused: a run whose result nobody uses (the local reading is that such a codeunit gets no result).
+#[test]
+fn a_dialog_in_an_unguarded_run_stays_refused() {
     for (dialog, guarded) in [
         ("Message('G message');", false),
         ("Reply := Confirm('H confirm?', true);", false),
-        ("if StrMenu('a,b') > 0 then;", true),
+        ("if StrMenu('a,b') > 0 then;", false),
     ] {
         let o = outcomes_over(&source(dialog, guarded).replace("EXPECTED", "x"), NO_DEP);
         assert!(
