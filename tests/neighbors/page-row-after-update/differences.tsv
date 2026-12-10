@@ -1,0 +1,8 @@
+# key	entry
+NB10563 Tests::Edit_KeyOther	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::FieldTable_Update_True_View	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::Measured_View_KeyOther	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::NameEdit_NoUpdate_View	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::Update_True_KeyOther_View	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::WholeRow_NoFilter_View	ASSUMED row-after-update (corpus PR 2096)
+NB10563 Tests::WholeRow_UpdateTrue_View	ASSUMED row-after-update (corpus PR 2096)

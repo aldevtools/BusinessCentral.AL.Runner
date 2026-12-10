@@ -88,6 +88,13 @@ impl Session {
             rec.borrow_mut().fields = fields;
             self.populate_current(st)?;
         }
+        self.show_blank_row(st, rec);
+        Ok(())
+    }
+
+    /// The page shows the blank row an action left a view without rows on: no cursor, no window, Rec blank, and the controls of
+    /// the repeater read blank (`value_reads_blank`).
+    pub(super) fn show_blank_row(&mut self, st: &St, rec: &Rec) {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -99,7 +106,6 @@ impl Session {
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
-        Ok(())
     }
 
     /// The row a list settles on when the action's filter left the stored row it stood on outside the view: the next row of the

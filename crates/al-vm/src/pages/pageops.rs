@@ -677,6 +677,9 @@ impl Session {
     }
 
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
+        if method == PageOp::PageUpdate && self.row_update_true_call(st)? {
+            return Ok(Value::Null);
+        }
         if method == PageOp::PageSaveRecord {
             st.borrow_mut().save_record_called = true;
             self.save_record_on_code_inserted_line(st)?;

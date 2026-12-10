@@ -840,6 +840,9 @@ pub struct PageState {
     /// The action left another row (another primary key) in Rec: the list reads that row again from the table, unsaved values
     /// dropped (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose `P.AGR(B,changed B);P.AGR(B,orig B)`).
     pub rec_moved_other: bool,
+    /// The row a list showed when the running action started, when the action is of the shape `row_after_update.rs` serves
+    /// (`RowBranch::Measured`); `None` outside such an action.
+    pub row_update_shown: Option<Vec<Value>>,
     /// CurrPage.Close() in the running action put the shown row back into Rec (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction): one more read follows the action.
     pub close_restored_row: bool,
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
