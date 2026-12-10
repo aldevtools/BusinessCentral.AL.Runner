@@ -195,4 +195,31 @@ codeunit 75860 "LT MN Neighbor Shapes"
         if RecRef.GetFilters() <> '' then
             Error('filters: %1', RecRef.GetFilters());
     end;
+
+    // A Delete of the Tenant Media row of a set item that is rolled back leaves no mark on the set: the row is back and the set
+    // reads as before the Delete (Count, Item and its Tenant Media Set row).
+    [Test]
+    procedure TenantMediaDeleteOfASetItem_RolledBack_SetReadsAsBefore()
+    var
+        Row: Record "LT MZ Row";
+        TM: Record "Tenant Media";
+        TMS: Record "Tenant Media Set";
+        Item: Guid;
+    begin
+        Import(Row, 'pics');
+        Item := Row.Pics.Item(1);
+        Commit();
+        TM.Get(Item);
+        TM.Delete();
+        asserterror Error('roll back');
+        if not TM.Get(Item) then
+            Error('the Tenant Media row is back after the rollback');
+        if Row.Pics.Count() <> 1 then
+            Error('count: %1', Row.Pics.Count());
+        if Row.Pics.Item(1) <> Item then
+            Error('item 1 is another media');
+        TMS.SetRange(ID, Row.Pics.MediaId());
+        if TMS.Count() <> 1 then
+            Error('set rows: %1', TMS.Count());
+    end;
 }

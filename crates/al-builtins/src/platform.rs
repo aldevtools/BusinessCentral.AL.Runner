@@ -50,9 +50,6 @@ pub enum Virtual {
     ApiWebhookEntity,
     /// Media live in the session's media store (ADR-017); the table is not a view of it yet.
     TenantMedia,
-    /// One row per item of every MediaSet the session holds, and the rows an AL Insert adds (assumption
-    /// `media-text-guid-and-tenant-media`).
-    TenantMediaSet,
     /// Media (OnPrem): a read keyed to the null ID finds nothing (the Logo of an app without one, onprem
     /// corpus:"PZ Published App Columns" Logo_*, corpus branch al-runtime-rs-staging-ug); any other read is refused.
     Media,
@@ -272,11 +269,10 @@ pub const REGISTRY: &[(u32, &str, Provider)] = &[
     (2_000_000_288, "Code Coverage Test Lookup", Provider::Stored),
     (2_000_000_289, "Code Coverage Tests Run", Provider::Stored),
     (2_000_000_184, "Tenant Media", Provider::Virtual(Virtual::TenantMedia)),
-    (
-        2_000_000_183,
-        "Tenant Media Set",
-        Provider::Virtual(Virtual::TenantMediaSet),
-    ),
+    // One stored row per item of a MediaSet: the MediaSet methods write them (al-vm `records/tenant_media_set_rows.rs`) and AL
+    // code reads and writes them (corpus PR 2085 TenantMediaInsertAndSetReads.al, TenantMediaSetIndexWritesAndRollback.al,
+    // assumption `media-text-guid-and-tenant-media`).
+    (2_000_000_183, "Tenant Media Set", Provider::Stored),
     (2_000_000_181, "Media", Provider::Virtual(Virtual::Media)),
     // An ordinary table: rows inserted, read by code (also lower case), duplicate Insert false, Count and DeleteAll
     // (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob). The rows a tenant

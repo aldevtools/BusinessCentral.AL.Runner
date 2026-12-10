@@ -180,8 +180,8 @@ impl Session {
             value(self.media.objects.borrow().is_empty(), "media.objects", |s| {
                 s.media.objects.borrow().canon()
             }),
-            value(self.media.sets.borrow().is_empty(), "media.sets", |s| {
-                s.media.sets.borrow().canon()
+            value(self.media.issued.borrow().is_empty(), "media.issued", |s| {
+                s.media.issued.borrow().canon()
             }),
             value(self.media.removed.borrow().is_empty(), "media.removed", |s| {
                 s.media.removed.borrow().canon()
@@ -191,13 +191,16 @@ impl Session {
                 "media.outside_tenant",
                 |s| s.media.outside_tenant.borrow().canon(),
             ),
-            value(self.media.row_deleted.borrow().is_empty(), "media.row_deleted", |s| {
-                s.media.row_deleted.borrow().canon()
-            }),
             value(
-                self.media_removed.0.is_empty() && self.media_removed.1.is_empty(),
+                self.media_removed.0.is_empty() && self.media_removed.1.is_empty() && self.media_set_added.is_empty(),
                 "media_removed",
-                |s| content(&s.media_removed),
+                |s| {
+                    format!(
+                        "{} set items added {}",
+                        content(&s.media_removed),
+                        content(&s.media_set_added)
+                    )
+                },
             ),
             value(self.application_areas.is_empty(), "application_areas", |s| {
                 s.application_areas.canon()

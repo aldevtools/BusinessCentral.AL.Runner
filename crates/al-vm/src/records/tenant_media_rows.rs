@@ -14,30 +14,6 @@ impl Session {
         self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA)
     }
 
-    /// An Insert or DeleteAll on the platform table Tenant Media Set marks assumption `media-text-guid-and-tenant-media` (probe S7, corpus PR
-    /// 2085 TenantMediaInsertAndSetReads.al:926 TMS_InsertAndDeleteRowFromCode); every other table does nothing here.
-    pub(crate) fn note_tenant_media_set_write(&self, t: &TableDef) {
-        if self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
-            == Some(crate::permissions::TENANT_MEDIA_SET)
-        {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-        }
-    }
-
-    /// A Delete of the Tenant Media row `id`. The row of an item a MediaSet holds is deleted like any other (corpus PR 2085
-    /// FieldRefValueMediaZeroGuid.al:238 CleanOld in MediaSet_Stored_Imported_OwnAndRandomKinds, assumption `media-text-guid-and-tenant-media`);
-    /// the set then refuses its reads (`media::live_set_items`). One of Media Resources is not measured.
-    pub(crate) fn note_media_row_delete(&self, id: [u8; 16]) -> Result<(), Signal> {
-        if self.media.outside_tenant.borrow().contains(&id) {
-            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
-        }
-        if self.media.sets.borrow().values().any(|items| items.contains(&id)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-            self.media.row_deleted.borrow_mut().insert(id);
-        }
-        Ok(())
-    }
-
     /// `RecordRef.Get(RecordId)` of Tenant Media while a row an AL Insert stored is there: the case reads that row with a
     /// Record `Get` (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack) only. Every other table and a temporary record keep their path.
     pub(crate) fn tenant_media_recordref_get_check(&self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {

@@ -633,7 +633,6 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                self.note_tenant_media_set_write(&t);
                 let empty_blob = Self::temp_insert_blobs(rec, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
@@ -2337,7 +2336,7 @@ impl Session {
                     // The probe's set has one holder. A set another row still holds keeps main's result: the write, nothing released.
                     LibraryKind::MediaSet => {
                         if !self.media_set_held_by_a_row(cx, t, i, *was)? {
-                            self.release_media_set_items(*was);
+                            self.release_media_set_items(*was)?;
                         }
                     }
                     _ => self.release_media(cx, t, i, *was)?,

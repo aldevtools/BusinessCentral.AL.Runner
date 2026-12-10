@@ -283,22 +283,68 @@ pub fn png_size(b: &[u8]) -> Option<(i32, i32)> {
     Some((i32::try_from(w).ok()?, i32::try_from(h).ok()?))
 }
 
-/// The session's media: objects by id and the members of each set by set id.
+/// The session's media: objects by id. The items of a MediaSet are the stored rows of Tenant Media Set (`Ctx::media_set_items`).
 ///
 /// The maps are shared handles: the `Tenant Media` table of the session reads the same objects.
 #[derive(Debug, Default, Clone)]
 pub struct MediaStore {
     pub objects: Rc<RefCell<HashMap<Id, MediaObject>>>,
-    pub sets: Rc<RefCell<HashMap<Id, Vec<Id>>>>,
+    /// The Media Index the runtime gave the Tenant Media Set row (set, item) when a MediaSet method added the item. An entry is
+    /// never removed, so the next index stays above every earlier one after a rollback or a Remove. A set with an entry here is
+    /// one a MediaSet method of this session made (`session_made_set`).
+    pub issued: Rc<RefCell<HashMap<(Id, Id), i64>>>,
     /// Media a Modify or Delete of one holder removed from Tenant Media while a row of another table, or another field,
     /// still holds the id (streams/media/TestMediaPngImport.al:441-674 QE_Media_*): that holder has no value any more.
     pub removed: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Items of a MediaSet whose Tenant Media row a `Delete` of that row removed (assumption `media-text-guid-and-tenant-media`): what the set,
-    /// its Tenant Media Set rows and its Count are afterwards is not measured, so a read of them is refused (`live_set_items`).
-    pub row_deleted: Rc<RefCell<std::collections::HashSet<Id>>>,
+}
+
+/// The first Media Index the runtime gives. BC's value is run-dependent and far above 1000 (corpus PR 2085
+/// TenantMediaSetIndexWritesAndRollback.al:219 IdxText prints such a value as 'big', :317 'index key order'; assumption
+/// `media-text-guid-and-tenant-media`); only its order is measured.
+const FIRST_MEDIA_INDEX: i64 = 1_000_000_000;
+
+impl MediaStore {
+    /// The Media Index of a new row (set, item): above every index given before, so the rows of a set read in import order.
+    pub fn issue_index(&self, set: Id, item: Id) -> i64 {
+        let mut issued = self.issued.borrow_mut();
+        let index = issued.values().max().map_or(FIRST_MEDIA_INDEX, |last| last + 1);
+        issued.insert((set, item), index);
+        index
+    }
+}
+
+/// The Tenant Media Set rows of one set, as `Ctx::media_set_items` reads them.
+#[derive(Debug, Default)]
+pub struct SetRows {
+    /// The items in ascending Media Index order (corpus PR 2085 TenantMediaSetIndexWritesAndRollback.al:687 'del one': Item(1) is the
+    /// second import once the row of the first is deleted).
+    pub items: Vec<Id>,
+    /// Whether every row has the Media Index the runtime gave it (`MediaStore::issued`): no AL Insert or Modify wrote one.
+    pub runtime_indexed: bool,
+}
+
+/// Whether a MediaSet method of this session made the set `set`.
+fn session_made_set(c: &mut dyn Ctx, set: Id) -> Result<bool, Signal> {
+    Ok(store(c)?.issued.borrow().keys().any(|(s, _)| *s == set))
+}
+
+/// The rows of MediaSet `id`; the null id has none. A set with a row whose Media Index AL code wrote is the measured shape of
+/// corpus PR 2085 (TenantMediaSetIndexWritesAndRollback.al 'ins new', 'mod index': Count), so its read marks the assumption.
+fn set_rows(c: &mut dyn Ctx, id: Id) -> Result<SetRows, Signal> {
+    if id == [0; 16] {
+        return Ok(SetRows {
+            items: Vec::new(),
+            runtime_indexed: true,
+        });
+    }
+    let rows = c.media_set_items(id)?;
+    if !rows.runtime_indexed {
+        crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+    }
+    Ok(rows)
 }
 
 type Out = Result<Value, Signal>;
@@ -481,23 +527,18 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if current != [0; 16] {
         // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
-        if !store(c)?.sets.borrow().contains_key(&current) {
+        if !session_made_set(c, current)? {
             return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
         }
         let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
-        store(c)?
-            .sets
-            .borrow_mut()
-            .get_mut(&current)
-            .expect("checked")
-            .push(member);
+        c.media_set_add(current, member)?;
         return Ok(Value::Guid(current));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
     let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
     let set = c.new_guid();
-    store(c)?.sets.borrow_mut().insert(set, vec![member]);
+    c.media_set_add(set, member)?;
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -652,26 +693,12 @@ pub fn guid_of_text(text: &str, t: &crate::value::RtType) -> Out {
     ))
 }
 
-/// The items of MediaSet `id`; refused when a Delete of the Tenant Media row of one of them took the item out of Tenant Media
-/// (what the set then holds is not measured: corpus PR 2085 TenantMediaInsertAndSetReads.al only deletes such a row, `media-text-guid-and-tenant-media`).
-fn live_set_items(c: &mut dyn Ctx, id: Id) -> Result<Vec<Id>, Signal> {
-    let s = store(c)?;
-    let items = s.sets.borrow().get(&id).cloned().unwrap_or_default();
-    let deleted = s.row_deleted.borrow();
-    if items.iter().any(|m| deleted.contains(m)) {
-        return unsupported(
-            "a MediaSet one of whose Tenant Media rows was deleted by a Delete of that row (what the set holds is not measured)",
-        );
-    }
-    Ok(items)
-}
-
 fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let id = id_of(&r)?;
     if id == [0; 16] {
         return Ok(Value::Integer(0));
     }
-    let n = live_set_items(c, id)?.len();
+    let n = set_rows(c, id)?.items.len();
     Ok(Value::Integer(n as i32))
 }
 
@@ -681,9 +708,14 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Item with this index");
     };
     let i = *i;
-    let items = live_set_items(c, id)?;
-    let item = usize::try_from(i - 1).ok().and_then(|i| items.get(i).copied());
-    let known = id == [0; 16] || store(c)?.sets.borrow().contains_key(&id);
+    let rows = set_rows(c, id)?;
+    if !rows.runtime_indexed {
+        return unsupported(
+            "MediaSet.Item of a set with a Tenant Media Set row whose Media Index AL code wrote (which item it answers is not measured)",
+        );
+    }
+    let item = usize::try_from(i - 1).ok().and_then(|i| rows.items.get(i).copied());
+    let known = id == [0; 16] || session_made_set(c, id)?;
     match item {
         Some(m) => Ok(Value::Guid(m)),
         // Index 0 and an index past the members raise (corpus:"LT StT Media"/MediaSetEmpty `item0`, `item1`;
@@ -702,14 +734,10 @@ fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Some(Value::Guid(m)) = a.first() else {
         return unsupported("MediaSet.Remove with this argument");
     };
-    let store = store(c)?;
-    let mut sets = store.sets.borrow_mut();
-    let Some(members) = sets.get_mut(&id) else {
+    if id == [0; 16] {
         return Ok(Value::Boolean(false));
-    };
-    let before = members.len();
-    members.retain(|x| x != m);
-    Ok(Value::Boolean(members.len() != before))
+    }
+    Ok(Value::Boolean(c.media_set_remove(id, *m)?))
 }
 
 /// `MediaSet.Insert(MediaId)` (corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_ItemOfAnotherRow, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_SameIdTwice, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_RecordNotInserted, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_UnknownAndNullId, corpus:"Test MediaSet Persistence"/QV_MediaSet_Insert_SourceRemovesAfterwards, QV_MediaSet_Insert_*; AL Runner issue 5683):
@@ -728,22 +756,21 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.is_stored_tenant_media_id(m) {
         return unsupported("MediaSet.Insert of the ID of a Tenant Media row an AL Insert stored (not pinned)");
     }
-    let s = store(c)?;
-    if m == [0; 16] || !s.objects.borrow().contains_key(&m) {
+    if m == [0; 16] || !store(c)?.objects.borrow().contains_key(&m) {
         return Ok(Value::Boolean(false));
     }
-    let held = s.sets.borrow().get(&id).cloned().unwrap_or_default();
+    let held = set_rows(c, id)?.items;
     if held.contains(&m) {
         return Ok(Value::Boolean(false));
     }
     if !held.is_empty() {
         return unsupported("MediaSet.Insert into a set that already holds other media (not pinned)");
     }
-    if !s.sets.borrow().values().any(|s| s.contains(&m)) {
+    if !c.media_set_holds_item(m)? {
         return unsupported("MediaSet.Insert of a media that no MediaSet holds (not pinned)");
     }
     let set = c.new_guid();
-    store(c)?.sets.borrow_mut().insert(set, vec![m]);
+    c.media_set_add(set, m)?;
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -842,11 +869,7 @@ fn bare_file_name(path: &str) -> &str {
 /// set of two or more members, is refused.
 fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let set = id_of(&r)?;
-    let held = if set == [0; 16] {
-        0
-    } else {
-        store(c)?.sets.borrow().get(&set).map_or(0, Vec::len)
-    };
+    let held = set_rows(c, set)?.items.len();
     if held > 1 {
         return unsupported("MediaSet.ImportFile into a set that already has two or more members (not pinned)");
     }
@@ -877,8 +900,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     let description = text_arg(a, 1)?;
     let member = c.new_guid();
     let set = if held == 0 { c.new_guid() } else { set };
-    let media = store(c)?;
-    media.objects.borrow_mut().insert(
+    store(c)?.objects.borrow_mut().insert(
         member,
         MediaObject {
             bytes,
@@ -893,7 +915,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
             logo_icon: None,
         },
     );
-    media.sets.borrow_mut().entry(set).or_default().push(member);
+    c.media_set_add(set, member)?;
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -921,11 +943,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     if !c.fs_dir_exists(folder) {
         return unsupported("MediaSet.ExportFile into a folder that does not exist (the error is not pinned)");
     }
-    let items = if set == [0; 16] {
-        Vec::new()
-    } else {
-        store(c)?.sets.borrow().get(&set).cloned().unwrap_or_default()
-    };
+    let items = set_rows(c, set)?.items;
     if items.is_empty() {
         return unsupported("MediaSet.ExportFile of an empty set (not pinned)");
     }

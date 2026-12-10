@@ -70,6 +70,7 @@ mod restamped;
 mod stale;
 mod stale_rule;
 mod tenant_media_rows;
+mod tenant_media_set_rows;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
@@ -1002,19 +1003,19 @@ impl Session {
         pos: usize,
         id: [u8; 16],
     ) -> Result<(), Signal> {
+        // The Delete of a Tenant Media Set row keeps the Tenant Media row of its Media ID (corpus PR 2085
+        // TenantMediaSetIndexWritesAndRollback.al:687 'del one' `tm1=Yes`, assumption `media-text-guid-and-tenant-media`, which
+        // `tenant_media_set_row_check` marked at the Delete).
+        if self.table_id(t) == Some(crate::permissions::TENANT_MEDIA_SET) {
+            return Ok(());
+        }
         if self.is_stored_tenant_media_id(id) {
             return unsupported(
                 "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
             );
         }
         let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field,
-                expr: FilterExpr::Eq(Value::Guid(id)),
-                group: 0,
-            }];
+            let filters = [tenant_media_set_rows::guid_filter(field, id)];
             let scan = Scan {
                 key: 0,
                 filters: &filters,
@@ -1059,7 +1060,6 @@ impl Session {
         let Value::Guid(id) = rec.borrow().fields[key].clone() else {
             return unsupported("Delete of a Tenant Media row whose key is not a Guid");
         };
-        self.note_media_row_delete(id)?;
         let removed = self.media.objects.borrow_mut().remove(&id);
         match removed {
             Some(obj) => {
@@ -1085,13 +1085,7 @@ impl Session {
         pos: usize,
         set: [u8; 16],
     ) -> Result<bool, Signal> {
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(set)),
-            group: 0,
-        }];
+        let filters = [tenant_media_set_rows::guid_filter(pos, set)];
         let scan = Scan {
             key: 0,
             filters: &filters,
@@ -1119,19 +1113,19 @@ impl Session {
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
-        self.release_media_set_items(set);
-        Ok(())
+        self.release_media_set_items(set)
     }
 
-    /// The Tenant Media rows of the items of `set` go.
-    pub(super) fn release_media_set_items(&mut self, set: [u8; 16]) {
-        let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        for id in items {
+    /// The Tenant Media rows of the items of `set` go, and its Tenant Media Set rows with them (corpus PR 2085
+    /// TenantMediaInsertAndSetReads.al probe S6 `rows 0`, assumption `media-text-guid-and-tenant-media`: a read of the table marks it).
+    pub(super) fn release_media_set_items(&mut self, set: [u8; 16]) -> Result<(), Signal> {
+        for id in self.media_set_delete_rows(set)? {
             if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
                 self.media.removed.borrow_mut().insert(id);
                 self.media_removed.0.push((id, obj));
             }
         }
+        Ok(())
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.

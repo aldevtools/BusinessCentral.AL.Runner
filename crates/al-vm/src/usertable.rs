@@ -123,12 +123,22 @@ impl Session {
     }
 
     pub(crate) fn all_rows(&self, cx: &AccessContext, t: &TableDef) -> Result<Vec<Row>, Signal> {
+        self.rows_matching(cx, t, &[])
+    }
+
+    /// The stored rows of `t` the filters keep, in primary key order.
+    pub(crate) fn rows_matching(
+        &self,
+        cx: &AccessContext,
+        t: &TableDef,
+        filters: &[al_builtins::filter::FieldFilter],
+    ) -> Result<Vec<Row>, Signal> {
         let mut out = Vec::new();
         let mut after: Option<Vec<Value>> = None;
         loop {
             let scan = Scan {
                 key: 0,
-                filters: &[],
+                filters,
                 ascending: true,
                 after: after.as_deref(),
             };

@@ -73,18 +73,17 @@ impl Session {
     fn media_line(&self) -> String {
         let m = &self.media;
         let objects: BTreeMap<_, _> = m.objects.borrow().iter().map(|(k, v)| (*k, v.clone())).collect();
-        let sets: BTreeMap<_, _> = m.sets.borrow().iter().map(|(k, v)| (*k, v.clone())).collect();
+        let issued: BTreeMap<_, _> = m.issued.borrow().iter().map(|(k, v)| (*k, *v)).collect();
         let removed: std::collections::BTreeSet<_> = m.removed.borrow().iter().copied().collect();
         let outside: std::collections::BTreeSet<_> = m.outside_tenant.borrow().iter().copied().collect();
-        let row_deleted: std::collections::BTreeSet<_> = m.row_deleted.borrow().iter().copied().collect();
         format!(
-            "media objects {} sets {} removed {} outside tenant {} row deleted {} removed by writes {}",
+            "media objects {} issued set indexes {} removed {} outside tenant {} removed by writes {} set items added {}",
             content(&objects),
-            content(&sets),
+            content(&issued),
             content(&removed),
             content(&outside),
-            content(&row_deleted),
-            content(&self.media_removed)
+            content(&self.media_removed),
+            content(&self.media_set_added)
         )
     }
 

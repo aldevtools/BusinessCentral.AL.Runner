@@ -235,11 +235,6 @@ pub trait VirtualTables {
     fn takes_inserts(&self, _t: &TableDef) -> bool {
         false
     }
-    /// Whether a DeleteAll on table `t` deletes the rows an Insert stored, when no row the provider computes matches its filters;
-    /// otherwise it is refused as a write to a computed table.
-    fn deletes_stored_rows(&self, _t: &TableDef) -> bool {
-        false
-    }
     /// Whether a Modify of a row an Insert stored in table `t` writes the store; otherwise it is refused as a write to a
     /// computed table. By default every table that takes inserts.
     fn modifies_stored_rows(&self, t: &TableDef) -> bool {
