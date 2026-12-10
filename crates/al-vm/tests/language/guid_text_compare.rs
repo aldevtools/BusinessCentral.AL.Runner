@@ -1,5 +1,5 @@
 //! A Guid compared with a Text reads the text as a Guid; a text that is no Guid raises InvalidGuidFormat
-//! (types/CxScalars.al:203-267, Guid_ComparedWithText and Guid_ComparedWithLiterals).
+//! (corpus:"LT CX Scalars"/Guid_ComparedWithText, corpus:"LT CX Scalars"/Guid_ComparedWithLiterals, Guid_ComparedWithText and Guid_ComparedWithLiterals).
 
 use al_builtins::native::Signal;
 

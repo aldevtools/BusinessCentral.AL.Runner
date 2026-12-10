@@ -148,31 +148,14 @@ fn halted(
             f(crate::events::TestEvent::not_run(codeunit, &name, &test, reason));
         }
         outcomes.insert((si, codeunit, test.to_lowercase()), Outcome::NotRun(reason.to_string()));
-        results.push(TestResult {
-            suite: si,
+        results.push(TestResult::bare(
+            si,
             app,
             codeunit,
-            codeunit_name: name,
+            name,
             test,
-            outcome: Outcome::NotRun(reason.to_string()),
-            call_stack: String::new(),
-            assumptions: Vec::new(),
-            time: std::time::Duration::ZERO,
-            coverage: Vec::new(),
-            messages: Vec::new(),
-            captured: None,
-            impact: Vec::new(),
-            stubs: Vec::new(),
-            ui_answered: Vec::new(),
-            slept_ms: 0,
-            entered: Vec::new(),
-            dotnet: false,
-            order_hint: None,
-            cells: None,
-            skipped_by_option: false,
-            ran_after_refused: None,
-            refusal: None,
-        });
+            Outcome::NotRun(reason.to_string()),
+        ));
     }
     let memory = super::memory::MemoryReport {
         limit: opts.memory.as_ref().map(|b| (b.limit, b.source.clone())),

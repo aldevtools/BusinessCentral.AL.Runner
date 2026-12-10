@@ -1,7 +1,7 @@
 //! A tree repeater whose IndentationColumn is a page variable that OnAfterGetRecord sets (the Order Planning shape). The tree opens
 //! collapsed: it reads every row of its view once (each row's level is the variable's value after OnAfterGetRecord ran for it), then
 //! shows the rows without a parent, and Expand, Next and the other moves work on those levels as on a tree over an Integer field
-//! (testpage/Y72TreeDefaultState.al header: `agr 10 .. agr 60;agr 10;agr 10;agcr 10`, the walk 10, 40, 60, Expand
+//! (corpus:"LT Y72 Tree Default State" header: `agr 10 .. agr 60;agr 10;agr 10;agcr 10`, the walk 10, 40, 60, Expand
 //! on 10 adds 20 and 30). The levels are those of the rows the open read; a row it did not read is refused.
 
 use super::*;
@@ -35,10 +35,7 @@ impl Session {
         };
         let key = self.row_key(&self.page_rec(st))?;
         let mut s = st.borrow_mut();
-        match s.tree_levels.iter_mut().find(|(k, _)| Self::same_key(k, &key)) {
-            Some(entry) => entry.1 = level,
-            None => s.tree_levels.push((key, level)),
-        }
+        s.tree_levels.insert(key, level);
         Ok(())
     }
 
@@ -59,12 +56,7 @@ impl Session {
         let table = self.table(&all)?;
         for fields in self.view_rows(&all, usize::MAX)? {
             let key = table.primary_key(&fields);
-            let known = st
-                .borrow()
-                .tree_levels
-                .iter()
-                .find(|(k, _)| Self::same_key(k, &key))
-                .map(|(_, l)| *l);
+            let known = st.borrow().tree_levels.get(&key).copied();
             let Some(lvl) = known else {
                 return unsupported(
                     "a tree over a page variable with a row its open did not read (which level the row has is not pinned)",
@@ -96,6 +88,7 @@ impl Session {
             });
             if tells {
                 return Ok(al_builtins::filter::FieldFilter {
+                    typed_equal_ends: false,
                     lang: al_builtins::filter::filter_language(),
                     field: *field,
                     expr: al_builtins::filter::FilterExpr::Or(
@@ -145,7 +138,7 @@ impl Session {
     }
 
     /// First on the first row a tree shows, on a tree page whose only row trigger is OnAfterGetCurrRecord, reads nothing
-    /// (testpage/Y72TreeDefaultState.al TreeDefault_RowTriggerVariants_OnAfterGetCurrRecordOnly `first log` empty;
+    /// (corpus:"LT Y72 Tree Default State" TreeDefault_RowTriggerVariants_OnAfterGetCurrRecordOnly `first log` empty;
     /// with OnAfterGetRecord the client's rows answer it, `move_in_client_rows`).
     pub(in crate::pages) fn first_on_first_row(&mut self, st: &St) -> Result<bool, Signal> {
         if self.tree_indentation(st).is_none() {

@@ -1,14 +1,14 @@
 //! al-runner issue 6047: a conditional expression with a Label branch against a Code[N], a Text[N], a Label or a text
 //! literal branch. The branch before the colon decides the result type: a Code[N] true branch gives a Code (upper case,
 //! limited to N), a Label or Text true branch gives a Text. Writer TI's pins (corpus branch al-runtime-rs-staging-ti,
-//! types/TestTernaryContracts.al, the TI_Ternary_* tests), registered as the assumption `ternary-label-branch` until the
+//! corpus:"Test Ternary Contracts", the TI_Ternary_* tests), registered as the assumption `ternary-label-branch` until the
 //! file reaches the pinned corpus. Each pair is read into a Text, a Code[20], a Text[10], a Code[10] parameter, StrLen and
 //! Format, once with the condition true and once false, as the corpus tests do.
 
 use al_testkit::{run_in, text};
 
 /// One codeunit with a reader per pair: `P<i>` returns the six readings with the condition true, `#`, and the six with it
-/// false (the format of TestTernaryContracts.al: `[value|length]`, `[length]`, `[value]`, or `[E code Llength/max V:value]`).
+/// false (the format of corpus:"Test Ternary Contracts": `[value|length]`, `[length]`, `[value]`, or `[E code Llength/max V:value]`).
 fn source(pairs: &[(&str, &str, &str)]) -> String {
     let mut s = String::from("codeunit 69950 TL\n{\n");
     for (i, (decls, yes, no)) in pairs.iter().enumerate() {
@@ -86,7 +86,7 @@ const ABC7: &str = "[abc def|7][ABC DEF|7][abc def|7][ABC DEF|7][7][abc def]";
 const LONG30: &str = "[abcdefghij klmnopqrst uvwxyz12|30][E StringLengthExceeded L30/20 V:abcdefghij klmnopqrst uvwxyz12][E StringLengthExceeded L30/10 V:abcdefghij klmnopqrst uvwxyz12][E StringLengthExceeded L30/10 V:abcdefghij klmnopqrst uvwxyz12][30][abcdefghij klmnopqrst uvwxyz12]";
 const LIT15: &str = "[xyz uvw 1234567|15][XYZ UVW 1234567|15][E StringLengthExceeded L15/10 V:xyz uvw 1234567][E StringLengthExceeded L15/10 V:xyz uvw 1234567][15][xyz uvw 1234567]";
 
-// types/TestTernaryContracts.al TI_Ternary_CodeTrueLabelFalse_1..3 (writer TI's branch).
+// corpus:"Test Ternary Contracts" TI_Ternary_CodeTrueLabelFalse_1..3 (writer TI's branch).
 #[test]
 fn a_code20_true_branch_makes_a_label_false_branch_a_code() {
     let e30 = "[E StringLengthExceeded L30/20 V:abcdefghij klmnopqrst uvwxyz12]".repeat(6);
@@ -105,7 +105,7 @@ fn a_code20_true_branch_makes_a_label_false_branch_a_code() {
     ]);
 }
 
-// types/TestTernaryContracts.al TI_Ternary_LabelTrueCodeFalse_1..3.
+// corpus:"Test Ternary Contracts" TI_Ternary_LabelTrueCodeFalse_1..3.
 #[test]
 fn a_label_true_branch_gives_a_text_against_a_code20_false_branch() {
     check(&[
@@ -119,7 +119,7 @@ fn a_label_true_branch_gives_a_text_against_a_code20_false_branch() {
     ]);
 }
 
-// types/TestTernaryContracts.al TI_Ternary_TextNLabel_1..4.
+// corpus:"Test Ternary Contracts" TI_Ternary_TextNLabel_1..4.
 #[test]
 fn a_text10_true_branch_limits_a_label_false_branch_and_a_label_true_branch_does_not_limit_text10() {
     let e15 = "[E StringLengthExceeded L15/10 V:abcde fghij klm]".repeat(6);
@@ -139,7 +139,7 @@ fn a_text10_true_branch_limits_a_label_false_branch_and_a_label_true_branch_does
     ]);
 }
 
-// types/TestTernaryContracts.al TI_Ternary_LabelLabelAndConst_1..4.
+// corpus:"Test Ternary Contracts" TI_Ternary_LabelLabelAndConst_1..4.
 #[test]
 fn a_label_against_a_label_or_a_literal_keeps_the_taken_value() {
     check(&[
@@ -150,7 +150,7 @@ fn a_label_against_a_label_or_a_literal_keeps_the_taken_value() {
     ]);
 }
 
-/// The pairs no corpus test pins are refused: a TextConst branch (BC does not publish it, types/TestTernaryContracts.al:518-521).
+/// The pairs no corpus test pins are refused: a TextConst branch (BC does not publish it, corpus:"Test Ternary Contracts"/TryMaxLenIntoText3).
 /// A MaxLength label against a Code[N] runs on an assumption (`ternary_maxlength_label.rs`, al-runner issue 6659). An unbounded Text variable against a Label is a cell of the conversion matrix
 /// (`ternary_matrix.rs`).
 #[test]
@@ -172,8 +172,8 @@ fn unpinned_label_pairs_are_refused() {
     }
 }
 
-/// The pinned pairs run clean (Code[20] and Text[10] against a Label, a literal against a Label: TestTernaryContracts.al
-/// TI_Ternary_*, :464-466); another length of the sized branch marks the assumption.
+/// The pinned pairs run clean (Code[20] and Text[10] against a Label, a literal against a Label: corpus:"Test Ternary Contracts"
+/// TI_Ternary_*, corpus:"Test Ternary Contracts"/LabelForms); another length of the sized branch marks the assumption.
 #[test]
 fn only_unpinned_lengths_mark_the_assumption() {
     use al_builtins::assumptions::{Assumption, take_hits};
@@ -189,7 +189,7 @@ fn only_unpinned_lengths_mark_the_assumption() {
     assert!(!marked(L7, "Lbl", "'xyz'"));
     assert!(!marked(L7, "''", "Lbl"));
     assert!(marked("Lbl: Label 'abc def'; C30: Code[30];", "C30", "Lbl"));
-    // Y66TernaryLabel.al pins Text[100], Text[3], Code[3], Code[10] and Code[250] either way (al-runner issue 6659).
+    // corpus:"LT Y66 Ternary Label" pins Text[100], Text[3], Code[3], Code[10] and Code[250] either way (al-runner issue 6659).
     assert!(!marked("Lbl: Label 'abc def'; T100: Text[100];", "T100", "Lbl"));
     assert!(!marked("Lbl: Label 'abc def'; C250: Code[250];", "Lbl", "C250"));
 }

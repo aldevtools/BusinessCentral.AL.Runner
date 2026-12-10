@@ -1,9 +1,9 @@
 //! The report tables: Report Layout List, Report Metadata and Report Data Items.
 //!
-//! Pinned by corpus permissions/TestSourceReportLayoutFlags.al and TestPrecompiledReportLayouts.al (the
+//! Pinned by corpus:"Test Source Rpt Layout Flags" and corpus:"Test Precompiled Rpt Layouts" (the
 //! layouts of a report, from its `rendering` section: their format, `ObsoleteState = Pending` as
 //! IsObsolete, `ExcelLayoutMultipleDataSheets` as Default / Single / Multiple) and
-//! record/TestReportMetadataColumns.al (`ProcessingOnly`, `UseRequestPage`, `WordMergeDataItem`, the
+//! corpus:"Test Report Metadata Columns" (`ProcessingOnly`, `UseRequestPage`, `WordMergeDataItem`, the
 //! table of the first data item; and per data item: name, related table, indentation, the field numbers
 //! of `RequestFilterFields` and of the sorting key, and a view that ends the sort direction with
 //! `ORDER(1)` when it is descending).
@@ -36,7 +36,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let c = Catalog::new(&engine);
     let mut out = Vec::new();
     // A reportextension's layouts are rows of the report it extends, owned by the extension's app
-    // (record/TestEventSubscriptionColumnsReportLayoutListContracts.al:131-165).
+    // (corpus:"Probe ES Columns Layouts"/EventSubscription_InstanceActiveInstancesAndCalls, corpus:"Probe ES Columns Layouts"/ReportLayoutList_RowsForTheLayoutsOfAReportAndItsExtension).
     // The layouts are in the objects themselves: only the reports and report extensions are made.
     for o in c
         .objects
@@ -53,7 +53,7 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let Some(id) = id else { continue };
         let pkg = ids::package_id(c.owner(o));
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
-        // (reports/layouts-saveas/Y17LayoutExportTests.al:105 Export_LegacyProperties, corpus master: `rows 1`, layout name
+        // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
         // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
         if o.kind == al_ir::ObjKind::Report {
             for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
@@ -162,12 +162,12 @@ fn report_name(t: &TableDef, o: &Object, what: &str) -> Value {
 }
 
 /// The Report Layout List rows of the user-defined layouts: one per stored Tenant Report Layout row (`tenant`, its schema;
-/// `stored`, its rows). Pinned for an RDLC layout of a report (metadata/platform-tables/UgReportLayoutList.al
+/// `stored`, its rows). Pinned for an RDLC layout of a report (corpus:"LT UG Report Layout List"
 /// Y17_ReportLayoutList_UserDefinedRow, corpus master 97c29f86): Caption the layout's name, CaptionML blank, Runtime Package
 /// ID and Application ID the null guid, Custom Type the null guid, MIME Type blank, Description as stored, Report Name as
 /// for a declared layout, Layout Publisher blank, User Defined Yes, ReportIsInstalled Yes, IsObsolete No,
 /// ExcelLayoutMultipleDataSheets Default, Layout Status Approved, Layout Subtype Default and blank parts. The same for a Word and
-/// an Excel layout, with the stored Layout (reports/layouts-saveas/UserDefinedWordExcelLayoutRows.al:64-81, :98-115 `has layout
+/// an Excel layout, with the stored Layout (corpus:"LT UDL Tests"/UDL_UserDefinedWordLayout_ReportLayoutListRow, corpus:"LT UDL Tests"/UDL_UserDefinedExcelLayout_ReportLayoutListRow `has layout
 /// Yes`), also for a GUID name, a row for one company and a report of another app; the App ID of the stored row is the Runtime
 /// Package ID, while Application ID stays the null guid (UserDefinedLayoutAppIdAndNames.al:226, :259, :265, :309, :333).
 /// Any other column, and every column of a Custom layout or of a report the program does not hold, is unknown.
@@ -260,12 +260,12 @@ fn layout_row(
 ) -> Result<(), String> {
     let what = || format!("layout '{}' of report '{}'", l.name, o.name);
     // BC 29: "Layout Subtype" (19), HeaderFooterPart (20), ThemePart (21)
-    // (reports/runtime/YReportParts.al:75-80). The enum is HeaderFooter 1, Theme 2, Body 3; the parts a layout
+    // (corpus:"LT Y Report Parts Tests"/ReportParts_LayoutListRows). The enum is HeaderFooter 1, Theme 2, Body 3; the parts a layout
     // does not declare are blank. The corpus pins only layouts that declare a Subtype: for one that declares none the
     // three columns stay unknown (a read through a RecordRef is refused, the rest of the row reads), and static reads of
     // them are refused where they are lowered (not in PINNED_COLUMNS).
     // A layout that declares no Subtype reads Default with blank parts (metadata/platform-tables/UgReportLayoutList.al:
-    // 119-121, :153-155; metadata/platform-tables/AwTests.al:228, all RDLC, Word or Excel layouts of a report).
+    // 119-121, :153-155; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue, all RDLC, Word or Excel layouts of a report).
     if t.fields.iter().any(|f| f.id == 19) {
         'subtype: {
             let subtype = match lprop(l, "Subtype").map(ident) {
@@ -289,7 +289,7 @@ fn layout_row(
                 other => return Err(format!("field 19 is a {}, not an enum", other.describe())),
             };
             for (id, name) in [(20, "HeaderFooterPart"), (21, "ThemePart")] {
-                // A part the layout does not declare is blank (YReportParts.al:80).
+                // A part the layout does not declare is blank (corpus:"LT Y Report Parts Tests"/ReportParts_LayoutListRows).
                 r[pos(t, id)] = Value::default_for(&t.fields[pos(t, id)].ty);
                 let Some(v) = lprop(l, name) else { continue };
                 let part = ident(v);
@@ -316,7 +316,7 @@ fn layout_row(
         .ok_or_else(|| format!("{}: Type `{format}` is not pinned", what()))?;
     r[pos(t, 7)] = option(t, 7, format as i32);
     // "User Defined" (14): No for an RDLC, a Word and an Excel layout declared in AL (metadata/platform-tables/
-    // UgReportLayoutList.al:112, :146; metadata/platform-tables/AwTests.al:228). A Custom layout is not pinned.
+    // UgReportLayoutList.al:112, :146; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue). A Custom layout is not pinned.
     let pinned_format = format <= 2;
     r[pos(t, 14)] = if pinned_format {
         Value::Boolean(false)
@@ -324,41 +324,41 @@ fn layout_row(
         unknown(t, 14, &format!("{}, a {} layout", what(), FORMATS[format]))
     };
     // "Custom Type" (8) the null guid and "MIME Type" (9) blank for an RDLC, Word and Excel layout (UgReportLayoutList.al:105-106,
-    // :139-140; AwTests.al:228). A Custom layout is not pinned.
+    // :139-140; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue). A Custom layout is not pinned.
     if !pinned_format {
         for id in [8, 9] {
             r[pos(t, id)] = unknown(t, id, &format!("{}, a Custom layout", what()));
         }
     }
-    // The rest is pinned for the RDLC, Word and Excel layouts of a report (UgReportLayoutList.al:94-150, AwTests.al:220-300),
+    // The rest is pinned for the RDLC, Word and Excel layouts of a report (UgReportLayoutList.al:94-150, corpus:"LT AW Layout Tests"),
     // not for the layouts of a report extension.
     let of_report = o.kind == al_ir::ObjKind::Report;
     let whose = |why: &str| format!("{}, {why}", what());
-    // CaptionML (4): blank for a layout that declares none (UgReportLayoutList.al:103, :137; AwTests.al:228).
+    // CaptionML (4): blank for a layout that declares none (UgReportLayoutList.al:103, :137; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
     if lprop(l, "CaptionML").is_some() {
         r[pos(t, 4)] = unknown(t, 4, &whose("which declares a CaptionML"));
     }
     // "Report Name" (12): the name of a report that declares no Caption and no CaptionML (UgReportLayoutList.al:110, :144;
-    // AwTests.al:228), the Caption of one that declares it (UgReportLayoutList.al Y17_ReportLayoutList_ReportName_WithCaption,
+    // corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue), the Caption of one that declares it (corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption,
     // corpus master 97c29f86: 'LT Caption Differs'). A CaptionML is not pinned.
     r[pos(t, 12)] = if of_report {
         report_name(t, o, &what())
     } else {
         unknown(t, 12, &whose("a layout of a report extension"))
     };
-    // "Layout Publisher" (13): the app's name, " by " and its publisher (UgReportLayoutList.al:111, :145; AwTests.al:228:
+    // "Layout Publisher" (13): the app's name, " by " and its publisher (UgReportLayoutList.al:111, :145; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue:
     // `AL Language Coverage Tests by AL Language`, the corpus app's name and publisher).
     r[pos(t, 13)] = match c.apps.get(o.app as usize) {
         Some(app) if of_report => Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
         _ => unknown(t, 13, &whose("a layout of a report extension")),
     };
-    // ReportIsInstalled (15): Yes (UgReportLayoutList.al:113, :147; AwTests.al:228).
+    // ReportIsInstalled (15): Yes (UgReportLayoutList.al:113, :147; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
     r[pos(t, 15)] = if of_report {
         Value::Boolean(true)
     } else {
         unknown(t, 15, &whose("a layout of a report extension"))
     };
-    // "Layout Status" (18, BC 28+): Approved for a layout without a Subtype (UgReportLayoutList.al:117, :151; AwTests.al:228).
+    // "Layout Status" (18, BC 28+): Approved for a layout without a Subtype (UgReportLayoutList.al:117, :151; corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue).
     // A layout part, a Custom layout and a layout of a report extension are not pinned.
     if t.fields.iter().any(|f| f.id == 18) {
         if !(of_report && pinned_format && lprop(l, "Subtype").is_none()) {
@@ -380,7 +380,7 @@ fn layout_row(
             .map(|v| string_lit(v).ok_or_else(|| format!("{}: {name} `{v}` is not a literal", what())))
             .transpose()
     };
-    // A layout without a Caption reads its name (session-system/PWPlatformTables.al:126-139).
+    // A layout without a Caption reads its name (corpus:"PW Platform Tables Probe"/ReportLayoutList_LayoutWithAndWithoutCaption).
     r[pos(t, 3)] = Value::Text(
         literal("Caption")?
             .unwrap_or_else(|| l.name.clone())
@@ -388,7 +388,7 @@ fn layout_row(
             .take(250)
             .collect(),
     );
-    // `SummaryML`: the entry of the session's language, ENU when it has none (reports/runtime/YReportPropsTests.al:
+    // `SummaryML`: the entry of the session's language, ENU when it has none (corpus:"LT Y Report Props Tests":
     // SummaryML_English, SummaryML_German, SummaryML_FrenchFallsBack); other languages are not pinned.
     let summary_ml = match lprop(l, "SummaryML") {
         None => None,
@@ -427,7 +427,7 @@ fn layout_row(
             .take(250)
             .collect(),
     );
-    // Pending is obsolete (TestPrecompiledReportLayouts.al:63-72); Removed is not pinned.
+    // Pending is obsolete (corpus:"Test Precompiled Rpt Layouts"/LayoutList_PrecompiledReport_ListsDeclaredWordLayout); Removed is not pinned.
     r[pos(t, 16)] = Value::Boolean(match lprop(l, "ObsoleteState").map(ident) {
         None => false,
         Some(s) if s.eq_ignore_ascii_case("No") => false,
@@ -483,12 +483,12 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 continue;
             }
         }
-        // UseRequestPage defaults to true, ProcessingOnly to false (TestReportMetadataColumns.al:30-60).
+        // UseRequestPage defaults to true, ProcessingOnly to false (corpus:"Test Report Metadata Columns"/Initialize, corpus:"Test Report Metadata Columns"/TestReportMetadata_ProcessingOnly_ReportsTheDeclaredValue, corpus:"Test Report Metadata Columns"/TestReportMetadata_WordMergeDataItem_ReportsTheDeclaredDataItemName).
         r[pos(t, 4)] = Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy));
         r[pos(t, 9)] = Value::Boolean(prop(o, "ProcessingOnly").is_some_and(truthy));
         r[pos(t, 17)] = Value::Text(prop(o, "WordMergeDataItem").map(ident).unwrap_or_default().into());
         // DefaultLayoutName: the layout `DefaultRenderingLayout` names, else the file the Word, RDLC or Excel layout property gives, as
-        // written (metadata/platform-tables/PlatformMetadataColumnValues.al:ReportMetadata_DefaultLayoutName_OwnAndBase:
+        // written (corpus:"LT PM Values Tests"/ReportMetadata_DefaultLayoutName_OwnAndBase:
         // `RdlcFixture`, `StandardSalesInvoice.docx`, `./System/Notifications/NotificationEmail.docx`, blank for a report with neither).
         // DefaultLayout: the kind the property names (`Word` for report 1306), RDLC when it names none.
         let rendering_kind = rep
@@ -568,7 +568,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         }
         // EnableHyperLinks (7) No, ShowPrintStatus (10) Yes and PreviewMode (15) Normal for a report that declares none of
-        // them (metadata/platform-tables/ReportMetadata.al:206, :209, :214; ReportMetadataWord.al:66, :69, :74).
+        // them (corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1; corpus:"LT P175 Report Meta Word"/P175_Meta_Word_Part1).
         // No corpus test pins a declared one: unknown, so a read of it is refused.
         for (col, name, default) in [
             (7, "EnableHyperlinks", "No"),
@@ -597,7 +597,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             };
         }
         // TransactionType (11): UpdateNoLocks for a report that declares none (metadata/platform-tables/
-        // ReportMetadata.al:210, :236, :262; ReportMetadataWord.al:70). No corpus test pins the column for a declared
+        // corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Multi_Part1; corpus:"LT P175 Report Meta Word"/P175_Meta_Word_Part1). No corpus test pins the column for a declared
         // TransactionType: it stays unknown there, and a read of it is refused.
         if let Some(col) = t.fields.iter().position(|f| f.id == 11) {
             r[col] = match prop(o, "TransactionType") {
@@ -623,8 +623,8 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 ),
             };
         }
-        // EnableExternalAssemblies (8): No for a report that declares none (reports/runtime/YReportPropsTests.al:45,
-        // YHelper.al:226). A declared one (OnPrem only) is pinned by no corpus test: unknown, so a read of it is refused.
+        // EnableExternalAssemblies (8): No for a report that declares none (corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat,
+        // corpus:"LT Y Helper"/ReportFacts). A declared one (OnPrem only) is pinned by no corpus test: unknown, so a read of it is refused.
         if let (Some(col), Some(v)) = (
             t.fields.iter().position(|f| f.id == 8),
             prop(o, "EnableExternalAssemblies"),
@@ -639,9 +639,9 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 ),
             );
         }
-        // UseSystemPrinter (5): the property as declared, Yes for true and No for false (reports/Y13ReportSystemPrinter.al:
+        // UseSystemPrinter (5): the property as declared, Yes for true and No for false (corpus:"LT Y13 SP Tests":
         // 530-543, corpus master); No for a report that does not declare it (metadata/platform-tables/
-        // ReportMetadata.al:204, :230).
+        // corpus:"LT P175 Report Metadata"/P175_Meta_ProcessingOnly_Part1, corpus:"LT P175 Report Metadata"/P175_Meta_Rdlc_Part1).
         if let Some(col) = t.fields.iter().position(|f| f.id == 5) {
             r[col] = match prop(o, "UseSystemPrinter") {
                 Some(v) if truthy(v) => Value::Boolean(true),
@@ -655,7 +655,7 @@ pub(super) fn report_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             };
         }
         // BC 29: DefaultHeaderFooterPartName (30) and DefaultThemePartName (31) are the layout names the properties give
-        // (reports/runtime/YReportParts.al:65); blank when the report declares none.
+        // (corpus:"LT Y Report Parts Tests"/ReportParts_MetadataRow); blank when the report declares none.
         for (col, name) in [(30, "DefaultHeaderFooterPart"), (31, "DefaultThemePart")] {
             if t.fields.iter().any(|f| f.id == col) {
                 r[pos(t, col)] = Value::Text(prop(o, name).map(ident).unwrap_or_default().into());
@@ -792,7 +792,7 @@ pub(super) fn report_data_item_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             key[pos(t, 2)] = Value::Integer(item_id);
             let mut r = key.clone();
             // `modify(Item) { RequestFilterFields = ...; }` of a reportextension adds to the item's list
-            // (reports/runtime/YReportExt.al:231). Two extensions that do so is not pinned.
+            // (corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem). Two extensions that do so is not pinned.
             let ext_fields: Vec<&String> = c
                 .objects
                 .iter()
@@ -893,7 +893,7 @@ fn data_item_row(
                     ));
                 }
                 "order" if inner.trim().eq_ignore_ascii_case("descending") => descending = true,
-                // An explicit `order(ascending)` writes ORDER(0) (ScReportMetadataViews.al:89).
+                // An explicit `order(ascending)` writes ORDER(0) (corpus:"LT SC Report Metadata Views"/ReportDataItems_OrderAndWhereViews).
                 "order" if inner.trim().eq_ignore_ascii_case("ascending") => ascending = true,
                 "order" => return Err(format!("{}: order({}) is not pinned", what(), inner.trim())),
                 "where" => where_text = Some(inner),
@@ -916,9 +916,9 @@ fn data_item_row(
 
 /// `WHERE(Field1=0(1))` for the single `field = const(value)` condition of an Integer field: the Report Data Items
 /// table writes the filter type number (0 for a const) in front of the value, unlike a page's source table view
-/// (reports/runtime/YReportExt.al:231, recordref-fieldref/PnC21Metadata.al:206, :218). On a Code field
-/// `const('')` is `0()` and `filter('A*|B')` is `1(A*|B)` (reports/runtime/ScReportMetadataViews.al:88,
-/// :90). Other values and field types are not pinned for this table (an option member's ordinal or name, an enum, text).
+/// (corpus:"LT Y Report Ext Tests"/ReportExtension_ModifyRequestFilterFields_AddsTheFieldToTheDataItem, corpus:"LT PnC Meta Report"/ReportDataItems_Columns). On a Code field
+/// `const('')` is `0()` and `filter('A*|B')` is `1(A*|B)` (corpus:"LT SC Report Metadata Views"/ReportDataItems_OrderAndWhereViews,
+/// corpus:"LT SC Report Metadata Views"/ReportDataItems_OrderAndWhereViews). Other values and field types are not pinned for this table (an option member's ordinal or name, an enum, text).
 fn where_const(table: &Table, _objects: &al_ir::Objects, inner: &str) -> Result<String, String> {
     let (field, rest) = inner.split_once('=').ok_or("not a field = const(value)")?;
     let name = ident(field);
@@ -980,7 +980,7 @@ mod tests {
 
 #[cfg(test)]
 mod data_item_id_tests {
-    // recordref-fieldref/PnC21Metadata.al:204-249.
+    // corpus:"LT PnC Meta Report"/ReportDataItems_Columns, corpus:"LT PnC Meta Report"/ReportDataItems_Link_And_Nesting.
     #[test]
     fn the_data_item_id_is_the_fnv_hash_of_the_name() {
         let ids: Vec<i32> = ["A", "B", "C", "D", "E", "Kid", "Src"]
@@ -1000,7 +1000,7 @@ mod data_item_id_tests {
 mod view_tests {
     use al_builtins::value::RtType;
 
-    // reports/runtime/ScReportMetadataViews.al:86-90.
+    // corpus:"LT SC Report Metadata Views"/ReportDataItems_OrderAndWhereViews.
     #[test]
     fn the_where_of_a_code_field_writes_const_blank_and_a_filter_literal() {
         assert_eq!(

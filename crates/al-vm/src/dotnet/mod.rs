@@ -21,11 +21,13 @@ mod invoke_exception;
 mod last_error;
 mod not_created;
 mod null_value_type;
+mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
 use pure::CONSTRUCT;
 mod business_chart_data;
+mod image_handler;
 mod key_vault;
 mod query_metadata;
 pub mod registry;
@@ -485,7 +487,7 @@ impl Session {
                 DotNetKind::Internal { type_name, .. } => Target::Internal(o.clone(), type_name.clone()),
                 // An enum value is boxed for the call, as a primitive is: its members (`Equals`, `ToString`,
                 // the static members of its type) are .NET's
-                // (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeEquals.al, XmlNodeTypeFormat.al).
+                // (corpus:"LT XmlNodeType Equals", corpus:"LT XmlNodeType Format").
                 DotNetKind::Enum {
                     clr_type,
                     name,
@@ -649,7 +651,7 @@ impl Session {
         // tests/al-language-onprem/streams/media/MediaFiles.al:776, RJ_MediaSet_ExportFile_ConfigPackageShape, cu 61286); the Linux
         // image listed none (bc-linux issue 181). Windows BC 29.0 lists in name order without case, never in creation order
         // (windows-check-results 2026-10-23 listing order, cu 61287 LO_ListingOrder), pinned on every major since corpus bump 62
-        // (tests/al-language-onprem/streams/media/MediaFiles.al RJ_GetServerDirectoryFilesList_ListingOrder). The join with `/` differs
+        // (corpus:"LT S Media Files" RJ_GetServerDirectoryFilesList_ListingOrder). The join with `/` differs
         // from BC's backslash (see the assumption), so the listing still marks it. An empty folder is refused (not measured).
         if let (Target::Static(d), MemberKind::Call, [Value::Text(p) | Value::Code(p)]) =
             (&target, kind, values.as_slice())
@@ -678,7 +680,7 @@ impl Session {
             return r;
         }
         // XmlDocument.Save of a file there: .NET saves into an AL stream, and the bytes become the file
-        // (QxDotNetDemoShapes.al:370-377: what Save writes; Config. XML Exchange.ExportPackageXML).
+        // (corpus:"LT QX DotNet Demo Shapes"/RD_ServerTempFileName_XmlSave_Compress: what Save writes; Config. XML Exchange.ExportPackageXML).
         let mut save_to = None;
         let mut open_workbook = None;
         if let (Target::Host(..), MemberKind::Call, [Value::Text(p) | Value::Code(p)]) =
@@ -744,8 +746,10 @@ impl Session {
         if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
+        let walk = one_accessor::permitted(&clr_type, decl.as_ref().map(|d| d.name.as_str()), &member);
         let dn = &mut self.dotnet;
         let session = dn.session.as_mut().expect("opened by dotnet_ready");
+        session.permit_walk(walk);
         let reply = match (kind, &target) {
             (MemberKind::Construct, Target::Static(d)) => session.construct(d, wire),
             (MemberKind::Set, _) => {
@@ -772,6 +776,7 @@ impl Session {
         };
         match reply {
             Ok(r) => {
+                one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
@@ -796,6 +801,7 @@ impl Session {
             }
             Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
             Err(DotNetFailure::Exception(e)) => {
+                one_accessor::gate(e.walked, walk, &shown)?;
                 pinned_exceptions::signal(
                     kind,
                     matches!(target, Target::Static(_)),
@@ -1033,7 +1039,7 @@ impl Session {
     }
 
     /// ADR-056: a static System.IO.File or System.IO.Directory call (`ty` and `member` in lower case) answered by the
-    /// session's in-memory file system. Only the members the corpus pins on real BC (QxDotNetDemoShapes.al:279-357) are
+    /// session's in-memory file system. Only the members the corpus pins on real BC (corpus:"LT QX DotNet Demo Shapes"/RD_DirectoryExists_Static, corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations) are
     /// served; every other member is refused and never reaches .NET, which would touch the real disk.
     fn in_memory_call(
         &mut self,
@@ -1050,8 +1056,8 @@ impl Session {
             ));
         }
         match (ty, member, rest) {
-            // A path never written does not exist (owner decision 2026-10-29); after a delete No (QxDotNetDemoShapes.al:328,
-            // :334). Yes for a file the run wrote is the assumption.
+            // A path never written does not exist (owner decision 2026-10-29); after a delete No (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations,
+            // corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). Yes for a file the run wrote is the assumption.
             ("system.io.file", "exists", []) => {
                 let found = al_builtins::native::Ctx::fs_exists(self, path)?;
                 if found {
@@ -1061,9 +1067,9 @@ impl Session {
                 }
                 Ok(Value::Boolean(found))
             }
-            // File Management.DeleteServerFile deletes a file it found (QxDotNetDemoShapes.al:326-328). Deleting a file that
+            // File Management.DeleteServerFile deletes a file it found (corpus:"LT QX DotNet Demo Shapes"/RD_FileManagement_ServerFolderOperations). Deleting a file that
             // is not there is not pinned. A file that holds a placeholder report output: `dotnet_delete_placeholder_file`
-            // (the server file round trip of HtmlServerFileRoundTrip.al:149 with :186-187).
+            // (the server file round trip of corpus:"LT HSF Round Trip"/DeleteFacts with corpus:"LT HSF Round Trip"/HSF_Html_TempBlobToServerFile_RoundTrip).
             ("system.io.file", "delete", []) => {
                 if !self.dotnet_delete_placeholder_file(path)? {
                     self.refuse_pending_file(path)?;
@@ -1208,7 +1214,7 @@ impl Session {
         let current = self
             .host_get(en_handle, "Current", &en_type, f)
             .map_err(|e| e.signal(&en_type, "Current"))?;
-        // TestDotNetValueKindsContracts.al:299-329 (Foreach_Failures_HaveTheirTextsAndCodes): BC 28 and later read the element
+        // corpus:"Test DotNet Value Kinds"/Foreach_Failures_HaveTheirTextsAndCodes (Foreach_Failures_HaveTheirTextsAndCodes): BC 28 and later read the element
         // by Evaluate; a Date over a text there has a text the corpus pins only by its start, and is refused.
         let bc28 = self.engine.target.as_ref().map_or(29, |t| t.bc.major) >= 28;
         let item = match self.dotnet_coerce(current.clone(), &var_ty) {
@@ -1326,7 +1332,7 @@ impl Session {
     /// bytes go through the host: the sidecar cannot see Rust memory.
     ///
     /// - AL `InStream` into a .NET stream: all the unread bytes; the AL position goes to the end
-    ///   (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    ///   (corpus:"Test DotNet Value Kinds", codeunit 61400,
     ///   `CopyStream_WithAMemoryStream`, with the same codeunit pinning the .NET position at the end
     ///   and a stream read by one byte copying the remaining 10). A byte count is not pinned for
     ///   this direction.
@@ -1408,7 +1414,7 @@ impl Session {
             DotNetKind::Internal { type_name, .. } if type_name == al_builtins::dotnet_sigs::NULL_EXCEPTION => {
                 Ok("null".into())
             }
-            // A last-error exception: Format is ToString (GetLastErrorObject.al:85).
+            // A last-error exception: Format is ToString (corpus:"LT LEO Tests"/Describe).
             DotNetKind::Internal { type_name, .. } if last_error::is_exception(type_name) => {
                 last_error::exception_text(self, o)
             }
@@ -1471,7 +1477,7 @@ impl Session {
         match d.name.as_str() {
             "System.DateTime" if is("Now") || is("UtcNow") => Some(Ok(Value::DateTime(ticks() / TICKS_PER_MS + 1))),
             // `Guid.NewGuid()` is the host's fresh Guid, the one `CreateGuid` gives, so a run stays repeatable. The corpus pins
-            // that the result is a System.Guid (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/DotNetTypeOfDotNet.al:`TryGuid`),
+            // that the result is a System.Guid (corpus:"LT DotNetType OfDotNet":`TryGuid`),
             // not that it differs from the next one; a version 4 Guid does.
             "System.Guid" if is("NewGuid") => Some(Ok(Value::Guid(self.fresh_guid()))),
             "System.DateTime" if is("Today") => {
@@ -1744,7 +1750,7 @@ impl Session {
                         cell: h.clone(),
                     });
                     // BC hands .NET the Blob's own stream: a ZipArchive in Read mode over an OutStream AL copied a zip into reads
-                    // that zip (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/WdZipArchiveOverOutStream.al:77-96
+                    // that zip (corpus:"LT WD Zip Over OutStream"/WD_Zip_ReadThroughAnOutStream
                     // WD_Zip_ReadThroughAnOutStream, al-runner issue 6317). The bridge starts with the bytes when the stream
                     // stands at their end; a write over them is refused by the host. A stream standing elsewhere keeps the
                     // empty bridge whose bytes land at the AL position (the earlier behavior), except the stream of the
@@ -1815,11 +1821,11 @@ impl Session {
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
-        // Variant (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit
+        // Variant (corpus:"Test DotNet Value Kinds", codeunit
         // 61400, `NullStringResult_IsEmptyInExpressions`: `Text := <null string>` has length 0 and
         // `Value := <null string>` is neither Text nor DotNet).
         // A String stored into a SecretText is its content, a null string an empty SecretText
-        // (TestDotNetValueKindsContracts.al:463, QA_StringResult_IntoSecretText). Another kind is not pinned (`fit`).
+        // (corpus:"Test DotNet Value Kinds"/QA_StringResult_IntoSecretText, QA_StringResult_IntoSecretText). Another kind is not pinned (`fit`).
         if matches!(t, RtType::Library(k) if k.as_str() == "SecretText") {
             let content = match &v {
                 Value::Null if self.dotnet.null_string => Some(String::new()),
@@ -1846,7 +1852,7 @@ impl Session {
 
     /// `Expr::DotNetOperand`: the run-time kind of a `DotNet` value says what it is (ADR-024).
     /// The kinds the host returns by value are the AL values of the marshalling table
-    /// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+    /// (corpus:"Test DotNet Value Kinds", codeunit 61400,
     /// `ClrResults_ReadAsTheirAlKind`). An object is refused naming its CLR type; a null object is
     /// refused too, because `StrLen` and `Format` of one raise an error `asserterror` cannot catch
     /// and the other uses are not pinned.
@@ -1878,7 +1884,7 @@ impl Session {
             Value::DotNet(o) => match (&o.kind, how) {
                 (_, U::Variant) => Ok(Value::DotNet(o)),
                 // Order operators keep an enum an enum: `dotnet_order` compares members of one enum by number
-                // (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeOrder.al).
+                // (corpus:"LT XmlNodeType Order").
                 (DotNetKind::Enum { .. }, U::Order) => Ok(Value::DotNet(o)),
                 (DotNetKind::Enum { ordinal, .. }, U::Enum) => Ok(match i32::try_from(*ordinal) {
                     Ok(i) => Value::Integer(i),
@@ -1900,11 +1906,11 @@ impl Session {
 }
 
 /// `=` with a settled `DotNet` operand: two texts compare as CLR strings, so by case
-/// (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, codeunit 61400,
+/// (corpus:"Test DotNet Value Kinds", codeunit 61400,
 /// `IntegerProperties_TakePartInIntegerExpressions_AndStringCompareIsCaseSensitive`); any other
 /// pair compares as AL does.
 /// `<`, `<=`, `>`, `>=` with a settled `DotNet` operand. Two members of one .NET enum order by number
-/// (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/XmlNodeTypeOrder.al: `Element < Attribute`,
+/// (corpus:"LT XmlNodeType Order": `Element < Attribute`,
 /// `Attribute > Element`, `Element <= Element` are Yes). Two texts order as .NET orders them only when
 /// that is certain: the corpus pins lower case ASCII words (DotNetOperandStringLess.al, 61407), where an ordinal
 /// and a culture order agree, so any text with another character, or where the ordinal order and AL's
@@ -2068,7 +2074,7 @@ fn kind_of(v: &Value) -> &'static str {
 pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
     use RtType as T;
     // A .NET Int64 into an Integer: the number when it fits, else an overflow error and the slot keeps its value
-    // (tests/al-language-onprem-dotnet/dotnet/dotnet-int64/Y51DotNetInt64IntoInteger.al:49-175, also through a var parameter).
+    // (corpus:"LT Y51 DotNet Int64"/DnInt64_IntoInteger_InRange, corpus:"LT Y51 DotNet Int64"/TryAssign, corpus:"LT Y51 DotNet Int64"/Assign, corpus:"LT Y51 DotNet Int64"/DnInt64_IntoInteger_OutOfRange, corpus:"LT Y51 DotNet Int64"/GetLen, corpus:"LT Y51 DotNet Int64"/DnZipEntryLength_IntoIntegerVarParam, also through a var parameter).
     if let (Value::BigInteger(n), T::Integer) = (&v, t) {
         return match i32::try_from(*n) {
             Ok(i) => Ok(Value::Integer(i)),
@@ -2098,7 +2104,7 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
             | (Value::Duration(_), T::Duration)
             | (Value::Guid(_), T::Guid)
     ) || (matches!(t, T::DotNet(_)) && boxed_clr_type(&v).is_some())
-        // A .NET enum into an Integer or a BigInteger: its number (`ops::convert`, SgDotNetEnumToInteger.al:42-122).
+        // A .NET enum into an Integer or a BigInteger: its number (`ops::convert`, corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_IntoInteger, corpus:"LT SG DotNet Enum Integer"/TryParse, corpus:"LT SG DotNet Enum Integer"/SG_DotNetEnum_JTokenTypeIntoInteger).
         || (matches!(t, T::Integer | T::BigInteger)
             && matches!(&v, Value::DotNet(o) if matches!(o.kind, DotNetKind::Enum { .. })));
     if !ok {
@@ -2145,9 +2151,9 @@ const WORKSHEET_READER: &str = "Microsoft.Dynamics.Nav.OpenXml.Spreadsheet.Works
 
 /// The types whose `Clear` only unassigns the variable: the object is not disposed, and another variable or an object that holds
 /// it keeps using it. A Reference after Clear: IsNull, still counted in the SignedXml it was added to, a second variable reads its
-/// Uri and transforms, Clear twice is fine (al-language-onprem-dotnet dotnet/dotnet/ClearSignedXmlReference.al:144-180, steps 1, 2,
+/// Uri and transforms, Clear twice is fine (al-language-onprem-dotnet corpus:"LT CSR Clear Xml Reference"/Clear_ReferenceAddedToSignedXml_SignatureStillComputes, corpus:"LT CSR Clear Xml Reference"/Clear_Reference_OtherHolders, corpus:"LT CSR Clear Xml Reference"/Clear_Reference_NeverAdded_NeverAssigned_Twice, steps 1, 2,
 /// 3 and 7, AL Runner issue 7394; System Application's "SignedXml Impl." clears its Reference after AddReference). A SignedXml
-/// after Clear: a second variable still computes the signature (:157-167, step 5). Clear of the RSA key disposes it (:151-152, step
+/// after Clear: a second variable still computes the signature (corpus:"LT CSR Clear Xml Reference"/Clear_Reference_OtherHolders, step 5). Clear of the RSA key disposes it (corpus:"LT CSR Clear Xml Reference"/Clear_ReferenceAddedToSignedXml_SignatureStillComputes, step
 /// 6), so key types are not listed.
 const CLEAR_ONLY_UNASSIGNS: &[&str] = &[
     "System.Security.Cryptography.Xml.Reference",

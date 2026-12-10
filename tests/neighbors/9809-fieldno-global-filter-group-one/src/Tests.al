@@ -11,6 +11,7 @@ table 97929 "FNN Row Nine" { fields { field(1; No; Integer) { } field(2; Qty; In
 table 97930 "FNN Row Ten" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97931 "FNN Row Eleven" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 97932 "FNN Row Twelve" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 97934 "FNN Row Thirteen" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 page 97933 "FNN Rows" { PageType = List; SourceTable = "FNN Row Twelve"; UsageCategory = None;
     layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Qty; Rec.Qty) { } } } }
     trigger OnOpenPage() begin Rec.FilterGroup(1); Rec.SetRange(Qty, 3, 5); Rec.FilterGroup(0); end; }
@@ -137,6 +138,17 @@ codeunit 97924 "FNN Tests"
     begin
         Rows.OpenView();
         Rows.Close();
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure FieldNo_FreshVariable_TemporaryRecordRefViewInGroup1()
+    var RecRef: RecordRef; Fresh: Record "FNN Row Thirteen";
+    begin
+        RecRef.Open(Database::"FNN Row Thirteen", true);
+        RecRef.FilterGroup(1);
+        RecRef.SetView('WHERE(Qty=FILTER(>=3))');
+        RecRef.FilterGroup(0);
         if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
     end;
 }

@@ -35,7 +35,7 @@ impl Session {
     ///
     /// A tree Worksheet (`temp_tree_worksheet_in_key`) is pinned on a row its Rec's primary key has only. So is a Worksheet without
     /// a tree, by OpenView, Page.Run, RunModal and in lookup mode, with OnNextRecord too: SetCurrentKey(Name) and Get(B) open on
-    /// B and read as above (pages/onopenpage-moves-rec/QrMovedTests.al QR_TempWs_OpenView_KeyGet
+    /// B and read as above (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_KeyGet
     /// `O:B;R:B;R:B;R:A;R:B;R:C;R:D;R:B;R:B;R:B;C:B;`, _PageRun_KeyGet, _RunModal_KeyGet, _LookupMode_KeyGet,
     /// QR_TempWsNext_OpenView_KeyGet, QR_TempWsNext_LookupMode_KeyGet, writer Y57).
     pub(super) fn temp_list_key_open(&mut self, st: &St) -> Result<TempListKeyOpen, Signal> {
@@ -101,9 +101,9 @@ impl Session {
     /// A Worksheet with a tree repeater (ShowAsTree) over a temporary source, run modally outside lookup mode, without
     /// OnFindRecord or OnNextRecord, whose OnOpenPage left Rec in a key other than the primary key. Its OnOpenPage filled it and
     /// left Rec on the last row it inserted; the page opens on that row and reads as a list in such a key does: the row first,
-    /// the rows above it, then the row three times (pages/tree-expand-leaf/Y50TreeExpandLeaf.al:263
-    /// G517_Flat_ExpandTrueOnFirst_ThenNext `No/30:agr 30;agr 30;agr 20;agr 10;agr 30;agr 30;agr 30;agcr 30`, :296 MIXED on 40,
-    /// :351 the tree without row triggers or TreeInitialState on 30). Without a tree see `temp_list_key_open`.
+    /// the rows above it, then the row three times (corpus:"LT Y50 TE Tests"/G517_Flat_ExpandTrueOnFirst_ThenNext
+    /// G517_Flat_ExpandTrueOnFirst_ThenNext `No/30:agr 30;agr 30;agr 20;agr 10;agr 30;agr 30;agr 30;agcr 30`, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueOnLeafLevel0 MIXED on 40,
+    /// corpus:"LT Y50 TE Tests"/G517_W2_Flat_ExpandTrueOnLeaf the tree without row triggers or TreeInitialState on 30). Without a tree see `temp_list_key_open`.
     pub(super) fn temp_tree_worksheet_in_key(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let s = st.borrow();
@@ -126,7 +126,7 @@ impl Session {
 
     /// A temporary Worksheet (not a tree) whose OnOpenPage left Rec on the last row of the view (one row read at the open) serves the open read
     /// from OnNextRecord as on another row: it steps back over the rows above and reads Rec's row twice
-    /// (pages/onopenpage-moves-rec/QrMovedTests.al QR_TempWsNext_OpenView_NoMove
+    /// (corpus:"LT QR Moved Tests" QR_TempWsNext_OpenView_NoMove
     /// `O:D;R:D;N:D|1>0;N:C|-1>-1;R:C;N:B|-1>-1;R:B;N:A|-1>-1;R:A;N:A|-1>0;R:D;R:D;C:D;`, writer Y57). `rows_read` 1 also asks
     /// whether Next from the last row onto the new-row line skips OnNextRecord: it does there (`next log` `C:;`).
     pub(in crate::pages) fn temp_worksheet_last_row_open(&self, st: &St, rows_read: usize) -> bool {
@@ -138,7 +138,7 @@ impl Session {
 
     /// A temporary Worksheet with OnNextRecord whose OnOpenPage changed its key and left Rec on a row (`temp_list_key_open`):
     /// the open reads Rec's row once more after the rows above it, and Next and Previous read each row once more, as a list
-    /// without OnNextRecord does in such a key (QrMovedTests.al QR_TempWsNext_OpenView_KeyGet `...;N:D|-1>0;R:B;R:B;R:B;C:B;`,
+    /// without OnNextRecord does in such a key (corpus:"LT QR Moved Tests" QR_TempWsNext_OpenView_KeyGet `...;N:D|-1>0;R:B;R:B;R:B;C:B;`,
     /// `next log` `R:A;R:A;R:A;C:A;`, QR_TempWsNext_LookupMode_KeyGet, writer Y57).
     pub(in crate::pages) fn temp_worksheet_next_in_key(&self, st: &St) -> bool {
         st.borrow().temp_reads_once_more

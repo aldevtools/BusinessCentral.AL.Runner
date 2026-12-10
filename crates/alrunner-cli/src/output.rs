@@ -508,6 +508,18 @@ pub fn tdd_block(results: &[&TestResult], all: &[String]) -> Vec<String> {
     out
 }
 
+/// How a row of `tests[]` names its test: `name`, `codeunit`, `codeunitName`, `method`; also a test of serve's
+/// `listTests` (al-runner issue 10245).
+pub fn test_identity(codeunit: u32, codeunit_name: &str, test: &str) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::json;
+    let mut t = serde_json::Map::new();
+    t.insert("name".into(), json!(crate::run::qualified(codeunit, test)));
+    t.insert("codeunit".into(), json!(codeunit));
+    t.insert("codeunitName".into(), json!(codeunit_name));
+    t.insert("method".into(), json!(test));
+    t
+}
+
 /// One row of `tests[]` of the `--output-json` document, also the body of a `test` line of `al-runner serve`.
 pub fn json_row(
     codeunit: u32,
@@ -518,11 +530,7 @@ pub fn json_row(
     time: std::time::Duration,
 ) -> serde_json::Map<String, serde_json::Value> {
     use serde_json::json;
-    let mut t = serde_json::Map::new();
-    t.insert("name".into(), json!(format!("Codeunit{codeunit}.{test}")));
-    t.insert("codeunit".into(), json!(codeunit));
-    t.insert("codeunitName".into(), json!(codeunit_name));
-    t.insert("method".into(), json!(test));
+    let mut t = test_identity(codeunit, codeunit_name, test);
     let (status, message) = match outcome {
         Outcome::Pass => ("pass", None),
         Outcome::Fail(m) => ("fail", Some(m.clone())),
@@ -549,6 +557,38 @@ pub fn json_row(
         t.insert("stackTrace".into(), json!(stack_lines(call_stack).join("\n")));
     }
     t
+}
+
+/// The `frames` of a failed test's line (issue 9985): one object per line of `stackFrames`, in its order (innermost
+/// first). `name` is `Object.Routine`, as the debugger names a frame; `objectType` is BC's name of the kind, as the stack
+/// text and a profile have it (`CodeUnit`, `Table`, ...); `objectId` is left out for an object without one. `file`
+/// (named as `coverage[].file` is), `line` and `column` are where the statement the frame was running starts: the
+/// `Error` call in the innermost frame, the call of the next frame in the others; all three are left out where the run
+/// has no source of it, or `files` no name for its app (`coverage::AppFiles::absolute`).
+pub fn frames_json(
+    frames: &[al_testrun::events::FrameAt],
+    files: &dyn Fn(usize, &str) -> Option<String>,
+) -> serde_json::Value {
+    use serde_json::json;
+    let list = frames.iter().map(|f| {
+        let mut m = serde_json::Map::new();
+        m.insert("name".into(), json!(format!("{}.{}", f.object_name, f.routine)));
+        m.insert(
+            "objectType".into(),
+            json!(al_testrun::profiling::bc_object_type(f.object_kind)),
+        );
+        if let Some(id) = f.object_id {
+            m.insert("objectId".into(), json!(id));
+        }
+        m.insert("routine".into(), json!(f.routine));
+        if let Some((at, file)) = (f.at.as_ref()).and_then(|at| Some((at, files(at.app, &at.file)?))) {
+            m.insert("file".into(), json!(file));
+            m.insert("line".into(), json!(at.line));
+            m.insert("column".into(), json!(at.column));
+        }
+        serde_json::Value::Object(m)
+    });
+    serde_json::Value::Array(list.collect())
 }
 
 /// The clock that stopped a test the time limit stopped (issue 5793): `virtual` when the time its `Sleep` calls asked
@@ -859,6 +899,7 @@ pub(crate) mod tests {
             test: test.into(),
             outcome,
             call_stack: String::new(),
+            frames: Vec::new(),
             assumptions: Vec::new(),
             time: std::time::Duration::ZERO,
             coverage: Vec::new(),

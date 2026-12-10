@@ -1,5 +1,5 @@
 //! Clear of an XmlElement, XmlNode and XmlDocument variable (corpus branch al-runtime-rs-staging-ul at b753d3fb7a,
-//! xml/xml/UlClearXmlRef.al, codeunit 90420): the cleared variable reads as an unassigned one, and another
+//! corpus:"LT UL Clear Xml Ref", codeunit 90420): the cleared variable reads as an unassigned one, and another
 //! variable that holds the same node or document keeps it.
 
 use al_testkit::text;
@@ -104,7 +104,7 @@ fn run(body: &str) -> String {
 
 const NOT_INIT: &str = "Microsoft.Dynamics.Nav.Runtime.NavXmlElement variable not initialized.|NotInitialized";
 
-// UlClearXmlRef.al ClearXmlElement_SecondVariable.
+// corpus:"LT UL Clear Xml Ref" ClearXmlElement_SecondVariable.
 #[test]
 fn a_cleared_element_is_unassigned_and_another_variable_keeps_the_node() {
     let r = run("procedure F(): Text
@@ -134,7 +134,7 @@ fn a_cleared_element_is_unassigned_and_another_variable_keeps_the_node() {
     assert_eq!(r, format!("{NOT_INIT}#child#child#<child />#1#again"));
 }
 
-// UlClearXmlRef.al ClearXmlElement_NeverAssigned.
+// corpus:"LT UL Clear Xml Ref" ClearXmlElement_NeverAssigned.
 #[test]
 fn a_cleared_unassigned_element_stays_unassigned() {
     let r = run("procedure F(): Text
@@ -149,7 +149,7 @@ fn a_cleared_unassigned_element_stays_unassigned() {
     assert_eq!(r, format!("{NOT_INIT}#{NOT_INIT}"));
 }
 
-// UlClearXmlRef.al ClearXmlNode_SecondVariable.
+// corpus:"LT UL Clear Xml Ref" ClearXmlNode_SecondVariable.
 #[test]
 fn a_cleared_node_is_empty_and_another_variable_keeps_the_node() {
     let r = run("procedure F(): Text
@@ -170,7 +170,7 @@ fn a_cleared_node_is_empty_and_another_variable_keeps_the_node() {
     );
 }
 
-// UlClearXmlRef.al ClearXmlDocument_SecondVariable.
+// corpus:"LT UL Clear Xml Ref" ClearXmlDocument_SecondVariable.
 #[test]
 fn a_cleared_document_is_unassigned_and_another_variable_keeps_the_document() {
     let r = run("procedure F(): Text
@@ -196,7 +196,7 @@ fn a_cleared_document_is_unassigned_and_another_variable_keeps_the_document() {
     );
 }
 
-// xml/XmlElement.al:815-836 Default_Element_Uninitialized: Name, Add, InnerText and WriteTo of an unassigned element.
+// corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized: Name, Add, InnerText and WriteTo of an unassigned element.
 #[test]
 fn an_unassigned_element_raises_not_initialized() {
     let r = run("procedure F(): Text

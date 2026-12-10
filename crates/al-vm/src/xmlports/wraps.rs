@@ -1,5 +1,5 @@
 //! Text elements with content inside a table element, beyond the shapes of `shape.rs` (xmlports/shapes-properties/
-//! Y60XpTextInTable.al; the same shapes as al-sema xmlports `containers`).
+//! corpus:"LT Y60 TT Tests"; the same shapes as al-sema xmlports `containers`).
 
 use super::*;
 
@@ -16,7 +16,7 @@ pub(super) fn table_wrap(schema: &Schema, c: usize) -> bool {
 
 /// A text element right below table element `table` whose child nodes are field elements of that table (with only attributes
 /// below them, at least one) and `table_wrap` text elements: `Info > Name (unit), Note, Sub > Child`. Also text elements of only
-/// text attributes and table elements without LinkTable (xmlports/shapes-properties/Y67XpWrapperInTable.al:533-604
+/// text attributes and table elements without LinkTable (corpus:"LT Y67 WT Tests"
 /// `membership > loyalty, counts, Entry`).
 pub(super) fn field_wrap(schema: &Schema, c: usize, table: usize) -> bool {
     let n = schema.node(c);
@@ -65,9 +65,9 @@ pub(super) fn attributed_leaves(schema: &Schema, c: usize) -> bool {
 impl Session {
     /// Export of a `table_wrap` right below a table element or below a `field_wrap`, or of a `field_wrap`: its OnBeforePassVariable,
     /// then its nodes in schema order. A table element below it without LinkTable lists all its rows under every row above, and
-    /// one without rows leaves the text element empty (Y60XpTextInTable.al TextWrap_Table_Nested_Export, TextWrap_Q3_NoRows
+    /// one without rows leaves the text element empty (corpus:"LT Y60 TT Tests" TextWrap_Table_Nested_Export, TextWrap_Q3_NoRows
     /// `<Wrap />`, TextWrap_Info_Fields_Sub_Export `row H1;a;b;info;unit;sub;child 1;child 2;`). Skip in a `field_wrap` leaves it
-    /// out with all below it, whose triggers do not run (Y67XpWrapperInTable.al Temp_NoOuterRow_And_SkipWrapper_Export
+    /// out with all below it, whose triggers do not run (corpus:"LT Y67 WT Tests" Temp_NoOuterRow_And_SkipWrapper_Export
     /// `resp H1;inst;status;membership;`); in a `table_wrap`, and its own text, are not pinned.
     pub(super) fn xp_export_wrap(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<Option<Elem>, Signal> {
         let own = self.xp_pass_variable(inst, schema, node)?;
@@ -93,7 +93,7 @@ impl Session {
     }
 
     /// Import of an `attributed_leaves` element: its attributes, then its elements in document order (an attributed one with its
-    /// attributes before its text), then its own OnAfterAssignVariable with its own text (Y60XpTextInTable.al
+    /// attributes before its text), then its own OnAfterAssignVariable with its own text (corpus:"LT Y60 TT Tests"
     /// TextWrap_Attr_Leaves_Import `kind=k;code=c;lang=en;title=t;ticket=[];ins C;`; a missing attribute of the inner element:
     /// `The required attribute 'lang' is missing.`). Elements inside the inner element are not pinned.
     pub(super) fn xp_import_attributed_leaves(

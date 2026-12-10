@@ -1,0 +1,9 @@
+# key	entry
+# Main refuses RelationFieldNo of a TableRelation without a field when the source Code[n] field is a FlowFilter or its length differs from
+# the target key. Head answers 0 for the shapes corpus PR 1750 measured, through the assumption. The other shapes stay refused on both.
+NB SL Tests::Measured_FlowFilter2048	ASSUMED relation-field-no-source-lengths (corpus PR 1750, FieldTable_NoField_FlowFilterLengthsOntoCode10Key)
+NB SL Tests::Measured_FlowFilter250	ASSUMED relation-field-no-source-lengths (corpus PR 1750, FieldTable_NoField_FlowFilterLengthsOntoCode10Key)
+NB SL Tests::Measured_Normal50	ASSUMED relation-field-no-source-lengths (corpus PR 1750, FieldTable_NoField_NormalLengthsOntoCode10Key)
+NB SL Tests::Measured_FlowFilter2048ToCode20	ASSUMED relation-field-no-source-lengths (corpus PR 1750, FieldTable_NoField_FlowFilterCode2048OntoOtherKeys)
+NB SL Tests::Measured_FlowFilter2048ConstWhere	ASSUMED relation-field-no-source-lengths (corpus PR 1750, FieldTable_NoField_FlowFilterOtherTypesAndWhere)
+NB SL Tests::Control_NamedField	PINNED corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithField a TableRelation that names a field gives that field number (1); no longer runs after a refused test

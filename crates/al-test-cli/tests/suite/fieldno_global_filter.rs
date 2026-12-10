@@ -96,6 +96,8 @@ table 70981 "FS Row B" { fields { field(1; No; Integer) { } field(2; Qty; Intege
 table 70982 "FS Row C" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70983 "FS Row D" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 table 70984 "FS Row E" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70987 "FS Row F" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
+table 70988 "FS Row G" { fields { field(1; No; Integer) { } field(2; Qty; Integer) { } } keys { key(PK; No) { } } }
 page 70985 "FS Rows" { PageType = List; SourceTable = "FS Row E"; UsageCategory = None;
     layout { area(Content) { repeater(R) { field(No; Rec.No) { } field(Qty; Rec.Qty) { } } } }
     trigger OnOpenPage() begin Rec.FilterGroup(1); Rec.SetRange(Qty, 3, 5); Rec.FilterGroup(0); end; }
@@ -147,6 +149,29 @@ codeunit 70986 S
     end;
 
     [Test]
+    procedure TemporaryRecordRefSetRange()
+    var RecRef: RecordRef; FRef: FieldRef; Fresh: Record "FS Row F";
+    begin
+        RecRef.Open(Database::"FS Row F", true);
+        RecRef.FilterGroup(1);
+        FRef := RecRef.Field(2);
+        FRef.SetRange(3, 5);
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
+    procedure TemporaryRecordRefSetView()
+    var RecRef: RecordRef; Fresh: Record "FS Row G";
+    begin
+        RecRef.Open(Database::"FS Row G", true);
+        RecRef.FilterGroup(1);
+        RecRef.SetView('WHERE(Qty=FILTER(>=3))');
+        RecRef.FilterGroup(0);
+        if Fresh.FieldNo(Qty) <> 2 then Error('FieldNo');
+    end;
+
+    [Test]
     procedure PageRecOnOpenPage()
     var Rows: TestPage "FS Rows"; Fresh: Record "FS Row E";
     begin
@@ -160,11 +185,13 @@ codeunit 70986 S
 #[test]
 fn the_other_group_1_setters_run_when_a_cell_measured_them_and_the_rest_refuse() {
     let o = al_testkit::outcomes_and_marks_in(OTHER_SETTERS, "S");
-    assert_eq!(o.len(), 5, "{o:?}");
+    assert_eq!(o.len(), 7, "{o:?}");
     for (name, outcome, marks) in &o {
         let (want_pass, want_marks) = match name.as_str() {
             "RecordRefSetView" => (true, vec![]),
-            "TemporaryRangeOfThree" => (false, vec![]),
+            "TemporaryRangeOfThree" | "TemporaryRecordRefSetRange" => (false, vec![]),
+            // Main's result, the FieldNo exception is not reached: no entry records this setter.
+            "TemporaryRecordRefSetView" => (true, vec![Assumption::RanAfterRefusedStep]),
             "FieldRefSetRange" => (true, vec![Assumption::FieldNoIgnoresGlobalFilterGroupOne]),
             _ => (
                 true,

@@ -1,7 +1,7 @@
 //! A list computes each control whose source is a function or an expression once per row, when it reads its rows: after
 //! that row's OnAfterGetRecord. A read shows the value of the row the cursor stands on, also after FindFirstField and Next,
-//! which run no trigger and no control function (testpage/Y14PageTriage.al:241 Trapped_FindFirstField_FunctionControl,
-//! :274 OpenView_FindFirstField_FunctionControl, corpus master).
+//! which run no trigger and no control function (corpus:"LT Y14 PG Tests"/Trapped_FindFirstField_FunctionControl Trapped_FindFirstField_FunctionControl,
+//! corpus:"LT Y14 PG Tests"/OpenView_FindFirstField_FunctionControl OpenView_FindFirstField_FunctionControl, corpus master).
 
 const SRC: &str = r#"
 table 69960 "RX T" { fields { field(1; Code; Code[10]) { } field(2; Store; Text[20]) { } } keys { key(PK; Code) { } } }

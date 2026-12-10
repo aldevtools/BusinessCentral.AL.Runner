@@ -2,13 +2,14 @@
 //! `OnBeforeDelete`, `OnDelete`, `OnAfterDelete`) outside the call shapes `insert_delete_xrec.rs` serves: every read of it
 //! refuses.
 //!
-//! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (record/TestXRecContracts.al:77-161,
-//! record/TestXRecStampFields.al:38-73) and in a table extension's `OnAfterModify` (table-objects/extensions/
-//! TestTableExtensionTableTriggers_Tests.al:183). The table extension fixture that logs its insert and delete triggers
+//! What is pinned nearby: xRec in the table's own `OnInsert`, `OnModify`, `OnDelete` and `OnRename` (corpus:"Test xRec Contracts",
+//! corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert, corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecAutoIncrementKeyIsZeroInOnInsert) and in a table extension's `OnAfterModify` (table-objects/extensions/
+//! corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec). The table extension fixture that logs its insert and delete triggers
 //! (_fixtures/tables/ALTTriggeredOrder.TableExt.al:52-89, :139-176) does not read xRec there. Before this rule `OnAfterInsert` got the
 //! blank xRec of a plain call, and an outside report (al-runner issue 8986) shows BC code that needs xRec to equal Rec there.
 //!
-//! The trigger gets a blank xRec marked [`XREC_OF_EXT_INSERT_DELETE_TRIGGER`] (`RecordState::unpinned_buffer`). Neither its
+//! The trigger gets a blank xRec marked with an [`ExtXrecMiss`] (`RecordState::unpinned_buffer`; the text names the first fact
+//! of the measured call shape that does not hold, the refusal is the same for each). Neither its
 //! buffer nor its view (filters, key, temporary table) is measured, so a field read, `Format`, a copy, a field write and every
 //! record method on it refuse, `Get` and the methods that read only the view among them (`records.rs` `buffer_read_refused`,
 //! `copy_refused_mark`, `held_part_field_write`, `Session::unpinned_buffer_op`). A procedure of the table or of a table
@@ -56,8 +57,118 @@ pub(crate) enum WatchedBy {
     InsertDeleteCall(super::insert_delete_cells::CellReads),
 }
 
-/// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger.
-pub(crate) const XREC_OF_EXT_INSERT_DELETE_TRIGGER: &str = "xRec in a table extension's insert or delete trigger (OnBeforeInsert, OnInsert, OnAfterInsert, OnBeforeDelete, OnDelete, OnAfterDelete): the corpus does not measure what it holds";
+/// The `RecordState::unpinned_buffer` reason of xRec in a table extension's insert or delete trigger, naming fact `$fact`.
+macro_rules! ext_trigger_mark {
+    ($fact:literal) => {
+        concat!(
+            "xRec in a table extension's insert or delete trigger (OnBeforeInsert, OnInsert, OnAfterInsert, OnBeforeDelete, ",
+            "OnDelete, OnAfterDelete): the corpus does not measure what it holds (",
+            $fact,
+            ")"
+        )
+    };
+}
+
+/// Why a table extension's insert or delete trigger gets the refusing xRec: the first fact of the measured call shape
+/// (`insert_delete_xrec.rs` `Session::insert_delete_call`, `Session::call_miss_now`) that does not hold. Each gives the same
+/// refusal; its text names the fact, so a not-run test tells which fact to measure (diagnostics, ADR-009).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ExtXrecMiss {
+    NotAlStatement,
+    InTryFunction,
+    NoTestMethod,
+    TriggerFrame,
+    EventFrame,
+    AttributeFrame,
+    RecordMarked,
+    FieldsFromOther,
+    CopiedIn,
+    LoadFields,
+    OtherCompany,
+    Marks,
+    KeyOrder,
+    Filters,
+    RecTouched,
+    XrecChanged,
+    ViewChanged,
+    /// A procedure called on Rec while the trigger of a measured call runs, outside the calls `write_call_xrec.rs` `write_call_proc_xrec` serves.
+    ProcOfTrigger,
+    /// No extension declares an insert or delete trigger and the table sits outside the placements main measured
+    /// (`insert_delete_xrec.rs` `Session::insert_delete_call`); no extension trigger carries the mark.
+    NoExtensionTrigger,
+}
+
+impl ExtXrecMiss {
+    const ALL: [Self; 19] = [
+        Self::NotAlStatement,
+        Self::InTryFunction,
+        Self::NoTestMethod,
+        Self::TriggerFrame,
+        Self::EventFrame,
+        Self::AttributeFrame,
+        Self::RecordMarked,
+        Self::FieldsFromOther,
+        Self::CopiedIn,
+        Self::LoadFields,
+        Self::OtherCompany,
+        Self::Marks,
+        Self::KeyOrder,
+        Self::Filters,
+        Self::RecTouched,
+        Self::XrecChanged,
+        Self::ViewChanged,
+        Self::ProcOfTrigger,
+        Self::NoExtensionTrigger,
+    ];
+
+    /// The `RecordState::unpinned_buffer` reason of the trigger's xRec.
+    pub(crate) const fn mark(self) -> &'static str {
+        match self {
+            Self::NotAlStatement => {
+                ext_trigger_mark!(
+                    "not a statement of AL code on a Record variable: RecordRef, a page, a report or an XmlPort"
+                )
+            }
+            Self::InTryFunction => ext_trigger_mark!("the call runs in a TryFunction"),
+            Self::NoTestMethod => ext_trigger_mark!("no [Test] method runs below the call"),
+            Self::TriggerFrame => ext_trigger_mark!("a trigger runs between the [Test] method and the call"),
+            Self::EventFrame => {
+                ext_trigger_mark!("an event subscriber or publisher runs between the [Test] method and the call")
+            }
+            Self::AttributeFrame => {
+                ext_trigger_mark!("a procedure that declares an attribute runs between the [Test] method and the call")
+            }
+            Self::RecordMarked => ext_trigger_mark!("the record holds a buffer the corpus does not measure"),
+            Self::FieldsFromOther => ext_trigger_mark!(
+                "a :=, TransferFields, RecordRef.SetTable, Page.GetRecord or Page.SetSelectionFilter wrote the record"
+            ),
+            Self::CopiedIn => ext_trigger_mark!("a Copy into the record"),
+            Self::LoadFields => ext_trigger_mark!("SetLoadFields on the record"),
+            Self::OtherCompany => ext_trigger_mark!("the record is of another company"),
+            Self::Marks => ext_trigger_mark!("marks without MarkedOnly, or MarkedOnly without marks"),
+            Self::KeyOrder => ext_trigger_mark!("an adhoc key or descending order on the record"),
+            Self::Filters => {
+                ext_trigger_mark!("a filter form or filter group on the record the corpus does not measure")
+            }
+            Self::RecTouched => ext_trigger_mark!("a record method ran on Rec since the call"),
+            Self::XrecChanged => ext_trigger_mark!("an earlier trigger changed the xRec it got"),
+            Self::ViewChanged => ext_trigger_mark!("Rec's view changed since the call"),
+            Self::ProcOfTrigger => {
+                ext_trigger_mark!(
+                    "a procedure called on Rec while the trigger runs, in a chain the corpus does not measure"
+                )
+            }
+            Self::NoExtensionTrigger => {
+                ext_trigger_mark!("no extension declares an insert or delete trigger, outside the measured placements")
+            }
+        }
+    }
+
+    /// Whether `why` is the mark of one of the facts.
+    pub(crate) fn is_mark(why: &str) -> bool {
+        Self::ALL.iter().any(|m| m.mark() == why)
+    }
+}
 
 /// The `RecordState::unpinned_buffer` reason of xRec in a table's own `OnInsert` or `OnDelete` after a table extension's
 /// `OnBeforeInsert` or `OnBeforeDelete`, in a shape corpus PR 1611 does not measure.
@@ -65,7 +176,7 @@ pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnI
 
 /// Whether `why` is a mark of this module.
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    why == XREC_OF_EXT_INSERT_DELETE_TRIGGER || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,
@@ -249,32 +360,40 @@ impl Session {
     }
 
     /// Runs the table extension trigger `name` (an insert or delete trigger) of every extension of `t` with an xRec whose reads
-    /// refuse (see the module comment).
+    /// refuse (see the module comment), marked with `miss`.
     pub(crate) fn run_ext_trigger_unmeasured_xrec(
         &mut self,
         t: &TableDef,
         name: &str,
         rec: &Rec,
+        miss: ExtXrecMiss,
     ) -> Result<(), Signal> {
         if !self.table_extended(t) {
             return Ok(());
         }
         let x = Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec());
-        x.borrow_mut().unpinned_buffer = Some(XREC_OF_EXT_INSERT_DELETE_TRIGGER);
+        x.borrow_mut().unpinned_buffer = Some(miss.mark());
         self.ext_xrec_triggers += 1;
         let r = self.run_ext_trigger(t, name, rec, Some(&x));
         self.ext_xrec_triggers -= 1;
         r
     }
 
-    /// Whether a table extension's insert or delete trigger runs on `rc` (a record of table `table`): its xRec carries
-    /// [`XREC_OF_EXT_INSERT_DELETE_TRIGGER`], and so does the xRec of a procedure called on `rc` (`running_call_xrec.rs`).
-    /// A counter (`Session::ext_xrec_triggers`) keeps the scan off the calls made while no such trigger runs.
-    pub(super) fn ext_trigger_xrec_running(&self, table: usize, rc: &Rec) -> bool {
-        self.ext_xrec_triggers > 0
-            && self.running_xrecs(table, rc).iter().any(|(_, x)| {
-                matches!(x.borrow().unpinned_buffer, Some(w) if w == XREC_OF_EXT_INSERT_DELETE_TRIGGER
-                        || w == super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL)
+    /// The mark of the xRec of a procedure called on `rc` (a record of table `table`) while a table extension's insert or delete
+    /// trigger runs on it (`running_call_xrec.rs`), or `None` when none runs: the trigger's [`ExtXrecMiss`] mark, or
+    /// [`ExtXrecMiss::ProcOfTrigger`] in a measured call (the trigger's xRec marked `XREC_OF_INSERT_DELETE_CALL`). A counter
+    /// (`Session::ext_xrec_triggers`) keeps the scan off the calls made while no such trigger runs.
+    pub(super) fn ext_trigger_xrec_running(&self, table: usize, rc: &Rec) -> Option<&'static str> {
+        if self.ext_xrec_triggers == 0 {
+            return None;
+        }
+        let served = super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
+        self.running_xrecs(table, rc)
+            .iter()
+            .find_map(|(_, x)| match x.borrow().unpinned_buffer {
+                Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
+                Some(w) if w == served => Some(ExtXrecMiss::ProcOfTrigger.mark()),
+                _ => None,
             })
     }
 }

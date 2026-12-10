@@ -112,35 +112,48 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
                 ir::PropVal::Ext(..) => return None,
             }
         }
-        let part =
-            match (c.part_page, &c.part_link) {
-                (None, None) => String::new(),
-                (Some(p), link) => {
-                    let mut s = format!(" page {}", program.objects.get(p)?.name);
-                    if let Some(l) = link {
-                        let part_table = program.objects.get(p)?.rec_slot.and_then(|s| {
-                            match program.objects[p].globals.get(s)?.ty {
+        let part = match (c.part_page, &c.part_link) {
+            (None, None) => String::new(),
+            (Some(p), link) => {
+                let mut s = format!(" page {}", program.objects.get(p)?.name);
+                if let Some(l) = link {
+                    // The part's table, read at the first entry: a part over no table has a link without entries (al-runner
+                    // issue 10340).
+                    let part_table = || {
+                        program
+                            .objects
+                            .get(p)?
+                            .rec_slot
+                            .and_then(|s| match program.objects[p].globals.get(s)?.ty {
                                 RtType::Record(t, _) => program.objects.get(t as usize)?.table.as_ref(),
                                 _ => None,
+                            })
+                    };
+                    if l.view.is_some() || l.provider.is_some() || !l.enum_values.is_empty() {
+                        return None;
+                    }
+                    for (at, e) in l.entries.iter().enumerate() {
+                        let part_table = part_table()?;
+                        match e {
+                            ir::LinkEntry::Field(pf, hf) => {
+                                s += &format!(
+                                    " link {} = field({})",
+                                    part_table.fields.get(*pf)?.name,
+                                    table?.fields.get(*hf)?.name
+                                )
                             }
-                        })?;
-                        if l.view.is_some() || l.provider.is_some() || !l.consts.is_empty() || !l.enum_values.is_empty()
-                        {
-                            return None;
-                        }
-                        for e in &l.entries {
-                            let ir::LinkEntry::Field(pf, hf) = e else { return None };
-                            s += &format!(
-                                " link {} = field({})",
-                                part_table.fields.get(*pf)?.name,
-                                table?.fields.get(*hf)?.name
-                            );
+                            // A `const(...)` entry, with its text as the lowering keeps it.
+                            ir::LinkEntry::Filter(pf, text) if l.consts.contains(&at) && !l.not_blank.contains(&at) => {
+                                s += &format!(" link {} = const({text})", part_table.fields.get(*pf)?.name)
+                            }
+                            _ => return None,
                         }
                     }
-                    s
                 }
-                (None, Some(_)) => return None,
-            };
+                s
+            }
+            (None, Some(_)) => return None,
+        };
         lines.push(format!(
             "{kind} {} in {parent}{binding}{part} {{{}}}",
             c.name,
@@ -706,7 +719,7 @@ impl Writer<'_> {
                     None => String::new(),
                     Some(r) => format!("{}.", self.arg(r, callees)?),
                 };
-                format!("{on}{}({})", id.method(), self.args(args, callees)?)
+                format!("{on}{}({})", id.written_base().method(), self.args(args, callees)?)
             }
             // `CurrPage.<Control>` in the page's own code.
             ir::Expr::Control {

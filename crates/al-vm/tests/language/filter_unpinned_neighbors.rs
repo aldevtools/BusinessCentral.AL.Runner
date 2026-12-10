@@ -1,17 +1,17 @@
 //! The neighbors of the pinned wildcard and Media filter forms keep the answer they had before those forms were pinned, or are
 //! refused (owner rule for allow-list fixes, 2026-11-11):
 //! - The text `?` alone in a placeholder is the literal text only in the pinned shape `[op]%1` as the whole filter on a Text or
-//!   Code field (record/filters/PlaceholderWildcardValue.al:225-293); elsewhere it stays a wildcard; on an Integer field the
+//!   Code field (corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_GreaterPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_LessOrEqualPlaceholder_WildcardValues); elsewhere it stays a wildcard; on an Integer field the
 //!   text is refused (al-vm `setrange_convert`).
 //! - GetFilter of a wildcard text written as a literal (`=A*B`, `>A*B`, `A*B..AXB`, `..A*`) is not pinned and stays refused;
-//!   the placeholder and SetRange forms read back quoted (PlaceholderWildcardValue.al:249-262, :413).
+//!   the placeholder and SetRange forms read back quoted (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues).
 //! - `<>'A *'`, a quoted pattern with blank space, is refused as a filter (only `<>'A*B'` and such without one are pinned,
-//!   :363-377).
+//!   corpus:"REC PhWild Tests"/Text_NotEqualWrittenInFilter_WildcardValues).
 //! - Record.SetFilter with a text placeholder argument on a MediaSet field is not pinned (only the written Guid text and the
-//!   FieldRef argument error are, recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al:227-296).
-//! - `<>` with blank space around it is not pinned; `<>` alone raises the filter error (FieldRefFilterMatrix.al:1140, :1310).
+//!   FieldRef argument error are, corpus:"RRF MediaGuid Tests"/MediaSet_SetFilter_FixedGuidText, corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments, corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet).
+//! - `<>` with blank space around it is not pinned; `<>` alone raises the filter error (corpus:"LT FRM Text Tests"/Filter_Code_Empty, corpus:"LT FRM Text Tests"/Filter_Text_Empty).
 //! - A range or `<`, `>` of Guids on a Media or MediaSet field, from SetFilter or SetRange, is refused until BC's Guid order is
-//!   probed (owner decision 2026-11-11; FieldRefFilterMediaGuidText.al:244, :383 show that it is not the text order).
+//!   probed (owner decision 2026-11-11; corpus:"RRF MediaGuid Tests"/MediaSet_SetFilter_FixedGuidText, corpus:"RRF MediaGuid Tests"/Media_SetFilter_FixedGuidText show that it is not the text order).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -139,7 +139,7 @@ fn a_question_mark_placeholder_outside_the_pinned_shape_stays_a_wildcard() {
     assert_eq!(call("Rows", "q or name"), "1,2,3,4,");
     assert_eq!(call("Rows", "q or code"), "1,2,3,4,");
     assert_eq!(call("Rows", "q and ne"), "1,3,4,");
-    // The pinned shape: `%1` with `?` is the literal text (PlaceholderWildcardValue.al:242).
+    // The pinned shape: `%1` with `?` is the literal text (corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues#'?').
     assert_eq!(call("ReadBack", "q alone name"), "Name: ='?'");
     assert_eq!(call("Rows", "q alone name"), "3,");
 }
@@ -161,10 +161,10 @@ fn the_read_back_of_a_written_literal_wildcard_text_is_refused() {
     // Its rows are read as before.
     assert_eq!(call("Rows", "w eq"), "5,");
     assert_eq!(call("ReadBack", "w eq star"), "Name: ='*'");
-    // The pinned forms (PlaceholderWildcardValue.al:249-262, :413).
+    // The pinned forms (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues).
     assert_eq!(call("ReadBack", "ph eq"), "Name: ='A*B'");
     assert_eq!(call("ReadBack", "setrange"), "Name: ='A*B'");
-    // `<>'A*B'` written reads back as the pattern (PlaceholderWildcardValue.al:363-377); with a space nothing pins it, and the
+    // `<>'A*B'` written reads back as the pattern (corpus:"REC PhWild Tests"/Text_NotEqualWrittenInFilter_WildcardValues); with a space nothing pins it, and the
     // filter itself is refused, as before.
     assert_eq!(call("ReadBack", "ne quoted"), "Name: <>A*B");
     refused("Rows", "ne quoted space");

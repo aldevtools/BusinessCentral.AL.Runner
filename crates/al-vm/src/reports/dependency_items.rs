@@ -4,7 +4,7 @@
 //! `item_anchor` maps an IR anchor to the running item, `bind_report_item_aliases` points the
 //! consumer's names at the owner's records, and `require_pinned_entry` / `check_static_save` refuse
 //! every entry point but a static `Report.SaveAs` to an XML stream (`ir::Report::dependency_items`;
-//! pinned by reports/extensions/TestReportDependencyDataItems.al). al-sema
+//! pinned by corpus:"RPT Dependency Tests"). al-sema
 //! `reports::dependency_dataset_items` decides which items a consumer sees.
 use super::*;
 
@@ -59,7 +59,7 @@ impl Session {
 }
 
 /// ADR-075: only static SaveAs to an XML stream with empty parameters and no RecordRef is pinned
-/// (reports/extensions/TestReportDependencyDataItems.al:20, :34).
+/// (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem).
 pub(crate) fn require_pinned_entry(report: &ir::Report, pinned: bool) -> Result<(), Signal> {
     if !pinned && uses_dependency_items(report) {
         return unsupported(
