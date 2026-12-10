@@ -186,6 +186,34 @@ codeunit 62640 "NB HM Tests"
     // Neighbors outside the measured shapes: main's answer, shown in the message.
 
     [Test]
+    procedure Wks_EmptyViewNext()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // An empty Worksheet opened with OpenView: no cell measures its line.
+        Data.Seed(0, 2);
+        Host.OpenView();
+        Log.Take();
+        Error('next %1|%2', Format(Host.Next()), Log.Take());
+    end;
+
+    [Test]
+    procedure List_NewPartMoveFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 51 with a part moved before the First (the cells only read the parts).
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Host.ParentCode.SetValue('NEW');
+        Host.Free.Next();
+        Log.Take();
+        Seen := Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('first %1', Seen);
+    end;
+
+    [Test]
     procedure Card_FilterTwoRowsFirstClear()
     var
         Host: TestPage "NB HM Card Host";
@@ -620,5 +648,52 @@ codeunit 62643 "NB HM Panic Tests 2"
         Log.Take();
         Host.GoToKey(2);
         Error('gotokey %1', Log.Take());
+    end;
+}
+
+codeunit 62644 "NB HM Wks Refused 62644"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure Wks_ThreeRowsFirstLastNext()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // The cells' First, Last, Next, on three rows: refused.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.First();
+        Host.Last();
+        Log.Take();
+        Error('next %1|%2', Format(Host.Next()), Log.Take());
+    end;
+}
+
+codeunit 62645 "NB HM Wks Refused 62645"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure Wks_FilterFirst()
+    var
+        Host: TestPage "NB HM Wks Host";
+    begin
+        // A filter on the Worksheet: refused.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '2');
+        Error('filter %1', Log.Take());
     end;
 }

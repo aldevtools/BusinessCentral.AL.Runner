@@ -333,7 +333,7 @@ impl Session {
         let measured = matches!(
             calls.as_deref(),
             Some([TestCall::Page(PageMethod::First), TestCall::Page(PageMethod::Last)])
-        ) && self.worksheet_view_new_line(st)
+        ) && st.borrow().view_line_measured
             && self.view_row_count(st)? == 1;
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
@@ -344,24 +344,29 @@ impl Session {
     /// A test call `call` on page `st`: on the measured Worksheet opened with OpenView that offers its new line
     /// (`PageState::view_line_measured`), only the cells' host calls follow, reads, part calls and Close aside: First, First
     /// (FSP_Wks_OpenViewFirst*, FSP_Wks_PartNextFirst); Last, Last, First (FSP_Wks_LastStays, FSP_Wks_SingleRowLast); First,
-    /// Last, Next (FSP_Wks_SingleRow). Any other call there is refused: BC offers the line (cells 32, 35) where main offered
-    /// none, and no cell measures what that call does with it.
-    pub(super) fn refuse_view_line_step(st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+    /// Last, Next on its only row (FSP_Wks_SingleRow). Any other call there, a page method, a control's SetValue, an action
+    /// or a filter, is refused: BC offers the line (cells 32, 35) where main offered none, and no cell measures what that call
+    /// does with it.
+    pub(super) fn refuse_view_line_step(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
         if call.is_none() || !st.borrow().view_line_measured {
             return Ok(());
         }
         use PageMethod::{Close, First, Last, Next};
         let moves = super::pinned_shape::test_moves(&st.borrow());
+        let mut onto_line = false;
         let measured = moves.is_some_and(|mut m| {
             if m.last() == Some(&TestCall::Page(Close)) {
                 m.pop();
             }
+            onto_line = m.last() == Some(&TestCall::Page(Next));
             [&[First, First][..], &[Last, Last, First], &[First, Last, Next]]
                 .iter()
                 .any(|steps| {
                     m.len() <= steps.len() && m.iter().zip(steps.iter()).all(|(c, want)| *c == TestCall::Page(*want))
                 })
         });
+        // The Next is measured from the only row of the view (FSP_Wks_SingleRow).
+        let measured = measured && (!onto_line || self.view_row_count(st)? == 1);
         if measured {
             Ok(())
         } else {

@@ -54,7 +54,9 @@ impl Session {
     /// BC's answer to the test's First or Last `name` on a host the test opened with OpenNew whose new row was not left
     /// (`OpenNewAnswer`), or `None` for any other call or shape (main's way).
     pub(super) fn open_new_answer(&mut self, st: &St, name: PageMethod) -> Result<Option<OpenNewAnswer>, Signal> {
-        if !matches!(name, PageMethod::First | PageMethod::Last) || !self.open_new_host(st) {
+        // Every cell only reads the parts (FSP_*_NewLastStays, FSP_List_NewDirtyFirst).
+        if !matches!(name, PageMethod::First | PageMethod::Last) || !self.open_new_host(st) || !self.parts_only_read(st)
+        {
             return Ok(None);
         }
         use PageMethod::{First, Last};
@@ -74,7 +76,7 @@ impl Session {
         };
         // The row states the cells have: the first Last on the new row nobody stored; on the Card and Document host the later
         // calls after the read of a part field stored it (`new_host_on_part_access`), on the ListPlus host still on the new row.
-        let later = (card && stored_by_part && self.parts_only_read(st)) || (list_plus && new_row);
+        let later = (card && stored_by_part) || (list_plus && new_row);
         let answer = match calls.as_deref() {
             // FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays `last ok` No, `last log` empty, `last row` 0
             // and `last2` the same: the host keeps its new row.
@@ -197,7 +199,7 @@ impl Session {
     /// host by the First after two Lasts (FSP_ListPlus_NewLastStays `first log` `H.AGR0;H.AGCR0;`), on the List host by a
     /// SetValue on a field outside the key or the First after it (FSP_List_NewDirtyFirst `setvalue log`, `first log` empty).
     pub(super) fn open_new_store_reads_linked_only(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.open_new_host(st) || !st.borrow().draft_from_open {
+        if !self.open_new_host(st) || !st.borrow().draft_from_open || !self.parts_only_read(st) {
             return Ok(false);
         }
         use PageMethod::{First, Last};
@@ -205,7 +207,7 @@ impl Session {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
         let measured = match (page_type, calls.as_deref()) {
-            (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => self.parts_only_read(st),
+            (Some(PageType::Card | PageType::Document), Some([Page(Last)])) => true,
             (Some(PageType::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => self.new_row_sorts_first(st)?,
             (Some(PageType::List), Some([Write(c)] | [Write(c), Page(First)])) => {
                 self.plain_write(st, *c)? && self.new_row_sorts_first(st)?
