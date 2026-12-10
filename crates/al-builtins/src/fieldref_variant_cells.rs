@@ -256,7 +256,11 @@ pub struct FieldWrite {
 /// `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to
 /// 1 (that frame only); and five more, corpus PR 2099 (open draft, at 0b6f2dcd, observe run 48511532335, assert run
 /// 48528383985), FvcVariantIntegerSourcesIntoDate2.al:136-864: a Variant copied from a Variant, `List.Get`,
-/// `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`. Each holds an Integer at the write and writes as the typed Integer does. The
+/// `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`; and six more, corpus PR 2112 (open draft, at 40f13a22,
+/// observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al: `Time - Time`, `Byte + 0`, `Byte * 1`, `Char + 0`, a
+/// Variant returned by a procedure and one filled through a `var` parameter. Each holds an Integer at the write and
+/// writes as the typed Integer does. `DateTime - DateTime` holds a Duration in BC and in the runner (the same file and
+/// run, IsDuration Yes, Format '1 millisecond'), no `Value::Integer`, so this answer does not take it. The
 /// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (the same file :866-1011; al-runner issue 10643):
 /// the match takes it, and from BC 28 BC writes that Decimal 1 as the Integer 1 (the same cells); on BC 27, where BC's
 /// error names NavDecimal, `from28` is false and nothing is served. An Option variable and

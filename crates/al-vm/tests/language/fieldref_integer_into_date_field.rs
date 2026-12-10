@@ -14,7 +14,10 @@
 //! the Variant (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a
 //! Variant reassigned after an Option or in the TryFunction) with the same answer, and corpus PR 2099
 //! (FvcVariantIntegerSourcesIntoDate2.al:136-864 at 0b6f2dcd, open draft) five more (a Variant copied from a Variant,
-//! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Every other operand, value, field,
+//! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Corpus PR 2112
+//! (FvcVariantIntegerSourcesIntoDate3.al at 40f13a22, open draft) measured six more with the same answer (`Time - Time`,
+//! Byte and Char arithmetic, a procedure's Variant, a `var` parameter's Variant) and `DateTime - DateTime`, which holds a
+//! Duration and keeps main's answer. Every other operand, value, field,
 //! record kind, frame, major and session keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
@@ -238,8 +241,16 @@ codeunit 50773 AssertT
     end;
     local procedure FillVariant(Src: Text; var V: Variant)
     var Row: Record IntoDateRow; LocalO: Option A,B,C; E: Enum IntoDateEnum; B: Byte; Bi: BigInteger; D: Decimal;
+        T1: Time; T2: Time; DT1: DateTime; DT2: DateTime;
     begin
         case Src of
+            'time_difference': begin T1 := 080000T; T2 := T1 + 1; V := T2 - T1; end;
+            'datetime_difference':
+                begin
+                    DT1 := CreateDateTime(20240101D, 080000T);
+                    DT2 := CreateDateTime(20240101D, 080000.001T);
+                    V := DT2 - DT1;
+                end;
             'record_member': V := Row.O::B;
             'local_member': V := LocalO::B;
             'option_variable': begin LocalO := LocalO::B; V := LocalO; end;
@@ -2031,6 +2042,80 @@ fn a_variant_holding_no_integer_keeps_mains_answer() {
                 assert_eq!(got, want, "{src} {frame} {call}");
                 assert!(take_hits().is_empty(), "{src} {frame} {call}");
             }
+        }
+    }
+}
+
+/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al: `V := T2 - T1` of two
+/// Times one millisecond apart holds the Integer 1 (IsInteger Yes, Format 1) and its four writes give the typed Integer's
+/// answers: from BC 28 the date-format error of '1' (Evaluate:Conversion), flagged; on BC 27 main's NavInteger conversion
+/// error, unflagged; the TryFunction returns false and the field stays blank.
+#[test]
+fn a_time_difference_in_a_variant_is_served_as_its_integer_in_both_frames() {
+    let got = al_testkit::run_with(
+        SRC,
+        "AssertT",
+        "VariantContent",
+        vec![Value::Text("time_difference".into())],
+    );
+    assert_eq!(al_testkit::text(got.map(|r| r.0)), "Yes No 1 1");
+    for frame in ["try", "asserterror"] {
+        for call in ["value", "assign"] {
+            let args = || variant_from("time_difference", frame, call);
+            clear_hits();
+            let got = al_testkit::run_with(SRC, "AssertT", "VariantFrom", args()).map(|r| r.0);
+            assert_eq!(
+                al_testkit::text(got),
+                format!("No | {} | Evaluate:Conversion | after ", date_text("1")),
+                "{frame} {call}"
+            );
+            assert_eq!(
+                take_hits(),
+                vec![Assumption::FieldRefValueIntegerIntoDate],
+                "{frame} {call}"
+            );
+            let got = on_version_in("27.5", "AssertT", "VariantFrom", args());
+            assert_eq!(
+                al_testkit::text(got),
+                "No | Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavInteger to System.DateTime. | Conversion | after ",
+                "27.5 {frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "27.5 {frame} {call}");
+        }
+    }
+}
+
+/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al: `V := DT2 - DT1` of
+/// two DateTimes one millisecond apart holds a Duration (IsInteger No, Format '1 millisecond'). The entry reads only an
+/// Integer, so its four writes keep main's Duration answer, unflagged, which is BC's: from BC 28 the date-format error of
+/// '1 millisecond' (Evaluate:Conversion), on BC 27 the NavDuration conversion error; the field stays blank.
+#[test]
+fn a_datetime_difference_in_a_variant_is_a_duration_the_entry_does_not_serve() {
+    let got = al_testkit::run_with(
+        SRC,
+        "AssertT",
+        "VariantContent",
+        vec![Value::Text("datetime_difference".into())],
+    );
+    assert_eq!(al_testkit::text(got.map(|r| r.0)), "No No 1 millisecond P0DT0H0M0.001S");
+    for frame in ["try", "asserterror"] {
+        for call in ["value", "assign"] {
+            let args = || variant_from("datetime_difference", frame, call);
+            clear_hits();
+            let got = al_testkit::run_with(SRC, "AssertT", "VariantFrom", args()).map(|r| r.0);
+            assert_eq!(
+                al_testkit::text(got),
+                format!("No | {} | Evaluate:Conversion | after ", date_text("1 millisecond")),
+                "{frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "{frame} {call}");
+            let got = on_version_in("27.5", "AssertT", "VariantFrom", args());
+            assert_eq!(
+                al_testkit::text(got),
+                "No | Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavDuration to System.DateTime. | Conversion | after ",
+                "27.5 {frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "27.5 {frame} {call}");
         }
     }
 }

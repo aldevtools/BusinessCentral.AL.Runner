@@ -12,7 +12,10 @@
 // an expression, a stored field, a procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or
 // inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Corpus draft PR 2099
 // (FvcVariantIntegerSourcesIntoDate2.al at 0b6f2dcd, observe run 48511532335, assert run 48528383985) measured five more
-// the same way: a Variant copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Head gives
+// the same way: a Variant copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Corpus draft
+// PR 2112 (FvcVariantIntegerSourcesIntoDate3.al at 40f13a22, observe run 48624570516) six more: Time - Time, Byte + 0,
+// Byte * 1, Char + 0, a Variant returned by a procedure and one filled through a var parameter; DateTime - DateTime holds a
+// Duration there, whose write keeps main's answer (Same_VariantDateTimeDifference_TryFunction). Head gives
 // the error on BC 28 and 29, typed and in a Variant, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
 // conversion error on every test. A Variant that holds no Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
@@ -2197,6 +2200,136 @@ codeunit 50331 "FND Tests"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
+    // Six more sources of the Integer 1 in the Variant, in the shape of corpus draft PR 2112 (FvcVariantIntegerSourcesIntoDate3.al
+    // at 40f13a22, observe run 48624570516): Time - Time one millisecond apart, Byte + 0, Byte * 1, Char + 0, a Variant
+    // returned by a procedure and a Variant filled through a var parameter. BC holds the Integer 1 for each and writes it as
+    // the typed Integer; the runner holds the Integer 1 too, so head serves each. DateTime - DateTime holds a Duration:
+    // Same_VariantDateTimeDifference_TryFunction in "FND Variant Same Tests".
+    local procedure GetV(): Variant
+    var
+        I: Integer;
+    begin
+        I := 1;
+        exit(I);
+    end;
+
+    local procedure Fill(var V: Variant)
+    var
+        I: Integer;
+    begin
+        I := 1;
+        V := I;
+    end;
+
+    [Test]
+    procedure Reached_VariantTimeDifference_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        T1: Time;
+        T2: Time;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        T1 := 080000T;
+        T2 := T1 + 1;
+        V := T2 - T1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantByteAdd_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+    begin
+        B := 1;
+        V := B + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Reached_VariantByteMultiply_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        B := 1;
+        V := B * 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantCharAdd_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        C: Char;
+        V: Variant;
+    begin
+        C := 1;
+        V := C + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
+    [Test]
+    procedure Reached_VariantProcedureVariant_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        V := GetV();
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+    end;
+
+    [Test]
+    procedure Reached_VariantVarParameter_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        Fill(V);
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.Expect(Lib.DateText('1'));
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
+    end;
+
     // A lone asserterror and a used TryFunction in the OnRun of a Codeunit.Run whose result is used.
     [Test]
     procedure Unmeasured_Int1_LoneAssertInUsedCodeunitRun()
@@ -2899,6 +3032,34 @@ codeunit 50335 "FND Variant Same Tests"
     procedure Same_VariantEnumLiteral_TryFunction()
     begin
         VariantNoInteger('enum_literal', 'try');
+    end;
+
+    // DateTime - DateTime one millisecond apart: BC's Variant holds a Duration (IsDuration Yes, Format '1 millisecond'), and
+    // its write gives the date-format error of '1 millisecond' from BC 28, the NavDuration conversion error on BC 27, the
+    // TryFunction returning false and the field blank (corpus draft PR 2112, FvcVariantIntegerSourcesIntoDate3.al at
+    // 40f13a22, observe run 48624570516). The runner holds a Duration too; the entry reads only an Integer, so main's
+    // answer, which is BC's, is kept.
+    [Test]
+    procedure Same_VariantDateTimeDifference_TryFunction()
+    var
+        Lib: Codeunit "FND Lib";
+        RR: RecordRef;
+        FR: FieldRef;
+        DT1: DateTime;
+        DT2: DateTime;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        DT1 := CreateDateTime(20240101D, 080000T);
+        DT2 := CreateDateTime(20240101D, 080000.001T);
+        V := DT2 - DT1;
+        if not V.IsDuration() or (Format(V) <> '1 millisecond') then
+            Error('held: [%1]', Format(V));
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        Lib.Check(Ok, Lib.DateText('1 millisecond'), FR, '');
     end;
 
     [Test]
