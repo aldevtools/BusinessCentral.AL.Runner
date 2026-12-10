@@ -1,0 +1,3 @@
+# Corpus CI defines BC28PLUS for BC 28 and later; CI runs the neighbor apps on BC 29 only. A BC 27 run differs in the texts the probe guards with it.
+--define
+BC28PLUS

@@ -147,6 +147,10 @@ pub fn variant_into(v: Value, t: &RtType) -> Result<Value, Signal> {
     if let Some(r) = super::variant_records::record_into_scalar(&v, t) {
         return r;
     }
+    // A Media or MediaSet a Variant holds (`V := Rec.Pic`) assigned to a Guid raises TypeConversion (`media_read_back`).
+    if let Some(r) = crate::media_read_back::into_variant_target(&v, t) {
+        return r;
+    }
     // A value of a kind the matrix does not try (a SQL counter, a record, a list) goes on as it is.
     if super::engine::kind_of_value(&v).is_none() {
         return Ok(v);

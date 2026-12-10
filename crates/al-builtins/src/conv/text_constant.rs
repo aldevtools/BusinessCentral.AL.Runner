@@ -46,13 +46,17 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     if matches!(reader, Reader::Slot(RtType::Variant)) {
         return Ok(v);
     }
-    // A Media or MediaSet id read through a FieldRef is its Guid for every reader that is no Variant (`media::read_back`).
-    if let Some(id) = crate::media::guid_of_read_back(&v) {
-        return Ok(if matches!(reader, Reader::VariantInto(RtType::Variant)) {
-            v
-        } else {
-            Value::Guid(id)
-        });
+    // A Media or MediaSet id read through a FieldRef (`media_read_back`): it stays what it is into a Variant and the readers that
+    // read it themselves (`reads_itself`); a Variant gives it to a typed slot as `media_read_back::into_variant_target` says; any
+    // other reader gets the Guid, as main gave it.
+    if let Some(id) = crate::media_read_back::guid_of_read_back(&v) {
+        if let Reader::VariantInto(t) = reader {
+            return match crate::media_read_back::into_variant_target(&v, t) {
+                Some(r) => r,
+                None => Ok(v),
+            };
+        }
+        return Ok(Value::Guid(id));
     }
     if let Value::CaptionedOption(_) = v {
         return Ok(super::option_field_variant::read(
@@ -97,17 +101,28 @@ fn reads_itself(name: &str, count: usize) -> bool {
 /// a FieldRef. The guard of the callers' fast paths (al-vm `interp.rs` `binary_op`, `exec/run.rs` `text_constant_arguments`).
 #[inline]
 pub fn is_held(v: &Value) -> bool {
-    matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)) || crate::media::guid_of_read_back(v).is_some()
+    matches!(v, Value::TextConst(..) | Value::CaptionedOption(_))
+        || crate::media_read_back::guid_of_read_back(v).is_some()
 }
 
 pub fn read_arguments(name: &str, args: &mut [Value], by_ref: impl Fn(usize) -> bool) -> Result<(), Signal> {
+    if let Some(r) = crate::media_read_back::format_arguments(name, args) {
+        return r;
+    }
     let text_constant_read_itself = reads_itself(name, args.len());
     for (i, a) in args.iter_mut().enumerate() {
         let read_itself = match &*a {
             Value::TextConst(..) => text_constant_read_itself,
             Value::CaptionedOption(_) => super::option_field_variant::reads_itself(name, i),
-            // `Clear(V)` empties the Variant whatever it holds; every other builtin reads the Guid.
-            v if crate::media::guid_of_read_back(v).is_some() => name == "System.Clear#1",
+            // `Clear(V)` empties the Variant whatever it holds, `Variant.Into#1` reads it (`variant_into`), `Format` reads it (`media_read_back::format_arguments`) and
+            // `FieldRef.Value` and `Validate` copy it into a field (`media_read_back::read_into_field`); every other builtin reads
+            // the Guid.
+            v if crate::media_read_back::guid_of_read_back(v).is_some() => {
+                matches!(
+                    name,
+                    "System.Clear#1" | "Variant.Into#1" | "FieldRef.Value#1" | "FieldRef.Validate#1"
+                )
+            }
             _ => true,
         };
         if read_itself {

@@ -1261,7 +1261,7 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
-        // A Media or MediaSet id is its Guid here, as for every typed slot (`al_builtins::media::read_back`).
+        // A Media or MediaSet id is its Guid here, as for every typed slot (`al_builtins::media_read_back`).
         let v = al_builtins::conv::text_constant::read(v, al_builtins::conv::text_constant::Reader::Slot(ty))?;
         if site == super::FieldValueSite::TextExit {
             return self.convert_field_value_at_exit(v, ty);

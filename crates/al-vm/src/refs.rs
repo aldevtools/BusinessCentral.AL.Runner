@@ -1764,10 +1764,10 @@ impl Session {
             return Ok(Value::Option(*o, captions));
         }
         // A Media or MediaSet field reads back its id as a value `Variant.IsGuid` answers No for and every other reader reads as
-        // the Guid (`media::read_back`; corpus PR 2085 FieldRefValueMediaZeroGuid.al:374 `rb other text=No len=38`).
+        // the Guid (`media_read_back::read_back`; corpus PR 2085 FieldRefValueMediaReadBack.al `var fr facts`).
         if let (Value::Guid(g), RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet))) = (&v, &field.ty)
         {
-            return Ok(al_builtins::media::read_back(kind.clone(), *g));
+            return Ok(al_builtins::media_read_back::read_back(kind.clone(), *g));
         }
         Ok(v)
     }

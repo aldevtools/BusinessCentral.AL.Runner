@@ -117,6 +117,14 @@ impl Session {
         validate: bool,
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let ty = &t.fields[pos].ty;
+        // A Media or MediaSet id another FieldRef read (`al_builtins::media_read_back::read_into_field`), for `Value :=` and `Validate`.
+        if let Some(r) = al_builtins::media_read_back::read_into_field(
+            v,
+            ty,
+            self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28),
+        ) {
+            return Ok(Some(r));
+        }
         // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (corpus:"LT Y67 FV Tests"
         // Validate_Into_G_B `text abc`), a Text variable the GUID format error (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
         // FieldRef_Value_TextIntoBooleanDateGuidOption, `FieldRef.Value :=` only). The runtime does not see which of the two the

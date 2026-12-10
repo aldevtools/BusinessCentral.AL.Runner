@@ -638,62 +638,6 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     Ok(Value::Boolean(true))
 }
 
-/// What `FieldRef.Value` reads from a Media or MediaSet field that holds GUID `id`: a value that `Variant.IsGuid` answers No for
-/// (`is_guid_of_read_back`); every other reader gets the Guid, as before the mark existed (`guid_of_read_back`, called by
-/// `conv::text_constant::read`).
-pub fn read_back(kind: crate::library_kind::LibraryKind, id: Id) -> Value {
-    Value::Library(kind, Rc::new(RefCell::new(LibraryValue::MediaReadBack(id))))
-}
-
-/// The GUID of a [`read_back`] value; `None` for every other value.
-pub fn guid_of_read_back(v: &Value) -> Option<Id> {
-    use crate::library_kind::LibraryKind::{Media, MediaSet};
-    match v {
-        Value::Library(Media | MediaSet, cell) => match &*cell.borrow() {
-            LibraryValue::MediaReadBack(id) => Some(*id),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// A `Variant.Is...` test of kind `kind` on a [`read_back`] value: IsGuid is No (corpus PR 2085 FieldRefValueMediaZeroGuid.al:217 in
-/// `ReadBack`, every `rb other` Expect line; assumption `media-text-guid-and-tenant-media`). Every other test answers as for the
-/// Guid, unmarked: IsText No is the same answer (:218 `text=No`). `None` for every other receiver.
-pub fn is_kind_of_read_back(v: &Value, kind: &str) -> Option<bool> {
-    let id = guid_of_read_back(v)?;
-    if kind.eq_ignore_ascii_case("Guid") {
-        crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-        return Some(false);
-    }
-    Some(Value::Guid(id).is(kind))
-}
-
-/// A Text assigned to a Media or MediaSet field (`FieldRef.Value`, `Validate`), in the forms corpus PR 2085 measured
-/// (FieldRefValueMediaZeroGuid.al:374-445, assumption `media-text-guid-and-tenant-media`): the text `Format` gives a Guid (braces, upper
-/// case; `text braces zero`, `text braces random`) and that text without its braces (`text plain zero`, `text plain random`) are
-/// that GUID; the empty text (`text empty`) and `not a guid` (`text garbage`) raise InvalidGuidFormat, also for a MediaSet. Every
-/// other text (blanks around, parentheses, one brace, lower case, 32 digits, any other text that is no GUID) is not measured.
-pub fn guid_of_text(text: &str, t: &crate::value::RtType) -> Out {
-    use crate::assumptions::{Assumption, assume};
-    let measured_guid = crate::ops::parse_guid(text).filter(|g| {
-        let braced = crate::format::format_guid(g);
-        text == braced || text == &braced[1..braced.len() - 1]
-    });
-    if let Some(g) = measured_guid {
-        assume(Assumption::MediaTextGuidAndTenantMedia);
-        return Ok(Value::Guid(g));
-    }
-    if text.is_empty() || text == "not a guid" {
-        assume(Assumption::MediaTextGuidAndTenantMedia);
-        return crate::native::invalid_guid_format();
-    }
-    unsupported(format!(
-        "conversion of a Text to {} in a form other than a GUID as Format writes it, with or without braces (not measured)",
-        t.describe()
-    ))
-}
-
 fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     let id = id_of(&r)?;
     if id == [0; 16] {

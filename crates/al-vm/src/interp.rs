@@ -672,6 +672,15 @@ impl Session {
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
         use al_builtins::conv::text_constant::{Reader, is_held, read};
         if is_held(l) || is_held(r) {
+            // A Media or MediaSet id read through a FieldRef compares as `al_builtins::media_read_back::compare` says.
+            let ne = match op {
+                ir::BinOp::Eq => Some(false),
+                ir::BinOp::Ne => Some(true),
+                _ => None,
+            };
+            if let Some(r) = al_builtins::media_read_back::compare(l, r, ne) {
+                return r;
+            }
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);
