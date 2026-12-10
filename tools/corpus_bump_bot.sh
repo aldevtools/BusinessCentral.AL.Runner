@@ -285,7 +285,7 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
     --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
     --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
-  keep gates cargo test -q -p al-version --test gate_completeness
+  keep gates cargo test -q -p al-test-cli --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored
   python3 -I "$here/corpus_bump_report.py" "$out" > "$out/body.md"
