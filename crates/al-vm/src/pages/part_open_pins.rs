@@ -7,7 +7,7 @@
 //!
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, merged, not yet in the pin) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, merged, not yet in the pin) and probe PR 2071
-//! (pages/parts/PartOpenReadsTwiceOpenPage.al, open), each the same on every supported major. Name slots: `«T»` the host's
+//! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) are no cell: their first read asks `=>`, which main does not
 //! serve (`open/first_row_which.rs`, runner PR 10506); issue 10660 adds them once it lands.
