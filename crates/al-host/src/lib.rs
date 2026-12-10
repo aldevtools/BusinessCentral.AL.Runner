@@ -925,6 +925,25 @@ pub struct Host {
     /// How far each read of the clock by AL code moves it, in milliseconds (ADR-045: 1; ADR-058 `clock.stepMs`).
     /// Always positive: two reads must differ.
     pub clock_step_ms: i64,
+    /// The public base addresses of a service tier that sets them (the corpus job "BC HttpsUrls",
+    /// `SuiteEntry::server_settings`). `None`: the tier sets none and [`Identity::server_base_url`] answers.
+    pub public_base_urls: Option<PublicBaseUrls>,
+}
+
+/// The settings PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl of a service tier, as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicBaseUrls {
+    pub web: String,
+    pub win: String,
+    pub soap: String,
+    pub odata: String,
+}
+
+impl PublicBaseUrls {
+    /// The four values as one text, for a key that must differ when any of them does.
+    pub fn key_text(&self) -> String {
+        format!("{} {} {} {}", self.web, self.win, self.soap, self.odata)
+    }
 }
 
 /// The seed a session's `Random` starts from on the default host.
@@ -940,7 +959,14 @@ impl Host {
             guid_seed: None,
             run_seed: seed::FIXED_RUN_SEED,
             clock_step_ms: 1,
+            public_base_urls: None,
         }
+    }
+
+    /// The same host on a service tier with these public base addresses (`None`: none set).
+    pub fn with_public_base_urls(mut self, urls: Option<PublicBaseUrls>) -> Host {
+        self.public_base_urls = urls;
+        self
     }
 
     /// The same host, running in the company `company` (`CompanyName()` answers it). Test data

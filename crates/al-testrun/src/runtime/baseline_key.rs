@@ -266,6 +266,11 @@ pub(super) fn baseline_key(
     );
     // GetUrl answers with it, and Company-Initialize stores that answer (ADR-042).
     key.text("server_url", &crate::host::server_url().0);
+    // Every GetUrl answers from them when the tier sets them (corpus job "BC HttpsUrls").
+    key.text(
+        "public_base_urls",
+        &crate::host::public_base_urls().map_or(String::new(), |u| u.key_text()),
+    );
     // CompanyName() answers it, and Company-Initialize may store that answer.
     key.text("company_name", crate::host::company_name().as_deref().unwrap_or(""));
     // The companies the per-company install code of the apps under test runs in (ADR-046 decision 2).

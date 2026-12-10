@@ -1646,3 +1646,79 @@ fn geturl_windows_with_filters_and_the_forms_without_an_address() {
         assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{call}: {r:?}");
     }
 }
+
+// Corpus PR 2113 (job "BC HttpsUrls", assumption `geturl-https-public-base`): a host with the four measured public base addresses
+// answers the measured cells; every other setting value, client type, company and argument list is refused, and the Api form with a
+// company (its id is masked by the probe) too.
+fn get_url_public(body: &str, urls: Option<al_host::PublicBaseUrls>) -> Result<Value, Signal> {
+    let (engine, oi) = compile(&format!("procedure F(): Text begin {body} end;"));
+    let host = al_host::Host::deterministic().with_public_base_urls(urls);
+    al_builtins::assumptions::clear_hits();
+    call(&mut Session::with_host(engine, host), oi, "F")
+}
+
+fn measured_urls() -> al_host::PublicBaseUrls {
+    al_host::PublicBaseUrls {
+        web: "https://web.example.com/BC/".into(),
+        win: "https://win.example.com:8443/BC/".into(),
+        soap: "https://soap.example.com:7047/BC/WS/".into(),
+        odata: "https://odata.example.com:7048/BC/OData/".into(),
+    }
+}
+
+#[test]
+fn geturl_with_the_measured_public_base_addresses_serves_the_cells_flagged() {
+    for (call, want) in [
+        ("GetUrl(ClientType::Default)", "https://win.example.com:8443/BC//"),
+        ("GetUrl(ClientType::Web)", "https://web.example.com:443/BC"),
+        ("GetUrl(ClientType::Tablet)", "ms-dynamicsnav://web.example.com:443/BC"),
+        (
+            "GetUrl(ClientType::SOAP, 'My Company')",
+            "https://soap.example.com:7047/BC/WS/My%20Company/Services",
+        ),
+        ("GetUrl(ClientType::Api)", "https://odata.example.com:7048/BC/api/"),
+        (
+            "GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21)",
+            "https://web.example.com:443/BC/?company=My%20Company&page=21",
+        ),
+        (
+            "GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21)",
+            "https://win.example.com:8443/BC/My%20Company/runpage?page=21",
+        ),
+        ("GetUrl(ClientType::ODataV4, 'My Company', ObjectType::Page, 21)", ""),
+    ] {
+        let r = get_url_public(&format!("exit({call});"), Some(measured_urls()));
+        assert!(matches!(&r, Ok(Value::Text(t)) if &**t == want), "{call}: {r:?}");
+        assert_eq!(al_builtins::assumptions::take_hits().len(), 1, "{call}");
+    }
+}
+
+#[test]
+fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
+    let mut other = measured_urls();
+    other.win = "https://win.example.com:8444/BC/".into();
+    let r = get_url_public("exit(GetUrl(ClientType::Default));", Some(other));
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    for call in [
+        "GetUrl(ClientType::Api, 'My Company')",
+        "GetUrl(ClientType::Current, 'My Company')",
+        "GetUrl(ClientType::Tablet, 'My Company')",
+        "GetUrl(ClientType::Web, 'Other Company')",
+        "GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6)",
+        "GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22)",
+        "GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, 'x', true, 'Layout')",
+    ] {
+        let r = get_url_public(&format!("exit({call});"), Some(measured_urls()));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
+    }
+}
+
+#[test]
+fn geturl_without_public_base_addresses_keeps_the_http_forms() {
+    let r = get_url_public("exit(GetUrl(ClientType::Web));", None);
+    assert!(
+        matches!(&r, Ok(Value::Text(t)) if &**t == "http://localhost:8080/BC"),
+        "{r:?}"
+    );
+    assert_eq!(al_builtins::assumptions::take_hits(), vec![]);
+}
