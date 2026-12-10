@@ -79,10 +79,10 @@ pub(super) fn list_set(
     };
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let new = a[1].clone();
-    let (replaced, len) = with_list(r, |l| {
+    let replaced = with_list(r, |l| {
         let len = l.len();
         let at = usize::try_from(n).ok().filter(|i| (1..=len).contains(i));
-        Ok((at.map(|i| std::mem::replace(&mut l[i - 1], new)), len))
+        Ok(at.map(|i| std::mem::replace(&mut l[i - 1], new)))
     })?;
     match replaced {
         Some(value) => {
