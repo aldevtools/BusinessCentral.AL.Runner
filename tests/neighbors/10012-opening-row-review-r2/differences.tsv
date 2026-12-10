@@ -22,3 +22,29 @@ ORS Pass Tests::ListDbKey_RunModal_First	ASSUMED opening-row-no-stored-row corpu
 ORS Pass Tests::ListDbKey_RunModal_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 ListDbKey_Modal_Last
 ORS Pass Tests::ListTempKey_RunModal_First	ASSUMED opening-row-no-stored-row corpus PR 1902 ListTempKey_Modal_First
 ORS Pass Tests::ListTempKey_RunModal_Last	ASSUMED opening-row-no-stored-row corpus PR 1902 ListTempKey_Modal_Last
+# Refused on both sides. The head opens a measured cell (flagged at the open) and refuses at the first read, move or close main does not measure.
+ORS Refused Tests::CardDbKey_OpenView_CloseWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::CardDbKey_OpenView_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::CardDbKey_OpenView_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::CardDbSetKey_OpenView_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::CardDbSetKey_OpenView_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbKey_OpenView_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbKey_OpenView_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbKey_RunModal_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbKey_RunModal_GoToRecordThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbSetKey_OpenView_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListDbSetKey_OpenView_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListTempKey_RunModal_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::ListTempKey_RunModal_GoToRecordThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Changed_GoToKeyFirst	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Changed_OKWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Changed_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Filtered_GoToKeyFirst	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Filtered_OKWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_Filtered_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_NoRow_GoToKeyFirst	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_NoRow_OKWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::Req_NoRow_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::WsTempKey_OpenEdit_GoToKeyThenRead	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::WsTempKey_OpenEdit_ReadBeforeMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
+ORS Refused Tests::WsTempKey_RunModal_HandlerErrorThenGetRecord	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later

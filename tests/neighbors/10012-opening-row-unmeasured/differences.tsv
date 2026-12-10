@@ -14,3 +14,5 @@ OR Pass Tests::Document_OpenView_FirstThenRead	PINNED corpus:"Probe Close Action
 OR Pass Tests::Lookup_SubscriberOnOpenPageEvent	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order OnOpenPageEvent runs after OnOpenPage and before the first OnAfterGetRecord, so the subscriber reads the row OnOpenPage left (Id 4)
 # OR Handler Error Tests (review round 1): main and head both refuse every test there, so none has an entry.
 OR Request Tests::RequestPage_FirstThenOK	ASSUMED opening-row-no-stored-row corpus PR 1902 Req_Filtered_First
+# Refused on both sides. The head opens a measured cell (flagged at the open) and refuses at the first read, move or close main does not measure.
+OR Request Tests::RequestPage_OKWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
