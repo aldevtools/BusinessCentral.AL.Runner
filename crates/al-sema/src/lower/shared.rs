@@ -869,8 +869,8 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify":
-/// 168-178: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
+/// A tableextension's Caption is the caption of a table that declares none (
+/// corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
 /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.
@@ -1358,7 +1358,7 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
         .collect()
 }
 
-/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
+/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of corpus:"LT VaT TextConst" among them; the empty text of corpus:"LT VaT TextConst" never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
     t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
 }
@@ -1559,7 +1559,7 @@ fn object_properties(obj: &ast::Object, request_section: Option<&ast::Section>) 
 /// is a control over a table field that carries the property (the control takes the field's guard, see `inherited`), and the
 /// property on the page or report object itself, which has no effect on a run (Y84_Abp_PageAndReportLevel). An actionref to a guarded
 /// action (in area(Promoted) or any other area, in a group, added by a page extension) changes nothing a test sees: the action is
-/// decided by its own guard (corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_NoSetAndNone, corpus:"LT Y90 Perm ActionRef"/Y90_ActionRef_RimdIndirectCodeunit, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsA, corpus:"LT Y94 Abp Action Ref"/Y94_Ref_GrantsB for every guard kind, corpus:"LT Y94 Abp List"/Y94_List_GrantsA,
+/// decided by its own guard (Y90PermActionRef.al:31-53, Y94AbpActionRef.al:23-110 for every guard kind, Y94AbpList.al:19-41,
 /// corpus:"LT Y94 Abp Page Level"), and a TestPage call on the actionref itself is decided at run time (`Session::access_by_permission_check`).
 /// Any other mention is not pinned and refuses: a group (it does not compile), an actionref that states a guard of its own, a control
 /// with a guard of its own over a guarded field. Read from the object's text, so a mention in a comment refuses too: only a

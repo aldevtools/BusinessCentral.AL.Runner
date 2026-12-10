@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn plain_and_qualified_targets() {
-        // corpus _fixtures/tables/ALTRelationWhereField.al: `"ALT Rel Where Parent"."Code"`
+        // corpus:table:"ALT Rel Where Parent", corpus:table:"ALT Rel Where Child": `"ALT Rel Where Parent"."Code"`
         assert_eq!(
             parse("\"ALT Rel Where Parent\".\"Code\""),
             Some(vec![arm(&[], &["ALT Rel Where Parent", "Code"], Some(vec![]))])

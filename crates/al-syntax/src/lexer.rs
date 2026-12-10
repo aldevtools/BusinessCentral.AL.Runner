@@ -602,7 +602,7 @@ mod tests {
         );
     }
 
-    /// `&` joins terms in a TableRelation filter (record/table-relation/TableRelationQuotes.al:65,
+    /// `&` joins terms in a TableRelation filter (corpus:table:"LT QO TQ Src",
     /// `filter(<> A & <> "B C")`).
     #[test]
     fn filter_ampersand() {

@@ -784,7 +784,7 @@ fn visit(
                 // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
-                // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
+                // corpus:"LT PnH Link Tests":MaxIteration_*) and a record item (corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with
                 // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
@@ -857,7 +857,7 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
 }
 
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (reportextension/TestReportExtensionTriggers.al): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -1159,7 +1159,7 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`). The split
+                // `Item.Field` on the item's own table (corpus:table:"BC Blob Row", corpus:report:"BC Xml Blob Columns", corpus:report:"BC Xml Blob CalcFields", corpus:report:"BC Xml Company Picture": `Row.Data`). The split
                 // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
                 // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
                 // name takes main's rule, as an undotted one does (`caption_sources`).
@@ -1729,7 +1729,7 @@ fn has_explicit_reference(raw: &RawItem) -> bool {
 // addbefore and addafter of the owner's item nested in its top item: pinned at
 // corpus:"RPT Dependency Tests"/AssertDependencyDataset (`before|footer|after=2`). The pinned addafter item carries
 // DataItemLinkReference (corpus:reportextension:"RPT Dependency Uses Added Rows"); one without it refuses. An addbefore
-// item with one refuses in `pinned_link_anchor` (the pinned one has none, corpus:reportextension:"RPT Dependency Uses Added Rows").
+// item with one refuses in `pinned_link_anchor` (the pinned one has none, :24-37).
 fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> bool {
     let ir::ItemAnchor::Foreign(item) = anchor else {
         return true;

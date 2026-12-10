@@ -102,7 +102,7 @@ pub fn unquote_ident(t: &str) -> String {
 
 /// The text of a `StringLit` token: the text between the quotes, a doubled quote read as one quote. A multiline text
 /// literal `@'...'` (one token, see the lexer) loses its `@` first and keeps the line ends of the source
-/// (PLiteralExpressions.al:152-173 LF, corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource CRLF). Every reader of a string literal's value reads it
+/// (corpus:"LT P Literal Expressions"/LT_BU_Literal_MultilineText LF, corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource CRLF). Every reader of a string literal's value reads it
 /// here; a property value or an attribute's text is first written with plain literals ([`plain_literals`]).
 pub fn string_lit_text(token: &str) -> String {
     let t = token.strip_prefix('@').unwrap_or(token);
