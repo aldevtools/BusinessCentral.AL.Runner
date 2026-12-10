@@ -269,3 +269,179 @@ codeunit 75860 "LT MN Neighbor Shapes"
             Error('set rows: %1', TMS.Count());
     end;
 }
+
+// Readers of the Tenant Media row of a media that left with the Modify that cleared its Media field. Each test runs one reader
+// kind of the owner (al-builtins media_tenant.rs `TenantMedia`): the read marks assumption media-text-guid-and-tenant-media.
+codeunit 75861 "LT MN Cleared Media Readers"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure ImportAndClear(var Row: Record "LT MZ Row"; var Other: Record "LT TM2 Row") OldId: Guid
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Row.DeleteAll();
+        Other.DeleteAll();
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        OutS.WriteText('mn content');
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+        Row.Pic.ImportStream(InS, 'd');
+        Row.Modify();
+        OldId := Row.Pic.MediaId();
+        Other.Init();
+        Other.Id := 1;
+        Other.Pic := Row.Pic;
+        Other.Insert();
+        Clear(Row.Pic);
+        Row.Modify();
+    end;
+
+    // No reader: the clear and its Modify alone, as corpus "LT StT Media"/MediaClearFieldAndTwoFields pins them.
+    [Test]
+    procedure ClearAndModify_NoReader_StaysAsOnMain()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+    begin
+        ImportAndClear(Row, Other);
+        if Row.Pic.HasValue() then
+            Error('the cleared field has no value');
+    end;
+
+    // The clear is rolled back: the row is back, and the read of it is a read of a row no clear removed.
+    [Test]
+    procedure ClearAndModify_RolledBack_HasValueOfAnotherHolder()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Row.DeleteAll();
+        Other.DeleteAll();
+        Row.Init();
+        Row.Id := 1;
+        Row.Insert();
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        OutS.WriteText('mn content');
+        TempBlob.CreateInStream(InS, TextEncoding::UTF8);
+        Row.Pic.ImportStream(InS, 'd');
+        Row.Modify();
+        Other.Init();
+        Other.Id := 1;
+        Other.Pic := Row.Pic;
+        Other.Insert();
+        Commit();
+        asserterror begin
+            Clear(Row.Pic);
+            Row.Modify();
+            Error('roll back');
+        end;
+        if not Other.Pic.HasValue() then
+            Error('the other holder has its value again');
+    end;
+
+    // Reader kind `row_gone`: Media.HasValue of another holder of the id.
+    [Test]
+    procedure ClearAndModify_HasValueOfAnotherHolder()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+    begin
+        ImportAndClear(Row, Other);
+        if Other.Pic.HasValue() then
+            Error('the other holder has no value');
+    end;
+
+    // Reader kind `row`: Media.ExportStream of another holder of the id.
+    [Test]
+    procedure ClearAndModify_ExportStreamOfAnotherHolder()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        TempBlob: Codeunit "Temp Blob";
+        OutS: OutStream;
+    begin
+        ImportAndClear(Row, Other);
+        TempBlob.CreateOutStream(OutS);
+        if Other.Pic.ExportStream(OutS) then
+            Error('the other holder exports nothing');
+    end;
+
+    // Reader kind `holds`: MediaSet.Insert of the id.
+    [Test]
+    procedure ClearAndModify_MediaSetInsertOfTheId()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        OldId: Guid;
+    begin
+        OldId := ImportAndClear(Row, Other);
+        if Row.Pics.Insert(OldId) then
+            Error('the id of no media goes into no set');
+    end;
+
+    // Reader kind `rows`: a read of the Tenant Media table.
+    [Test]
+    procedure ClearAndModify_TenantMediaGet()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        TM: Record "Tenant Media";
+    begin
+        if TM.Get(ImportAndClear(Row, Other)) then
+            Error('the Tenant Media row is gone');
+    end;
+
+    // Reader kind `rows`: Media.FindOrphans.
+    [Test]
+    procedure ClearAndModify_FindOrphans()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        OldId: Guid;
+    begin
+        OldId := ImportAndClear(Row, Other);
+        if Media.FindOrphans().Contains(OldId) then
+            Error('a media without a row is no orphan');
+    end;
+
+    // Reader kind `delete_row`: the Delete of the Tenant Media row.
+    [Test]
+    procedure ClearAndModify_TenantMediaDelete()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        TM: Record "Tenant Media";
+    begin
+        TM.ID := ImportAndClear(Row, Other);
+        if TM.Delete() then
+            Error('there is no row to delete');
+    end;
+
+    // Reader kind `named_without_row`: FieldRef.Value sets a Media field to the id.
+    [Test]
+    procedure ClearAndModify_FieldRefValueSetsTheId()
+    var
+        Row: Record "LT MZ Row";
+        Other: Record "LT TM2 Row";
+        RecRef: RecordRef;
+        FRef: FieldRef;
+        OldId: Guid;
+    begin
+        OldId := ImportAndClear(Row, Other);
+        RecRef.GetTable(Row);
+        FRef := RecRef.Field(Row.FieldNo(Pic));
+        FRef.Value := OldId;
+        RecRef.SetTable(Row);
+        if Row.Pic.HasValue() then
+            Error('an id without a row has no value');
+    end;
+}

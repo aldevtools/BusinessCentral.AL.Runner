@@ -2343,8 +2343,8 @@ impl Session {
                         self.release_media(cx, t, i, *was)?;
                         // A cleared field: the Modify is pinned without a read of the Tenant Media row
                         // (corpus:"LT StT Media"/MediaClearFieldAndTwoFields); the readers of the removed row mark the assumption.
-                        if *now == [0; 16] && !self.media.objects.borrow().contains_key(was) {
-                            self.media.clear_released.borrow_mut().insert(*was);
+                        if *now == [0; 16] {
+                            self.media.tenant_media.cleared_by_modify(*was);
                         }
                     }
                 }

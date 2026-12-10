@@ -9,7 +9,6 @@
 //!
 //! Entry points: `Id`, `MediaObject`, `MediaStore`.
 
-use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::value::{LibraryValue, Value};
@@ -289,23 +288,15 @@ pub fn png_size(b: &[u8]) -> Option<(i32, i32)> {
 /// The maps are shared handles: the `Tenant Media` table of the session reads the same objects.
 #[derive(Debug, Default, Clone)]
 pub struct MediaStore {
-    pub objects: Rc<RefCell<HashMap<Id, MediaObject>>>,
+    /// The Tenant Media rows, and the ids a holder names without one (`media_tenant.rs`).
+    pub tenant_media: Rc<crate::media_tenant::TenantMedia>,
     /// The Media Index the runtime gave the Tenant Media Set row (set, item) when a MediaSet method added the item. An entry is
     /// never removed, so the next index stays above every earlier one after a rollback or a Remove. A set with an entry here is
     /// one a MediaSet method of this session made (`session_made_set`).
     pub issued: Rc<RefCell<HashMap<(Id, Id), i64>>>,
-    /// Media a Modify or Delete of one holder removed from Tenant Media while a row of another table, or another field,
-    /// still holds the id (streams/media/TestMediaPngImport.al:441-674 QE_Media_*): that holder has no value any more.
-    pub removed: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Media that left Tenant Media with the Modify that cleared the Media field holding them (corpus PR 2085
-    /// FieldRefValueMediaZeroGuid.al:458 Media_Stored_Imported_ZeroKinds, assumption `media-text-guid-and-tenant-media`). The
-    /// Modify and the cleared field are pinned (corpus:"LT StT Media"/MediaClearFieldAndTwoFields) and read nothing of it;
-    /// each read that asks whether such a media is still there marks the assumption (`reads_clear_released`,
-    /// `lists_clear_released`).
-    pub clear_released: Rc<RefCell<std::collections::HashSet<Id>>>,
 }
 
 /// The first Media Index the runtime gives. BC's value is run-dependent and far above 1000 (corpus PR 2085
@@ -314,22 +305,6 @@ pub struct MediaStore {
 const FIRST_MEDIA_INDEX: i64 = 1_000_000_000;
 
 impl MediaStore {
-    /// A read that asks whether media `id` is in Tenant Media: marks the assumption when a clearing Modify removed it
-    /// (`clear_released`).
-    pub fn reads_clear_released(&self, id: Id) {
-        if self.clear_released.borrow().contains(&id) {
-            assume(Assumption::MediaTextGuidAndTenantMedia);
-        }
-    }
-
-    /// A read of every media in Tenant Media (the table's rows, `Media.FindOrphans`): marks the assumption when a clearing
-    /// Modify removed one (`clear_released`).
-    pub fn lists_clear_released(&self) {
-        if !self.clear_released.borrow().is_empty() {
-            assume(Assumption::MediaTextGuidAndTenantMedia);
-        }
-    }
-
     /// The Media Index of a new row (set, item): above every index given before, so the rows of a set read in import order.
     pub fn issue_index(&self, set: Id, item: Id) -> i64 {
         let mut issued = self.issued.borrow_mut();
@@ -486,7 +461,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         Some(logo) => (windows_stored_icon_bytes(bytes), "image/jpeg".to_string(), logo.size()),
         None => (bytes, mime, size.unwrap_or((0, 0))),
     };
-    store(c)?.objects.borrow_mut().insert(
+    store(c)?.tenant_media.put(
         id,
         MediaObject {
             bytes,
@@ -511,10 +486,9 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     }
     // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
-    Ok(Value::Boolean(c.media_store().is_none_or(|m| {
-        m.reads_clear_released(id);
-        !m.removed.borrow().contains(&id)
-    })))
+    Ok(Value::Boolean(
+        c.media_store().is_none_or(|m| !m.tenant_media.row_gone(id)),
+    ))
 }
 
 fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
@@ -582,11 +556,10 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // call.rs).
         return Ok(Value::Boolean(false));
     }
-    store(c)?.reads_clear_released(id);
-    let Some(obj) = store(c)?.objects.borrow().get(&id).cloned() else {
+    let Some(obj) = store(c)?.tenant_media.row(id).map(|o| o.clone()) else {
         // A media another holder let go exports nothing and answers false (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
         // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete export_result`, `export_nonempty`).
-        if store(c)?.removed.borrow().contains(&id) {
+        if store(c)?.tenant_media.row_gone(id) {
             return Ok(Value::Boolean(false));
         }
         return unsupported("Media.ExportStream of a media the session does not hold");
@@ -784,8 +757,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if c.is_stored_tenant_media_id(m) {
         return unsupported("MediaSet.Insert of the ID of a Tenant Media row an AL Insert stored (not pinned)");
     }
-    store(c)?.reads_clear_released(m);
-    if m == [0; 16] || !store(c)?.objects.borrow().contains_key(&m) {
+    if m == [0; 16] || !store(c)?.tenant_media.holds(m) {
         return Ok(Value::Boolean(false));
     }
     let held = set_rows(c, id)?.items;
@@ -861,7 +833,7 @@ fn import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let description = text_arg(a, 1)?;
     let pending = word.map(|_| crate::stream::MEDIA_DOCX_REZIPPED.into());
     let id = c.new_guid();
-    store(c)?.objects.borrow_mut().insert(
+    store(c)?.tenant_media.put(
         id,
         MediaObject {
             bytes,
@@ -929,7 +901,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     let description = text_arg(a, 1)?;
     let member = c.new_guid();
     let set = if held == 0 { c.new_guid() } else { set };
-    store(c)?.objects.borrow_mut().insert(
+    store(c)?.tenant_media.put(
         member,
         MediaObject {
             bytes,
@@ -987,8 +959,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     // or whether it does is not pinned (a JPEG, see above), so the file is written with the mark of a re-encoded media and a look at
     // it is refused (as Media.ExportStream does).
     for id in &items {
-        store(c)?.reads_clear_released(*id);
-        let obj = store(c)?.objects.borrow().get(id).cloned();
+        let obj = store(c)?.tenant_media.row(*id).map(|o| o.clone());
         match obj {
             Some(o) if o.pending.is_none() && matches!(o.file_column, Some(FileColumn::Bare(_))) => {
                 let is_jpeg = o.mime == "image/jpeg" && jpeg_size(&o.bytes).is_some();

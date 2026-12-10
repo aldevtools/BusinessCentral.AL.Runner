@@ -59,3 +59,11 @@ LT Tenant Media Set Reads::TMS_InsertAndDeleteRowFromCode	ASSUMED media-text-gui
 LT Tenant Media Set Reads::TMS_NoFilter_BeforeAndAfterImport	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
 LT Tenant Media Set Reads::TMS_OwnerRowDelete_RemoveAndInsertItem	REFUSED MediaSet.Insert into a set that already holds other media (n
 LT Tenant Media Set Reads::TMS_UnusedId_Reads	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_ExportStreamOfAnotherHolder	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_FindOrphans	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_HasValueOfAnotherHolder	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_MediaSetInsertOfTheId	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_TenantMediaGet	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_TenantMediaDelete	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT MN Cleared Media Readers::ClearAndModify_FieldRefValueSetsTheId	ASSUMED media-text-guid-and-tenant-media corpus PR 2085
+LT FieldRef Media Read Back::MediaSet_Unheld_Reads_Members	REFUSED MediaSet.Item(1) outside the set

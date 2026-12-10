@@ -56,13 +56,11 @@ struct EventsPart {
     language: i32,
 }
 
-/// The session's media, the four maps copied out of their shared cells, and what a rollback brings back.
+/// The session's media, the Tenant Media rows and the two maps copied out of their shared cells, and what a rollback brings back.
 struct MediaPart {
-    objects: HashMap<Id, MediaObject>,
+    tenant_media: al_builtins::media_tenant::TenantMediaImage,
     issued: HashMap<(Id, Id), i64>,
-    removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
-    clear_released: HashSet<Id>,
     removed_by_writes: Vec<(Id, MediaObject)>,
 }
 
@@ -192,18 +190,14 @@ impl MediaPart {
     /// The store's maps through one destructure with no `..`: a map added to `MediaStore` fails this compile.
     fn take(s: &Session) -> MediaPart {
         let al_builtins::media::MediaStore {
-            objects,
+            tenant_media,
             issued,
-            removed,
             outside_tenant,
-            clear_released,
         } = &s.media;
         MediaPart {
-            objects: objects.borrow().clone(),
+            tenant_media: tenant_media.image(),
             issued: issued.borrow().clone(),
-            removed: removed.borrow().clone(),
             outside_tenant: outside_tenant.borrow().clone(),
-            clear_released: clear_released.borrow().clone(),
             removed_by_writes: s.media_removed.1.clone(),
         }
     }
@@ -211,17 +205,13 @@ impl MediaPart {
     /// Into the session's own cells, which its providers share (lib.rs `Providers`).
     fn give(&self, s: &mut Session) {
         let al_builtins::media::MediaStore {
-            objects,
+            tenant_media,
             issued,
-            removed,
             outside_tenant,
-            clear_released,
         } = &s.media;
-        objects.borrow_mut().clone_from(&self.objects);
+        tenant_media.set_image(&self.tenant_media);
         issued.borrow_mut().clone_from(&self.issued);
-        removed.borrow_mut().clone_from(&self.removed);
         outside_tenant.borrow_mut().clone_from(&self.outside_tenant);
-        clear_released.borrow_mut().clone_from(&self.clear_released);
         s.media_removed = (Vec::new(), self.removed_by_writes.clone());
     }
 }

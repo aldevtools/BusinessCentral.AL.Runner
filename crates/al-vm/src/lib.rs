@@ -1728,13 +1728,7 @@ impl Session {
 
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
-        let mut gone = self.media.removed.borrow_mut();
-        let mut cleared = self.media.clear_released.borrow_mut();
-        for (id, _) in &removed {
-            gone.remove(id);
-            cleared.remove(id);
-        }
-        self.media.objects.borrow_mut().extend(removed);
+        self.media.tenant_media.restore(removed);
     }
 
     /// A rollback takes the Tenant Media Set rows of the transaction with the store, and the Tenant Media row of an item a
@@ -1745,7 +1739,7 @@ impl Session {
     fn rollback_set_imports(&mut self) {
         for item in std::mem::take(&mut self.media_set_added) {
             if !self.media_set_holds_item(item).unwrap_or(true) {
-                self.media.objects.borrow_mut().remove(&item);
+                self.media.tenant_media.roll_back_import(item);
             }
         }
     }

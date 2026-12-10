@@ -1711,9 +1711,8 @@ impl Session {
         let Value::Guid(id) = rec.borrow().fields[pos] else {
             return;
         };
-        if id != [0; 16] && !self.media.objects.borrow().contains_key(&id) {
+        if id != [0; 16] && self.media.tenant_media.named_without_row(id) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-            self.media.removed.borrow_mut().insert(id);
         }
     }
 

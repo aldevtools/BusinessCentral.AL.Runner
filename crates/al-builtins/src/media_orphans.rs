@@ -41,8 +41,7 @@ fn store_ids(c: &mut dyn Ctx) -> Result<StoreIds, Signal> {
                 .into(),
         ));
     }
-    store.lists_clear_released();
-    let objects: Vec<Id> = store.objects.borrow().keys().copied().collect();
+    let objects: Vec<Id> = store.tenant_media.rows().keys().copied().collect();
     // A set is Tenant Media Set rows, one per item: a set none of whose items has its Tenant Media row any more (the Delete of
     // the row that held it removes them) is no set (corpus:"LT P102 Media Orphans"/P102_MediaSetFindOrphans
     // `deleted_in_orphans` No).
