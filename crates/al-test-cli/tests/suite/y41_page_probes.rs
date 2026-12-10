@@ -11,7 +11,7 @@ fn passes(src: &str) {
 }
 
 // G4-02: `Page.RunModal(Id, Rec)` called as a statement leaves Rec as it was, whatever the page read or saved; the expression form
-// takes the stored row (Y41RunModalStatementRec.al:200 RMS_Card_StaleRec_Ok, :222 _ExpressionForm, :286 RMS_Card_PageEdits_Ok,
+// takes the stored row (corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok RMS_Card_StaleRec_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok_ExpressionForm _ExpressionForm, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_PageEdits_Ok RMS_Card_PageEdits_Ok,
 // corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok_ExpressionForm).
 const RMS: &str = r#"
 table 69400 "RS Row" { fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[50]) { } field(3; Counter; Integer) { } }

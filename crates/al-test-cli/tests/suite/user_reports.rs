@@ -663,7 +663,7 @@ codeunit 50503 T {{ Subtype = Test;
     )
 }
 
-/// Issue 6129, every context of the corpus pin (EnumTypeBeforeRecField.al:141-205): in a procedure of a TableNo
+/// Issue 6129, every context of the corpus pin (corpus:"LT UB Enum Type Test"): in a procedure of a TableNo
 /// codeunit `X` is the enum type (corpus:"LT UB Enum Type Test"/TableNoCodeunit_ResolvesToEnumType); in its OnRun trigger (corpus:"LT UB Enum Type Test"/TableNoCodeunit_OnRunUsesField), a table procedure (corpus:"LT UB Enum Type Test"/TableProcedure_ResolvesToField) and
 /// trigger (corpus:"LT UB Enum Type Test"/TableTrigger_ResolvesToField), a page procedure (corpus:"LT UB Enum Type Test"/PageProcedure_ResolvesToField), and with a global (corpus:"LT UB Enum Type Test"/GlobalVariable_ShadowsEnumType) or local (corpus:"LT UB Enum Type Test"/LocalVariable_ShadowsEnumType) variable `X`,
 /// `X` is the field or variable.
