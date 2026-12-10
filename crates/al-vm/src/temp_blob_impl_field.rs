@@ -203,6 +203,47 @@ impl Session {
     }
 }
 
+impl Session {
+    /// Whether instance `rc` is an instance of System Application's codeunit `name`.
+    fn is_system_application_codeunit(&self, rc: &Rc<RefCell<al_builtins::value::Instance>>, name: &str) -> bool {
+        let object = &self.engine.program.objects[rc.borrow().object as usize];
+        object.name == name
+            && self
+                .module_of_app(object.app as usize)
+                .is_some_and(|app| app.name == "System Application")
+    }
+
+    /// `Clear(TempBlob)` of a variable that alone holds its System Application "Temp Blob" instance: the streams opened on the
+    /// Blob of its record read nothing from now on, whatever they read before (assumption `instream-live-view`, corpus pull
+    /// request 2077 InStreamBeforeBlobWrite.al:330, a local variable, the reader unread, partly read and read to the end).
+    /// A variable another holds the instance with (a `var` parameter, an alias, an interface) keeps main's answer.
+    pub(crate) fn temp_blob_cleared(&self, v: &Value) {
+        // The variable's own slot and the copy of its value the `Clear` call holds.
+        let held_once = |rc: &Rc<RefCell<al_builtins::value::Instance>>| Rc::strong_count(rc) <= 2;
+        let Value::Codeunit(blob) = v else { return };
+        if !held_once(blob) || !self.is_system_application_codeunit(blob, "Temp Blob") {
+            return;
+        }
+        for g in blob.borrow().globals.iter() {
+            let Value::Codeunit(imp) = g else { continue };
+            if Rc::strong_count(imp) != 1 || !self.is_system_application_codeunit(imp, "Temp Blob Impl.") {
+                continue;
+            }
+            for g in imp.borrow().globals.iter() {
+                let Value::Record(r) = g else { continue };
+                if Rc::strong_count(r) != 1 || !r.borrow().temporary {
+                    continue;
+                }
+                for f in r.borrow().fields.iter() {
+                    if let Value::Blob(b) = f {
+                        al_builtins::stream_live_view::detached(b);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

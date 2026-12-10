@@ -191,6 +191,7 @@ mod stale_rename;
 mod state_facts;
 mod state_render;
 mod state_stamp;
+mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod tasks;
