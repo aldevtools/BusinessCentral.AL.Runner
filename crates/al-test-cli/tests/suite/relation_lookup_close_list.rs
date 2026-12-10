@@ -363,6 +363,20 @@ fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
 }
 
 #[test]
+fn an_error_out_of_the_close_of_a_kind_the_row_lacks_is_refused() {
+    // Page D measures an error of OnQueryClosePage after a return and OK (corpus-pr2114:"CEM Lookup Bare More Tests"
+    // `ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError`), not one of OnClosePage.
+    let got = outcome("OpenEdit", "RefD", 0, "close", 3, "", false);
+    assert!(not_run_with(&got, "no cell has (not measured)"), "{got:?}");
+    // The measured kind is served: the call comes back without an error and OnClosePage does not run.
+    let got = outcome("OpenEdit", "RefD", 0, "query", 3, "", false);
+    assert!(
+        fails_with(&got, "OBS v= q=O-codesD; R:C1; R:C2; R:C3; R:C1; Q-codesD LookupOK; "),
+        "{got:?}"
+    );
+}
+
+#[test]
 fn an_error_of_the_handler_after_a_veto_is_refused() {
     // OK, the first ask vetoed, then the handler raises: no cell raises an error after a veto.
     let got = outcome("OpenEdit", "RefP", 5, "vetoonce", 2, "", false);

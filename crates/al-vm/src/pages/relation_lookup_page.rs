@@ -373,13 +373,9 @@ impl Session {
     /// table of cells does not list for the page refuses (the open already left out its reads).
     pub(super) fn relation_current_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
         // One policy for a handler mode outside the row of a List or OpenView lookup, after the open of the cells: the close refuses
-        // (the first ask, the write and the reads of the earlier paths answer another open). A page without trigger opens as the
-        // earlier path does, so its other modes keep that path.
-        let from_list = matches!(
-            st.borrow().relation_origin,
-            Some(RelationOrigin::List | RelationOrigin::ListView)
-        ) && st.borrow().relation_cell.is_some_and(|c| c.page != CodePage::Bare);
-        if from_list && Self::pinned_origin(st).is_none() {
+        // (the first ask, the write and the reads of the earlier paths answer another open). A row whose page opens as the
+        // earlier path does (`Cell::main_open`) keeps that path for its other modes.
+        if Self::open_is_the_cells(st) && Self::pinned_origin(st).is_none() {
             return unsupported(
                 "a TableRelation lookup from a List, closed after a call the cells do not make (not measured)",
             );

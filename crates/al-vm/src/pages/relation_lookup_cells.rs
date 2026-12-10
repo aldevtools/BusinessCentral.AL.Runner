@@ -110,6 +110,9 @@ pub(crate) struct Cell {
     pub(super) goto_snapshot: bool,
     /// An error of the handler after OK leaves the row in the field (BT `*HandlerOkThenError_Error` `fieldAfter`).
     pub(super) writes_before_error: bool,
+    /// The page opens as the earlier path opens it (no OnOpenPage, no row trigger): a handler mode, an error or a veto the row
+    /// does not have keeps the earlier path, which answers the whole lookup; a page that opens the cells' way refuses at the close.
+    pub(super) main_open: bool,
 }
 
 const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStart, modes: Modes) -> Cell {
@@ -127,6 +130,7 @@ const fn cell(page: CodePage, origin: CellOrigin, rows: usize, start: LookupStar
         handler_error: NONE,
         goto_snapshot: false,
         writes_before_error: false,
+        main_open: matches!(page, CodePage::Bare),
     }
 }
 
@@ -162,6 +166,7 @@ const CELLS: &[Cell] = &[
     // handler changes the code table, then GoToKey C2 and OK.
     Cell {
         goto_snapshot: true,
+        main_open: true,
         ..cell(Plain, List, 3, BLANK, GO1)
     },
     // LT ListFieldHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2*,PicksC1*}_NoError (C2 of three); BM

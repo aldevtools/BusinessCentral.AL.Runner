@@ -14,9 +14,7 @@
 //! `relation_open_runs_once` (by `lookup_pre_open`).
 
 use super::pinned_shape::{PinnedCode, TestCall};
-use super::relation_lookup_cells::{
-    Cell, CellOrigin, CloseError, CodePage, MAX_ROWS, MISS, Modes, cell_for, has, mode_of,
-};
+use super::relation_lookup_cells::{Cell, CellOrigin, CloseError, MAX_ROWS, MISS, Modes, cell_for, has, mode_of};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -378,13 +376,13 @@ impl Session {
         }
     }
 
-    /// Whether `st` is a lookup page with a row of the table of cells from a List or OpenView whose open ran the cells' way, so an
-    /// error the row does not have is refused (a Card, and a page without trigger, which opens as the earlier path does, keep it).
-    fn error_outside_row_refused(st: &St) -> bool {
-        matches!(
-            Self::served_mode(st),
-            Some((RelationOrigin::List | RelationOrigin::ListView, Some((cell, _)))) if cell.page != CodePage::Bare
-        )
+    /// Whether `st` is a lookup page with a row of the table of cells from a List or OpenView whose open ran the cells' way, so a
+    /// handler mode, an error or a close the row does not have is refused (a Card, and a row whose page opens as the earlier path
+    /// does, `Cell::main_open`, keep the earlier path).
+    pub(super) fn open_is_the_cells(st: &St) -> bool {
+        let s = st.borrow();
+        matches!(s.relation_origin, Some(RelationOrigin::List | RelationOrigin::ListView))
+            && s.relation_cell.is_some_and(|c| !c.main_open)
     }
 
     /// A `TestPage.Close()` in the handler of the relation's list page, from a List opened with OpenEdit, that the page's
@@ -527,7 +525,7 @@ impl Session {
             self.relation_errors_served(related)?
         };
         // An AL error of the handler, or an error out of the close, that the row does not have.
-        if !served && Self::error_outside_row_refused(related) && matches!(&e, Signal::Error(_)) {
+        if !served && Self::open_is_the_cells(related) && matches!(&e, Signal::Error(_)) {
             return unsupported(
                 "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
             );
@@ -576,7 +574,7 @@ impl Session {
         };
         match self.relation_close_errors_served(st, kind) {
             Ok(true) => {}
-            Ok(false) if Self::error_outside_row_refused(st) => {
+            Ok(false) if Self::open_is_the_cells(st) => {
                 return unsupported::<bool>(
                     "an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
                 )
