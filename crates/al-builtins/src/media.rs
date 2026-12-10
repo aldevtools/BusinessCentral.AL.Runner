@@ -670,6 +670,13 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             "IndexOutOfBounds",
         ),
         None if known && i > 0 => crate::native::raise("Argument was out of range: index.", "ArgumentOutOfRange"),
+        // A set id no session code made and no Tenant Media Set row holds (a random Guid a Media Set field was assigned through a
+        // FieldRef) has no items: Item(1) raises as for an empty set (assumed `media-text-guid-and-tenant-media`: corpus PR 2085
+        // FieldRefValueMediaReadBack.al MediaSet_Unheld_Reads_Members `unheld set item`). Another index is not pinned.
+        None if rows.items.is_empty() && i > 0 => {
+            crate::assumptions::assume(crate::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+            crate::native::raise("Argument was out of range: index.", "ArgumentOutOfRange")
+        }
         None => unsupported(format!("MediaSet.Item({i}) outside the set (error text not pinned)")),
     }
 }

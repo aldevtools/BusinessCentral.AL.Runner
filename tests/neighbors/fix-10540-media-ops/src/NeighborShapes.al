@@ -444,6 +444,13 @@ codeunit 75861 "LT MN Cleared Media Readers"
         if Row.Pic.HasValue() then
             Error('an id without a row has no value');
     end;
+}
+
+// Own codeunit: a test after a refused one on main reads flagged there (ran-after-refused-step).
+codeunit 75862 "LT MN Variant Media"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
 
     // A Variant holding the read-back of a Media field assigned to a Text: not measured by corpus PR 2085, main's answer (the Guid text) stays.
     [Test]
