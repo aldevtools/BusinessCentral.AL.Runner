@@ -21,6 +21,17 @@ impl Session {
         }
     }
 
+    /// The write `method` of `rec` ended with `result`. An Insert, Modify or Rename of a temporary record that did not answer
+    /// true wrote no row, and no cell holds a failed write (review of PR 10433, 2026-12-10): its table's log is `Other`.
+    /// Called by `record_op`, the one place every record method returns through.
+    pub(super) fn note_record_write_result(&self, method: RecordOp, rec: &Rec, result: &Result<Value, Signal>) {
+        let single_row = matches!(method, RecordOp::Insert | RecordOp::Modify | RecordOp::Rename);
+        let failed = single_row && !matches!(result, Ok(Value::Boolean(true)));
+        if let Some(table) = rec.borrow().temp_id.as_ref().filter(|_| failed) {
+            table.note_write(TemporaryWrite::Other);
+        }
+    }
+
     /// The write `write` to the temporary table `table` is about to run: appended to its log. A write through a RecordRef is no
     /// cell's (`Other`).
     pub(super) fn note_temporary_write(&self, table: &al_builtins::value::TempId, write: TemporaryWrite) {
@@ -105,4 +116,34 @@ pub(crate) fn inserted_unwritten(writes: &[TxWrite], table: u32, company: &Optio
                 || !matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete))
     });
     last.is_some_and(|w| w.kind == TxWriteKind::Insert && same_key(&w.pk, pk))
+}
+
+/// The log of the open transaction's `writes` to `table` in `company`, as the database cells of corpus PR 1870 hold them
+/// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`: `H.Stored` :193 clears the table and inserts, `Rename_*` :675,
+/// :714 rename once or twice, `Caller_*_AfterModifySubscriber` :490 modifies once): the same log type as a temporary table's
+/// (`TemporaryWrites`). The Insert and the Modify are those of the record variable `writer`, a Rename is none through a
+/// RecordRef and none from the key `pk` the buffer holds now (another variable's Rename of the row), and only Deletes and
+/// DeleteAlls come before the Insert. Every other write to the table gives `Other`. Whether every store write is in `writes`
+/// is the caller's question (`Session::stale_writes_noted`).
+pub(crate) fn own_write_log(
+    writes: &[TxWrite],
+    table: u32,
+    company: &Option<String>,
+    pk: &[Value],
+    writer: usize,
+) -> TemporaryWrites {
+    let mut log = TemporaryWrites::Empty;
+    for w in writes.iter().filter(|w| w.table == table && w.company == *company) {
+        let own = !w.through_recordref && w.by.as_ref().is_some_and(|b| b.writer == writer);
+        log = match (log, w.kind) {
+            (TemporaryWrites::Empty, TxWriteKind::DeleteAll | TxWriteKind::Delete) => TemporaryWrites::Empty,
+            (_, TxWriteKind::Insert) if own => log.then(TemporaryWrite::Insert),
+            (_, TxWriteKind::Modify) if own => log.then(TemporaryWrite::Modify),
+            (_, TxWriteKind::Rename) if !w.through_recordref && !same_key(&w.pk, pk) => {
+                log.then(TemporaryWrite::Rename)
+            }
+            _ => TemporaryWrites::Other,
+        };
+    }
+    log
 }

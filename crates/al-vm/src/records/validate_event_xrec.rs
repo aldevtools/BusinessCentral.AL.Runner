@@ -74,56 +74,108 @@ enum ValidateCaller {
     TestPageControl,
 }
 
-/// The callers and buffers the cells of the field kinds of assumptions `xrec-validate-event-field-kinds` and
-/// `xrec-validate-event-ext-field-no-trigger` hold (corpus PR 1870, record/validate/XRecRouteMatrixFieldKindsCallersStates.al:
-/// the Validate from a test codeunit on the buffers of `State_*`; `Caller_*` for each other caller; corpus PR 2020,
-/// XRecEventFromTableProcHandOn.al:568-:633 the Validate from a test codeunit after Insert, Get and fresh). Every other
-/// caller or buffer keeps the refusal.
-fn measured_caller_state(caller: ValidateCaller, state: ValidateState, with_value: bool, after: bool) -> bool {
-    use {ValidateCaller::*, ValidateState::*};
-    // The one-argument `Validate(Field)` after an assignment (`Caller_*_OneArgument`) and the OnBeforeValidateEvent (:650) are
-    // measured after Insert only; every other cell is an OnAfterValidateEvent with the value handed.
-    let after_insert = (caller, state) == (TestRecordValidate, OwnInsert);
-    (matches!((with_value, after), (true, true))
-        || (after_insert && matches!((with_value, after), (true, false) | (false, true))))
-        && matches!(
-            (caller, state),
-            (
-                TestRecordValidate,
-                OwnInsert | OwnRename | Get | Fresh | Temporary | TemporaryRenamed | TemporaryModified | FindFirst
-            ) | (FieldRef, OwnInsert)
-                | (TestPageControl | PageAction, PageRead)
-                | (AfterModifySubscriber, OwnModify)
-        )
-}
-
 /// How the subscriber of a validate event declares its parameters and its codeunit, as a cell measured it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SubscriberForm {
-    /// A codeunit that is not SingleInstance; `(var Rec)` or `(var Rec; var xRec; CurrFieldNo)`
-    /// (record/validate/XRecTableProcThroughSubscriber.al:997, :633).
-    Pinned,
+    /// A codeunit that is not SingleInstance; `(var Rec)` (record/validate/XRecTableProcThroughSubscriber.al:997).
+    RecOnly,
+    /// A codeunit that is not SingleInstance; `(var Rec; var xRec; CurrFieldNo)` (the same file, :633).
+    RecXRecCurrFieldNo,
     /// A SingleInstance codeunit; `(var Rec; var xRec)` (corpus PR 1870, XRecRouteMatrixValidateEvent.al:247, :259).
     SingleInstanceRecAndXRec,
 }
 
-/// The assumption a subscriber of form `form` runs through when it calls a table procedure directly from the event
-/// (`after`: the OnAfterValidateEvent) of a field of kind `kind`: `Some(None)` for the pinned cells, `None` for a
-/// combination no cell measures. The pinned form on the other kinds is the pinned step (the subscriber's declaration,
-/// :997 and :633) after the kind's own step; every 2020 cell uses its three-parameter variant.
-fn direct_call_shape(kind: FieldKind, form: SubscriberForm, after: bool) -> Option<Option<Assumption>> {
-    use {FieldKind::*, SubscriberForm::*};
-    match (kind, form, after) {
-        (BaseTriggered, Pinned, _) => Some(None),
-        // :840 and :856 of corpus PR 1870 (the SingleInstance subscribers), :666 of corpus PR 2020.
-        (BaseUntriggered, SingleInstanceRecAndXRec, true) | (ExtTriggered, _, true) => {
-            Some(Some(Assumption::XrecValidateEventFieldKinds))
-        }
-        // :568, :584, :602, :617, :633 (OnAfterValidateEvent) and :650 (OnBeforeValidateEvent) of corpus PR 2020.
-        (ExtUntriggered, Pinned, _) => Some(Some(Assumption::XrecValidateEventExtFieldNoTrigger)),
-        _ => None,
-    }
+/// One cell of the assumed field kinds: every fact the gate of `validate_event_xrec` reads for them, by equality. A call
+/// whose facts are no row of [`MEASURED_SHAPES`] keeps the refusal (review of PR 10433, 2026-12-10: a cell is the product of
+/// its facts, not a chain of them).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MeasuredShape {
+    kind: FieldKind,
+    form: SubscriberForm,
+    caller: ValidateCaller,
+    /// The buffer with its exact write history (`Session::measured_validate_state`).
+    state: ValidateState,
+    /// `Validate(Field, Value)`; false for `Validate(Field)` after an assignment.
+    with_value: bool,
+    /// The OnAfterValidateEvent; false for the OnBeforeValidateEvent.
+    after: bool,
 }
+
+macro_rules! s {
+    ($kind:ident, $form:ident, $caller:ident, $state:ident, $with_value:expr, $after:expr, $via:ident) => {
+        (
+            MeasuredShape {
+                kind: FieldKind::$kind,
+                form: SubscriberForm::$form,
+                caller: ValidateCaller::$caller,
+                state: ValidateState::$state,
+                with_value: $with_value,
+                after: $after,
+            },
+            Assumption::$via,
+        )
+    };
+}
+
+/// The cells of assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, one row per
+/// cell with the assumption it runs through. The trailing comment is the cell's line: `K` is corpus PR 1870 (at f048e5851),
+/// record/validate/XRecRouteMatrixFieldKindsCallersStates.al (its subscribers :88-:121: three parameters in a codeunit that
+/// is not SingleInstance for the table extension fields, `(var Rec; var xRec)` in a SingleInstance codeunit for the base
+/// field); `V` is corpus PR 1870, record/validate/XRecRouteMatrixValidateEvent.al; `H` is corpus PR 2020 (at d0c6de4df),
+/// record/validate/XRecEventFromTableProcHandOn.al. Not in the table, so refused: `(var Rec)` on these kinds, the
+/// SingleInstance form on a table extension field beyond V:856, three parameters on a base field without a trigger.
+#[rustfmt::skip]
+const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, XrecValidateEventExtFieldNoTrigger), // K:314
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, XrecValidateEventExtFieldNoTrigger), // K:352
+    s!(ExtUntriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, XrecValidateEventExtFieldNoTrigger), // K:388
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, XrecValidateEventExtFieldNoTrigger), // K:424
+    s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, XrecValidateEventExtFieldNoTrigger), // K:457
+    s!(ExtUntriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventExtFieldNoTrigger), // K:490
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, XrecValidateEventExtFieldNoTrigger), // H:629
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, XrecValidateEventExtFieldNoTrigger), // K:556
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, XrecValidateEventExtFieldNoTrigger), // K:592
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, XrecValidateEventExtFieldNoTrigger), // K:631
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, XrecValidateEventExtFieldNoTrigger), // K:675, K:757
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventExtFieldNoTrigger), // K:714
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventExtFieldNoTrigger), // K:811
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventExtFieldNoTrigger), // K:853
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventExtFieldNoTrigger), // K:898
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:326
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, XrecValidateEventFieldKinds), // K:364
+    s!(ExtTriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:400
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, XrecValidateEventFieldKinds), // K:435
+    s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, XrecValidateEventFieldKinds), // K:468
+    s!(ExtTriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventFieldKinds), // K:502
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, XrecValidateEventFieldKinds), // K:528
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, XrecValidateEventFieldKinds), // K:568
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, XrecValidateEventFieldKinds), // K:605
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, XrecValidateEventFieldKinds), // K:645
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, XrecValidateEventFieldKinds), // K:688, K:774
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventFieldKinds), // K:728
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventFieldKinds), // K:825
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventFieldKinds), // K:868
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventFieldKinds), // K:913
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:338
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, false, true, XrecValidateEventFieldKinds), // K:376
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, FieldRef, OwnInsert, true, true, XrecValidateEventFieldKinds), // K:412
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, PageRead, true, true, XrecValidateEventFieldKinds), // K:446
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, PageRead, true, true, XrecValidateEventFieldKinds), // K:479
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, AfterModifySubscriber, OwnModify, true, true, XrecValidateEventFieldKinds), // K:514
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Get, true, true, XrecValidateEventFieldKinds), // K:542
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Fresh, true, true, XrecValidateEventFieldKinds), // K:580
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Temporary, true, true, XrecValidateEventFieldKinds), // K:618
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, XrecValidateEventFieldKinds), // K:659
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRename, true, true, XrecValidateEventFieldKinds), // K:701, K:791
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRenameTwice, true, true, XrecValidateEventFieldKinds), // K:742
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamed, true, true, XrecValidateEventFieldKinds), // K:839
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamedTwice, true, true, XrecValidateEventFieldKinds), // K:883
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryModified, true, true, XrecValidateEventFieldKinds), // K:928
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, XrecValidateEventExtFieldNoTrigger), // H:695
+    s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, XrecValidateEventFieldKinds), // V:856
+    // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
+    // a base field) measure rows K:314 and K:556 again; H:711 measures row K:326 again; V:840 measures row K:338 again.
+];
 
 impl Session {
     /// Whether a table extension declares an OnBeforeValidate or OnAfterValidate for `field`: writers no cell measures (review of
@@ -227,13 +279,13 @@ impl Session {
     ///   (`through_helper`; the subscriber then declares xRec);
     /// - the subscriber runs an event subscriber of a codeunit that is neither bound manually nor SingleInstance; it declares
     ///   Rec by `var`, holding `rc`, alone or with xRec by `var` and CurrFieldNo, as the probe's subscribers do
-    ///   (`SubscriberForm::Pinned`);
+    ///   (`SubscriberForm::RecOnly`, `SubscriberForm::RecXRecCurrFieldNo`);
     /// - the validated field is one of the base table with its own OnValidate trigger (`FieldKind::BaseTriggered`);
     /// - or, through assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, the field
     ///   is of another measured kind and the subscriber calls the procedure itself on a record untouched since the Validate
-    ///   started (`direct_call_shape` lists each kind with the events and subscriber forms its cells hold);
+    ///   started, in exactly the facts of one row of `MEASURED_SHAPES` (kind, subscriber form, caller, buffer with
+    ///   its write history, arguments, event);
     /// - the Validate is the one Validate of the record that runs, called by the code the cells measured (`validate_caller`);
-    ///   for the assumed field kinds the caller and the buffer are a row of `measured_caller_state`;
     /// - no record method ran on the record since the Validate started and its fields are as they were then
     ///   (`ValidateRun::touched`, `ValidateRun::entered`), and its buffer came from no TransferFields: the cells hold a record
     ///   after Insert (:633), Get (:935), FindFirst (:1025), its own Modify (:1294), fresh (:952) and temporary (:1011). Or,
@@ -268,38 +320,46 @@ impl Session {
             && matches!(sub.locals.get(1).map(|l| &l.ty), Some(RtType::Record(t, _)) if *t as usize == table);
         let declares_xrec = sub.params == 3 && xrec_second;
         let form = match (self.engine.object_facts[sub_o].single_instance, sub.params) {
-            (false, 1) => Some(SubscriberForm::Pinned),
-            (false, 3) if xrec_second => Some(SubscriberForm::Pinned),
+            (false, 1) => Some(SubscriberForm::RecOnly),
+            (false, 3) if xrec_second => Some(SubscriberForm::RecXRecCurrFieldNo),
             (true, 2) if xrec_second => Some(SubscriberForm::SingleInstanceRecAndXRec),
             _ => None,
         };
+        // The pinned cells: a base field with its own trigger, the subscriber in one of the two pinned forms.
+        let pinned = *field == Some(FieldKind::BaseTriggered)
+            && matches!(form, Some(SubscriberForm::RecOnly | SubscriberForm::RecXRecCurrFieldNo));
+        let holds_rec = matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
+        let run = self.sole_validate_run(*handle)?;
+        let untouched = self.untouched_since(run, rc);
+        let caller = self.validate_caller(*handle, *depth, table);
         // The subscriber calls the procedure itself (`n == depth + 1`, frame `f` is the subscriber's), or, from an
         // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`, assumed).
-        // `shape`: the assumption of the field's kind and the subscriber's form, `Some(None)` for the pinned ones.
+        // `shape`: `Some(None)` for the pinned cells, the assumption of the row of `MEASURED_SHAPES` for the assumed kinds.
         let (shape, helper) = match n.checked_sub(*depth) {
-            Some(1) => (
-                field
-                    .zip(form)
-                    .and_then(|(kind, form)| direct_call_shape(kind, form, ev.after))
-                    .filter(|_| matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))),
-                false,
-            ),
+            Some(1) if !holds_rec => (None, false),
+            Some(1) if pinned => (Some(None), false),
+            Some(1) => {
+                let state = self.measured_validate_state(&rc.borrow(), Rc::as_ptr(rc) as usize);
+                let row = (|| {
+                    let shape = MeasuredShape {
+                        kind: (*field)?,
+                        form: form?,
+                        caller: caller?,
+                        state: state?,
+                        with_value: run.with_value,
+                        after: ev.after,
+                    };
+                    MEASURED_SHAPES.iter().find(|(s, _)| *s == shape).map(|(_, via)| *via)
+                })();
+                (row.map(Some), false)
+            }
             Some(2) => {
-                let pinned = *field == Some(FieldKind::BaseTriggered) && form == Some(SubscriberForm::Pinned);
                 let through = pinned && ev.after && declares_xrec && self.through_helper(sub_o, rc, xrec, table, f);
                 (through.then_some(None), true)
             }
             _ => return None,
         };
         let assumed = shape.flatten();
-        let run = self.sole_validate_run(*handle)?;
-        let untouched = self.untouched_since(run, rc);
-        let caller = self.validate_caller(*handle, *depth, table);
-        // The assumed kinds hold exactly the cells' callers on the cells' buffers (`measured_caller_state`).
-        let cell = assumed.is_none()
-            || caller
-                .zip(self.measured_validate_state(&rc.borrow()))
-                .is_some_and(|(c, s)| measured_caller_state(c, s, run.with_value, ev.after));
         let measured = *handle == Rc::as_ptr(rc) as usize
             && self.frames[n - 1] == f.object
             && frame.routine == f.routine
@@ -315,7 +375,6 @@ impl Session {
             && self.table_or_its_extension(object, table)
             && (untouched || (ev.after && self.changed_after_before_event(run, rc)))
             && caller.is_some()
-            && cell
             && self.running_xrecs(table, rc).is_empty();
         // Every cell of assumption `xrec-table-proc-routes` validates by `Record.Validate` from its test codeunit's own
         // procedures, with one subscriber of the event (review of PR 9063, 2026-11-25).
