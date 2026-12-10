@@ -20,7 +20,7 @@
 //! issue 7396). `shape::zero_once_table_root` is the root table element with
 //! `MaxOccurs = Once` and `MinOccurs = Zero` that an export writes for its first row only (al-runner
 //! issue 6924, XpRootTableOnceZeroExport.al; its rows, flow requests and record state beyond that file are the assumption
-//! `xmlport-root-once-zero-rows`); `text` writes a leaf text element as a column of a
+//! `xmlport-root-once-zero-rows`); `shape::zero_once_root_with_lines` is the same root with a linked line table element below it (`root_lines`, corpus PR 2069, assumption `xmlport-root-once-zero-lines`); `text` writes a leaf text element as a column of a
 //! VariableText export (XpTextTableMixedChildrenAndMinOnce.al; its other states are the assumption
 //! `xmlport-text-column-states`). `after_assign` runs OnAfterAssignField before the validation of the value it leaves
 //! in the import shapes corpus:"XP AAR Tests" measures (al-runner issue 7863) and validates
@@ -63,6 +63,7 @@ mod pass;
 mod plain_tree;
 mod prefixed_import;
 mod root_body;
+mod root_lines;
 mod root_nested;
 mod run_request;
 mod sequence;
@@ -439,6 +440,9 @@ impl Session {
         if let (Dir::Import, Some(why)) = (dir, schema.xp().import_unsupported.first()) {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
+        if dir == Dir::Export && !static_form {
+            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+        }
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
         }
@@ -541,7 +545,7 @@ impl Session {
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
         if let Some(r) = pre {
             mark(inst);
-            self.xp_run_object_trigger(inst, r)?;
+            self.xp_run_pre_trigger(inst, &schema, r)?;
             unmark(inst);
             // Break, BreakUnbound and Quit in OnPreXmlPort end an import there: nothing is read, OnPostXmlPort does not run and
             // the import succeeds (corpus:"LT AY Flow Trigger Tests"/Import_pre_Break, corpus:"LT AY Flow Trigger Tests"/Import_pre_BreakUnbound, corpus:"LT AY Flow Trigger Tests"/Import_pre_Quit, Import_pre_*: `pre1;`, no rows).

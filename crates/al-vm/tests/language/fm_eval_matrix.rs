@@ -133,7 +133,7 @@ const TYPES: &[Ty] = &[
 ];
 
 /// Texts whose asserted result holds the year the corpus CI ran in (2026): `01/xx/26` is 26 January of the current year
-/// (FMEvalDateTime.al:319-321, :437-439). The test session's clock is another day, so these cells are skipped here.
+/// (corpus:"LT FM Eval DateTime"/Evaluate_DateTime_5, corpus:"LT FM Eval DateTime"/Evaluate_DateTime_de_2). The test session's clock is another day, so these cells are skipped here.
 const TODAY_DEPENDENT: &[&str] = &["01/xx/26"];
 
 /// The most refused cells per file. Lower a number when a change makes more cells run; never raise one.

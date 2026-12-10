@@ -1,5 +1,5 @@
 //! The platform table Media Resources (2000000182): an ordinary stored table
-//! (metadata/platform-tables/PtCloudTables.al:303-360 QX_MediaResources_ImportStreamAndBlob).
+//! (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob QX_MediaResources_ImportStreamAndBlob).
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -91,7 +91,7 @@ fn the_tenant_media_row_of_a_media_resources_media_is_refused() {
 }
 
 // Without test data the corpus database holds 46 Media Resources rows the runtime does not have
-// (PtCloudTables.al:269 QX_MediaResources_FreshTenantCodes): a read before the session's code wrote to the table is refused.
+// (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes QX_MediaResources_FreshTenantCodes): a read before the session's code wrote to the table is refused.
 #[test]
 fn a_read_of_media_resources_before_a_write_is_refused_where_the_database_holds_demo_rows() {
     let l = al_testkit::compile(SRC);

@@ -1,6 +1,6 @@
 //! An Xml export of a text element with one field attribute below a temporary table element, with its own text and an
 //! OnBeforePassVariable trigger (al-runner issue 7865): the element is always written, the attribute read after the trigger.
-//! Pinned by xmlports/shapes-properties/XpTextElemFieldAttrExport.al; no assumption is taken.
+//! Pinned by corpus:"XP TEA Tests"; no assumption is taken.
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, text};
@@ -117,7 +117,7 @@ fn measure(src: &str) -> Result<al_builtins::value::Value, Signal> {
     Built::from_source(src).run_in("TEA Run", "Measure")
 }
 
-/// The three exports of XpTextElemFieldAttrExport.al:452-462 with `a1`, `a2`, `a3` as the MinValue elements.
+/// The three exports of corpus:"XP TEA Tests"/Measure with `a1`, `a2`, `a3` as the MinValue elements.
 fn expect(a1: &str, a2: &str, a3: [&str; 3]) -> String {
     let head = r#"<?xml version="1.0" encoding="UTF-16" standalone="no"?>|<Root>|"#;
     let line = |no: u32, e: &str| format!("  <Line>|    <EntryNo>{no}</EntryNo>|    {e}|  </Line>|");
@@ -151,7 +151,7 @@ fn standard() -> String {
     )
 }
 
-/// XpTextElemFieldAttrExport.al:468 (the attribute and the element's own trigger, MinOccurs = Zero) and :498 (MinOccurs not set).
+/// corpus:"XP TEA Tests"/TEA_AttrTrigger_Export (the attribute and the element's own trigger, MinOccurs = Zero) and corpus:"XP TEA Tests"/TEA_AttrTriggerOnce_Export (MinOccurs not set).
 #[test]
 fn the_element_with_its_attribute_and_trigger_is_always_written() {
     let zero = format!("MinOccurs = Zero;\n{}", trigger(""));
@@ -159,14 +159,14 @@ fn the_element_with_its_attribute_and_trigger_is_always_written() {
     assert_eq!(measured(&src("Export", &trigger(""), ATTR, "")), standard());
 }
 
-/// XpTextElemFieldAttrExport.al:478: the text set in the table element's OnAfterGetRecord.
+/// corpus:"XP TEA Tests"/TEA_AttrOnly_Export: the text set in the table element's OnAfterGetRecord.
 #[test]
 fn the_text_set_in_on_after_get_record_is_written_beside_the_attribute() {
     let row = format!("trigger OnAfterGetRecord()\n                begin{SET_TEXT}\n                end;");
     assert_eq!(measured(&src("Export", "MinOccurs = Zero;", ATTR, &row)), standard());
 }
 
-/// XpTextElemFieldAttrExport.al:508: the attribute is read after OnBeforePassVariable.
+/// corpus:"XP TEA Tests"/TEA_AttrTriggerFlip_Export: the attribute is read after OnBeforePassVariable.
 #[test]
 fn the_attribute_is_read_after_the_trigger() {
     let flip =
@@ -185,7 +185,7 @@ fn the_attribute_is_read_after_the_trigger() {
     );
 }
 
-/// XpTextElemFieldAttrExport.al:518: a blank Text attribute is written as `note=""`.
+/// corpus:"XP TEA Tests"/TEA_TextAttrTrigger_Export: a blank Text attribute is written as `note=""`.
 #[test]
 fn a_blank_text_attribute_is_written_empty() {
     let attr = r#"fieldattribute(note; Line.Note) { }"#;
@@ -203,7 +203,7 @@ fn a_blank_text_attribute_is_written_empty() {
     );
 }
 
-/// XpTextElemFieldAttrExport.al:528: the text never assigned (pinned on main through the attribute container).
+/// corpus:"XP TEA Tests"/TEA_AttrNever_Export: the text never assigned (pinned on main through the attribute container).
 #[test]
 fn the_text_never_assigned_writes_the_attribute_only() {
     let e = r#"<MinValue equalsValid="true" />"#;
@@ -300,7 +300,7 @@ fn unmeasured_port_and_element_facts_keep_mains_refusal() {
     }
 }
 
-/// A Text attribute is measured with the element's trigger only (XpTextElemFieldAttrExport.al:300); without it main's refusal
+/// A Text attribute is measured with the element's trigger only (corpus:xmlport:"XP TEA Text Attr Trigger"); without it main's refusal
 /// stays.
 #[test]
 fn a_text_attribute_without_a_trigger_keeps_mains_refusal() {
@@ -319,7 +319,7 @@ fn a_text_attribute_without_a_trigger_keeps_mains_refusal() {
 
 /// The reporter's ports (al-runner issue 7865) declare `XmlName` with each node's own name on the table element, the text
 /// element and the attribute, and `MaxOccurs = Once; MinOccurs = Once` on the entry element. An `XmlName` equal to the name
-/// gives the same IR node, so the shape is the measured one (XpTextElemFieldAttrExport.al:468, :478). An `XmlName` that differs
+/// gives the same IR node, so the shape is the measured one (corpus:"XP TEA Tests"/TEA_AttrTrigger_Export, corpus:"XP TEA Tests"/TEA_AttrOnly_Export). An `XmlName` that differs
 /// from the name, also only in case, keeps main's refusal.
 fn reporter_names(src: &str, line_name: &str) -> String {
     src.replace(

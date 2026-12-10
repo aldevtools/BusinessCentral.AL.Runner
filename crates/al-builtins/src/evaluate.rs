@@ -843,14 +843,7 @@ fn blank_padded_numeric_date(text: &str) -> Option<&str> {
 
 /// `month_first` turns on the month-first forms (`date_month_first`) and the stricter closing date, as `Evaluate` reads a Date; a
 /// reader of filter text keeps the forms it had (the filter forms are pinned apart from Evaluate, docs/probes-needed.md).
-/// The work date as `date` takes it: asked only where the text names it (`W`), so the marks the login gave it (ADR-086
-/// stage 1) reach only that reader.
-type WorkDate<'a> = &'a dyn Fn() -> Option<i32>;
-
-/// No work date (no session).
-const NO_WORK_DATE: WorkDate<'static> = &|| None;
-
-fn date(text: &str, number: i64, today: Option<i32>, work: WorkDate, month_first: bool) -> Result<Parsed, Signal> {
+fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_first: bool) -> Result<Parsed, Signal> {
     if number == 9 {
         // White space alone reads as the empty date, and around a date it is dropped (corpus master, corpus PR 886:
         // corpus:"LT Y7 Evaluate Date Fmt9 Space"/Y7_EvaluateDate_Format9_WhiteSpaceAlone TAB, blanks, CR, LF, CR LF, VT, FF,
@@ -910,7 +903,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: WorkDate, month_first
     // (corpus:"LT P143 FieldRef"/P143_EvaluateRelations `eval_w_equals_workdate`,
     // `eval_cd_equals_today` No, `eval_closing_count_on`).
     if text.eq_ignore_ascii_case("w") {
-        return match work() {
+        return match work {
             Some(d) => Ok(Parsed::Value(Value::Date(d, false))),
             None => unsupported("Evaluate of `W` into a Date without a session"),
         };
@@ -1363,7 +1356,7 @@ fn datetime(text: &str, number: i64, today: Option<i32>) -> Result<Parsed, Signa
     }
     if let Some((d, clock)) = t.split_once(' ') {
         if d.contains('/') {
-            return Ok(match (date(d, 0, None, NO_WORK_DATE, false)?, time(clock, 0)?) {
+            return Ok(match (date(d, 0, None, None, false)?, time(clock, 0)?) {
                 (Parsed::Value(Value::Date(day, _)), Parsed::Value(Value::Time(ms))) => {
                     Parsed::Value(Value::DateTime((i64::from(day) - 1) * 86_400_000 + ms))
                 }
@@ -1429,13 +1422,13 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
     // `Format(ClosingDate(D))` is `C` and the date (corpus:"LT DtT DateFuncs"/ClosingNormal `C12/31/23`,
     // corpus:"LT SyT Format Basic"/Format_DateTimeTypes): the closing date of that day.
     if let (T::Date, Some(rest)) = (ty, text.strip_prefix('C')) {
-        return match date(rest, 0, None, NO_WORK_DATE, false).ok()? {
+        return match date(rest, 0, None, None, false).ok()? {
             Parsed::Value(Value::Date(d, false)) => Some(Value::Date(d, true)),
             _ => None,
         };
     }
     let parsed = match ty {
-        T::Date => date(text, 0, None, NO_WORK_DATE, false).ok()?,
+        T::Date => date(text, 0, None, None, false).ok()?,
         T::Guid => guid(text).ok()?,
         _ => return None,
     };
@@ -1458,7 +1451,7 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
 /// own rule, and so does a date part that does not read (`None`); the statement form, another number and a lower-case s refuse.
 fn closing_in_language(c: &dyn Ctx, text: &str, number: Option<i64>) -> Option<Result<Option<Value>, Signal>> {
     let (own, letter, rest) = crate::format::closing_letter_text(text, c.language())?;
-    let Ok(Parsed::Value(Value::Date(d, false))) = date(rest, 0, c.today_day(), &|| c.work_date_day(), true) else {
+    let Ok(Parsed::Value(Value::Date(d, false))) = date(rest, 0, c.today_day(), c.work_date_day(), true) else {
         return None;
     };
     if number == Some(9) {
@@ -2240,7 +2233,7 @@ fn evaluate_with_max(
             &text,
             if number == 9 { 9 } else { 0 },
             c.today_day(),
-            &|| c.work_date_day(),
+            c.work_date_day(),
             true,
         )?,
         Value::Time(_) => time(&text, number)?,
@@ -2465,10 +2458,7 @@ mod tests {
     fn a_reader_other_than_evaluate_does_not_read_tabs_as_the_empty_date() {
         for t in ["\t", "\t\t", " "] {
             assert!(
-                !matches!(
-                    date(t, 0, None, NO_WORK_DATE, false),
-                    Ok(Parsed::Value(Value::Date(0, false)))
-                ),
+                !matches!(date(t, 0, None, None, false), Ok(Parsed::Value(Value::Date(0, false)))),
                 "{t:?}"
             );
             assert!(read_text(&crate::value::RtType::Date, t).is_none(), "{t:?}");
@@ -2598,7 +2588,7 @@ mod tests {
     #[test]
     fn the_empty_text_reads_as_the_empty_date_in_format_0() {
         assert!(matches!(
-            value(date("", 0, Some(5), NO_WORK_DATE, true)),
+            value(date("", 0, Some(5), None, true)),
             Some(Value::Date(0, _))
         ));
     }
@@ -2606,7 +2596,7 @@ mod tests {
     // codeunit "LT P86 Eval Date"
     #[test]
     fn dates_read_slash_forms_in_format_0_and_only_iso_in_format_9() {
-        let day = |s: &str, n: i64| match value(date(s, n, Some(5), &|| Some(7), true)) {
+        let day = |s: &str, n: i64| match value(date(s, n, Some(5), Some(7), true)) {
             Some(Value::Date(d, _)) => Some(d),
             _ => None,
         };

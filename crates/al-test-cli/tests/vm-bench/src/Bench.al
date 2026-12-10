@@ -262,3 +262,25 @@ codeunit 70009 "Bench Stream Byte Loop"
         end;
     end;
 }
+
+// 20000 iterations: each is a call that passes a 65536 cell Byte array as a var argument and writes one cell (the window of
+// an inflate loop; al-runner issue 10523: the write-back of the var argument looked at every cell of the array on each call)
+codeunit 70010 "Bench Array Var Loop"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ArrayVarLoop()
+    var
+        Window: array[65536] of Byte;
+        i: Integer;
+    begin
+        for i := 1 to 20000 do
+            PutByte(Window, i);
+    end;
+
+    local procedure PutByte(var Window: array[65536] of Byte; Pos: Integer)
+    begin
+        Window[Pos] := Pos mod 256;
+    end;
+}

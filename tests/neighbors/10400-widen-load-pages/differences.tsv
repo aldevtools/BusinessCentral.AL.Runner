@@ -1,0 +1,17 @@
+# key	entry
+# Visible() of a column, an added column or the load ListPart of the host's app, and Visible() of an extension's ListParts, on the
+# load pages before the SetValue (corpus PR 2039, pages/extensions/ModifyVariableControlLoadPartReads.al,
+# ModifyVariableControl_AfterLoadPartReads_*): refused on main, served on the head through the new assumption and the page-type
+# one of corpus PR 1822, with the extensions' flag false and true; the tests that read ViewAs.Editable() also through the
+# assumption of corpus PR 1917. N10470 Refused Tests stay refused; N10470 Same Tests do not differ.
+N10470 Served Tests::AddedFieldColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::AddedVariableColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::BareLinesColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::FlagTrue_AllReads_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 2039, open; corpus PR 1917, merged, not pinned)
+N10470 Served Tests::FlagTrue_ReportedSequence	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 2039, open; corpus PR 1917, merged, not pinned)
+N10470 Served Tests::HiddenCodedListPartVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::HiddenPlainListPartVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::LinesColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::LinesVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)
+N10470 Served Tests::ModalHandler_ReportedSequence	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-after-property-reads,ext-validate-variable-control-page-types (corpus PR 2039, open; corpus PR 1917, merged, not pinned)
+N10470 Served Tests::ModifiedColumnVisible_ThenSet	ASSUMED ext-validate-variable-control-after-load-part-reads,ext-validate-variable-control-page-types (corpus PR 2039, open)

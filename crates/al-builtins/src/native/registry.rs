@@ -60,6 +60,17 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setfilter_fieldref_value(r, a)
     }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
+    // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
+    ("FieldRef.ValueInteger#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
     // `TestField.SetValue(V)` with a Variant argument (lowering picks it): an Enum or Option control reads a Text in it by
     // ordinal digits (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank).
     ("TestField.SetValueVariant#1", |c, r, a| {
@@ -569,6 +580,21 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         _ => Ok(Value::Boolean(false)),
     }),
 ];
+
+/// `id` with `w` set while it runs (`Ctx::set_written_arg`) and cleared after, whatever it returns (the
+/// `FieldRef.Value*` entries above).
+fn with_written_arg(
+    c: &mut dyn Ctx,
+    w: crate::fieldref_variant_cells::WrittenArg,
+    id: &str,
+    r: Option<&mut Value>,
+    a: &mut [Value],
+) -> Result<Value, Signal> {
+    c.set_written_arg(Some(w));
+    let out = c.ref_op(id, r, a);
+    c.set_written_arg(None);
+    out
+}
 
 pub(super) fn all() -> impl Iterator<Item = &'static (&'static str, NativeFn)> {
     REGISTRY
