@@ -13,7 +13,7 @@
 //! (FvcVariantIntegerSourcesIntoDate.al:168-1437 at 781720a7, open draft) measured nine other sources of the Integer in
 //! the Variant (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a
 //! Variant reassigned after an Option or in the TryFunction) with the same answer, and corpus PR 2099
-//! (FvcVariantIntegerSourcesIntoDate2.al:123-656 at 61e5cac7, open draft) five more (a Variant copied from a Variant,
+//! (FvcVariantIntegerSourcesIntoDate2.al:136-864 at 0b6f2dcd, open draft) five more (a Variant copied from a Variant,
 //! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Every other operand, value, field,
 //! record kind, frame, major and session keeps main's answer.
 

@@ -254,10 +254,10 @@ pub struct FieldWrite {
 /// 48495340149, assert run 48504322887), FvcVariantIntegerSourcesIntoDate.al:168-1437: a typed Integer local (1 and
 /// 31), `I * 1`, a stored row's Integer field, an Integer procedure result, `FieldRef.Value` of an Integer field,
 /// `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to
-/// 1 (that frame only); and five more, corpus PR 2099 (open draft, at its observe head 61e5cac7, observe run 48511532335),
-/// FvcVariantIntegerSourcesIntoDate2.al:123-656: a Variant copied from a Variant, `List.Get`, `Dictionary.Get`,
-/// `JsonValue.AsInteger` and `Date - Date`. Each holds an Integer at the write and writes as the typed Integer does. The
-/// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (the same file :658-762; al-runner issue 10643):
+/// 1 (that frame only); and five more, corpus PR 2099 (open draft, at 0b6f2dcd, observe run 48511532335, assert run
+/// 48528383985), FvcVariantIntegerSourcesIntoDate2.al:136-864: a Variant copied from a Variant, `List.Get`,
+/// `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`. Each holds an Integer at the write and writes as the typed Integer does. The
+/// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (the same file :866-1011; al-runner issue 10643):
 /// the match takes it, and from BC 28 BC writes that Decimal 1 as the Integer 1 (the same cells); on BC 27, where BC's
 /// error names NavDecimal, `from28` is false and nothing is served. An Option variable and
 /// an Enum fill a Variant with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option
