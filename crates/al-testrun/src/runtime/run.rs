@@ -933,7 +933,13 @@ fn run_codeunit_inner(
                                 changes_from,
                             );
                             onrun_left = Some(match scratch.driver.run_onrun_carries() {
-                                true => left,
+                                true => super::held_login::onrun_rows_rolled_back(
+                                    session.login_held().as_deref(),
+                                    scratch.hub_leg,
+                                    isolation,
+                                    left,
+                                    start,
+                                ),
                                 false => super::discovery::run_onrun_left(left, start, &obj.name),
                             });
                         }

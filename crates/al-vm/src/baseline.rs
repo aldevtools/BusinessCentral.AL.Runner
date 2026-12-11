@@ -381,6 +381,17 @@ impl Baseline {
         self
     }
 
+    /// This baseline with the rows of `start` in place of its own (every table and company), and everything else as it
+    /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
+    /// of its own.
+    pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        Baseline {
+            store: start.store.clone(),
+            origin: new_origin(),
+            ..self.clone()
+        }
+    }
+
     /// The table objects that hold a row in the baseline.
     pub fn nonempty_tables(&self) -> std::collections::BTreeSet<u32> {
         self.store.nonempty_tables()
