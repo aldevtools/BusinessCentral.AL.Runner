@@ -18,7 +18,7 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{LibraryValue, RtType, Value};
 
 mod no_client;
-mod public_https;
+mod public_base;
 
 impl Session {
     /// Whether the program declares an object of `kind` with id `id`.
@@ -262,7 +262,7 @@ impl Session {
     }
     /// `GetUrl(ClientType, Company, ObjectType, ObjectId, Record|RecordRef, UseFilters, Layout)`: `args` is the call's arguments.
     pub(crate) fn get_url(&mut self, args: &[Value]) -> Result<Value, Signal> {
-        // A tier with public base addresses: its own cells (`geturl/public_https.rs`), never the http forms below.
+        // A tier with public base addresses: its own cells (`geturl/public_base.rs`), never the http forms below.
         if let Some(urls) = self.host.public_base_urls.clone() {
             return self.get_url_public(&urls, args);
         }
