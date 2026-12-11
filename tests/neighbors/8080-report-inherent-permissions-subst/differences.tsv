@@ -19,3 +19,11 @@ RSU Tests 64::Run_SelfQuit_SameReportCaller_Incomplete	REFUSED the test runner c
 RSU Tests 65::Run_SelfLog_SameReportCaller_Incomplete	REFUSED the test runner codeunit 130450
 RSU Tests 66::Run_SelfQuit_TestCodeCaller_Incomplete	REFUSED the test runner codeunit 130450
 RSU Tests 67::Run_SelfLog_TestCodeCaller_Incomplete	REFUSED the test runner codeunit 130450
+RSU Tests 70::Run_SubSaveOwnProcedure_ReplacementGranted	REFUSED the test runner codeunit 130450
+RSU Tests 71::Run_SubRunOwnProcedure_ReplacementGranted	REFUSED the test runner codeunit 130450
+RSU Tests 72::Run_SubSaveTestCode_ReplacementGranted	REFUSED the test runner codeunit 130450
+RSU Tests 73::Run_SubRunTestCode_ReplacementGranted	REFUSED the test runner codeunit 130450
+RSU Tests 74::Run_SubSaveOwnProcedure_NothingGranted	REFUSED the test runner codeunit 130450
+RSU Tests 75::Run_SubRunOwnProcedure_NothingGranted	REFUSED the test runner codeunit 130450
+RSU Tests 76::Run_SubSaveTestCode_NothingGranted	REFUSED the test runner codeunit 130450
+RSU Tests 77::Run_SubRunTestCode_NothingGranted	REFUSED the test runner codeunit 130450

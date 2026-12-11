@@ -42,6 +42,12 @@ permissionset 50941 "RSU F"
     Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X;
 }
 
+permissionset 50943 "RSU H"
+{
+    Assignable = true;
+    Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X, report "RSU SubPlain" = X;
+}
+
 permissionset 50942 "RSU G"
 {
     Assignable = true;
@@ -457,6 +463,91 @@ report 50937 "RSU SelfLog"
     end;
 }
 
+report 50947 "RSU SelfSub"
+{
+    // InherentPermissions = X; a SubstituteReport subscriber replaces it by the plain RSU SubPlain; its procedures start it again by id.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    procedure Touch()
+    begin
+    end;
+
+    procedure AgainSave()
+    var
+        OutS: OutStream;
+        Row: Record "RSU Row" temporary;
+        Result: Boolean;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        Result := Report.SaveAs(Report::"RSU SelfSub", '', ReportFormat::Xml, OutS);
+    end;
+
+    procedure AgainRun()
+    begin
+        Report.Run(Report::"RSU SelfSub");
+    end;
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('original init');
+    end;
+}
+
+report 50948 "RSU SubPlain"
+{
+    // No property: the replacement. Its OnInitReport logs and quits.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('replacement init');
+        CurrReport.Quit();
+    end;
+}
+
 codeunit 50952 "RSU Pub"
 {
     [IntegrationEvent(false, false)]
@@ -584,6 +675,8 @@ codeunit 50950 "RSU Subscriber"
     begin
         if ReportId = Report::"RSU From" then
             NewReportId := Report::"RSU To";
+        if ReportId = Report::"RSU SelfSub" then
+            NewReportId := Report::"RSU SubPlain";
     end;
 }
 
@@ -680,6 +773,7 @@ codeunit 50946 "RSU Self Cells"
         Lower: Codeunit "RSU Lower";
         SelfQuit: Report "RSU SelfQuit";
         SelfLog: Report "RSU SelfLog";
+        SelfSub: Report "RSU SelfSub";
 
     procedure Observe(Role: Code[20]; Which: Integer): Text
     var
@@ -694,6 +788,7 @@ codeunit 50946 "RSU Self Cells"
         Commit();
         SelfQuit.Touch();
         SelfLog.Touch();
+        SelfSub.Touch();
         Obs.Reset();
         Obs.SetQuit(true);
         Lower.SetExact(Role);
@@ -706,8 +801,21 @@ codeunit 50946 "RSU Self Cells"
     end;
 
     local procedure Op(Which: Integer)
+    var
+        OutS: OutStream;
+        Row: Record "RSU Row" temporary;
+        Result: Boolean;
     begin
+        Row.Data.CreateOutStream(OutS);
         case Which of
+            71:
+                SelfSub.AgainSave();
+            72:
+                SelfSub.AgainRun();
+            73:
+                Result := Report.SaveAs(Report::"RSU SelfSub", '', ReportFormat::Xml, OutS);
+            74:
+                Report.Run(Report::"RSU SelfSub");
             61:
                 SelfQuit.Again();
             62:
@@ -1391,5 +1499,117 @@ codeunit 50945 "RSU Tests 67"
         Cells: Codeunit "RSU Self Cells";
     begin
         Error(Cells.Observe('RSU F', 64));
+    end;
+}
+
+codeunit 50900 "RSU Tests 70"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubSaveOwnProcedure_ReplacementGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU H', 71));
+    end;
+}
+
+codeunit 50901 "RSU Tests 71"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubRunOwnProcedure_ReplacementGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU H', 72));
+    end;
+}
+
+codeunit 50902 "RSU Tests 72"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubSaveTestCode_ReplacementGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU H', 73));
+    end;
+}
+
+codeunit 50903 "RSU Tests 73"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubRunTestCode_ReplacementGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU H', 74));
+    end;
+}
+
+codeunit 50904 "RSU Tests 74"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubSaveOwnProcedure_NothingGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 71));
+    end;
+}
+
+codeunit 50905 "RSU Tests 75"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubRunOwnProcedure_NothingGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 72));
+    end;
+}
+
+codeunit 50906 "RSU Tests 76"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubSaveTestCode_NothingGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 73));
+    end;
+}
+
+codeunit 50907 "RSU Tests 77"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_SubRunTestCode_NothingGranted()
+    var
+        Cells: Codeunit "RSU Self Cells";
+    begin
+        Error(Cells.Observe('RSU D', 74));
     end;
 }

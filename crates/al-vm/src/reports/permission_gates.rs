@@ -72,29 +72,25 @@ pub(super) enum StartKind {
 
 /// How a start of a report was made: the facts `report_start_gate` compares with the probe's calls.
 #[derive(Clone, Copy)]
-pub(super) struct ReportStart<'a> {
+pub(super) struct ReportStart {
     pub kind: StartKind,
     /// `Report.Run(Id)` or `Report.RunModal(Id)` with the id alone, or `Report.SaveAs(Id, '', Xml, OutStream)` with the
     /// result used.
     pub served: bool,
-    /// The report id argument of a static SaveAs: the started report is another one when a SubstituteReport subscriber replaced it.
-    pub asked: Option<&'a Value>,
 }
 
-impl<'a> ReportStart<'a> {
+impl ReportStart {
     pub(super) fn run(served: bool) -> Self {
         Self {
             kind: StartKind::Run,
             served,
-            asked: None,
         }
     }
 
-    pub(super) fn save(served: bool, asked: Option<&'a Value>) -> Self {
+    pub(super) fn save(served: bool) -> Self {
         Self {
             kind: StartKind::Save,
             served,
-            asked,
         }
     }
 }
@@ -140,15 +136,32 @@ impl Session {
         self.report_start_gate(inst, schema, ReportStart::run(static_by_id))
     }
 
-    /// The start of a SaveAs (`served`: `Report.SaveAs(Id, '', Xml, OutStream)` with the result used; `id`: its first argument).
-    pub(super) fn report_save_gate(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        served: bool,
-        id: Option<&Value>,
-    ) -> Result<(), Signal> {
-        self.report_start_gate(inst, schema, ReportStart::save(served, id))
+    /// The start of a SaveAs (`served`: `Report.SaveAs(Id, '', Xml, OutStream)` with the result used).
+    pub(super) fn report_save_gate(&mut self, inst: &Inst, schema: &Schema, served: bool) -> Result<(), Signal> {
+        self.report_start_gate(inst, schema, ReportStart::save(served))
+    }
+
+    /// A SubstituteReport that replaced report id `asked` by `replacement`, for any static start (Run, RunModal, Execute, SaveAs,
+    /// the request page): refused when either report declares InherentPermissions or InherentEntitlements, in a session whose permissions
+    /// a test lowered. The probe (corpus PR 2075) has no subscriber, and which report BC checks first is not measured. Decided here,
+    /// before the replacement runs a trigger, and not through the Execute check of either report: that check lets a call of the
+    /// same object through (`permission_caller_object`).
+    pub(super) fn substituted_start_admitted(&mut self, asked: i32, replacement: i32) -> Result<(), Signal> {
+        if self.permissions.is_none() {
+            return Ok(());
+        }
+        for id in [asked, replacement] {
+            let Some(object) = report_numbered(&self.engine.program.objects, id) else {
+                continue;
+            };
+            if self.report_inherent(object) != ReportInherent::Absent {
+                let name = &self.engine.program.objects.heads()[object].name;
+                return Err(Signal::unsupported(format!(
+                    "a SubstituteReport start that involves report id {id} {name}, which declares InherentPermissions or InherentEntitlements: the probe measured starts with no substitution only; the test is not run"
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
@@ -163,35 +176,24 @@ impl Session {
     /// - every start with an event subscriber on the call stack, and every start whose Execute verdict is not known (sets not fully
     ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
-    ///   shape, and a SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one.
+    ///   shape, and every static start after a SubstituteReport when either the asked-for or the substituted report declares one (`substituted_start_admitted`).
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         if self.permissions.is_none() || !inst.borrow().born.0 {
             return Ok(());
         }
         let object = schema.object;
         let inherent = self.report_inherent(object);
-        let asked = match start.asked {
-            Some(Value::Integer(n)) => report_numbered(&self.engine.program.objects, *n),
-            _ => None,
-        };
-        let replaced = asked.filter(|&asked| asked != object);
-        let replaced_declares = replaced.is_some_and(|o| self.report_inherent(o) != ReportInherent::Absent);
-        if inherent == ReportInherent::Absent && !replaced_declares {
+        if inherent == ReportInherent::Absent {
             return self.plain_start(start.kind, object);
         }
         self.admit_declaring(object)?;
-        let served = start.served && replaced.is_none() && measured_report(&self.engine, object);
+        let served = start.served && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
             ReportInherent::Entitlements if served && self.entitlements_start_measured(object) => {
                 self.plain_start(start.kind, object)
             }
-            _ => {
-                if let Some(asked) = replaced {
-                    self.permission_gate_execute_refusing(asked)?;
-                }
-                self.permission_gate_execute_refusing(object)
-            }
+            _ => self.permission_gate_execute_refusing(object),
         }
     }
 

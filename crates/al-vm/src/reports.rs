@@ -529,8 +529,7 @@ impl Session {
             }
             // The static forms run a fresh instance of the report with that id.
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => {
-                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber
-                // sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA
+                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA
                 // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
@@ -2353,10 +2352,8 @@ impl Session {
                     (inst, schema) = self.report_by_number(id, Some(&n))?;
                 }
             }
-            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
-            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
-            // subscriber that substitutes another report is not pinned.
+            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
+            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A subscriber that substitutes another report is not pinned.
             if record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
                 && self.format_unsupported_by_layout(&schema, &format)
@@ -2391,7 +2388,7 @@ impl Session {
             (inst, schema, false)
         };
         let served = at != 0 && result_used && self.served_save(&format, &parameters, record_ref, &target);
-        self.report_save_gate(&inst, &schema, served, args.first())?;
+        self.report_save_gate(&inst, &schema, served)?;
         let custom = (format != "Xml")
             .then(|| self.custom_layout(&schema))
             .transpose()?
@@ -2678,8 +2675,7 @@ impl Session {
         Ok(())
     }
 
-    /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the
-    /// report id a subscriber set in its place, if it set another one.
+    /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the report id a subscriber set in its place, if it set another one.
     fn substitute_static(&mut self, number: Option<&Value>, run_mode: i32, xml: &str) -> Result<Option<Value>, Signal> {
         let Some(Value::Integer(n)) = number else {
             return Ok(None);
@@ -2726,7 +2722,9 @@ impl Session {
         };
         self.raise(&call, &mut args)?;
         match args[4] {
-            Value::Integer(n) => Ok(n),
+            Value::Integer(n) if n == -1 || n == report_id => Ok(n),
+            // Every substitution, whichever start raised it, is admitted before the replacement runs a trigger.
+            Value::Integer(n) => self.substituted_start_admitted(report_id, n).map(|()| n),
             ref other => unsupported(format!("SubstituteReport set NewReportId to {}", other.describe())),
         }
     }

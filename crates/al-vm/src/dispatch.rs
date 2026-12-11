@@ -701,6 +701,7 @@ impl Session {
     /// every time (corpus:"Probe Table Events"/Insert_EventsAndTrigger_WithAndWithoutRunTrigger,
     /// where the After event sees `hits=0` after the Before event counted 1).
     fn static_instance(&mut self, object: usize) -> Result<Inst, Signal> {
+        self.enter();
         let fresh = al_builtins::instance_cycles::shared(Instance {
             object: object as u32,
             ..Default::default()

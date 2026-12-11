@@ -612,6 +612,96 @@ fn a_static_saveas_after_a_substitution_is_refused_for_a_report_with_the_propert
     }
 }
 
+const SELFSUB: &str = r#"
+table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
+permissionset 51606 "RX H" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X, report "RX SubPlain" = X; }
+report 51621 "RX SelfSub"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    procedure Touch() begin end;
+    procedure AgainSave() var OutS: OutStream; Row: Record "RX Row" temporary; Result: Boolean; begin Row.Data.CreateOutStream(OutS); Result := Report.SaveAs(Report::"RX SelfSub", '', ReportFormat::Xml, OutS); end;
+    procedure AgainRun() begin Report.Run(Report::"RX SelfSub"); end;
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; if Log.Insert() then; end;
+}
+report 51622 "RX SubPlain"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'plain init'; if Log.Insert() then; CurrReport.Quit(); end;
+}
+codeunit 51662 "RX Subst Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    begin
+        if ReportId = 51621 then
+            NewReportId := 51622;
+    end;
+}
+codeunit 51620 "RX Cell"
+{
+    var
+        Mock: Codeunit "Permissions Mock";
+        SelfSub: Report "RX SelfSub";
+    procedure Lowered(Which: Integer)
+    var
+        Seeded: Record "RX Row";
+        Row: Record "RX Row" temporary;
+        OutS: OutStream;
+        Result: Boolean;
+    begin
+        SelfSub.Touch();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        Mock.Start();
+        Mock.SetExactPermissionSet('RX H');
+        case Which of
+            1:
+                SelfSub.AgainSave();
+            2:
+                SelfSub.AgainRun();
+            3:
+                Result := Report.SaveAs(Report::"RX SelfSub", '', ReportFormat::Xml, OutS);
+            4:
+                Report.Run(Report::"RX SelfSub");
+        end;
+    end;
+}
+codeunit 51770 "RX Z0" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Save_OwnProcedure() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(1); end; }
+codeunit 51771 "RX Z1" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Run_OwnProcedure() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(2); end; }
+codeunit 51772 "RX Z2" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Save_TestCode() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(3); end; }
+codeunit 51773 "RX Z3" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Run_TestCode() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(4); end; }
+"#;
+
+/// A SubstituteReport that replaces a report which declares either property, or is replaced by one, refuses at the substitution for
+/// every static start, whoever calls (the test code, or a procedure of the original report's own variable, which the routine-call
+/// Execute shortcut would let through). The set grants Execute on the replacement only.
+#[test]
+fn a_substituted_start_of_a_report_with_a_property_is_refused_for_every_caller() {
+    let rt = run_app(SELFSUB);
+    for (name, id) in [
+        ("SelfSub_Save_OwnProcedure", 51621),
+        ("SelfSub_Run_OwnProcedure", 51621),
+        ("SelfSub_Save_TestCode", 51621),
+        ("SelfSub_Run_TestCode", 51621),
+    ] {
+        let r = rt.results().iter().find(|r| r.test == name).expect("ran");
+        match &r.outcome {
+            Outcome::NotRun(why) => assert!(why.contains(&format!("id {id}")), "{name}: {why}"),
+            o => panic!("{name}: {o:?}"),
+        }
+    }
+}
+
 const SUBSCRIBER: &str = r#"
 table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }

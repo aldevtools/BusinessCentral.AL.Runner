@@ -203,6 +203,7 @@ mod option_to_decimal;
 mod pageworks_probes;
 mod partner_gaps_1;
 mod permission_dependency_reads;
+mod permission_enter_guard;
 mod permission_moved_table;
 mod permission_second_session;
 mod permission_system_grant;

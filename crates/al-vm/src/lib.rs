@@ -1706,12 +1706,17 @@ impl Session {
         session
     }
 
-    /// The stamp of an instance this session makes now (ADR-062 stage 3): whether its own permissions are lowered. The thread-local
-    /// mark (`BORN_RESTRICTED`) is only a transport to `Value::default_for`, which has no session: this session writes it from its own
-    /// state at every host entry (`call`) and at every instance it makes here, so no other session built, lowered, run or ended on the
-    /// thread decides it.
-    pub(crate) fn born_now(&self) -> al_builtins::value::Born {
+    /// The first act of every method that creates AL values or instances, or runs AL code (ADR-062 stage 3): writes the stamp of
+    /// what this session makes next from its own permissions. The thread-local mark (`BORN_RESTRICTED`) is only a transport to
+    /// `Value::default_for`, which has no session, so no other session built, lowered, run or ended on the thread may decide it.
+    /// `tests/language/permission_enter_guard.rs` lists the methods that must call it.
+    pub(crate) fn enter(&self) {
         al_builtins::value::set_born_restricted(self.permissions.is_some());
+    }
+
+    /// The stamp of an instance this session makes now.
+    pub(crate) fn born_now(&self) -> al_builtins::value::Born {
+        self.enter();
         al_builtins::value::Born::default()
     }
 
@@ -1837,6 +1842,7 @@ impl Session {
 
     /// The initial value of a slot of type `t`.
     pub fn default_value(&mut self, t: &RtType) -> Value {
+        self.enter();
         match t {
             RtType::Record(table, temporary) => {
                 // A table declared `TableType = Temporary` is temporary for every variable
@@ -2111,6 +2117,7 @@ impl Session {
     /// Runs one subscriber of a platform event that has no parameters (the install events of `Extension Triggers`) on
     /// the instance the event would give it: the session's one instance of a SingleInstance codeunit, else a fresh one.
     pub fn call_parameterless_subscriber(&mut self, object: usize, routine: usize) -> Result<(), Signal> {
+        self.enter();
         let r = &self.engine.program.objects[object].routines[routine];
         if r.params != 0 {
             return Err(Signal::unsupported(format!(
@@ -2194,6 +2201,7 @@ impl Session {
     }
 
     pub fn instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
+        self.enter();
         let engine = self.engine.clone();
         let globals = self.slot_defaults(&engine.program.objects[object].globals);
         if engine.program.objects[object].kind == ir::ObjKind::Codeunit {
@@ -2228,6 +2236,7 @@ impl Session {
     /// and `xRec` slots hold `Null` until a call fills them (`Session::enter_record`), so no
     /// record state is built for them.
     pub(crate) fn table_instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
+        self.enter();
         let (rs, xs) = {
             let o = &self.engine.program.objects[object];
             (o.rec_slot, o.xrec_slot)
@@ -2293,8 +2302,6 @@ impl Session {
         let outer = self.depth == 0;
         if outer {
             al_builtins::text::take_unaudited_read();
-            // Control enters this session's AL code: its own state decides the stamp of every instance and variable the call makes.
-            al_builtins::value::set_born_restricted(self.permissions.is_some());
         }
         let r = self.call_with_facts(object, routine, instance, args, facts);
         if outer && r.is_ok() {
@@ -2312,6 +2319,7 @@ impl Session {
         args: Vec<Value>,
         facts: RoutineFacts,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.enter();
         // ADR-062: a call is an Execute access; an unrestricted session pays one branch.
         if self.permissions.is_some() {
             self.permission_gate_call(object, routine, &instance)?;
