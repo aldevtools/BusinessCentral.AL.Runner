@@ -45,6 +45,7 @@ const AFTER_MOVE: PinnedEnd = PinnedEnd {
     walk: false,
     part_steps: &[],
     reopen: false,
+    steps_assumption: None,
 };
 
 impl Session {

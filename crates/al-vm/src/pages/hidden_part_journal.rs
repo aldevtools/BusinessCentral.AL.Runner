@@ -68,6 +68,7 @@ const TURN_END: PinnedEnd = PinnedEnd {
     walk: false,
     part_steps: &[],
     reopen: false,
+    steps_assumption: None,
 };
 
 /// The source of the measured part page: temporary rows its procedure refills (page 75313, `SourceTableTemporary = true`), or

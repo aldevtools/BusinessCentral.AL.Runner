@@ -346,4 +346,133 @@ codeunit 79670 "NB OFR Tests"
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
+
+    // The row the part shows and the log since the last check, which it clears.
+    local procedure CheckCall(Current: Text; Want: Text; WantLog: Text)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        Log.Clear();
+        if (Current <> Want) or (Dump <> WantLog) then
+            Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
+    [Test]
+    procedure Cell_ThenSetFilterRange_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', 'F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', '');
+        H.Close();
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1326: a filter that leaves R2 only. Served.
+    [Test]
+    procedure Cell_ThenSetFilterOne_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', 'F:-=Yes;R:R2;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R2', '');
+        H.Close();
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1359: SetCurrentKey reads the view again from - and shows R1. Served.
+    [Test]
+    procedure Cell_ThenSetCurrentKey_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.SetCurrentKey("No.");
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', 'F:-=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        H.Close();
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1392: Ascending(false) reads the view from - in descending order and shows R3. Served.
+    [Test]
+    procedure Cell_ThenDescending_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.Filter.Ascending(false);
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', 'F:-=Yes;R:R3;N:1=1;R:R2;N:1=1;R:R1;N:1=0;');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R3', '');
+        H.Close();
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1425: the host's filter reads nothing in the part, which stays on R1. Served.
+    [Test]
+    procedure Cell_ThenHostFilter_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        H.Filter.SetFilter("No.", 'H');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        H.Close();
+    end;
+
+    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
+    [Test]
+    procedure Cell_ThenFirst_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Log.Clear();
+        if not H.Lines.First() then
+            Error('First answered No');
+        CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
+        H.Close();
+    end;
 }

@@ -109,6 +109,8 @@ pub struct PinnedEnd {
     /// After the page's `Close`, the test's next `OpenView`, `OpenEdit` or `OpenNew` of it is let through; the open drops
     /// the end (`PageState::forget_pinned_scenario`).
     pub reopen: bool,
+    /// The assumption a call `part_steps` lets through runs under, when its cells are not those of the rule that set the end.
+    pub steps_assumption: Option<al_builtins::assumptions::Assumption>,
 }
 
 impl PinnedEnd {
@@ -130,6 +132,7 @@ impl PinnedEnd {
             walk: false,
             part_steps: &[],
             reopen: false,
+            steps_assumption: None,
         }
     }
 }
@@ -248,8 +251,9 @@ impl Session {
         let let_through = match call {
             // Not a call of the test client (`note_test_call`).
             None => true,
-            Some(_) if part.is_some() && !end.part_steps.is_empty() => Self::part_steps(st)
-                .is_some_and(|steps| end.part_steps.iter().any(|measured| measured.starts_with(&steps))),
+            Some(_) if part.is_some() && !end.part_steps.is_empty() => Self::steps_measured(st, &end),
+            // A call on the page itself, as its parts see it (`PartStep::Host`).
+            Some(_) if part.is_none() && !end.part_steps.is_empty() && Self::host_call_measured(&root, &end) => true,
             Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
             Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
                 end.reopen && part.is_none() && !root.borrow().open
@@ -294,6 +298,29 @@ impl Session {
             _ => false,
         };
         if let_through { Ok(()) } else { unsupported(end.reason) }
+    }
+
+    /// Whether the test's calls on the host of part `st` and its parts since the host opened, as `st` sees them, are the
+    /// start of one of `end.part_steps`.
+    fn steps_measured(st: &St, end: &PinnedEnd) -> bool {
+        let Some(steps) = Self::part_steps(st) else {
+            return false;
+        };
+        let measured = end.part_steps.iter().any(|measured| measured.starts_with(&steps));
+        // A read takes no step: only a call that does runs under the steps' assumption.
+        if measured
+            && !steps.is_empty()
+            && let Some(a) = end.steps_assumption
+        {
+            al_builtins::assumptions::assume(a);
+        }
+        measured
+    }
+
+    /// Whether the test's call on `host` itself is let through by `end.part_steps`, as one of its parts sees it.
+    fn host_call_measured(host: &St, end: &PinnedEnd) -> bool {
+        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        parts.iter().any(|p| Self::steps_measured(p, end))
     }
 
     /// Whether `reads` lets the `Value()` read of `control` on `st` through.

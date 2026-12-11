@@ -260,13 +260,12 @@ impl Session {
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
         // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`,
-        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part`, and the measured
-        // unlinked parts of `unlinked_part.rs`).
+        // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
+        // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false)
-        } else if set_filter
-            && ((Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
-                || self.unlinked_part_filter_lands_at_start(st)?)
+        } else if (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
+            || self.unlinked_part_view_lands_at_start(st)?
         {
             st.borrow_mut().landed_from_view_start = true;
             let r = self.page_first_row_from(st, "-", false);

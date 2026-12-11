@@ -1,4 +1,13 @@
 # key	entry
 NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB OFR Refused Tests::Cell_OpenView_FilterLandsAgain_NoRow	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Tests::Cell_ThirdOpen_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the second open is the cell, the third keeps main)
+NB OFR Tests::Cell_ThenSetFilterRange_Reads	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1293)
+NB OFR Tests::Cell_ThenSetFilterOne_Reads	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1326)
+NB OFR Tests::Cell_ThenSetCurrentKey_Reads	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1359)
+NB OFR Tests::Cell_ThenDescending_Reads	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1392)
+NB OFR Tests::Cell_ThenHostFilter_Keeps	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1425)
+NB OFR Tests::Cell_ThenFirst_Keeps	ASSUMED host-no-row-self-filled-part-reads,host-no-row-self-filled-part-calls (corpus PR 2151, open, asserted at a8a1b2c0: OpenFirstRowWhich.al:1458)
+NB OFR Refused Tests::Cell_ThenSetFilterOther	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenAscendingTrue	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenSetFilterThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenHostFilterThenPartFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

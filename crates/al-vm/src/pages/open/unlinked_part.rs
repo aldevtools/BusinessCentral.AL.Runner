@@ -28,6 +28,12 @@
 //!   `Filter.SetFilter` reads from `-` with no step back also after a First on the part (:1889, :1989; First answers Yes with
 //!   no read), on Name (:1917, :2017), and in the part with OnAfterGetCurrRecord (:1941, :2041, then
 //!   `R:R2;F:==Yes;R:R2;C:R2;`). Assumption::UnlinkedPartFilterLandsAtStartMore.
+//! - The same PR (its round 3 asserted at a8a1b2c0), OpenFirstRowWhich.al: after the open of PR 2072's cell, the test's first
+//!   call: the part's `Filter.SetFilter("No.", 'R2..R3')` (:1293) or `('R2')` (:1326) reads from `-` with no step back and
+//!   shows R2; its `Filter.SetCurrentKey("No.")` (:1359) reads the view again from `-` and shows R1; its
+//!   `Filter.Ascending(false)` (:1392) reads it from `-` downwards and shows R3; the host's `Filter.SetFilter("No.", 'H')`
+//!   (:1425) reads nothing in the part, which stays on R1. After each, and alone (:1458), the part's First answers Yes and
+//!   reads nothing. Assumption::HostNoRowSelfFilledPartCalls.
 //!
 //! Only the cells themselves are served (`CELLS`): their pages (with their globals and procedures), table and whole log
 //! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's filter as it typed
@@ -37,8 +43,8 @@
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a
 //! stored table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored
 //! table), and every other filter landing of a list part keeps `=><` and the step back (`filter_changed`). Entry points:
-//! `Session::unlinked_part_reads` (by `page_first_row_from`), `Session::unlinked_part_filter_lands_at_start` (by
-//! `filter_changed`).
+//! `Session::unlinked_part_reads` (by `page_first_row_from`), `Session::unlinked_part_view_lands_at_start` (by
+//! `filter_changed`), `Session::unlinked_part_keeps_at_host_filter` (by `sync_part`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
@@ -320,6 +326,52 @@ enum Landing {
     /// The read after the test's `Filter.SetFilter` on the part: its first call after the open, or its second after a First
     /// on the part (`after_first`).
     Filter { after_first: bool },
+    /// The read after the test's `Filter.SetCurrentKey` on the part, its first call after the open.
+    Key,
+    /// The read after the test's `Filter.Ascending(false)` on the part, its first call after the open.
+    Descending,
+    /// The host's sync of the part after the test's `Filter.SetFilter` on the host, its first call after the open: the part
+    /// reads nothing and keeps what it shows (`unlinked_part_keeps_at_host_filter`).
+    HostFilter,
+}
+
+/// The test's one filter on the part a cell measures, as `Filter.SetFilter` sets it. Another text that leaves the same rows
+/// (`'>R1'`, `'R2|R3'`, `'R2..'`) is not measured (review of al-runner PR 10724, MED 1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TestFilter {
+    /// `SetFilter("No.", 'R2..R3')` (NoRowHostNeighbors.al:569, NoRowHostNeighborsMore.al:1865, OpenFirstRowWhich.al:1293 of
+    /// corpus PR 2151).
+    NoRange,
+    /// `SetFilter("No.", 'R2')` (OpenFirstRowWhich.al:1326 of corpus PR 2151).
+    NoOne,
+    /// `SetFilter(Name, 'bravo|charlie')` (NoRowHostNeighborsMore.al:1917).
+    NameOr,
+}
+
+impl TestFilter {
+    /// The position of the filtered field in `TABLE`.
+    fn field(self) -> usize {
+        match self {
+            TestFilter::NoRange | TestFilter::NoOne => 0,
+            TestFilter::NameOr => 1,
+        }
+    }
+
+    /// Whether `expr` is this filter.
+    fn is(self, expr: &al_builtins::filter::FilterExpr) -> bool {
+        use al_builtins::filter::FilterExpr::{Eq, Or, Range};
+        match (self, expr) {
+            (TestFilter::NoRange, Range(Some(Value::Code(from)), Some(Value::Code(to)))) => {
+                from.as_str() == "R2" && to.as_str() == "R3"
+            }
+            (TestFilter::NoOne, Eq(Value::Code(v))) => v.as_str() == "R2",
+            (TestFilter::NameOr, Or(alternatives)) => matches!(
+                alternatives.as_slice(),
+                [Eq(Value::Text(a)), Eq(Value::Text(b))] if a.as_str() == "bravo" && b.as_str() == "charlie"
+            ),
+            _ => false,
+        }
+    }
 }
 
 /// Which open of the host a cell observes.
@@ -368,17 +420,25 @@ struct Cell {
     rec_on_first_row: bool,
     /// The log's `Mode` is FirstRow (the OFR log, `Log.SetMode(Mode::FirstRow)`, OpenFirstRowWhich.al:994).
     mode_first_row: bool,
-    /// The one filter of the part's Rec is the test's, in filter group 0, on the field at this position of `TABLE` (0
-    /// `"No."`, `Filter.SetFilter("No.", 'R2..R3')`; 1 `Name`, `Filter.SetFilter(Name, 'bravo|charlie')`); `None`: no filter.
-    test_filter: Option<usize>,
+    /// The one filter of the part's Rec is the test's, in filter group 0; `None`: no filter.
+    test_filter: Option<TestFilter>,
+    /// The part's Rec reads descending (the test's `Filter.Ascending(false)`); else ascending.
+    descending: bool,
     /// The test's calls on the part a cell of `CELLS` makes after this open, on a host with no row opened again
     /// (`Opens::Again`), each list in full (`AFTER_SERVED_OPEN`); empty: none.
     then: &'static [&'static [PartStep]],
+    /// The assumption the calls of `then` run under, when they are not measured with the open (`PinnedEnd::steps_assumption`).
+    then_assumption: Option<Assumption>,
     assumption: Assumption,
 }
 
 const SET_FILTER: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetFilter));
 const FIRST: PartStep = PartStep::Own(TestCall::Page(PageMethod::First));
+const SET_CURRENT_KEY: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetCurrentKey));
+const ASCENDING: PartStep = PartStep::Own(TestCall::Other(PageMethod::Ascending));
+/// The test's `Filter` of the host, and its `SetFilter` (the part's own `Filter` is a read, `part_steps`).
+const HOST_FILTER: PartStep = PartStep::Host(TestCall::Page(PageMethod::Filter));
+const HOST_SET_FILTER: PartStep = PartStep::Host(TestCall::Other(PageMethod::SetFilter));
 const NEXT: PartStep = PartStep::Own(TestCall::Page(PageMethod::Next));
 const LAST: PartStep = PartStep::Own(TestCall::Page(PageMethod::Last));
 
@@ -405,6 +465,7 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     walk: false,
     part_steps: &[],
     reopen: true,
+    steps_assumption: None,
 };
 
 const R1_R3: &[&str] = &["R1", "R2", "R3"];
@@ -435,8 +496,21 @@ const NRH_CARD: Cell = Cell {
     rec_on_first_row: true,
     mode_first_row: false,
     test_filter: None,
+    descending: false,
     then: &[],
+    then_assumption: None,
     assumption: Assumption::NoRowHostUnlinkedPartReads,
+};
+
+/// #10669's cell, OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow: the part 68773 and its log 68771 in mode FirstRow
+/// on the Card host 68779 with no trigger.
+const OFR_CARD: Cell = Cell {
+    part: OFR_PART,
+    part_code: OFR_PART_CODE,
+    log: OFR_LOG,
+    mode_first_row: true,
+    assumption: Assumption::HostNoRowSelfFilledPartReads,
+    ..NRH_CARD
 };
 
 /// The cell of PR 2151 every other open cell of the part 68583 differs from: the Card host with no row, opened first
@@ -455,7 +529,7 @@ const NRX_CARD_FILTER: Cell = Cell {
     opens: Opens::Again,
     views: &[R2_R3],
     rec_on_first_row: false,
-    test_filter: Some(0),
+    test_filter: Some(TestFilter::NoRange),
     assumption: Assumption::UnlinkedPartFilterLandsAtStartMore,
     ..NRX_CARD
 };
@@ -481,14 +555,58 @@ const STORED_CARD: Cell = Cell {
 
 /// The measured cells (see the file header).
 const CELLS: &[Cell] = &[
-    // OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow.
+    // OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow, and the calls after its open of corpus PR 2151 (a8a1b2c0):
+    // :1293, :1326 the part's filter, :1359 its key, :1392 its order, :1425 the host's filter, each then First; :1458 First.
     Cell {
-        part: OFR_PART,
-        part_code: OFR_PART_CODE,
-        log: OFR_LOG,
-        mode_first_row: true,
-        assumption: Assumption::HostNoRowSelfFilledPartReads,
-        ..NRH_CARD
+        then: &[
+            &[SET_FILTER, FIRST],
+            &[SET_CURRENT_KEY, FIRST],
+            &[ASCENDING, FIRST],
+            &[HOST_FILTER, HOST_SET_FILTER, FIRST],
+            &[FIRST],
+        ],
+        then_assumption: Some(Assumption::HostNoRowSelfFilledPartCalls),
+        ..OFR_CARD
+    },
+    // OpenFirstRowWhich.al:1293 OfrHostNoRow_OpenView_ThenSetFilterRange (corpus PR 2151 at a8a1b2c0).
+    Cell {
+        landing: Landing::Filter { after_first: false },
+        views: &[R2_R3],
+        rec_on_first_row: false,
+        test_filter: Some(TestFilter::NoRange),
+        assumption: Assumption::HostNoRowSelfFilledPartCalls,
+        ..OFR_CARD
+    },
+    // :1326 OfrHostNoRow_OpenView_ThenSetFilterOne.
+    Cell {
+        landing: Landing::Filter { after_first: false },
+        views: &[&["R2"]],
+        rec_on_first_row: false,
+        test_filter: Some(TestFilter::NoOne),
+        assumption: Assumption::HostNoRowSelfFilledPartCalls,
+        ..OFR_CARD
+    },
+    // :1425 OfrHostNoRow_OpenView_ThenHostFilter: the part stays on R1.
+    Cell {
+        landing: Landing::HostFilter,
+        assumption: Assumption::HostNoRowSelfFilledPartCalls,
+        ..OFR_CARD
+    },
+    // :1359 OfrHostNoRow_OpenView_ThenSetCurrentKey.
+    Cell {
+        landing: Landing::Key,
+        rec_on_first_row: false,
+        assumption: Assumption::HostNoRowSelfFilledPartCalls,
+        ..OFR_CARD
+    },
+    // :1392 OfrHostNoRow_OpenView_ThenDescending.
+    Cell {
+        landing: Landing::Descending,
+        views: &[&["R3", "R2", "R1"]],
+        rec_on_first_row: false,
+        descending: true,
+        assumption: Assumption::HostNoRowSelfFilledPartCalls,
+        ..OFR_CARD
     },
     // :436, and the calls after its open: :594 First, :618 Next, :642 Last, :569 the filter.
     Cell {
@@ -605,11 +723,11 @@ const CELLS: &[Cell] = &[
     },
     // :1917 CardHostNoRow_OpenView_SelfFilledPart_ThenSetFilterName, :2017 DocHostRow_..._ThenSetFilterName.
     Cell {
-        test_filter: Some(1),
+        test_filter: Some(TestFilter::NameOr),
         ..NRX_CARD_FILTER
     },
     Cell {
-        test_filter: Some(1),
+        test_filter: Some(TestFilter::NameOr),
         ..NRX_DOC_ROW_FILTER
     },
     // :1941 CardHostNoRow_OpenView_CurrRecordPart_ThenSetFilter, :2041 DocHostRow_OpenView_CurrRecordPart_ThenSetFilter.
@@ -656,29 +774,15 @@ impl Cell {
     }
 }
 
-/// Whether `expr` is the test's filter of the cells on the field at `field`, as `SetFilter` sets it: `'R2..R3'` on `"No."`
-/// (NoRowHostNeighbors.al:569, NoRowHostNeighborsMore.al:1865) or `'bravo|charlie'` on Name (:1917). Another text that
-/// leaves the same rows (`'>R1'`, `'R2|R3'`, `'R2..'`) is not measured (review of al-runner PR 10724, MED 1).
-fn cell_filter_is(field: usize, expr: &al_builtins::filter::FilterExpr) -> bool {
-    use al_builtins::filter::FilterExpr::{Eq, Or, Range};
-    match (field, expr) {
-        (0, Range(Some(Value::Code(from)), Some(Value::Code(to)))) => from.as_str() == "R2" && to.as_str() == "R3",
-        (1, Or(alternatives)) => matches!(
-            alternatives.as_slice(),
-            [Eq(Value::Text(a)), Eq(Value::Text(b))] if a.as_str() == "bravo" && b.as_str() == "charlie"
-        ),
-        _ => false,
-    }
-}
-
 impl Session {
     /// Whether part `st` reads its rows although its host shows no row, as a measured cell does (see the file header): the
-    /// landing as the host opens, or the landing from `-` after the test's filter (`unlinked_part_filter_lands_at_start`).
+    /// landing as the host opens, or the landing from `-` after the test's filter, key or order
+    /// (`unlinked_part_view_lands_at_start`).
     /// When it does, the cell's assumption is marked. Every other part keeps the no-row landing.
     /// A landing of a part served at the open (`AFTER_SERVED_OPEN`) that no cell measures is refused.
     pub(in crate::pages) fn unlinked_part_reads(&mut self, st: &St) -> Result<bool, Signal> {
         let served = match Self::cell_landing(st) {
-            Some(Landing::Filter { .. }) if !st.borrow().landed_from_view_start => false,
+            Some(landing) if landing != Landing::Open && !st.borrow().landed_from_view_start => false,
             Some(landing) => self.served_cell(st, landing)?,
             None => false,
         };
@@ -690,24 +794,46 @@ impl Session {
         Ok(served)
     }
 
-    /// Whether the test's `Filter.SetFilter` on part `st`, its first call on the host or its parts since the open or its
-    /// second after a First on the part, lands from `-` with no step back, as a measured cell does (see the file header).
-    /// When it does, the cell's assumption is marked. Every other filter landing keeps `=><` and the step back
-    /// (`filter_changed`).
-    pub(in crate::pages) fn unlinked_part_filter_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Whether the test's `Filter.SetFilter`, `SetCurrentKey` or `Ascending` on part `st`, its first call on the host or its
+    /// parts since the open (or the filter as its second after a First on the part), lands from `-` with no step back, as a
+    /// measured cell does (see the file header). When it does, the cell's assumption is marked. Every other landing after
+    /// such a call keeps `=><` and the step back (`filter_changed`).
+    pub(in crate::pages) fn unlinked_part_view_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         match Self::cell_landing(st) {
-            Some(landing @ Landing::Filter { .. }) => self.served_cell(st, landing),
+            Some(landing @ (Landing::Filter { .. } | Landing::Key | Landing::Descending)) => {
+                self.served_cell(st, landing)
+            }
             _ => Ok(false),
         }
     }
 
-    /// The landing of a cell the test's calls since the open make (`part_steps`): none, the part's `Filter.SetFilter`, or a
-    /// First on the part and then its `Filter.SetFilter`.
+    /// Whether part `child`, served at its host's open on no row (`AFTER_SERVED_OPEN`), keeps what it shows and reads nothing
+    /// as its host syncs it after the test's filter on the host, as a measured cell does (OpenFirstRowWhich.al:1425 of corpus
+    /// PR 2151: `call_log` empty, the part on R1). When it does, the cell's assumption is marked (by `sync_part`).
+    pub(in crate::pages) fn unlinked_part_keeps_at_host_filter(
+        &mut self,
+        host: &St,
+        child: &St,
+    ) -> Result<bool, Signal> {
+        if !host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_MEASURED_AFTER) {
+            return Ok(false);
+        }
+        match Self::cell_landing(child) {
+            Some(Landing::HostFilter) => self.served_cell(child, Landing::HostFilter),
+            _ => Ok(false),
+        }
+    }
+
+    /// The landing of a cell the test's calls since the open make (`part_steps`): none, the part's `Filter.SetFilter`, a
+    /// First on the part and then its `Filter.SetFilter`, or the part's `Filter.SetCurrentKey` or `Filter.Ascending`.
     fn cell_landing(st: &St) -> Option<Landing> {
         match Self::part_steps(st).as_deref()? {
             [] => Some(Landing::Open),
             [SET_FILTER] => Some(Landing::Filter { after_first: false }),
             [FIRST, SET_FILTER] => Some(Landing::Filter { after_first: true }),
+            [SET_CURRENT_KEY] => Some(Landing::Key),
+            [ASCENDING] => Some(Landing::Descending),
+            [HOST_FILTER, HOST_SET_FILTER] => Some(Landing::HostFilter),
             _ => None,
         }
     }
@@ -763,6 +889,7 @@ impl Session {
                 if h.pinned_end.is_none() {
                     h.pinned_end = Some(PinnedEnd {
                         part_steps: then,
+                        steps_assumption: cell.then_assumption,
                         ..AFTER_SERVED_OPEN
                     });
                 }
@@ -778,12 +905,12 @@ impl Session {
         let order_and_filter = {
             let r = rec.borrow();
             let filter_ok = match cell.test_filter {
-                Some(field) => {
-                    matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == field && cell_filter_is(field, &f.expr))
+                Some(filter) => {
+                    matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == filter.field() && filter.is(&f.expr))
                 }
                 None => r.filters.is_empty(),
             };
-            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && filter_ok
+            r.key == 0 && r.adhoc.is_none() && r.ascending != cell.descending && r.field_descending == 0 && filter_ok
         };
         if !order_and_filter {
             return Ok(false);

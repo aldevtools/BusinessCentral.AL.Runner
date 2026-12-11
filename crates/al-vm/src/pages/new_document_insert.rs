@@ -84,6 +84,7 @@ impl Session {
             walk: false,
             part_steps: &[],
             reopen: false,
+            steps_assumption: None,
         });
         self.inserted_outside_view(st, idx)
     }

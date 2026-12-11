@@ -1297,6 +1297,10 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
+        if self.unlinked_part_keeps_at_host_filter(host, child)? {
+            return Ok(());
+        }
         if child.borrow().link_validate_failed {
             return unsupported(
                 "a part read again after its link value failed its validation as the host opened (not pinned)",
