@@ -31,7 +31,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether the connected family (`connected_family`) of interface `iface` is the shape the corpus measures. The home app is
     /// the app of the object being lowered, which must be a workspace app. Every interface of the family is of the home app,
-    /// or is a root of another app (it extends nothing, so no interface of another app extends another), and every codeunit or enum that implements an interface of the family with
+    /// or is a root of another app (it extends nothing, so no interface of another app extends another) and a direct base of a list of the family (the cells list the root so), and every codeunit or enum that implements an interface of the family with
     /// two or more direct bases is of the home app (IxMultiExtends.al declares the lists and their codeunits in one app).
     /// When an interface of another app is in the family, no interface of the family has a default member: the cells of
     /// IxMultiExtendsCrossApp.al that mix them are not measured on every BC version.
@@ -41,7 +41,14 @@ impl<'a> Lowerer<'a> {
         let reach = self.connected_family(iface);
         let spans = self.family_spans(iface);
         self.ws.is_workspace(self.oi)
-            && reach.iter().all(|&k| of_home(k) || self.ws.interface_direct_bases(k).is_empty())
+            && reach.iter().all(|&k| {
+                of_home(k)
+                    || (self.ws.interface_direct_bases(k).is_empty()
+                        && reach.iter().any(|&l| {
+                            let bases = self.ws.interface_direct_bases(l);
+                            bases.len() >= 2 && bases.contains(&k)
+                        }))
+            })
             && (!spans || reach.iter().all(|&k| !self.ws.interface_has_default_member(k)))
             && reach
                 .iter()

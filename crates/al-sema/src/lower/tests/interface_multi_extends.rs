@@ -12,7 +12,7 @@ fn user(body: &str) -> String {
 }
 
 fn assumes(l: &Lowered) -> bool {
-    format!("{:?}", l.program.objects).contains("Assume(InterfaceMultiExtends)")
+    format!("{:?}", l.program.objects).contains("Assume(")
 }
 
 #[test]
@@ -247,9 +247,8 @@ fn dep_apps(dep: &str, main: &str, kind: crate::workspace::AppKind) -> Lowered {
     lower_apps(&[("main", &["dep"], main, AppKind::Workspace), ("dep", &[], dep, kind)])
 }
 
-/// A list family that spans another app is refused, also in the shape of cell `BaseFromAnotherApp` of IxMultiExtends.al
-/// (a root of another app without bases or default members, a direct base of a local list): no pinned corpus cell measures
-/// it yet (runner follow-up issue "Serve cross-app interface lists once the corpus measures them"). Also refused: a default
+/// A list family that spans another app is served when every interface of the other app is a root and a direct base of a list
+/// (cell `BaseFromAnotherApp` of IxMultiExtends.al:510-545, IxMultiExtendsCrossApp.al). Refused: a default
 /// member in the family, a list or a chain declared in the other app (through a base, the list interface, a List of it), a
 /// local interface extending that list, and a root of the other app under a local interface with one base.
 #[test]
@@ -261,19 +260,24 @@ fn every_list_family_that_spans_another_app_is_refused() {
         let refused = |main: &str| {
             let l = dep_apps(dep, main, kind);
             assert!(
-                reasons(&l).iter().any(|r| r.contains("spans another app")),
+                reasons(&l).iter().any(|r| r.contains("not measured")),
                 "{main}: {:?}",
                 reasons(&l)
             );
         };
-        // The cell's shape, called through the list and through the root of the other app.
+        let served = |main: &str| {
+            let l = dep_apps(dep, main, kind);
+            assert!(reasons(&l).is_empty(), "{main}: {:?}", reasons(&l));
+        };
+        // The cell's shape (IxMultiExtends.al:510-545, IxMultiExtendsCrossApp.al `TwoRootsOfOtherApp`), called through the list
+        // and through the root of the other app: the other app's interface is a root, so it is served.
         let cell = "interface LocC { procedure C(): Integer; } interface X extends DTop, LocC { } \
              codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; }";
         for body in [
             "var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end;",
             "var X: Interface X; T: Interface DTop; I: Codeunit Impl; begin X := I; T := X; T.Top(); end;",
         ] {
-            refused(&format!("{cell} codeunit 50001 U {{ procedure Run() {body} }}"));
+            served(&format!("{cell} codeunit 50001 U {{ procedure Run() {body} }}"));
         }
         // A default member on the list and on the local base, called through that base.
         refused(

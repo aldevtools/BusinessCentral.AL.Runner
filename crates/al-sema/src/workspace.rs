@@ -928,8 +928,8 @@ impl Workspace {
         out
     }
 
-    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
-    /// `interface-multi-extends` (a diamond needs two bases too).
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of interface
+    /// lists (corpus pull request 1786; a diamond needs two bases too).
     pub fn interface_multi_extends(&self, i: usize) -> bool {
         self.interface_family(i)
             .into_iter()

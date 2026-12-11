@@ -895,7 +895,7 @@ impl Session {
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
             // The insert events of the Company row `Database.CopyCompany` inserts get RunTrigger true, a plain Insert() of a
-            // Company row false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al header, BC 27-29).
+            // Company row false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124 `rt=Yes` of the copy, :110 `rt=No` of the plain insert, BC 27-29).
             "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
                 (&["Rec", "RunTrigger"], Value::Boolean(true))
             }

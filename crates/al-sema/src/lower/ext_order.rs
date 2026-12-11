@@ -82,7 +82,9 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         .copied()
         .find(|&p| apps.iter().any(|&q| q != p && ws.app_sees(q, p)));
     let others: Vec<usize> = apps.iter().copied().filter(|&a| Some(a) != holder).collect();
-    if others.iter().any(|&a| others.iter().any(|&b| a != b && ws.app_sees(a, b)))
+    if others
+        .iter()
+        .any(|&a| others.iter().any(|&b| a != b && ws.app_sees(a, b)))
         || holder.is_some_and(|p| others.iter().any(|&q| !ws.app_sees(q, p)))
     {
         return Err(refused());
@@ -112,7 +114,11 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     by_id.sort_by_key(|&e| rank(e));
     Ok(ExtOrder {
         independent_apps: true,
-        assumes: if one_each { Vec::new() } else { vec![Assumption::ReportExtIndependentAppOrder] },
+        assumes: if one_each {
+            Vec::new()
+        } else {
+            vec![Assumption::ReportExtIndependentAppOrder]
+        },
         exts: by_id,
     })
 }

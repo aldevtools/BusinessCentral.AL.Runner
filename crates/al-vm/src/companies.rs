@@ -13,16 +13,16 @@
 
 use crate::Session;
 use crate::records::Rec;
-use std::rc::Rc;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
 use al_ir::BASE_APPLICATION_APP_ID;
+use std::rc::Rc;
 
 /// The Company row `Database.CopyCompany` inserts, while it does (`Session::copy_company`): the insert gives the row its Id and
-/// copies the rows of the source company between the Before and the After event (`Session::copy_company_after_before_event`).
+/// copies the rows of the source company between the Before and the After event (`Session::company_insert_after_before_event`).
 pub(crate) struct CopyCompanyInsert {
     pub(crate) rec: Rec,
     source: String,
@@ -549,18 +549,32 @@ impl Session {
         self.copy_company.as_ref().is_some_and(|c| Rc::ptr_eq(&c.rec, rec))
     }
 
-    /// Between the Before and the After insert event of the Company row `Database.CopyCompany` inserts: the new company gets its
+    /// After the Before insert event of a Company row, a plain insert gives Rec its Id. Between the Before and the After insert event of the Company row `Database.CopyCompany` inserts: the new company gets its
     /// Id and the rows of the source, under the Name the Before subscribers left in Rec (LtCsModeTests.al `Before_SetsName_After_Reads`:
     /// the rows are in the company of the changed name). Rec.Id is empty in the Before event and set in the After event, the
     /// new company does not exist before it (LtCsCombinedTests.al header, LtCsModeTests.al `Before_ReadsRows`). A Name changed to
     /// another that is free is the measured one; any other name the subscribers set is not pinned. A Company insert by a
     /// subscriber of the copy is not pinned (LtCsModeTests.al header: no stable result).
-    pub(crate) fn copy_company_after_before_event(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if t.object != COMPANY_TABLE || self.copy_company.is_none() {
+    pub(crate) fn company_insert_after_before_event(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        if !self.is_company_table(t) {
+            return Ok(());
+        }
+        if self.copy_company.is_none() {
+            // A plain Company insert: Rec.Id is empty in the Before event and set in the After event, as for the copy
+            // (LtCsCombinedTests.al header and `setup log 5`, BC 27-29). A preset Id is not a measured shape: it stays.
+            let id_at = t.fields.iter().position(|f| f.id == 8000);
+            if let Some(i) = id_at
+                && !rec.borrow().temporary
+                && matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16])
+            {
+                rec.borrow_mut().fields[i] = Value::Guid(self.fresh_guid());
+            }
             return Ok(());
         }
         if !self.is_copy_company_row(rec) {
-            return unsupported("a Company insert by a subscriber of Database.CopyCompany (no stable result: LtCsModeTests.al header)");
+            return unsupported(
+                "a Company insert by a subscriber of Database.CopyCompany (no stable result: LtCsModeTests.al header)",
+            );
         }
         let Some(c) = self.copy_company.as_ref() else {
             return Ok(());

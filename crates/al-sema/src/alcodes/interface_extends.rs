@@ -32,7 +32,6 @@
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
-use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, ast};
 
 /// The diagnostics of interface or codeunit `oi` (see the module).
@@ -135,8 +134,7 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
                 if !ws.names_object(file, ObjKind::Interface, parts) || names_other_kind(ws, file, parts) =>
             {
                 // One bad base among several is measured by hand only (the compiler reports it once or twice from run to run, so
-                // no must-not-compile case holds it). A compile refusal carries no flagged-pass mark; the gate names its entry.
-                let _rests_on = (names.len() >= 2).then_some(Assumption::InterfaceMultiExtends);
+                // no must-not-compile case holds it). A compile refusal carries no flagged-pass mark.
                 push(out, ws, file, at, "AL0185", format!("Interface '{shown}' is missing"));
             }
             _ => {}
