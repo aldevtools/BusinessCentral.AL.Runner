@@ -7,9 +7,9 @@ codeunit 79620 "NB OFR Tests"
 
     var
         Log: Codeunit "NB OFR Log";
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     var
         Row: Record "NB OFR Row";
     begin
@@ -36,13 +36,13 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
     end;
 
-    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     begin
         WarmList();
         Log.SetMode(NewMode);
     end;
 
-    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     var
         P: TestPage "NB OFR List";
     begin
@@ -210,7 +210,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real List";
@@ -474,7 +474,7 @@ codeunit 79620 "NB OFR Tests"
             Error('log %1', Log.Dump());
     end;
 
-    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real Init List";
@@ -659,6 +659,22 @@ codeunit 79620 "NB OFR Tests"
     begin
         Initialize(Mode::CopyNoShareAssignBack);
         OpenListView(Mode::CopyNoShareAssignBack);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_CopyNoShareValidate()
+    begin
+        Initialize(Mode::CopyNoShareValidate);
+        OpenListView(Mode::CopyNoShareValidate);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_CopyNoShareCalcFields()
+    begin
+        Initialize(Mode::CopyNoShareCalcFields);
+        OpenListView(Mode::CopyNoShareCalcFields);
         ExpectFirstFind('F:=><=Yes');
     end;
 

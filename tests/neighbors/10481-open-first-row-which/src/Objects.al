@@ -16,6 +16,12 @@ table 79600 "NB OFR Row"
             CalcFormula = count("NB OFR Row");
         }
         field(4; NoFilter; Code[10]) { FieldClass = FlowFilter; }
+        // Always 0: no row has this key (review round 11, a CalcFields that leaves the stored value).
+        field(5; NoneCount; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB OFR Row" where("No." = const('ZZZ')));
+        }
     }
     keys
     {
@@ -34,9 +40,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
     begin
         Mode := NewMode;
     end;
@@ -83,7 +89,7 @@ codeunit 79601 "NB OFR Log"
         // Rec's own store holds R1, R2, R3; a temporary Buffer with rows of its own is copied without sharing.
         if Mode in [Mode::CopyNoShare, Mode::CopyNoShareAssignVersion, Mode::CopyNoShareSourceAssigned,
             Mode::CopyNoShareSourceStale, Mode::CopyNoShareOwnModified, Mode::CopyNoShareReassign,
-            Mode::CopyNoShareReadAssign, Mode::CopyNoShareAssignBack]
+            Mode::CopyNoShareReadAssign, Mode::CopyNoShareAssignBack, Mode::CopyNoShareValidate, Mode::CopyNoShareCalcFields]
         then begin
             InsertRows(Row);
             InsertRows(Buffer);
@@ -120,6 +126,12 @@ codeunit 79601 "NB OFR Log"
                 Row.SystemRowVersion := Buffer.SystemRowVersion + 1000;
                 Row.SystemRowVersion := Buffer.SystemRowVersion;
             end;
+            // Review round 11: a Validate with no value, or a CalcFields that leaves the stored value, after the Copy
+            // (not measured).
+            if Mode = Mode::CopyNoShareValidate then
+                Row.Validate(Name);
+            if Mode = Mode::CopyNoShareCalcFields then
+                Row.CalcFields(NoneCount);
             exit;
         end;
         case Mode of

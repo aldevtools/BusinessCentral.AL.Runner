@@ -742,8 +742,9 @@ pub struct RecordState {
     /// After a `Record.Copy(Source, false)` into this temporary buffer from another temporary store whose buffer held its
     /// stored row exactly (al-vm `pages/open/first_row_which.rs` `copied_row_versions`): the SystemRowVersion the Copy
     /// brought in, and the version of the same row in this buffer's own store then. `None` after any other Copy, a
-    /// whole-buffer assignment (`note_fields_from_other_record`), `Clear`, a read into the buffer and a write of any of
-    /// its fields ([`RecordState::forget_copied_row_version`]). Read only by `rec_holds_its_stored_row`
+    /// whole-buffer assignment (`note_fields_from_other_record`), `Clear`, any method called on the record (al-vm
+    /// `Session::record_op`), a read into the buffer and a write of any of its fields
+    /// ([`RecordState::forget_copied_row_version`]). Read only by `rec_holds_its_stored_row`
     /// there: the measured state of corpus PR 2141 List_OpenView_CopyNoShareFirstRow.
     pub copied_row_version: Option<(i64, i64)>,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
@@ -1395,8 +1396,9 @@ impl RecordState {
         self.security_filtering_unpinned = self.declared_security_filtering_unpinned;
     }
 
-    /// The buffer was read, or a field of it is about to be written: the SystemRowVersion it holds is no longer the one
-    /// a Copy left there (`copied_row_version`). Corpus PR 2141 :778 measures no read and no write after the Copy.
+    /// A method is called on the record, the buffer was read, or a field of it is about to be written: the
+    /// SystemRowVersion it holds is no longer the one a Copy left there (`copied_row_version`). Corpus PR 2141 :778
+    /// measures no method, no read and no write after the Copy.
     #[inline]
     pub fn forget_copied_row_version(&mut self) {
         self.copied_row_version = None;

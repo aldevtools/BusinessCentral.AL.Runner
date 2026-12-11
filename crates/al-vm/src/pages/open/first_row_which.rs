@@ -136,11 +136,11 @@ impl Session {
     /// false)` (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715 RealList_OpenView_CopyNoShareFirstRow).
     /// One difference is measured: on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in
     /// from another temporary store whose Buffer held its stored row (:778 List_OpenView_CopyNoShareFirstRow), while the
-    /// buffer still holds exactly that value, with no read into it and no field of it written since, and the row of
-    /// Rec's own store is not written since (`RecordState::copied_row_version`, `forget_copied_row_version`,
-    /// `copied_row_versions`). A stale or assigned SystemRowVersion, before or after the Copy, a buffer read or changed
-    /// since (a field assigned or validated, a FlowField calculated, the record assigned), or a primary key assigned with
-    /// no read, is not measured.
+    /// buffer still holds exactly that value, with no method called on it, no read into it and no field of it written
+    /// since, and the row of Rec's own store is not written since (`RecordState::copied_row_version`,
+    /// `forget_copied_row_version`, `copied_row_versions`). A stale or assigned SystemRowVersion, before or after the
+    /// Copy, a buffer read or changed since (a field assigned or validated, a FlowField calculated, any other method,
+    /// the record assigned), or a primary key assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
