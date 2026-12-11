@@ -809,6 +809,8 @@ struct Pass {
     /// The service-tier settings of the pass's suites (`SuiteEntry::server_settings`, as written there) and what they ask for.
     server_settings: Vec<String>,
     settings: config::ServerSettings,
+    /// The pass loads its suites' apps only: no main app, no other corpus app (`SuiteEntry::alone`).
+    alone: bool,
 }
 
 impl Pass {
@@ -826,11 +828,14 @@ fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
         // One pass per environment: the same extra apps, the same extra corpus folders and the same server settings.
         let same_env = |(extra, suites): &&mut (Vec<config::ExtraApp>, Vec<config::SuiteEntry>)| {
             *extra == suite.extra_apps
-                && suites
-                    .first()
-                    .map_or(suite.extra_dirs.is_empty() && suite.server_settings.is_empty(), |s| {
-                        s.extra_dirs == suite.extra_dirs && s.server_settings == suite.server_settings
-                    })
+                && suites.first().map_or(
+                    suite.extra_dirs.is_empty() && suite.server_settings.is_empty() && !suite.alone,
+                    |s| {
+                        s.extra_dirs == suite.extra_dirs
+                            && s.server_settings == suite.server_settings
+                            && s.alone == suite.alone
+                    },
+                )
         };
         match groups.iter_mut().find(same_env) {
             Some((_, suites)) => suites.push(suite.clone()),
@@ -851,6 +856,7 @@ fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
                 extra_apps: extra.into_iter().map(|a| (a.id, a.name)).collect(),
                 server_settings,
                 settings,
+                alone: view.suites.first().is_some_and(|s| s.alone),
             };
             (view, pass)
         })
@@ -1564,11 +1570,18 @@ fn run_version_inner(
     // The corpus apps CI publishes before the main app (the internals fixture, the cross-app fixtures, including
     // fixture D, which the main app does not depend on), in CI's order, then the main app (corpus
     // `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`).
-    let corpus_deps = publish_dirs(root, cfg, &version.suites)?;
+    // A pass of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
+    let corpus_deps = if pass.alone {
+        Vec::new()
+    } else {
+        publish_dirs(root, cfg, &version.suites)?
+    };
     // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
     let main_app = corpus_deps.len();
     let mut app_dirs = corpus_deps.clone();
-    app_dirs.push(root.join(&cfg.corpus_app));
+    if !pass.alone {
+        app_dirs.push(root.join(&cfg.corpus_app));
+    }
     // The other test apps of this version follow the main app (before any dependency app), each
     // once however many runs use it. `app_index` is where the runtime finds its objects.
     let mut app_index: Vec<(&str, usize)> = Vec::new();
@@ -1606,13 +1619,12 @@ fn run_version_inner(
     let deps = if args.no_deps {
         deps::load_platform(Some(&provision))?
     } else {
-        let deps = deps::load_corpus(
-            &root.join(&cfg.corpus_app),
-            &corpus_deps,
-            &args.deps,
-            Some(&provision),
-            &pass.extra_apps,
-        )?;
+        // The dependencies of the app the job published: the probe app's own, not the main app's.
+        let deps_of = match version.suites.first() {
+            Some(s) if pass.alone => root.join(&s.app),
+            _ => root.join(&cfg.corpus_app),
+        };
+        let deps = deps::load_corpus(&deps_of, &corpus_deps, &args.deps, Some(&provision), &pass.extra_apps)?;
         // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
         runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &app_dirs)?);
         deps
@@ -2730,6 +2742,30 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Corpus PR 2034: two `alone` suites form one pass that is not main, with no extra apps; a suite without the key
+    // stays in the main pass.
+    #[test]
+    fn alone_suites_share_one_pass_of_their_own() {
+        let suite = |name: &str, alone: bool| -> config::SuiteEntry {
+            let t = format!(
+                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nalone = {alone}\n"
+            );
+            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
+                .clone()
+                .try_into()
+                .unwrap()
+        };
+        let mut version: config::VersionEntry =
+            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
+        version.suites = vec![suite("a", true), suite("plain", false), suite("b", true)];
+        let passes = passes(&version);
+        let shape: Vec<(bool, bool, Vec<&str>)> = passes
+            .iter()
+            .map(|(v, p)| (p.main, p.alone, v.suites.iter().map(|s| s.name.as_str()).collect()))
+            .collect();
+        assert_eq!(shape, [(true, false, vec!["plain"]), (false, true, vec!["a", "b"])]);
+    }
 
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes
     /// that suite's target red; the main app's target reports only its own.
