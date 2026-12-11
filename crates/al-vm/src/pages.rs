@@ -1024,11 +1024,21 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)?;
+        self.raise_page_event(&call, &mut args)?;
         Ok(match (allow, args.last()) {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
         })
+    }
+
+    /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
+    /// (`PagesState::page_events_running`). No cell validates from a subscriber, which has no page frame below it
+    /// (`Session::validate_rec_measured`).
+    fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
+        self.pages.page_events_running += 1;
+        let raised = self.raise(call, args);
+        self.pages.page_events_running -= 1;
+        raised
     }
 
     /// `OnBeforeValidateEvent` / `OnAfterValidateEvent` of the control `element` of the page: raised around the control's own
@@ -1060,7 +1070,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// `OnBeforeActionEvent` / `OnAfterActionEvent` of the action `element` of the page: raised by `TestAction.Invoke` before
@@ -1096,7 +1106,7 @@ impl Session {
         // An error a subscriber raises stops the action (before) or comes after its OnAction (after) and reaches Invoke
         // with its own text (corpus:"LT Page Action Sub Errors": Act_BeforeSubscriberRaises,
         // Act_AfterSubscriberRaises, Act_BothSubscribersRaise).
-        self.raise(&call, &mut args)
+        self.raise_page_event(&call, &mut args)
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.

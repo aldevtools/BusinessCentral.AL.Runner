@@ -50,7 +50,6 @@ impl Session {
         );
         let first = page.borrow().hand_on_move == HandOnMove::None;
         if moves && first {
-            page.borrow_mut().hand_on_move = HandOnMove::Running;
             return Some(HandOnStep {
                 step,
                 before: self.page_key(page),

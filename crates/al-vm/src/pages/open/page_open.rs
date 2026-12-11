@@ -208,10 +208,7 @@ impl Session {
         st.borrow_mut().open_stamp = self.last_stamp;
         let handed = self.data_caption_handed(st, record.as_ref());
         let handed_record = record.as_ref().map(|r| r.borrow().clone());
-        self.pages.hand_on_loading += 1;
-        let handler = self.open_page_as(st, mode, record, bind, false);
-        self.pages.hand_on_loading -= 1;
-        let handler = handler?;
+        let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {

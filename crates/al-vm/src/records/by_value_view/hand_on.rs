@@ -169,7 +169,7 @@ impl Session {
             let s = rec.borrow();
             (s.temporary, s.row_source)
         };
-        self.pages.hand_on_loading == 0
+        self.pages.page_events_running == 0
             && row.is_measured()
             && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }

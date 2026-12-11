@@ -650,9 +650,9 @@ pub(crate) struct PageClients {
     /// How many OnOpenPage triggers of pages an action opened through RunPageLink are running now: a by-value copy of Rec taken
     /// in one is `records::RUN_PAGE_LINK_OPEN_COPY` (see `Session::record_by_value`).
     pub(crate) run_page_link_opening: u32,
-    /// How many page opens run now (`pages/open/page_open.rs` `open_page`): the open raises the page's row-load events, and a
-    /// `Record.Validate` from one has no cell (`Session::validate_rec_measured`).
-    pub(crate) hand_on_loading: u32,
+    /// How many platform page events run now (`Session::page_event`, `Session::page_validate_event`): a `Record.Validate` from a
+    /// subscriber has no page frame under it and no cell (`Session::validate_rec_measured`).
+    pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
