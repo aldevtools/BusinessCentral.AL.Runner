@@ -21,8 +21,9 @@ fn the_list_shapes_run_and_every_pass_is_clean() {
 }
 
 /// A family with a list of bases that spans another app runs only in the shapes IxMultiExtendsCrossApp.al measures (corpus
-/// pull request 1786: the other app's interfaces are roots; cells TwoRootsOfOtherApp, OneRootUnderTwoLists): two tests pass.
-/// The others are not run (a base of another app that has bases itself, a List builtin: not measured). The result is the same
+/// pull request 1786: the other app's interfaces are roots; cells TwoRootsOfOtherApp, OneRootUnderTwoLists): the XTop cell passes (a root of the other app as a direct base of a local list).
+/// The others are not run (a root under a local interface with one base, a base of another app that has bases itself, a List
+/// builtin: not measured). The result is the same
 /// with the other app passed as a dependency (`--dep`) and as a second workspace app (both as APP). Main fails the parse of
 /// these apps, so they cannot sit in a neighbor app.
 #[test]
@@ -42,11 +43,11 @@ fn a_list_family_that_spans_another_app_runs_only_the_measured_shapes() {
             .expect("run al-runner");
         let t = text(&o);
         assert!(
-            t.contains("Tests: 14 total, 2 passed (1 flagged: rely on unprobed assumptions), 0 failed, 12 not run"),
+            t.contains("Tests: 14 total, 1 passed, 0 failed, 13 not run"),
             "{layout:?}: {t}"
         );
         assert!(
-            t.contains("     9  interface <name> is in a family with a list of bases that spans another app beyond a root interface of it"),
+            t.contains("    10  interface <name> is in a family with a list of bases that spans another app beyond a root interface of it"),
             "{layout:?}: {t}"
         );
     }

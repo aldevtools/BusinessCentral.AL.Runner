@@ -86,20 +86,6 @@ codeunit 97993 "NB CS Tests"
     end;
 
     [Test]
-    procedure PlainInsert_RunTriggerTrue_KeepsRunTrigger()
-    var
-        Company: Record Company;
-    begin
-        // Neighbor: the plain insert with RunTrigger true passes it as it is; the Id rule is the one of the plain insert.
-        Drop('NB CS Plain True');
-        Log.Clear();
-        Company.Name := 'NB CS Plain True';
-        Company.Insert(true);
-        Check('before NB CS Plain True id empty Yes rt Yes;after NB CS Plain True id empty No rt Yes;');
-        Drop('NB CS Plain True');
-    end;
-
-    [Test]
     procedure PlainInsert_PresetId_IsKept()
     var
         Company: Record Company;

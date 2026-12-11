@@ -549,21 +549,29 @@ impl Session {
         self.copy_company.as_ref().is_some_and(|c| Rc::ptr_eq(&c.rec, rec))
     }
 
-    /// After the Before insert event of a Company row, a plain insert gives Rec its Id. Between the Before and the After insert event of the Company row `Database.CopyCompany` inserts: the new company gets its
+    /// After the Before insert event of a Company row: a plain `Insert()` gives Rec its Id. For the Company row
+    /// `Database.CopyCompany` inserts, between the Before and the After insert event, the new company gets its
     /// Id and the rows of the source, under the Name the Before subscribers left in Rec (LtCsModeTests.al `Before_SetsName_After_Reads`:
     /// the rows are in the company of the changed name). Rec.Id is empty in the Before event and set in the After event, the
     /// new company does not exist before it (LtCsCombinedTests.al header, LtCsModeTests.al `Before_ReadsRows`). A Name changed to
     /// another that is free is the measured one; any other name the subscribers set is not pinned. A Company insert by a
     /// subscriber of the copy is not pinned (LtCsModeTests.al header: no stable result).
-    pub(crate) fn company_insert_after_before_event(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+    pub(crate) fn company_insert_after_before_event(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run_trigger: bool,
+    ) -> Result<(), Signal> {
         if !self.is_company_table(t) {
             return Ok(());
         }
         if self.copy_company.is_none() {
             // A plain Company insert: Rec.Id is empty in the Before event and set in the After event, as for the copy
-            // (LtCsCombinedTests.al header and `setup log 5`, BC 27-29). A preset Id is not a measured shape: it stays.
+            // (LtCsCombinedTests.al header and `setup log 5`, BC 27-29). Only the insert with RunTrigger false is measured
+            // (`setup log 3`, rt=No); an `Insert(true)` keeps main's result, and a preset Id stays.
             let id_at = t.fields.iter().position(|f| f.id == 8000);
             if let Some(i) = id_at
+                && !run_trigger
                 && !rec.borrow().temporary
                 && matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16])
             {
