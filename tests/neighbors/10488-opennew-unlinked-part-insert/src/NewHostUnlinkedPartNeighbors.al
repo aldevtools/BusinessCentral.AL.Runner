@@ -5491,3 +5491,106 @@ codeunit 79786 "NB NUT NoSourceSiblingBounds"
         P.Close();
     end;
 }
+
+page 79787 "NB NU NoSource Ten Mixed Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note1; Value1) { ApplicationArea = All; }
+            field(Note2; Value2) { ApplicationArea = All; }
+            field(Note3; Value3) { ApplicationArea = All; }
+            field(Note4; Value4) { ApplicationArea = All; }
+            field(Qty1; Qty1) { ApplicationArea = All; }
+            field(Qty2; Qty2) { ApplicationArea = All; }
+            field(Flag1; Flag1) { ApplicationArea = All; }
+            field(Flag2; Flag2) { ApplicationArea = All; }
+            field(Day1; Day1) { ApplicationArea = All; }
+            field(Day2; Day2) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Value1: Text[30];
+        Value2: Text[30];
+        Value3: Text[30];
+        Value4: Text[30];
+        Qty1: Integer;
+        Qty2: Integer;
+        Flag1: Boolean;
+        Flag2: Boolean;
+        Day1: Date;
+        Day2: Date;
+}
+
+page 79788 "NB NU NoSource Combo ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(TenA; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(TenB; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
+            part(TenC; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+// Review round 13 (Codex round 10, MED 1): three CardParts of ten fields each, of all four measured types, one declared
+// before the line part and two after it. Corpus PR 2162 round 6 measures these bounds together (Multi_LinesThreeTen_*,
+// Multi_ThreeTenLines_*, Multi_TypedMix_*, Multi_Typed3Lines_*).
+codeunit 79789 "NB NUT NoSourceSiblingCombos"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure ThreeTenFieldSiblings_LinesFirst()
+    var
+        P: TestPage "NB NU NoSource Combo ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.TenA.Visible();
+        P.TenB.Visible();
+        P.TenC.Visible();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+
+    [Test]
+    procedure ThreeTenFieldSiblings_LinesLast()
+    var
+        P: TestPage "NB NU NoSource Combo ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.TenA.Visible();
+        P.TenB.Visible();
+        P.TenC.Visible();
+        Lib.CheckHosts(0);
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}

@@ -157,3 +157,9 @@ NB NUT NoSourceSiblingEdges::FactBoxSibling_LinesVisible	REFUSED Visible() of a 
 NB NUT NoSourceSiblingBounds::FourSiblings_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
 NB NUT NoSourceSiblingBounds::MixedSiblings_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
 NB NUT NoSourceSiblingBounds::ElevenFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+
+# Review round 13 (Codex round 10, MED 1): the bounds together. Corpus PR 2162 round 6 measures the line part next to
+# three ten-field CardParts and next to the typed CardParts, declared before and after it, read line part first and last.
+# The head inserts where BC does; main does not insert.
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesThreeTen_Lines_Tens, Multi_TypedMix_Lines_Rest)
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesLast	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_ThreeTenLines_Tens_Lines, Multi_TypedMix_Rest_Lines)

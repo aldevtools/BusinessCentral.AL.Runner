@@ -580,8 +580,9 @@ impl Session {
     /// Whether every other part `host` shows is a page as `pin` lists them (`part_pages_are`), as `child` is, or else every one
     /// is a part page without a SourceTable as corpus PR 2162 measures them beside the line part, at most
     /// `MEASURED_NO_SOURCE_SIBLINGS` of them (`no_source_sibling_is`: the line part's Visible() inserts the host,
-    /// `[H.OnInsert:/;]`, and the other part's Visible() then runs nothing). A mix of both kinds, or more such parts, is not
-    /// measured (al-runner PR 10508 review round 9 H1).
+    /// `[H.OnInsert:/;]`, and the other part's Visible() then runs nothing), declared before or after the line part and read
+    /// in either order (round 6 Multi_ThreeTenLines_*, Multi_TypedMix_*, Multi_Typed3Lines_*; review round 10 MED 1). A mix
+    /// of both kinds, or more such parts, is not measured (al-runner PR 10508 review round 9 H1).
     fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let h = host.borrow();
         if !h.hidden_parts.is_empty() {
@@ -629,7 +630,9 @@ impl Session {
     /// and no property but the plain ones, and its controls none but ApplicationArea, at most `MEASURED_SIBLING_FIELDS` of
     /// them (NewHostNoSourcePart.al TwoParts_Info_*, TwoParts_Empty_*; NewHostNoSourcePartSiblings.al
     /// Multi_LinesTwo_Lines_Two, Multi_LinesTen_Lines_Ten, Multi_LinesTyped_Lines_Typed: one, two, three and ten fields,
-    /// `[H.OnInsert:/;]` at the line part's first Visible(); al-runner PR 10508 review round 9 H2).
+    /// `[H.OnInsert:/;]` at the line part's first Visible(); al-runner PR 10508 review round 9 H2). Round 6 measures the
+    /// bounds together: three ten-field CardParts (Multi_LinesThreeTen_*, Multi_ThreeTenLines_*), and the typed CardPart
+    /// beside the ten- and two-field ones or two more typed ones (Multi_TypedMix_*, Multi_Typed3Lines_*; round 10 MED 1).
     fn no_source_sibling_is(&self, part: &St) -> bool {
         if self.has_source(part) || !self.page_declares_within(part, &[], &[]) {
             return false;
@@ -659,10 +662,10 @@ impl Session {
 }
 
 /// The most parts without a SourceTable beside the line part that corpus PR 2162 measures (NewHostNoSourcePartSiblings.al
-/// Multi_LinesThree_Lines_Info_Empty_Two, Multi_LinesThree_Two_Lines).
+/// Multi_LinesThree_Lines_Info_Empty_Two, Multi_LinesThree_Two_Lines; three ten-field CardParts, Multi_LinesThreeTen_*).
 const MEASURED_NO_SOURCE_SIBLINGS: usize = 3;
 /// The most fields of a CardPart without a SourceTable beside the line part that corpus PR 2162 measures
-/// (Multi_LinesTen_Lines_Ten).
+/// (Multi_LinesTen_Lines_Ten; three of them together, Multi_ThreeTenLines_*).
 const MEASURED_SIBLING_FIELDS: usize = 10;
 
 /// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property
