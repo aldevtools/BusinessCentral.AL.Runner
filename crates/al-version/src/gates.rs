@@ -1216,13 +1216,16 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
 }
 
 /// Whether a host move of the test after its part's second read at the open refills the part when the host's
-/// OnAfterGetRecord asked no `Update` of it, on `bc_major`: BC 29 reads the part's row, asks OnFindRecord('=>') and reads its
-/// window, as one `Update(false)` makes it do; BC 27 and 28 read nothing of the part. The host's Close then reads the part's
-/// row on each. A major that was not measured inherits the nearest one below it. Corpus pull request 2126 (merged as
-/// c9b0f10, not yet in the pin), pages/parts/PartOpenReadsTwiceShapes.al `OpenEdit_TwoHostRows_HostNextAsksNoUpdate`
-/// (guarded `#if BC29PLUS`), in its CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the
-/// pinned corpus, so this becomes one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
-pub fn host_move_refills_unasked_part(bc_major: u16) -> Resolved<bool> {
+/// OnAfterGetRecord asked no `Update` of it but emptied the part's temporary table (`DeleteAll`), on `bc_major`: BC 29 reads
+/// the part's row, asks OnFindRecord('=>') and reads its window, as one `Update(false)` makes it do; BC 27 and 28 read nothing
+/// of the part. With the rows kept and no `Update` asked, no major reads the part. The host's Close then reads the part's row
+/// on each. A major that was not measured inherits the nearest one below it. Corpus pull request 2126 (merged as c9b0f10, not
+/// yet in the pin), pages/parts/PartOpenReadsTwiceShapes.al `OpenEdit_TwoHostRows_HostNextAsksNoUpdate` (guarded
+/// `#if BC29PLUS`), and probe pull request 2146 (open), pages/parts/PartOpenReadsTwiceAfterCalls.al
+/// `OpenEdit_<move>_AsksNoUpdate_ThenClose` on each host move and `OpenEdit_HostNext_AsksNoUpdate_KeepsRows_ThenClose`, in
+/// their CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so this becomes
+/// one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
+pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), false),
@@ -1465,12 +1468,12 @@ mod tests {
 
     /// Probe PR 2126 `OpenEdit_TwoHostRows_HostNextAsksNoUpdate`: BC 29 refills the part, BC 27 and 28 do not.
     #[test]
-    fn a_host_move_refills_an_unasked_part_from_29() {
+    fn a_host_move_refills_an_emptied_part_from_29() {
         for (m, v) in [(27, false), (28, false), (29, true)] {
-            let r = host_move_refills_unasked_part(m);
+            let r = host_move_refills_emptied_part(m);
             assert_eq!((r.value, r.source), (v, Source::Measured), "{m}");
         }
-        let r = host_move_refills_unasked_part(30);
+        let r = host_move_refills_emptied_part(30);
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 

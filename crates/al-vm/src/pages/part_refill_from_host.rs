@@ -63,14 +63,25 @@ pub enum RefillFrom {
     Open,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
-    /// `OpenHostMoves`, refilled by the host's read of the move running now (`refill_part_after_host_read`): the move's own
-    /// reads of its parts leave the part alone (`parts.rs` `sync_parts_with`), and its end makes it `OpenHostMoves` again
-    /// (`end_host_move_refills`).
+    /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
+    /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
+    /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
     HostMoveRunning,
 }
 
+/// What a host's OnAfterGetRecord did to the rows of a part's temporary table (`part_rows_since`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PartRows {
+    /// Nothing was written to it.
+    Kept,
+    /// It holds no row now (the cells' procedure: `Rec.DeleteAll()`).
+    Emptied,
+    /// Any other write, or rows the store does not measure.
+    Written,
+}
+
 impl HostRefill {
-    /// The host's read of the move running now refilled the part (`RefillFrom::HostMoveRunning`).
+    /// The host's read of the move running now served the part (`RefillFrom::HostMoveRunning`).
     pub(super) fn refilled_in_running_move(self) -> bool {
         self == HostRefill::Done(RefillFrom::HostMoveRunning)
     }
@@ -271,23 +282,11 @@ impl Session {
     /// `OpenEdit_HostNextThenPrevious_ThenClose`; Next on the last row answers No and reads nothing,
     /// `OpenEdit_HostNextOnLastRow_ThenClose` `No|A|30|`; probe PR 2050 `OpenEdit_TwoHostRows_HostNextRefillsThePart`).
     /// Only on the cell the moves were measured on and after the calls they made (`part_refill_at_open.rs`
-    /// `after_open_calls_measured`); otherwise main's path runs and the host's close refuses.
-    pub(super) fn refill_part_after_host_read(&mut self, host: &St) -> Result<(), Signal> {
-        let parts: Vec<(usize, St)> = {
-            let h = host.borrow();
-            if h.host.is_some() {
-                return Ok(());
-            }
-            (h.parts.iter())
-                .filter(|(_, p)| {
-                    matches!(
-                        p.borrow().host_refill,
-                        HostRefill::Done(RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning)
-                    )
-                })
-                .cloned()
-                .collect()
-        };
+    /// `after_open_calls_measured`); otherwise main's path runs, and a close that then finds the part as a refill left it
+    /// refuses (`read_refilled_parts_on_close`).
+    /// `before`: `host_read_part_marks` taken before the host's OnAfterGetRecord ran.
+    pub(super) fn refill_part_after_host_read(&mut self, host: &St, before: &[(usize, u64)]) -> Result<(), Signal> {
+        let parts = Self::parts_served_by_host_moves(host);
         let asked = host.borrow_mut().open_read_asks.take_from_host_move_read();
         let moving = host.borrow().calls_after_open.last_is_host_move();
         if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
@@ -298,23 +297,39 @@ impl Session {
                 .filter(|(p, _)| p == idx)
                 .map(|(_, save)| *save)
                 .collect();
-            // The asks of the move's own read (review of runner PR 10509, third pass, round 2, HIGH 2), on the part as the
-            // cells left it: one `Update(false)` (`OpenEdit_HostNextTwice_ThenClose`); `Update(true)`, two `Update(false)`, and
-            // one of a part whose rows the test kept refill the same (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al,
-            // the same on each supported major: `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`,
-            // `..KeepsRows` `Next` `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`). With no ask, the major decides
-            // (`al_version::host_move_refills_unasked_part`, `..AsksNoUpdate`). Any other asks: main's path runs and the
-            // close refuses.
-            let refills = match asks[..] {
-                [_] | [false, false] if part.borrow().refresh.asked() => Some(true),
-                [] => Some(self.unasked_part_refills()),
+            // The asks of the move's own read, on the part as the cells left it: one `Update(false)`
+            // (`OpenEdit_HostNextTwice_ThenClose`); one, two or three `Update(false)` or `Update(true)`, with the part's
+            // rows emptied or kept and the part on its open row or moved by its Next, refill once per host read on each
+            // move the cells made (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al
+            // `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`, `..KeepsRows` `Next`
+            // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`; probe PR 2146
+            // pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported major,
+            // `OpenEdit_<move>_Asks<asks>_ThenClose` and their `_KeepsRows` and `OpenEdit_PartNextThen<move>_` cells:
+            // `OpenEdit_HostGoToRecordSecondRow_AsksThreeUpdateTrue_ThenClose` `GoToRecord(B)`
+            // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`,
+            // `OpenEdit_PartNextThenHostNext_AsksTwoUpdateTrue_KeepsRows_ThenClose` `Next`
+            // `Yes|B|31|U(G);R31;F(=>)=Y:31;W31;`, `close` `R31;`). How many asks is no shape. Asks that mix `Update(true)`
+            // and `Update(false)` were not measured: main's path runs (the move's reads of its parts read the part as on
+            // main). With no ask, a read that kept the part's rows reads nothing of the part on each supported major, and
+            // the move's reads of its parts leave it alone too (probe PR 2146
+            // `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)` `Yes|B|30|U(G);U(G);`,
+            // `close` `R30;`); one that emptied them refills it or reads nothing as the major decides
+            // (`al_version::host_move_refills_emptied_part`, probe PR 2126 `..AsksNoUpdate`, probe PR 2146
+            // `OpenEdit_<move>_AsksNoUpdate_ThenClose`). Any other write to the part's rows was not measured.
+            let rows = self.part_rows_since(part, before.iter().find(|(i, _)| i == idx).map(|(_, mark)| *mark));
+            let refills = match (&asks[..], rows) {
+                (_, PartRows::Written) => None,
+                ([], PartRows::Kept) => Some(false),
+                ([], PartRows::Emptied) => Some(self.emptied_part_refills()),
+                ([save, ..], _) if asks.iter().all(|s| s == save) && part.borrow().refresh.asked() => Some(true),
                 _ => None,
             };
             match refills {
-                Some(refills) if self.refill_part_shape(host, *idx, part) => {
-                    if refills {
-                        self.refill_part(part, RefillFrom::HostMoveRunning)?;
-                    }
+                Some(true) if self.refill_part_shape(host, *idx, part) => {
+                    self.refill_part(part, RefillFrom::HostMoveRunning)?;
+                }
+                Some(false) if self.refill_part_shape(host, *idx, part) => {
+                    part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::HostMoveRunning);
                 }
                 _ => host.borrow_mut().calls_after_open.mark_unmeasured(),
             }
@@ -322,13 +337,55 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a host move refills its part when the host's read asked no `Update` of it, on this target's major
-    /// (`al_version::host_move_refills_unasked_part`); a major no run measured takes the nearest measured one's answer, as a
-    /// flagged pass.
-    fn unasked_part_refills(&self) -> bool {
+    /// Whether a host move refills its part when the host's read asked no `Update` of it and emptied its rows, on this target's
+    /// major (`al_version::host_move_refills_emptied_part`); a major no run measured takes the nearest measured one's answer,
+    /// as a flagged pass.
+    fn emptied_part_refills(&self) -> bool {
         let target = self.engine.target.as_ref();
         let major = target.map_or(29, |t| t.bc.major);
-        al_builtins::assumptions::inherited_in(target, al_version::host_move_refills_unasked_part(major))
+        al_builtins::assumptions::inherited_in(target, al_version::host_move_refills_emptied_part(major))
+    }
+
+    /// The parts of top-level page `host` that its moves' reads serve (`refill_part_after_host_read`): refilled by the second
+    /// read at the open, on the cell whose host moves were measured.
+    fn parts_served_by_host_moves(host: &St) -> Vec<(usize, St)> {
+        let h = host.borrow();
+        if h.host.is_some() {
+            return Vec::new();
+        }
+        (h.parts.iter())
+            .filter(|(_, p)| {
+                matches!(
+                    p.borrow().host_refill,
+                    HostRefill::Done(RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning)
+                )
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Before the OnAfterGetRecord of `host` runs: the change counter of the store of each part its moves serve, for
+    /// `part_rows_since`. Empty for any other page.
+    pub(super) fn host_read_part_marks(&mut self, host: &St) -> Vec<(usize, u64)> {
+        (Self::parts_served_by_host_moves(host).iter())
+            .map(|(idx, part)| (*idx, self.store_changes(&self.page_rec(part))))
+            .collect()
+    }
+
+    /// What the host's read did to the rows of `part`'s temporary table since `before` (its store's change counter then).
+    fn part_rows_since(&mut self, part: &St, before: Option<u64>) -> PartRows {
+        let rec = self.page_rec(part);
+        let Some(before) = before else {
+            return PartRows::Written;
+        };
+        if self.store_changes(&rec) == before {
+            return PartRows::Kept;
+        }
+        let table = rec.borrow().table;
+        match self.store_for(&rec) {
+            Ok(store) if !store.has_rows(table) => PartRows::Emptied,
+            _ => PartRows::Written,
+        }
     }
 
     /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.

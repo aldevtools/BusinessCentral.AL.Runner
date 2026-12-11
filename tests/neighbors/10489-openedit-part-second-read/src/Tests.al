@@ -24,16 +24,43 @@ codeunit 51481 "NB10489 Tests"
     end;
 
     // The find part's read from day 30: day 30, forward to day 49, day 30 again, back to day 10.
-    local procedure Window() Result: Text
+    local procedure Window(): Text
+    begin
+        exit(WindowFrom(30));
+    end;
+
+    // The find part's read from day From: day From, forward 19 days, day From again, back 20 days.
+    local procedure WindowFrom(From: Integer) Result: Text
     var
         Day: Integer;
     begin
-        Result := 'R30;';
-        for Day := 31 to 49 do
+        Result := 'R' + Format(From) + ';';
+        for Day := From + 1 to From + 19 do
             Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
-        Result += 'R30;';
-        for Day := 29 downto 10 do
+        Result += 'R' + Format(From) + ';';
+        for Day := From - 1 downto From - 20 do
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
+    end;
+
+    // The part's Next onto the last row its window holds (day 49): it reads days 48 and 49, then on to day 60 and past it.
+    local procedure ReadOn() Result: Text
+    var
+        Day: Integer;
+    begin
+        Result := 'R48;R49;';
+        for Day := 50 to 60 do
+            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'N(1)=0:60;';
+    end;
+
+    // The part's Previous on the top row its window holds (day 10): it steps up to day 1 and answers No.
+    local procedure StepUp() Result: Text
+    var
+        Day: Integer;
+    begin
+        for Day := 9 downto 1 do
+            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'N(-1)=0:1;';
     end;
 
     // The plain part's read from its first row: day 1 to day 20, then day 1.
@@ -59,7 +86,13 @@ codeunit 51481 "NB10489 Tests"
     // The part's read when a host move's OnAfterGetRecord asks its Update again after the second read (probe PR 2118).
     local procedure Refill(): Text
     begin
-        exit('U(G);R30;F(=>)=Y:30;' + Window());
+        exit(RefillFrom(30));
+    end;
+
+    // The same with the part on day Day.
+    local procedure RefillFrom(Day: Integer): Text
+    begin
+        exit('U(G);R' + Format(Day) + ';F(=>)=Y:' + Format(Day) + ';' + WindowFrom(Day));
     end;
 
     local procedure Check(What: Text; Got: Text; Want: Text)
@@ -637,18 +670,64 @@ codeunit 51481 "NB10489 Tests"
         Check('close', Walker.Take(), 'R32;');
     end;
 
-    // Two host rows by OpenEdit; after the open the test changes what the part's procedure asks (Updates Update(Saves), the
-    // rows kept when KeepRows); the host's Next, then Close. Moves gets the Next's answer, the rows shown and the reads.
-    local procedure HostNextAfterAsk(Updates: Integer; Saves: Boolean; KeepRows: Boolean; var Moves: Text; var Closes: Text)
+    // Rows host rows by OpenEdit, the part's Next to day 31 first when PartNext; then the test changes what the part's procedure
+    // asks (Updates Update(Saves), the rows kept when KeepRows) and moves the host: Next ('NEXT'), Next twice ('NEXTTWICE'),
+    // GoToRecord to the row it stands on ('SAME') or to the second row ('SECOND'); then Close. Moves gets each move's answer,
+    // the rows shown and the reads; Closes the reads of the Close.
+    local procedure MoveAfterAsk(Rows: Integer; PartNext: Boolean; Updates: Integer; Saves: Boolean; KeepRows: Boolean; Move: Text; var Moves: Text; var Closes: Text)
     var
+        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
     begin
-        Seed(2, 1, false);
+        Seed(Rows, 1, false);
         Host.OpenEdit();
         Check('open', Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'A|30|' + TwoReads());
+        if PartNext then
+            Check('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
         Walker.SetAsk(Updates, Saves, KeepRows);
-        Moves := Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        case Move of
+            'SAME', 'SECOND':
+                begin
+                    if Move = 'SAME' then
+                        HostRow.Get('A')
+                    else
+                        HostRow.Get('B');
+                    Moves := Format(Host.GoToRecord(HostRow));
+                end;
+            else
+                Moves := Format(Host.Next());
+        end;
+        Moves += '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        if Move = 'NEXTTWICE' then
+            Moves += '/' + Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Closes := Walker.Take();
+    end;
+
+    // The part's Next (Forward) or Previous Times times after the second read, by OpenEdit or OpenView of one host row, then
+    // Close. Moves gets how many landed, the part's row and the reads; Closes the reads of the Close.
+    local procedure PartMovesThenClose(View: Boolean; Forward: Boolean; Times: Integer; var Moves: Text; var Closes: Text)
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+        Landed: Integer;
+        i: Integer;
+    begin
+        Seed(1, 1, false);
+        if View then
+            Host.OpenView()
+        else
+            Host.OpenEdit();
+        Check('open', Walker.Take(), TwoReads());
+        for i := 1 to Times do
+            if Forward then begin
+                if Host.Lines.Next() then
+                    Landed += 1;
+            end else
+                if Host.Lines.Previous() then
+                    Landed += 1;
+        Moves := Format(Landed) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
         Host.Close();
         Closes := Walker.Take();
     end;
@@ -661,7 +740,7 @@ codeunit 51481 "NB10489 Tests"
         Moves: Text;
         Closes: Text;
     begin
-        HostNextAfterAsk(1, true, false, Moves, Closes);
+        MoveAfterAsk(2, false, 1, true, false, 'NEXT', Moves, Closes);
         Check('hostnext', Moves, 'Yes|B|30|' + Refill());
         Check('close', Closes, 'R30;');
     end;
@@ -672,7 +751,7 @@ codeunit 51481 "NB10489 Tests"
         Moves: Text;
         Closes: Text;
     begin
-        HostNextAfterAsk(2, false, false, Moves, Closes);
+        MoveAfterAsk(2, false, 2, false, false, 'NEXT', Moves, Closes);
         Check('hostnext', Moves, 'Yes|B|30|' + Refill());
         Check('close', Closes, 'R30;');
     end;
@@ -683,25 +762,297 @@ codeunit 51481 "NB10489 Tests"
         Moves: Text;
         Closes: Text;
     begin
-        HostNextAfterAsk(1, false, true, Moves, Closes);
+        MoveAfterAsk(2, false, 1, false, true, 'NEXT', Moves, Closes);
         Check('hostnext', Moves, 'Yes|B|30|' + Refill());
         Check('close', Closes, 'R30;');
     end;
 
-    // Probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksNoUpdate: with no Update asked, BC 29 still refills the part on the
-    // host's Next and BC 27 and 28 read nothing of it (#if BC29PLUS there); the Close reads R30; on each. A neighbor app gets
-    // no per-major preprocessor symbol, so this test takes either measured move; al-version host_move_refills_unasked_part
-    // holds which major reads which.
+    // Probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksNoUpdate: with no Update asked and the part's rows emptied, BC 29 still
+    // refills the part on the host's Next and BC 27 and 28 read nothing of it (#if BC29PLUS there); the Close reads R30; on
+    // each. A neighbor app gets no per-major preprocessor symbol, so this test takes either measured move; al-version
+    // host_move_refills_emptied_part holds which major reads which.
     [Test]
     procedure OpenEdit_TwoHostRows_HostNextAsksNoUpdate()
     var
         Moves: Text;
         Closes: Text;
     begin
-        HostNextAfterAsk(0, false, false, Moves, Closes);
+        MoveAfterAsk(2, false, 0, false, false, 'NEXT', Moves, Closes);
         if Moves <> 'Yes|B|30|U(G);' then
             Check('hostnext', Moves, 'Yes|B|30|' + Refill());
         Check('close', Closes, 'R30;');
+    end;
+
+    // Review of runner PR 10509, third pass, round 3, HIGH 1 (refused in round 2): two Update(true) and three Update(false)
+    // refill as one Update(false) does (probe PR 2146 OpenEdit_HostNext_AsksTwoUpdateTrue_ThenClose and
+    // OpenEdit_HostNext_AsksThreeUpdates_ThenClose, the same on BC 27.5, 28.5 and 29.0).
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextAsksTwoUpdateTrue()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 2, true, false, 'NEXT', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextAsksThreeUpdates()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 3, false, false, 'NEXT', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    // HIGH 2: the asks on the other moves and row states (probe PR 2146 OpenEdit_<move>_Asks<asks>_ThenClose, the same on each
+    // supported major): GoToRecord to the row the host stands on refills once, to the second row twice; Next over three rows
+    // once per Next.
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSameRowAsksUpdateTrue()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 1, true, false, 'SAME', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|A|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSameRowAsksTwoUpdates()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 2, false, false, 'SAME', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|A|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSecondRowAsksUpdateTrue()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 1, true, false, 'SECOND', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|B|30|' + Refill() + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSecondRowAsksTwoUpdates()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 2, false, false, 'SECOND', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|B|30|' + Refill() + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_ThreeHostRows_HostNextTwiceAsksUpdateTrue()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(3, false, 1, true, false, 'NEXTTWICE', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|30|' + Refill() + '/Yes|C|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_ThreeHostRows_HostNextTwiceAsksTwoUpdates()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(3, false, 2, false, false, 'NEXTTWICE', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|30|' + Refill() + '/Yes|C|30|' + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    // Rows kept: an ask refills as with the rows emptied (OpenEdit_HostGoToRecordSecondRow_AsksUpdateTrue_KeepsRows_ThenClose);
+    // no ask reads nothing of the part on each supported major, and the moves' reads of the parts leave it alone too
+    // (OpenEdit_HostNext_AsksNoUpdate_KeepsRows_ThenClose, OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose).
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSecondRowAsksUpdateTrueKeepsRows()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 1, true, true, 'SECOND', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|B|30|' + Refill() + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextAsksNoUpdateKeepsRows()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 0, false, true, 'NEXT', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|30|U(G);');
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSecondRowAsksNoUpdateKeepsRows()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 0, false, true, 'SECOND', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|B|30|U(G);U(G);');
+        Check('close', Closes, 'R30;');
+    end;
+
+    // No ask with the rows emptied: BC 29 refills on each host read, BC 27 and 28 read nothing
+    // (OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_ThenClose, #if BC29PLUS; al-version host_move_refills_emptied_part).
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSecondRowAsksNoUpdate()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, false, 0, false, false, 'SECOND', Moves, Closes);
+        if Moves <> 'Yes|B|30|U(G);U(G);' then
+            Check('gotorecord', Moves, 'Yes|B|30|' + Refill() + Refill());
+        Check('close', Closes, 'R30;');
+    end;
+
+    // The part moved off day 30 by its Next first: the host's move refills it from day 31
+    // (OpenEdit_PartNextThenHostNext_AsksUpdateTrue_ThenClose, OpenEdit_PartNextThenHostGoToRecordSecondRow_AsksTwoUpdates_KeepsRows_ThenClose).
+    [Test]
+    procedure OpenEdit_TwoHostRows_PartNextThenHostNextAsksUpdateTrue()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, true, 1, true, false, 'NEXT', Moves, Closes);
+        Check('hostnext', Moves, 'Yes|B|31|' + RefillFrom(31));
+        Check('close', Closes, 'R31;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_PartNextThenGoToRecordSecondRowAsksTwoUpdatesKeepsRows()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(2, true, 2, false, true, 'SECOND', Moves, Closes);
+        Check('gotorecord', Moves, 'Yes|B|31|' + RefillFrom(31) + RefillFrom(31));
+        Check('close', Closes, 'R31;');
+    end;
+
+    // HIGH 3: the part's moves past the rows its window holds (probe PR 2146 <cell>_PartNext<k>Times_ThenClose and
+    // _PartPrevious<k>Times_ThenClose, the same on every open cell and each supported major). Next 18 times stays inside the
+    // window; the 19th reads on to the end of the rows, the 20th lands without reading; Close reads the row the part stands on.
+    [Test]
+    procedure OpenEdit_PartNext18Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(false, true, 18, Moves, Closes);
+        Check('next', Moves, '18|48|');
+        Check('close', Closes, 'R48;');
+    end;
+
+    [Test]
+    procedure OpenEdit_PartNext19Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(false, true, 19, Moves, Closes);
+        Check('next', Moves, '19|49|' + ReadOn());
+        Check('close', Closes, 'R49;');
+    end;
+
+    [Test]
+    procedure OpenEdit_PartNext20Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(false, true, 20, Moves, Closes);
+        Check('next', Moves, '20|50|' + ReadOn());
+        Check('close', Closes, 'R50;');
+    end;
+
+    [Test]
+    procedure OpenView_PartNext18Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(true, true, 18, Moves, Closes);
+        Check('next', Moves, '18|48|');
+        Check('close', Closes, 'R48;');
+    end;
+
+    [Test]
+    procedure OpenView_PartNext19Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(true, true, 19, Moves, Closes);
+        Check('next', Moves, '19|49|' + ReadOn());
+        Check('close', Closes, 'R49;');
+    end;
+
+    [Test]
+    procedure OpenView_PartNext20Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(true, true, 20, Moves, Closes);
+        Check('next', Moves, '20|50|' + ReadOn());
+        Check('close', Closes, 'R50;');
+    end;
+
+    // Previous 20 times lands on the top row the window holds; the 21st steps up to day 1 and answers No, and Close reads the
+    // row the part stands on; a 22nd then lands on day 9.
+    [Test]
+    procedure OpenEdit_PartPrevious21Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(false, false, 21, Moves, Closes);
+        Check('previous', Moves, '20|10|' + StepUp());
+        Check('close', Closes, 'R10;');
+    end;
+
+    [Test]
+    procedure OpenView_PartPrevious21Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(true, false, 21, Moves, Closes);
+        Check('previous', Moves, '20|10|' + StepUp());
+        Check('close', Closes, 'R10;');
+    end;
+
+    [Test]
+    procedure OpenEdit_PartPrevious22Times_ThenClose()
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        PartMovesThenClose(false, false, 22, Moves, Closes);
+        Check('previous', Moves, '21|9|' + StepUp());
+        Check('close', Closes, 'R9;');
     end;
 
     // Round 1: the test opens no TestPage itself (RunModal), so no cell.
@@ -846,47 +1197,5 @@ codeunit 51481 "NB10489 Tests"
         Host.OpenEdit();
         Check('open', Walker.Take(), 'U(G);' + PlainRead());
         Host.Close();
-    end;
-}
-
-// The host's Next after the test made the part's procedure ask two Update(true) (review of runner PR 10509, third pass,
-// round 2, HIGH 2): probe PR 2126 measured one Update(false), one Update(true), two Update(false) and none, so the head
-// refuses the host's close; main reads as after its single read. In a codeunit of its own, so no other test runs after a
-// refused step.
-codeunit 51482 "NB10489 Refused Tests"
-{
-    Subtype = Test;
-
-    local procedure Seed()
-    var
-        HostRow: Record "NB10489 Day Host";
-        Walker: Codeunit "NB10489 Walker";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        HostRow.Code := 'B';
-        HostRow.Insert();
-        Walker.SetAsk(1, false, false);
-        Walker.Take();
-    end;
-
-    [Test]
-    procedure OpenEdit_HostNextAsksTwoUpdateTrue_Refused()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 List Host";
-        Result: Text;
-    begin
-        Seed();
-        Host.OpenEdit();
-        Walker.SetAsk(2, true, false);
-        Walker.Take();
-        Result := Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|';
-        Walker.Take();
-        Host.Close();
-        Result += Walker.Take();
-        if Result <> 'Yes|B|10|' then
-            Error('main reads as after its single read: %1', Result);
     end;
 }
