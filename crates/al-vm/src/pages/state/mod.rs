@@ -921,6 +921,10 @@ pub struct PageState {
     pub test_opened_new: bool,
     /// The last open was the test's own `TestPage.OpenEdit`, `OpenView` or `OpenNew` (not a run by AL code).
     pub opened_by_test: bool,
+    /// The open before this one of the same variable was the test's own `OpenView`, closed by the test's `Close`, in the
+    /// same test method (`forget_flags_at_reopen`); false on the variable's first open. The measured cells of
+    /// `pages/open/unlinked_part.rs` open their host so before the open they observe.
+    pub reopened_after_test_view: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the

@@ -1,0 +1,617 @@
+codeunit 80630 "NB NRH Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB NRH Log";
+        LogPlus: Codeunit "NB NRH Log Plus";
+
+    local procedure Initialize(Rows: Text)
+    var
+        Row: Record "NB NRH Row";
+    begin
+        Row.DeleteAll();
+        if Rows = 'R1R3' then
+            Log.InsertRows(Row);
+        if Rows = 'R1' then begin
+            Row.Init();
+            Row."No." := 'R1';
+            Row.Insert();
+        end;
+        Log.Clear();
+        LogPlus.Clear();
+    end;
+
+    // The first Which of a read (=> or =><) is the business of al-runner pull request 10506: it is written as *.
+    local procedure Norm(Entries: Text): Text
+    begin
+        exit(Entries.Replace('F:=><=', 'F:*=').Replace('F:=>=', 'F:*='));
+    end;
+
+    local procedure Check(Open: Text; Cur: Text; Call: Text; CallLog: Text; After: Text; Want: Text)
+    var
+        Got: Text;
+    begin
+        Got := StrSubstNo('open=[%1] cur=[%2] call=[%3] calllog=[%4] after=[%5]', Norm(Open), Cur, Call, Norm(CallLog), After);
+        if Got <> Want then
+            Error('got %1; want %2', Got, Want);
+    end;
+
+    // The cell :400: the part reads as on a host with a row. Served.
+    [Test]
+    procedure Doc_NoRow_Reads()
+    var
+        H: TestPage "NB NRH Doc Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :418. Served.
+    [Test]
+    procedure ListPlus_NoRow_Reads()
+    var
+        H: TestPage "NB NRH ListPlus Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :436. Served.
+    [Test]
+    procedure Card_NoRow_Reads()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :550, a Card host whose only trigger is an empty OnOpenPage. Served.
+    [Test]
+    procedure CardOpen_NoRow_Reads()
+    var
+        H: TestPage "NB NRH Card Host Open";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :491: the stored part reads its rows from =><. Served.
+    [Test]
+    procedure Stored_NoRow_Rows()
+    var
+        H: TestPage "NB NRH Card Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :511: =>< finds nothing, then OnNewRecord. Served.
+    [Test]
+    procedure Stored_NoRow_Empty()
+    var
+        H: TestPage "NB NRH Card Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=No;W;] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell :594. Served.
+    [Test]
+    procedure Card_NoRow_ThenFirst()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText += Format(H.Lines.First());
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
+    end;
+
+    // The cell :618. Served.
+    [Test]
+    procedure Card_NoRow_ThenNext()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText += Format(H.Lines.Next());
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R2]');
+    end;
+
+    // The cell :642. Served.
+    [Test]
+    procedure Card_NoRow_ThenLast()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText += Format(H.Lines.Last());
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R3]');
+    end;
+
+    // The cell :569: the filter lands from - with no step back. Served.
+    [Test]
+    procedure Card_NoRow_ThenSetFilter()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
+    end;
+
+    // The cell :666. Served.
+    [Test]
+    procedure DocRow_ThenSetFilter()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
+    end;
+
+    // The control :691: the same on main.
+    [Test]
+    procedure DocRow_ThenFirst()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText += Format(H.Lines.First());
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
+    end;
+
+    // The cell's host opened once only, with no open and close before (every cell opens and closes it first): main.
+    [Test]
+    procedure Card_NoRow_FirstOpen()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The cell's host opened for edit (the cells open it for view): main.
+    [Test]
+    procedure Card_NoRow_OpenEdit()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenEdit();
+        H.Close();
+        Log.Clear();
+        H.OpenEdit();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // A Document host with an empty OnOpenPage (measured on a Card host only): main.
+    [Test]
+    procedure DocOpen_NoRow()
+    var
+        H: TestPage "NB NRH Doc Host Open";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The part's OnOpenPage does not call FindFirst, so Rec stands on R3: main.
+    [Test]
+    procedure Card_NoFindFirst()
+    var
+        H: TestPage "NB NRH Card Host NoFindFirst";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The store holds R1 only (the cells: R1, R2, R3 or none): main.
+    [Test]
+    procedure Stored_NoRow_OneRow()
+    var
+        H: TestPage "NB NRH Card Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The stored part without OnNewRecord: main.
+    [Test]
+    procedure StoredNoNew_NoRow_Empty()
+    var
+        H: TestPage "NB NRH Card Host NoNew";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The stored part linked by SubPageLink to the host's key: the pinned no row (PartLineBeforeHostKey.al:1797).
+    [Test]
+    procedure StoredLinked_NoRow_Rows()
+    var
+        H: TestPage "NB NRH Card Host Linked";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The log codeunit with one more procedure: main.
+    [Test]
+    procedure LogPlus_Card_NoRow()
+    var
+        H: TestPage "NB NRH Card Host LogPlus";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        LogPlus.Clear();
+        H.OpenView();
+        Open := LogPlus.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The filter as the second call on the part, after First: main.
+    [Test]
+    procedure DocRow_FirstThenSetFilter()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText += Format(H.Lines.First());
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+    end;
+
+    // A filter that leaves R2 only (the cells: R2, R3): main.
+    [Test]
+    procedure DocRow_SetFilterOneRow()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=0;N:-1=0;] after=[R2]');
+    end;
+
+    // A filter on Name, not on the key field: main.
+    [Test]
+    procedure DocRow_SetFilterOnName()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter(Name, 'bravo|charlie');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+    end;
+
+    // The part with an OnAfterGetCurrRecord: main.
+    [Test]
+    procedure DocRowCurrRec_SetFilter()
+    var
+        H: TestPage "NB NRH Doc Host Row CurrRec";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:==Yes;R:R1;C:R1;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;F:==Yes;R:R2;C:R2;] after=[R2]');
+    end;
+
+    // The Document host with a row opened once only: main.
+    [Test]
+    procedure DocRow_FirstOpen_SetFilter()
+    var
+        H: TestPage "NB NRH Doc Host Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+    end;
+}

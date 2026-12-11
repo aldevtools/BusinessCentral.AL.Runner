@@ -25,18 +25,20 @@ codeunit 79670 "NB OFR Tests"
             Error('reads %1; log [%2]', Reads, Dump);
     end;
 
-    // The cell (OpenFirstRowWhich.al:989): the part reads its rows and shows R1. Served.
+    // The cell's first open of the host, with no open and close before it: not measured (the cell opens and closes the
+    // host once first, OpenFirstRowWhich.al:995-996), so main's no row.
     [Test]
-    procedure Cell_OpenView_Reads()
+    procedure Cell_FirstOpen_NoRow()
     var
         H: TestPage "NB OFR Host No Row";
     begin
         Start(Mode::FirstRow);
         H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
 
+    // The cell (OpenFirstRowWhich.al:989): the part reads its rows and shows R1. Served.
     [Test]
     procedure Cell_OpenView_Twice_Reads()
     var
@@ -58,6 +60,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host No Row";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         H.Lines.Filter.SetFilter("No.", 'R2');
         Expect(H.Lines.NoCtl.Value(), '', true);

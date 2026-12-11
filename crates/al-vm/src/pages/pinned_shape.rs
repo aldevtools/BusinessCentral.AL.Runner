@@ -186,9 +186,11 @@ pub(super) struct PinnedPart<'a> {
     pub sibling_parts: bool,
     /// The test's own filter (filter group 0) may be set on the part, next to the link's.
     pub user_filter: bool,
-    /// The host and the part are each over a temporary source: both may declare SourceTableTemporary, and both Recs are
-    /// temporary. Else the part's Rec is a stored table and the host declares only plain properties.
-    pub temporary: bool,
+    /// The host is over a temporary source: it declares SourceTableTemporary and its Rec is temporary. Else it declares only
+    /// plain properties.
+    pub host_temporary: bool,
+    /// The part's Rec is temporary. Else it is a stored table.
+    pub part_temporary: bool,
 }
 
 /// Properties that run nothing and change no read.
@@ -466,7 +468,7 @@ impl Session {
     /// - the part control: a SubPageLink of `field(..)` entries only, on the leading fields of the part's primary key in
     ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`); the same
     ///   for the part's own SourceTableView;
-    /// - the part's Rec: a stored table (with `pin.temporary` a temporary one, and so is the host's), no marks, and no filter
+    /// - the part's Rec: a stored table (with `pin.part_temporary` a temporary one), no marks, and no filter
     ///   in any filter group but the link's on the link's fields (with `pin.user_filter` also the test's own, filter group 0).
     pub(super) fn part_pages_are(&self, part: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let (host, Some(idx)) = Self::tree_root(part) else {
@@ -482,10 +484,14 @@ impl Session {
             |p: &St, triggers: &[&str], properties: &[&str]| self.page_declares_within(p, triggers, properties);
         let plain_field = |c: &ir::Control| matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty();
         let host_page = page_of(&engine, &host);
-        let host_properties: &[&str] = if pin.temporary { &["sourcetabletemporary"] } else { &[] };
+        let host_properties: &[&str] = if pin.host_temporary {
+            &["sourcetabletemporary"]
+        } else {
+            &[]
+        };
         let host_ok = page_type(&host) == Some(pin.host_type.clone())
             && declares_within(&host, pin.host_triggers, host_properties)
-            && (!pin.temporary || (self.has_source(&host) && self.page_rec(&host).borrow().temporary))
+            && (!pin.host_temporary || (self.has_source(&host) && self.page_rec(&host).borrow().temporary))
             && host_page.controls.iter().enumerate().all(|(i, c)| match c.kind {
                 ir::ControlKind::Group => true,
                 ir::ControlKind::Field => plain_field(c),
@@ -557,7 +563,7 @@ impl Session {
                     .map(|(_, v)| v.as_str()),
             );
         let r = rec.borrow();
-        let rec_ok = r.temporary == pin.temporary
+        let rec_ok = r.temporary == pin.part_temporary
             && !r.marked_only
             && r.filters.iter().all(|f| {
                 (f.group == super::parts::LINK_GROUP && link_fields.contains(&f.field))
