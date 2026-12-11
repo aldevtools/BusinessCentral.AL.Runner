@@ -145,8 +145,7 @@ impl Session {
     /// RunRequestPage, SaveAs) and whatever the session: a report that declares InherentPermissions or InherentEntitlements is
     /// refused with the reason of its schema on main. Not served in this PR (corpus PR 2136 measured Run, RunModal and Execute; a
     /// follow-up serves them). `original` is the report a SaveAs resolved before the substitution; Run, RunModal, Execute and
-    /// RunRequestPage never resolve it. When both properties are declared the name is InherentPermissions (main names the first
-    /// in source order).
+    /// RunRequestPage never resolve it. When both properties are declared the reason names the first in source order, as on main.
     pub(super) fn substituted_start_refused(&self, original: Option<i32>, replacement: i32) -> Result<(), Signal> {
         for id in original.into_iter().chain([replacement]) {
             let Some(object) = report_numbered(&self.engine.program.objects, id) else {
