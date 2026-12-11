@@ -107,13 +107,12 @@ impl MemStore {
         let f = &*crate::code_storage::number_filters(t, filters, &mut table.rows())?;
         Ok(self
             .band_rows(cx, t, &table, f)
-            .filter(|(_, r)| passes(r, f))
+            .filter(|r| passes(r, f))
             .take(limit)
-            .inspect(|(k, _)| self.note_assumed(&table, k))
             .count())
     }
 
-    /// The rows of `table` that can pass `filters` with their keys, in no promised order: the band of another key when it is a clear gain
+    /// The rows of `table` that can pass `filters`, in no promised order: the band of another key when it is a clear gain
     /// over the primary key's band (as a scan in primary key order picks it, [`MemStore::narrowest_band`]), else the
     /// primary key's band. A row of the band may still fail the filters, so the caller checks `passes`.
     fn band_rows<'a>(
@@ -122,16 +121,16 @@ impl MemStore {
         t: &TableDef,
         table: &'a Table,
         filters: &[FieldFilter],
-    ) -> Box<dyn Iterator<Item = (&'a Key, &'a Row)> + 'a> {
+    ) -> Box<dyn Iterator<Item = &'a Row> + 'a> {
         let sample = table.rows().next();
         if table.len() >= INDEX_MIN_ROWS && (1..t.keys.len()).any(|j| Seek::of(t, j, filters, sample).is_some()) {
             let slot = slot(cx, t);
             let own = self.band_of(&slot, 0, t, table, filters, false).map(|(_, n)| n);
             if let Some(b @ Band::Order(..)) = self.narrowest_band(&slot, t, table, filters, 0, own) {
-                return b.into_rows(table, t, filters);
+                return Box::new(b.into_rows(table, t, filters).map(|(_, r)| r));
             }
         }
-        pk_band(table, t, filters)
+        Box::new(pk_band(table, t, filters).map(|(_, r)| r))
     }
 
     /// The narrowest band of a key other than `own_key` that the filters bound, if it is a clear gain over `own` (the rows

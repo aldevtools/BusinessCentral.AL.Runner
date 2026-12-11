@@ -1,5 +1,5 @@
 //! A page run by `Page.Run` and answered by a `[PageHandler]`: how its close ends when a close trigger or the save of its
-//! row fails (crates/al-vm/src/pages/page_run_close.rs; corpus pages/close-errors/CemPageHandlerTests.al, al-runner issue
+//! row fails (crates/al-vm/src/pages/page_run_close.rs; corpus:"CEM Page Handler Tests", al-runner issue
 //! 7480). The pinned cells are the corpus's. The pages here have the shape of the corpus's pages (CemFixtures.al:185-470);
 //! each test flips one fact of a pinned cell (the page's code or properties, the run, the row, the handler's calls, the
 //! error source) and holds the outcome to the one `origin/main` gives, or reaches a refusal of the module.
@@ -378,11 +378,11 @@ const SAVE_REFUSED: &str =
 /// The module's refusal after a handler error.
 const HANDLER_ERROR_CLOSE_REFUSED: &str = "a page left open by a PageHandler that raised an error, whose close then";
 
-// The pinned cells on the pages of the pinned shape (CemPageHandlerTests.al:469 CardStaticRun_HandlerReturns_ClosePageError,
-// :578 _HandlerReturns_ClosePageConfirmUnhandled, :250 _HandlerReturns_QueryCloseError, :386 _HandlerEditReturns_QueryCloseError,
-// :606 _HandlerOk_ClosePageConfirmUnhandled, :278 _HandlerOk_QueryCloseError, :551 _HandlerEditOk_ClosePageError, :687 _HandlerEditReturns_PageModifyRecordError,
-// :222 _HandlerTableRefusesReturns_NoError, :139 _HandlerError_NoError, :84 _HandlerCancel_NoError, :359
-// _HandlerError_QueryCloseError, :633 _HandlerClose_ClosePageConfirmUnhandled).
+// The pinned cells on the pages of the pinned shape (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageError CardStaticRun_HandlerReturns_ClosePageError,
+// corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageConfirmUnhandled _HandlerReturns_ClosePageConfirmUnhandled, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_QueryCloseError _HandlerReturns_QueryCloseError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_QueryCloseError _HandlerEditReturns_QueryCloseError,
+// corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_ClosePageConfirmUnhandled _HandlerOk_ClosePageConfirmUnhandled, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_QueryCloseError _HandlerOk_QueryCloseError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_ClosePageError _HandlerEditOk_ClosePageError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_PageModifyRecordError _HandlerEditReturns_PageModifyRecordError,
+// corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerTableRefusesReturns_NoError _HandlerTableRefusesReturns_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError _HandlerError_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerCancel_NoError _HandlerCancel_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_QueryCloseError
+// _HandlerError_QueryCloseError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerClose_ClosePageConfirmUnhandled _HandlerClose_ClosePageConfirmUnhandled).
 #[test]
 fn the_pinned_cells_run_on_a_card_of_the_pinned_shape() {
     assert_eq!(card("c-error", 0), obs("returned log=H; Q OK; C;  others=0 name=one"));
@@ -509,7 +509,7 @@ fn main_gives(shape: Shape, handlers: &str, run: &str, source: &str, mode: u32, 
     }
 }
 
-// Review round 2, MED 1: the row. Every pin runs the page on a stored row under the cursor (CemPageHandlerTests.al:28-34
+// Review round 2, MED 1: the row. Every pin runs the page on a stored row under the cursor (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError
 // `Row.Get('R1')`). An empty table, a record filtered to no row and a new row keep main's outcome.
 #[test]
 fn a_page_with_no_stored_row_under_the_cursor_keeps_mains_outcome() {
@@ -573,7 +573,7 @@ fn a_page_with_no_stored_row_under_the_cursor_keeps_mains_outcome() {
     );
 }
 
-// Review round 2, MED 2: the page's own code and properties (CemFixtures.al:185-225 page CEM Card). A property, another
+// Review round 2, MED 2: the page's own code and properties (corpus:page:"CEM Card" page CEM Card). A property, another
 // trigger, another trigger body, a control trigger, an action, a table procedure or a subscriber keeps main's outcome.
 #[test]
 fn a_page_with_other_code_or_properties_keeps_mains_outcome() {
@@ -676,7 +676,7 @@ fn a_page_with_other_code_or_properties_keeps_mains_outcome() {
     );
 }
 
-// Review round 2, MED 3: the error. Only `Error` with a text is pinned (CemFixtures.al:153, :163, :174); `Error('')` in a
+// Review round 2, MED 3: the error. Only `Error` with a text is pinned (corpus:"CEM Cfg"/Query, corpus:"CEM Cfg"/Closed, corpus:"CEM Cfg"/ModRec); `Error('')` in a
 // close trigger, in the save or in the handler keeps main's outcome.
 #[test]
 fn an_error_without_a_text_keeps_mains_outcome() {
@@ -710,7 +710,7 @@ fn an_error_without_a_text_keeps_mains_outcome() {
 }
 
 // Review round 2, MED 4: the save. In every pinned cell with a typed value and a close-trigger error the close saved the row
-// first (CemPageHandlerTests.al:386 `M-card EDIT; T-mod R1 EDIT; Q-card OK;`). A save OnModifyRecord skipped, and a save that
+// first (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_QueryCloseError `M-card EDIT; T-mod R1 EDIT; Q-card OK;`). A save OnModifyRecord skipped, and a save that
 // wrote more than the row, keep main's outcome.
 #[test]
 fn a_save_that_did_not_write_exactly_the_row_keeps_mains_outcome() {
@@ -749,7 +749,7 @@ fn a_save_that_did_not_write_exactly_the_row_keeps_mains_outcome() {
 }
 
 // Review round 2, MED 5: the handler's calls and the record. The pinned handlers do nothing, type Name, invoke OK or Cancel,
-// call Close or raise an error (CemPageHandlerTests.al:1814-1941), and every run gets the record (CemFixtures.al:476-500).
+// call Close or raise an error (corpus:"CEM Page Handler Tests"/CemCardRun, corpus:"CEM Page Handler Tests"/CemListRun, corpus:"CEM Page Handler Tests"/CemWizardRun), and every run gets the record (corpus:"CEM Runner"/RunCardStatic, corpus:"CEM Runner"/RunCardVariable, corpus:"CEM Runner"/RunWizard, corpus:"CEM Runner"/RunListStatic).
 // A page action invoked first (the wizard of al-runner issue 7480 included), a read, two typed values, a write by the handler,
 // another call before OK and a run without the record keep main's outcome.
 #[test]
@@ -973,7 +973,7 @@ fn other_pages_runs_and_rows_keep_mains_outcome() {
     );
 }
 
-// No pin binds a MessageHandler or a ConfirmHandler (every test of CemPageHandlerTests.al binds only its PageHandler): with
+// No pin binds a MessageHandler or a ConfirmHandler (every test of corpus:"CEM Page Handler Tests" binds only its PageHandler): with
 // one bound, main's outcome stays.
 #[test]
 fn a_bound_message_or_confirm_handler_keeps_mains_outcome() {
@@ -1021,7 +1021,7 @@ fn a_bound_message_or_confirm_handler_keeps_mains_outcome() {
     );
 }
 
-// The record of the run: every pin gives the row with one filter, on its key (CemPageHandlerTests.al:33-34 `Row.Get('R1');
+// The record of the run: every pin gives the row with one filter, on its key (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Row.Get('R1');
 // Row.SetRange("Code", 'R1')`). A record without a filter or with a second one keeps main's outcome.
 #[test]
 fn a_record_with_another_view_keeps_mains_outcome() {
@@ -1066,7 +1066,7 @@ fn other_save_errors_keep_mains_refusal() {
     main_gives(PINNED, "CardH", "card", "m-write-error", 6, &refused(SAVE_REFUSED));
 }
 // The handler raised its error on a page and run of the pins: the platform asks the close, as BC does
-// (CemPageHandlerTests.al:139 CardStaticRun_HandlerError_NoError `log` `Q-card OK; C-card;`). main asked no close there. A
+// (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError CardStaticRun_HandlerError_NoError `log` `Q-card OK; C-card;`). main asked no close there. A
 // close that then fails outside the pinned cells, is refused by OnQueryClosePage or writes is not pinned: refused.
 #[test]
 fn a_handler_error_then_an_unpinned_close_on_a_pinned_page_is_refused() {
@@ -1078,7 +1078,7 @@ fn a_handler_error_then_an_unpinned_close_on_a_pinned_page_is_refused() {
 }
 
 // The save of the typed value fails at OK in the handler of the pinned card: BC logs neither close trigger and `Page.Run`
-// returns (CemPageHandlerTests.al:715 CardStaticRun_HandlerEditOk_PageModifyRecordError `returned` `M-card EDIT;`). main
+// returns (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError CardStaticRun_HandlerEditOk_PageModifyRecordError `returned` `M-card EDIT;`). main
 // runs both close triggers after it; the cell is refused until that close is built.
 #[test]
 fn a_save_error_at_ok_in_the_handler_of_the_pinned_card_is_refused() {
@@ -1090,7 +1090,7 @@ fn a_save_error_at_ok_in_the_handler_of_the_pinned_card_is_refused() {
 
 // The shape of al-runner issue 7480 as the reporter wrote it: a NavigatePage run by its Page variable, the handler clicks
 // Next twice and returns, and OnClosePage asks a Confirm no handler takes. No pinned handler invokes a page action
-// (CemPageHandlerTests.al:1918-1941 `CemWizardRun`), and the page's own code is not the pinned page's: main's refusal stays
+// (corpus:"CEM Page Handler Tests"/CemWizardRun `CemWizardRun`), and the page's own code is not the pinned page's: main's refusal stays
 // (probe wanted: docs/probes-needed.md).
 #[test]
 fn the_reporters_wizard_keeps_mains_refusal() {
@@ -1137,8 +1137,8 @@ const MOD_VAR: Shape = Shape {
     ..PINNED
 };
 
-// Review round 3, MED 1: the transaction. Every pin commits before the run (CemFixtures.al:549 `Commit()` in `Setup`,
-// CemPageHandlerTests.al:33-37) and nothing commits after it. An uncommitted write before the run and a Commit in the
+// Review round 3, MED 1: the transaction. Every pin commits before the run (corpus:"CEM Help"/Setup `Commit()` in `Setup`,
+// corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError) and nothing commits after it. An uncommitted write before the run and a Commit in the
 // handler, in a close trigger or in the codeunit the save calls keep main's outcome (measured with the main binary
 // 2d19bd631, BC 27).
 #[test]
@@ -1197,8 +1197,8 @@ fn an_uncommitted_write_before_the_run_or_a_commit_in_it_keeps_mains_outcome() {
 }
 
 // Review round 3, MED 2: how the run was made. The pins run the page by `Page.Run(Page::"CEM Card", Row)` with no field
-// argument, or by `SetRecord` then `Run()` on a Page variable (CemFixtures.al:476-500), from a codeunit the test called
-// (CemPageHandlerTests.al:36). SetTableView, Editable(false) on the variable, a field argument, page id 0 and a run from an
+// argument, or by `SetRecord` then `Run()` on a Page variable (corpus:"CEM Runner"/RunCardStatic, corpus:"CEM Runner"/RunCardVariable, corpus:"CEM Runner"/RunWizard, corpus:"CEM Runner"/RunListStatic), from a codeunit the test called
+// (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError). SetTableView, Editable(false) on the variable, a field argument, page id 0 and a run from an
 // action of a page the test opened keep main's outcome (main binary 2d19bd631, BC 27).
 #[test]
 fn a_run_made_another_way_keeps_mains_outcome() {
@@ -1241,7 +1241,7 @@ fn a_run_made_another_way_keeps_mains_outcome() {
     );
 }
 
-// Review round 3, MED 3: what the save hands on. The pinned OnModifyRecord passes values only (CemFixtures.al:203
+// Review round 3, MED 3: what the save hands on. The pinned OnModifyRecord passes values only (corpus:page:"CEM Card"
 // `Cfg.ModRec('card', Rec.Name)`), so the saved value is the typed one. A call that passes Rec by var keeps main's outcome,
 // with and without a change of the row in the codeunit (main binary 2d19bd631, BC 27).
 #[test]

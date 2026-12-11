@@ -1,6 +1,6 @@
 //! A List with OnFindRecord (and OnNextRecord), a descending filtered SourceTableView and no row trigger, over a view of one row
 //! and over more rows than a window (AL Runner issues 5738 and 5739, the reporter's page shapes). Pinned by
-//! testpage/PnF06FindListMoves.al:1014-1260 (writer RK, corpus bump 62): RK_DescKind_Find_<N>Rows and
+//! corpus:"LT PnF Find List Moves"/RkSeed, corpus:"LT PnF Find List Moves"/RkStep, corpus:"LT PnF Find List Moves"/RkMoves_DescKind_Find, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_1Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_5Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_20Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_21Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_Find_25Rows, corpus:"LT PnF Find List Moves"/RkMoves_DescKind_FindNext, corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_1Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_5Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_20Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_21Rows, corpus:"LT PnF Find List Moves"/RK_DescKind_FindNext_25Rows (writer RK, corpus bump 62): RK_DescKind_Find_<N>Rows and
 //! RK_DescKind_FindNext_<N>Rows.
 
 use al_testkit::text;

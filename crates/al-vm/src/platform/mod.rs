@@ -563,7 +563,7 @@ impl Providers {
     /// The Tenant Media rows a read by key finds: the media store's, with the rows an AL Insert stored
     /// (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack, a Get of the stored row).
     fn tenant_media_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        let stored = store.stored_rows_read(cx, t);
+        let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::TenantMedia);
         }
@@ -588,7 +588,7 @@ impl Providers {
     /// (RvActiveSessionWrites.al:42-70, :90-130, :173-204).
     fn active_session_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         self.session_table_read(Virtual::ActiveSession)?;
-        let stored = store.stored_rows_read(cx, t);
+        let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::ActiveSession);
         }
@@ -602,7 +602,7 @@ impl Providers {
     fn report_layout_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
         let rows_of = |id: u32| {
             self.compiled_platform_def(id)
-                .map(|def| (store.stored_rows_read(cx, &def), def))
+                .map(|def| (store.stored_rows(cx, &def), def))
                 .filter(|(rows, _)| !rows.is_empty())
         };
         let stored = rows_of(TENANT_REPORT_LAYOUT);
@@ -641,7 +641,7 @@ impl Providers {
         if let Some(a) = host_tables::feature_key_assumption(&self.engine()) {
             al_builtins::assumptions::assume(a);
         }
-        let stored = store.stored_rows_read(cx, t);
+        let stored = store.stored_rows(cx, t);
         if stored.is_empty() {
             return self.listed(t, Virtual::FeatureKey);
         }

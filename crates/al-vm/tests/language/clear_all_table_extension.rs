@@ -1,6 +1,6 @@
 //! ClearAll in a table extension resets the extension's globals and the base table's, and keeps the record's fields and
 //! filters; ClearAll in the base table resets the extension's globals too (al-runner issue 6967;
-//! pages/extensions/CyClearAllExtensions.al:137-162, record/ProbeClearAllSetKeyHyperlink.al:358-385).
+//! corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InTableExtension_And_BaseTable, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InTableExtension_WhatIsCleared).
 
 use al_testkit::text;
 
