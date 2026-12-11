@@ -148,11 +148,11 @@ impl Session {
         use PageMethod::{First, Last};
         use TestCall::Page;
         let calls = super::pinned_shape::test_calls_but_reads(&st.borrow());
-        let measured = match (self.cells_host(st), calls.as_deref()) {
+        let measured = matches!(
+            (self.cells_host(st), calls.as_deref()),
             (Some(CellsHost::Card | CellsHost::Document), Some([Page(Last)]))
-            | (Some(CellsHost::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => true,
-            _ => false,
-        } && self.cells_rows(st, true)?;
+                | (Some(CellsHost::ListPlus), Some([Page(Last), Page(Last), Page(First)]))
+        ) && self.cells_rows(st, true)?;
         if measured {
             assume(Assumption::HostMoveUnlinkedPartsKeep);
         }
