@@ -869,8 +869,7 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (
-/// corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
+/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
 /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.

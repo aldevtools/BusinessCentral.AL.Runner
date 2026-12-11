@@ -331,8 +331,8 @@ pub fn source_text_pinned(text: &str, var_field: bool) -> bool {
 ///   corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext");
 /// - a unary minus before one field of `Rec` (`-Rec.Qty`: corpus:page:"PG PcfExpr Card");
 /// - parentheses around a field of `Rec`, a `not` shape or a binary shape (`(Rec.Qty)`, `(not IsNullGuid(Rec.Link))`,
-///   `(Rec.Qty <> 0)`: corpus:page:"PG PcfExpr Card", corpus:page:"PG PcfExpr Card");
-/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (corpus:page:"PG PcfExpr Card", corpus:page:"PG PcfExpr Card",
+///   `(Rec.Qty <> 0)`: corpus:page:"PG PcfExpr Card");
+/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (corpus:page:"PG PcfExpr Card",
 ///   corpus:pageextension:"PG PcfExpr Card Ext"), each operand a field of `Rec` (plain or quoted), a number, a text literal, a pinned call, a variable of the owner or a
 ///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (corpus:page:"PG PcfExpr Card").
 ///

@@ -18,7 +18,7 @@ use al_ir::CalcMethod;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Formula {
-    /// A leading `-` (corpus: corpus:table:"CFS Header").
+    /// A leading `-` (corpus:table:"CFS Header").
     pub negate: bool,
     pub method: CalcMethod,
     /// The table's own name (the last segment of `table_path`).

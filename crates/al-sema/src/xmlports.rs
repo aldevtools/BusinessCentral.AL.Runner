@@ -394,8 +394,9 @@ pub fn layout(obj: &ast::Object) -> Layout {
     // is inert.
     // An Xml export with PreserveWhiteSpace writes the same as without it, with Encoding = UTF8 or the default UTF16, white space
     // of a text element and a field element, a line end inside one included, with and without DefaultNamespace +
-    // UseDefaultNamespace (streams/Np4XmlPort.al:264 NP4_XmlPort_PreserveWhiteSpace_WithNamespace, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_DefaultWhiteSpace_WithNamespace
-    // _DefaultWhiteSpace_WithNamespace, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
+    // UseDefaultNamespace (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_DefaultWhiteSpace_WithNamespace,
+    // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_PreserveWhiteSpace_NoNamespace, corpus master; corpus:"LT Y83 Namespace Tests"/Ns_Pws, Ns_PwsPrefix,
     // Ns_PwsUdnDn for UTF16, needs the corpus bump).
     let utf8 = out.encoding.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("utf8"));
     // On a VariableText port it changes nothing for an export and for a quoted value of an import (corpus:"LT Y83 Namespace Tests"/Ns_PwsVt, needs
@@ -443,10 +444,13 @@ pub fn layout(obj: &ast::Object) -> Layout {
     for top in obj.sections() {
         match top.name().to_ascii_lowercase().as_str() {
             "schema" => visit(&top, None, &mut out),
-            // corpus:xmlport:"LT AG XP Empty Request Page" (xmlport 78422), :312-327: a `requestpage { }` with
+            // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by
+            // corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport): a `requestpage { }` with
             // nothing in it changes nothing for Import and Export. The same holds with empty `layout` and `actions`
-            // sections inside it, both or one alone (xmlports 87564-87566 at :835-912, imported and exported at
-            // :476-512; the DemoTool's xmlport 101899 has this shape).
+            // sections inside it, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+            // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", imported and exported in
+            // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport; the DemoTool's xmlport 101899 has
+            // this shape).
             // corpus:xmlport:"LT RD XP Linked Sorting" (xmlport 87744): a Caption, with empty layout and actions,
             // changes nothing either (static and instance Import and Export).
             "requestpage"
@@ -941,8 +945,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 }
                 (Some("zero"), Some("once")) => Some((&["zero"][..], &["once"][..])),
                 // MinOccurs = Once with MaxOccurs = Once: the first row of each pass, and a pass without rows writes the record as
-                // it stands (streams/Np4XmlPort.al:348 NP4_XmlPort_OnceOnce_ZeroAndOneRows, corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_TwoRows, corpus
-                // master; export only, the VM refuses the import as for the other unlinked pairs).
+                // it stands (corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_ZeroAndOneRows,
+                // corpus:"LT NP4 XmlPort Tests"/NP4_XmlPort_OnceOnce_TwoRows, corpus master; export only, the VM refuses the import as for the other unlinked pairs).
                 (Some("once"), Some("once")) => Some((&["once"][..], &["once"][..])),
                 _ => None,
             };
@@ -964,8 +968,8 @@ fn occurs_refusal(layout: &Layout, i: usize) -> Option<String> {
                 && matches!(min_occurs.as_deref(), Some("once") | None)
                 && occurs("MaxOccurs").as_deref() == Some("once");
             // An explicit MinOccurs = Once on a linked one with LinkFields, on an export port, with MaxOccurs unset or Unbounded, is the
-            // default: the same text as without it (corpus:"XP NMO Tests" corpus:"XP NMO Tests"/NMO_LinkedMin_Export
-            // NMO_LinkedMin_Export, corpus:"XP NMO Tests"/NMO_LinkedMinMax_Export NMO_LinkedMinMax_Export against corpus:"XP NMO Tests"/NMO_LinkedDefault_Export NMO_LinkedDefault_Export; BC 27, 28 and 29).
+            // default: the same text as without it (corpus:"XP NMO Tests"/NMO_LinkedMin_Export,
+            // corpus:"XP NMO Tests"/NMO_LinkedMinMax_Export against corpus:"XP NMO Tests"/NMO_LinkedDefault_Export; BC 27, 28 and 29).
             // A temporary line, or one with a SourceTableView, runs the same way (corpus PR 2076 ROZM_NmoTempLine, ROZM_NmoViewLine, assumption
             // `xmlport-root-once-zero-lines`); the VM refuses a view that is not a filter and both together.
             let linked_min_once = linked
@@ -1204,8 +1208,11 @@ pub fn build(cx: &Context, mut reasons: Vec<String>) -> ir::XmlPort {
                     ));
                 }
                 // UseTemporary with AutoSave = false: the triggers run as for a saved row and see the imported values, the temporary
-                // table holds only what a trigger inserts, the database is unchanged (xmlports/shapes-properties/AjRunAndXmlPort.al:519-600,
-                // QS_*_AutoSaveFalse*, and corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import). Pinned for a table element right below the
+                // table holds only what a trigger inserts, the database is unchanged (corpus:"LT AJ XmlPort Temp"/XmlPort_UseTemporary_AutoSaveFalse_Import,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse,
+                // corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse_ManualInsert,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_Values,
+                // corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_ManualInsert). Pinned for a table element right below the
                 // root, Xml and VariableText, without AutoUpdate or AutoReplace.
                 let below_root = raw
                     .parent
@@ -1425,10 +1432,11 @@ mod tests {
         );
     }
 
-    // corpus:xmlport:"LT AG XP Empty Request Page" (xmlport 78422, RequestPage_EmptySection_ImportAndExport at
-    // :312-327): a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
-    // with empty `layout` and `actions` sections, both or one alone (xmlports 87564-87566 at :835-912,
-    // QX_RequestPage_EmptyLayoutAndActions_ImportAndExport at corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport). One with content never opens for Export and Import
+    // corpus:xmlport:"LT AG XP Empty Request Page" (pinned by corpus:"LT AG XP Import"/RequestPage_EmptySection_ImportAndExport):
+    // a `requestpage { }` with nothing in it changes nothing for Xmlport.Import and Export. The same holds
+    // with empty `layout` and `actions` sections, both or one alone (corpus:xmlport:"LT QX XP RP Layout Actions",
+    // corpus:xmlport:"LT QX XP RP Layout Only", corpus:xmlport:"LT QX XP RP Actions Only", pinned by
+    // corpus:"LT AG XP Import"/QX_RequestPage_EmptyLayoutAndActions_ImportAndExport). One with content never opens for Export and Import
     // either (corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Static, corpus:"LT Y40 XRP Tests"/TryImport, corpus:"LT Y40 XRP Tests"/Y40_Import_FromCode, corpus master ac3499d6): it only marks
     // the port as having a request page, which a Run with the request window opens.
     #[test]

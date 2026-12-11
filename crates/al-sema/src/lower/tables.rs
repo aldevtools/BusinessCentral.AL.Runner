@@ -1174,8 +1174,8 @@ impl Lowerer<'_> {
                         ir::CalcValue::Filter("<>''".into())
                     } else if matches!(src_fields[pos].ty, Ty::Date) && bare.eq_ignore_ascii_case("=0D") {
                         // `filter(= 0D)` and `filter(=0D)` match the empty rows as `filter(0D)` does, also when a FlowField
-                        // filters on such a FlowField (record/flowfields/CalcFormulaDateLiteral.al:47-61,76-95,
-                        // tests corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
+                        // filters on such a FlowField (fixtures corpus:table:"LT CFDate Owner",
+                        // corpus:table:"LT CFDate Group"; tests corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
                         ir::CalcValue::Filter("''".into())
                     } else {
                         ir::CalcValue::Filter(rewrite_quotes(raw))
@@ -1188,8 +1188,7 @@ impl Lowerer<'_> {
             conds.push(ir::CalcCond { field: pos, value });
         }
         // Two conditions on one source field: only a link replaced by a
-        // field(filter()) on the same field is pinned (corpus
-        // corpus:"CFF Tests"/Record_CalcFields_FieldFilter_OnASourceFieldAlreadyLinked_ReplacesTheLink); anything
+        // field(filter()) on the same field is pinned (corpus:"CFF Tests"/Record_CalcFields_FieldFilter_OnASourceFieldAlreadyLinked_ReplacesTheLink); anything
         // else is refused rather than guessed.
         for (i, c) in conds.iter().enumerate() {
             for d in &conds[i + 1..] {

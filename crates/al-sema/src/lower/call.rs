@@ -631,7 +631,7 @@ impl Lowerer<'_> {
             Some(Res::Builtin(id)) if id.starts_with("Text.MaxStrLen#") => {
                 let arg = args.first().ok_or("MaxStrLen without an argument")?;
                 // A `var` Text or Code parameter reports the declared length of the caller's variable or field, which the
-                // call hands to the frame (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters, LT_BU_MaxStrLen_TextParameters:
+                // call hands to the frame (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters:
                 // `var text with field text100 = 100`, `var text30 with field text100 = 100`, `var code30 with code20 = 20`).
                 if arg.kind() == SyntaxKind::NameRef
                     && matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_))
@@ -856,7 +856,8 @@ impl Lowerer<'_> {
                     })),
                     // `this.Run()` in a codeunit runs the codeunit's own instance: its globals see the run, an error is
                     // returned when the result is used, and the record form hands the record to OnRun
-                    // (corpus:"LT AJ Run Plain"/OnRun, corpus:"LT AJ Run Empty"/OnRun, corpus:"LT AJ Run Error"/OnRun, corpus:"LT AJ Run Rec"/OnRun, the ThisRun_* tests). The bare `Run()` / `Run(Rec)`
+                    // (corpus:"LT AJ This Run"/ThisRun_WithOnRunCode, corpus:"LT AJ This Run"/ThisRun_EmptyOnRun,
+                    // corpus:"LT AJ This Run"/ThisRun_OnRunRaisesError). The bare `Run()` / `Run(Rec)`
                     // does the same (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, the QZ_BareRun* tests).
                     None if sig.instance
                         && id == "Codeunit.Run#1"
