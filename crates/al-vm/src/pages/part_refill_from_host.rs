@@ -36,8 +36,9 @@
 //! finds a row; probe PR 2117 for that find on the Trap route, `=>` and `=><` that both find nothing, both at the host's Next,
 //! and an OnAfterGetRecord of the extension that changes the shared Rec or writes a stored row). The extension may set no page
 //! property and modify no control (`ir::Control::ext_modifies`), and adds only fields as the cells' (`extension_reads_only`).
-//! Its trigger's body is not read: a refill or close read in which the part's triggers raise an error, commit, catch an
-//! error or call BC's client refuses (`extension_reads_watched`). At the host's Next only the host's own OnAfterGetRecord
+//! Its trigger's body is not read: its commits and caught errors run as anywhere, a call BC's client answers runs only where
+//! probe PR 2155 measures its kind, and any other call or an error refuses (`extension_reads_watched`, `watched_calls.rs`). At
+//! the host's Next only the host's own OnAfterGetRecord
 //! asking exactly one `Update(false)` of the part refills it (the asks are counted by `note_part_update_after_refill`).
 //!
 //! Entry points: `note_part_update_in_host_validate` and `note_part_update_after_refill` (by `pageops.rs`
@@ -417,7 +418,7 @@ impl Session {
             RefillPart::Plain => self.refill_part_reads(part),
             RefillPart::ExtensionReads => {
                 assume(EXTENSION_READS);
-                self.extension_reads_watched(|s| s.refill_part_reads(part))
+                self.extension_reads_watched(part, |s| s.refill_part_reads(part))
             }
         }
     }
@@ -465,26 +466,30 @@ impl Session {
         r
     }
 
-    /// Runs `reads` of a part with an extension's OnAfterGetRecord, a refill or the close read after one. The cells' triggers raise
-    /// no error, commit nothing, catch no error and make no call BC's client answers (a dialog, a page method, a report run,
-    /// counted in `PageClients::client_calls`) while the part reads; where BC's client takes such a call or error during the
-    /// part's refresh is not measured, so a run that did any of them refuses (al-runner PR 10521 review round 2).
-    fn extension_reads_watched(&mut self, reads: impl FnOnce(&mut Self) -> Result<(), Signal>) -> Result<(), Signal> {
-        let (commits, caught, client_calls) = (self.commits, self.caught_errors(), self.pages.client_calls);
-        let r = reads(self);
-        let did = match &r {
-            Err(Signal::Error(_)) => "raised an error",
-            Err(_) => return r,
-            Ok(()) if self.commits != commits => "committed",
-            Ok(()) if self.caught_errors() != caught => "caught an error",
-            Ok(()) if self.pages.client_calls != client_calls => {
-                "made a call BC's client answers (a dialog, a page method, a report)"
-            }
-            Ok(()) => return r,
+    /// Runs `reads` of `part`, a part with an extension's OnAfterGetRecord, a refill or the close read after one. Its triggers'
+    /// commits and caught errors are served as anywhere: a Commit stores the row it wrote (probe PR 2155
+    /// `WD_DayEffectHost_{OpenEdit,Trap,RunModal}_CommitOnce_At{Refill,Close}_*`), a caught error goes on (`..._CaughtErrorOnce_*`
+    /// `R30;XT;XE;`). A call BC's client answers is served where the cells measure its kind (`watched_calls.rs`
+    /// `ClientCall::measured`); any other refuses, as where BC's client takes it during the part's refresh is not measured. An
+    /// error refuses too: BC closes the host when it comes at the refill (a later read of the host raises `The TestPage is not
+    /// open.`, `..._ErrorOnce_AtRefill_*` on BC 29.0, run 48774759509 of probe PR 2155) and wraps it in the close's error at the
+    /// close read (`..._ErrorOnce_AtClose_*` `One or more errors occurred while closing the page.\\WD effect error on day 30`),
+    /// neither of which this read does (al-runner issue 10515).
+    fn extension_reads_watched(
+        &mut self,
+        part: &St,
+        reads: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let (r, unmeasured) = self.watching_client_calls(part, reads);
+        let did = match (&r, unmeasured) {
+            (Err(Signal::Unsupported(_)), _) => return r,
+            (_, Some(call)) => format!("made {call}"),
+            (Err(Signal::Error(_)), None) => "raised an error".to_string(),
+            (_, None) => return r,
         };
         unsupported(format!(
             "the triggers of a ListPart with a page extension's OnAfterGetRecord {did} while the part read its rows again after \
-             its host asked CurrPage.Update (not measured, al-runner issue 10515)"
+             its host asked CurrPage.Update (not served, al-runner issue 10515)"
         ))
     }
 
@@ -513,7 +518,7 @@ impl Session {
             if page_of(&self.engine(), &part).extensions.is_empty() {
                 read(self)?;
             } else {
-                self.extension_reads_watched(read)?;
+                self.extension_reads_watched(&part, read)?;
             }
         }
         Ok(())

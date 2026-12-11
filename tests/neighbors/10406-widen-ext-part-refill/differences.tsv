@@ -33,14 +33,31 @@ NBX Asks Modifies Effects::HostNext_UpdateTrue_ExtPart_MainsPath	ASSUMED part-re
 NBX Asks Modifies Effects::HostNext_NoAskWithRefreshWaiting_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
 # Main's path on both sides (no row): OpenView, Page.RunModal(Id) without a record, a Card host, Update(true), two Updates,
 # two extensions, an extension with OnOpenPage, with an action, with a field's OnDrillDown, and a subscriber of the part.
-# Review round 2 of PR 10521, HIGH 1: the extension's OnAfterGetRecord raises an error, commits, asks CurrPage.Update(false),
-# catches an error or shows a Message from the SetValue on. Main read nothing at the SetValue; the head refuses the refill (not
-# measured: where BC's client takes such a call during the part's refresh).
+# Review rounds 2 and 3 of PR 10521, HIGH 1: the extension's OnAfterGetRecord raises an error, commits, asks
+# CurrPage.Update(false), catches an error, shows a Message, runs Report.Run(Id, false) or reads CurrPage.Editable() from the
+# SetValue on. Main read nothing at the SetValue; the head refills and runs each as probe PR 2155 measures. Read as an app's
+# test reads its host (_HostValues), both sides show the same host values.
+NBX Effects::ExtCommit_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtUpdate_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCaughtError_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtReport_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtEditableRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCommit_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtUpdate_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCaughtError_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtReport_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtEditableRead_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 3 of PR 10521, LOW 1: an error, a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at
+# the refill or at the host's close read: BC closes the host after the error at the refill and wraps it in the close's error
+# at the close (probe PR 2155), and no cell measures the calls; the head refuses, main read nothing at the SetValue.
 NBX Refused Effects::ExtError_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
-NBX Refused Effects::ExtCommit_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord committed
-NBX Refused Effects::ExtUpdate_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a call BC's client answers
-NBX Refused Effects::ExtCaughtError_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord caught an error
-NBX Refused Effects::ExtMessage_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a call BC's client answers
+NBX Refused Effects::ExtError_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord raised an error
+NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm
+NBX Refused Effects::ExtConfirm_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm
+NBX Refused Effects::ExtReportRunModal_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
+NBX Refused Effects::ExtReportRunModal_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
 # HIGH 2: the host's Next whose OnAfterGetCurrRecord, or whose page extension's OnAfterGetRecord, asks the part's Update(false):
 # the Next keeps main's path on both sides, but the SetValue before it refills on the head. The plain part's asks at the host's
 # Next (HIGH 3) and the extensions unlike the measured one (HIGH 4) keep main's result and do not differ.

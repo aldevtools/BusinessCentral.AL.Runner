@@ -1,7 +1,7 @@
 // Review round 2 of al-runner PR 10521 (Codex reviewer), the shapes next to the measured refill of a part with an extension's
 // OnAfterGetRecord. Each test returns, as the error text of the test, what the part showed and read.
-//   HIGH 1: what the extension's OnAfterGetRecord does from the SetValue on (codeunit 51551 "NBX Refused Effects", apart so its
-//   refusals flag no test here).
+//   HIGH 1: what the extension's OnAfterGetRecord does from the SetValue on (codeunit 51551 "NBX Effects"; the calls no cell
+//   measures in codeunit 51553 "NBX Refused Effects", apart so their refusals flag no test there).
 //   HIGH 2: the host's Next where the part's Update(false) is asked by the host's OnAfterGetCurrRecord, or by its page
 //   extension's OnAfterGetRecord: main's path at the Next on both sides.
 //   HIGH 3: the part without an extension at the host's Next (one or two Update(false), one Update(true), no ask with a refresh
@@ -731,10 +731,10 @@ page 51550 "NBX Visible Host"
         RefillKind: Integer;
 }
 
-// Review round 2 of al-runner PR 10521, HIGH 1: what the extension's OnAfterGetRecord does from the SetValue on (an error, a
-// Commit, CurrPage.Update(false), an error a TryFunction catches, a Message). The head refuses the refill (not measured); main
-// read nothing at the SetValue.
-codeunit 51551 "NBX Refused Effects"
+// Review rounds 2 and 3 of al-runner PR 10521, HIGH 1: what the extension's OnAfterGetRecord does from the SetValue on (a
+// Commit, CurrPage.Update(false), an error a TryFunction catches, a Message, Report.Run(Id, false), a read of
+// CurrPage.Editable()). The head runs each as probe PR 2155 measures; main read nothing at the SetValue.
+codeunit 51551 "NBX Effects"
 {
     Subtype = Test;
 
@@ -760,8 +760,8 @@ codeunit 51551 "NBX Refused Effects"
         Log.Take();
     end;
 
-    // HIGH 1. On "NBX Host" by OpenEdit, the extension's OnAfterGetRecord does Effect from the SetValue on (ExtError_AtRefill_Refused
-    // catches the SetValue's error).
+    // HIGH 1 of rounds 2 and 3. On "NBX Host" by OpenEdit, the extension's OnAfterGetRecord does Effect from the SetValue on:
+    // what the part read, what it logged and the rows stored.
     local procedure EffectAtRefill(Effect: Integer)
     var
         Stored: Record "NBX Stored";
@@ -780,52 +780,188 @@ codeunit 51551 "NBX Refused Effects"
         Error('%1', Seen);
     end;
 
-    [Test]
-    procedure ExtError_AtRefill_Refused()
+    // Review round 3, HIGH 1: the same, read as an app's test reads its host: only the host's values after the SetValue.
+    local procedure EffectAtRefillHostValues(Effect: Integer)
     var
         Host: TestPage "NBX Host";
         Seen: Text;
     begin
         Seed();
         Host.OpenEdit();
-        Walker.SetEffect(3);
-        Log.Take();
-        asserterror Host.RefillKind.SetValue(0);
-        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetEffect(Effect);
+        Host.RefillKind.SetValue(0);
         Walker.SetEffect(0);
-        Seen += Host.Lines."Day No.".Value() + '|' + Log.Take();
+        Seen := Host.Code.Value() + '|' + Host.RefillKind.Value();
         Host.Close();
-        Error('%1 close=%2', Seen, Log.Take());
+        Error('%1', Seen);
     end;
 
     [Test]
-    procedure ExtCommit_AtRefill_Refused()
+    procedure ExtCommit_AtRefill()
     begin
         EffectAtRefill(4);
     end;
 
     [Test]
-    procedure ExtUpdate_AtRefill_Refused()
+    procedure ExtUpdate_AtRefill()
     begin
         EffectAtRefill(5);
     end;
 
     [Test]
-    procedure ExtCaughtError_AtRefill_Refused()
+    procedure ExtCaughtError_AtRefill()
     begin
         EffectAtRefill(6);
     end;
 
     [Test]
     [HandlerFunctions('ExtMessageHandler')]
-    procedure ExtMessage_AtRefill_Refused()
+    procedure ExtMessage_AtRefill()
     begin
         EffectAtRefill(7);
+    end;
+
+    [Test]
+    procedure ExtReport_AtRefill()
+    begin
+        EffectAtRefill(8);
+    end;
+
+    [Test]
+    procedure ExtEditableRead_AtRefill()
+    begin
+        EffectAtRefill(9);
+    end;
+
+    [Test]
+    procedure ExtCommit_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(4);
+    end;
+
+    [Test]
+    procedure ExtUpdate_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(5);
+    end;
+
+    [Test]
+    procedure ExtCaughtError_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(6);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtMessageHandler')]
+    procedure ExtMessage_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(7);
+    end;
+
+    [Test]
+    procedure ExtReport_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(8);
+    end;
+
+    [Test]
+    procedure ExtEditableRead_AtRefill_HostValues()
+    begin
+        EffectAtRefillHostValues(9);
     end;
 
     [MessageHandler]
     procedure ExtMessageHandler(Message: Text[1024])
     begin
         Log.Add('M');
+    end;
+}
+
+// Review round 3, LOW 1: an error, and calls no cell measures (a Confirm, a static Report.RunModal), at the refill and at the
+// host's close read; apart so their refusals flag no test of "NBX Effects". BC closes the host after an error at the refill
+// and wraps one of the close read in the close's error (probe PR 2155); the head refuses both.
+codeunit 51553 "NBX Refused Effects"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NBX Log";
+        Walker: Codeunit "NBX Walker";
+
+    local procedure Seed()
+    var
+        HostRow: Record "NBX Host Row";
+    begin
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        Walker.SetLastDay(60);
+        Walker.SetHostAsks(0);
+        Walker.SetEffect(0);
+        Walker.SetCurrAsks(false);
+        Log.Take();
+    end;
+
+    // On "NBX Host" by OpenEdit, the extension's OnAfterGetRecord does Effect from the SetValue on, or (AtClose) from after
+    // the SetValue through the Close.
+    local procedure EffectAt(Effect: Integer; AtClose: Boolean)
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        if not AtClose then
+            Walker.SetEffect(Effect);
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(Effect);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2', Seen, Log.Take());
+    end;
+
+    [Test]
+    procedure ExtError_AtRefill_Refused()
+    begin
+        EffectAt(3, false);
+    end;
+
+    [Test]
+    procedure ExtError_AtClose_Refused()
+    begin
+        EffectAt(3, true);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtConfirmHandler')]
+    procedure ExtConfirm_AtRefill_Refused()
+    begin
+        EffectAt(10, false);
+    end;
+
+    [Test]
+    [HandlerFunctions('ExtConfirmHandler')]
+    procedure ExtConfirm_AtClose_Refused()
+    begin
+        EffectAt(10, true);
+    end;
+
+    [Test]
+    procedure ExtReportRunModal_AtRefill_Refused()
+    begin
+        EffectAt(11, false);
+    end;
+
+    [Test]
+    procedure ExtReportRunModal_AtClose_Refused()
+    begin
+        EffectAt(11, true);
+    end;
+
+    [ConfirmHandler]
+    procedure ExtConfirmHandler(Question: Text[1024]; var Reply: Boolean)
+    begin
+        Reply := true;
     end;
 }

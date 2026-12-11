@@ -1,12 +1,11 @@
 //! The shapes next to the refill of a ListPart with an extension's OnAfterGetRecord (`part_refill_extension_reads.rs`) that the
-//! probes do not measure (al-runner PR 10521, review round 2 of the Codex reviewer): what the extension's trigger does during the
-//! refill, which host trigger asked the part's Update at the host's Next, the extension's own definition, and the part without
-//! an extension at the host's Next, which keeps main's path whatever its host asked.
+//! probes do not measure (al-runner PR 10521, review round 2 of the Codex reviewer): which host trigger asked the part's Update
+//! at the host's Next, the extension's own definition, and the part without an extension at the host's Next, which keeps main's
+//! path whatever its host asked. What the extension's trigger does during the refill: `part_refill_extension_effects.rs`.
 
 use super::find_list_first_above_held_rows::SRC;
 use super::part_refill_extension_reads::MORE;
 use al_builtins::assumptions::{self, Assumption};
-use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_testkit::{Built, text};
 
@@ -14,126 +13,10 @@ use al_testkit::{Built, text};
 const EXT_TRIGGER: &str = "    trigger OnAfterGetRecord()\n    begin\n        Log.Add('XR');\n    end;\n\n    var\n        Log: Codeunit \"Wide Day Log\";\n}";
 
 /// `MORE` with page extension 50160 of the part changed: `body` in place of its trigger and variables.
-fn with_part_extension(body: &str) -> String {
+pub(super) fn with_part_extension(body: &str) -> String {
     let more = MORE.replacen(EXT_TRIGGER, body, 1);
     assert_ne!(more, MORE);
-    format!("{SRC}{more}{EFFECTS}")
-}
-
-const EFFECTS: &str = r##"
-codeunit 50168 "Wide Day Effect"
-{
-    SingleInstance = true;
-
-    var
-        EffectMode: Integer;
-
-    procedure SetMode(NewMode: Integer)
-    begin
-        EffectMode := NewMode;
-    end;
-
-    procedure Mode(): Integer
-    begin
-        exit(EffectMode);
-    end;
-}
-
-codeunit 50169 T6
-{
-    var
-        Log: Codeunit "Wide Day Log";
-        Walker: Codeunit "Wide Day Walker";
-        Effect: Codeunit "Wide Day Effect";
-
-    // The refill on the Trap route, the extension's trigger doing what Effect mode Mode says from the SetValue on.
-    procedure RefillEffect(Mode: Integer): Text
-    var
-        HostRow: Record "Wide Day Host";
-        Host: TestPage "Wide Day Ext Refill Host";
-        Observed: Text;
-    begin
-        Walker.SetDays(60, 30);
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        HostRow.SetRange(Code, 'A');
-        Host.Trap();
-        Page.Run(Page::"Wide Day Ext Refill Host", HostRow);
-        Log.Take();
-        Effect.SetMode(Mode);
-        Host.RefillCode.SetValue('R');
-        Effect.SetMode(0);
-        Observed := Host.Lines."Day No.".Value() + '|' + Log.Take();
-        Host.Close();
-        exit(Observed + ' close=' + Log.Take());
-    end;
-}
-"##;
-
-/// The extension's trigger: mode 0 logs only (the cells); 1 raises an error; 2 commits; 3 asks `CurrPage.Update(false)`;
-/// 4 raises an error a TryFunction catches.
-const EFFECT_TRIGGER: &str = r##"    trigger OnAfterGetRecord()
-    begin
-        case Effect.Mode() of
-            1:
-                Error('Effect error');
-            2:
-                Commit();
-            3:
-                CurrPage.Update(false);
-            4:
-                if TryFail() then;
-        end;
-        Log.Add('XR');
-    end;
-
-    [TryFunction]
-    local procedure TryFail()
-    begin
-        Error('Caught');
-    end;
-
-    var
-        Log: Codeunit "Wide Day Log";
-        Effect: Codeunit "Wide Day Effect";
-}"##;
-
-fn refill_effect(b: &mut Built, mode: i32) -> Result<Value, Signal> {
-    let (oi, ri) = b.routine_in("T6", "RefillEffect");
-    b.call(oi, ri, vec![Value::Integer(mode)]).map(|(v, _)| v)
-}
-
-// The logging trigger of the cells refills (probe PR 2064 WD_DayReadHost_Trap_Refill_NoMove_Close).
-#[test]
-fn an_extension_trigger_that_only_logs_refills() {
-    let mut b = Built::from_source(&with_part_extension(EFFECT_TRIGGER));
-    let observed = text(refill_effect(&mut b, 0));
-    assert!(observed.starts_with("30|U(R):10;R30;XR;F(=>)=Y:30;"), "{observed}");
-}
-
-// An Error, a Commit, a `CurrPage.Update` or an error a TryFunction caught in the extension's trigger during the refill are
-// not in the cells: the refill refuses instead of running them where BC's client answers them unmeasured.
-#[test]
-fn an_extension_trigger_that_errs_commits_updates_or_catches_refuses_in_the_refill() {
-    for (mode, did) in [
-        (1, "raised an error"),
-        (2, "committed"),
-        (3, "made a call BC's client answers"),
-        (4, "caught an error"),
-    ] {
-        let mut b = Built::from_source(&with_part_extension(EFFECT_TRIGGER));
-        match refill_effect(&mut b, mode) {
-            Err(Signal::Unsupported(why)) => {
-                let why = why.to_string();
-                assert!(
-                    why.contains(did) && why.contains("al-runner issue 10515"),
-                    "{mode}: {why}"
-                );
-            }
-            other => panic!("{mode}: {other:?}"),
-        }
-    }
+    format!("{SRC}{more}")
 }
 
 fn host_next_asks(b: &mut Built, mode: i32) -> String {

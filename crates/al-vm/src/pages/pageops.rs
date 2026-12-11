@@ -12,7 +12,7 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        self.pages.client_calls += 1;
+        self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {

@@ -99,7 +99,7 @@ codeunit 51503 "NBX Walker"
 
     // What the OnAfterGetRecord of page extension "NBX Part Reads" also does: 0 nothing, 1 changes the shared Rec, 2 writes a
     // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
-    // a Message.
+    // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false).
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -300,6 +300,18 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                 if TryFail() then;
             7:
                 Message('Ext message on day %1', Rec."Day No.");
+            8:
+                Report.Run(Report::"NBX Effect Report", false);
+            9:
+                if CurrPage.Editable() then
+                    Log.Add('G1')
+                else
+                    Log.Add('G0');
+            10:
+                if Confirm('Ext confirm on day %1', true, Rec."Day No.") then
+                    Log.Add('C');
+            11:
+                Report.RunModal(Report::"NBX Effect Report", false);
         end;
         Log.Add('XR');
     end;
@@ -1243,4 +1255,19 @@ table 51535 "NBX Stored"
     {
         key(PK; Id) { Clustered = true; }
     }
+}
+
+// Run by the extension's OnAfterGetRecord (effects 8 and 11).
+report 51552 "NBX Effect Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('P');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
 }

@@ -82,8 +82,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
-        // A count only: install code's calls leave nothing a later run reads but the count's difference around it.
-        client_calls: _,
+        watched_calls,
         client_depth,
         code_close_vetoes,
         open_vetoed,
@@ -123,6 +122,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_frames.is_empty()
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
+        && watched_calls.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
