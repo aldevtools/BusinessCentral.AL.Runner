@@ -32,12 +32,6 @@ NB NUT SeedVisible::Seed_PartVisible	ASSUMED new-host-unlinked-part-read (corpus
 NB NUT PageErrorVisible::PageError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: PageError_ListPlus_PartVisible)
 NB NUT SubscriberErrorVisible::SubscriberError_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: SubscriberError_Card_PartVisible)
 NB NUT BlankKeyThenKey::BlankKey_ThenKeyTyped	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedPart_ListPlus_PartVisible_ThenKeyTyped)
-# Measured: BC inserts nothing for a part in the FactBoxes; main and the head both insert nothing, the head through the assumption.
-NB NUT FactBoxCardPart::FactBoxCardPart_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2048: NewHostUnlinkedFactBox_Card_PartVisible)
-# Measured: BC inserts nothing for a row New() started after OpenView; main and the head both insert nothing, the head
-# through the assumption.
-NB NUT OpenViewNew::OpenViewNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenView_HostRow_New_PartVisible)
-NB NUT OpenViewEmptyNew::OpenViewEmptyNew_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_Card_OpenView_Empty_New_PartVisible)
 # One fact outside the measured shape, or a first call the probes do not measure: main inserts nothing, the head refuses.
 NB NUT ListHost::ListHost_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
 NB NUT CardLineExists::CardLineExists	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
@@ -69,9 +63,6 @@ NB NUT SeedSibling::SeedSibling_PartVisible	REFUSED the insert of a new host tha
 NB NUT AfterSubscriberError::AfterSubscriberError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
 NB NUT ExtTriggerError::ExtTriggerError_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table
 # The other first calls on a row New() started, on the ListPlus host (review round 3 H1 and H6; corpus PR 2062 round 9).
-# After OpenView main inserts nothing too and passes clean; the head gives the same result, flagged.
-NB NUT OpenViewNew::OpenViewNew_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenView_HostRow_New_PartEditable)
-NB NUT OpenViewEmptyNewEdit::OpenViewEmptyNew_PartEditable	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenView_Empty_New_PartEditable)
 NB NUT RouteLast::OpenNewNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenNew_New_PartLast)
 NB NUT RouteLast::OpenEditNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_HostRow_New_PartLast)
 NB NUT RouteLast::OpenEditEmptyNew_PartLast	ASSUMED new-host-unlinked-part-read (corpus PR 2062: RouteCall_ListPlus_OpenEdit_Empty_New_PartLast)
@@ -91,6 +82,16 @@ NB NUT SubscriberSeed::SubscriberSeed_PartVisible	REFUSED the insert of a new ho
 # Review round 5 (H1): after the first call stored a row New() started only Close is measured (a typed key or name is
 # measured on the row OpenNew opened alone), and a failed insert on that row is not measured.
 NB NUT NewRowError::OpenNewNew_Error_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link or of one of its columns tried, other than Visible() of the part on the row OpenNew opened
-NB NUT NewRowThenTyped::OpenEditEmptyNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)
-NB NUT NewRowThenTyped::OpenEditNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)
-NB NUT NewRowThenTyped::OpenNewNew_ThenNameTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)
+NB NUT NewRowThenTyped::OpenEditEmptyNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowThenTyped::OpenEditNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowThenTyped::OpenNewNew_ThenNameTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+# Review round 6 (Codex round 3 H2): the Caption of a control with no CaptionClass reads metadata alone, so it goes on its
+# own path after the first call stored a row New() started; the insert itself is the Route_* cell of each route.
+NB NUT NewRowCaption::OpenNewNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenNew_New_PartVisible)
+NB NUT NewRowCaption::OpenEditNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_HostRow_New_PartVisible)
+NB NUT NewRowCaption::OpenEditEmptyNew_Caption	ASSUMED new-host-unlinked-part-read (corpus PR 2062: Route_ListPlus_OpenEdit_Empty_New_PartVisible)
+# Review round 6 (Codex round 3 H3): on a row New() started only a blank key is measured; a key the host's OnInsert
+# assigned is measured on the row OpenNew opened alone (KeyAssigned_*). Main inserts nothing, the head refuses.
+NB NUT NewRowKeyAssigned::OpenNewNew_KeyAssigned	REFUSED the insert of a row New() started that Visible() of a part without a link made stored it with a key its triggers assigned (only a blank key is pinned there)
+NB NUT NewRowKeyAssigned::OpenEditNew_KeyAssigned	REFUSED the insert of a row New() started that Visible() of a part without a link made stored it with a key its triggers assigned (only a blank key is pinned there)
+NB NUT NewRowKeyAssigned::OpenEditEmptyNew_KeyAssigned	REFUSED the insert of a row New() started that Visible() of a part without a link made stored it with a key its triggers assigned (only a blank key is pinned there)

@@ -78,8 +78,15 @@ impl Session {
 
     /// A call on `st` after the swallowed insert of its host (or of `st` itself): only Close of the host and Visible() or
     /// Editable() of a part are pinned. After a row New() started that a part access stored (`new_row_stored_by_part_access`,
-    /// `new_host_part_access.rs`), only Close of the host is. `name` is `None` for a control call.
-    pub(super) fn refuse_after_part_insert(&self, st: &St, name: Option<PageMethod>) -> Result<(), Signal> {
+    /// `new_host_part_access.rs`), only Close of the host is, and a read that cannot depend on the row: `static_caption`, the
+    /// Caption of a control with no CaptionClass, whose source field has none either (it reads metadata alone). `name` is
+    /// `None` for a control call.
+    pub(super) fn refuse_after_part_insert(
+        &self,
+        st: &St,
+        name: Option<PageMethod>,
+        static_caption: bool,
+    ) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let is_part = host.is_some();
         let (swallowed, new_row) = {
@@ -87,9 +94,9 @@ impl Session {
             (h.part_insert_swallowed, h.new_row_stored_by_part_access)
         };
         let call = || name.map_or_else(|| "a control call".to_string(), |n| n.to_string());
-        if new_row && !(name == Some(PageMethod::Close) && !is_part) {
+        if new_row && !(name == Some(PageMethod::Close) && !is_part) && !static_caption {
             return unsupported(format!(
-                "{} on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)",
+                "{} on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)",
                 call()
             ));
         }
@@ -108,5 +115,23 @@ impl Session {
             "{} on a new host (or its part) whose insert, tried by Visible() or Editable() of a part, failed (only Close and the part's Visible() and Editable() are pinned)",
             call()
         ))
+    }
+
+    /// Whether `m` on control `c` reads a static caption: Caption() of a control with no CaptionClass, bound to nothing or to a
+    /// field with no CaptionClass (`refuse_after_part_insert`).
+    pub(super) fn static_caption_read(&self, c: &ControlRef, m: PageMethod) -> bool {
+        let ControlTarget::Control(idx) = c.target else {
+            return false;
+        };
+        if m != PageMethod::Caption {
+            return false;
+        }
+        let no_class = page_of(&self.engine(), &c.page).controls[idx]
+            .prop("captionclass")
+            .is_none();
+        no_class
+            && self
+                .control_field(&c.page, idx)
+                .is_none_or(|f| f.caption_class.is_none())
     }
 }

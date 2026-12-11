@@ -13,10 +13,10 @@
 //!   OnInsertRecord or an OnBeforeInsertEvent subscriber store nothing (`insert_error_from_measured_hook`), and a part row
 //!   the OnInsert inserted is shown (`show_seeded_part_row`); the insert writes what the cells write and nothing else
 //!   (`unlinked_insert_wrote_measured`), and every page trigger the gate admits runs a measured body
-//!   (`new_host_part_bodies.rs`). On a row New() started only `Visible()` of the part on the plain pages is measured, and
-//!   after OpenView it inserts nothing (`new_row_route`). The same calls on other pages refuse;
-//!   any other first call keeps main's behavior (no insert). It runs through assumption `new-host-unlinked-part-read` until
-//!   a corpus bump pins the probes.
+//!   (`new_host_part_bodies.rs`). On a row New() started the plain pages are measured, with a blank key, and after
+//!   OpenView no call inserts (`new_row_route`). The same calls on other pages refuse; any other first call keeps main's
+//!   behavior (no insert). The inserts run through assumption `new-host-unlinked-part-read` until a corpus bump pins the
+//!   probes; where BC inserts nothing the call runs as on main, outside it.
 //!
 //! A failed insert is swallowed by `part_insert_swallowed.rs`.
 
@@ -227,8 +227,8 @@ impl Session {
 
     /// A first call on part `child`, which has no link, at which BC inserts the new host (`unlinked_insert_call`), while the
     /// host is a new, unsaved record nothing was typed into: on the measured pages (`unlinked_first_call_measured`) it inserts
-    /// the host, or nothing for a part in the FactBoxes, through assumption `new-host-unlinked-part-read`; on any other pages
-    /// it is refused. `on_part`: the call is on the part itself, not on one of its columns.
+    /// the host through assumption `new-host-unlinked-part-read`, or nothing, as on main, for a part in the FactBoxes or a
+    /// row New() started after OpenView; on any other pages it is refused. `on_part`: the call is on the part itself, not on one of its columns.
     fn unlinked_part_first_call(
         &mut self,
         host: &St,
@@ -250,10 +250,12 @@ impl Session {
                 "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)"
             ));
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewHostUnlinkedPartRead);
+        // Where BC inserts nothing (a part in the FactBoxes, a row New() started after OpenView) the call goes on as on main,
+        // with no insert: nothing runs under the assumption.
         if measured == UnlinkedFirstCall::InsertsNothing || route == NewRowRoute::OpenViewNew {
             return Ok(false);
         }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewHostUnlinkedPartRead);
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         let mark = self.tx.write_log_mark();
         // A failed or vetoed insert, and a seeded part row, are measured at Visible() of the part on the row OpenNew opened
@@ -265,6 +267,15 @@ impl Session {
         // but Close, so only Close is served (`refuse_after_part_insert`); what a key typed afterwards does is measured on
         // the row OpenNew opened alone (`host_stored_by_part_access`; corpus PR 2048 _ThenKeyTyped, 2062 KeyAssigned_*).
         if new_route && !host.borrow().draft {
+            // The Route_* and RouteCall_ListPlus_* cells store the row with its blank key; a key the host's OnInsert assigned
+            // is measured on the row OpenNew opened alone (KeyAssigned_*).
+            let rec = self.page_rec(host);
+            let t = self.table(&rec)?;
+            if !self.key_is_blank(&rec, &t)? {
+                return unsupported(format!(
+                    "the insert of a row New() started that {m}() of a part without a link made stored it with a key its triggers assigned (only a blank key is pinned there)"
+                ));
+            }
             let mut h = host.borrow_mut();
             h.host_stored_by_part_access = false;
             h.new_row_stored_by_part_access = true;

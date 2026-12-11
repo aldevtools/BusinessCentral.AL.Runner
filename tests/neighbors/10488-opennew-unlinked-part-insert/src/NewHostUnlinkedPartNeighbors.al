@@ -3459,3 +3459,129 @@ codeunit 79735 "NB NUT NewRowError"
         P.Close();
     end;
 }
+
+// A static Caption() read after the first Visible() of the part stored a row New() started (review round 6 H2): it reads
+// metadata alone, so it goes on as on main; the log and the rows are those of the Route_* cells that go straight to Close.
+codeunit 79736 "NB NUT NewRowCaption"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_Caption()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        P.Lines.Visible();
+        if P.Name.Caption() = '' then
+            Error('empty caption');
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+    end;
+
+    [Test]
+    procedure OpenEditNew_Caption()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        if P.Name.Caption() = '' then
+            Error('empty caption');
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(2);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(2);
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_Caption()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        if P.Name.Caption() = '' then
+            Error('empty caption');
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckHosts(1);
+        P.Close();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+    end;
+}
+
+// The host table's OnInsert assigns the key K1 on a row New() started (review round 6 H3): the New() routes are measured
+// with a blank key (corpus PR 2062 Route_*), the assigned key on the row OpenNew opened alone (KeyAssigned_*).
+codeunit 79737 "NB NUT NewRowKeyAssigned"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_KeyAssigned()
+    var
+        P: TestPage "NB NU Key ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckKeyHost('1|K1');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_KeyAssigned()
+    var
+        P: TestPage "NB NU Key ListPlus";
+        KeyHost: Record "NB NU Key Host";
+    begin
+        Lib.Initialize();
+        KeyHost."No." := 'H1';
+        KeyHost.Insert(false);
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckKeyHost('2|H1|K1');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_KeyAssigned()
+    var
+        P: TestPage "NB NU Key ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        Lib.CheckKeyHost('1|K1');
+        P.Close();
+    end;
+}

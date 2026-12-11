@@ -1910,7 +1910,7 @@ impl Session {
     }
 
     /// Whether every field of `rec`'s primary key holds its blank value.
-    fn key_is_blank(&mut self, rec: &crate::records::Rec, t: &al_data::TableDef) -> Result<bool, Signal> {
+    pub(crate) fn key_is_blank(&mut self, rec: &crate::records::Rec, t: &al_data::TableDef) -> Result<bool, Signal> {
         let r = rec.borrow();
         for &i in &t.keys[0] {
             if !crate::recmeta::is_blank(&r.fields[i])? {
