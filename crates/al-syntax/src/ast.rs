@@ -102,7 +102,7 @@ pub fn unquote_ident(t: &str) -> String {
 
 /// The text of a `StringLit` token: the text between the quotes, a doubled quote read as one quote. A multiline text
 /// literal `@'...'` (one token, see the lexer) loses its `@` first and keeps the line ends of the source
-/// (PLiteralExpressions.al:152-173 LF, BuMultilineCrlf.al:23-38 CRLF). Every reader of a string literal's value reads it
+/// (PLiteralExpressions.al:152-173 LF, corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource CRLF). Every reader of a string literal's value reads it
 /// here; a property value or an attribute's text is first written with plain literals ([`plain_literals`]).
 pub fn string_lit_text(token: &str) -> String {
     let t = token.strip_prefix('@').unwrap_or(token);
@@ -338,6 +338,16 @@ pub fn first_significant_green_token(node: &SyntaxNode) -> Option<GreenTok<'_>> 
     first(green_of(node), usize::from(node.text_range().start()))
 }
 
+/// The first token after `t` that is not trivia.
+pub fn next_significant_token(t: &SyntaxToken) -> Option<SyntaxToken> {
+    std::iter::successors(t.next_token(), |n| n.next_token()).find(|n| !n.kind().is_trivia())
+}
+
+/// The `{ ... }` body node of an object or a section.
+fn body_of(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+}
+
 fn children<T>(node: &SyntaxNode, cast: fn(SyntaxNode) -> Option<T>) -> impl Iterator<Item = T> {
     node.children().filter_map(cast)
 }
@@ -427,7 +437,7 @@ const ENUM_VALUED_PROPERTIES: &[&str] = &[
 ];
 
 /// A property value as the readers see it. The value of an enum-valued property written as a quoted identifier loses its
-/// quotes: a quoted identifier is the identifier (corpus record/TestCodeunitMetadataVirtualTable.al:183-208, `Subtype =
+/// quotes: a quoted identifier is the identifier (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_QuotedSubtypeInstall_ReportsSubtypeNormal, `Subtype =
 /// "Install"` reads as `Subtype = Install`; al-runner issue 6042, `FieldClass = "FlowField"`, which alc compiles and
 /// real BC calculates as a FlowField). Text values lose their attributes ([`strip_text_attributes`]). A multiline text literal
 /// reads as its plain counterpart ([`plain_literals`]).
@@ -448,9 +458,9 @@ fn is_lone_quoted_ident(t: &str) -> bool {
 }
 
 /// `'text', Locked = true` / `, MaxLength = 40` / `, Comment = '..'`: a text property keeps its literal and drops the attributes that follow
-/// it (corpus pages/extensions/TableKeyProps.al:P123_TableCaptionsLocked, P123_MaxLengthCaptions). On a `Caption`,
-/// `MaxLength = n` cuts the literal to n characters, as it cuts a Label (record/table-properties/UTableTextSearch.al:41-44: a
-/// table caption and a field caption; text/textbuilder-bigtext/TxCLabel.al:282). On any other property a text longer than its
+/// it (corpus:"LT P123 Table Key Tests"/P123_TableCaptionsLocked, P123_MaxLengthCaptions). On a `Caption`,
+/// `MaxLength = n` cuts the literal to n characters, as it cuts a Label (corpus:"LT U Text Search Tests"/MaxLength_CaptionLongerThanLimit: a
+/// table caption and a field caption; corpus:"LT TxC Label Attributes"/Label_MaxLength). On any other property a text longer than its
 /// MaxLength is not pinned: the value keeps its attributes, [`text_over_max_length`] finds it and the readers refuse it.
 pub(crate) fn strip_text_attributes(property: &str, text: String) -> String {
     if !text.starts_with('\'') {
@@ -600,8 +610,9 @@ impl Object {
     fn header(&self) -> Vec<GreenTok<'_>> {
         significant_green_tokens(&self.0).collect()
     }
-    fn body(&self) -> Option<SyntaxNode> {
-        self.0.children().find(|n| n.kind() == SyntaxKind::ObjectBody)
+    /// The `{ ... }` of the object.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
         self.body().into_iter().flat_map(|b| b.children())
@@ -790,17 +801,23 @@ impl Property {
             .unwrap_or_default()
     }
     pub fn value_text(&self) -> String {
-        let text = self
-            .0
-            .children()
-            .find(|n| n.kind() == SyntaxKind::PropertyValue)
-            .map(|v| trimmed_code(&v))
-            .unwrap_or_default();
+        let text = self.value().map(|v| trimmed_code(&v)).unwrap_or_default();
         property_value(&self.name(), text)
+    }
+    /// Where the value's first token starts, past any trivia: where alc reports a diagnostic about the value.
+    pub fn value_start(&self) -> Option<usize> {
+        first_significant_green_token(&self.value()?).map(|t| t.start)
+    }
+    fn value(&self) -> Option<SyntaxNode> {
+        self.0.children().find(|n| n.kind() == SyntaxKind::PropertyValue)
     }
 }
 
 impl Section {
+    /// The `{ ... }` of the section, when it has one.
+    pub fn body(&self) -> Option<SyntaxNode> {
+        body_of(&self.0)
+    }
     pub fn name(&self) -> String {
         significant_green_tokens(&self.0)
             .next()
@@ -898,10 +915,7 @@ impl Section {
         out.trim().to_string()
     }
     fn members(&self) -> impl Iterator<Item = SyntaxNode> {
-        self.0
-            .children()
-            .filter(|n| n.kind() == SyntaxKind::ObjectBody)
-            .flat_map(|b| b.children())
+        self.body().into_iter().flat_map(|b| b.children())
     }
     pub fn properties(&self) -> impl Iterator<Item = Property> {
         self.members().filter_map(Property::cast)
@@ -1045,7 +1059,7 @@ impl TypeRef {
                 SyntaxKind::Comma => out.push(String::new()),
                 SyntaxKind::Ident | SyntaxKind::QuotedIdent | SyntaxKind::Integer => {
                     // A quoted empty name (`""`) and an unquoted empty member are the same nameless member: it shows its
-                    // ordinal in Format and has no name to write after `O::` (format-evaluate/format-matrix/FMOptionBlankVar.al,
+                    // ordinal in Format and has no name to write after `O::` (corpus:"LT OB Var",
                     // must-not-compile 3126-3127). A member named `" "` is a different one and shows as a space.
                     *out.last_mut().expect("non-empty") = unquote_ident(t.text);
                 }

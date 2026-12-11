@@ -1,5 +1,5 @@
 //! DeleteAll on a record filtered on a FlowField (al-runner issue 6961). Measured on BC 29 by corpus branch
-//! al-runtime-rs-staging-r6961, record/crud/R6961DeleteAllFlowFilter.al: the FlowField filter selects the rows as FindSet does;
+//! al-runtime-rs-staging-r6961, corpus:"LT R6961 DeleteAll FlowFilter": the FlowField filter selects the rows as FindSet does;
 //! DeleteAll() runs no OnDelete and deletes the rows chosen before the first delete; DeleteAll(true) runs OnDelete per row and
 //! tests each row against the filters when it reaches it, after the earlier deletes.
 
@@ -168,7 +168,7 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-// R6961DeleteAllFlowFilter.al DeleteAll_ExistFalse_NoTrigger, DeleteAll_ExistFalse_RunTrigger.
+// corpus:"LT R6961 DeleteAll FlowFilter" DeleteAll_ExistFalse_NoTrigger, DeleteAll_ExistFalse_RunTrigger.
 #[test]
 fn delete_all_with_an_exist_filter() {
     assert_eq!(run("ExistFalseNoTrigger"), "1,3,|");

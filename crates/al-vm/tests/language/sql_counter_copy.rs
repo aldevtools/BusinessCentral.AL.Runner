@@ -95,7 +95,7 @@ fn series(kind: u32, commit: bool) -> String {
     ))
 }
 
-/// SkSqlBudget.al:215-256 and :284-298: copy and Count, in one call or two, with and without a Commit first.
+/// corpus:"LT SK Sql Budget"/SK_Repro_Values, corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount, corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly, corpus:"LT SK Sql Budget"/SK_Sizes_CopyThenCountElsewhere: copy and Count, in one call or two, with and without a Commit first.
 #[test]
 fn copy_and_count_give_the_measured_sizes() {
     let want = "2/1 2/1 2/1,3/1 3/1 3/1,2/1 2/1 2/1,3/1 3/1 3/1,5/1 5/1 5/1";
@@ -104,7 +104,7 @@ fn copy_and_count_give_the_measured_sizes() {
     assert_eq!(series(3, false), want);
 }
 
-/// SkSqlBudget.al:271-280: the copy alone, right after a Commit (inserts are buffered).
+/// corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly: the copy alone, right after a Commit (inserts are buffered).
 #[test]
 fn copy_only_after_a_commit_gives_the_measured_sizes() {
     assert_eq!(
@@ -113,7 +113,7 @@ fn copy_only_after_a_commit_gives_the_measured_sizes() {
     );
 }
 
-/// The reporter's tests (SkSqlBudget.al:140-208): no Commit, the difference is a plain number, compared and formatted.
+/// The reporter's tests (corpus:"LT SK Sql Budget"/Repeat3, corpus:"LT SK Sql Budget"/Series, corpus:"LT SK Sql Budget"/SK_Repro_StatementBudget, corpus:"LT SK Sql Budget"/SK_Repro_StatementAndRowBudget, corpus:"LT SK Sql Budget"/SK_Repro_Values): no Commit, the difference is a plain number, compared and formatted.
 #[test]
 fn the_reporters_budget_test_passes() {
     let s = src("procedure F(): Text
@@ -129,7 +129,7 @@ fn the_reporters_budget_test_passes() {
     assert_eq!(text(run(&s, "F")), "Yes SQL statements: 3, expected <= 1000");
 }
 
-/// Inserts still buffered from an earlier copy change the next measurement (SkSqlBudget.al:9-10, :273): the copy after a
+/// Inserts still buffered from an earlier copy change the next measurement (the file header of corpus:"LT SK Sql Budget", corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly): the copy after a
 /// copy without Count and without Commit counts them, and a copy after database inserts made before the session's first
 /// read, whose buffer is not known, is not sized.
 #[test]
@@ -138,7 +138,7 @@ fn a_copy_with_inserts_still_buffered_is_refused() {
 "));
     assert_eq!(text(b.run("CopyOnly")), "0/0");
     // Once the session has inserted into the table, a copy after a copy without Count and without Commit counts the row
-    // the first left buffered (SkSqlBudget.al:264-266, :272-273 "copy N=1 0/0 0/0 0/0", "copy N=2 1/0 0/0 0/0").
+    // the first left buffered (corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly "copy N=1 0/0 0/0 0/0", "copy N=2 1/0 0/0 0/0").
     assert_eq!(
         text(
             Built::from_source(&src(
@@ -149,7 +149,7 @@ fn a_copy_with_inserts_still_buffered_is_refused() {
         "0/00/0"
     );
     // A copy of two rows and a Count with one row left buffered: the Count sends three rows, one statement each
-    // (SkSqlBudget.al:449 "gt count 3 4/1").
+    // (corpus:"LT SZ Sql Budget"/Buffered "gt count 3 4/1").
     assert_eq!(
         text(
             Built::from_source(&src(

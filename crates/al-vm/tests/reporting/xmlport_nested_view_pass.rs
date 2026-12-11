@@ -1,6 +1,6 @@
 //! A table element without LinkTable right below another table element, with a SourceTableView (sorting and filter), passed once per
 //! row above: every pass starts from the view alone, whatever OnPreXmlItem of an earlier pass set (filter, key, direction, Reset).
-//! Corpus branch al-runtime-rs-staging-r6924x, xmlports/shapes-properties/R6924xNestedView.al (corpus PR 1144, measured on BC 29.0),
+//! Corpus branch al-runtime-rs-staging-r6924x, corpus:"LT R6924x Nested View Tests" (corpus PR 1144, measured on BC 29.0),
 //! asked by al-runner issue 6924 (Microsoft's PEPPOL 3.0 line-level AllowanceCharge element).
 
 use al_testkit::{run, text};
@@ -169,7 +169,7 @@ fn view_log(first: &str, second: &str, third: &str) -> String {
 
 const VIEW_GETS: &str = "get 2;get 1;get 5;get 4;";
 
-// R6924xNestedView.al NestedView_Export_NoCode.
+// corpus:"LT R6924x Nested View Tests" NestedView_Export_NoCode.
 #[test]
 fn every_pass_reads_the_view() {
     let out = text(run(SRC, "NestedNone"));
@@ -183,7 +183,7 @@ fn every_pass_reads_the_view() {
     );
 }
 
-// R6924xNestedView.al NestedView_Export_FilterEachPass.
+// corpus:"LT R6924x Nested View Tests" NestedView_Export_FilterEachPass.
 #[test]
 fn a_filter_of_onprexmlitem_holds_for_its_pass_only() {
     let out = text(run(SRC, "NestedEach"));
@@ -208,7 +208,7 @@ fn a_filter_of_onprexmlitem_holds_for_its_pass_only() {
     );
 }
 
-// R6924xNestedView.al NestedView_Export_KeyFirstPass, _DescendingFirstPass, _ResetFirstPass.
+// corpus:"LT R6924x Nested View Tests" NestedView_Export_KeyFirstPass, _DescendingFirstPass, _ResetFirstPass.
 #[test]
 fn a_key_direction_or_reset_of_the_first_pass_does_not_reach_the_next() {
     let by_entry = "<Part Entry=\"1\" Kind=\"B\" Qty=\"1\" />|<Part Entry=\"2\" Kind=\"A\" Qty=\"2\" />|<Part Entry=\"4\" Kind=\"C\" Qty=\"5\" />|<Part Entry=\"5\" Kind=\"B\" Qty=\"3\" />|";
@@ -243,7 +243,7 @@ fn a_key_direction_or_reset_of_the_first_pass_does_not_reach_the_next() {
     );
 }
 
-// R6924xNestedView.al IntegerView_Export_OneEachPass, _GrowEachPass (PEPPOL's shape; a table of numbers stands in for Integer).
+// corpus:"LT R6924x Nested View Tests" IntegerView_Export_OneEachPass, _GrowEachPass (PEPPOL's shape; a table of numbers stands in for Integer).
 #[test]
 fn an_integer_element_with_setrange_at_every_pass() {
     let out = text(run(SRC, "IntOne"));
@@ -262,7 +262,7 @@ fn an_integer_element_with_setrange_at_every_pass() {
     );
 }
 
-// R6924xNestedView.al NestedView_Import_RowsOutsideTheView.
+// corpus:"LT R6924x Nested View Tests" NestedView_Import_RowsOutsideTheView.
 #[test]
 fn an_import_stores_rows_outside_the_view() {
     let out = text(run(SRC, "Import"));

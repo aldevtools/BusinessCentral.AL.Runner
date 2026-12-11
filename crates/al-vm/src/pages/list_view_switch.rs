@@ -1,6 +1,6 @@
 //! TestPage View() and Edit() on a list without a card (al-runner issues 6977, 8501). On a list opened for edit View switches the
-//! page to view mode and drops the new-row line (testpage/R6977ListViewNext.al:138, :156, :174, :191; R6977ListAfterView.al:125,
-//! :142, :164); Edit then switches it back (R6977ListAfterView.al:187). After that second switch only what the probes read is
+//! page to view mode and drops the new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk; R6977ListAfterView.al:125,
+//! :142, :164); Edit then switches it back (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke). After that second switch only what the probes read is
 //! measured; the rest is refused here. BC reads the row again on each switch (corpus PR 1467, merged): on the list of that probe
 //! (`reopen_probe_list`) the switch reads it, Edit also switches the list opened for view, and the page opens again after a
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.
@@ -59,10 +59,10 @@ const PROBE_CALLEES: [&str; 1] = [
 
 impl Session {
     /// The enabled built-in Edit or View of a list without a card, invoked. View on the list opened for edit switches the page to
-    /// view: a First/Next walk then visits only the rows, no blank new-row line (testpage/R6977ListViewNext.al:138, :174, :191
-    /// `n=3`; :156 without View `0/; n=4`). The page and its fields are then not editable, SetValue still types into the row,
-    /// and Edit is enabled, View not (R6977ListAfterView.al:125, :142, :164): view mode serves these. Edit after that View
-    /// switches the page back to edit on the same row (R6977ListAfterView.al:187 `back|page=Yes;back|description=Yes;
+    /// view: a First/Next walk then visits only the rows, no blank new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk
+    /// `n=3`; corpus:"TP R6977 Probe"/TP6977_PageRun_NoView_FirstNextWalk without View `0/; n=4`). The page and its fields are then not editable, SetValue still types into the row,
+    /// and Edit is enabled, View not (corpus:"TP R6977B After View"/TP6977B_View_FieldEditable, corpus:"TP R6977B After View"/TP6977B_View_SetValue, corpus:"TP R6977B After View"/TP6977B_View_EditViewActions): view mode serves these. Edit after that View
+    /// switches the page back to edit on the same row (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke `back|page=Yes;back|description=Yes;
     /// back|editEnabled=No;back|viewEnabled=Yes;back|row=10000`); whether the new-row line comes back is not pinned
     /// (`refuse_after_list_edit_back`). The pinned lists have no code and no FlowField: on another list the switch runs without a
     /// read only where `switch_read_unseen` holds. On the probe's list each switch reads the row again, and Edit
@@ -151,8 +151,8 @@ impl Session {
         Ok(code && st.borrow().host.is_none() && self.rec_view_is(st, 0))
     }
 
-    /// Whether nothing on the list `st` can see its row read again, as on the pinned lists (testpage/R6977ListAfterView.al:32,
-    /// R6977ListViewNext.al:31, :52, TestPageModeSwitchAction_Objects.al:175: no trigger, fields of Rec). BC reads the row on the
+    /// Whether nothing on the list `st` can see its row read again, as on the pinned lists (corpus:page:"TP R6977B Lines",
+    /// corpus:page:"TP R6977 Lines", corpus:page:"TP R6977 Lines No Insert", corpus:page:"TPMS Plain List": no trigger, fields of Rec). BC reads the row on the
     /// switch (corpus PR 1467, merged: ReopenAfterListModeSwitch.al `view-1`, `edit-1`); main's switch without a read is kept only
     /// where: the page and its page extensions have no OnAfterGetRecord or OnAfterGetCurrRecord; nothing subscribes to the page's
     /// events; no part; every field control is bound to a Normal field of Rec, a page variable or a caption; and the row the page
@@ -254,7 +254,7 @@ impl Session {
     }
 
     /// A page call after View and then Edit on a list without a card: Editable, ValidationErrorCount, Close and taking the
-    /// built-in Edit and View actions are pinned (R6977ListAfterView.al:178, :102, :184, :180). After Edit on a list opened for
+    /// built-in Edit and View actions are pinned (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke, corpus:"TP R6977B After View"/TypeDescription). After Edit on a list opened for
     /// view Editable, Close and taking the actions are measured (ReopenAfterListModeSwitch.al OpenView_Edit_Close_OpenEdit_Reads).
     /// The opens `reopen_after_switch_measured` names pass. A walk, New and the rest are not: whether the new-row line comes
     /// back is unmeasured.
@@ -315,7 +315,7 @@ impl Session {
     }
 
     /// A control call in the same states. After View and Edit the fields are pinned (Editable, Value, SetValue:
-    /// R6977ListAfterView.al:179, :182, :100) and so are Enabled reads of the built-in actions (:180, :181); invoking Edit or
+    /// corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke, corpus:"TP R6977B After View"/TypeDescription) and so are Enabled reads of the built-in actions (corpus:"TP R6977B After View"/TP6977B_View_ThenEditInvoke); invoking Edit or
     /// View again is not. After Edit on a list opened for view only Editable of a field and Enabled of the built-in actions are
     /// measured (ReopenAfterListModeSwitch.al OpenView_Edit_Close_OpenEdit_Reads `edit1|desc`, `edit1|editEnabled`).
     pub(super) fn refuse_after_list_edit_back_control(&self, c: &ControlRef, m: PageMethod) -> Result<(), Signal> {

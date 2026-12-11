@@ -10,186 +10,116 @@
 use crate::Target;
 use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 
-/// A corpus test file and the lines of its `#if BCnnPLUS` guards, relative to `corpus/tests/al-language/`.
+/// A corpus citation token (`al-test-cli` `citation.rs`) of the test, or else the object, that holds a `#if BCnnPLUS`
+/// guard of the gate. `al-test-cli` `tests/gate_completeness.rs` reads the guard from the file of the named object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Evidence {
-    pub file: &'static str,
-    pub lines: &'static str,
-}
+pub struct Evidence(pub &'static str);
 
 /// Evidence of [`Gate::BracketedRecordIdNameWithoutNamespaceFrom28`]; constants so `Gate::evidence` stays under its length cap.
-const BRACKETED_RECORD_ID_NAME_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "language/namespaces/RecordIdFormat9Evaluate.al",
-    lines: "328,362",
-}];
+const BRACKETED_RECORD_ID_NAME_EVIDENCE: &[Evidence] = &[
+    Evidence(r#"corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_NamespacePart"#),
+    Evidence(r#"corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_ResultNotUsed"#),
+];
 
 /// Evidence of [`Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28`].
-const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al",
-    lines: "258,296,336,397,434",
-}];
+const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_SetFilterAndSetRange_FixedGuidArguments"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheStoredSet"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/MediaSet_Filter_IdOfTheItemInTheSet"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/Media_SetFilterAndSetRange_FixedGuidArguments"#),
+    Evidence(r#"corpus:"RRF MediaGuid Tests"/Media_Filter_IdOfTheStoredMedia"#),
+];
 
 /// Evidence of [`Gate::ThreeLineLeavesKeyOnceFrom28`] and [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`]: two journal lines
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
-/// (testpage/R7821JournalPostVariants.al:421 TPV7821_TwoLines_PageRun).
+/// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "pages/RtFilteredGoneRow.al",
-        lines: "662,685",
-    },
-    Evidence {
-        file: "testpage/Y1WorksheetPostLog.al",
-        lines: "165,181",
-    },
-    Evidence {
-        file: "testpage/R7821JournalPostVariants.al",
-        lines: "421",
-    },
+    Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines"#),
+    Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines"#),
+    Evidence(r#"corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines"#),
+    Evidence(r#"corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines"#),
+    Evidence(r#"corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun"#),
 ];
 
 /// Evidence of [`Gate::Base64TextIsWindows1252From28`]: also `Base64Convert.FromBase64` with `TextEncoding::Windows` and code
-/// page 0 (streams/Base64LineBreaks.al:506 FromBase64_Windows_CodePages).
+/// page 0 (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages FromBase64_Windows_CodePages).
 const BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "types/PVBase64.al",
-        lines: "83,88,231",
-    },
-    Evidence {
-        file: "streams/Base64LineBreaks.al",
-        lines: "506",
-    },
+    Evidence(r#"corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings"#),
+    Evidence(r#"corpus:"PV Base64 Probe"/Base64Url_Forms"#),
+    Evidence(r#"corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages"#),
 ];
 
 /// Evidence of [`Gate::ExtensionCodeWithoutBaseTableGrantFrom29`].
-const EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "permissions/testpermissions/Y19PermExtAndCompose.al",
-    lines: "318,333,339,349,364,370",
-}];
+const EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE: &[Evidence] =
+    &[Evidence(r#"corpus:"LT PC Probes"/PC_B_ExtensionCode"#)];
 
 /// Evidence of [`Gate::RecordRefIsDirtyFrom28`].
 const RECORD_REF_IS_DIRTY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "recordref-fieldref/AsGetTableIsDirty.al",
-        lines: "9",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/RecordRefIsDirtyEdges.al",
-        lines: "12",
-    },
+    Evidence(r#"corpus:"LT AS GetTable IsDirty""#),
+    Evidence(r#"corpus:"LT RecRef IsDirty Edges""#),
 ];
 
 /// Evidence of [`Gate::ReportSaveAsInherentPermissionsFrom29`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_SAVE_AS_INHERENT_PERMISSIONS_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "reports/runtime/UPropertyTests.al",
-        lines: "185,190,195",
-    },
+    Evidence(r#"corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions"#),
     // The permission error of Report.SaveAs names TableData 79 Company Information on BC 29, the report's own table below.
-    Evidence {
-        file: "reports/Y24PermObjectReads.al",
-        lines: "82,88,98,104,114,120",
-    },
+    Evidence(r#"corpus:"LT Y24 Perm Object Reads"/Y24_P17_ReportNoRequestPage"#),
 ];
 
 /// Evidence of [`Gate::ReportSaveAsDataItemIdentity`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_SAVE_AS_DATA_ITEM_IDENTITY_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "reports/AqTests.al",
-        lines: "170,232",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/BcXmlBlob.al",
-        lines: "101,118,148,224",
-    },
-    Evidence {
-        file: "text/TestReportSaveAsDatasetContracts.al",
-        lines: "299",
-    },
-    Evidence {
-        file: "reports/W3ReportDataset.al",
-        lines: "294,314",
-    },
+    Evidence(r#"corpus:"LT AQ Report Tests"/SystemId_TwoRuns_SameAsRow"#),
+    Evidence(r#"corpus:"LT AQ Report Tests"/WordMergeDataItem_SaveAsXml_SameDataSet"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobMediaColumns_EmptyAndText"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobColumn_CalcFieldsInTrigger"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_BlobColumn_BinaryBytes"#),
+    Evidence(r#"corpus:"BC Xml Blob"/Xml_MediaColumns_WithContent"#),
+    Evidence(r#"corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_DataItemIdentity_PresenceFollowsTheVersion"#),
+    Evidence(r#"corpus:"W3 Dataset Probe"/Rows_ParentsWithoutChildRows"#),
+    Evidence(r#"corpus:"W3 Dataset Probe"/Rows_ParentsWithChildRowsAndSiblingItem"#),
     // Data items whose names start with a digit, and a report run under another language and format region (corpus bump to
     // 2d500123). A data item over the virtual table Integer carries the tableId and no systemId.
-    Evidence {
-        file: "reports/dataset/DataItemNamesLeadingDigit.al",
-        lines: "83",
-    },
-    Evidence {
-        file: "reports/runtime/ReportLanguageNotRunFormats.al",
-        lines: "244,269,294,321",
-    },
+    Evidence(r#"corpus:"LT DLD Tests"/DLD_SaveAsXml_NamesWithLeadingDigit"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsStatic_Language2067"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067AndRegionNlBE"#),
+    Evidence(r#"corpus:"LT RLN Tests"/RLN_SaveAsVariable_VariableLanguage2067"#),
 ];
 
 /// Evidence of [`Gate::ReportLayoutListColumnsFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const REPORT_LAYOUT_LIST_COLUMNS_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "metadata/platform-tables/UgReportLayoutList.al",
-        lines: "116,119,150,153",
-    },
+    Evidence(r#"corpus:"LT UG Report Layout List"/Dump"#),
+    Evidence(r#"corpus:"LT UG Report Layout List"/ReportLayoutList_AllColumns_RdlcLayout"#),
     // Report Layout List rows of user-defined layouts: column 18 from BC 28, 19 to 21 from BC 29 (corpus bump to 2d500123).
-    Evidence {
-        file: "reports/layouts-saveas/UserDefinedLayoutAppIdAndNames.al",
-        lines: "228,230,264,266,273,275",
-    },
+    Evidence(r#"corpus:"LT UDA Tests"/UDA_GuidName_Word_BlankAppId"#),
+    Evidence(r#"corpus:"LT UDA Tests"/UDA_GuidName_Word_AppIdThisAppAndOther"#),
 ];
 
 /// Evidence of [`Gate::LegacyStatisticsActionGoneFrom29`]; a constant so `Gate::evidence` stays under its length cap.
-const LEGACY_STATISTICS_EVIDENCE: &[Evidence] = &[Evidence {
-    file: "pages/statistics-compatibility/TestStatisticsCompatibility.al",
-    lines: "9",
-}];
+const LEGACY_STATISTICS_EVIDENCE: &[Evidence] = &[Evidence(r#"corpus:pageextension:"PAG Statistics Anchor""#)];
 
 /// Evidence of [`Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29`]: the isolation-probe app, next to the main corpus app.
 const NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "../al-language-isolation-probe/src/RpReader.Codeunit.al",
-        lines: "197",
-    },
-    Evidence {
-        file: "../al-language-isolation-probe/src/RpReaderB.Codeunit.al",
-        lines: "43",
-    },
+    Evidence(r#"corpus:"LT RP Reader"/AfterOfCodeunitAfterFailedOnRun"#),
+    Evidence(r#"corpus:"LT RP Reader B"/AfterOfCodeunitAfterFailedOnRun"#),
 ];
 
 /// Evidence of [`Gate::PermissionShapeProbesFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const PERMISSION_SHAPE_PROBES_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "permissions/permission-sets/Y90PermMore1.al",
-        lines: "86",
-    },
-    Evidence {
-        file: "permissions/permission-sets/Y90PermOpenPage.al",
-        lines: "20,47",
-    },
-    Evidence {
-        file: "permissions/permission-sets/Y90PermParts.al",
-        lines: "19,40",
-    },
+    Evidence(r#"corpus:"LT Y90 Perm More1"/Y90_Inherent_Procedure"#),
+    Evidence(r#"corpus:"LT Y90 Perm OpenPage"/Y90_Open_CaptionAndGrants"#),
+    Evidence(r#"corpus:"LT Y90 Perm OpenPage"/Y90_Open_CodeunitStarSystemStarSet"#),
+    Evidence(r#"corpus:"LT Y90 Perm Parts"/Y90_Part_ExactA"#),
+    Evidence(r#"corpus:"LT Y90 Perm Parts"/Y90_Part_ExactB"#),
 ];
 
 /// Evidence of [`Gate::FullyQualifiedNameRunAndOpenFrom28`]; a constant so `Gate::evidence` stays under its length cap.
 const FULLY_QUALIFIED_NAME_RUN_EVIDENCE: &[Evidence] = &[
-    Evidence {
-        file: "session-system/isolated-storage/CuWriteTxTests.al",
-        lines: "235",
-    },
-    Evidence {
-        file: "reports/runtime/BjFqnPageRun.al",
-        lines: "8",
-    },
-    Evidence {
-        file: "reports/runtime/LtTFqnRun.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/run-modal/Y74FqnRunForms.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/missing-object-fqn/Y89FqnMissing.al",
-        lines: "9",
-    },
+    Evidence(r#"corpus:"LT CU Write Tx Tests"/CodeunitRun_ByName"#),
+    Evidence(r#"corpus:"LT BJ Fqn Page Run Tests""#),
+    Evidence(r#"corpus:"LT T Fqn Tests""#),
+    Evidence(r#"corpus:"LT Y74 Fqn Run Tests""#),
+    Evidence(r#"corpus:"LT Y89 Fq Run Tests""#),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -214,70 +144,74 @@ pub enum Gate {
     /// (27.5 absent, 28.5 and 29.0 present; BC 28.0 to 28.4 were not measured).
     ReportSaveAsDataItemIdentity,
     /// The platform table "Feature Key" has another list of rows from BC 28: the corpus asserts the 27.x list (16 rows)
-    /// only below BC 28 (`#if not BC28PLUS`, record/TestFieldLenAndFeatureKeyContracts.al); above, only that the table
+    /// only below BC 28 (`#if not BC28PLUS`, corpus:"Probe Field Len Feature Key"); above, only that the table
     /// has rows. Not consumed yet (see `feature_key_rows_known`).
     FeatureKeyListChangedFrom28,
     /// Column 15 of the Permission table ("AL Object Name") is Text[100] from BC 29, Text[30] before
-    /// (permissions/W6PermissionColumns.al, corpus bump 9). Not consumed yet.
+    /// (corpus:"W6 Permission Columns", corpus bump 9). Not consumed yet.
     PermissionObjectNameLongerFrom29,
     /// A query aggregate (Sum, Average, Min, Max) over a BigInteger column is accepted from BC 29
-    /// (queries/W7QueryAggregates.al, corpus bump 9). Consumed by the query engine: a BigInteger Sum that
+    /// (corpus:"W7 Query Aggregates", corpus bump 9). Consumed by the query engine: a BigInteger Sum that
     /// overflows raises `CalculationOverflow:Sql` from BC 29 and is refused before.
     QueryAggregateOverBigInteger,
     /// Typing the key of a card after a line was entered in its list part raises an error that cannot be caught on BC 27
     /// (an uncatchable CLR exception), so the corpus probe exists only from BC 28
-    /// (pages/parts/PartLineBeforeHostKey.al, corpus bump 23). Not consumed yet.
+    /// (corpus:"LT DL Tests", corpus bump 23). Not consumed yet.
     PartLineBeforeHostKeyFrom28,
     /// `RecordRef.IsDirty` exists from BC 28; the corpus probe is compiled only from BC 28
-    /// (recordref-fieldref/recordref/RecordRefIsDirtyEdges.al, corpus bump 22). Not consumed yet.
+    /// (corpus:"LT RecRef IsDirty Edges", corpus bump 22). Not consumed yet.
     RecordRefIsDirtyFrom28,
     /// `Evaluate` of a RecordId text whose brackets hold a table name without its namespace (`[R7003Row]: 7`) reads that table
-    /// from BC 28; BC 27 reads no table (language/namespaces/RecordIdFormat9Evaluate.al:328,362, corpus bump 1111a). Consumed
+    /// from BC 28; BC 27 reads no table (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_NamespacePart, corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_ResultNotUsed, corpus bump 1111a). Consumed
     /// by al-vm recordid_table_name.rs.
     BracketedRecordIdNameWithoutNamespaceFrom28,
     /// `FieldRef.SetFilter` with a placeholder argument and `FieldRef.SetRange` on a Media or MediaSet field raise `The value
     /// "<Guid>" can't be evaluated into type MediaSet.` (Evaluate:Argument) from BC 28 and `Invalid Conversion. Source:
-    /// NavVariant, Destination: NavMediaSet.` (Argument) on BC 27 (recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al,
+    /// NavVariant, Destination: NavMediaSet.` (Argument) on BC 27 (corpus:"RRF MediaGuid Tests",
     /// corpus bump 1111a). Consumed by al-vm fieldref_media_filter.rs.
     MediaFieldRefFilterArgumentEvaluateErrorFrom28,
     /// `GetLastErrorText(true)` after a Find of an empty table (`table is empty`, `does not exist` of `Find('=')`) is probed
     /// only from BC 28: the corpus test is guarded with `#if BC28PLUS` (errors/last-error/
-    /// FindEmptyTableExcludeFlag.al:76). BC 27 keeps the refusal.
+    /// corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag). BC 27 keeps the refusal.
     EmptyTableFindExcludeFlagFrom28,
     /// The platform table "Custom Report Layout" (table 2000000233) has two more columns from BC 29,
     /// "Header Part Name" and "Theme Part Name" (Text[300]); before, it ends at "App ID"
-    /// (metadata/platform-tables/PtCloudTables.al, corpus bump 22). Not consumed yet.
+    /// (corpus:"LT PT Cloud Tables", corpus bump 22). Not consumed yet.
     ReportLayoutSelectionPartNamesFrom29,
     /// The report metadata properties `DefaultHeaderFooterPartName` and `DefaultThemePartName` exist from BC 29 (runtime 18.0,
-    /// empty by default); before they are absent (reports/runtime/YReportPropsTests.al, corpus bump 25). Not consumed yet.
+    /// empty by default); before they are absent (corpus:"LT Y Report Props Tests", corpus bump 25). Not consumed yet.
     ReportPartNamePropertiesFrom29,
-    /// A request page extension also runs `OnAfterGetCurrRecord` when a report request page opens, from BC 28 (testpage/ABTests.al, corpus bump 26). Not consumed yet.
+    /// A request page extension also runs `OnAfterGetCurrRecord` when a report request page opens, from BC 28 (corpus:"LT AB Tests", corpus bump 26). Not consumed yet.
     RequestPageExtensionRecordTriggerOrderFrom28,
-    /// `FieldRef.Value` set from an Option text that is not a value: the Evaluate error from BC 28, `The type NavOption is unknown.` before (record/table-properties/UTableCdsOrdinals.al, corpus bump 26; recordref-fieldref/fieldref/TestFieldRefValue.al:294).
+    /// `FieldRef.Value` set from an Option text that is not a value: the Evaluate error from BC 28, `The type NavOption is unknown.` before (corpus:"LT U Cds Option Tests", corpus bump 26; corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption).
     OptionFieldRefSetEvaluateErrorFrom28,
     /// `FieldRef.Validate` of an Enum field given the caption of a member that is no member name: the Evaluate error of an Option
     /// (`The value "<text>" can't be evaluated into type Option.`, code Evaluate:Format) from BC 28, `The type NavOption is unknown.`
-    /// (NotSupportedType) before (text/text-methods/Y49FieldRefIntoText.al:307-314). Consumed by al-vm `fieldref_validate.rs`.
+    /// (NotSupportedType) before (corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate). Consumed by al-vm `fieldref_validate.rs`.
     EnumFieldRefValidateCaptionEvaluateErrorFrom28,
     /// `FieldRef.Value` set from a text that is no number on an Integer, BigInteger or Decimal field: the Evaluate error
     /// (code Evaluate:Format) from BC 28, `The type Nav<Type> is unknown.` (NotSupportedType) before. The split of the same
-    /// error for an Option field is pinned (record/table-properties/UTableCdsOrdinals.al:170,175); for numbers it is
+    /// error for an Option field is pinned (corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters); for numbers it is
     /// pinned by recordref-fieldref/fieldref/TestFieldRefValue.al:202 FieldRef_Value_TextIntoInteger_ErrorText and :229 FieldRef_Value_TextIntoNumberTypes.
     /// Also consumed by `fieldref_value_into_temporal` (al-builtins): a `FieldRef.Value` of a measured value read into a Date, Time or
     /// DateTime slot gives the Evaluate error of its text from BC 28 (assumption fieldref-value-temporal-error, corpus PRs 1511 and 1522).
     /// And by `temporal_into_number` (al-builtins): a DateTime `FieldRef.Value` into an Option gives the Evaluate error of its
     /// Format text from BC 28, the Int32 conversion error on BC 27 (assumption fieldref-value-temporal-into-number, corpus PR
-    /// 1629, FvcTemporalIntoNumberPlaces.al:536, :608).
+    /// 1629, FvcTemporalIntoNumberPlaces.al:536, :608). And by `integer_into_date_field` (al-builtins): `FieldRef.Value(X)`
+    /// and `FieldRef.Value := X` of the Integer 0, 1 or 31 on a Normal Date field in a used TryFunction or under asserterror
+    /// give the date-format error from BC 28 (assumption fieldref-value-integer-into-date, corpus PRs 1979, 2084, 2021, 1629 and 1984,
+    /// FvcIntegerIntoDateRecordStates.al:152-374, :455-681 at e8d2b4d5, FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52,
+    /// FvcTemporalIntoNumberPlaces.al:832-938, FvcIntegerIntoDateAssertError.al:68-293).
     FieldRefTextNumberEvaluateErrorFrom28,
     /// `Evaluate(FieldRef, Text)` into a Guid field with its result used, on a text that is no Guid: it answers false and leaves
     /// the field on every version; BC 28 and 29 also clear the last error, BC 27 keeps the InvalidGuidFormat error
-    /// (recordref-fieldref/N582EvalFieldRefUnused.al:264,273,282, corpus PR 1120). Not consumed yet.
+    /// (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9, corpus PR 1120). Not consumed yet.
     GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
-    /// `AL:MetadataNotFound` for an unknown report id names the calling test codeunit from BC 28, and `Test Runner - Mgt.` before (reports/layouts-saveas/TValidateLayout.al, corpus bump 26; the layout members and DefaultLayout in reports/request-page/P105LytInitSM.al). Not consumed yet.
+    /// `AL:MetadataNotFound` for an unknown report id names the calling test codeunit from BC 28, and `Test Runner - Mgt.` before (corpus:"LT T Validate Layout Tests", corpus bump 26; the layout members and DefaultLayout in corpus:"LT SM LytInit Tests"). Not consumed yet.
     MetadataNotFoundNamesTheCallerFrom28,
     /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (reports/runtime/LtTFqnRun.al, corpus bump 26). Not consumed yet.
     FullyQualifiedNameRunAndOpenFrom28,
-    /// Setting a field whose control add-in was not created raises `NSValidationFailed:DotNetControlAddInNotCreated` from BC 28 (testpage/ACControlAddIn.al, corpus bump 26). Consumed by al-vm `control_add_in.rs`: every call of a control add-in procedure raises the not-instantiated error from BC 28 and refuses before.
+    /// Setting a field whose control add-in was not created raises `NSValidationFailed:DotNetControlAddInNotCreated` from BC 28 (corpus:"LT AC ControlAddIn", corpus bump 26). Consumed by al-vm `control_add_in.rs`: every call of a control add-in procedure raises the not-instantiated error from BC 28 and refuses before.
     ControlAddInNotInstantiatedErrorFrom28,
     /// `JsonObject.SelectTokens` and `JsonArray.SelectTokens` into a List of [JsonToken] need app runtime 17: the test file is
     /// compiled from BC 28 on, and BC 27 refuses the methods at compile time (json/json/SelectTokensList.al,
@@ -285,92 +219,92 @@ pub enum Gate {
     JsonSelectTokensListFrom28,
     /// `Environment Information.IsPreview` and `IsEarlyPreview` exist from System Application 28: the test is compiled from
     /// BC 28 on, BC 27.5 refuses the methods at compile time (AL0132), and a container is on no preview ring
-    /// (types/PVEnvironment.al:35-47, :55-67, corpus PR 1211). Not consumed yet.
+    /// (corpus:"PV Environment Probe"/TryPreview, corpus:"PV Environment Probe"/EnvironmentInformation_PreviewRings, corpus PR 1211). Not consumed yet.
     EnvironmentPreviewRingsFrom28,
     /// The platform's FieldClass option has a fourth member, KeyFieldReference (ordinal 3), from BC 28: `Evaluate` of `3` into a
-    /// FieldClass gives it and the error of a rejected text lists it (format-evaluate/SoEvaluateSystemOptions.al:3560-3564,
-    /// :3657-3747, corpus PR 1219). Before, `3` is rejected and the list ends at FlowFilter. Consumed by `al_builtins::system_option_eval`.
+    /// FieldClass gives it and the error of a rejected text lists it (corpus:"LT SO Eval FieldClass"/Numbers,
+    /// corpus:"LT SO Eval FieldClass"/StatementErrors, corpus:"LT SO Eval FieldClass"/Format9, corpus PR 1219). Before, `3` is rejected and the list ends at FlowFilter. Consumed by `al_builtins::system_option_eval`.
     FieldClassKeyFieldReferenceFrom28,
     /// The system table Windows Language has 212 rows from BC 29 (208 before) on the Linux CI containers before bc-linux image
-    /// 1a121fc6 (metadata/platform-tables/AgWindowsLanguage.al, corpus bump 26). Not consumed yet.
+    /// 1a121fc6 (corpus:"LT AG Win Lang", corpus bump 26). Not consumed yet.
     WindowsLanguageRowsFrom29,
-    /// The report dataset header has the CompanyAddressLine1..8 elements from BC 29 (reports/dataset/AhDatasetHeader.al, corpus bump 26). Not consumed yet.
+    /// The report dataset header has the CompanyAddressLine1..8 elements from BC 29 (corpus:"LT AH Dataset Header", corpus bump 26). Not consumed yet.
     DatasetHeaderCompanyAddressLinesFrom29,
-    /// `Report.SaveAs` of a report with inherent permissions is refused with `DB:ClientReadDenied` from BC 29 (reports/runtime/UPropertyTests.al, corpus bump 26). Not consumed yet.
+    /// `Report.SaveAs` of a report with inherent permissions is refused with `DB:ClientReadDenied` from BC 29 (corpus:"LT U Property Tests", corpus bump 26). Not consumed yet.
     ReportSaveAsInherentPermissionsFrom29,
-    /// Attributes on procedures and variables including the Obsolete state RequiredPending exist from BC 29 (reports/runtime/ACAttributes.al, corpus bump 26). Not consumed yet.
+    /// Attributes on procedures and variables including the Obsolete state RequiredPending exist from BC 29 (corpus:"LT AC Attributes", corpus bump 26). Not consumed yet.
     ObsoleteRequiredPendingAttributeFrom29,
     /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (session-system/ACBc29ModuleNavApp.al, corpus bump 26). Not consumed yet.
     ModuleInfoAndNavAppResourceMethodsFrom29,
     /// DataSourceContext and TestHandlerContext exist from BC 29 (permissions/ACContexts.al, corpus bump 26). Not consumed yet.
     DataSourceAndTestHandlerContextFrom29,
     /// The System Application's MCP configuration (MCP Utilities, the MCP Config Card) exists from BC 29; the probe codeunit is
-    /// compiled only from BC 29 (metadata/session-system/Y71McpConfigCard.al:10-12). Not consumed yet.
+    /// compiled only from BC 29 (the file header of corpus:"LT Y71 MCP Config Card"). Not consumed yet.
     McpConfigurationFrom29,
-    /// The IsolatedStorage.Get overloads with an IsolationLevel exist from BC 29 (session-system/ACIsolatedStorageIsolation.al, corpus bump 26). Not consumed yet.
+    /// The IsolatedStorage.Get overloads with an IsolationLevel exist from BC 29 (corpus:"LT AC IsoStorage IsoLevel", corpus bump 26). Not consumed yet.
     IsolatedStorageIsolationLevelOverloadsFrom29,
-    /// `Record.IsDirty()` exists from BC 29 (record/ACRecordIsDirty.al, corpus bump 26). Not consumed yet.
+    /// `Record.IsDirty()` exists from BC 29 (corpus:"LT AC Record Is Dirty", corpus bump 26). Not consumed yet.
     RecordIsDirtyFrom29,
     /// `Get` with a Text argument for an Integer key: the Evaluate error `The value "..." can't be evaluated into type Integer.`
-    /// (code `Evaluate:Format`) from BC 28; before, `The type NavInteger is unknown.` (record/crud/GetWithTextArgument.al,
+    /// (code `Evaluate:Format`) from BC 28; before, `The type NavInteger is unknown.` (corpus:"LT GT Get Text",
     /// corpus bump 22). Not consumed yet.
     GetTextArgumentEvaluateErrorFrom28,
     /// A BigInteger can be assigned to an Enum variable from BC 29 (an Option variable accepts it in every version).
-    /// Before, it is refused with AL0122 (types/enum-option/BigIntToEnumOption.al, corpus bump 20; must-not-compile
+    /// Before, it is refused with AL0122 (corpus:"LT BigInt To Option", corpus bump 20; must-not-compile
     /// case 0451). The conversion matrix holds its BigInteger and Enum pairs back the same way (types/operators-expressions/,
     /// Y31ConvCd.al, Y31ConvCmp.al, Y31ConvCv.al, Y31ConvSus.al). Not consumed yet.
     BigIntegerToEnumVariableFrom29,
-    /// `Base64Convert.FromBase64` of text that is not Base64 raises from BC 28 (types/PVBase64.al, corpus bump 9).
+    /// `Base64Convert.FromBase64` of text that is not Base64 raises from BC 28 (corpus:"PV Base64 Probe", corpus bump 9).
     /// Not consumed yet.
     FromBase64InvalidTextRaises,
-    /// BC 29 pins the first bytes of an exported Media (types/W7Media.al:134,145, an observation only BC 29 makes). Every major
-    /// re-encodes an imported PNG to 99 bytes (W7Media.al:141-145, corpus bump 34; before bc-linux #161 the Linux image gave the
+    /// BC 29 pins the first bytes of an exported Media (corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture, an observation only BC 29 makes). Every major
+    /// re-encodes an imported PNG to 99 bytes (corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture, corpus bump 34; before bc-linux #161 the Linux image gave the
     /// imported bytes back on 29). Not consumed: Media.ExportStream refuses a look at the exported bytes on every major.
     MediaExportFirstBytesProbedFrom29,
     /// The platform metadata tables (All Obj, All Obj with Caption, Field, Key, Table and Codeunit Metadata) list other
     /// columns and rows from BC 29 (metadata/W6*.al, corpus bump 9). Consumed by `RecordRef.FieldExist(2000000005)`
     /// (al-vm refs.rs) and by the four user-name system fields of the Field table at 2000000005-8 (al-vm platform/fields.rs,
-    /// record/system-fields/W6SystemFieldStamps.al:239-246); a record does not hold them, so RecordRef.Field on one is refused.
+    /// corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord); a record does not hold them, so RecordRef.Field on one is refused.
     PlatformMetadataColumnsFrom29,
     /// A text assigned to a TableFilter field through `FieldRef.Value` raises the Evaluate error `The value "..." can't be
     /// evaluated into type TableFilter.` (code Evaluate:Argument) from BC 28, `The supplied value is not valid.` (code Argument)
-    /// before (record/W4PlatformAndMeta.al TableFilterField_SetFromText, TableFilterEvaluate_StoredValue). Consumed by
+    /// before (corpus:"W4 Platform Tests" TableFilterField_SetFromText, TableFilterEvaluate_StoredValue). Consumed by
     /// `FieldRef.Value` (al-vm refs.rs).
     TableFilterEvaluateError,
     /// The conversion and argument error texts of BC 27.5 and later (`The value "x" can't be evaluated into type Integer.`)
     /// differ from those of BC 27.0 and 27.3 (`The type NavInteger is unknown.`, `Invalid Conversion. Source: NavChar, ...`).
     /// The corpus compiles those tests from the BC 28 symbols on (`#if BC28PLUS`), so BC 27.5 is not covered either, and only the
     /// BC 28 and 29 values are pinned. HttpHeaders.al also pins the code of a blank header name per major (27 Format,
-    /// 28 Argument, 29 Format). BeEnumSetValueBlank.al pins both sides for a Text in a Variant on an Enum or Option TestPage
+    /// 28 Argument, 29 Format). corpus:"LT BE Enum SetValue Tests" pins both sides for a Text in a Variant on an Enum or Option TestPage
     /// control (27.5 `The type NavOption is unknown.`, NotSupportedType): consumed by `al-vm` pages/controls.rs. Corpus bump
     /// 1111a pins the same split for a TestPage SetValue on an Option control with a blank member caption
-    /// (pages/enum-setvalue-blank/BlankMemberCaptionForms.al:179) and on a request page Option field of a global record
-    /// (reports/request-page/RequestPageOptionFieldOfGlobalRecord.al:205).
+    /// (corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs) and on a request page Option field of a global record
+    /// (corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueMemberNames).
     ConversionErrorTextsFrom28,
     /// A test codeunit that runs a `List of [Interface ...]` is compiled only for BC 29: on BC 27 the server's generated C# does not
-    /// compile and on BC 28 no result comes back (codeunits/interfaces/OjT71052.al, corpus bump 10). Corpus bump 30 adds
-    /// `List of [Interface ...]`.AddRange and a `Dictionary of [..., Interface ...]` (collections/CsCollections.al:332,
-    /// CsDictInterface.al:9), compiled only from BC 29 for the same reason. Not consumed yet.
+    /// compile and on BC 28 no result comes back (corpus:"LT OjT Interface Coll", corpus bump 10). Corpus bump 30 adds
+    /// `List of [Interface ...]`.AddRange and a `Dictionary of [..., Interface ...]` (corpus:"LT CS Collections"/InterfaceList_AddRange,
+    /// the file header of corpus:"LT CS Dict Interface"), compiled only from BC 29 for the same reason. Not consumed yet.
     InterfaceListCodeunitFrom29,
     /// Default interface methods (an interface member with a body) exist from app runtime 18.0 (BC 29); BC 27 and 28 refuse the
     /// body at compile time (must-not-compile case 0325), so the test file is compiled only from BC 29
-    /// (codeunits/CwDefaultInterfaceMethods.al:19, corpus bump 30). Not consumed yet.
+    /// (the file header of corpus:"LT CW Default Methods", corpus bump 30). Not consumed yet.
     DefaultInterfaceMethodsFrom29,
     /// Probed values that are the same on BC 28 and 29 and differ on BC 27 (the laptop writer's probes-needed files, corpus
     /// bump 11): the date control shorthands, metadata table rows and keys, report dataset rows and names, the SystemRowVersion
     /// aggregates, Media import with three arguments. Each guarded test names its fact; split into one gate per fact when the
     /// runtime implements it. Corpus bumps 31 and 32 add two tests held on Linux that assert only from BC 28, because BC 27.5
     /// through the TestRunnerHub ends them with CallbackNotAllowed: the control add-in error of a test page
-    /// (testpage/AoTests.al:786) and the Reporting Triggers events of Report.Run/RunModal/Execute
-    /// (events/platform-triggers/PeVTests.al:725). Corpus bump 37 pins the corpus database's General Ledger Setup: its
-    /// Additional Reporting Currency is EUR from BC 28 and blank on BC 27 (record/captions/QdCaptionClassAreas.al:808,
+    /// (corpus:"LT AO TestPage Probes"/AddinProcedureFromAction) and the Reporting Triggers events of Report.Run/RunModal/Execute
+    /// (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal). Corpus bump 37 pins the corpus database's General Ledger Setup: its
+    /// Additional Reporting Currency is EUR from BC 28 and blank on BC 27 (corpus:"LT QD CaptionClass Areas"/QF_GLSetup_CorpusRow,
     /// QF_GLSetup_CorpusRow). Corpus bump 1110b: assigning text to an Option FieldRef.Value raises NotSupportedType on BC 27
-    /// and an Evaluate:Format error from BC 28 (format-evaluate/format-matrix/FMOptionBlankField.al:254). Corpus bump 1110c: FieldRef.SetFilter errors on an Integer, Blob and other
-    /// fields word the failing value differently on BC 27 (recordref-fieldref/fieldref/FieldRefFilterMatrix.al:440,
-    /// FieldRefFilterEmptyText.al:235). Corpus bump 1111b: a card edited and left open at the end of a
+    /// and an Evaluate:Format error from BC 28 (corpus:"LT OB Field"/OptionBlank_FS_Field_Evaluate). Corpus bump 1110c: FieldRef.SetFilter errors on an Integer, Blob and other
+    /// fields word the failing value differently on BC 27 (corpus:"LT FRM Numeric Tests"/Filter_Int_Args,
+    /// corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob). Corpus bump 1111b: a card edited and left open at the end of a
     /// test, whose OnClosePage asks a Confirm nobody handles, fails that test on BC 27 and not from BC 28
-    /// (pages/close-errors/CemTestPageCloseTests.al:869). Corpus bump to 2d500123: Query.SetRange of a Date column from a
-    /// text that is no date raises another error on BC 27 (queries/read-lifecycle/QueryMinMaxNoRowsAndFailedSetRange.al:218).
+    /// (corpus:"CEM TestPage Close Tests"/Card_LeftOpenAtTestEnd_ClosePageConfirmUnhandled_Write). Corpus bump to 2d500123: Query.SetRange of a Date column from a
+    /// text that is no date raises another error on BC 27 (corpus:"LT QMN Tests"/QMN_SetRangeAfterRead_ValueThatDoesNotConvert).
     /// Not consumed yet.
     ProbedValuesDifferFrom28,
     /// A BigInteger literal in a Boolean control expression (`Enabled = 0L <> Rec.Big`) compiles on the client and runs.
@@ -381,33 +315,33 @@ pub enum Gate {
     /// BigInteger/Integer FlowField type mismatch, the report dataset header bytes and lines and a second SaveAs on one variable,
     /// Report/Field metadata rows, Media import, BigInteger into an Enum field. Corpus bump 30 adds the RDLC Pdf output tests,
     /// asserted only below BC 29 (`#if not BC29PLUS`): the BC 29 Linux container has no renderer, which is not BC behavior
-    /// (reports/layouts-saveas/AMRdlcOutput.al:9-11). Corpus bump 34 lifts the RDLC holds of
-    /// reports/CiReportRunLeads.al, which then has no guard left. Corpus bump 36 asserts the control add-in
-    /// error of testpage/F3ValidationAddinFilter.al:409,447 only from BC 29, the one major checked on Windows; BC 27
-    /// and 28 stay held on Linux there (BC 27.5 gives a client callback error, :417-420). From BC 29 the Max FlowField of an Enum
+    /// (the file header of corpus:"LT AM Rdlc Output Tests"). Corpus bump 34 lifts the RDLC holds of
+    /// corpus:"LT CI Report Run Leads", which then has no guard left. Corpus bump 36 asserts the control add-in
+    /// error of corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure, corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls only from BC 29, the one major checked on Windows; BC 27
+    /// and 28 stay held on Linux there (BC 27.5 gives a client callback error, corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure). From BC 29 the Max FlowField of an Enum
     /// field into an Option field formats as the Option member (or the number the Option lacks), BC 27 and 28 as the Enum member
-    /// (record/flowfields/Y20FlowFieldLookupEnumIntoOption.al:190 Y20_Max_EnumIntoOption_Result; consumed by al-vm
+    /// (corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result Y20_Max_EnumIntoOption_Result; consumed by al-vm
     /// flowfields.rs). The System Application enum "Agent Metadata Provider" has the value "Personal Agent" from BC 29
-    /// (metadata/session-system/Y35AgentApi.al:39, a dependency app's source). From BC 29 the "not set up" error of the Key
+    /// (corpus:"LT Y35 Agent Api Runner"/OnRun, a dependency app's source). From BC 29 the "not set up" error of the Key
     /// Vault client has the code `DotNetInvoke:InvalidOperation`, `DotNetInvoke:` before (al-language-onprem-dotnet/
-    /// dotnet/key-vault/Y58AzureKeyVault.al:71, corpus master 7330f181, not pinned yet; consumed by al-vm dotnet/key_vault.rs;
+    /// corpus:"LT Y58 Azure Key Vault"/KeyVault_NoProvider, corpus master 7330f181, not pinned yet; consumed by al-vm dotnet/key_vault.rs;
     /// its evidence row is added when the corpus pin holds the file). The texts of the format regions en-GB, da-DK, nl-NL, es-ES,
     /// sv-SE and nb-NO (a one-digit day, a Time, an hour below 10, a negative amount, the long date) are asserted from BC 29 only;
-    /// BC 27 and 28 hold `Observer.Discard()` (reports/runtime/BdRegionTests.al:143-398; consumed by al-builtins
+    /// BC 27 and 28 hold `Observer.Discard()` (corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat; consumed by al-builtins
     /// format/region.rs). The Media row of an app's baseline JPEG logo has the Mime Type `image/jpeg` from BC 29 and `image/png`
-    /// on BC 27.5 and 28.5 (al-language-onprem/session-system/UsAppLogoJpeg.al:111-115; consumed by al-vm platform/apps.rs).
+    /// on BC 27.5 and 28.5 (corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE; consumed by al-vm platform/apps.rs).
     /// The Html a Word layout converts to names the converter's version: Aspose.Words 26.10.0 on BC 27.5 and 28.5, 26.8.0 on
-    /// BC 29 (reports/html-email-body/RxHtmlWidenTests.al:17-18); the runtime does not consume that fact.
+    /// BC 29 (the file header of corpus:"RX Html Widen Tests"); the runtime does not consume that fact.
     ProbedValuesDifferFrom29,
     /// `Base64Convert.ToBase64` of a Text with `TextEncoding::Windows` or `MSDos` and no code page gives the code page 1252
-    /// bytes from BC 28 (`äöü` is `5Pb8`); before, the UTF-8 bytes (`w6TDtsO8`) (types/PVBase64.al, corpus bump 13).
+    /// bytes from BC 28 (`äöü` is `5Pb8`); before, the UTF-8 bytes (`w6TDtsO8`) (corpus:"PV Base64 Probe", corpus bump 13).
     Base64TextIsWindows1252From28,
     /// The `TestField` error text for a Guid value has braces around the expected value from BC 28 (`must be equal to
     /// '{1111...}'`); BC 27 writes it without braces. A Byte value is written as a number on BC 27. The corpus guards the
     /// typed-value tests with `#if BC28PLUS` (record/testfield/, corpus bump 17). Not consumed yet.
     TestFieldTypedValueTexts,
     /// `File.Download` with no client to receive the file (an OnPrem test run) is probed only from BC 28: the guarded test
-    /// compiles on 28 and later and has no BC 27 counterpart (al-language-onprem/streams/files/file-type/FileQProbes.al:92, corpus bump 24).
+    /// compiles on 28 and later and has no BC 27 counterpart (corpus:"LT Q File Probes"/Download_NoClient_ReturnAndToFile, corpus bump 24).
     /// Not consumed yet; the test is refused by the runtime today.
     FileDownloadWithoutClientFrom28,
     /// The permission shape probes of writer Y90 (a page trigger or an Execute call that reaches an object granted by name,
@@ -416,15 +350,15 @@ pub enum Gate {
     /// consumed: the runtime has no BC 27 value to give them.
     PermissionShapeProbesFrom28,
     /// `HttpHeaders.Add` with a name of blanks raises `InvalidHeader:Format` from BC 29 and `InvalidHeader:Argument` on BC 28
-    /// (http/HttpHeaders.al:304-308).
+    /// (corpus:"LT HtT Headers Errors"/InvalidNames).
     HttpBlankHeaderNameIsFormatFrom29,
-    /// The header name rules of `HttpHeaders.Add` are probed from BC 28: the test is `#if BC28PLUS` (http/HttpHeaders.al:282).
+    /// The header name rules of `HttpHeaders.Add` are probed from BC 28: the test is `#if BC28PLUS` (corpus:"LT HtT Headers Errors"/InvalidNames).
     HttpHeaderNameRulesProbedFrom28,
     /// A query with `ReadState = ReadCommitted` needs app runtime 18.0, so it compiles from BC 29 only; `ReadShared` compiles on
-    /// 27.5, 28.5 and 29.0 (queries/TestQueryReadStateContracts.al:10, the BC29PLUS guards). Not consumed yet.
+    /// 27.5, 28.5 and 29.0 (the file header of corpus:"Probe Query ReadState", the BC29PLUS guards). Not consumed yet.
     QueryReadCommittedFrom29,
     /// `DataTransfer.AddDestinationFilter` needs app runtime 17: the corpus tests are compiled from BC 28 on and BC 27 refuses the
-    /// method at compile time (install-upgrade/AsDataTransferDestFilter.al, AsDtInstallRead.al, AsDtInstaller.al; must-not-compile
+    /// method at compile time (corpus:"LT AS DataTransfer DestFilter", corpus:"LT AS DT Install Read", AsDtInstaller.al; must-not-compile
     /// case 0365; corpus bump 28). Not consumed yet.
     DataTransferAddDestinationFilterFrom28,
     /// A `case` over a Time with a `0T:` label runs from BC 29; on BC 28.5 the server's generated C# for the codeunit does not compile
@@ -432,46 +366,46 @@ pub enum Gate {
     CaseTimeZeroLabelFrom29,
     /// A count FlowField whose filter links a BigInteger source field to an Integer field (`Big = field(Id)`) counts from BC 29;
     /// before, CalcFields raises `The following fields must have the same type` (`DB:TypeMisMatch`)
-    /// (record/flowfields/BmFlowFieldConversions.al:166-186, corpus bump 28).
+    /// (corpus:"LT BM FlowField Conversions"/BM_CalcFormula_BigIntegerFilterFromInteger, corpus bump 28).
     FlowFieldCountFilterBigIntegerFromIntegerFrom29,
     /// `Format` of a Decimal field with `AutoFormatType = 1` (an amount) rounds to 2 decimals from BC 28, under the default format
     /// and under `<Standard Format,2>` and format number 2 or 9; BC 27 writes every digit
-    /// (format-evaluate/AtPrecisionStandardFormat2.al:684-723, :749-788; corpus bump 49). Consumed by
+    /// (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_DeDe; corpus bump 49). Consumed by
     /// `al-builtins` `format_decimal_field` through `FormatCtx::format_gate`, for a type 1 field without AutoFormatExpression, and
     /// by `al-vm` `column_formatter.rs`: the `decimalformatter` of a report column over a type 1 field with DecimalPlaces 0:3 is
-    /// `#,##0.00` from BC 28 and `#,##0.###` on BC 27 (reports/dataset/ReportColumnFormatsHeaderRest.al:123, :125).
+    /// `#,##0.00` from BC 28 and `#,##0.###` on BC 27 (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
     AutoFormatAmountFieldRoundsFrom28,
     /// Microsoft's test runner leaves six frames below the test procedure in the full call stack text on BC 27.5 and none from
-    /// BC 28 (session-system/callstack/CallstackFullText.al:106, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
-    /// (session-system/callstack/CallstackRunnerFrames.al:31). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
+    /// BC 28 (corpus:"LT AG Cs Holder"/ExpectedRunnerFrames, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
+    /// (corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
     CallStackRunnerFramesGoneFrom28,
     /// The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub from BC 28, under the codeunit's
     /// `RequiredTestIsolation`; on BC 27 it runs every codeunit under runner 130450 (Codeunit isolation). A difference of the
     /// CI's harness, not of the platform (codeunits/run-onrun/QuCommitIsolation.al:10-16, 36-39; the BC28PLUS
     /// guards of codeunits/run-onrun/RqIsolationModes.al mark the same difference, :38-41). Consumed by
     /// `al-test-cli` (`RunOptions::required_isolation`). The same harness difference keeps the Test Runner app's frames out of
-    /// `NavApp.GetCallerCallstackModuleInfos()` from BC 28 on, so collections/SsCallerModulesTestRunner.al runs on BC 27 only
-    /// (`#if not BC28PLUS`, :7-9).
+    /// `NavApp.GetCallerCallstackModuleInfos()` from BC 28 on, so corpus:"LT SS Caller Modules" runs on BC 27 only
+    /// (`#if not BC28PLUS`, the file header of corpus:"LT SS Caller Modules").
     TestRunnerHubRequiredIsolationFrom28,
     /// The License Permission row of a page object at the top of the object range (2000000000 and 2000000001) has execute
     /// permission only from BC 28 (permissions/permission-sets/SsLicensePermissionObjects.al:106-109, :114-117, `#if BC28PLUS`). Consumed by the License Permission provider (al-vm platform/host_tables.rs).
-    /// Pages 2000000002 and 2000000004 narrow the same way from BC 28 (metadata/platform-tables/LicensePermissionRows.al:443,
-    /// :448).
+    /// Pages 2000000002 and 2000000004 narrow the same way from BC 28 (corpus:"LT Y4 LicPerm System"/SystemRange_Page,
+    /// corpus:"LT Y4 LicPerm System"/SystemRange_Page).
     LicensePermissionTopRangePageFrom28,
     /// A page control bound to an Option field of another record variable of the page shows the field's OptionCaption from BC 29
     /// (Windows and the Linux CI legs); BC 27 and 28 show the member names on the Linux CI legs only, a Linux suspect whose Windows
-    /// check is queued (pages/controls/SaOtherRecordControl.al:13-15, the BC29PLUS guards). Consumed by `al-vm`
+    /// check is queued (the file header of corpus:"LT SA OR Tests", the BC29PLUS guards). Consumed by `al-vm`
     /// pages/format.rs `control_format`: before 29 such a control is refused.
     OtherRecordOptionCaptionFrom29,
     /// Corpus bump 61 pinned that `MediaSet.ImportFile` of a .jpg file holding a JPEG keeps the file's bytes on BC 29 and BC 27
     /// and 28 re-encode it. Corpus bump 62 dropped that assertion (Windows BC 29.0 re-encodes it, the Linux image keeps it; corpus
     /// issue 723), so `MediaSet.ExportFile` no longer consumes this gate. Its one consumer is the registered assumption
     /// `media-exportstream-jfif-dpi-jpeg-kept` (al-builtins media.rs, a Windows BC 29.0 probe); the evidence is the BC 29 guard of
-    /// the same file for the export of an imported media (MediaFiles.al:515). To remove once that probe lands in the corpus.
+    /// the same file for the export of an imported media (corpus:"LT S Media Files"/RD_Media_ImportFile_Docx). To remove once that probe lands in the corpus.
     JpegMediaSetKeptFrom29,
     /// From BC 29 the .NET trace of an error raised in a procedure of another codeunit that an OnRun calls has a
     /// `ValueTaskExtensions.ManualResetValueTaskSource`1.GetResult(Int16 token)` frame between the two codeunits; BC 27.5 and 28.5
-    /// do not (al-language-onprem-dotnet/dotnet/dotnet/AzLastErrorObject.al:212-216 ToString_OtherCodeunit). Consumed by `al-vm`
+    /// do not (corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit ToString_OtherCodeunit). Consumed by `al-vm`
     /// dotnet/last_error.rs `exception_text`.
     ExceptionTraceValueTaskFrameFrom29,
     /// The .NET runtime of the service tier is .NET 10 from BC 29, .NET 8 before: the error for a service-tier object assigned
@@ -481,7 +415,7 @@ pub enum Gate {
     DotNetRuntime10From29,
     /// Base Application's `Sales Order List` and `Sales Invoice` pages have no `Statistics` action from BC 29 (replaced by
     /// `SalesOrderStatistics` and `SalesStatistics`): a page extension anchored on it and a TestPage member that names it
-    /// do not compile there (pages/statistics-compatibility/TestStatisticsCompatibility.al:9, must-not-compile cases 2971
+    /// do not compile there (corpus:pageextension:"PAG Statistics Anchor", must-not-compile cases 2971
     /// and 2972, corpus PR 1152). An app difference the compile of Microsoft's source shows; not consumed.
     LegacyStatisticsActionGoneFrom29,
     /// A test runner codeunit's OnAfterTestRun for the test codeunit itself (FunctionName '') is not called after the test
@@ -492,29 +426,29 @@ pub enum Gate {
     /// A list action that deletes two or three worksheet lines of a filtered page and leaves Rec on a key no row has runs
     /// OnNewRecord and OnAfterGetCurrRecord once on BC 28, twice on BC 27 and from BC 29 (pages/lt-outside-worksheet-2/
     /// RtFilteredGoneRow.al:662 TD_LeavesKey_Line1WithUpdate_ThreeLines, guarded `#if BC28PLUS and not BC29PLUS`; two lines:
-    /// the same file's :685 TD_LeavesKey_Line1WithUpdate_TwoLines and testpage/Y1WorksheetPostLog.al:165,181,
+    /// the same file's :685 TD_LeavesKey_Line1WithUpdate_TwoLines and corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines,
     /// al-runner issue 6292). BC 28
     /// only: [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`] ends it. Consumed by `al-vm` pages/post_left_new_line.rs (the
     /// `rec_moved_other` settle of a list action; there also for two rows on the new-row line,
-    /// testpage/R7821JournalPostVariants.al:416).
+    /// corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun).
     ThreeLineLeavesKeyOnceFrom28,
     /// A move (Next, Previous, First, Last, GoToKey) of a plain list onto a row that a deletion by code took from the table
     /// since the list read it: BC 27 re-reads the rows around the row the cursor stands on and stays there; BC 28 answers the
     /// failed move with a read of the cursor row, then (Previous, First, Last) goes on to the next live row in the direction
-    /// (pages/deleted-rows/Y80GoneRows.al:1677-2240, the `#elif BC28PLUS` branches of the Y80_Moved_All_* and
+    /// (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_FirstOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_LastOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_NextOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_PreviousOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_FirstOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_LastOntoDeleted, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted, the `#elif BC28PLUS` branches of the Y80_Moved_All_* and
     /// Y80_Moved_NoNew_* tests). BC 28 only: [`Gate::MovedOntoDeletedRefreshesAgainFrom29`] ends it. Consumed by `al-vm`
     /// pages/moved_onto_deleted.rs.
     MovedOntoDeletedStaysFrom28,
     /// The end of [`Gate::MovedOntoDeletedStaysFrom28`]: from BC 29 the rows are re-read as on BC 27
-    /// (pages/deleted-rows/Y80GoneRows.al:1677). Consumed with it.
+    /// (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted). Consumed with it.
     MovedOntoDeletedRefreshesAgainFrom29,
     /// From BC 28 a TestPage read of `Value()` on a page-extension control whose source is a bare quoted name of a
     /// table-extension field (`field("LT WD Profile"; "LT WD Profile Code")`, no `Rec.`) raises TestFieldNotFound; on BC 27
-    /// it raises no error (testpage/WdBareQuotedField.al:185 WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
+    /// it raises no error (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
     /// al-runner issue 6314). Consumed by `al-vm` pages/controls.rs.
     ExtControlBareQuotedSourceNotFoundFrom28,
     /// The end of [`Gate::ThreeLineLeavesKeyOnceFrom28`]: from BC 29 the triggers run twice again, as on BC 27
-    /// (pages/RtFilteredGoneRow.al:662). Consumed with it.
+    /// (corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines). Consumed with it.
     ThreeLineLeavesKeyTwiceAgainFrom29,
     /// The platform table "Report Layout List" lists the column "Layout Status" from BC 28, and "Layout Subtype",
     /// "HeaderFooterPart" and "ThemePart" from BC 29 (metadata/platform-tables/UgReportLayoutList.al:116-123,
@@ -522,29 +456,29 @@ pub enum Gate {
     ReportLayoutListColumnsFrom28,
     /// In a list in a secondary key whose OnDrillDown turned MarkedOnly on, First and Next without an outside refresh give
     /// `true/1/1` and `false/1/1` on BC 28, and `true/2/2` and `true/1/1` on BC 27 and from BC 29 (pages/lt-y15/
-    /// Y15ReapplyMarksSecondaryKey.al:336 Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
+    /// corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
     /// [`Gate::MarkedSecondaryKeyMovesAgainFrom29`] ends it. Not consumed yet: the test is refused on every major.
     MarkedSecondaryKeyMovesFrom28,
     /// The end of [`Gate::MarkedSecondaryKeyMovesFrom28`]: from BC 29 the moves give the BC 27 values again
-    /// (testpage/Y15ReapplyMarksSecondaryKey.al:336). Not consumed yet.
+    /// (corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh). Not consumed yet.
     MarkedSecondaryKeyMovesAgainFrom29,
     /// After an action of a list with OnAfterGetRecord and OnAfterGetCurrRecord filtered the view down to no row and called
     /// CurrPage.Update, OnAfterGetRecord runs for every other row of the old view on BC 28, and once, for the row before the
-    /// current one, on BC 27 and from BC 29 (pages/actions/ActionFilterEmptyView.al:226 Action_NoRowsLeft_UpdateFalse_Moves,
-    /// :322 Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
+    /// current one, on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves Action_NoRowsLeft_UpdateFalse_Moves,
+    /// corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
     /// only: [`Gate::EmptyActionViewOneRowAgainFrom29`] ends it. Consumed by `al-vm` pages/empty_after_action.rs
     /// (`empty_view_after_action`).
     EmptyActionViewEveryRowFrom28,
     /// The end of [`Gate::EmptyActionViewEveryRowFrom28`]: from BC 29 OnAfterGetRecord runs once again, as on BC 27
-    /// (pages/actions/ActionFilterEmptyView.al:226). Consumed with it.
+    /// (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves). Consumed with it.
     EmptyActionViewOneRowAgainFrom29,
     /// The SystemId of a row of the platform table Field is the Guid made of 2000000041, the table number and the field number
     /// from BC 28; on BC 27 it is the null Guid for every row, and `GetBySystemId` of the null Guid finds the row of table 3,
-    /// field 1 (metadata/platform-tables/FieldRowSystemId.al:56-169, guarded `#if BC28PLUS`). Consumed by `al-vm`
+    /// field 1 (corpus:"LT Y2 Field Row SystemId", guarded `#if BC28PLUS`). Consumed by `al-vm`
     /// platform/fields.rs.
     FieldRowSystemIdFrom28,
     /// From BC 29 the `Permissions` property of a table is no object grant of the code of its table extensions (the OnInsert
-    /// trigger, a procedure of the extension); on BC 27 and 28 it is (permissions/testpermissions/Y19PermExtAndCompose.al:318,
+    /// trigger, a procedure of the extension); on BC 27 and 28 it is (corpus:"LT PC Probes"/PC_B_ExtensionCode,
     /// 333, 339, 349, 364, 370, the `#if BC29PLUS` guards of PC_B_ExtensionCode for b13, b14, b17, b18, b23, b24, b27 and b28). Consumed by `al-vm`
     /// permissions/permission_probed/extension_code.rs.
     ExtensionCodeWithoutBaseTableGrantFrom29,
@@ -740,136 +674,102 @@ impl Gate {
             | Gate::EmptyActionViewOneRowAgainFrom29
             | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
-                Evidence {
-                    file: "session-system/callstack/CallstackFullText.al",
-                    lines: "106",
-                },
-                Evidence {
-                    file: "session-system/callstack/CallstackRunnerFrames.al",
-                    lines: "31,69,107,145,183,221,259,297,694",
-                },
+                Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_collected"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_lasttry"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_lastassert"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_session"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_collected"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_lasttry"#),
+                Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Run_lastassert"#),
+                Evidence(r#"corpus:"LT RF Callstack Helper"/RunnerVersionPrefix"#),
             ],
-            Gate::JpegMediaSetKeptFrom29 => &[Evidence {
-                file: "../al-language-onprem/streams/media/MediaFiles.al",
-                lines: "515",
-            }],
-            Gate::FlowFieldCountFilterBigIntegerFromIntegerFrom29 => &[Evidence {
-                file: "record/flowfields/BmFlowFieldConversions.al",
-                lines: "38,95,127,147,155,176,181",
-            }],
-            Gate::CaseTimeZeroLabelFrom29 => &[Evidence {
-                file: "types/TestCaseContracts.al",
-                lines: "391,399,416",
-            }],
+            Gate::JpegMediaSetKeptFrom29 => &[Evidence(r#"corpus:"LT S Media Files"/RD_Media_ImportFile_Docx"#)],
+            Gate::FlowFieldCountFilterBigIntegerFromIntegerFrom29 => &[
+                Evidence(r#"corpus:table:"LT BM FF Host""#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/CountIntByBig"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/TryCalc"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/BM_CalcFormula_IntegerFilterFromBigInteger"#),
+                Evidence(r#"corpus:"LT BM FlowField Conversions"/BM_CalcFormula_BigIntegerFilterFromInteger"#),
+            ],
+            Gate::CaseTimeZeroLabelFrom29 => &[Evidence(r#"corpus:"Test Case Contracts"/BN_Case_ZeroLiterals"#)],
             Gate::DataTransferAddDestinationFilterFrom28 => &[
-                Evidence {
-                    file: "install-upgrade/AsDataTransferDestFilter.al",
-                    lines: "9",
-                },
-                Evidence {
-                    file: "install-upgrade/AsDtInstallRead.al",
-                    lines: "135",
-                },
-                Evidence {
-                    file: "install-upgrade/AsDtInstaller.al",
-                    lines: "26,182",
-                },
+                Evidence(r#"corpus:"LT AS DataTransfer DestFilter""#),
+                Evidence(r#"corpus:"LT AS DT Install Read"/Install_CopyFields_Join_DestinationFilter"#),
+                Evidence(r#"corpus:"LT AS DT Installer"/OnInstallAppPerCompany"#),
+                Evidence(r#"corpus:"LT AS DT Installer"/TryCopyFieldsSameTable"#),
             ],
             Gate::FlowFieldSumIntegerIntoBigInteger => &[
-                Evidence {
-                    file: "record/TestCalcFormulaValidationTests.Codeunit.al",
-                    lines: "205,227",
-                },
-                Evidence {
-                    file: "record/TestProbeCalcFieldsContracts.al",
-                    lines: "120,125",
-                },
-                Evidence {
-                    file: "record/flowfields/W4CalcFields.al",
-                    lines: "31",
-                },
+                Evidence(r#"corpus:"CFM Validation Tests"/Record_CalcFields_Sum_IntegerSourceIntoBigInteger_Throws"#),
+                Evidence(r#"corpus:"PA CalcFields Contracts"/CalcFields_BigIntegerIntoInteger"#),
+                Evidence(r#"corpus:table:"W4 CF Head""#),
             ],
             Gate::FlowFieldMinMaxOverRowVersionRefused => &[
-                Evidence {
-                    file: "record/TestCalcFormulaSystemFieldsTests.Codeunit.al",
-                    lines: "298,306,353",
-                },
-                Evidence {
-                    file: "record/flowfields/W4CalcFields.al",
-                    lines: "105",
-                },
+                Evidence(r#"corpus:"CFSF Tests"/Record_CalcFields_AggregatesSystemRowVersion"#),
+                Evidence(r#"corpus:"CFSF Tests"/Record_CalcFields_SystemRowVersionNarrowedBySystemIdArm"#),
+                Evidence(r#"corpus:"W4 CalcFields Tests"/SystemRowVersion_MinMax"#),
             ],
-            Gate::SuperPermissionSetIgnoresAppId => &[Evidence {
-                file: "permissions/TestMetadataPermissionSet.al",
-                lines: "98,106",
-            }],
-            Gate::PermissionObjectNameLongerFrom29 => &[Evidence {
-                file: "permissions/W6PermissionColumns.al",
-                lines: "122",
-            }],
+            Gate::SuperPermissionSetIgnoresAppId => &[Evidence(
+                r#"corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey"#,
+            )],
+            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
+                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
+            )],
             Gate::BigIntegerToEnumVariableFrom29 => &[
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCd.al",
-                    lines: "1998,2093",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCmp.al",
-                    lines: "928,957,1145,1153",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvCv.al",
-                    lines: "1218,1271,1449,1658",
-                },
-                Evidence {
-                    file: "types/operators-expressions/Y31ConvSus.al",
-                    lines: "9,88,127,192",
-                },
-                Evidence {
-                    file: "streams/AuEdgeTests.al",
-                    lines: "72",
-                },
-                Evidence {
-                    file: "types/enum-option/BigIntToEnumOption.al",
-                    lines: "8,28,39,145",
-                },
+                Evidence(r#"corpus:"LT Y31 Cd Enum"/Enum_BigInteger"#),
+                Evidence(r#"corpus:"LT Y31 Cd Enum"/Try2"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/BigInteger_Enum"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/BigInteger_EnumImpl"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/Try21"#),
+                Evidence(r#"corpus:"LT Y31 Cmp BigInteger"/Try22"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_Enum"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_EnumImpl"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/BigInteger_To_FEnum"#),
+                Evidence(r#"corpus:"LT Y31 Cv BigInteger"/Try26"#),
+                Evidence(r#"corpus:"LT Y31 Sus 7""#),
+                Evidence(r#"corpus:"LT Y31 Sus 2""#),
+                Evidence(r#"corpus:"LT Y31 Sus 3""#),
+                Evidence(r#"corpus:"LT Y31 Sus 4""#),
+                Evidence(r#"corpus:"LT AU Edge Tests"/TryBigToEnum"#),
+                Evidence(r#"corpus:"LT BigInt To Option""#),
+                Evidence(r#"corpus:enum:"LT QO Ord Enum""#),
+                Evidence(r#"corpus:table:"LT QO Ord Row""#),
+                Evidence(r#"corpus:"LT BigInt To Option"/Option_FromBigInteger_InRangeAndLacking"#),
             ],
             Gate::ReportLayoutSelectionPartNamesFrom29 => &[
-                Evidence {
-                    file: "metadata/platform-tables/AwTests.al",
-                    lines: "227,243,259,275,291",
-                },
-                Evidence {
-                    file: "reports/AqTests.al",
-                    lines: "275,291",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/PtCloudTables.al",
-                    lines: "109,115,121,129",
-                },
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ObsoletePending"#),
+                Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_Captioned"#),
+                Evidence(r#"corpus:"LT AQ Report Tests"/ExcelLayout_Legacy_DefaultAndLayoutList"#),
+                Evidence(r#"corpus:"LT AQ Report Tests"/Layout_NoSubtype_DefaultAndLayoutList"#),
+                Evidence(r#"corpus:"LT PT Cloud Tables"/TenantReportLayoutSelection_InsertModifyDelete"#),
             ],
             Gate::GetTextArgumentEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/crud/AsGetTextKey.al",
-                    lines: "95,110,152,167",
-                },
-                Evidence {
-                    file: "record/crud/GetWithTextArgument.al",
-                    lines: "103,109,115,150,155",
-                },
+                Evidence(r#"corpus:"LT AS Get Text Key"/IntKey_Letter"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/IntKey_Empty"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/BigKey_Letter"#),
+                Evidence(r#"corpus:"LT AS Get Text Key"/BigKey_Empty"#),
+                Evidence(r#"corpus:"LT GT Get Text"/Get_TextForIntegerKey"#),
+                Evidence(r#"corpus:"LT GT Get Text"/Get_TextVariableDirect"#),
             ],
-            Gate::FieldRowSystemIdFrom28 => &[Evidence {
-                file: "metadata/platform-tables/FieldRowSystemId.al",
-                lines: "56,74,94,115,136,160,163",
-            }],
-            Gate::EmptyTableFindExcludeFlagFrom28 => &[Evidence {
-                file: "errors/last-error/FindEmptyTableExcludeFlag.al",
-                lines: "76",
-            }],
+            Gate::FieldRowSystemIdFrom28 => &[
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_TableBelow65536"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_BaseApplicationTable"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_TableExtensionFields"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_SystemFieldRows"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_SystemTable"#),
+                Evidence(r#"corpus:"LT Y2 Field Row SystemId"/FieldRow_SystemId_FilterAndGetBySystemId"#),
+            ],
+            Gate::EmptyTableFindExcludeFlagFrom28 => {
+                &[Evidence(r#"corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag"#)]
+            }
             Gate::ReportLayoutListColumnsFrom28 => REPORT_LAYOUT_LIST_COLUMNS_EVIDENCE,
-            Gate::MarkedSecondaryKeyMovesFrom28 | Gate::MarkedSecondaryKeyMovesAgainFrom29 => &[Evidence {
-                file: "testpage/Y15ReapplyMarksSecondaryKey.al",
-                lines: "336",
-            }],
+            Gate::MarkedSecondaryKeyMovesFrom28 | Gate::MarkedSecondaryKeyMovesAgainFrom29 => &[Evidence(
+                r#"corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh"#,
+            )],
             Gate::ThreeLineLeavesKeyOnceFrom28 | Gate::ThreeLineLeavesKeyTwiceAgainFrom29 => {
                 THREE_LINE_LEAVES_KEY_EVIDENCE
             }
@@ -877,266 +777,169 @@ impl Gate {
             Gate::MediaFieldRefFilterArgumentEvaluateErrorFrom28 => MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE,
             Gate::RecordRefIsDirtyFrom28 => RECORD_REF_IS_DIRTY_EVIDENCE,
             Gate::ReportPartNamePropertiesFrom29 => &[
-                Evidence {
-                    file: "metadata/platform-tables/BaLayoutNoSubtype.al",
-                    lines: "40,93,102",
-                },
-                Evidence {
-                    file: "reports/AqParts.al",
-                    lines: "10",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportPropsTests.al",
-                    lines: "45,60,75,90,105,120,135,151,169,187,237",
-                },
-                Evidence {
-                    file: "reports/request-page/YRequestPageTests.al",
-                    lines: "398",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportExt.al",
-                    lines: "176,195,216",
-                },
-                Evidence {
-                    file: "reports/runtime/YReportParts.al",
-                    lines: "11",
-                },
+                Evidence(r#"corpus:report:"LT BA NoSub Default Parts""#),
+                Evidence(r#"corpus:"LT BA Layout NoSubtype"/BaLayoutNoSubtype_WordAndRdlc"#),
+                Evidence(r#"corpus:"LT BA Layout NoSubtype"/BaLayoutNoSubtype_WithReportDefaultParts"#),
+                Evidence(r#"corpus:"LT AQ Parts Tests""#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_EnGB_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_JaJP_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_NotSet_XmlAndFormat"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/Props_Metadata_PaperSourcesExternalImagesMultiSheet"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Multi_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Single_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/ExcelLayoutMultipleDataSheets_Unset_Workbook"#),
+                Evidence(r#"corpus:"LT Y Report Props Tests"/AdditionalSearchTermsML_Report_CompilesAndRuns"#),
+                Evidence(r#"corpus:"LT Y Request Page Tests"/RequestPageReports_MetadataRows"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed"#),
+                Evidence(r#"corpus:"LT Y Report Parts Tests""#),
             ],
-            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence {
-                file: "testpage/ABTests.al",
-                lines: "1236",
-            }],
+            Gate::RequestPageExtensionRecordTriggerOrderFrom28 => &[Evidence(
+                r#"corpus:"LT AB Tests"/ReqPagePlainReportOkWithExtensionTriggers"#,
+            )],
             Gate::MetadataNotFoundNamesTheCallerFrom28 => &[
-                Evidence {
-                    file: "reports/layouts-saveas/TValidateLayout.al",
-                    lines: "144,150",
-                },
+                Evidence(r#"corpus:"LT T Validate Layout Tests"/Validate_Static_UnknownReport_Errors"#),
                 // The layout members and DefaultLayout for a missing report id, called from the test method.
-                Evidence {
-                    file: "reports/request-page/P105LytInitSM.al",
-                    lines: "170,187,204,221",
-                },
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_RdlcLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_WordLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_ExcelLayout_FromTestMethod"#),
+                Evidence(r#"corpus:"LT SM LytInit Tests"/MissingId_DefaultLayout_FromTestMethod"#),
             ],
             Gate::FullyQualifiedNameRunAndOpenFrom28 => FULLY_QUALIFIED_NAME_RUN_EVIDENCE,
-            Gate::ControlAddInNotInstantiatedErrorFrom28 => &[Evidence {
-                file: "testpage/ACControlAddIn.al",
-                lines: "99",
-            }],
+            Gate::ControlAddInNotInstantiatedErrorFrom28 => &[Evidence(
+                r#"corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger"#,
+            )],
             Gate::WindowsLanguageRowsFrom29 => &[
-                Evidence {
-                    file: "record/table-properties/Y39WindowsLanguageTable.al",
-                    lines: "31,361",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/AgWindowsLanguage.al",
-                    lines: "58",
-                },
+                Evidence(r#"corpus:"LT Y39 WinLang Table"/Utf8CodePage"#),
+                Evidence(r#"corpus:"LT Y39 WinLang Table"/AddCheckedIds"#),
+                Evidence(r#"corpus:"LT AG Win Lang"/WindowsLanguage_AllRows_CountAndDigest"#),
             ],
-            Gate::DatasetHeaderCompanyAddressLinesFrom29 => &[Evidence {
-                file: "reports/dataset/AhDatasetHeader.al",
-                lines: "9",
-            }],
+            Gate::DatasetHeaderCompanyAddressLinesFrom29 => &[Evidence(r#"corpus:report:"LT AH Header Report""#)],
             Gate::ReportSaveAsInherentPermissionsFrom29 => REPORT_SAVE_AS_INHERENT_PERMISSIONS_EVIDENCE,
             Gate::LegacyStatisticsActionGoneFrom29 => LEGACY_STATISTICS_EVIDENCE,
             Gate::NoCodeunitAfterTestRunAfterFailedOnRunFrom29 => NO_CODEUNIT_AFTER_TEST_RUN_EVIDENCE,
             Gate::ExtensionCodeWithoutBaseTableGrantFrom29 => EXTENSION_CODE_WITHOUT_BASE_TABLE_GRANT_EVIDENCE,
-            Gate::ObsoleteRequiredPendingAttributeFrom29 => &[Evidence {
-                file: "reports/runtime/ACAttributes.al",
-                lines: "146",
-            }],
-            Gate::ModuleInfoAndNavAppResourceMethodsFrom29 => &[Evidence {
-                file: "session-system/ACBc29ModuleNavApp.al",
-                lines: "7",
-            }],
-            Gate::DataSourceAndTestHandlerContextFrom29 => &[Evidence {
-                file: "permissions/ACContexts.al",
-                lines: "10",
-            }],
-            Gate::McpConfigurationFrom29 => &[Evidence {
-                file: "metadata/session-system/Y71McpConfigCard.al",
-                lines: "12",
-            }],
-            Gate::IsolatedStorageIsolationLevelOverloadsFrom29 => &[Evidence {
-                file: "session-system/ACIsolatedStorageIsolation.al",
-                lines: "7",
-            }],
-            Gate::ExtControlBareQuotedSourceNotFoundFrom28 => &[Evidence {
-                file: "testpage/WdBareQuotedField.al",
-                lines: "185",
-            }],
+            Gate::ObsoleteRequiredPendingAttributeFrom29 => {
+                &[Evidence(r#"corpus:"LT AC Attributes"/AC_Attr_RequiredPending"#)]
+            }
+            Gate::ModuleInfoAndNavAppResourceMethodsFrom29 => &[Evidence(r#"corpus:"LT AC ModuleInfo Help""#)],
+            Gate::DataSourceAndTestHandlerContextFrom29 => &[Evidence(r#"corpus:"LT AC Contexts DsCodeunit""#)],
+            Gate::McpConfigurationFrom29 => &[Evidence(r#"corpus:"LT Y71 MCP Config Card""#)],
+            Gate::IsolatedStorageIsolationLevelOverloadsFrom29 => &[Evidence(r#"corpus:"LT AC IsoStorage IsoLevel""#)],
+            Gate::ExtControlBareQuotedSourceNotFoundFrom28 => &[Evidence(
+                r#"corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError"#,
+            )],
             Gate::RecordIsDirtyFrom29 => &[
-                Evidence {
-                    file: "events/binding-senders/WithStatementAmbiguous.al",
-                    lines: "254,266,276,380",
-                },
-                Evidence {
-                    file: "record/ACRecordIsDirty.al",
-                    lines: "7",
-                },
-                Evidence {
-                    file: "record/Y8RecordIsDirtyShapes.al",
-                    lines: "18",
-                },
+                Evidence(r#"corpus:"LT WithAmb"/BN_With_ImplicitWithInTableNoCodeunit"#),
+                Evidence(r#"corpus:"LT BN Implicit Pragma""#),
+                Evidence(r#"corpus:"LT AC Record Is Dirty""#),
+                Evidence(r#"corpus:"LT Y8 Record Is Dirty Shapes""#),
             ],
-            Gate::PartLineBeforeHostKeyFrom28 => &[Evidence {
-                file: "pages/parts/PartLineBeforeHostKey.al",
-                lines: "322",
-            }],
-            Gate::QueryAggregateOverBigInteger => &[Evidence {
-                file: "queries/W7QueryAggregates.al",
-                lines: "148",
-            }],
-            Gate::FromBase64InvalidTextRaises => &[Evidence {
-                file: "types/PVBase64.al",
-                lines: "145",
-            }],
-            Gate::TableFilterEvaluateError => &[Evidence {
-                file: "record/W4PlatformAndMeta.al",
-                lines: "288,298,304,761",
-            }],
+            Gate::PartLineBeforeHostKeyFrom28 => &[Evidence(r#"corpus:page:"LT PYB DL Doc Unlinked""#)],
+            Gate::QueryAggregateOverBigInteger => {
+                &[Evidence(r#"corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger"#)]
+            }
+            Gate::FromBase64InvalidTextRaises => {
+                &[Evidence(r#"corpus:"PV Base64 Probe"/FromBase64_Text_AndEncodings"#)]
+            }
+            Gate::TableFilterEvaluateError => &[
+                Evidence(r#"corpus:"W4 Platform Tests"/TableFilterField_SetFromText"#),
+                Evidence(r#"corpus:"W4 Platform Tests"/TableFilterEvaluate_StoredValue"#),
+            ],
             Gate::ConversionErrorTextsFrom28 => &[
-                Evidence {
-                    file: "pages/enum-setvalue-blank/BeEnumSetValueBlank.al",
-                    lines: "541,760,999,1218",
-                },
-                Evidence {
-                    file: "streams/DdStreamLeads.al",
-                    lines: "540",
-                },
-                Evidence {
-                    file: "errors/error-texts/ErTRuntimeErrors.al",
-                    lines: "13",
-                },
-                Evidence {
-                    file: "http/HttpHeaders.al",
-                    lines: "282,304",
-                },
-                Evidence {
-                    file: "record/crud/RcAGetFind.al",
-                    lines: "200",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/RfTFieldFilters.al",
-                    lines: "118",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/RfTValues.al",
-                    lines: "178",
-                },
-                Evidence {
-                    file: "pages/enum-setvalue-blank/BlankMemberCaptionForms.al",
-                    lines: "179,224,269",
-                },
-                Evidence {
-                    file: "reports/request-page/RequestPageOptionFieldOfGlobalRecord.al",
-                    lines: "205,267,329,393,460",
-                },
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBlank"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantTexts_FromBeta"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FStrict_VariantTexts_FromBlank"#),
+                Evidence(r#"corpus:"LT BE Enum SetValue Tests"/SetValue_FStrict_VariantTexts_FromBeta"#),
+                Evidence(r#"corpus:"LT DD Stream Leads"/Item72_Base64OddInput"#),
+                Evidence(r#"corpus:"LT ErT Runtime Errors"/RecordNotFoundAndExists"#),
+                Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#),
+                Evidence(r#"corpus:"LT RcA GetFind"/Get_Variant_And_Wrong_Arg_Count_Runtime"#),
+                Evidence(r#"corpus:"LT RfT Field Filters"/SetFilter_Errors"#),
+                Evidence(r#"corpus:"LT RfT Values"/Value_Rounding_Decimal"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_NoCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_SpaceCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"PNL Blank Member Captions"/BlankMember_EmptyCaption_ValueAndSetValueInputs"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueMemberNames"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfGlobalRecord_SetValueRefused"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueForms"#),
+                Evidence(r#"corpus:"RPT RpOpt Tests"/RequestPage_EnumFieldOfGlobalRecord_SetValueRefused"#),
+                Evidence(
+                    r#"corpus:"RPT RpOpt Tests"/RequestPage_OptionFieldOfArrayElement_AndPlainVariables_SetValue"#,
+                ),
             ],
             Gate::InterfaceListCodeunitFrom29 => &[
-                Evidence {
-                    file: "codeunits/interfaces/OjT71052.al",
-                    lines: "43",
-                },
-                Evidence {
-                    file: "collections/CsCollections.al",
-                    lines: "332",
-                },
-                Evidence {
-                    file: "collections/CsDictInterface.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT OjT Interface Coll""#),
+                Evidence(r#"corpus:"LT CS Collections"/InterfaceList_AddRange"#),
+                Evidence(r#"corpus:"LT CS Dict Interface""#),
             ],
-            Gate::BigIntegerLiteralInControlExpressionFrom28 => &[Evidence {
-                file: "testpage/CcPageLeads.al",
-                lines: "801",
-            }],
+            Gate::BigIntegerLiteralInControlExpressionFrom28 => {
+                &[Evidence(r#"corpus:"LT CC Page Leads"/Expr_BigIntegerLiteral_Enabled"#)]
+            }
             Gate::ProbedValuesDifferFrom28 => PROBED_VALUES_DIFFER_FROM_28,
             Gate::ProbedValuesDifferFrom29 => PROBED_VALUES_DIFFER_FROM_29,
             Gate::Base64TextIsWindows1252From28 => BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE,
             Gate::TestFieldTypedValueTexts => &[
-                Evidence {
-                    file: "record/testfield/AsTestFieldTexts.al",
-                    lines: "41,60,140,163",
-                },
-                Evidence {
-                    file: "record/testfield/FieldRefTestFieldTypedNumeric.al",
-                    lines: "143,165,175,207",
-                },
-                Evidence {
-                    file: "record/testfield/FieldRefTestFieldTypedOther.al",
-                    lines: "137,159,169,201",
-                },
-                Evidence {
-                    file: "record/testfield/RecordTestFieldTypedOther.al",
-                    lines: "121,139,149,177",
-                },
-                Evidence {
-                    file: "record/testfield/RecordTestFieldWrongTypeGuidOnText.al",
-                    lines: "8,53,60,67,75",
-                },
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte10"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte200"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/PxObserveBytes"#),
+                Evidence(r#"corpus:"LT AS TestField Texts"/Byte7Equal"#),
+                Evidence(r#"corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_Value"#),
+                Evidence(r#"corpus:"LT TFT FRef Numeric"/P189_FldRef_Byte_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT FRef Other"/P189_FldRef_Guid_Value"#),
+                Evidence(r#"corpus:"LT TFT FRef Other"/P189_FldRef_Guid_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT Rec Other"/P189_Rec_Guid_Value"#),
+                Evidence(r#"corpus:"LT TFT Rec Other"/P189_Rec_Guid_WithErrorInfo"#),
+                Evidence(r#"corpus:"LT TFT Wrong Guid on Text""#),
+                Evidence(r#"corpus:"LT TFT Wrong Guid on Text"/P189_RecWrongType_GuidOnText"#),
                 // Corpus bump 24: the Guid and Byte texts again, per value type (a Guid field against a Guid, a Byte on a Number field).
-                Evidence {
-                    file: "record/testfield/RecordTestFieldGroupB.al",
-                    lines: "30,72,78,84",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefTestFieldGroupA.al",
-                    lines: "260,306,312,318",
-                },
-                Evidence {
-                    file: "recordref-fieldref/fieldref/FieldRefTestFieldGroupB.al",
-                    lines: "486,532,538,544",
-                },
+                Evidence(r#"corpus:"LT R RTF B"/Guid_Plain"#),
+                Evidence(r#"corpus:"LT R RTF B"/Guid_ErrorInfo"#),
+                Evidence(r#"corpus:"LT R FRTF A"/Byte_Plain"#),
+                Evidence(r#"corpus:"LT R FRTF A"/Byte_ErrorInfo"#),
+                Evidence(r#"corpus:"LT R FRTF B"/Guid_Plain"#),
+                Evidence(r#"corpus:"LT R FRTF B"/Guid_ErrorInfo"#),
             ],
-            Gate::HttpBlankHeaderNameIsFormatFrom29 => &[Evidence {
-                file: "http/HttpHeaders.al",
-                lines: "304-308",
-            }],
+            Gate::HttpBlankHeaderNameIsFormatFrom29 => &[Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#)],
             Gate::TestRunnerHubRequiredIsolationFrom28 => &[
-                Evidence {
-                    file: "codeunits/run-onrun/QuCommitIsolation.al",
-                    lines: "443,531,724",
-                },
-                Evidence {
-                    file: "codeunits/run-onrun/RqIsolationModes.al",
-                    lines: "357,419,493,578,600,625",
-                },
-                Evidence {
-                    file: "collections/SsCallerModulesTestRunner.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT QU Function A"/QU_F04_NextTestSees"#),
+                Evidence(r#"corpus:"LT QU Function A"/QU_F09_LaterTestSeesCommittedRows"#),
+                Evidence(r#"corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Codeunit B"/RQ_C11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Function A"/RQ_F02_SecondTest"#),
+                Evidence(r#"corpus:"LT RQ Function B"/RQ_F11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT RQ Disabled A"/RQ_D03_StartSession"#),
+                Evidence(r#"corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession"#),
+                Evidence(r#"corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees"#),
+                Evidence(r#"corpus:"LT SS Caller Modules""#),
             ],
             Gate::LicensePermissionTopRangePageFrom28 => &[
-                Evidence {
-                    file: "permissions/permission-sets/SsLicensePermissionObjects.al",
-                    lines: "106,114",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/LicensePermissionRows.al",
-                    lines: "443,448",
-                },
+                Evidence(r#"corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers"#),
+                Evidence(r#"corpus:"LT SS License Permission Top""#),
+                Evidence(r#"corpus:"LT Y4 LicPerm System"/SystemRange_Page"#),
             ],
-            Gate::QueryReadCommittedFrom29 => &[Evidence {
-                file: "queries/TestQueryReadStateContracts.al",
-                lines: "56,120,146,151,155,159",
-            }],
-            Gate::HttpHeaderNameRulesProbedFrom28 => &[Evidence {
-                file: "http/HttpHeaders.al",
-                lines: "282",
-            }],
+            Gate::QueryReadCommittedFrom29 => &[
+                Evidence(r#"corpus:query:"LT TJ ReadState Committed""#),
+                Evidence(r#"corpus:"Probe Query ReadState"/RowsCommitted"#),
+                Evidence(
+                    r#"corpus:"Probe Query ReadState"/ReadStateValues_SeeTheSessionsOwnUncommittedRow_AndTheCommittedOne"#,
+                ),
+            ],
+            Gate::HttpHeaderNameRulesProbedFrom28 => &[Evidence(r#"corpus:"LT HtT Headers Errors"/InvalidNames"#)],
             Gate::PermissionShapeProbesFrom28 => PERMISSION_SHAPE_PROBES_EVIDENCE,
-            Gate::FileDownloadWithoutClientFrom28 => &[Evidence {
-                file: "../al-language-onprem/streams/files/file-type/FileQProbes.al",
-                lines: "92",
-            }],
-            Gate::MediaExportFirstBytesProbedFrom29 => &[Evidence {
-                file: "types/W7Media.al",
-                lines: "134,145",
-            }],
-            Gate::FeatureKeyListChangedFrom28 => &[Evidence {
-                file: "record/TestFieldLenAndFeatureKeyContracts.al",
-                lines: "97",
-            }],
+            Gate::FileDownloadWithoutClientFrom28 => &[Evidence(
+                r#"corpus:"LT Q File Probes"/Download_NoClient_ReturnAndToFile"#,
+            )],
+            Gate::MediaExportFirstBytesProbedFrom29 => {
+                &[Evidence(r#"corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture"#)]
+            }
+            Gate::FeatureKeyListChangedFrom28 => &[Evidence(
+                r#"corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform"#,
+            )],
             Gate::ReportSaveAsDataItemIdentity => REPORT_SAVE_AS_DATA_ITEM_IDENTITY_EVIDENCE,
         }
     }
@@ -1145,237 +948,154 @@ impl Gate {
     fn evidence_of_first_gates(self) -> &'static [Evidence] {
         match self {
             Gate::ReportSaveAsXmlHeaderHasCompanyBlock => &[
-                Evidence {
-                    file: "reports/runtime/BdRegionTests.al",
-                    lines: "125,142,159,176",
-                },
-                Evidence {
-                    file: "text/TestReportSaveAsDatasetContracts.al",
-                    lines: "243",
-                },
-                Evidence {
-                    file: "reports/W3ReportDataset.al",
-                    lines: "164,209",
-                },
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat"#),
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
+                Evidence(r#"corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat"#),
+                Evidence(r#"corpus:"Probe Report SaveAs Dataset"/SaveAs_Xml_WritesAByteOrderMarkDeclarationAndHeader"#),
+                Evidence(r#"corpus:"W3 Dataset Probe"/Header_Values_ReportWithCaption"#),
+                Evidence(r#"corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress"#),
                 // Report.WordXmlPart: ReportCaption and CompanyMetadata in BCReportInformation from BC 29 (corpus PR 1145).
-                Evidence {
-                    file: "reports/WordXmlPartNames.al",
-                    lines: "647,663,679",
-                },
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformation_Plain"#),
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformationTail_Plain"#),
+                Evidence(r#"corpus:"LT WXP Tests"/WordXmlPart_ReportInformationTail2_Plain"#),
             ],
             Gate::OtherRecordOptionCaptionFrom29 => &[
-                Evidence {
-                    file: "pages/controls/SaOtherRecordControl.al",
-                    lines: "284,290,295,300",
-                },
+                Evidence(r#"corpus:"LT SA OR Tests"/SA_Option_EveryMember"#),
                 // A control bound to another record's Option field: the caption from BC 29 (corpus PR 1135, al-runner issue 7005).
-                Evidence {
-                    file: "pages/controls/OtherRecordOptionMembers.al",
-                    lines: "154,163,203,212",
-                },
+                Evidence(r#"corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values"#),
+                Evidence(r#"corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_TwoRows_AfterNext_Values"#),
             ],
-            Gate::EmptyActionViewEveryRowFrom28 | Gate::EmptyActionViewOneRowAgainFrom29 => &[Evidence {
-                file: "pages/actions/ActionFilterEmptyView.al",
-                lines: "236,261,287,310,332,353,376,404",
-            }],
+            Gate::EmptyActionViewEveryRowFrom28 | Gate::EmptyActionViewOneRowAgainFrom29 => &[
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_Moves"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_GoTo"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateTrue_GoTo"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateTrue"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_ThenCleared_UpdateFalse"#),
+                Evidence(r#"corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_ThenCleared_UpdateTrue"#),
+            ],
             Gate::DefaultInterfaceMethodsFrom29 => &[
-                Evidence {
-                    file: "codeunits/CwDefaultInterfaceMethods.al",
-                    lines: "19",
-                },
+                Evidence(r#"corpus:"LT CW Default Methods""#),
                 // `this.Member()` in a default interface body (corpus PR 1118).
-                Evidence {
-                    file: "codeunits/interfaces/R6924dThisInDefaultBody.al",
-                    lines: "11",
-                },
+                Evidence(r#"corpus:"LT R6924d This Default""#),
             ],
-            Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28 => &[Evidence {
-                file: "recordref-fieldref/N582EvalFieldRefUnused.al",
-                lines: "264,273,282",
-            }],
-            Gate::MovedOntoDeletedStaysFrom28 | Gate::MovedOntoDeletedRefreshesAgainFrom29 => &[Evidence {
-                file: "pages/deleted-rows/Y80GoneRows.al",
-                lines: "1677,1715,1785,1854,1922,1960,1998,2068,2137,2205",
-            }],
+            Gate::GuidFieldRefEvaluateFalseClearsLastErrorFrom28 => &[Evidence(
+                r#"corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Guid_ResultUsedAndFormat9"#,
+            )],
+            Gate::MovedOntoDeletedStaysFrom28 | Gate::MovedOntoDeletedRefreshesAgainFrom29 => &[
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_FirstOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_LastOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_NextOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_PreviousOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_FirstOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_LastOntoDeleted"#),
+                Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_GoToKeyDeleted"#),
+            ],
             Gate::PlatformMetadataColumnsFrom29 => &[
                 // The Tenant Report Layout columns "Layout Status" and "Layout Subtype" (corpus bump to bbfbf855).
-                Evidence {
-                    file: "reports/runtime/Y6TenantReportLayoutRows.al",
-                    lines: "157,249,311",
-                },
+                Evidence(r#"corpus:"LT Y6 Tenant Report Layout"/W5ExpectExtra"#),
+                Evidence(r#"corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_AllFields"#),
+                Evidence(
+                    r#"corpus:"LT Y6 Tenant Report Layout"/W5_TenantReportLayout_MicrosoftReport_ItsOwnWordLayoutStream"#,
+                ),
                 // Stored layout length of an Insert on Tenant Report Layout from resource layouts (al-runner issue 6924; corpus PR 1194).
-                Evidence {
-                    file: "reports/runtime/TrlResourceRows.al",
-                    lines: "256,265,343",
-                },
-                Evidence {
-                    file: "metadata/platform-tables/Y35UserNameFieldRows.al",
-                    lines: "86,104,144",
-                },
-                Evidence {
-                    file: "record/system-fields/W6SystemFieldStamps.al",
-                    lines: "182",
-                },
-                Evidence {
-                    file: "metadata/W6AllObj.al",
-                    lines: "207,212",
-                },
-                Evidence {
-                    file: "metadata/W6FieldKeyRows.al",
-                    lines: "167,262",
-                },
-                Evidence {
-                    file: "metadata/W6TableCodeunitMetadata.al",
-                    lines: "258",
-                },
-                Evidence {
-                    file: "recordref-fieldref/recordref/P92Fields.al",
-                    lines: "72",
-                },
+                Evidence(r#"corpus:"LT TRL Resource Rows"/Insert_Word_Bindings_OwnReport"#),
+                Evidence(r#"corpus:"LT TRL Resource Rows"/Insert_Excel_OwnReport"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_Customer"#),
+                Evidence(r#"corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_FilteredScans"#),
+                Evidence(r#"corpus:"W6 System Field Stamps"/BsSystemNameFields"#),
+                Evidence(r#"corpus:"W6 AllObj Probe"/ColumnNames_AllObj_And_AllObjWithCaption"#),
+                Evidence(r#"corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers"#),
+                Evidence(r#"corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches"#),
+                Evidence(r#"corpus:"W6 Table Codeunit Meta"/ColumnNames_TableMetadata_And_CodeunitMetadata"#),
+                Evidence(r#"corpus:"LT P92 Fields"/FieldExist_ByNumber"#),
                 // The four user-name system fields in the Field rows of a table (corpus bump 54).
-                Evidence {
-                    file: "types/AjMisc.al",
-                    lines: "612,626,640",
-                },
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion"#),
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension"#),
+                Evidence(r#"corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control"#),
                 // A temporary copy of the Field row of a user-name system field (al-runner issue 6313; the file is `#if BC29PLUS`).
-                Evidence {
-                    file: "metadata/WcFieldRowCopy.al",
-                    lines: "9",
-                },
+                Evidence(r#"corpus:"LT WC Field Row Copy""#),
                 // FieldRef of the user-name system field SystemCreatedByUserName (field 2000000005).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/Y66FieldRefLengthTypes.al",
-                    lines: "99,107",
-                },
+                Evidence(r#"corpus:"LT Y66 FieldRef Length Types"/Y66_FieldRefLength_SystemFields"#),
             ],
             Gate::AutoFormatAmountFieldRoundsFrom28 => &[
-                Evidence {
-                    file: "format-evaluate/format-matrix/FMFields.al",
-                    lines: "235,273",
-                },
-                Evidence {
-                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
-                    lines: "123,125",
-                },
-                Evidence {
-                    file: "format-evaluate/AtPrecisionStandardFormat2.al",
-                    lines: "684,697,749,762",
-                },
-                Evidence {
-                    file: "text/text-methods/RwDecimalFieldPlaces.al",
-                    lines: "99,104,127,132,155,160,183,188",
-                },
+                Evidence(r#"corpus:"LT FM Fields Tests"/StrSubstNo_Format_DecimalField_DecAf1"#),
+                Evidence(r#"corpus:"LT FM Fields Tests"/StrSubstNo_Format_DecimalField_DecAf1Places"#),
+                Evidence(r#"corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions"#),
+                Evidence(r#"corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs"#),
+                Evidence(r#"corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_DeDe"#),
+                Evidence(r#"corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord"#),
                 // The amount field (AutoFormatType 1) under the digit codes of a partner app's fixed-width string
                 // (al-runner issue 6901; corpus PR 1104).
-                Evidence {
-                    file: "language/R6901DecimalFieldFormat.al",
-                    lines: "104,110,116,133",
-                },
+                Evidence(r#"corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_B"#),
+                Evidence(r#"corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_C"#),
                 // AutoFormatType 1, 4 and 5 without an expression, in StrSubstNo and Format (al-builtins format_auto_format_field).
-                Evidence {
-                    file: "text/text-methods/SaUnitAmountSubst.al",
-                    lines: "193,199,204,216",
-                },
+                Evidence(r#"corpus:"LT SA UA Tests"/SA_UA_Subst_1234_5"#),
                 // The same amount field with DecimalPlaces 0:3: Format and the decimalformatter of its SaveAs Xml column
                 // (corpus bump to 2d500123).
-                Evidence {
-                    file: "reports/dataset/ReportColumnFormatsHeaderRest.al",
-                    lines: "122,127",
-                },
+                Evidence(r#"corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions"#),
             ],
-            Gate::DotNetRuntime10From29 => &[Evidence {
-                file: "../al-language-onprem-dotnet/dotnet/runonclient/BgRunOnClient.al",
-                lines: "443",
-            }],
-            Gate::ExceptionTraceValueTaskFrameFrom29 => &[Evidence {
-                file: "../al-language-onprem-dotnet/dotnet/dotnet/AzLastErrorObject.al",
-                lines: "212",
-            }],
+            Gate::DotNetRuntime10From29 => &[Evidence(
+                r#"corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables"#,
+            )],
+            Gate::ExceptionTraceValueTaskFrameFrom29 => {
+                &[Evidence(r#"corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit"#)]
+            }
             Gate::OptionFieldRefSetEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/table-properties/UTableCdsOrdinals.al",
-                    lines: "170,175",
-                },
+                Evidence(r#"corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters"#),
                 // FieldRef.Validate of an Option field from a text that is not a value.
-                Evidence {
-                    file: "text/text-methods/Y49FieldRefIntoText.al",
-                    lines: "307",
-                },
+                Evidence(r#"corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate"#),
                 // FieldRef.Value := a member name, caption or translation of an Option field, in session language 1033 and 2067.
-                Evidence {
-                    file: "format-evaluate/EnumCaptionReaders.al",
-                    lines: "1135,1144,1153,1172,1181",
-                },
+                Evidence(r#"corpus:"LT ECR Enum Readers"/ECR_FieldRefValue_1033"#),
+                Evidence(r#"corpus:"LT ECR Enum Readers"/ECR_FieldRefValue_2067"#),
             ],
-            Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28 => &[Evidence {
-                file: "text/text-methods/Y49FieldRefIntoText.al",
-                lines: "307",
-            }],
+            Gate::EnumFieldRefValidateCaptionEvaluateErrorFrom28 => {
+                &[Evidence(r#"corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate"#)]
+            }
             Gate::FieldRefTextNumberEvaluateErrorFrom28 => &[
-                Evidence {
-                    file: "record/table-properties/UTableCdsOrdinals.al",
-                    lines: "170,175",
-                },
+                Evidence(r#"corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters"#),
                 // The number types (and Boolean, Date, Guid and Option at :294) set from a text through FieldRef.Value.
-                Evidence {
-                    file: "recordref-fieldref/fieldref/TestFieldRefValue.al",
-                    lines: "215,242,294",
-                },
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoInteger_ErrorText"#),
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoNumberTypes"#),
+                Evidence(r#"corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption"#),
                 // FieldRef.Value of an Integer, Text, Date or Guid field into a Blob: the Evaluate error from BC 28, the
                 // conversion error before (al-builtins `fieldref_value_text.rs` fieldref_value_into_blob).
-                Evidence {
-                    file: "types/operators-expressions/Y71ValueConversions.al",
-                    lines: "501,511,521,531",
-                },
+                Evidence(r#"corpus:"LT Y71 Value Conversions"/Blob_FromFieldRefValueOfOtherTypes"#),
                 // FieldRef.Validate and FieldRef.Value of an Integer field from a FieldRef holding a text.
-                Evidence {
-                    file: "recordref-fieldref/recordref/Y47ValidateFieldRef.al",
-                    lines: "308,339",
-                },
+                Evidence(r#"corpus:"LT Y47 Validate FieldRef"/Y47_ValidateFieldRef_Matrix"#),
+                Evidence(r#"corpus:"LT Y47 Validate FieldRef"/Y47_ValueFieldRef"#),
                 // FieldRef.Validate and FieldRef.Value := of a Variant of each kind into each field type that cannot convert it:
                 // the Variant's Format text evaluated into the field's type from BC 28, a conversion error before (al-builtins
                 // `fieldref_variant_cells.rs`).
-                Evidence {
-                    file: "recordref-fieldref/fieldref/Y67FieldRefValidateVariant.al",
-                    lines: "368,383,388",
-                },
+                Evidence(r#"corpus:"LT Y67 FV Tests"/Validate_Into_Int_A"#),
+                Evidence(r#"corpus:"LT Y67 FV Tests"/Validate_Into_Int_B"#),
                 // Record.Validate with a Variant converts as FieldRef.Validate does: the same error texts per version.
-                Evidence {
-                    file: "record/validate/RecordValidateVariant.al",
-                    lines: "373,394,415",
-                },
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_2"#),
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_3"#),
+                Evidence(r#"corpus:"REC Validate Variant Tests"/RecordValidate_Into_Int_4"#),
             ],
-            Gate::EnvironmentPreviewRingsFrom28 => &[Evidence {
-                file: "types/PVEnvironment.al",
-                lines: "35,55",
-            }],
+            Gate::EnvironmentPreviewRingsFrom28 => &[
+                Evidence(r#"corpus:"PV Environment Probe"/TryPreview"#),
+                Evidence(r#"corpus:"PV Environment Probe"/EnvironmentInformation_PreviewRings"#),
+            ],
             Gate::FieldClassKeyFieldReferenceFrom28 => &[
-                Evidence {
-                    file: "format-evaluate/SoEvaluateSystemOptions.al",
-                    lines: "3560,3657,3669,3674,3679,3685,3692,3699,3706,3713,3743",
-                },
-                Evidence {
-                    file: "format-evaluate/SoEvaluateSystemOptionsHidden.al",
-                    lines: "1646,1691,1733",
-                },
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/Numbers"#),
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/StatementErrors"#),
+                Evidence(r#"corpus:"LT SO Eval FieldClass"/Format9"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_StatementBlanksText"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_StatementBlanksNumber"#),
+                Evidence(r#"corpus:"LT SO Eval Hidden Members"/FieldClass_UnnamableNames1"#),
             ],
             Gate::JsonSelectTokensListFrom28 => &[
-                Evidence {
-                    file: "json/DcJsonLeads.al",
-                    lines: "388",
-                },
-                Evidence {
-                    file: "json/AyJsonTokenSelectTokens.al",
-                    lines: "12",
-                },
-                Evidence {
-                    file: "json/json/SelectTokensList.al",
-                    lines: "8",
-                },
-                Evidence {
-                    file: "json/DbJPathLeads.al",
-                    lines: "379",
-                },
+                Evidence(r#"corpus:"LT DC Token SelectTokens""#),
+                Evidence(r#"corpus:"LT AY JsonToken SelectTokens""#),
+                Evidence(r#"corpus:"LT S Array SelectTokens""#),
+                Evidence(r#"corpus:"LT DB JPath Leads"/Y47_TokenFilter"#),
             ],
             _ => unreachable!("evidence_of_first_gates: a gate its match does not list"),
         }
@@ -1394,7 +1114,7 @@ pub fn has(target: Option<&Target>, gate: Gate) -> bool {
     target.is_none_or(|t| t.has(gate))
 }
 
-/// Which list of Feature Key rows a target has (record/PFFeatureKeyColumns.al:41-94 keys them on the version of the
+/// Which list of Feature Key rows a target has (corpus:"PF Feature Key Probe"/ExpectedRows keys them on the version of the
 /// application): 27.0 (`RowsA`), 27.3 and 27.5 (`RowsB`), 28.0 (`RowsC`), 28.1 to 28.5 (`RowsD`, al-runner issue 5790) and
 /// 29.0 (`RowsE`) on every platform build (FeatureKeyRowsReads290.al:41, platform 29.0.55782). The 14-row list
 /// follows the platform build, not the application minor (corpus PR 1484, assumption feature-key-rows-container-measured):
@@ -1443,7 +1163,7 @@ fn platform_build_29_0(platform: Option<&str>) -> Option<u32> {
 /// the result of the TryFunction: 'RunTests' (the classic runner "Test Runner - Mgt.") on BC 27.5, 'RootMethodScope' (the
 /// TestRunnerHub runner) on 28.5 and 29.0. The corpus masks the name in its asserts; the measured names are recorded in
 /// corpus commit ff42e3d3 ("CU: mask the test-runner scope name in the TryFunction write errors", BC 27.5 full run
-/// 39322214364) and in errors/CuTryTests.al:236-238 and CuCommitTests.al:437-439. Not a [`Gate`]: the corpus
+/// 39322214364) and in corpus:"LT CU Try Tests"/MaskRunnerScope and CuCommitTests.al:437-439. Not a [`Gate`]: the corpus
 /// has no `#if` guard for it. A major that was not measured inherits the nearest measured one; no target means the
 /// newest behaviour, as [`has`] does.
 pub fn test_runner_root_scope(target: Option<&Target>) -> Resolved<&'static str> {
@@ -1458,7 +1178,7 @@ pub fn test_runner_root_scope(target: Option<&Target>) -> Resolved<&'static str>
 /// What the dev-endpoint test runner (TestRunnerHub, the runner VS Code uses) does with a UI call that no handler takes,
 /// for `al-runner test --dev-endpoint-ui` (al-runner issue 3697): `false` when it fails the call with "Unhandled UI"
 /// as Microsoft's Test Runner app does (BC 27.5), `true` when it answers it (BC 28.5, BC 29), a major that was not measured inherits the nearest one below it. BC 27 and 28 were measured on Windows containers, BC 29 on the SaaS Dev sandbox (real BC 29, same values as
-/// 28.5; owner decision 2026-11-01), all in corpus pages/UiHandlerModes.al:129
+/// 28.5; owner decision 2026-11-01), all in corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues
 /// (DevEndpointTestRunner_MeasuredValues). Not a
 /// [`Gate`]: the corpus CI cannot run that runner, so no file has an `#if` guard for it.
 pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
@@ -1473,7 +1193,7 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
 /// [`Gate::OtherRecordOptionCaptionFrom29`] are confirmed on Windows for `bc_major`: BC 28.5 on a Windows OnPrem container
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/
-/// OtherRecordOptionMembers.al:146, corpus PR 1135; SaOtherRecordControl.al:13-15). BC 27 is measured on the
+/// corpus:"PAG OtherRecOpt Tests"/OtherRecordOption_OneRow_Values, corpus PR 1135; the file header of corpus:"LT SA OR Tests"). BC 27 is measured on the
 /// Linux CI legs only, a Linux suspect: not confirmed.
 pub fn other_record_option_member_names_confirmed(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[(Span::major(27), false), (Span::major(28), true)];
@@ -1505,279 +1225,187 @@ pub fn platform_table_scopes_known(bc_major: Option<u32>) -> bool {
 
 /// The evidence of [`Gate::ProbedValuesDifferFrom28`], out of `Gate::evidence` to keep that function short.
 const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
-    Evidence {
-        file: "recordref-fieldref/fieldref/Y80UserNameFieldExist.al",
-        lines: "54,73,98,130,199",
-    },
-    Evidence {
-        file: "pages/deleted-rows/Y80GoneRows.al",
-        lines: "1699,1738,1745,1752,1759",
-    },
-    Evidence {
-        file: "streams/CjWordSections.al",
-        lines: "149,166",
-    },
-    Evidence {
-        file: "reports/runtime/BdRegionTests.al",
-        lines: "143,235,279,340,367,394",
-    },
-    Evidence {
-        file: "pages/cue-visible/Y65CueVisible.al",
-        lines: "314",
-    },
-    Evidence {
-        file: "record/system-fields/Y64UserNameFilters.al",
-        lines: "39,46",
-    },
-    Evidence {
-        file: "metadata/session-system/Y35AgentApi.al",
-        lines: "39",
-    },
-    Evidence {
-        file: "record/flowfields/Y20FlowFieldLookupEnumIntoOption.al",
-        lines: "190",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/AMReportOutputTests.al",
-        lines: "286",
-    },
-    Evidence {
-        file: "reports/layouts-saveas/AMRdlcOutput.al",
-        lines: "313,386",
-    },
-    Evidence {
-        file: "format-evaluate/CqOddLeadObjects.al",
-        lines: "40,52",
-    },
-    Evidence {
-        file: "types/CqOddLeads.al",
-        lines: "259,289",
-    },
-    Evidence {
-        file: "http/CzHttpOutbound.al",
-        lines: "268",
-    },
-    Evidence {
-        file: "queries/CfQueryLeads.al",
-        lines: "283",
-    },
-    Evidence {
-        file: "types/operators-expressions/BuPropertyConversions.al",
-        lines: "25,83",
-    },
-    Evidence {
-        file: "record/PnABlobLength.al",
-        lines: "34",
-    },
-    Evidence {
-        file: "types/PnACalcFieldsBC29.al",
-        lines: "87,253",
-    },
-    Evidence {
-        file: "session-system/PnBRecordMisc.al",
-        lines: "627",
-    },
-    Evidence {
-        file: "text/PnBReportSaveAs.al",
-        lines: "103,143,417",
-    },
-    Evidence {
-        file: "recordref-fieldref/PnC21Metadata.al",
-        lines: "255,427",
-    },
-    Evidence {
-        file: "streams/PnE06Media.al",
-        lines: "23",
-    },
-    Evidence {
-        file: "types/enum-option/PnE13EnumConv.al",
-        lines: "159",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/P92Fields.al",
-        lines: "31",
-    },
-    Evidence {
-        file: "reports/dataset/ReportDatasetHeaderRaw.al",
-        lines: "192,197,202,207,212,217,222,227,232,237,242",
-    },
-    Evidence {
-        file: "testpage/F3ValidationAddinFilter.al",
-        lines: "409,447",
-    },
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_OwnTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_BaseApplicationTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_TemporaryAndGetTable"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_FieldExist_VirtualAndPlatformTables"#),
+    Evidence(r#"corpus:"LT Y80 UN Tests"/Y80_UserNameFields_FieldRefProperties"#),
+    Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted"#),
+    Evidence(r#"corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted"#),
+    Evidence(r#"corpus:"LT CJ Word Sections Tests"/SectionBreaks_WordMergeDataItem_Pdf"#),
+    Evidence(r#"corpus:"LT CJ Word Sections Tests"/SectionBreaks_NoWordMergeDataItem"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat"#),
+    Evidence(r#"corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat"#),
+    Evidence(r#"corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions"#),
+    Evidence(r#"corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_Exist"#),
+    Evidence(r#"corpus:"LT Y64 UN Filter Tests"/Seed"#),
+    Evidence(r#"corpus:"LT Y35 Agent Api Runner"/OnRun"#),
+    Evidence(r#"corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result"#),
+    Evidence(r#"corpus:"LT AM Report Output Tests"/ProbeWithError"#),
+    Evidence(r#"corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsPdf"#),
+    Evidence(r#"corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused"#),
+    Evidence(r#"corpus:table:"LT CQ Flow""#),
+    Evidence(r#"corpus:"LT CQ Odd Leads"/Item38_BigIntegerSumIntoIntegerFlowField"#),
+    Evidence(r#"corpus:"LT CQ Odd Leads"/Item38_BigIntegerIntoIntegerAndEnumFlowFields"#),
+    Evidence(r#"corpus:"LT CZ Http Outbound"/EchoHasAuth"#),
+    Evidence(r#"corpus:"LT CF Query Leads"/TryReadReverseText"#),
+    Evidence(r#"corpus:table:"LT BU Conv Row""#),
+    Evidence(r#"corpus:"LT BU Property Conversions"/CountById"#),
+    Evidence(r#"corpus:"LT PnA Blob Length"/Length_ByStoredSize"#),
+    Evidence(r#"corpus:"LT PnA CF Tests""#),
+    Evidence(r#"corpus:"LT PnA CF Tests"/TypeMismatch_BigIntegerAndInteger"#),
+    Evidence(r#"corpus:"LT PnB Counter""#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Header_RawBytes"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Header_Lines"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable"#),
+    Evidence(r#"corpus:"LT PnC Meta Report"/ReportMetadata_Defaults"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/Field_Rows_Of_Own_Table"#),
+    Evidence(r#"corpus:"LT PnE Media Import""#),
+    Evidence(r#"corpus:"LT PnE Enum Convert"/BigInteger_IntoEnum"#),
+    Evidence(r#"corpus:"LT P92 Fields"/FieldExist_ByNumber"#),
+    Evidence(r#"corpus:"LT Hdr Lines"/Lines_Window2"#),
+    Evidence(r#"corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure"#),
+    Evidence(r#"corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls"#),
     // Corpus bump to 2c02f723: the Html a Word layout converts to carries the converter's version (Aspose.Words 26.8.0 on
-    // BC 29, 26.10.0 on 27 and 28), so its char count and hash differ from BC 29 (RxHtmlHashTests.al:10-13).
-    Evidence {
-        file: "reports/html-email-body/RxHtmlHashTests.al",
-        lines: "156,181,203,230,266,277,285,306,327,348,370,407,422,445,460,484,495",
-    },
+    // BC 29, 26.10.0 on 27 and 28), so its char count and hash differ from BC 29 (the file header of corpus:"RX Html Hash Tests").
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordDefault_OneRow"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordDefault_ThreeRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordAlpha_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_WordRgba_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_TenantGuid_WordRgba_SameAsOwnLayout"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_TwoItems_ParentChild"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_ExtColumn"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_LegacyDefaultLayoutWord"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Hash_Values_DecimalDateSpecialChars"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_OneRow"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_ThreeRows"#),
+    Evidence(r#"corpus:"RX Html Hash Tests"/Bound_RowCountChangesHash"#),
     // Corpus bump to 8fcde9a6: the Html of Word layouts with a styles, theme, numbering or header part, a caption and a BlankZero
-    // column carries the converter's version too (Aspose.Words 26.8.0 on BC 29, 26.10.0 on 27 and 28; RxHtmlWidenTests.al:20-21).
-    Evidence {
-        file: "reports/html-email-body/RxHtmlWidenTests.al",
-        lines: "411,416,421,426,452,457,462,467,494,499,504,509,537,542,547,552,582,587,592,597,628,633,638,643,655,682,687,692,697",
-    },
+    // column carries the converter's version too (Aspose.Words 26.8.0 on BC 29, 26.10.0 on 27 and 28; the file header of corpus:"RX Html Widen Tests").
+    Evidence(r#"corpus:"RX Html Widen Tests"/Plain_TwoRows"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Theme_FontScheme"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Numbering_BulletList_NoTabs"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Header_FromSectPr"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout"#),
+    Evidence(r#"corpus:"RX Html Widen Tests"/BlankZero_IntegerZero"#),
     // Corpus bump to 2c02f723: on BC 29 a temporary ListPart of a Document reads its rows a third time after an action and runs
-    // OnAfterGetCurrRecord on its empty rows after Next (HiddenPartJournalShape.al:20-22).
-    Evidence {
-        file: "testpage/parts/HiddenPartJournalShape.al",
-        lines: "557,591,625,659,697",
-    },
+    // OnAfterGetCurrRecord on its empty rows after Next (the file header of corpus:"PG6 HJ Journal Shape").
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByVarThenNextClose"#),
+    Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose"#),
     // Corpus bump to 2c02f723: the Media row of an app's baseline JPEG logo has the Mime Type image/jpeg from BC 29.
-    Evidence {
-        file: "../al-language-onprem/session-system/UsAppLogoJpeg.al",
-        lines: "111",
-    },
+    Evidence(r#"corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE"#),
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
     // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
     // exist from BC 28 only (:255-405).
-    Evidence {
-        file: "streams/Base64LineBreaks.al",
-        lines: "200,212,255",
-    },
-    Evidence {
-        file: "format-evaluate/format-matrix/FMOptionBlankField.al",
-        lines: "254,519,784",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefFilterEmptyText.al",
-        lines: "235",
-    },
-    Evidence {
-        file: "recordref-fieldref/fieldref/FieldRefFilterMatrix.al",
-        lines: "440,445,618,623,796,801,974,979,1000,1503,1508,1513,1518,1537,1700,1705,1710,1715,1734,1890,1895,1900,1905,1924,2080,2085,2090,2095,2114,2447,2452,2473,2629,2634,2655,2811,2816,2837,3166,3171,3176,3181,3186,3191,3196,3213,3218,3223,3385,3390,3395,3400,3577,3582,3587,3592",
-    },
-    Evidence {
-        file: "pages/run-modal/Y74FqnRunForms.al",
-        lines: "7",
-    },
-    Evidence {
-        file: "pages/new-host-key-entry/Y80NewHostKey.al",
-        lines: "243,287,331,375,429,483,527,571,678,722,766,810,864,960,1004",
-    },
-    Evidence {
-        file: "record/testfield/FieldRefTestFieldMismatchedType.al",
-        lines: "213,302,354",
-    },
-    Evidence {
-        file: "record/Y70Probes.al",
-        lines: "461,466,471,497,502,809",
-    },
-    Evidence {
-        file: "pages/values-allowed-table-field/Y65ValuesAllowedTableField.al",
-        lines: "258,284,402,428,546",
-    },
-    Evidence {
-        file: "record/load-fields/P81LoadFields.al",
-        lines: "1337,1347",
-    },
-    Evidence {
-        file: "reports/runtime/Y68SelfClosingParams.al",
-        lines: "357",
-    },
-    Evidence {
-        file: "collections/CsCollections.al",
-        lines: "594,607",
-    },
-    Evidence {
-        file: "testpage/AoTests.al",
-        lines: "786",
-    },
-    Evidence {
-        file: "events/platform-triggers/PeVTests.al",
-        lines: "725",
-    },
-    Evidence {
-        file: "pages/controls/PxControls.al",
-        lines: "1115,1118,1125,1128",
-    },
-    Evidence {
-        file: "http/client/LtDaSendFailure.al",
-        lines: "10,140",
-    },
-    Evidence {
-        file: "record/BfInstallTests.al",
-        lines: "84,89,124,131",
-    },
-    Evidence {
-        file: "queries/AzQueryTests.al",
-        lines: "262,284,291",
-    },
-    Evidence {
-        file: "metadata/platform-tables/AwTests.al",
-        lines: "229,245,261,277,293,611",
-    },
-    Evidence {
-        file: "types/PnACalcFieldsBC29.al",
-        lines: "210",
-    },
-    Evidence {
-        file: "testpage/PnBPages.al",
-        lines: "297",
-    },
-    Evidence {
-        file: "text/PnBReportSaveAs.al",
-        lines: "185,291",
-    },
-    Evidence {
-        file: "recordref-fieldref/PnC21Metadata.al",
-        lines: "297,385,468",
-    },
-    Evidence {
-        file: "streams/PnE06Media.al",
-        lines: "65",
-    },
-    Evidence {
-        file: "pages/run-modal/P82TestField.al",
-        lines: "77,208",
-    },
-    Evidence {
-        file: "recordref-fieldref/recordref/P92DirtyRef.al",
-        lines: "8",
-    },
-    Evidence {
-        file: "recordref-fieldref/P107RecRefNames.al",
-        lines: "99",
-    },
-    Evidence {
-        file: "record/testfield/P96ErrorInfo.al",
-        lines: "142",
-    },
-    Evidence {
-        file: "record/testfield/P96Temporal.al",
-        lines: "171",
-    },
-    Evidence {
-        file: "streams/StTCopyBlob.al",
-        lines: "451,456,462,484",
-    },
-    Evidence {
-        file: "errors/last-error/FindEmptyTableExcludeFlag.al",
-        lines: "76",
-    },
-    Evidence {
-        file: "metadata/platform-tables/PlatformMetadataColumnValues.al",
-        lines: "220",
-    },
-    Evidence {
-        file: "record/captions/QdCaptionClassAreas.al",
-        lines: "808",
-    },
+    Evidence(r#"corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall"#),
+    Evidence(r#"corpus:"B64 LineBreaks InStream"/ByteCodes"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_FS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_MS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT OB Field"/OptionBlank_LS_Field_Evaluate"#),
+    Evidence(r#"corpus:"LT FRF Filter Empty Text"/FieldRef_SetFilter_EmptyQuotesOnBlob"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Int_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Big_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dec_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dur_Args"#),
+    Evidence(r#"corpus:"LT FRM Numeric Tests"/Filter_Dur_Range"#),
+    Evidence(r#"corpus:"LT FRM Text Tests"/Filter_Guid_Args"#),
+    Evidence(r#"corpus:"LT FRM Text Tests"/Filter_Guid_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Date_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Date_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Time_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_Time_Range"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_DateTime_Args"#),
+    Evidence(r#"corpus:"LT FRM DateTime Tests"/Filter_DateTime_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Bool_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Bool_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Opt_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Opt_Range"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Enum_Args"#),
+    Evidence(r#"corpus:"LT FRM Scalar Tests"/Filter_Enum_Range"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Blob_Args"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Blob_Range"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_Media_Args"#),
+    Evidence(r#"corpus:"LT FRM Binary Tests"/Filter_MediaSet_Args"#),
+    Evidence(r#"corpus:"LT Y74 Fqn Run Tests""#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NoThenName"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_GroupThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameLineThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameNoThenLine"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameThenLineOnly"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_LineOnlyThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Card_NameNoLineTwo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NoThenName"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_GroupThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameLineThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameNoThenLine"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_LineOnlyThenNo"#),
+    Evidence(r#"corpus:"LT Y80 NH Tests"/Y80_NH_Doc_NameNoLineTwo"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnTextField"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnIntegerField"#),
+    Evidence(r#"corpus:"LT TFT FRef Mismatch"/P189_FldRefMismatch_OnTemporalAndBool"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/RecordGet_TextOnIntegerKey"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/RecordGet_TextOnBigIntegerKey"#),
+    Evidence(r#"corpus:"LT Y70 Probes"/FieldRow_SystemFieldSystemId"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Card_OptionAndInteger"#),
+    Evidence(r#"corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_List_EnumTextAndInteger"#),
+    Evidence(r#"corpus:"LT P81 LoadFields"/Y64_ModifyAll_PartialRecord_UnloadedField"#),
+    Evidence(r#"corpus:"LT Y68 SC Tests"/Q1_Execute_Filled_AllTypes"#),
+    Evidence(r#"corpus:"LT CS Collections"/List_OfRecordRef"#),
+    Evidence(r#"corpus:"LT AO TestPage Probes"/AddinProcedureFromAction"#),
+    Evidence(r#"corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal"#),
+    Evidence(r#"corpus:"LT PX Nav Tests"/PX_Lookup_LkOtherTable"#),
+    Evidence(r#"corpus:"LT DA Send Failure""#),
+    Evidence(r#"corpus:"LT DA Policy AllowAll""#),
+    Evidence(r#"corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest"#),
+    Evidence(r#"corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder"#),
+    Evidence(r#"corpus:"LT AZ Query Tests"/RecordIdColumn_SetFilter"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsTrue"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsFalse"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ExcelSheetsOmittedNoCaption"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_ObsoletePending"#),
+    Evidence(r#"corpus:"LT AW Layout Tests"/LayoutList_Captioned"#),
+    Evidence(r#"corpus:"LT AW Agent Tests"/AgentCreationControl_Rows"#),
+    Evidence(r#"corpus:"LT PnA CF Tests"/SystemRowVersion_Aggregates_FullText"#),
+    Evidence(r#"corpus:"LT PnB Page Ext"/DateControl_IsoAndShorthands"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Rows_BlockAfterHeader"#),
+    Evidence(r#"corpus:"LT PnB SaveAs Xml"/Names_SpacesAndParentheses"#),
+    Evidence(r#"corpus:"LT PnC Meta Report"/QueryMetadata_NonApi"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/Key_Rows_Of_Own_Table"#),
+    Evidence(r#"corpus:"LT PnC Meta Page Key"/XmlPortMetadata_Encoding"#),
+    Evidence(r#"corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison"#),
+    Evidence(r#"corpus:"LT P82 TestField"/Value_And_As_OnEmptyAndNegativeRow"#),
+    Evidence(r#"corpus:"LT P82 TestField"/SetValue_Overloads"#),
+    Evidence(r#"corpus:"LT P92 Dirty Ref""#),
+    Evidence(r#"corpus:"LT P107 RecRef Names"/P107_IsDirty"#),
+    Evidence(r#"corpus:"LT P96 ErrorInfo"/Info_Value_Types_B_1"#),
+    Evidence(r#"corpus:"LT P96 Temporal"/Temporal_Guid"#),
+    Evidence(r#"corpus:"LT StT CopyStream"/Base64Encodings"#),
+    Evidence(r#"corpus:"LT StT CopyStream"/Base64Url"#),
+    Evidence(r#"corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag"#),
+    Evidence(r#"corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp"#),
+    Evidence(r#"corpus:"LT QD CaptionClass Areas"/QF_ListPart_OnCard"#),
     // Corpus bump 1111b: a card edited and left open at the end of a test, whose OnClosePage asks a Confirm nobody handles,
     // fails that test on BC 27 (the close raises) and not from BC 28.
-    Evidence {
-        file: "pages/close-errors/CemTestPageCloseTests.al",
-        lines: "869",
-    },
+    Evidence(r#"corpus:"CEM TestPage Close Tests"/Card_LeftOpenAtTestEnd_ClosePageConfirmUnhandled_Write"#),
     // Corpus bump to 2d500123: Query.SetRange of a Date column from a text that is no date raises the Evaluate error
     // (code Evaluate:Conversion) from BC 28 and `Unable to convert from ... NavText to System.DateTime.` (Conversion) on BC 27.
-    Evidence {
-        file: "queries/read-lifecycle/QueryMinMaxNoRowsAndFailedSetRange.al",
-        lines: "218,223",
-    },
+    Evidence(r#"corpus:"LT QMN Tests"/QMN_SetRangeAfterRead_ValueThatDoesNotConvert"#),
 ];
 
 #[cfg(test)]
@@ -1789,7 +1417,7 @@ mod tests {
         Target::for_bc(BcVersion::parse(bc).unwrap())
     }
 
-    /// UiHandlerModes.al:123-144 (corpus branch al-runtime-rs-staging-y53).
+    /// corpus:"LT UiMode Tests"/DevEndpointTestRunner_MeasuredValues (corpus branch al-runtime-rs-staging-y53).
     #[test]
     fn the_dev_endpoint_answers_unhandled_ui_follows_the_measured_majors() {
         let at = |m| dev_endpoint_answers_unhandled_ui(m);
@@ -1819,7 +1447,7 @@ mod tests {
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 
-    /// Corpus commit ff42e3d3, errors/CuTryTests.al:236-238.
+    /// Corpus commit ff42e3d3, corpus:"LT CU Try Tests"/MaskRunnerScope.
     #[test]
     fn the_test_runner_root_scope_is_named_per_measured_major() {
         let at = |v: &str| test_runner_root_scope(Some(&target(v)));
@@ -1836,7 +1464,7 @@ mod tests {
     /// The Feature Key list of a 29 target follows the platform build (the version of the System app the run loaded):
     /// app 29.1 on platform 29.0.57943 or 29.0.58337 have NewNotificationBar
     /// (assumption feature-key-rows-container-measured, corpus PR 1484). 29.0 has the 13 rows on every platform
-    /// (record/PFFeatureKeyColumns.al RowsE, measured on platform 29.0.55782). Every unmeasured (minor, platform build)
+    /// (corpus:"PF Feature Key Probe" RowsE, measured on platform 29.0.55782). Every unmeasured (minor, platform build)
     /// inherits the nearest measured one at or below it.
     #[test]
     fn the_feature_key_list_of_29_follows_the_platform_build() {

@@ -229,11 +229,17 @@ fn every_registered_id_is_in_the_catalog() {
         "FieldRef.SetRangeMixed#1",
         "FieldRef.SetFilterTyped#1",
         "FieldRef.SetFilterVariant#1",
+        "FieldRef.SetFilterLabel#1",
         "FieldRef.SetRangeFieldRefValue#1",
+        "FieldRef.ValueInteger#1",
         "Record.SetRangeVariant#1",
         "Record.SetRangeFieldRefValue#1",
         "Record.SetRangeVariantFieldRefValue#1",
         "Record.SetFilterVariant#1",
+        "Record.SetRangeText#1",
+        "Record.SetFilterText#1",
+        "Record.SetFilterFieldRefValue#1",
+        "FieldRef.SetFilterFieldRefValue#1",
         "TestField.SetValueVariant#1",
         "Record.ValidateVariant#1",
         "System.FormatDecimalField#1",
@@ -487,6 +493,33 @@ fn last_error_round_trip() {
     lookup("System.ClearLastError#1").unwrap()(&mut ctx, None, &mut []).unwrap();
     assert_eq!(ctx.last_error().message, "");
     assert_eq!(ctx.last_error().exception, ExceptionKind::Cleared);
+}
+
+/// The marks an error carries for its readers (`AlError::read_hits`) are set by each reader of the last error and by
+/// nothing else: a test that only holds the error stays clean (runner PR 10155 review round 1).
+#[test]
+fn last_error_readers_mark_read_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::EvaluateRecordIdTableNumber;
+    let mut ctx = TestCtx::default();
+    for reader in [
+        "System.GetLastErrorText#1",
+        "System.GetLastErrorText#2",
+        "System.GetLastErrorCode#1",
+        "System.GetLastErrorCallStack#1",
+        "System.GetLastErrorObject#1",
+    ] {
+        clear_hits();
+        ctx.set_last_error(AlError {
+            message: "boom".into(),
+            code: "Evaluate".into(),
+            read_hits: HitBits::EMPTY.with(a),
+            ..Default::default()
+        });
+        assert!(!take_hit_bits().has(a), "{reader}: set_last_error marked");
+        let _ = lookup(reader).unwrap()(&mut ctx, None, &mut [Value::Boolean(true)]);
+        assert!(take_hit_bits().has(a), "{reader}: not marked");
+    }
 }
 
 #[test]

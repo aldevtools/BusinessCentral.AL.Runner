@@ -3,7 +3,7 @@
 //! A test lowers its permissions through `Permissions Mock` (codeunit 131006), which calls the platform's
 //! `PermissionTestHelper`: `Clear`/`Dispose` and the constructor leave no set assigned, `AddEffectivePermissionSet(RoleId)`
 //! adds one. With no set assigned the user's own permissions apply, and the test user is SUPER: everything is allowed
-//! (permissions/TestPermissionsMockEnforcement.al:74-97). With sets assigned the session has exactly their union
+//! (corpus:"Test Perm Mock Enforcement"/ClearedAssignments_TheSameInsertIsAllowed). With sets assigned the session has exactly their union
 //! (TestPermissionsMockEnforcement.al:28-72, lt-permissions-mock-indirect/TestMockBasics.al:20-79).
 //!
 //! The content of each set comes from its source (ADR-062 section 3): the grants it declares, wildcards included, and
@@ -26,7 +26,7 @@
 
 use crate::{Engine, Session};
 
-// The permission cells Y19PermExtAndCompose.al and Y19InherentAttrIndirect.al pin, a child of this module.
+// The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
 mod permission_probed;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -62,9 +62,9 @@ pub(crate) fn kind_slot(code: i32) -> Option<usize> {
 /// `Assign(RoleId)`), and each `Assign` reads the `Permission Set` table first.
 pub(crate) const PERMISSIONS_MOCK: u32 = 131_006;
 
-/// The system objects whose `GetEffectivePermission` answer the corpus measured (Y90PermSystem.al:217-241, Y93WildEffective.al):
+/// The system objects whose `GetEffectivePermission` answer the corpus measured (corpus:"LT Y90 Perm System"/Y90_Sys_Effective, corpus:"LT Y93 Wild Effective"):
 /// Execute follows `system * = X`, and with no set assigned every one has it. An id outside the list is not measured (id 0 has
-/// nothing, session-system/W6EnvironmentHelpers.al:116-117), so it refuses.
+/// nothing, corpus:"W6 Environment Helpers"/EffectivePermission_SystemObjectType), so it refuses.
 pub(crate) const SYSTEM_OBJECTS_MEASURED: [u32; 6] = [5310, 5810, 5820, 6110, 9026, 9100];
 
 /// The refusal of a test that lowers its permissions while no access kind is enforced.
@@ -82,7 +82,7 @@ pub(crate) struct Content {
     /// for: what they give a System access is not known; they give nothing else (al-runner issue 6717).
     pub unread_system: Vec<String>,
     /// (object type ordinal, object id, levels): the levels the kind's wildcard gives one object after an excluded set took
-    /// permissions of that object out of it (Y93WildScope.al:142-162, `LT Y93 W Excl`), sorted by type and id. An object not
+    /// permissions of that object out of it (corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2, `LT Y93 W Excl`), sorted by type and id. An object not
     /// listed gets the kind's wildcard.
     pub cut: Vec<(i32, u32, Levels)>,
 }
@@ -115,7 +115,7 @@ fn rank(level: u8) -> u8 {
     }
 }
 
-/// `have` with `excluded` taken away, for one permission (Y19PermComposition.al:124-129, :151-162, P11): an excluded
+/// `have` with `excluded` taken away, for one permission (corpus:"LT Y19 Perm Composition"/Y19_P10_ExpandedPermissionRows, corpus:"LT Y19 Perm Composition"/Y19_P11_Composition, P11): an excluded
 /// Yes removes the permission, an excluded Indirect leaves Indirect of a Yes. `None` for Indirect minus Indirect, which
 /// no probe pins.
 fn subtract_level(have: u8, excluded: u8) -> Option<u8> {
@@ -200,8 +200,8 @@ impl Content {
                 }
                 if left == 0 && (w_obj == 0 || (w_obj, taken) == (1, 1)) {
                     // A Yes taken from a Yes wildcard: the wildcard no longer grants that permission on this object, the other
-                    // objects keep it (Y93WildScope.al:153-160: Execute on CodeUnit LT Y93 Cu M4 and Insert on LT Y93 Row are
-                    // denied, CodeUnit M6 runs and Row reads; Y93WildEffective.al: R-MD on Row).
+                    // objects keep it (corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2: Execute on CodeUnit LT Y93 Cu M4 and Insert on LT Y93 Row are
+                    // denied, CodeUnit M6 runs and Row reads; corpus:"LT Y93 Wild Effective": R-MD on Row).
                     wild_here[p] = 0;
                 } else {
                     // Another level taken from a wildcard for one object is not pinned: the wildcard is not kept.
@@ -425,7 +425,7 @@ impl SetModel {
     }
 
     /// Set `i` with its included sets merged in and, with `exclude`, its excluded sets taken away (P11: an excluded set's
-    /// own includes are excluded too, Y19PermComposition.al:126-127, :151-156). A reason goes to `why` wherever the
+    /// own includes are excluded too, corpus:"LT Y19 Perm Composition"/Y19_P10_ExpandedPermissionRows, corpus:"LT Y19 Perm Composition"/Y19_P11_Composition). A reason goes to `why` wherever the
     /// result is only a lower bound of what BC grants.
     fn expanded(
         &self,
@@ -451,7 +451,7 @@ impl SetModel {
         for inc in &set.includes {
             match self.one_set(inc) {
                 // An included set that excludes sets: its exclusion takes only from its own content in the shape
-                // `exclusion_stays_in_include` reads (Y19PermExtAndCompose.al:265-293); in every other shape it adds nothing.
+                // `exclusion_stays_in_include` reads (corpus:"LT PC Probes"/PC_A_Composition); in every other shape it adds nothing.
                 Some(t)
                     if !self.sets[t].excludes.is_empty()
                         && visiting.len() == 1
@@ -576,7 +576,7 @@ impl SetModel {
                 why.push("an assigned set excludes a set that is not composed in full (not read)".into());
             } else if whole != content.clone().normalized() && !self.assigned_exclusion_measured(&key, &found) {
                 // In the shape `assigned_exclusion_measured` reads the exclusion takes nothing from the other assigned set and
-                // the union stands (Y19PermExtAndCompose.al:265-293); in every other shape the session holds the smaller.
+                // the union stands (corpus:"LT PC Probes"/PC_A_Composition); in every other shape the session holds the smaller.
                 why.push("an assigned set excludes what another assigned set grants (not pinned)".into());
                 content = whole;
             }
@@ -681,7 +681,7 @@ impl Stage {
 
     /// Whether the stage raises the pinned denials of its access kind unless `--permissions off` says otherwise.
     /// Writes is on: its probes P1-P13 are merged in the corpus (master, PR 914). Reads is on for the record methods and
-    /// FlowFields its probes pin (P14, P15: Y24PermReads.al); the other read shapes refuse. An access the sets allow runs in every
+    /// FlowFields its probes pin (P14, P15: corpus:"LT Y24 Perm Reads"); the other read shapes refuse. An access the sets allow runs in every
     /// stage (an allowed access needs no probe, ADR-062 section 2); a denial of a stage that is off refuses the test.
     pub(crate) const fn on_by_default(self) -> bool {
         match self {
@@ -703,8 +703,8 @@ pub(crate) enum Decision {
 
 /// ADR-062 section 1, rule 4, for a session level `u` (0 blank, 1 Yes, 2 Indirect) and whether the object whose code
 /// runs grants the access in its `Permissions` property (`object_grant`): allowed when `u` is Yes, or when `u` is
-/// Indirect and the object grant holds (pin 4: lt-permissions-mock-indirect/TestIndirect.al:80-103,
-/// lt-cp-permission-leads/CpPermLeads.al:65-117). The license level is Yes everywhere under the Cronus license and is
+/// Indirect and the object grant holds (pin 4: corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty,
+/// corpus:"LT CP Permission Leads"/Indirect_WriterInsert, corpus:"LT CP Permission Leads"/Indirect_WriterModify, corpus:"LT CP Permission Leads"/Indirect_WriterCount, corpus:"LT CP Permission Leads"/Indirect_ReadOnlyWriterInsert, corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount, corpus:"LT CP Permission Leads"/Indirect_DirectCount_EmptyTable, corpus:"LT CP Permission Leads"/Indirect_EmptySet_WriterInsert). The license level is Yes everywhere under the Cronus license and is
 /// not part of this skeleton (ADR-060 decision 6).
 pub(crate) fn decide(u: u8, object_grant: bool) -> Decision {
     match (u, object_grant) {
@@ -770,22 +770,22 @@ impl EffectivePermissions {
 /// The "Object Type" ordinal of a System object in the Permission tables.
 const SYSTEM: i32 = 10;
 
-/// AllObj, Field and Page Control Field: a narrow set reads them (Y19PermSystemTables.al, P13; Page Control Field: Y84PermAbp.al
+/// AllObj, Field and Page Control Field: a narrow set reads them (corpus:"LT Y19 Perm System Tables", P13; Page Control Field: corpus:"LT Y84 Perm Abp"
 /// Y84_Abp_PageControlFieldRows, which lists the page's 19 field controls under a set with no table data grant).
 const ALWAYS_READABLE: [u32; 3] = [2_000_000_038, 2_000_000_041, 2_000_000_192];
 /// The cells of Company and Tenant Media whose ReadPermission or WritePermission answer false, by the session's levels of
 /// Read, Insert, Modify and Delete on the table (0 blank, 1 Yes, 2 Indirect) and the method. Measured, and no other:
-/// - Company or Tenant Media, ReadPermission or WritePermission, all four levels blank (metadata/Y19PermSystemTables.al:36-40,
-///   :58-63, through `RecordRef.Open(TableId)` under `LT Y19 R`; Company through a Record is not told apart from it);
+/// - Company or Tenant Media, ReadPermission or WritePermission, all four levels blank (corpus:"LT Y19 Perm System Tables"/Y19_P13_SystemTablesNarrowSet,
+///   corpus:"LT Y19 Perm System Tables"/Y19_P13_SystemTablesNarrowSet, through `RecordRef.Open(TableId)` under `LT Y19 R`; Company through a Record is not told apart from it);
 /// - Tenant Media, WritePermission, levels Yes, Indirect, Indirect, Indirect, through a Record under the runner's sets
-///   (permissions/testpermissions/QcRunnerSets.al:240, :254, :258: `Yes,Indirect,Indirect,Indirect`).
+///   (corpus:"LT QC Runner Sets Tests"/RunnerSets_SystemTable: `Yes,Indirect,Indirect,Indirect`).
 ///
 /// Every other level combination of these tables keeps the refusal of `permission_query`.
 fn answers_false_measured(id: u32, write: bool, levels: [u8; 4]) -> bool {
     let both = id == crate::companies::COMPANY_TABLE || id == TENANT_MEDIA;
     (both && levels == [0, 0, 0, 0]) || (id == TENANT_MEDIA && write && levels == [1, 2, 2, 2])
 }
-/// Tenant Media: the one system table whose write denial is pinned (Y19PermSystemTables.al, P13: Insert error).
+/// Tenant Media: the one system table whose write denial is pinned (corpus:"LT Y19 Perm System Tables", P13: Insert error).
 pub(crate) const TENANT_MEDIA: u32 = 2_000_000_184;
 
 /// What the decision function says about one access of a restricted session.
@@ -843,7 +843,7 @@ impl Session {
     /// The decision function of ADR-062 section 1 for an access of a restricted session (the caller checked
     /// `self.permissions.is_some()`). `target` is the object index of the accessed object (the table of a TableData
     /// access, the called object of an Execute access); `flowfield` makes
-    /// the object grant hold (a FlowField calculation counts as an indirect read, CpPermLeads.al:29-63).
+    /// the object grant hold (a FlowField calculation counts as an indirect read, corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock).
     ///
     /// The code of "Permissions Mock" itself is not checked: between its `Assign` calls the list is not final
     /// (`Set('SUPER')` assigns All Objects first), and Microsoft's mock runs on BC under every list it builds
@@ -897,7 +897,7 @@ impl Session {
         }
         let model = SetModel::of(&engine);
         // Inherent permissions merge into the session level (pin 5): the table's property and the attributes of every
-        // routine on the stack, each for that call and the calls it makes (CpPermLeads.al:155-189). Only Yes is pinned.
+        // routine on the stack, each for that call and the calls it makes (corpus:"LT CP Permission Leads"/Inherent_PlainMethod, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_AttributeMethod, corpus:"LT CP Permission Leads"/Inherent_AttributeThenPlain, corpus:"LT CP Permission Leads"/Inherent_NestedSameCodeunit, corpus:"LT CP Permission Leads"/Inherent_NestedOtherCodeunit). Only Yes is pinned.
         let mut unpinned: Option<String> = None;
         // The level the accessed object's own InherentPermissions adds where no probe pins it (an indirect letter on a
         // table, Execute on any object): used only when the access is not allowed without it, under assumption
@@ -905,8 +905,8 @@ impl Session {
         let mut assumed = 0;
         if let Some(t) = target {
             match crate::platform::table_inherent(&engine, t) {
-                // Upper-case letters on a table (RiskyInherentPerms.al:53-122) and `InherentPermissions = X` on a codeunit
-                // (Y90PermMore1.al:100-103: callable without Execute, the codeunit without it is denied).
+                // Upper-case letters on a table (corpus:"LT P116 Inherent Perms"/P116_InherentRIMD, corpus:"LT P116 Inherent Perms"/P116_InherentR, corpus:"LT P116 Inherent Perms"/P116_NoInherent) and `InherentPermissions = X` on a codeunit
+                // (corpus:"LT Y90 Perm More1"/Suspect_Inherent_Procedure: callable without Execute, the codeunit without it is denied).
                 Some(Ok(l)) if (access.kind == 0 || (access.kind == 5 && access.op == Op::Execute)) && l[p] == 1 => {
                     u = merge(u, 1)
                 }
@@ -935,12 +935,12 @@ impl Session {
         if u == 1 {
             return Verdict::Allow;
         }
-        // The object grant `G`: the caller's own `Permissions` property (pin 4: Y19PermComposition.al:45-58, the frame's
+        // The object grant `G`: the caller's own `Permissions` property (pin 4: corpus:"LT Y19 Perm Composition"/Y19_P7_FrameRule, the frame's
         // object only). Code of an extension object: below.
         let grant = if flowfield {
             true
         } else if o.kind.extended().is_some() {
-            // The shapes Y19PermExtAndCompose.al pins (`permissions/permission_probed/extension_code.rs`).
+            // The shapes corpus:"LT PC Probes" pins (`permissions/permission_probed/extension_code.rs`).
             match self.extension_code_grant(access, caller) {
                 Some(g) => g,
                 None => {
@@ -961,7 +961,7 @@ impl Session {
                 }
             }
         };
-        // An indirect letter in the shape Y19InherentAttrIndirect.al pins gives the indirect level (`permission_probed/inherent_letter.rs`).
+        // An indirect letter in the shape corpus:"LT IA Inherent Lower Case" pins gives the indirect level (`permission_probed/inherent_letter.rs`).
         let u_before = u;
         for (l, i) in letters {
             if self.inherent_letter_measured(access, l, i, caller, target, u_before, grant) {
@@ -996,8 +996,8 @@ impl Session {
     /// `Record.ReadPermission` and `Record.WritePermission` (also through a RecordRef): the decision function for the
     /// access the name stands for. Read is the Read permission; Write is Insert, Modify and Delete together, each decided
     /// as an access (direct Yes, or Indirect completed by the calling object's `Permissions` property).
-    /// Pinned: Y24PermReads.al Y24_P19_ReadWritePermission (indirect `r`, `i`, `im`, `imd`, `rimd`, and inside an object
-    /// whose Permissions names the table), and the Y75 probe for R, RI, RIM, RIMD and RecordRef (Y75PermReadWrite.al).
+    /// Pinned: corpus:"LT Y24 Perm Reads" Y24_P19_ReadWritePermission (indirect `r`, `i`, `im`, `imd`, `rimd`, and inside an object
+    /// whose Permissions names the table), and the Y75 probe for R, RI, RIM, RIMD and RecordRef (corpus:"LT Y75 Perm ReadWrite").
     /// Not pinned, so refused when the answer would be false: a temporary record and a system table other than Company and
     /// Tenant Media.
     pub(crate) fn permission_answer_decided(
@@ -1070,7 +1070,7 @@ impl Session {
     }
 
     /// The gate for a call of routine `routine` of `object` on `instance` (an Execute access, stage 3, probe P20).
-    /// BC checks Execute when an object made under restricted permissions is used (Y24PermExecute.al, BC 27.5, 28.5, 29.0):
+    /// BC checks Execute when an object made under restricted permissions is used (corpus:"LT Y24 Perm Execute", BC 27.5, 28.5, 29.0):
     /// - a call from the object's own code is free (the test codeunit's local procedures, a codeunit's own procedures);
     /// - an instance made before the permissions were lowered is not checked (a global of the test codeunit, the Permissions
     ///   Mock: `Mock.ClearAssignments()` runs under an exact set that grants it no Execute);
@@ -1157,7 +1157,7 @@ impl Session {
     }
 
     /// Execute on `object`, used by code of another object (Codeunit.Run, a report run, XmlPort.Export, Query.Open, a call on a
-    /// variable). The error is Y24PermExecute.al's: `(<Kind> <id> <name> Execute: <app of the calling code>)`, code
+    /// variable). The error is corpus:"LT Y24 Perm Execute"'s: `(<Kind> <id> <name> Execute: <app of the calling code>)`, code
     /// `DB:ExecuteObjDenied`. Pages end with FormAbort:Permission when opened (not built yet: refused).
     #[cold]
     #[inline(never)]
@@ -1205,7 +1205,7 @@ impl Session {
 
     /// `User Permissions.GetEffectivePermission` (through `NavUserAccountHelper.GetEffectivePermissionForObject`): the five levels
     /// (Read, Insert, Modify, Delete, Execute; 0 blank, 1 Yes) of the session on object `(kind, id)`, `kind` the "Object Type"
-    /// ordinal. Pinned (Y24PermExecute.al Y24_P22_EffectivePermission, BC 27.5, 28.5, 29.0; Y84PermEffective.al for Query, XmlPort and the Indirect level, which comes back as 2: the lower-case letters of the set) for TableData, Table, Codeunit, Page, XmlPort, Query and
+    /// ordinal. Pinned (corpus:"LT Y24 Perm Execute" Y24_P22_EffectivePermission, BC 27.5, 28.5, 29.0; corpus:"LT Y84 Perm Effective" for Query, XmlPort and the Indirect level, which comes back as 2: the lower-case letters of the set) for TableData, Table, Codeunit, Page, XmlPort, Query and
     /// Report: the assigned sets give what they declare, and `Set` adds All Objects (Execute on every object kind), so a narrow
     /// set gives Execute on objects and `SetExactPermissionSet` gives none. `None` when no restricted session answers it (the
     /// caller answers for the unrestricted user). Sets that are not fully composed and the other object types are not pinned and
@@ -1221,8 +1221,8 @@ impl Session {
         if self.permissions_off {
             return Err(Signal::Unsupported(LOWERED.into()));
         }
-        // System objects (kind 10): the wildcard `system * = X` gives Execute on each, a set without it none (Y93WildEffective.al:97-100,
-        // 118-121, ids 6110, 5810, 9026; Y90PermSystem.al:234-237 `wild exact`). A grant that names one system object is read by name
+        // System objects (kind 10): the wildcard `system * = X` gives Execute on each, a set without it none (corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_4,
+        // 118-121, ids 6110, 5810, 9026; corpus:"LT Y90 Perm System"/Y90_Sys_Effective `wild exact`). A grant that names one system object is read by name
         // only (`unread_system`), so what it gives an id is not known and refuses.
         let system_by_wildcard =
             kind == 10 && SYSTEM_OBJECTS_MEASURED.contains(&id) && eff.content.unread_system.is_empty();
@@ -1239,8 +1239,8 @@ impl Session {
             out[slot] = eff.level(Access { kind, id, op });
         }
         // A codeunit's own `InherentPermissions = X` gives its Execute whatever the sets say: `cuS` (System Application Base64
-        // Convert, InherentPermissions = X) reads `----X` under every exact set (Y93WildEffective.al:35, :56, :77, :98, :140), and the
-        // codeunit runs without a grant (Y90PermMore1.al:100-101, Y93WildScope.al:259-262).
+        // Convert, InherentPermissions = X) reads `----X` under every exact set (corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_1, corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_2, corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_3, corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_4, corpus:"LT Y93 Wild Effective"/Y93_Eff_Exact_6), and the
+        // codeunit runs without a grant (corpus:"LT Y90 Perm More1"/Suspect_Inherent_Procedure, corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInMain_B_2).
         if kind == 5 && out[4] != 1 {
             let engine = self.engine.clone();
             let heads = engine.program.objects.heads();
@@ -1263,7 +1263,7 @@ impl Session {
     }
 
     /// Whether the control `guard` (the value of its AccessByPermission property) is left off a page that opened under the
-    /// permission sets `opened_under`. Pinned (Y24PermExecute.al Y24_P21_AccessByPermissionPage and ...RequestPage, BC 27.5, 28.5,
+    /// permission sets `opened_under`. Pinned (corpus:"LT Y24 Perm Execute" Y24_P21_AccessByPermissionPage and ...RequestPage, BC 27.5, 28.5,
     /// 29.0): `tabledata T = R` and `= I` and `codeunit C = X`; the control is off when the session's level of that permission
     /// is blank and there when it is Yes. An Indirect level, a session whose sets are not fully composed, a change of the
     /// assigned sets since the page opened and every other guard are not pinned: they refuse.
@@ -1290,7 +1290,7 @@ impl Session {
         let g = crate::platform::parse_guard(&self.engine, guard).map_err(Signal::unsupported)?;
         let ops = [Op::Read, Op::Insert, Op::Modify, Op::Delete, Op::Execute];
         // The control is there when the session holds at least one letter of the mask at level Yes; a level of Indirect does
-        // not count (Y84PermAbp.al Y84_Abp_LettersA/B: guard RIMD under a set with only R is there, an indirect-only session
+        // not count (corpus:"LT Y84 Perm Abp" Y84_Abp_LettersA/B: guard RIMD under a set with only R is there, an indirect-only session
         // leaves every guarded control off).
         let held = g.slots.iter().any(|&slot| match g.id {
             Some(id) => {
@@ -1327,7 +1327,7 @@ impl Session {
     }
 
     /// The gate for the calculation of a FlowField of `rec` over table `table` (object index): an indirect read the session
-    /// level allows runs (pin 6). A denial with rows in the source table is `IndirectRead` (Y24PermReads.al
+    /// level allows runs (pin 6). A denial with rows in the source table is `IndirectRead` (corpus:"LT Y24 Perm Reads"
     /// Y24_P15_FlowFieldsNothingOnSource: CalcFields of Lookup, Exist, Sum and Count). On an empty source table the shape is
     /// not pinned, so it refuses. `stack` holds the FlowFields being calculated, this one on top.
     #[cold]
@@ -1387,7 +1387,7 @@ impl Session {
     /// Whether the session, restricted by the permission sets a test assigned, may not execute the page `part_page` (the page of a
     /// part). False without a restricted session.
     ///
-    /// `unguarded`: the part has no AccessByPermission. It also needs Execute on the source table of the part page (Y90PermParts.al:20-62,
+    /// `unguarded`: the part has no AccessByPermission. It also needs Execute on the source table of the part page (corpus:"LT Y90 Perm Parts"/Y90_Part_ExactA, corpus:"LT Y90 Perm Parts"/Suspect_Part_ExactA, corpus:"LT Y90 Perm Parts"/Y90_Part_ExactB, corpus:"LT Y90 Perm Parts"/Suspect_Part_ExactB,
     /// 64-78: an exact set granting the card, the part page and even every page and codeunit leaves the part off; `table "LT Y90 Row" = X`
     /// or all wildcards puts it on; Y90_Part_ExactB `b_table_x`).
     pub(crate) fn permission_part_page_off(&self, part_page: Option<usize>, unguarded: bool) -> Result<bool, Signal> {
@@ -1427,7 +1427,7 @@ impl Session {
 
     /// Whether a page control over a FlowField whose source table is object `table` is left off the page: the session may not
     /// calculate it (the same decision as `CalcFields`, an indirect read the session level allows runs). BC leaves it off whether
-    /// the source table has rows or not (Y84PermAbp.al Y84_Abp_FlowFieldControl `empty, no read`, `rows, no read`: "The field with
+    /// the source table has rows or not (corpus:"LT Y84 Perm Abp" Y84_Abp_FlowFieldControl `empty, no read`, `rows, no read`: "The field with
     /// ID = n is not found on the page."), where `CalcFields` of the same FlowField on an empty table raises nothing.
     #[cold]
     #[inline(never)]
@@ -1458,7 +1458,7 @@ impl Session {
     }
 
     /// The read check of an object that reads tables without an AL frame of its own making the access: a query, an
-    /// xmlport, a report. The object's `Permissions` property and app decide it, as for code (Y24PermObjectReads.al
+    /// xmlport, a report. The object's `Permissions` property and app decide it, as for code (corpus:"LT Y24 Perm Object Reads"
     /// Y24_P16_*: without a property the object needs Read and the error says `Read`; with `Permissions = r` it needs the
     /// indirect grant and the error says `IndirectRead`). Like a record read, it raises only when the table has rows.
     #[cold]
@@ -1468,7 +1468,7 @@ impl Session {
         object: usize,
         tables: &[usize],
     ) -> Result<(), Signal> {
-        // Execute on the query or xmlport itself, by the code that runs it (Y24PermExecute.al tdonly_query_open, tdonly_xmlport_export).
+        // Execute on the query or xmlport itself, by the code that runs it (corpus:"LT Y24 Perm Execute" tdonly_query_open, tdonly_xmlport_export).
         self.permission_gate_execute(object)?;
         self.permission_caller = Some(object);
         let r = self.object_read_inner(tables);
@@ -1530,7 +1530,7 @@ impl Session {
             let r = rec.borrow();
             (r.table as usize, r.temporary)
         };
-        // A temporary record is never checked, its writes nor its Count: Y19PermWrites.al Y19_P6_Temporary (Temporary
+        // A temporary record is never checked, its writes nor its Count: corpus:"LT Y19 Perm Writes" Y19_P6_Temporary (Temporary
         // variable, TableType = Temporary, RecordRef.Open(.., true); ops 64-70 under a set without a grant).
         if temporary {
             return Ok(());
@@ -1559,13 +1559,13 @@ impl Session {
     /// section 2).
     ///
     /// `Sorry, the current permissions prevented the action. (TableData <id> <name> <Op>: <app>)` with the code
-    /// `DB:Client<Op>Denied`: Insert, Modify and Delete (TestMockBasics.al:72-78), Rename as Modify (Y19PermWrites.al
+    /// `DB:Client<Op>Denied`: Insert, Modify and Delete (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet), Rename as Modify (corpus:"LT Y19 Perm Writes"
     /// Y19_P1_Rename), DeleteAll and ModifyAll as Delete and Modify on a table with rows (Y19_P2_SetR, Y19_P2_SetRI; a
     /// filter that matches no row: `permission_bulk_no_match.rs`), RecordRef writes the same (Y19_P6_RecordRef),
     /// trigger writes (Y19_P3_*);
-    /// `Indirect<Op>` when the code's object grants the access (Y19_P4_IndirectDeleteAndModify, TestIndirect.al:80-103);
-    /// `<app>` the app of the code (Y19PermCrossApp.al). DeleteAll and ModifyAll without triggers on an empty table raise
-    /// nothing (TestMockBasics.al:47-50). A read of a system table: `permission_system_table_reads.rs` in its measured
+    /// `Indirect<Op>` when the code's object grants the access (Y19_P4_IndirectDeleteAndModify, corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty);
+    /// `<app>` the app of the code (corpus:"LT Y19 Perm Cross App"). DeleteAll and ModifyAll without triggers on an empty table raise
+    /// nothing (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet). A read of a system table: `permission_system_table_reads.rs` in its measured
     /// shape, else the refusal.
     #[allow(clippy::too_many_arguments)]
     fn write_denied(
@@ -1683,7 +1683,7 @@ impl Session {
     pub(crate) fn denial_error(&self, access: Access, text_word: &str, code_word: &str, by: usize) -> Signal {
         // A test that reaches a report the runtime cannot run is refused at its first denied read: its report would
         // refuse it later, after the code between had changed what a later test of the codeunit observes
-        // (reports/runtime/UPropertyTests.al Report_RequestPagePermissions_AndInherentPermissions and the test
+        // (corpus:"LT U Property Tests" Report_RequestPagePermissions_AndInherentPermissions and the test
         // after it, Query_InherentPermissions_UnderTheMock). Report permissions are not pinned (P17).
         if let Some(why) = &self.report_refusal_after_denial {
             return Signal::unsupported(unpinned_denial(
@@ -1714,7 +1714,7 @@ impl Session {
     }
 
     /// A denied Read of a record method AL code calls (the checks of `write_denied` have passed). Pinned
-    /// (Y24PermReads.al Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
+    /// (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesWithRows and Y24_P14_ReadShapesEmptyTable, BC 27.5, 28.5, 29.0):
     /// - on a table with rows, Get of an existing key, Find, FindLast, FindSet, IsEmpty, CountApprox, FindFirst after
     ///   SetLoadFields, and RecordRef.FindFirst raise `Read`; CalcSums raises `IndirectRead` (code `DB:ClientReadDenied`
     ///   for both); Get of a missing key raises RecordNotFound, which the method does itself;
@@ -1722,9 +1722,9 @@ impl Session {
     ///
     /// A method that finds no row on a table that has rows, a Next, and an indirect CalcSums are not pinned: they refuse.
     /// Whether a denied read the runtime makes of `rec` raises nothing: a page that opens reads its own source table, a table of
-    /// the app under test with no rows. Y94AbpActionRef.al Y94_Ref_GrantsB ('set d365 basic', 'exact d365 basic', 'exact d365 full
+    /// the app under test with no rows. corpus:"LT Y94 Abp Action Ref" Y94_Ref_GrantsB ('set d365 basic', 'exact d365 basic', 'exact d365 full
     /// access': none of the sets grants Read on "LT Y94 Row", which holds no row; OpenView opens the card and its controls answer),
-    /// the page form of the empty-table rule of AL reads (Y24PermReads.al Y24_P14_ReadShapesEmptyTable). With rows (probe P18), on
+    /// the page form of the empty-table rule of AL reads (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesEmptyTable). With rows (probe P18), on
     /// a table of a dependency app (Cronus may hold rows there) and for every other read the runtime makes, it stays refused.
     fn page_open_read_allowed(&mut self, rec: &crate::records::Rec) -> Result<bool, Signal> {
         let table = rec.borrow().table as usize;
@@ -1760,13 +1760,13 @@ impl Session {
         let total = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &[])
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if total == 0 {
-            // Pinned for a table of the app under test (Y24PermReads.al Y24_P14_ReadShapesEmptyTable). A table of a dependency
-            // app that is empty here may hold rows in BC's Cronus database (Y69SystemGrants.al Y69_SY_ReporterShapes reads
+            // Pinned for a table of the app under test (corpus:"LT Y24 Perm Reads" Y24_P14_ReadShapesEmptyTable). A table of a dependency
+            // app that is empty here may hold rows in BC's Cronus database (corpus:"LT Y69 System Grants" Y69_SY_ReporterShapes reads
             // Customer under a set without Read and BC denies): the answer is not known.
             let heads = self.engine.program.objects.heads();
             let app = heads[t.object as usize].app as usize;
             // With test data loaded (the restored company, ADR-020) the store holds the database's full content for every table
-            // the backup offers, so an empty table is empty in BC's database too: AEDependencyTableReads.al
+            // the backup offers, so an empty table is empty in BC's database too: corpus:"LT AE Dependency Reads"
             // Read_StdCost_SetOwnOnly_Part1 and _Part2 (Standard Cost Worksheet, empty in Cronus): typed reads raise nothing.
             if self.engine.program.apps.get(app).is_none_or(|a| a.dependency) && self.engine.test_data.is_none() {
                 return refuse(
@@ -1798,7 +1798,7 @@ impl Session {
             };
         }
         if method == R::GetBySystemId {
-            // An existing id is denied, a missing id raises nothing (AEDependencyTableReads.al `Customer_getbysystemid_existing`,
+            // An existing id is denied, a missing id raises nothing (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_existing`,
             // `Customer_getbysystemid_missing`).
             let Some(al_builtins::value::Value::Guid(g)) = args.first() else {
                 return refuse("GetBySystemId with an argument that is not a Guid");
@@ -1807,6 +1807,7 @@ impl Session {
                 return refuse("GetBySystemId on a table without SystemId");
             };
             let filters = [al_builtins::filter::FieldFilter {
+                typed_equal_ends: false,
                 lang: al_builtins::filter::filter_language(),
                 field: i,
                 expr: al_builtins::filter::FilterExpr::Eq(al_builtins::value::Value::Guid(*g)),
@@ -1830,7 +1831,7 @@ impl Session {
             return if self.row_exists(rec)? {
                 Err(self.read_denial(method, access, indirect, by))
             } else if self.key_is_blank(rec, &t)? {
-                // A blank key finds no row and raises nothing (AEDependencyTableReads.al `Customer_find_eq`).
+                // A blank key finds no row and raises nothing (corpus:"LT AE Dependency Reads" `Customer_find_eq`).
                 Ok(())
             } else {
                 refuse("Find('=') of a non-blank key that does not exist on a table with rows")
@@ -1843,7 +1844,7 @@ impl Session {
         let n = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
         if n == 0 {
-            // FindFirst with a filter that matches no row is denied (AEDependencyTableReads.al `Customer_filter_no_match`); the
+            // FindFirst with a filter that matches no row is denied (corpus:"LT AE Dependency Reads" `Customer_filter_no_match`); the
             // other methods are not pinned for it.
             if method == R::FindFirst {
                 return Err(self.read_denial_no_match(access, indirect, by));
@@ -1982,8 +1983,8 @@ mod tests {
         let mut c = Content::default();
         c.wild[0] = [1, 1, 1, 1, 0];
         assert!(!c.grants_everything(), "SUPER (DATA) alone grants no Execute");
-        for slot in 1..KINDS {
-            c.wild[slot][4] = 1;
+        for wild in c.wild.iter_mut().take(KINDS).skip(1) {
+            wild[4] = 1;
         }
         assert!(c.grants_everything());
         c.wild[7][4] = 0;
@@ -2004,12 +2005,12 @@ mod tests {
     /// ADR-062 section 1 rule 4, one row per pinned case of pin 4.
     #[test]
     fn the_decision_allows_yes_and_indirect_with_an_object_grant() {
-        // User with `rim`, codeunit with the property: allowed (CpPermLeads.al:65-117).
+        // User with `rim`, codeunit with the property: allowed (corpus:"LT CP Permission Leads"/Indirect_WriterInsert, corpus:"LT CP Permission Leads"/Indirect_WriterModify, corpus:"LT CP Permission Leads"/Indirect_WriterCount, corpus:"LT CP Permission Leads"/Indirect_ReadOnlyWriterInsert, corpus:"LT CP Permission Leads"/Indirect_DirectInsert, corpus:"LT CP Permission Leads"/Indirect_DirectModify, corpus:"LT CP Permission Leads"/Indirect_DirectCount, corpus:"LT CP Permission Leads"/Indirect_DirectCount_EmptyTable, corpus:"LT CP Permission Leads"/Indirect_EmptySet_WriterInsert).
         assert_eq!(decide(2, true), Decision::Allow);
         // Direct grant: allowed with or without the property.
         assert_eq!(decide(1, false), Decision::Allow);
         assert_eq!(decide(1, true), Decision::Allow);
-        // User with nothing, codeunit with `i`: IndirectInsert (TestIndirect.al:80-103).
+        // User with nothing, codeunit with `i`: IndirectInsert (corpus:"LT P116 Indirect"/P116_CodeunitWithPermissionsProperty, corpus:"LT P116 Indirect"/P116_CodeunitWithoutPermissionsProperty).
         assert_eq!(decide(0, true), Decision::Deny { indirect: true });
         // Codeunit without the property: Insert, also when the user has only the indirect grant.
         assert_eq!(decide(0, false), Decision::Deny { indirect: false });
@@ -2099,8 +2100,8 @@ mod tests {
         assert_eq!(a.explicit, vec![(0, 3, [0, 1, 0, 0, 0]), (0, 5, [1, 2, 0, 0, 0])]);
     }
 
-    /// `LT Y93 W Excl` (Y93WildObjects.al:533-538): every wildcard at Yes, minus `codeunit "LT Y93 Cu M4" = X` and
-    /// `tabledata "LT Y93 Row" = I`. Y93WildScope.al:153-160: M4 denied, M6 runs, Row insert denied, Row read allowed.
+    /// `LT Y93 W Excl` (corpus:permissionset:"LT Y93 W Excl"): every wildcard at Yes, minus `codeunit "LT Y93 Cu M4" = X` and
+    /// `tabledata "LT Y93 Row" = I`. corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_2: M4 denied, M6 runs, Row insert denied, Row read allowed.
     #[test]
     fn an_excluded_yes_takes_one_object_out_of_a_yes_wildcard() {
         let mut all = Content {
@@ -2149,7 +2150,7 @@ mod tests {
         assert_eq!(all.level_of(0, 94981, 1), 0, "a lower bound");
     }
 
-    /// Y93WildScope.al:127-138 (`LT Y93 W Mix Data`, `LT Y93 W Mix Cu`): an explicit lower grant does not narrow a wildcard.
+    /// corpus:"LT Y93 Wild Scope"/Y93_Main_Mixed_1 (`LT Y93 W Mix Data`, `LT Y93 W Mix Cu`): an explicit lower grant does not narrow a wildcard.
     #[test]
     fn an_explicit_lower_grant_keeps_the_wildcard_level() {
         let mut c = Content::default();

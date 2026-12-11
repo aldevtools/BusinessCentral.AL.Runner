@@ -1,7 +1,7 @@
 //! CalcFields of a Blob whose buffer holds an unsaved stream write: replaced by the stored content when another variable
 //! modified the Blob since the write began, kept when the row is as it was
-//! (streams/CalcFieldsBlobStaleBuffer.al:75-98 `Stale_UnsavedWriteInA_OtherModifies_CalcFields`,
-//! streams/TestBlobCalcFieldsUncommittedWrite.al `Blob_CalcFields_AfterUncommittedWriteWithoutModify_KeepsWrite`).
+//! (corpus:"LT Blob CalcFields Stale"/Stale_UnsavedWriteInA_OtherModifies_CalcFields `Stale_UnsavedWriteInA_OtherModifies_CalcFields`,
+//! corpus:"Test Blob CalcFields Uncomm" `Blob_CalcFields_AfterUncommittedWriteWithoutModify_KeepsWrite`).
 
 use al_testkit::text;
 
