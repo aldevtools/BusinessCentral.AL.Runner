@@ -99,6 +99,12 @@ pub(crate) enum Rows {
     StoredByGet,
     /// Stored in the database: inserted, cleared and read back by SetRange and FindFirst (`Insert, Clear, SetRange, FindFirst`).
     StoredByFindFirst,
+    /// A row another variable inserted in the open transaction, read back by Get alone (the trail `Get`).
+    OtherVarGet,
+    /// A row another variable inserted in the open transaction, read back by SetRange and FindFirst alone.
+    OtherVarFindFirst,
+    /// A row another variable inserted and a Commit made permanent, read back by Get alone.
+    OtherVarCommitGet,
     Other,
 }
 
@@ -115,11 +121,12 @@ impl Rows {
     }
 
     /// The state of a source of the facts `of` reads: temporary, its origin and its method trail. Each state of corpus
-    /// PR 2067 (TransferFieldsRemovedText.al at f87c549d8): built in memory (no origin, no method: :267); a temporary source
+    /// PR 2067 (TransferFieldsRemovedText.al at 2f22132d17): built in memory (no origin, no method: :267); a temporary source
     /// never inserted (:2549, no method), after its Insert (:467), Insert and Modify (:2735, a Modify of a temporary record
     /// leaves no mark on the origin) or Insert, Clear and Get (:2936, the origin of a Get in the open transaction); a stored
     /// source Insert, Clear and Get (:1885, :1575) or Insert, Clear, SetRange and FindFirst (:1715), the origin of a read in the
-    /// open transaction. A source a TransferFields filled (`lock_only`), read by another method or after which a method ran
+    /// open transaction; a source whose row another variable inserted, `Get` (:3604-:3708) or `SetRange, FindFirst` (:3759-:3867)
+    /// in the open transaction, or `Get` after a Commit (:3920, :3948), each the origin flags the read gave it. A source a TransferFields filled (`lock_only`), read by another method or after which a method ran
     /// is `Other`, as is every trail the cells did not run.
     fn source(temporary: bool, origin: Option<&RowOrigin>, trail: &MethodTrail) -> Rows {
         use RecordOp::{Clear, FindFirst, Get, Insert, Modify, SetRange};
@@ -147,20 +154,22 @@ impl Rows {
                     Rows::Other
                 }
             }
-            (Some(o), false) if flags(o) == (true, true, false, false, false, ReadBy::Get) => {
-                if trail.others_are(&[Insert, Clear, Get]) {
+            (Some(o), false) => match flags(o) {
+                (true, true, false, false, false, ReadBy::Get) if trail.others_are(&[Insert, Clear, Get]) => {
                     Rows::StoredByGet
-                } else {
-                    Rows::Other
                 }
-            }
-            (Some(o), false) if flags(o) == (true, true, false, false, false, ReadBy::AlFindFirst) => {
-                if trail.others_are(&[Insert, Clear, SetRange, FindFirst]) {
+                (true, true, false, false, false, ReadBy::Get) if trail.others_are(&[Get]) => Rows::OtherVarGet,
+                (true, true, false, false, false, ReadBy::AlFindFirst)
+                    if trail.others_are(&[Insert, Clear, SetRange, FindFirst]) =>
+                {
                     Rows::StoredByFindFirst
-                } else {
-                    Rows::Other
                 }
-            }
+                (true, true, false, false, false, ReadBy::AlFindFirst) if trail.others_are(&[SetRange, FindFirst]) => {
+                    Rows::OtherVarFindFirst
+                }
+                (false, false, false, false, false, ReadBy::Get) if trail.others_are(&[Get]) => Rows::OtherVarCommitGet,
+                _ => Rows::Other,
+            },
             _ => Rows::Other,
         }
     }
@@ -267,7 +276,7 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
     }
 }
 
-/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at f87c549d8, assumption
+/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 2f22132d17, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
@@ -296,9 +305,14 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
             rows == Rows::InMemory && !pending && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
         // A removed Code[10] field of an own table, read by Get from the database, into a live Code[20], Code[10], Code[5] or
-        // Text[30] field, every form (:1885-:2436).
+        // Text[30] field, every form (:1885-:2436); a row another variable inserted, read by Get (:3604, :3630, :3656, :3682) or
+        // SetRange and FindFirst (:3759, :3786, :3813, :3840), default form; read by Get after a Commit into a Code[5] only (:3920).
         (T::Code(Some(10)), T::Code(Some(5 | 10 | 20)) | T::Text(Some(30)))
-            if rows == Rows::StoredByGet && !pending && (apps.layout)() == ONE_APP =>
+            if (rows == Rows::StoredByGet
+                || (default && matches!(rows, Rows::OtherVarGet | Rows::OtherVarFindFirst))
+                || (default && rows == Rows::OtherVarCommitGet && matches!(to, T::Code(Some(5)))))
+                && !pending
+                && (apps.layout)() == ONE_APP =>
         {
             true
         }
@@ -306,7 +320,12 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
         // app on two tables of another): the Customer read by Get (:1575-:1687) or FindFirst (:1715-:1831), every form, or
         // built in memory, default form (:1860).
         (T::Code(Some(10)), T::Code(Some(20))) => {
-            (matches!(rows, Rows::StoredByGet | Rows::StoredByFindFirst) || (rows == Rows::InMemory && default))
+            (matches!(rows, Rows::StoredByGet | Rows::StoredByFindFirst)
+                || (default
+                    && matches!(
+                        rows,
+                        Rows::InMemory | Rows::OtherVarGet | Rows::OtherVarFindFirst | Rows::OtherVarCommitGet
+                    )))
                 && !pending
                 && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
@@ -485,6 +504,20 @@ mod tests {
             Rows::StoredByFindFirst
         );
         assert_eq!(src(false, Some(&first), &[Insert, Clear, Get]), Rows::Other);
+        // A row another variable inserted: the variable only read it.
+        assert_eq!(src(false, Some(&got), &[Get]), Rows::OtherVarGet);
+        assert_eq!(
+            src(false, Some(&first), &[SetRange, FindFirst]),
+            Rows::OtherVarFindFirst
+        );
+        let committed = origin(|o| (o.own_write, o.read_in_write_tx, o.read_by) = (false, false, ReadBy::Get));
+        assert_eq!(src(false, Some(&committed), &[Get]), Rows::OtherVarCommitGet);
+        let found = origin(|o| {
+            (o.own_write, o.read_in_write_tx, o.from_find, o.read_by) = (false, false, true, ReadBy::AlFindFirst)
+        });
+        assert_eq!(src(false, Some(&found), &[SetRange, FindFirst]), Rows::Other);
+        assert_eq!(src(false, Some(&committed), &[Get, Modify]), Rows::Other);
+        assert_eq!(src(false, Some(&first), &[FindFirst]), Rows::Other);
         assert_eq!(
             src(false, Some(&got), &[Insert, Clear, SetRange, FindFirst]),
             Rows::Other
@@ -492,7 +525,7 @@ mod tests {
         for ops in [
             &[Insert, Clear, Get, Delete][..],
             &[Insert, Clear, Get, Clear],
-            &[Get],
+            &[Get, Get],
             &[Insert, Clear, FindLast],
         ] {
             assert_eq!(src(false, Some(&got), ops), Rows::Other);
