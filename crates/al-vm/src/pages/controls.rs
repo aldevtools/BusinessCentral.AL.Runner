@@ -59,6 +59,8 @@ impl Session {
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
         }
+        let typed = if r.is_ok() { self.typed_text_row(st, idx)? } else { None };
+        st.borrow_mut().typed_row = typed;
         // The control now holds an explicit value (see `PageState::set_controls`).
         if !st.borrow().set_controls.contains(&idx) {
             st.borrow_mut().set_controls.push(idx);

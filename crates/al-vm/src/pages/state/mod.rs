@@ -644,6 +644,10 @@ pub struct PageState {
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
     /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
     pub set_value_held: bool,
+    /// The fields of the row a test SetValue changed: a SetValue of a Text field of the repeater row that is no key field and
+    /// differs from the stored row (testpage/LookupLeftMoveStops.al:582 Next_SaveDenied, :613 Next_SaveWorks `Schedule.Name.SetValue`).
+    /// `typed_row_lookup_host` reads it with the row as it stands: a row that page code changed since is not this state.
+    pub typed_row: Option<Vec<Value>>,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
