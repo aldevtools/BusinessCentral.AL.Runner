@@ -307,8 +307,7 @@ impl Session {
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
         let rec_fill = st.borrow_mut().open_rec_fill.take();
-        let mut handler = None;
-        let engine = self.engine();
+        let (mut handler, engine) = (None, self.engine());
         let page = page_of(&engine, st);
         self.report_preview_open(st, test_open, as_part)?;
         page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
