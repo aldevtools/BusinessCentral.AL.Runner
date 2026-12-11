@@ -67,6 +67,15 @@ report 51613 "RX Processing Only X"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'po'; Log.Insert(); end;
 }
 
+report 51789 "RX Request Page Ent"
+{
+    UseRequestPage = true;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'rp'; Log.Insert(); end;
+}
 report 51614 "RX Request Page X"
 {
     UseRequestPage = true;
@@ -265,8 +274,16 @@ codeunit 51620 "RX Cell"
         SaveReport: Report "RX X";
         BareReport: Report "RX Bare X";
         EntBare: Report "RX Ent Bare";
+        PageVar: Report "RX Request Page X";
+        Answer: Text;
     begin
         case Which of
+            50:
+                Answer := Report.RunRequestPage(Report::"RX Request Page X");
+            51:
+                Answer := PageVar.RunRequestPage();
+            52:
+                Answer := Report.RunRequestPage(Report::"RX Request Page Ent");
             1:
                 Report.Run(Report::"RX X");
             2:
@@ -389,6 +406,12 @@ codeunit 51653 "RX T24" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51654 "RX T25" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_WithReportExtension() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 22); end; }
 codeunit 51790 "RX T90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 7); end; }
 codeunit 51791 "RX T91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 6); end; }
+codeunit 51792 "RX T92a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 50); end; }
+codeunit 51793 "RX T93a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 50); end; }
+codeunit 51794 "RX T94a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 51); end; }
+codeunit 51795 "RX T95a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 51); end; }
+codeunit 51796 "RX T96a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 52); end; }
+codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
 codeunit 51645 "RX T16" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 1); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
 codeunit 51670 "RX T51670" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 23); end; }
 codeunit 51671 "RX T51671" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 24); end; }
@@ -440,6 +463,17 @@ fn served(test: &str) {
     );
 }
 
+/// The test is refused: a form no probe measured, under a set that grants Execute (no denial happened).
+fn refused_granted(test: &str) {
+    match &result(test).outcome {
+        Outcome::NotRun(why) => assert!(
+            why.contains("in a form no probe measured under a set that grants Execute"),
+            "{test}: {why}"
+        ),
+        o => panic!("{test}: {o:?}"),
+    }
+}
+
 /// The test is refused for the report's property.
 fn refused(test: &str) {
     match &result(test).outcome {
@@ -448,6 +482,47 @@ fn refused(test: &str) {
             "{test}: {why}"
         ),
         o => panic!("{test}: {o:?}"),
+    }
+}
+
+/// A request page alone (`RunRequestPage`, static and variable) of a report that declares either property is refused as on main, under a set
+/// that grants Execute and under one that does not: no start gate decides it, and the page opens nothing.
+#[test]
+fn a_request_page_alone_of_a_declaring_report_is_refused_as_on_main() {
+    for (test, name, property) in [
+        ("RunRequestPage_X_Granted", "RX Request Page X", "inherentpermissions"),
+        ("RunRequestPage_X_Denied", "RX Request Page X", "inherentpermissions"),
+        (
+            "RunRequestPage_XVariable_Granted",
+            "RX Request Page X",
+            "inherentpermissions",
+        ),
+        (
+            "RunRequestPage_XVariable_Denied",
+            "RX Request Page X",
+            "inherentpermissions",
+        ),
+        (
+            "RunRequestPage_Ent_Granted",
+            "RX Request Page Ent",
+            "inherententitlements",
+        ),
+        (
+            "RunRequestPage_Ent_Denied",
+            "RX Request Page Ent",
+            "inherententitlements",
+        ),
+    ] {
+        match &result(test).outcome {
+            Outcome::NotRun(why) => {
+                assert_eq!(
+                    why,
+                    &format!("Report \"{name}\": report property {property} is not supported yet"),
+                    "{test}"
+                )
+            }
+            o => panic!("{test}: {o:?}"),
+        }
     }
 }
 
@@ -499,9 +574,6 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
         "Run_X_TwoSets",
         "Run_X_RequestWindow",
         "Execute_X",
-        // Under a set that grants Execute only the starts group C measured are served (Run, RunModal, Xml SaveAs with the result used).
-        "Execute_X_ExecuteGranted",
-        "Run_X_RequestWindow_ExecuteGranted",
         "Run_X_Variable",
         "Run_X_ProcessingOnly",
         "Run_X_RequestPage",
@@ -534,6 +606,10 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
         "SaveAs_Ent_TwoSets",
     ] {
         refused(test);
+    }
+    // Under a set that grants Execute only the starts group C measured are served (Run, RunModal, Xml SaveAs with the result used).
+    for test in ["Execute_X_ExecuteGranted", "Run_X_RequestWindow_ExecuteGranted"] {
+        refused_granted(test);
     }
 }
 

@@ -25,6 +25,7 @@ impl Session {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
+            self.declaring_refused(schema.object)?;
             (inst, schema, args.first(), false)
         } else {
             // The static form raises SubstituteReport with RunMode ParametersOnly first, once, with an empty
@@ -45,7 +46,7 @@ impl Session {
                 Err(other) => return Err(other),
             };
             // With a subscriber's error pending, an error of the lookup is not reached: the subscriber's comes out.
-            let (inst, schema) = match self.substituted_lookup(id, number.as_ref(), args.first()) {
+            let (inst, schema) = match self.request_page_lookup(id, number.as_ref(), args.first()) {
                 Ok(found) => found,
                 Err(e) => return Err(raised.map_or(e, Signal::Error)),
             };

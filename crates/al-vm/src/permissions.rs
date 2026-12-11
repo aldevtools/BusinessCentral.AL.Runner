@@ -1174,11 +1174,15 @@ impl Session {
         self.execute_decided(object, true)
     }
 
-    /// A start of a report that declares either property under a set that grants its Execute, in a form no probe measured: refused as
-    /// main refuses every such report, with the text of the unmeasured denial (`reports/permission_gates.rs` `execute_declaring`).
+    /// A start of a report that declares either property under a set that grants its Execute, in a form no probe measured: refused, as
+    /// main refuses every such report (`reports/permission_gates.rs` `execute_declaring`). No denial happened, so the reason names the start.
     pub(crate) fn permission_gate_execute_unmeasured_decided(&mut self, object: usize) -> Result<(), Signal> {
-        let access = self.execute_access(object);
-        Err(Signal::unsupported(unpinned_denial(access, UNMEASURED_DECLARING)))
+        let o = &self.engine.program.objects.heads()[object];
+        Err(Signal::unsupported(format!(
+            "a start of report id {} {} that declares InherentPermissions or InherentEntitlements, in a form no probe measured under a set that grants Execute (corpus PR 2075 measured Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) with the result used, under one assigned set, of the measured report); the test is not run",
+            o.id.unwrap_or_default(),
+            o.name
+        )))
     }
 
     /// The object whose code makes the call about to start: the Execute of an object its own code calls is not checked (a routine call);

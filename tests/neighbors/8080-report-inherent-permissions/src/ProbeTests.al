@@ -273,10 +273,17 @@ codeunit 50851 "RIP Cells X"
     var
         Result: Boolean;
         RunReport: Report "RIP AP";
+        Answer: Text;
         BareReport: Report "RIP BX";
         EntVar: Report "RIP EN";
     begin
         case Which of
+            60:
+                Answer := Report.RunRequestPage(Report::"RIP AP");
+            61:
+                Answer := RunReport.RunRequestPage();
+            62:
+                Answer := Report.RunRequestPage(Report::"RIP AE");
             1:
                 Report.Run(Report::"RIP AP");
             2:
@@ -1013,5 +1020,95 @@ codeunit 50806 "RIP NC 42"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('RIP C', '', 3));
+    end;
+}
+
+codeunit 50807 "RIP NC 43"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Static_X_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 60));
+    end;
+}
+
+codeunit 50808 "RIP NC 44"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Static_X_SetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 60));
+    end;
+}
+
+codeunit 50809 "RIP NC 45"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Variable_X_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 61));
+    end;
+}
+
+codeunit 50813 "RIP NC 49"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Variable_X_SetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 61));
+    end;
+}
+
+codeunit 50814 "RIP NC 50"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Static_Entitlements_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 62));
+    end;
+}
+
+codeunit 50815 "RIP NC 51"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // RunRequestPage of a report that declares the property: main refuses the report, so does the head, under any set.
+    [Test]
+    procedure RunRequestPage_Static_Entitlements_SetWithoutExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP A', '', 62));
     end;
 }

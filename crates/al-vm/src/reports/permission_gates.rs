@@ -1,13 +1,16 @@
 //! Execute on a report under lowered permissions, where a report declares `InherentPermissions` or `InherentEntitlements`.
-//! Served, when no event subscriber is on the call stack (a boundary the probe did not cross) and under an Execute verdict that is
-//! known (not `Verdict::Refuse`): `Report.Run(Id)`, `Report.RunModal(Id)` and `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no
-//! SubstituteReport, of a report of the probe's shape (`measured_report`: an RDLC layout, one data item, no request page, no
-//! reportextension, OnPreReport its only trigger), whose properties are exactly one of: `InherentPermissions = X` alone or
-//! with `InherentEntitlements = X` (Execute is granted, OnPreReport runs), or `InherentEntitlements = X` alone (main's Execute
-//! denial: Run and RunModal raise it, SaveAs answers false). Measured by corpus PR 2075 (`corpus-pr2075:"LT RI Report Execute"`,
-//! three BC versions) under `SetExactPermissionSet` of one set (assumption `report-inherent-permissions-execute`). Everything
-//! else a report declaring either property is started with refuses where an Execute denial would be raised, before any routine
-//! of the report runs (`report_start_gate` on every Run and every SaveAs start; `report_denial_refused` at the denial).
+//! Served, when no event subscriber is on the call stack (a boundary the probe did not cross), under an Execute verdict that is
+//! known (not `Verdict::Refuse`) and under one assigned set: `Report.Run(Id)`, `Report.RunModal(Id)` and
+//! `Report.SaveAs(Id, '', Xml, OutStream)` with the result used and no SubstituteReport, of a report of the probe's shape
+//! (`measured_report`: an RDLC layout, one data item, no request page, no reportextension, OnPreReport its only trigger), whose
+//! properties are exactly one of: `InherentPermissions = X` alone or with `InherentEntitlements = X`, or `InherentEntitlements = X`
+//! alone. Where the set grants no Execute: the first two run (OnPreReport runs), the third is main's denial (Run and RunModal raise
+//! it, SaveAs answers false). Where the set grants Execute (group C): the same three starts run. Measured by corpus PR 2075
+//! (`corpus-pr2075:"LT RI Report Execute"`, three BC versions) under `SetExactPermissionSet`; every served start carries the
+//! assumption `report-inherent-permissions-execute`. Everything else refuses, before any routine of the report runs: any other start
+//! form (`report_start_gate` on every Run and every SaveAs start; `execute_declaring` under a set that grants Execute, whose reason
+//! names the start; `report_denial_refused` where a denial would be raised), a request page alone and a start after a
+//! SubstituteReport (`declaring_refused`, main's reason, under any session).
 //! The checks no start form changes (a subscriber on the stack, an unknown verdict) and the shape check run in `report_admission`
 //! before OnInitReport, so a CurrReport.Quit there cannot skip them.
 //! A report without either property keeps the denial.
@@ -148,32 +151,38 @@ impl Session {
     /// RunRequestPage never resolve it. When both properties are declared the reason names the first in source order, as on main.
     pub(super) fn substituted_start_refused(&self, original: Option<i32>, replacement: i32) -> Result<(), Signal> {
         for id in original.into_iter().chain([replacement]) {
-            let Some(object) = report_numbered(&self.engine.program.objects, id) else {
-                continue;
-            };
-            if self.report_inherent(object) != ReportInherent::Absent {
-                let name = &self.engine.program.objects.heads()[object].name;
-                let property = crate::platform::first_inherent_property(&self.engine, object).unwrap_or_default();
-                return Err(Signal::unsupported(format!(
-                    "Report \"{name}\": report property {property} is not supported yet"
-                )));
+            if let Some(object) = report_numbered(&self.engine.program.objects, id) {
+                self.declaring_refused(object)?;
             }
         }
         Ok(())
     }
 
-    /// The report lookup of a static start after SubstituteReport (`number`: the report a subscriber set): refused as
-    /// `substituted_start_refused` at the lookup, so a step main takes before it (the SetupPrinters of RunRequestPage) comes first.
-    pub(super) fn substituted_lookup(
+    /// Main's refusal of the schema of a report that declares either property (`Report "X": report property ... is not supported yet`):
+    /// the answer of every start of it that this PR does not serve (a request page alone, a start after a SubstituteReport), under
+    /// any session. When both properties are declared the reason names the first in source order, as on main.
+    pub(super) fn declaring_refused(&self, object: usize) -> Result<(), Signal> {
+        if self.report_inherent(object) == ReportInherent::Absent {
+            return Ok(());
+        }
+        let name = &self.engine.program.objects.heads()[object].name;
+        let property = crate::platform::first_inherent_property(&self.engine, object).unwrap_or_default();
+        Err(Signal::unsupported(format!(
+            "Report \"{name}\": report property {property} is not supported yet"
+        )))
+    }
+
+    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares
+    /// either property is refused at the lookup (`declaring_refused`), so a step main takes before it (the SetupPrinters) comes first.
+    pub(super) fn request_page_lookup(
         &mut self,
         id: al_ir::BuiltinId,
         number: Option<&Value>,
         arg: Option<&Value>,
     ) -> Result<(Inst, Schema), Signal> {
-        if let Some(Value::Integer(n)) = number {
-            self.substituted_start_refused(None, *n)?;
-        }
-        self.report_by_number(id, number.or(arg))
+        let found = self.report_by_number(id, number.or(arg))?;
+        self.declaring_refused(found.1.object)?;
+        Ok(found)
     }
 
     /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.
@@ -189,7 +198,8 @@ impl Session {
     /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
     /// decided at the start of every Run, RunModal, Execute, Print and SaveAs, before a routine of the report runs. Of a report
     /// that declares neither property it is main's: a Run raises the denial and a SaveAs goes on. Of a report that declares
-    /// one, under one assigned set that grants no Execute on it (corpus-pr2075:"LT RI Report Execute"):
+    /// one, under one assigned set (corpus-pr2075:"LT RI Report Execute"; a set that grants Execute serves the same three starts,
+    /// group C, and refuses every other form with its own reason, `execute_declaring`):
     /// - a served start (`ReportStart::served`, no SubstituteReport) of a report of the probe's shape (`measured_report`) with
     ///   `InherentPermissions = X` alone or with `InherentEntitlements = X` goes on, its triggers unchecked
     ///   (Report_Run_ExactSetWithoutExecute, Report_Modal_ExactSetWithoutExecute and Report_Save_ExactSetWithoutExecute: ap_ and ab_);

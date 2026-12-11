@@ -18,3 +18,9 @@ RIP NC 39::Run_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
 RIP NC 40::RunModal_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
 RIP NC 41::SaveAs_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
 RIP NC 42::Execute_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 43::RunRequestPage_Static_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 44::RunRequestPage_Static_X_SetWithoutExecute	REFUSED the test runner codeunit 130450
+RIP NC 45::RunRequestPage_Variable_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 49::RunRequestPage_Variable_X_SetWithoutExecute	REFUSED the test runner codeunit 130450
+RIP NC 50::RunRequestPage_Static_Entitlements_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 51::RunRequestPage_Static_Entitlements_SetWithoutExecute	REFUSED the test runner codeunit 130450
