@@ -1,4 +1,4 @@
-// The third review of al-runner PR 10503 (corpus PR 2058 at 096da62d1, HandedFilterCardLanding.al). A test that checks a value
+// The third review of al-runner PR 10503 (corpus PR 2058 at c322d074, HandedFilterCardLanding.al). A test that checks a value
 // asserts what BC read in that file's cells; one that ends in Error('OBS ...') is a shape no cell measures and shows what the
 // runner does, so a changed answer shows as a difference. Rows 1 to 4: Flag false, true, false, true.
 codeunit 52013 "TF3 Landing Tests"
@@ -24,7 +24,7 @@ codeunit 52013 "TF3 Landing Tests"
             C.GoToKey(StartId);
     end;
 
-    // Card_A2_FindFirst :836 `row 3, a2`: Rec's end row 2 passes.
+    // Card_A2_FindFirst :869 `row 3, a2`: Rec's end row 2 passes.
     [Test]
     procedure FindFirst_FromRow3()
     var
@@ -35,7 +35,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value(), '2');
     end;
 
-    // Card_A3_FindLast :852 `row 1, a3`.
+    // Card_A3_FindLast :885 `row 1, a3`.
     [Test]
     procedure FindLast_FromRow1()
     var
@@ -46,7 +46,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value(), '4');
     end;
 
-    // Card_A6_GetOther :916 `row 3, a6n`: Get(1) leaves Rec on a failing row, which lands on 2.
+    // Card_A6_GetOther :949 `row 3, a6n`: Get(1) leaves Rec on a failing row, which lands on 2.
     [Test]
     procedure GetOne_FromRow3()
     var
@@ -57,7 +57,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value(), '2');
     end;
 
-    // Card_A7_Next :940 `row 2, a7`.
+    // Card_A7_Next :973 `row 2, a7`.
     [Test]
     procedure Next_FromRow2()
     var
@@ -68,7 +68,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value(), '4');
     end;
 
-    // Card_A5_ModifyTxt :884 `row 1, a5`: the failing modified row lands on 2 with its own text.
+    // Card_A5_ModifyTxt :917 `row 1, a5`: the failing modified row lands on 2 with its own text.
     [Test]
     procedure ModifyTxt_FromRow1()
     var
@@ -79,7 +79,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value() + ' ' + C.TxtCtl.Value(), '2 Beta two');
     end;
 
-    // Card_A1_SetRange_OpenEdit :956 `row 3, a1`.
+    // Card_A1_SetRange_OpenEdit :989 `row 3, a1`.
     [Test]
     procedure OpenEdit_FromRow3()
     var
@@ -93,7 +93,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value(), '4');
     end;
 
-    // Card_A1_WithPart :972 `row 1`: the part follows the landed row.
+    // Card_A1_WithPart :1005 `row 1`: the part follows the landed row.
     [Test]
     procedure WithPart_FromRow1()
     var
@@ -111,7 +111,7 @@ codeunit 52013 "TF3 Landing Tests"
         Check(C.IdCtl.Value() + ' ' + Kids, '2 k2,');
     end;
 
-    // Card_A1_AfterGetRecord :1020 `row 3`: `R3 R4 R4 C4`.
+    // Card_A1_AfterGetRecord :1053 `row 3`: `R3 R4 R4 C4`.
     [Test]
     procedure Events_SetRange_FromRow3()
     var
@@ -191,7 +191,7 @@ codeunit 52015 "TF3 View Tests"
             Error('got %1, want %2', Got, Want);
     end;
 
-    // SetTableView twice, then Run under Trap: the last view, read as numbers (one source, repeated).
+    // SetTableView twice, then Run under Trap: one call is measured (HandedFilterSources.al:920), two have no cell: main's text.
     [Test]
     procedure TwoSetTableViews_Run()
     var
@@ -207,7 +207,7 @@ codeunit 52015 "TF3 View Tests"
         L.SetTableView(R);
         P.Trap();
         L.Run();
-        Check(P.Filter.GetFilter(Flag) + '|' + P.Filter.GetFilter(Num), '1|');
+        Error('OBS %1', P.Filter.GetFilter(Flag) + '|' + P.Filter.GetFilter(Num));
     end;
 
     // The RunModal twin.
@@ -224,7 +224,7 @@ codeunit 52015 "TF3 View Tests"
         R.SetRange(Flag, true);
         L.SetTableView(R);
         L.RunModal();
-        Check(Seen, '1');
+        Error('OBS %1', Seen);
     end;
 
     [ModalPageHandler]
@@ -234,7 +234,7 @@ codeunit 52015 "TF3 View Tests"
         P.OK().Invoke();
     end;
 
-    // EditableList_OptionCells :1146 `b2a`: Opt Order and Flag true, the blank line last.
+    // EditableList_OptionCells :1179 `b2a`: Opt Order and Flag true, the blank line last.
     [Test]
     procedure EditableList_OptionAndFlag()
     var
@@ -249,7 +249,7 @@ codeunit 52015 "TF3 View Tests"
         Check(P.Filter.GetFilter(Flag) + ' ' + P.Filter.GetFilter(Opt) + ' ' + Walk(P), '1 1 2,0,');
     end;
 
-    // EditableList_OptionRangeCells :1164 `b3`: Opt Order and Num 25..45.
+    // EditableList_OptionRangeCells :1197 `b3`: Opt Order and Num 25..45.
     [Test]
     procedure EditableList_OptionAndNumRange()
     var
@@ -282,7 +282,7 @@ codeunit 52016 "TF3 Or Tests"
 {
     Subtype = Test;
 
-    // EditableList_OptionRangeCells :1164 `b4b`: two Option values handed by SetFilter('%1|%2') read the member names.
+    // EditableList_OptionRangeCells :1197 `b4b`: two Option values handed by SetFilter('%1|%2') read the member names.
     [Test]
     procedure EditableList_OptionOr()
     var

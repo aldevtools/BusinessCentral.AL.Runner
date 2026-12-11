@@ -8,10 +8,12 @@ table 52000 "TF3 Row"
         field(4; Num; Integer) { }
         field(5; Tag; Code[10]) { }
         field(6; Txt; Text[30]) { }
+        field(7; Grade; Option) { OptionMembers = Low,High; }
     }
     keys
     {
         key(PK; Id) { Clustered = true; }
+        key(Sec; Flag) { }
     }
 
     procedure Seed()
@@ -147,6 +149,68 @@ page 52003 "TF3 Card"
                     Rec.SetRange(Flag, true);
                     Rec.Txt := 'M';
                     Rec.Modify();
+                end;
+            }
+            action(DescendingAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Ascending(false);
+                    Rec.SetRange(Flag, true);
+                end;
+            }
+            action(OtherKeyAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetCurrentKey(Flag);
+                    Rec.SetRange(Flag, true);
+                end;
+            }
+            action(MarkedOnlyAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(Group2Act)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FilterGroup(2);
+                    Rec.SetRange(Flag, true);
+                    Rec.FilterGroup(0);
+                end;
+            }
+            action(OptionAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Opt, Rec.Opt::"Order");
+                end;
+            }
+            action(CodeAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Tag, 'B2');
+                end;
+            }
+            action(TwoFiltersAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, true);
+                    Rec.SetRange(Num, 10, 50);
+                end;
+            }
+            action(IdNineAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Id, 9);
                 end;
             }
         }

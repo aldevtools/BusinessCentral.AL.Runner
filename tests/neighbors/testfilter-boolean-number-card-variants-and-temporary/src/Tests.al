@@ -1,7 +1,7 @@
-// The fourth review of al-runner PR 10503 (corpus PR 2058 at 096da62d1). A test that checks a value asserts what BC read in a
+// The fourth review of al-runner PR 10503 (corpus PR 2058 at c322d074). A test that checks a value asserts what BC read in a
 // cell of that PR; one that ends in Error('OBS ...') is a shape no cell measures and shows what the runner does, so a changed
 // answer shows as a difference. Rows 1 to 4: Flag false, true, false, true.
-// The Card variants of HandedFilterCardLanding.al (OpenEdit :956, a part :972, field triggers :988, Editable = false :1004)
+// The Card variants of HandedFilterCardLanding.al (OpenEdit :989, a part :1005, field triggers :1021, Editable = false :1037)
 // are measured with the SetRange body only; here they run bodies that move Rec.
 codeunit 52040 "TF4 Variant Tests"
 {
@@ -102,7 +102,7 @@ codeunit 52041 "TF4 Temp Tests"
             Error('got %1, want %2', Got, Want);
     end;
 
-    // HandedFilterPageFacts.al:2377 PT_Reads `ft`: a database record whose view has stored rows; BC reads 1 and walks rows 2 and 4.
+    // HandedFilterPageFacts.al:2373 PT_Reads `ft`: a database record whose view has stored rows; BC reads 1 and walks rows 2 and 4.
     [Test]
     procedure Handed_StoredRows_Run()
     var
@@ -157,7 +157,7 @@ codeunit 52041 "TF4 Temp Tests"
         Error('OBS %1', P.Filter.GetFilter(Flag));
     end;
 
-    // HandedFilterSources.al:1611 `SetTableView database record`: the view alone; Flag reads 1.
+    // HandedFilterSources.al:1644 `SetTableView database record`: the view alone; Flag reads 1.
     [Test]
     procedure SetTableView_DatabaseRecord_Run()
     var
@@ -173,7 +173,7 @@ codeunit 52041 "TF4 Temp Tests"
         Check(P.Filter.GetFilter(Flag), '1');
     end;
 
-    // HandedFilterSources.al:1611 `handed temporary record`: Flag reads 1.
+    // HandedFilterSources.al:1644 `handed temporary record`: Flag reads 1.
     [Test]
     procedure Handed_TemporaryRecord_Run()
     var

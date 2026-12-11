@@ -41,6 +41,9 @@ impl Session {
             Ok(v) => self.run_ext_after_action(st, after).map(|()| v),
             err => err,
         };
+        if v.is_ok() && before_ext.is_empty() && after.is_empty() {
+            self.filter_reading_action_ended(st);
+        }
         st.borrow_mut().action_shown_row = shown_outer;
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;

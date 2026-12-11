@@ -1,4 +1,4 @@
-// TestPage.Filter.GetFilter after the second review of al-runner PR 10503 (corpus PR 2058 at 096da62d1,
+// TestPage.Filter.GetFilter after the second review of al-runner PR 10503 (corpus PR 2058 at c322d074,
 // HandedFilterPageFacts.al). A test that checks a value asserts what BC 29 read in the probe; one that ends in
 // Error('OBS ...') is a shape the probe does not measure and shows what the runner reads, so a changed answer shows as a
 // difference. Each codeunit holds one kind of row, so a refusal in one does not flag the tests of another.
@@ -16,7 +16,7 @@ codeunit 50872 "TF2 Tests"
             Error('got %1, want %2', Got, Want);
     end;
 
-    // HandedFilterPageFacts.al:2313 P15_Reads: an editable List reads the handed Boolean as its number.
+    // HandedFilterPageFacts.al:2309 P15_Reads: an editable List reads the handed Boolean as its number.
     [Test]
     procedure EditableList_Handed()
     var
@@ -69,7 +69,7 @@ codeunit 50872 "TF2 Tests"
         Error('OBS %1', Rows);
     end;
 
-    // P5_Reads_Subscriber_same :1545: the subscriber's filter on the handed field wins and reads as its number.
+    // P5_Reads_Subscriber_same :1541: the subscriber's filter on the handed field wins and reads as its number.
     [Test]
     procedure Subscriber_SameField_OverHanded()
     var
@@ -88,7 +88,7 @@ codeunit 50872 "TF2 Tests"
         Check(Got, '1');
     end;
 
-    // P5_Reads_Subscriber_other :1526 `fresh`: a filter the subscriber set makes the TestPage's SetFilter a replacement.
+    // P5_Reads_Subscriber_other :1522 `fresh`: a filter the subscriber set makes the TestPage's SetFilter a replacement.
     [Test]
     procedure Subscriber_OtherField_TestPageSetFilterReplaces()
     var
@@ -108,7 +108,7 @@ codeunit 50872 "TF2 Tests"
         Check(Got, '1|1');
     end;
 
-    // RunModal_PageVariable_SetTableView :2572.
+    // RunModal_PageVariable_SetTableView :2568.
     [Test]
     [HandlerFunctions('ReadFlag')]
     procedure RunModal_PageVariable()
@@ -130,7 +130,7 @@ codeunit 50872 "TF2 Tests"
         P.OK().Invoke();
     end;
 
-    // OpenNew_Card_FilterSteps :2657.
+    // OpenNew_Card_FilterSteps :2653.
     [Test]
     procedure OpenNewCard_SetFilterTwice()
     var
@@ -148,7 +148,7 @@ codeunit 50872 "TF2 Tests"
         Check(Got, 'Yes|1');
     end;
 
-    // OptionForms_Handed :2740 `c3`: a caption handed by Record.SetFilter reads as the index.
+    // OptionForms_Handed :2736 `c3`: a caption handed by Record.SetFilter reads as the index.
     [Test]
     procedure OptionCaption_Handed()
     var
@@ -162,7 +162,7 @@ codeunit 50872 "TF2 Tests"
         Check(P.Filter.GetFilter(OptC), '1');
     end;
 
-    // OptionForms_TestPageSetFilter :2778 `Beta`.
+    // OptionForms_TestPageSetFilter :2774 `Beta`.
     [Test]
     procedure OptionCaption_TestPageSetFilter_Caption()
     var
@@ -180,7 +180,7 @@ codeunit 50872 "TF2 Tests"
         Check(Got, 'Beta|1');
     end;
 
-    // OptionForms_TestPageSetFilter :2778 `Second`: the member's name applies nothing.
+    // OptionForms_TestPageSetFilter :2774 `Second`: the member's name applies nothing.
     [Test]
     procedure OptionCaption_TestPageSetFilter_MemberName()
     var
@@ -196,7 +196,7 @@ codeunit 50872 "TF2 Tests"
         Check(Got, '');
     end;
 
-    // Card_ActionFiltersItsOwnRowAway :2713 `row 2, IdNine`: no row passes, the Card closes.
+    // Card_ActionFiltersItsOwnRowAway :2709 `row 2, IdNine`: no row passes, the Card closes.
     [Test]
     procedure CardAction_NoRowLeft_Closes()
     var
@@ -209,7 +209,7 @@ codeunit 50872 "TF2 Tests"
         Check(ReadCard(C), 'The TestPage is not open.');
     end;
 
-    // Card_ActionFiltersItsOwnRowAway :2713 `row 3, FlagTrue`: the Card lands on the next row that passes.
+    // Card_ActionFiltersItsOwnRowAway :2709 `row 3, FlagTrue`: the Card lands on the next row that passes.
     [Test]
     procedure CardAction_LandsOnNextRow()
     var
@@ -239,8 +239,8 @@ codeunit 50872 "TF2 Tests"
     end;
 }
 
-// Shapes round 2 of the probe did not measure: the runner keeps main's answer. Round 3 (HandedFilterCardLanding.al) measures
-// the Card landing after OpenEdit and on a Card with row triggers; those two rows land now (differences.tsv).
+// Shapes the probe does not measure keep main's answer. HandedFilterCardLanding.al measures the Card landing after OpenEdit
+// and on a Card with row triggers; those two rows land (differences.tsv).
 codeunit 50873 "TF2 Main Tests"
 {
     Subtype = Test;
@@ -392,13 +392,13 @@ codeunit 50873 "TF2 Main Tests"
     end;
 }
 
-// A temporary page handed a database record: BC shows the stored rows (HandedFilterPageFacts.al:2377 PT_Reads); the runner
+// A temporary page handed a database record: BC shows the stored rows (HandedFilterPageFacts.al:2373 PT_Reads); the runner
 // keeps main's moves (al-runner issue 10166). Alone in its codeunit.
 codeunit 50874 "TF2 Refused Tests"
 {
     Subtype = Test;
 
-    // HandedFilterPageFacts.al:2377 PT_Reads: BC shows the stored rows 2 and 4 (al-runner issue 10166).
+    // HandedFilterPageFacts.al:2373 PT_Reads: BC shows the stored rows 2 and 4 (al-runner issue 10166).
     [Test]
     procedure TempList_HandedDatabaseRecord_Walk()
     var

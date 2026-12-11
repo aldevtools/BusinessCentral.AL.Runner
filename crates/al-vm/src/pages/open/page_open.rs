@@ -776,10 +776,15 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
-            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to a Boolean, an
-            // Integer or a Code filter (corpus PR 2058 at 096da62d1, HandedFilterCardLanding.al:1146 `b1a`-`b2b`, :1164 `b3`;
-            // HandedFilterPageFacts.al:2313 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run RunModal in lookup mode.
-            if typed_single && matches!(t.fields[f.field].ty, RtType::Option(_)) && self.trapped_list_run(st) {
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to one Boolean,
+            // Integer or Code filter, all in filter group 0 (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:1179
+            // `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run
+            // RunModal in lookup mode.
+            if typed_single
+                && matches!(t.fields[f.field].ty, RtType::Option(_))
+                && self.trapped_list_run(st)
+                && Self::option_new_line_filter_set(t, &rec.borrow().filters)
+            {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
                 continue;
             }
@@ -793,6 +798,29 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// The filter set of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`): in filter
+    /// group 0 one Option filter of a single value, and at most one other, a range or value on a Boolean, an Integer or a Code
+    /// field (HandedFilterCardLanding.al:1179 `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 `opt`). Two Option
+    /// filters, a filter group other than 0 and other fields keep main's rule.
+    fn option_new_line_filter_set(t: &al_ir::Table, filters: &[al_builtins::filter::FieldFilter]) -> bool {
+        use al_builtins::filter::FilterExpr;
+        let ranged = |f: &al_builtins::filter::FieldFilter| matches!(&f.expr, FilterExpr::Range(Some(_), Some(_)));
+        let options = filters
+            .iter()
+            .filter(|f| matches!(t.fields[f.field].ty, RtType::Option(_)))
+            .count();
+        filters.len() <= 2
+            && options == 1
+            && filters.iter().all(|f| {
+                f.group == 0
+                    && ranged(f)
+                    && matches!(
+                        t.fields[f.field].ty,
+                        RtType::Option(_) | RtType::Boolean | RtType::Integer | RtType::Code(_)
+                    )
+            })
     }
 
     /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.

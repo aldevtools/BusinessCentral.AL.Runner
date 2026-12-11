@@ -11,6 +11,6 @@ TF2 Tests::OptionCaption_TestPageSetFilter_Caption	ASSUMED testfilter-test-set-f
 TF2 Tests::OptionCaption_TestPageSetFilter_MemberName	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TF2 Tests::CardAction_NoRowLeft_Closes	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 TF2 Tests::CardAction_LandsOnNextRow	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
-# Round 3 (corpus PR 2058 at 096da62d1, HandedFilterCardLanding.al:956 OpenEdit, :1020 row triggers): these Cards land too.
+# (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:989 OpenEdit, :1053 row triggers): these Cards land too.
 TF2 Main Tests::CardAction_OpenEdit	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
 TF2 Main Tests::CardAction_OnAfterGetRecord	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

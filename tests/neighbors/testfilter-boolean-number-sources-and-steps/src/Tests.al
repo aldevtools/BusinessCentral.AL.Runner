@@ -153,7 +153,7 @@ codeunit 50847 "TFR Tests"
     end;
 }
 
-// Shapes round 1 of the probe did not measure. Round 2 (corpus PR 2058 at 096da62d1, HandedFilterPageFacts.al) measures the page
+// Shapes the first probe did not measure. Corpus PR 2058 at c322d074 (HandedFilterPageFacts.al) measures the page
 // facts (SourceTableView, row triggers), OpenNew and the Option forms: those rows now read as numbers (differences.tsv); the
 // others keep main's text.
 codeunit 50848 "TFR Unmeasured Tests"
@@ -305,7 +305,7 @@ codeunit 50850 "TFR Refused Tests"
     end;
 }
 
-// A temporary List handed a database record: round 2 measures `<>` and a range on it (HandedFilterPageFacts.al:2377 PT_Reads).
+// A temporary List handed a database record: corpus PR 2058 measures `<>` and a range on it (HandedFilterPageFacts.al:2373 PT_Reads).
 // Alone in its codeunit: main refuses the range, which flags the tests run after it.
 codeunit 50851 "TFR Temp Tests"
 {

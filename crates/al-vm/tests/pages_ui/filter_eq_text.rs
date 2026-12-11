@@ -496,8 +496,8 @@ fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     assert!(refused("OpenFlt", &[]).contains("after a filter on the field"));
     assert_eq!(t("TempWs", &["O", "", "<>0"]), "filter=<>Quote rows=2,3,");
     assert_eq!(t("TempWs", &["K", "", "<>Quote"]), "filter=<>Quote rows=2,3,");
-    // OnOpenPage's <> on an Option reads its index on a temporary List too (corpus PR 2058 at 096da62d1: HandedFilterSources.al:1131
-    // OnOpenPage_Matrix_NotEqual `page=<>0`, HandedFilterPageFacts.al:2392 PT_Reads `flag=<>1`; filter_reading.rs).
+    // OnOpenPage's <> on an Option reads its index on a temporary List too (corpus PR 2058 at c322d074: HandedFilterSources.al:1164
+    // OnOpenPage_Matrix_NotEqual `page=<>0`, HandedFilterPageFacts.al:2388 PT_Reads `flag=<>1`; filter_reading.rs).
     assert_eq!(t("OpenNe", &[]), "filter=<>0");
 }
 
