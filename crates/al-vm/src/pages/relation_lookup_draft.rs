@@ -170,6 +170,17 @@ impl Session {
         }
     }
 
+    /// An error of the handler after a Cancel whose store of the new row failed (or exited false) is not measured: which of the two
+    /// errors the lookup ends with is not pinned. Refused (`lookup_through_page`).
+    pub(super) fn relation_refuse_error_after_failed_store(related: &St) -> Result<(), Signal> {
+        if related.borrow().relation_draft_error.is_some() {
+            return unsupported(
+                "an error of the handler after a Cancel whose store of the new row failed (not measured)",
+            );
+        }
+        Ok(())
+    }
+
     /// A Cancel the handler invoked on the lookup page of a new row stores the row, with the field blank, when the page is asked to
     /// close: before OnQueryClosePage of the lookup page, inside the lookup (corpus-pr2114:"CEM Lookup Bare Tests"
     /// `ListFieldBareNewRow_Lookup_Rows3HandlerCancel_NoError` `value= | I-listy  ; | Y1=start Y9= (2 rows)`; "CEM Lookup Bare Draft
@@ -189,9 +200,13 @@ impl Session {
                         ))));
                     Ok(())
                 }
-                // An AL error of OnInsertRecord comes out of the lookup as TestValidation, the draft not stored
-                // (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
+                // An AL error of OnInsertRecord or of the table's OnInsert comes out of the lookup as TestValidation, the draft not
+                // stored (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
+                // The origin List then answers as a page whose save failed: a field read, and a Close that runs no trigger and stores
+                // nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}_
+                // Lookup_HandlerCancel_Error` `closeAfter = ok`, `logAfterClose = ` empty, `rowsAfterClose`).
                 Err(Signal::Error(mut e)) if e.code == "Dialog" => {
+                    st.borrow_mut().close.insert_failed_at_lookup_cancel();
                     e.code = "TestValidation".into();
                     related.borrow_mut().relation_draft_error = Some(Signal::Error(e));
                     Ok(())

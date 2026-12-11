@@ -458,8 +458,10 @@ fn new_row(mode: u8, rows: u8, source: &str, close: bool) -> Outcome {
     } else {
         "Error('OBS v=%1 n=%2', P.RefP.Value(), R.Count());"
     };
+    // `insrec` raises in the OnInsertRecord of the origin List (its scope is `rows`).
+    let scope = if source == "insrec" { "rows" } else { "codesP" };
     let test = format!(
-        "[Test] [HandlerFunctions('PModal')] procedure T() var P: TestPage \"L Rows\"; R: Record \"L Row\"; begin Setup({mode}, '{source}', 'codesP', {rows}, ''); \
+        "[Test] [HandlerFunctions('PModal')] procedure T() var P: TestPage \"L Rows\"; R: Record \"L Row\"; begin Setup({mode}, '{source}', '{scope}', {rows}, ''); \
          P.OpenEdit(); P.New(); P.\"Code\".SetValue('R9'); P.RefP.Lookup(); {after} end;"
     );
     let mut o = al_testkit::outcomes_in(&SRC.replace("{TEST}", &test), "L Tests");
@@ -487,19 +489,13 @@ fn a_lookup_from_a_new_row_of_a_list_assigns_the_draft_and_stores_nothing() {
 }
 
 #[test]
-fn a_veto_from_a_new_row_of_a_list_is_refused() {
-    // The cells of a new row have no veto: the first ask reported LookupOK as they do, so the earlier path cannot answer the rest.
-    let got = new_row(1, 2, "vetoonce", false);
-    assert!(not_run_with(&got, "no cell measures with a veto"), "{got:?}");
-}
-
-#[test]
-fn an_error_of_the_handler_after_a_cancel_from_a_new_row_is_refused() {
-    // The cell of the plain page from a new row has an error after OK and Close(), not after Cancel: the Cancel already stored the
-    // draft inside the lookup, so the earlier path cannot answer the error.
-    let got = new_row(6, 2, "none", false);
+fn an_error_of_the_handler_after_a_cancel_whose_store_of_the_new_row_failed_is_refused() {
+    // The Cancel stores the draft inside the lookup; OnInsertRecord raises there (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
+    // `ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error`), and which of the two errors the lookup then ends with is not
+    // measured (an error after a Cancel whose store did not fail is: `ListFieldNewRowErr_HandlerCancelThenError_Error`).
+    let got = new_row(6, 2, "insrec", false);
     assert!(
-        not_run_with(&got, "in a handler mode or of a kind no cell has"),
+        not_run_with(&got, "after a Cancel whose store of the new row failed"),
         "{got:?}"
     );
 }

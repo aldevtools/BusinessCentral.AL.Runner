@@ -63,6 +63,13 @@ impl CloseOutcome {
         self.save_failed_at_set_value = true;
     }
 
+    /// The store of the new row failed at the Cancel of a relation lookup from it (`relation_cancel_stores_draft`): the page is in
+    /// the state of `insert_failed_at_set_value`, a field read and Close pinned, no other call (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
+    /// `ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error` `fieldAfter`, `closeAfter`, `logAfterClose`).
+    pub fn insert_failed_at_lookup_cancel(&mut self) {
+        self.insert_failed_at_set_value();
+    }
+
     /// The failed save no longer holds the page.
     pub fn save_failure_cleared(&mut self) {
         self.save_failed = false;

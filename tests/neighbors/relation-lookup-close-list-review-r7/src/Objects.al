@@ -4,7 +4,8 @@
 // "CEM List Y S", "CEM Row Y"), and origins that differ in one fact ("NB7 List NoIns": no OnInsertRecord; "NB7 List Diff": its
 // OnInsertRecord sets a field). Handler modes: 0 returns, 1 OK, 2 Cancel, 3 Close(), 4 raises, 5 OK then raises, 6 Cancel then
 // raises, 7 Close() then raises, 8 GoToKey to the second row then OK, 20 to 23: change the code table (C2 modified, C2 deleted,
-// C15 inserted, C1 deleted), then GoToKey C2 and OK. Source: veto, query, close, confirm, insrec.
+// C15 inserted, C1 deleted), then GoToKey C2 and OK; 9 to 12: GoToKey C2 then return, Close(), Cancel, OK then raises. Source: veto,
+// query, close, confirm, insrec. Kind pnew_failins: the new row R9 with the name FAILINS typed first (the table's OnInsert raises).
 
 codeunit 53000 "NB7 Cfg"
 {
@@ -708,6 +709,19 @@ codeunit 53099 "NB7 Help"
                         Result += ' || ' + Cfg.Take() + '| ' + RowsText();
                     end;
                 end;
+            'pnew_failins':
+                begin
+                    L.OpenEdit();
+                    L.New();
+                    L.Name.SetValue('FAILINS');
+                    L."Code".SetValue('R9');
+                    L.Ref.Lookup();
+                    Result := Observe(L.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        L.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
             'pnew_noins':
                 begin
                     LN.OpenEdit();
@@ -843,6 +857,24 @@ codeunit 53099 "NB7 Help"
                     P.GoToKey('C2');
                     P.OK().Invoke();
                 end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+            12:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
             20:
                 begin
                     Rl.Get('C2');
@@ -907,6 +939,24 @@ codeunit 53099 "NB7 Help"
                 begin
                     P.GoToKey('C2');
                     P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+            12:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
                 end;
             20:
                 begin

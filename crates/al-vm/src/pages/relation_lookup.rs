@@ -214,6 +214,7 @@ impl Session {
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
             Err(e) => {
+                Self::relation_refuse_error_after_failed_store(&related)?;
                 let from_close = Self::relation_error_is_from_close(&related, &e);
                 let r = self.relation_lookup_error(&related, e);
                 // OK was invoked before the handler raised: the field holds the row (corpus-pr2114:"CEM Lookup Bare Tests"
