@@ -201,6 +201,8 @@ workflow_run = 48342560972
 artifact_id = 16320308151
 oracle = "28/xunit-isolation-function.xml"
 baseline = "metrics/28/not-passing-isolation-function.txt"
+# The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
+alone = true
 
 # The control: the identical runner with TestIsolation = Codeunit. Real BC fails the probe's T5
 # here, and the runtime must fail it too.
@@ -215,6 +217,8 @@ workflow_run = 48342560972
 artifact_id = 16320308151
 oracle = "28/xunit-isolation-codeunit.xml"
 baseline = "metrics/28/not-passing-isolation-codeunit.txt"
+# The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
+alone = true
 
 [[version.suite]]
 name = "trywrite-allowed"
