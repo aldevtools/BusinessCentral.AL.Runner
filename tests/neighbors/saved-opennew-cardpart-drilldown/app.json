@@ -1,0 +1,19 @@
+{
+  "id": "3d4d4909-e216-43f9-ae54-9933015efc42",
+  "name": "Neighbor saved OpenNew CardPart drilldown",
+  "publisher": "Repro",
+  "version": "1.0.0.2",
+  "application": "27.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 51724,
+      "to": 51739
+    },
+    {
+      "from": 59060,
+      "to": 59071
+    }
+  ]
+}

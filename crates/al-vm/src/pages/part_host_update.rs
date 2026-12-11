@@ -18,8 +18,8 @@ type LaterRow = (Vec<Vec<Value>>, usize);
 /// The reread a Document host owes after a CardPart drilldown (`PageState::deferred_part_drilldown_refresh`).
 #[derive(Debug, Clone)]
 pub(crate) enum DeferredReread {
-    /// The measured drilldown changed the stored header of this key: the host's next SetValue rereads it first.
-    Pending(Vec<Value>),
+    /// The drilldown changed the stored header of this key. The next eligible host write rereads it first.
+    Pending { key: Vec<Value>, saved_open_new: bool },
     /// A second drilldown on the part came while one was pending: no reread, and it sets no new one (not measured).
     Spent,
 }
@@ -30,7 +30,8 @@ impl Session {
     /// (TestCardPartDrilldownRefresh1Fixture51737.al:23-32), the Document host the test opened with OpenEdit (:22) still shows
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
-    /// reread (`end_deferred_host_reread`). Any other host keeps main's result (no reread).
+    /// reread (`end_deferred_host_reread`). The saved OpenNew variant before a variable control's Value write
+    /// is tracked separately as a local assumption.
     pub(super) fn defer_host_refresh_after_part_drilldown(&mut self, part: &St) -> Result<(), Signal> {
         let (host, index) = {
             let child = part.borrow();
@@ -48,14 +49,27 @@ impl Session {
             };
             (host, index)
         };
-        if !host.borrow().test_open_edit()
-            || !self.clean_document_refresh_row(&host)
-            || !self.unextended_unsubscribed(&host)
-            || !self.has_source(part)
-        {
+        if !self.clean_document_refresh_row(&host) || !self.has_source(part) {
             return Ok(());
         }
         let engine = self.engine();
+        let saved_open_new = {
+            let h = host.borrow();
+            h.opened_by_test && h.mode == PageMode::New && h.draft_from_open && !h.modal
+        };
+        if saved_open_new {
+            // Layout extensions can add linked parts without changing how the host finds or reads the row.
+            if engine.events.any_subscriber_of(host.borrow().object as usize)
+                || !page_of(&engine, &host)
+                    .ext_triggers
+                    .iter()
+                    .all(|(name, _, _)| name == "onaftergetcurrrecord")
+            {
+                return Ok(());
+            }
+        } else if !host.borrow().test_open_edit() || !self.unextended_unsubscribed(&host) {
+            return Ok(());
+        }
         let control = &page_of(&engine, &host).controls[index];
         if !matches!(control.prop("updatepropagation"), Some(ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("both")) {
             return Ok(());
@@ -74,6 +88,9 @@ impl Session {
             return Ok(());
         }
         let key = self.row_key(&hrec)?;
+        if saved_open_new && !matches!(key.as_slice(), [Value::Code(_)]) {
+            return Ok(());
+        }
         if Self::same_key(&key, &self.row_key(&crec)?)
             && self
                 .stored_row(&hrec)?
@@ -81,7 +98,7 @@ impl Session {
         {
             let mut h = host.borrow_mut();
             if h.deferred_part_drilldown_refresh.is_none() {
-                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending(key));
+                h.deferred_part_drilldown_refresh = Some(DeferredReread::Pending { key, saved_open_new });
             }
         }
         Ok(())
@@ -101,8 +118,8 @@ impl Session {
     }
 
     /// The test makes call `call` (method `method`) on page `st`: a pending reread of its page tree's host stays only for the
-    /// measured next steps, a read of a host field and a SetValue of a host control (which takes it,
-    /// `refresh_host_before_set_value`). A drilldown on a part leaves it `Spent`; any other call ends it, `Value := x` too.
+    /// measured next steps, a read of a host field and a SetValue of a host control (which takes it).
+    /// The local OpenNew path uses Value with an argument. A drilldown on a part leaves it `Spent`.
     pub(super) fn end_deferred_host_reread(st: &St, call: Option<TestCall>, method: PageMethod) {
         let Some(call) = call else { return };
         let (root, part) = Self::tree_root(st);
@@ -110,24 +127,54 @@ impl Session {
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
         }
-        r.deferred_part_drilldown_refresh = match (part, call) {
-            (None, TestCall::Read) => r.deferred_part_drilldown_refresh.take(),
-            (None, TestCall::Write(_)) if method == PageMethod::SetValue => r.deferred_part_drilldown_refresh.take(),
-            (Some(_), TestCall::Other(PageMethod::DrillDown)) => Some(DeferredReread::Spent),
+        let pending = r.deferred_part_drilldown_refresh.take();
+        r.deferred_part_drilldown_refresh = match (part, call, pending) {
+            (None, TestCall::Read, pending) => pending,
+            (None, TestCall::Write(_), pending) if method == PageMethod::SetValue => pending,
+            (
+                None,
+                TestCall::Write(_),
+                pending @ Some(DeferredReread::Pending {
+                    saved_open_new: true, ..
+                }),
+            ) if method == PageMethod::Value => pending,
+            (Some(_), TestCall::Other(PageMethod::DrillDown), _) => Some(DeferredReread::Spent),
             _ => None,
         };
     }
 
-    pub(super) fn refresh_host_before_set_value(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_host_before_set_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        method: PageMethod,
+    ) -> Result<(), Signal> {
         let pending = st.borrow_mut().deferred_part_drilldown_refresh.take();
-        let Some(DeferredReread::Pending(key)) = pending else {
+        let Some(DeferredReread::Pending { key, saved_open_new }) = pending else {
             return Ok(());
         };
-        if self.clean_document_refresh_row(st) && Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
-            st.borrow_mut().refresh.ask();
-            self.run_refresh(st)?;
+        if !self.clean_document_refresh_row(st) || !Self::same_key(&key, &self.row_key(&self.page_rec(st))?) {
+            return Ok(());
         }
-        Ok(())
+        if saved_open_new {
+            let engine = self.engine();
+            let control = &page_of(&engine, st).controls[idx];
+            let object = &engine.program.objects[st.borrow().object as usize];
+            let has_prior_scan = Self::test_calls(st)
+                .is_some_and(|calls| calls.iter().rev().skip(1).any(|call| *call == TestCall::Write(idx)));
+            if method != PageMethod::Value
+                || !has_prior_scan
+                || control.owner.is_some()
+                || !matches!(control.binding, ir::Binding::Var(variable) if object.globals[variable].ty == RtType::Text(None))
+                || control.trigger("onvalidate").is_none()
+                || !control.ext_triggers.is_empty()
+            {
+                return Ok(());
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDocumentPartDrilldownRefresh);
+        }
+        st.borrow_mut().refresh.ask();
+        self.run_refresh(st)
     }
 
     /// Whether `child` is a linked ListPart on a stored row of its view other than the first, within a window, and the view
