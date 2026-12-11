@@ -118,7 +118,7 @@ impl Session {
     }
 
     /// Whether `m` on control `c` reads a static caption: Caption() of a control with no CaptionClass, bound to nothing or to a
-    /// field with no CaptionClass (`refuse_after_part_insert`).
+    /// field that declares no CaptionClass, literal or expression (`refuse_after_part_insert`).
     pub(super) fn static_caption_read(&self, c: &ControlRef, m: PageMethod) -> bool {
         let ControlTarget::Control(idx) = c.target else {
             return false;
@@ -126,12 +126,16 @@ impl Session {
         if m != PageMethod::Caption {
             return false;
         }
+        // The field's CaptionClass as the caption reader sees it (`control_caption_plain`): a literal one can raise
+        // OnResolveCaptionClass too (al-runner PR 10508 review round 4 H1).
         let no_class = page_of(&self.engine(), &c.page).controls[idx]
             .prop("captionclass")
             .is_none();
         no_class
-            && self
-                .control_field(&c.page, idx)
-                .is_none_or(|f| f.caption_class.is_none())
+            && self.control_field(&c.page, idx).is_none_or(|f| {
+                f.caption_class.is_none()
+                    && f.caption_class_refusal.is_none()
+                    && !f.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("captionclass"))
+            })
     }
 }

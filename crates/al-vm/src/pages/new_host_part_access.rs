@@ -20,6 +20,7 @@
 //!
 //! A failed insert is swallowed by `part_insert_swallowed.rs`.
 
+use super::new_host_part_bodies::{HostTableRoute, unlinked_controls_plain, unlinked_host_table_is};
 use super::pinned_shape::PinnedPart;
 use super::*;
 use al_builtins::native::AlError;
@@ -255,6 +256,18 @@ impl Session {
         if measured == UnlinkedFirstCall::InsertsNothing || route == NewRowRoute::OpenViewNew {
             return Ok(false);
         }
+        // The host table is one the probes insert into, line for line (`unlinked_host_table_is`).
+        let table_route = match (new_route, part_visible) {
+            (true, _) => HostTableRoute::NewRow,
+            (false, false) => HostTableRoute::OpenNewRow,
+            (false, true) => HostTableRoute::OpenNewRowPartVisible,
+        };
+        let host_table = self.table(&self.page_rec(host))?.object as usize;
+        if !unlinked_host_table_is(&self.engine(), host_table, table_route) {
+            return unsupported(format!(
+                "the insert of a new host that {m}() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)"
+            ));
+        }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewHostUnlinkedPartRead);
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         let mark = self.tx.write_log_mark();
@@ -266,16 +279,9 @@ impl Session {
         // A row New() started that the call stored: the Route_* and RouteCall_ListPlus_* cells read nothing after the call
         // but Close, so only Close is served (`refuse_after_part_insert`); what a key typed afterwards does is measured on
         // the row OpenNew opened alone (`host_stored_by_part_access`; corpus PR 2048 _ThenKeyTyped, 2062 KeyAssigned_*).
+        // The host table there is the Route_* cells' alone (`HostTableRoute::NewRow`), so the row is stored with its blank
+        // key; a key the host's OnInsert assigned is measured on the row OpenNew opened alone (KeyAssigned_*).
         if new_route && !host.borrow().draft {
-            // The Route_* and RouteCall_ListPlus_* cells store the row with its blank key; a key the host's OnInsert assigned
-            // is measured on the row OpenNew opened alone (KeyAssigned_*).
-            let rec = self.page_rec(host);
-            let t = self.table(&rec)?;
-            if !self.key_is_blank(&rec, &t)? {
-                return unsupported(format!(
-                    "the insert of a row New() started that {m}() of a part without a link made stored it with a key its triggers assigned (only a blank key is pinned there)"
-                ));
-            }
             let mut h = host.borrow_mut();
             h.host_stored_by_part_access = false;
             h.new_row_stored_by_part_access = true;
@@ -411,7 +417,8 @@ impl Session {
     /// (pages/parts/NewHostUnlinkedPartRoutes.al, codeunit "LT NHR Route Tests") measure, the same on every supported major,
     /// every fact required:
     /// - a ListPlus, a Card or a Document host, and the pages (`part_pages_are`): the host declares no trigger and no property
-    ///   but the plain ones, and its controls are groups, fields of Rec without a trigger and this one part; the part is a
+    ///   but the plain ones, and its controls are groups, fields of Rec without a trigger and this one part, none of them
+    ///   with a property but ApplicationArea, as the part's (`unlinked_controls_plain`); the part is a
     ///   ListPart with no trigger and no property but the plain ones, over a stored table, with a repeater of fields of Rec
     ///   without a trigger; no page extension, table extension of the part's table or subscriber; the part's Rec has no
     ///   filter and no marks;
@@ -464,6 +471,11 @@ impl Session {
         let Some((factbox, view)) = idx.and_then(|i| plain_unlinked_part(&controls[i])) else {
             return Ok(UnlinkedFirstCall::Unmeasured);
         };
+        // The controls of both pages declare no property but ApplicationArea, as on every probe page.
+        let objects = (host.borrow().object as usize, child.borrow().object as usize);
+        if !unlinked_controls_plain(&engine, objects.0) || !unlinked_controls_plain(&engine, objects.1) {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
         if view && !(visible_of_part && list_plus && no_row && !factbox) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
