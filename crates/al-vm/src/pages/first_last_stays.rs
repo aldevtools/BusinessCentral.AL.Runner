@@ -350,7 +350,8 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
-        // Only where `host_moves_quiet_parts.rs` served each GoToKey or SetFilter as the cells measure it.
+        // Only where `host_moves_quiet_parts.rs` served each GoToKey or SetFilter as the cells measure it, and this module the
+        // First between them (`PageState::cells_calls_served`).
         [Page(GoToKey), _] if served == 1 => HostBefore::GoToKey,
         [Other(SetFilter), _] if served == 1 => HostBefore::SetFilter,
         [Other(SetFilter), Page(First), Other(SetFilter), _] if served == 3 => HostBefore::SetFilterFirstSetFilter,

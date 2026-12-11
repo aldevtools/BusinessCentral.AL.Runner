@@ -3,7 +3,8 @@
 //! 2005, merged, not pinned yet) FSP_Card_NewLastStays, FSP_Doc_NewLastStays and FSP_ListPlus_NewLastStays (cells 39-41),
 //! through the assumption `host-move-unlinked-parts-keep`. Every other shape, the List host's OpenNew included (cell 51),
 //! opens as main did. Entry points: `linked_list_part_of_new_host` (from `open/landing.rs`), `open_new_answer` (from `first_last_stays.rs`
-//! `stay_answer_or_move`, before the call), `open_new_store_reads_linked_only` (from `draft.rs`, as the new row is stored).
+//! `stay_answer_or_move`, before the call), `open_new_store_reads_linked_only` (from `draft.rs`, as the new row is stored) and `refuse_off_open_new_path` (from
+//! `dirty_step.rs`, before each test call).
 
 use super::first_stay_cells::{CellsHost, CellsPart};
 use super::pinned_shape::TestCall;
@@ -196,10 +197,11 @@ impl Session {
 const OFF_PATH: &str = "a call on a host opened with OpenNew after a First or Last answered as Business Central does, other than \
                         the reads, First, Last and Close of the measured cells (main's code from that state is not pinned)";
 
-/// `open_new_answer` served a First or Last on `s`, a page the test opened with OpenNew (only it counts a served call there;
+/// `open_new_answer` served a First or Last on `s`, an open page the test opened with OpenNew (a closed one may be opened
+/// again; only `open_new_answer` counts a served call there;
 /// the moves `host_moves_quiet_parts.rs` serves are on pages opened with OpenView).
 fn served_on_open_new(s: &PageState) -> bool {
-    s.opened_new_by_test() && s.host.is_none() && s.cells_calls_served > 0
+    s.open && s.opened_new_by_test() && s.host.is_none() && s.cells_calls_served > 0
 }
 
 /// The page stands on the new row its OpenNew started, which nobody stored yet.

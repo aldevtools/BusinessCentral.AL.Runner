@@ -1,5 +1,6 @@
 //! The pages, tables and stored rows of the cells of probe testpage/parts/FirstStayParts.al (corpus pull request 2005,
-//! merged, not pinned yet; al-runner issue 10448) that `host_moves_quiet_parts.rs` and `open_new_parts.rs` serve, line for
+//! merged, not pinned yet; al-runner issue 10448) that `host_moves_quiet_parts.rs` and `open_new_parts.rs` serve (and the
+//! First `first_last_stays.rs` serves between their moves), line for
 //! line as `pinned_body.rs` renders them (al-runner PR 10684 review: a rule that checks names or a subset also runs on pages
 //! the cells do not show). The hosts are "TP FSP List Host", "TP FSP Card Host", "TP FSP Doc Host", "TP FSP ListPlus Host"
 //! and "TP FSP Wks Host" (FirstStayPartsPages.al:127-439) over ALT Parent. Their parts are "TP FSP Info Part" with its one
