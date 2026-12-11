@@ -70,6 +70,11 @@ pub const DIVIDE_BY_ZERO_EXCEPTION: &str = "System.DivideByZeroException";
 /// objects of that type.
 pub const NCL_DOTNET_INVOKE_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDotNetInvokeException";
 pub const DOTNET_INVOKE_INNER_EXCEPTION: &str = "<inner exception of NavNCLDotNetInvokeException>";
+/// The exception of `RecordRef.Get` of a RecordId of no table with the result used (`ExceptionKind::MetadataNotFound`).
+pub const METADATA_NOT_FOUND_EXCEPTION: &str = "Microsoft.Dynamics.Nav.Types.NavMetadataNotFoundException";
+/// The NavALException of that Get as a statement (`ExceptionKind::MissingObject`): no real CLR type name, so that it has only
+/// the members measured for it (`Message`, `GetType`, whose FullName is [`AL_EXCEPTION`]).
+pub const MISSING_OBJECT_EXCEPTION: &str = "<NavALException of RecordRef.Get of a RecordId of no table>";
 /// The inner exception of a `NavALException`: only that it is not null is pinned, so it has no member.
 pub const AL_INNER_EXCEPTION: &str = "<inner exception of NavALException (type not pinned)>";
 /// What `GetLastErrorObject` answers when there is no last error (after `ClearLastError`): `IsNull` is true and
@@ -169,6 +174,8 @@ pub const VSCODE_REQUEST_HELPER: &str = "Microsoft.Dynamics.Nav.Runtime.VSCodeRe
 pub const AL_SEARCH: &str = "Microsoft.Dynamics.Nav.DataSearch.AL.ALSearch";
 /// The server class behind System Application's "Type Helper".NewLine (al-vm `dotnet/system_environment.rs`).
 pub const SYSTEM_ENVIRONMENT: &str = "Microsoft.Dynamics.Nav.SystemEnvironment.SystemEnvironment";
+/// The server class behind Base Application's "Image Handler Management" (al-vm `dotnet/image_handler.rs`).
+pub const IMAGE_HANDLER: &str = "Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler";
 
 pub const SIGS: &[(&str, &str, Ret)] = &[
     (GRAPH_QUERY, "GraphQuery", Ret::Object),
@@ -272,6 +279,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (NCL_EVALUATE_EXCEPTION, "GetType", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "InnerException", Ret::Object),
     (NCL_EVALUATE_EXCEPTION, "ToString", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "Message", Ret::Text),
+    (METADATA_NOT_FOUND_EXCEPTION, "GetType", Ret::Object),
+    (MISSING_OBJECT_EXCEPTION, "Message", Ret::Text),
+    (MISSING_OBJECT_EXCEPTION, "GetType", Ret::Object),
     (DIVIDE_BY_ZERO_EXCEPTION, "Message", Ret::Text),
     (DIVIDE_BY_ZERO_EXCEPTION, "GetType", Ret::Object),
     (NCL_DOTNET_INVOKE_EXCEPTION, "Message", Ret::Text),
@@ -367,6 +378,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (SYSTEM_ENVIRONMENT, "NewLine", Ret::Text),
     (SYSTEM_ENVIRONMENT, "ToString", Ret::Text),
     (SYSTEM_ENVIRONMENT, "Equals", Ret::Boolean),
+    (IMAGE_HANDLER, "ImageHandler", Ret::Object),
+    (IMAGE_HANDLER, "Width", Ret::Integer),
+    (IMAGE_HANDLER, "Height", Ret::Integer),
+    (IMAGE_HANDLER, "ResizeImage", Ret::Object),
 ];
 
 /// The declared result of `member` on `clr_type`, if the runtime provides that member.

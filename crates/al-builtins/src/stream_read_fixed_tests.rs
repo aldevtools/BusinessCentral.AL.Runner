@@ -120,7 +120,7 @@ fn read_fixed_does_what_the_end_check_and_the_read_do() {
             for step in 0..8 {
                 let want = general(&mut a, width);
                 let raised = want.is_err();
-                let got = read_fixed(Some(&mut b), width)
+                let got = read_fixed(Some(&mut b), width, false)
                     .expect("read_fixed answers this stream")
                     .map(|r| r.map(|bytes| bytes[..width].to_vec()));
                 assert_eq!(after(&b, got), after(&a, want), "{name}, width {width}, read {step}");
@@ -137,7 +137,7 @@ fn read_fixed_leaves_a_pending_buffer_and_other_values_to_the_general_path() {
     let b = new_blob();
     b.borrow_mut().render_pending = Some("a report".into());
     let mut pending = stream(InState::live(b.clone(), Encoding::default()));
-    assert!(read_fixed(Some(&mut pending), 1).is_none());
+    assert!(read_fixed(Some(&mut pending), 1, true).is_none());
     // Nothing was counted.
     assert_eq!(after(&pending, Ok(None)).uses, 0);
     assert_eq!(b.borrow().line_breaks.in_uses, 0);
@@ -145,7 +145,26 @@ fn read_fixed_leaves_a_pending_buffer_and_other_values_to_the_general_path() {
         crate::library_kind::LibraryKind::InStream,
         Rc::new(RefCell::new(LibraryValue::Empty)),
     );
-    assert!(read_fixed(Some(&mut uncreated), 1).is_none());
-    assert!(read_fixed(Some(&mut Value::Integer(1)), 1).is_none());
-    assert!(read_fixed(None, 1).is_none());
+    assert!(read_fixed(Some(&mut uncreated), 1, true).is_none());
+    assert!(read_fixed(Some(&mut Value::Integer(1)), 1, true).is_none());
+    assert!(read_fixed(None, 1, true).is_none());
+}
+
+#[test]
+fn peek_whole_serves_the_measured_makers_and_refuses_made_other() {
+    let empty_in = || {
+        Value::Library(
+            crate::library_kind::LibraryKind::InStream,
+            Rc::new(RefCell::new(LibraryValue::Empty)),
+        )
+    };
+    for made in [Made::Resource, Made::RdlcLayout, Made::HttpContent] {
+        let mut v = empty_in();
+        assert!(create_in_of(&v, b"abc".to_vec(), made));
+        let (bytes, got) = peek_whole(&mut v).expect("a measured maker is served");
+        assert_eq!((bytes.as_slice(), got), (&b"abc"[..], made));
+    }
+    let mut v = empty_in();
+    assert!(create_in_of(&v, b"abc".to_vec(), Made::Other));
+    assert!(peek_whole(&mut v).is_err(), "a snapshot of another maker is refused");
 }

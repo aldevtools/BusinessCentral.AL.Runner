@@ -1,4 +1,4 @@
-//! The buffers record/validate/XRecTableProcThroughCodeunit.al measured the chain through a procedure of the table on after
+//! The buffers corpus:"XTC XRec Through Cu Tests" measured the chain through a procedure of the table on after
 //! writes of the open transaction (`Session::pinned_buffer_cell`, by `measured_buffer` in `running_call_xrec.rs`): one entry
 //! per corpus cell (`CELLS`), with the facts of the buffer's origin and the exact list of the writes since the last Commit,
 //! oldest first. A buffer is one of them when its origin has the entry's facts, the write log since the last Commit holds

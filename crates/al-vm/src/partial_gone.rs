@@ -1,5 +1,5 @@
 //! Partial records whose row another variable deleted or replaced: the errors BC raises when it loads the missing fields
-//! (record/load-fields/P170JitLoadGone.al, al-runner issue 6924).
+//! (corpus:"LT PG Jit Load Gone", al-runner issue 6924).
 
 use crate::Session;
 use crate::records::Rec;

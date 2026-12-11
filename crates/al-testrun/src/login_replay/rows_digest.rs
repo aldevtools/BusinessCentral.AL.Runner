@@ -208,6 +208,7 @@ mod tests {
             n: 3,
             form: SqlForm::Delta,
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         });
         let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
         for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {

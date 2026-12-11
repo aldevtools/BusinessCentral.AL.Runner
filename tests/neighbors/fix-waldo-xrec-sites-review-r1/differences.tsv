@@ -3,7 +3,6 @@ NXR CodeunitVar::CodeunitVar	ASSUMED xrec-sites-composed,xrec-table-proc-callers
 NXR SecondEvent::SecondEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
 NXR CodeunitEvent::CodeunitEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
 NXR CodeunitRun::CodeunitRun	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
-NXR TryVarUsed::TryVarUsed	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
 NXR TryStatement::TryStatement	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
 NXR ManualBoundFromTest::ManualBoundFromTest	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
 NXC AssignOtherKey::AssignOtherKey	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)

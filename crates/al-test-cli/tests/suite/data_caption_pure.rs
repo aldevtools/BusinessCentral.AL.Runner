@@ -1,5 +1,5 @@
-//! A Worksheet with its own DataCaptionExpression outside the measured cells of DataCaptionExprWorksheet.al and
-//! DataCaptionGetOpen.al (`data_caption_open.rs`): BC runs the expression at the open (:412, :439, :572, :586), main at a caption
+//! A Worksheet with its own DataCaptionExpression outside the measured cells of corpus:"DCW Tests" and
+//! corpus:"DCG Tests" (`data_caption_open.rs`): BC runs the expression at the open (corpus:"DCG Tests"/Get_Two_RunModal, corpus:"DCG Tests"/Get_Two_Trap, corpus:"DCG Tests"/Get_EmptyCode_Trap, corpus:"DCG Tests"/Get_IntRange_Run), main at a caption
 //! read. No corpus test measures these shapes, so the open refuses, whatever the expression does; where it can raise an error or
 //! leave something behind (`Engine::caption_open_risk`) the refusal names it.
 

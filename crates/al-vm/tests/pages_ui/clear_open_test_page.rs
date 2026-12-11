@@ -1,5 +1,5 @@
-//! `Clear` of a TestPage variable that is open: pages/controls/W2PageVariableInit.al (codeunit 68675) Clear_OpenTestPage,
-//! pages/lifecycle/PageVariableLifecycle.al TestPageVar_ClearClosedOpenAndReopen. The trapping case needs a test method:
+//! `Clear` of a TestPage variable that is open: corpus:"W2 Init Tests" (codeunit 68675) Clear_OpenTestPage,
+//! corpus:"LT PgVar Tests" TestPageVar_ClearClosedOpenAndReopen. The trapping case needs a test method:
 //! al-test-cli tests/suite/clear_trapping_test_page.rs.
 
 use al_builtins::native::Signal;
@@ -69,7 +69,7 @@ codeunit 69812 "CL Test"
 #[test]
 fn clear_of_an_open_test_page_closes_it() {
     // W2PageVariableInit.al:251-258 (`after_clear` empty, read and close raise TestPageNotOpened, OnInit runs again);
-    // PageVariableLifecycle.al:186-189 (`clearOpen` adds nothing to the log).
+    // corpus:"LT PgVar Tests"/TestPageVar_ClearClosedOpenAndReopen (`clearOpen` adds nothing to the log).
     assert_eq!(
         text(run_in(SRC, "CL Test", "ClearOpen")),
         "after_clear= read=TestPageNotOpened close=TestPageNotOpened:The TestPage is not open. open_again=OnInit;OnOpenPage(step=100);"

@@ -637,7 +637,7 @@ codeunit 55118 "NS8 X1 CS Two Nexts"
     end;
 }
 
-// Neighbour: N2 with a Commit() after the Nexts (no cell).
+// Neighbour: N2 with a Commit() after the Nexts (corpus PR 1884 SeqCompanyBoundaryFunction.al CM cells, route F).
 codeunit 55119 "NS8 X2 Nexts Then Commit"
 {
     Subtype = Test;

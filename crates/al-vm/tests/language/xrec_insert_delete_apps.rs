@@ -421,13 +421,16 @@ codeunit 50060 "XO Hdr Test"
     (got, log)
 }
 
-/// No cell of corpus PR 1829 has two extensions of one app that declare the same trigger (XRecMsTablesTests.al:109-612), and
-/// `ext_validate_order.rs` `cross_app_order` gives no order there (review of PR 9995 r1, H1). Main's answer: xRec in an
-/// extension's insert trigger refuses.
+/// Two OnAfterInsert extensions of the app under test next to one each in B, D and C on table 36 of Base Application's app
+/// id run app by app, in id order within the app, and each reads the caller's record as xRec: the probe of al-runner PR
+/// 10249, corpus PR 1928, XRecExtOrderTests.al Territory :255 (a Base Application table, two extensions per app in four
+/// apps, `x=` the record as the caller passed it) and XOneEach :431 (one each in B, D and C, two in the main app);
+/// assumptions `cross-app-table-ext-trigger-order` and `xrec-insert-delete-call`.
 #[test]
-fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_keep_mains_answer() {
+fn two_extensions_of_one_app_on_one_trigger_of_a_microsoft_table_run_in_app_order() {
     let (got, log) = stand_in_table(36, al_ir::BASE_APPLICATION_APP_ID, true, 2);
-    assert!(matches!(got, Err(Signal::Unsupported(_))), "{log}");
+    assert!(got.is_ok(), "{got:?} {log}");
+    assert_eq!(log, "B=CALLER;D=CALLER;C=CALLER;M1=CALLER;M2=CALLER;");
 }
 
 /// The measured layout (one declaring extension per app) on table 36 of Base Application's app id runs in the cells' order,
@@ -440,7 +443,7 @@ fn one_declaring_extension_per_app_on_base_applications_table_runs_in_app_order(
 }
 
 /// The same layout on a table 36 of another app published as "Microsoft" runs the same way: which table and which apps are
-/// no fact of the xRec (`insert_delete_xrec.rs` `ext_order_miss`; every table the probes ran gave the record at the call,
+/// no fact of the xRec (`write_call_xrec.rs` `write_call_miss` reads neither; every table the probes ran gave the record at the call,
 /// corpus PR 1885 XRecSitesPurchLineTests.al:94 on Purchase Line, assumption `xrec-insert-delete-call`).
 #[test]
 fn a_table_of_a_measured_id_in_another_microsoft_app_runs_in_app_order() {

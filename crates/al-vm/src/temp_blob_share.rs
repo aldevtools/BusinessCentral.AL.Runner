@@ -1,6 +1,6 @@
 //! The Blob buffer a temporary row shares with the record variable that inserted it while the Blob was empty
 //! (`records/op_inner.rs`, Insert: `BlobBuf::temp_inserted` stays false, the row holds the variable's own buffer). A write
-//! after the Insert under the same key reaches the row (streams/TestBlobUncommittedWriteIsolation.al:171). The one owner of
+//! after the Insert under the same key reaches the row (corpus:"Test Blob Uncomm Isolation"/TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite). The one owner of
 //! what a write through the variable does to such a row once the variable's key has moved on, checked before the builtin
 //! runs ([`Session::temp_blob_share_guard`]):
 //! - `Blob.CreateOutStream`, `Blob.Import` and `Clear` of the field, against the record's key at that call;
@@ -230,7 +230,7 @@ impl Session {
     }
 
     /// Before a temporary table's Insert stores `stored`, the record's fields. The table holds the record's own Blob object
-    /// (streams/TestBlobUncommittedWriteIsolation.al:171); one that holds content now is copied by the next CreateOutStream on
+    /// (corpus:"Test Blob Uncomm Isolation"/TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite); one that holds content now is copied by the next CreateOutStream on
     /// the record (`BlobBuf::temp_inserted`). Whether a Blob the row stores is empty. Any other record: false, nothing marked.
     pub(crate) fn temp_insert_blobs(rec: &Rc<RefCell<RecordState>>, stored: &[Value]) -> bool {
         let mut empty = false;
@@ -258,7 +258,7 @@ impl Session {
     /// After `Blob.CreateOutStream` ran: the stream keeps what [`Session::temp_blob_share_guard`] saw at its open.
     #[inline(never)]
     pub(crate) fn temp_blob_attach_open(&mut self, p: PendingOpen) {
-        if let LibraryValue::OutStream(_, _, kept, _) = &mut *p.stream.borrow_mut() {
+        if let LibraryValue::OutStream(_, _, kept, ..) = &mut *p.stream.borrow_mut() {
             *kept = Some(Rc::new(p.open));
             STREAMS_KEPT.store(true, Ordering::Relaxed);
         }
@@ -287,7 +287,11 @@ impl Session {
             // Every write through such a stream passes here: what main's path needs is read under the borrow, and the
             // stream's open (its key) is copied only for the checks past it.
             let (b, open) = match &*h.borrow() {
-                LibraryValue::OutStream(b, _, Some(open), _) => {
+                LibraryValue::OutStream(b, _, Some(open), _, view) => {
+                    // A stream a `Clear` of the Temp Blob detached writes to no row (`stream_live_view::writes_nowhere`).
+                    if al_builtins::stream_live_view::writes_nowhere(b, view) {
+                        continue;
+                    }
                     let b = b.clone();
                     if own_holders_only(&b, open) {
                         continue;
@@ -304,7 +308,7 @@ impl Session {
     /// A call that takes an OutStream opened on Blob field `open.field` of a temporary record, writing to buffer `b`. Main's
     /// path runs while no value other than the record's field and the stream holds the buffer, or while the record is still on
     /// the key it had at the open and no row under another key holds the buffer (the pinned same-key write,
-    /// streams/TestBlobUncommittedWriteIsolation.al:171). A stream the measured detach opened takes only the measured writes, on
+    /// corpus:"Test Blob Uncomm Isolation"/TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite). A stream the measured detach opened takes only the measured writes, on
     /// it as the receiver (`measured_write`, [`measured_detached_write`]), while the record is on the key it had at the open.
     /// Everything else refuses: the record moved to another key, or a row under another key holds the buffer, since the open.
     fn check_temp_out_stream(&mut self, measured_write: bool, b: &BlobRef, open: &OutOpen) -> Result<(), Signal> {
@@ -326,7 +330,7 @@ impl Session {
         };
         let t = self.table(&rc)?;
         if open.detached {
-            // The cells write before the key moves again (TempBlobEmptyInsertShare.al:66-72, the Excel Buffer cell :527).
+            // The cells write before the key moves again (corpus:"LT TBS Lib"/Write, the Excel Buffer cell corpus:"LT TBS Excel Read"/ReadSheet_LongCellAfterShortCells_EachCellKeepsItsText).
             if measured_write && same_key(&t, &rc, open) {
                 return Ok(());
             }
@@ -345,7 +349,7 @@ impl Session {
     /// Who holds buffer `b` of Blob field `pos` of temporary record `rc`, besides the `counted` holders the caller knows: the
     /// row under the record's key (one lookup), then the rows under other keys from the last one back, until the first one and
     /// until every holder is accounted for. Each other record variable that shares the table (`Copy(R, true)`) may hold the
-    /// buffer once (TempBlobEmptyInsertShare.al:426, :447: R2 shares the table before the Insert).
+    /// buffer once (corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWriteInsert, corpus:"LT TBS Variants"/SharedCopy_ReadsRow1_AfterKeyChangeClearWrite_NoInsert: R2 shares the table before the Insert).
     fn blob_holders(
         &mut self,
         rc: &Rc<RefCell<RecordState>>,
