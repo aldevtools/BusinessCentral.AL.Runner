@@ -600,6 +600,20 @@ impl Session {
         }
     }
 
+    /// [`Session::record_meta_op`] for a RecordRef's method: the record is read through the RecordRef.
+    pub(crate) fn record_meta_op_through_recordref(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        t: &TableDef,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
+        let outer = std::mem::replace(&mut self.through_recordref, true);
+        let r = self.record_meta_op(method, rec, t, args);
+        self.through_recordref = outer;
+        r
+    }
+
     pub(crate) fn record_meta_op(
         &mut self,
         method: RecordOp,
@@ -947,39 +961,7 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            // The key's field names (corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows `'No.'`,
-            // corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
-            RecordOp::CurrentKey => {
-                let key = rec.borrow().key;
-                // The key on SystemRowVersion alone reads `timestamp` (assumption `row-version-current-key-timestamp`, probe
-                // `JobShape_RowVersionKey_*Run` of corpus PR PROBE_PR_PENDING, `Row.SetCurrentKey(SystemRowVersion)` then
-                // `Row.CurrentKey()` is `timestamp`): the one field of the key, by id.
-                if let [p] = t.keys[key][..]
-                    && !self.through_recordref
-                    && t.fields[p].id == crate::refs::SYSTEM_ROW_VERSION_ID
-                {
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::RowVersionCurrentKeyTimestamp,
-                    );
-                    return Ok(Value::Text("timestamp".into()));
-                }
-                Ok(Value::Text(
-                    t.keys[key]
-                        .iter()
-                        // The hidden key on SystemId (recordref-fieldref/recordref/TestRecordRefKeyIndexSetRecFilterContracts.al:101); a field with
-                        // a Caption shows it (records/lt-record-meta/RcBMeta*.al:CurrentKey_Default_And_Set `Identifier`).
-                        .map(|&p| {
-                            if t.fields[p].id == 2_000_000_000 {
-                                "System ID".to_string()
-                            } else {
-                                self.field_caption(t, p)
-                            }
-                        })
-                        .collect::<Vec<_>>()
-                        .join(",")
-                        .into(),
-                ))
-            }
+            RecordOp::CurrentKey => Ok(self.current_key_names(rec, t)),
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
             RecordOp::GetFilters => self.get_filters(rec, t, true).map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
@@ -2847,6 +2829,45 @@ impl Session {
 
 /// Member indexes of the IsolationLevel option (`al_builtins::sysenum`, "isolationlevel").
 pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
+impl Session {
+    /// The key's field names (corpus:"ALT Copy Onto Temporary Tests"/CopyOntoTemporary_CarriesFiltersKeyAndDirection_AndKeepsItsOwnRows `'No.'`,
+    /// corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
+    fn current_key_names(&self, rec: &Rec, t: &TableDef) -> Value {
+        let key = rec.borrow().key;
+        if let Some(name) = self.row_version_key_name(t, key) {
+            return name;
+        }
+        Value::Text(
+            t.keys[key]
+                .iter()
+                // The hidden key on SystemId (recordref-fieldref/recordref/TestRecordRefKeyIndexSetRecFilterContracts.al:101); a field with
+                // a Caption shows it (records/lt-record-meta/RcBMeta*.al:CurrentKey_Default_And_Set `Identifier`).
+                .map(|&p| {
+                    if t.fields[p].id == 2_000_000_000 {
+                        "System ID".to_string()
+                    } else {
+                        self.field_caption(t, p)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+                .into(),
+        )
+    }
+
+    /// The key on SystemRowVersion alone reads `timestamp` (assumption `row-version-current-key-timestamp`, probe
+    /// `JobShape_RowVersionKey_*Run` of corpus PR PROBE_PR_PENDING, `Row.SetCurrentKey(SystemRowVersion)` then
+    /// `Row.CurrentKey()` is `timestamp`): the one field of the key, by id; a RecordRef keeps the field's name.
+    fn row_version_key_name(&self, t: &TableDef, key: usize) -> Option<Value> {
+        let [p] = t.keys[key][..] else { return None };
+        if self.through_recordref || t.fields[p].id != crate::refs::SYSTEM_ROW_VERSION_ID {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowVersionCurrentKeyTimestamp);
+        Some(Value::Text("timestamp".into()))
+    }
+}
+
 pub(crate) const ISOLATION_READ_COMMITTED: i32 = 2;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;

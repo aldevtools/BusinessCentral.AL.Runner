@@ -163,6 +163,9 @@ impl Session {
     /// - Group A of a TestPage list line ([`RowOrigin::ListLine`]): filters on Normal fields in groups 0 and 2 (`R04`, `R05` of the
     ///   local probe: the filter of `Page.Run(Page::X, Filtered)` in group 0, the page's OnOpenPage filter in group 2), the
     ///   caller in group 0, the primary key ascending, no marks, MarkedOnly off.
+    /// - Group A of a row a `FindFirst` and one `Next` read ([`RowOrigin::FindFirstNext`], assumption
+    ///   `by-value-next-after-find-first`): filters on Normal fields in filter group 0 only, the caller in group 0, the primary
+    ///   key ascending, no marks and MarkedOnly off.
     /// - Groups A and E: the primary key ascending, or a declared secondary key descending (`_SecondaryKeyDescending` of
     ///   both groups); no SetLoadFields, SetAutoCalcFields, ReadIsolation, ad hoc key or field sorted by SetAscending.
     pub(super) fn hand_on_view(&self, s: &RecordState, shape: HandOn) -> bool {
