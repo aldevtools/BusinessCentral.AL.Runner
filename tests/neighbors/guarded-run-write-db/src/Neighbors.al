@@ -256,12 +256,16 @@ codeunit 78424 "NB Inner"
                 'badget':
                     BadGet();
                 else begin
-                    // w-<kind>-<holder><table>-<pos>, holder L (a local of the codeunit "GWM Ops L") only
+                    // w-<kind>-<holder><table>-<pos>, holder L (a local of the codeunit "GWM Ops L") only; table x: isolated storage
                     Parts := Step.Split('-');
-                    if CopyStr(Parts.Get(3), 2, 1) = 'v' then
-                        OpsL.DoV(Parts.Get(2), Parts.Get(4))
-                    else
-                        OpsL.DoU(Parts.Get(2), Parts.Get(4));
+                    case CopyStr(Parts.Get(3), 2, 1) of
+                        'v':
+                            OpsL.DoV(Parts.Get(2), Parts.Get(4));
+                        'x':
+                            OpsL.DoMisc(Parts.Get(2), Parts.Get(4));
+                        else
+                            OpsL.DoU(Parts.Get(2), Parts.Get(4));
+                    end;
                 end;
             end;
     end;
