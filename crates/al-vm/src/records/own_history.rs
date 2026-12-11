@@ -108,16 +108,10 @@ mod tests {
         }
     }
 
-    fn holds_with(f: impl FnOnce(&mut Now)) -> Option<OwnStep> {
-        let (company, key) = (Some("C".to_string()), [Value::Integer(1)]);
-        let mut now = Now {
-            tx: 3,
-            company: &company,
-            key: &key,
-            counter: 40,
-        };
-        f(&mut now);
-        holds(&at(), &now)
+    /// The step the history stands for when the transaction, company, key and counter are the given ones.
+    fn holds_with(tx: u64, company: &str, key: i32, counter: u64) -> Option<OwnStep> {
+        let (company, key) = (Some(company.to_string()), [Value::Integer(key)]);
+        holds(&at(), &Now { tx, company: &company, key: &key, counter })
     }
 
     /// Only an Insert into a table that held no row, by the variable itself, starts a history.
@@ -131,16 +125,14 @@ mod tests {
     /// The history stands for the step it was born with, and for nothing once a fact it was born with changed.
     #[test]
     fn the_history_ends_with_every_fact_it_was_born_with() {
-        assert_eq!(holds_with(|_| {}), Some(OwnStep::Insert));
-        assert_eq!(holds_with(|n| n.tx += 1), None, "a Commit or a rollback ended the transaction");
-        assert_eq!(holds_with(|n| n.counter += 1), None, "something wrote to the store");
-        let key = [Value::Integer(2)];
-        assert_eq!(holds_with(|n| n.key = &key), None, "the buffer holds another key");
-        let other = Some("D".to_string());
-        assert_eq!(holds_with(|n| n.company = &other), None, "another company");
+        assert_eq!(holds_with(3, "C", 1, 40), Some(OwnStep::Insert));
+        assert_eq!(holds_with(4, "C", 1, 40), None, "a Commit or a rollback ended the transaction");
+        assert_eq!(holds_with(3, "C", 1, 41), None, "something wrote to the store");
+        assert_eq!(holds_with(3, "C", 2, 40), None, "the buffer holds another key");
+        assert_eq!(holds_with(3, "D", 1, 40), None, "another company");
     }
 
-    const PROGRAM: &str = "table 50100 T { fields { field(1; K; Integer) { } field(2; V; Integer) { } } keys { key(PK; K) { } }
+    const PROGRAM: &str = "table 50100 T { fields { field(1; K; Integer) { } field(2; V; Integer) { } } keys { key(PK; K) { } } }
         codeunit 50101 P {
             procedure Insert(var R: Record T; k: Integer) begin R.K := k; R.Insert(); end;
             procedure InsertByValue(R: Record T; k: Integer) begin R.K := k; R.Insert(); end;
@@ -179,19 +171,19 @@ mod tests {
     }
 
     /// A var parameter is the variable itself: the Insert the procedure makes gives the caller's variable the history. A
-    /// by-value parameter is a copy: the caller's variable has none. A Modify ends it; a read leaves it.
+    /// by-value parameter is a copy: the caller's variable has none. A read leaves it; a Modify ends it.
     #[test]
     fn a_var_parameter_is_the_variable_a_value_parameter_is_a_copy() {
         let mut t = Run::new();
         let (var, copy) = (t.record(false), t.record(false));
         t.call("Insert", &[&var], Some(1));
         assert_eq!(t.s.own_step(&var), Some(OwnStep::Insert));
-        t.call("InsertByValue", &[&copy], Some(2));
-        assert_eq!(t.s.own_step(&copy), None);
         t.call("Find", &[&var], None);
         assert_eq!(t.s.own_step(&var), Some(OwnStep::Insert), "a read changes nothing");
+        t.call("InsertByValue", &[&copy], Some(2));
+        assert_eq!(t.s.own_step(&copy), None, "the copy's Insert is not the caller's variable's");
         t.call("Modify", &[&var], None);
-        assert_eq!(t.s.own_step(&var), None, "a write of the variable ends it");
+        assert_eq!(t.s.own_step(&var), None, "a write ends it");
         let cloned = var.borrow().clone();
         assert!(cloned.own_history.0.is_none(), "a clone carries none");
     }
