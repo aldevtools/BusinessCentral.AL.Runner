@@ -350,6 +350,7 @@ impl Session {
             r.tree_call_kinds.push(call);
         }
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
+            r.calls_after_open.mark_unmeasured();
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
@@ -359,6 +360,7 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
+        r.calls_after_open.started(Self::after_open_call(part.is_some(), call));
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -378,6 +380,7 @@ impl Session {
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
+        (r.calls_after_open).ended(matches!(result, Ok(Value::Boolean(false))), result.is_err());
         if result.is_err() || matches!(result, Ok(Value::Boolean(false))) {
             r.tree_calls_eventful = true;
         }
