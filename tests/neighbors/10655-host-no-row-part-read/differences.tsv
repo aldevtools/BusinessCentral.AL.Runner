@@ -1,3 +1,4 @@
 # key	entry
-NB OFR Tests::Cell_OpenView_Twice_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
+NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
 NB OFR Tests::Cell_OpenView_FilterLandsAgain_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
+NB OFR Tests::Cell_ThirdOpen_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the second open is the cell, the third keeps main)

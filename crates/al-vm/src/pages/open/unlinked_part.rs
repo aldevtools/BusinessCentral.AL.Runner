@@ -323,8 +323,9 @@ enum Landing {
 /// Which open of the host a cell observes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opens {
-    /// The test opened the host with OpenView and closed it once before, in the same test method
-    /// (`PageState::reopened_after_test_view`; OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406).
+    /// The host's second open: the test opened it with OpenView once before and closed it with no other call, in the same
+    /// test method (`PageState::reopened_after_test_view`; OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406). A
+    /// third open, or a reopen after another call or after an OpenEdit switched to view, is not measured (review of PR 10669).
     Again,
     /// The first open of the host's object and of the part's in the session (`PageState::first_open_of_object`;
     /// NoRowHostNeighborsMore.al:1580).

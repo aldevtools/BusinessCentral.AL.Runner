@@ -912,7 +912,13 @@ impl Session {
             // same log for every page type there); for another page type it is not pinned and stays as it was.
             st.borrow_mut().cursor = Cursor::Row;
             self.populate_expressions(st)?;
-            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) {
+            // A ConfirmationDialog the test opened with OpenView or OpenNew runs none either (corpus PR 2041,
+            // corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and _OpenNew_EventLog: the log has no OnAfterGetRecord).
+            let confirm = self.no_source_confirm_shape(st);
+            if confirm && self.declares(st, "onaftergetrecord") {
+                super::super::no_source_events::mark_no_source_confirm();
+            }
+            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
@@ -1614,9 +1620,9 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
 }
 
 impl Session {
-    /// Before page `s` takes the open `now` (opened by the test, mode): notes whether the earlier open was the test's own
-    /// OpenView closed by its Close in the same test method (`PageState::reopened_after_test_view`), and whether this open is
-    /// the first of the page's object in the session (`PageState::first_open_of_object`). On a second open (`!first_run`), binds the built-in View and
+    /// Before page `s` takes the open `now` (opened by the test, mode): counts the open (`PageState::opens`) and notes whether
+    /// it is the second, after a bare `OpenView` and `Close` of the test (`PageState::reopened_after_test_view`), and whether this
+    /// open is the first of the page's object in the session (`PageState::first_open_of_object`). On a second open (`!first_run`), binds the built-in View and
     /// Edit actions taken on the earlier open to it (`ModeActions::page_reopens`, with the mode and the close it left and the test
     /// method it opened in) and clears the flags of the first open that `forget_earlier_open_flags` names. Every open records the
     /// test method it opens in (`PageState::opened_in_test_method`).
@@ -1624,10 +1630,11 @@ impl Session {
         s.first_open_of_object = self.pages.opened_page_objects.insert(s.object);
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         s.reopened_after_test_view = !first_run
-            && s.opened_by_test
-            && s.mode == PageMode::View
-            && s.closed_by == Some(crate::pages::ClosedBy::TestClose)
-            && earlier_test_method == self.pages.test_methods_started;
+            && s.opens == 1
+            && now == (true, PageMode::View)
+            && earlier_test_method == self.pages.test_methods_started
+            && earlier_open_was_bare_test_view(s);
+        s.opens = s.opens.saturating_add(1);
         if first_run {
             return;
         }
@@ -1644,6 +1651,21 @@ impl Session {
         };
         forget_earlier_open_flags(s, &reopen);
     }
+}
+
+/// The open `s` still holds was the test's own `OpenView` of a top page, as it opened, and the test called nothing on the
+/// page or its parts but the `Close` that closed it before the open that runs now: the first open of
+/// OpenFirstRowWhich.al:995-996 (review of al-runner PR 10669: an open after other calls, or after an `OpenEdit` switched
+/// to view, is not measured).
+fn earlier_open_was_bare_test_view(s: &crate::pages::PageState) -> bool {
+    use crate::pages::pinned_shape::TestCall::Page;
+    use al_builtins::page_op::PageMethod::{Close, OpenView};
+    let calls = s.tree_calls.iter().map(|c| (c.part, c.call));
+    s.test_open_view()
+        && !s.mode_switched_since_open
+        && s.closed_by == Some(crate::pages::ClosedBy::TestClose)
+        && !s.tree_calls_unknown
+        && calls.eq([(None, Page(Close)), (None, Page(OpenView))])
 }
 
 /// A second open of a TestPage variable: how the test opened it before and now, and the page's type.

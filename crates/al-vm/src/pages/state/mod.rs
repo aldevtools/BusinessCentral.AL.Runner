@@ -812,6 +812,11 @@ pub struct PageState {
     pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
+    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
+    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
+    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
+    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -921,9 +926,12 @@ pub struct PageState {
     pub test_opened_new: bool,
     /// The last open was the test's own `TestPage.OpenEdit`, `OpenView` or `OpenNew` (not a run by AL code).
     pub opened_by_test: bool,
-    /// The open before this one of the same variable was the test's own `OpenView`, closed by the test's `Close`, in the
-    /// same test method (`forget_flags_at_reopen`); false on the variable's first open. The measured cells of
-    /// `pages/open/unlinked_part.rs` open their host so before the open they observe.
+    /// How many times the variable opened, this open included (`forget_flags_at_reopen`).
+    pub opens: u32,
+    /// This open of the variable is its second, and the one before it was the test's own `OpenView`, as it opened (no Edit
+    /// or View action), with no call of the test on it or its parts before the test's `Close`, in the same test method
+    /// (`forget_flags_at_reopen`). The measured cells of `pages/open/unlinked_part.rs` open their host so before the
+    /// open they observe (OpenFirstRowWhich.al:995-998).
     pub reopened_after_test_view: bool,
     /// This open is the first of the page's object in the session, as a page or as a part
     /// (`PageClients::opened_page_objects`). The first-open cells of `pages/open/unlinked_part.rs` read so.
@@ -1262,6 +1270,11 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
     /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
     pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
@@ -1445,6 +1458,8 @@ impl PageState {
         self.tree_call_end = None;
         self.tree_call_running = false;
         self.tree_gap = Default::default();
+        self.tree_call_kinds = Vec::new();
+        self.tree_calls_eventful = false;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
