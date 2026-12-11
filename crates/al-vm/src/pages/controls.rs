@@ -1331,7 +1331,7 @@ impl Session {
                 method.method()
             ));
         }
-        self.refuse_unpinned_control_state(c, method)?;
+        self.refuse_unpinned_control_state(c, method, args.is_empty())?;
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();

@@ -1,0 +1,13 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-05808000a001",
+  "name": "Neighbors 5808 the open of a list whose repeater has a control with an Editable expression reads past the window",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 58080, "to": 58099 }
+  ],
+  "dependencies": []
+}

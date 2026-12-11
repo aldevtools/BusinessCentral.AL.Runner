@@ -1715,8 +1715,12 @@ impl Session {
     /// (corpus:"LT RT Ed Tests"/RT_EdWs_OpenEdit_GoToRecord_AB
     /// RT_EdWs_OpenEdit_GoToRecord_AB `A:No/No`, `B:Yes/Yes`, corpus:"LT RT Ed Tests"/RT_EdWs_OpenEdit_GoToRecord_BA the other order, corpus:"LT RT Ed Tests"/RT_EdWs_OpenEdit_GoToRecord_Swapped_AB swapped data, corpus:"LT RT Ed Tests"/RT_EdWs_OpenEdit_GoToKey GoToKey, corpus:"LT RT Ed Tests"/RT_EdWs_OpenEdit_NextPreviousFirstLast Next,
     /// Previous, First and Last, corpus:"LT RT Ed Tests"/RT_EdWs_OpenView_GoToRecord_AB OpenView, corpus:"LT RT Ed Tests"/RT_EdList_OpenEdit_GoToRecord_AB a List); the Card is pinned (corpus:"Test Page Editable Tests"/EditableBoundToPageVariable_FollowsTheRow). An
-    /// expression that calls code or reads other than the page's own variables, and a page with OnAfterGetCurrRecord, are not
-    /// pinned there: refused. A row OnAfterGetRecord never ran with (a line the test added) reads the variables as they are:
+    /// expression that calls code or reads other than the page's own variables is not pinned there: refused. On a page with
+    /// OnAfterGetCurrRecord BC answers for the row it stands on with the variables as its OnAfterGetRecord and then its
+    /// OnAfterGetCurrRecord left them, also after the open of a tree read the rows after it (`open_read_on.rs`; corpus PR 2147
+    /// testpage/RowEditableAfterGetCurrRecord.al: AgcrInverseTreeTemp_Moves_EditableOfLandedRow `open` `H1:Yes/Yes/100`, the
+    /// variable OnAfterGetCurrRecord turned, though the rows read after it left it false; assumption
+    /// `agcr-row-editable-after-read-on`); in any other state such a page is refused there. A row OnAfterGetRecord never ran with (a line the test added) reads the variables as they are:
     /// kept, not pinned (Tests-ERM 134117 T200_WorkTypeVariantCodeOnSalesPriceListLineResource,
     /// T205_WorkTypeVariantCodeOnPurchasePriceListLineResource read it on a line added with New and Lookup).
     pub(super) fn row_prop_bool(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
@@ -1731,10 +1735,15 @@ impl Session {
             let s = st.borrow();
             let ran_for_it = s.agr_rows.contains(&key);
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
+            let agcr_noted = s.agcr_prop_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             drop(s);
             if ran_for_it && !last {
+                let agcr = self.declares(st, "onaftergetcurrrecord");
+                if agcr && agcr_noted {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AgcrRowEditableAfterReadOn);
+                }
                 let held = match self.prop_global_slots(st, idx, name) {
-                    Some(slots) if !self.declares(st, "onaftergetcurrrecord") => {
+                    Some(slots) if !agcr || agcr_noted => {
                         let s = st.borrow();
                         s.row_prop_vars
                             .get(&key)

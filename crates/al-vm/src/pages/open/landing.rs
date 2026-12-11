@@ -346,7 +346,8 @@ impl Session {
             let from_start =
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
             st.borrow_mut().window_from_start = from_start;
-            Ok(())
+            // A tree whose repeater has a control with an Editable expression reads on after OnAfterGetCurrRecord (`open_read_on.rs`).
+            self.open_reads_on_tree(st)
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)

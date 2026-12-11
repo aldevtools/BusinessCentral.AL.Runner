@@ -337,9 +337,7 @@ impl Session {
             s.forget_captions_at_open();
             s.moving_next = false;
             s.window = Vec::new();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.forget_window_reads();
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.temp_reads_once_more = false;
@@ -363,6 +361,7 @@ impl Session {
             s.row_exprs = Default::default();
             s.row_exprs_live = false;
             s.row_prop_vars = Default::default();
+            s.agcr_prop_row = None;
             s.agcr_after_new = false;
             reset_host_row_flags(&mut s);
             s.expanded = Vec::new();

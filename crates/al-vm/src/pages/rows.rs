@@ -447,9 +447,7 @@ impl Session {
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
-        st.borrow_mut().window_from_start = false;
-        st.borrow_mut().window_eof = false;
-        st.borrow_mut().window_whole = false;
+        st.borrow_mut().forget_window_reads();
         st.borrow_mut().view_read_to_end = false;
         st.borrow_mut().window_top_unread = false;
         st.borrow_mut().moved_rec_open_partial = None;
@@ -724,6 +722,8 @@ impl Session {
         if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
+        // A list whose repeater has a control with an Editable expression reads on past the window (`open_read_on.rs`).
+        self.open_reads_on_flat(st)?;
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
@@ -1554,7 +1554,7 @@ impl Session {
         let whole_find_view = st.borrow().view_read_to_end
             && st.borrow().window_whole
             && self.filtered_find_list_without_row_triggers(st);
-        if how == PageMethod::Last && st.borrow().window.len() == Self::WINDOW && !whole_find_view {
+        if how == PageMethod::Last && self.last_reads_past_the_rows_held(st, whole_find_view) {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
