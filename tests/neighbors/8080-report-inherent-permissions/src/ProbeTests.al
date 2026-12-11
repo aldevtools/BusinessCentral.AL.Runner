@@ -999,3 +999,19 @@ codeunit 50900 "RIP NC 41"
         Error(Cells.Observe('RIP A', 'RIP A2', 45));
     end;
 }
+
+codeunit 50806 "RIP NC 42"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A start form the probe did not measure (Report.Execute with parameters) of a report declaring InherentPermissions = X, under one
+    // set that grants Execute: refused, as main refuses every such report.
+    [Test]
+    procedure Execute_X_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 3));
+    end;
+}

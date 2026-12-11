@@ -212,11 +212,16 @@ impl Session {
         let served = start.served && measured_report(&self.engine, object);
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
-            ReportInherent::Entitlements if served && self.entitlements_start_measured(object) => {
+            ReportInherent::Entitlements if served && self.permission_roles.len() == 1 => {
                 assume(Assumption::ReportInherentPermissionsExecute);
                 self.plain_start(start.kind, object)
             }
-            _ => self.execute_declaring(object),
+            _ => {
+                let group_c = served
+                    && self.permission_roles.len() == 1
+                    && matches!(inherent, ReportInherent::X | ReportInherent::Entitlements);
+                self.execute_declaring(object, group_c)
+            }
         }
     }
 
@@ -260,24 +265,23 @@ impl Session {
         if measured_report(&self.engine, object) {
             return Ok(());
         }
-        self.execute_declaring(object)
+        self.execute_declaring(object, false)
     }
 
-    /// The Execute check of a report that declares either property, refusing where the verdict is not BC's. A start it lets through
-    /// (the set grants Execute: group C of corpus PR 2075) runs a report that main refuses, so it carries the entry (not under the
+    /// The Execute check of a report that declares either property, refusing where the verdict is not BC's. `measured`: a start of
+    /// group C of corpus PR 2075 (Run, RunModal, Xml SaveAs with the result used, the probe's shape, one assigned set); under a set that
+    /// grants Execute any other start refuses, as main refuses every such report. A start it lets through runs a report that main
+    /// refuses, so it carries the entry (not under the
     /// runner's shadow set, where a refusal is a note and the run is the unrestricted one).
-    fn execute_declaring(&mut self, object: usize) -> Result<(), Signal> {
+    fn execute_declaring(&mut self, object: usize, measured: bool) -> Result<(), Signal> {
         self.permission_gate_execute_refusing(object)?;
+        if !measured {
+            return self.permission_gate_execute_unmeasured(object);
+        }
         if !self.shadow_active {
             assume(Assumption::ReportInherentPermissionsExecute);
         }
         Ok(())
-    }
-
-    /// The measured calls of an `InherentEntitlements = X` start whose verdict is known: one assigned set where the set grants no
-    /// Execute (ae_ of the probe assigns one). Where the set grants Execute nothing is decided here.
-    fn entitlements_start_measured(&mut self, object: usize) -> bool {
-        !matches!(self.execute_verdict(object), Verdict::Deny { .. }) || self.permission_roles.len() == 1
     }
 
     /// Main's start of a report: a Run raises the Execute denial, a SaveAs goes on (its OnPreReport call is denied).

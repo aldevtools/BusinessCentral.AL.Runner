@@ -387,6 +387,8 @@ codeunit 51650 "RX T21" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51651 "RX T22" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Bare_Html() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 19); end; }
 codeunit 51653 "RX T24" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EmptyDataset() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 21); end; }
 codeunit 51654 "RX T25" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_WithReportExtension() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 22); end; }
+codeunit 51790 "RX T90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 7); end; }
+codeunit 51791 "RX T91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 6); end; }
 codeunit 51645 "RX T16" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 1); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
 codeunit 51670 "RX T51670" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 23); end; }
 codeunit 51671 "RX T51671" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunModal_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 24); end; }
@@ -497,6 +499,9 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
         "Run_X_TwoSets",
         "Run_X_RequestWindow",
         "Execute_X",
+        // Under a set that grants Execute only the starts group C measured are served (Run, RunModal, Xml SaveAs with the result used).
+        "Execute_X_ExecuteGranted",
+        "Run_X_RequestWindow_ExecuteGranted",
         "Run_X_Variable",
         "Run_X_ProcessingOnly",
         "Run_X_RequestPage",

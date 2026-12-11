@@ -1174,6 +1174,13 @@ impl Session {
         self.execute_decided(object, true)
     }
 
+    /// A start of a report that declares either property under a set that grants its Execute, in a form no probe measured: refused as
+    /// main refuses every such report, with the text of the unmeasured denial (`reports/permission_gates.rs` `execute_declaring`).
+    pub(crate) fn permission_gate_execute_unmeasured_decided(&mut self, object: usize) -> Result<(), Signal> {
+        let access = self.execute_access(object);
+        Err(Signal::unsupported(unpinned_denial(access, UNMEASURED_DECLARING)))
+    }
+
     /// The object whose code makes the call about to start: the Execute of an object its own code calls is not checked (a routine call);
     /// a fresh start of a report by its own code is not a routine call (`reports/permission_gates.rs` `admit_declaring`).
     pub(crate) fn permission_caller_object(&self) -> Option<usize> {
@@ -1190,10 +1197,7 @@ impl Session {
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             // A report's InherentPermissions or InherentEntitlements decide its Execute only for the starts `reports/permission_gates.rs` serves.
             Verdict::Deny { .. } if access.kind == 3 && (refuse_report || self.report_denial_refused(object)) => {
-                Err(Signal::unsupported(unpinned_denial(
-                    access,
-                    "an Execute denial on a report that declares InherentPermissions or InherentEntitlements, outside the starts served (Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) of the measured report with InherentPermissions = X or InherentEntitlements = X)",
-                )))
+                Err(Signal::unsupported(unpinned_denial(access, UNMEASURED_DECLARING)))
             }
             Verdict::Deny { by, .. } => {
                 let heads = self.engine.program.objects.heads();
@@ -1975,6 +1979,9 @@ impl Session {
         Some(LOWERED.into())
     }
 }
+
+/// Why an Execute check of a report that declares InherentPermissions or InherentEntitlements is refused outside the measured starts.
+const UNMEASURED_DECLARING: &str = "an Execute denial on a report that declares InherentPermissions or InherentEntitlements, outside the starts served (Report.Run(Id), Report.RunModal(Id) and Report.SaveAs(Id, '', Xml, OutStream) of the measured report with InherentPermissions = X or InherentEntitlements = X)";
 
 /// The refusal of a denial whose error is not pinned.
 fn unpinned_denial(access: Access, probe: &str) -> String {

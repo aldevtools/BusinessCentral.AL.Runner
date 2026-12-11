@@ -121,6 +121,11 @@ impl Session {
         self.shadow_unit("execute", r)
     }
 
+    pub(crate) fn permission_gate_execute_unmeasured(&mut self, object: usize) -> Result<(), Signal> {
+        let r = self.permission_gate_execute_unmeasured_decided(object);
+        self.shadow_unit("execute", r)
+    }
+
     pub(crate) fn permission_gate_call(
         &mut self,
         object: usize,

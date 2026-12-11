@@ -11,10 +11,10 @@ RIP Probe Cases::Report_Run_ExactSetWithExecute	ASSUMED report-inherent-permissi
 RIP Probe Cases::Report_Modal_ExactSetWithExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Modal_ExactSetWithExecute: the set grants Execute and the report declares InherentPermissions = X, a run main refuses; served under the entry)
 RIP Probe Cases::Report_Save_ExactSetWithExecute	ASSUMED report-inherent-permissions-execute (corpus PR 2075, Report_Save_ExactSetWithExecute: the set grants Execute and the report declares InherentPermissions = X, a run main refuses; served under the entry)
 # The shapes next to the probe's that main answered differently only because main refuses the properties.
-RIP NC 05::Run_X_SetWithAllObjects	ASSUMED report-inherent-permissions-execute,report-run-without-output (a set that grants Execute on every object, with the report declaring InherentPermissions = X: main refuses the property; the test fails only through its own observer text and the run-without-output flag)
 # NC 04: the Execute check of the report refuses the start (permission_report_inherent_x.rs Run_X_Variable shows its text); the lowered
 # session it leaves makes the test runner codeunit 130450 refuse the test, and that text is what this app shows.
 RIP NC 04::Run_X_Variable	REFUSED the test runner codeunit 130450
 RIP NC 39::Run_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
 RIP NC 40::RunModal_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
 RIP NC 41::SaveAs_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
+RIP NC 42::Execute_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
