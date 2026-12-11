@@ -21,3 +21,4 @@ NB534 Moved Rec Tests::OpenEdit_OneGetHost_ShowsRow1	ASSUMED plain-part-get-late
 NB534 Moved Rec Tests::OpenEdit_StoredHost_LinkedPartGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
 NB534 Moved Rec Tests::OpenView_TwoRowCardHost_OnARow_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenView_Card_NoAsk_TwoDaysGetDay2_CurrRecord)
 NB534 Moved Rec Tests::OpenEdit_ZeroGetHost_ShowsRow0	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0)
+NB534 Moved Rec Tests::OpenEdit_ZeroKeptHost_ShowsRow0	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert)

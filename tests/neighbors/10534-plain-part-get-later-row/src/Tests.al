@@ -210,6 +210,22 @@ codeunit 70540 "NB534 Moved Rec Tests"
         Check('open', Host.Lines."No.".Value() + '|' + Log.Take(), '0|');
         Host.Close();
     end;
+
+    // H4: rows -1 and 0 inserted, Rec left on the blank key it had, no row read (probe PR 2119
+    // OpenEdit_ListPlus_NoAsk_ZeroKeptInsert: BC opens on row 0).
+    [Test]
+    procedure OpenEdit_ZeroKeptHost_ShowsRow0()
+    var
+        Host: TestPage "NB534 Zero Kept Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Close();
+        Log.Take();
+        Host.OpenEdit();
+        Check('shown', Host.Lines."No.".Value(), '0');
+        Host.Close();
+    end;
 }
 
 // The head keeps main's path: each asserts main's result.
@@ -308,18 +324,6 @@ codeunit 70541 "NB534 Control Tests"
         Initialize();
         Host.OpenEdit();
         Check('shown', Host.Lines."No.".Value(), '1');
-        Host.Close();
-    end;
-
-    // H4: rows -1 and 0 inserted, Rec left on the blank key it had, no row read.
-    [Test]
-    procedure OpenEdit_ZeroKeptHost_KeepsMainsRead()
-    var
-        Host: TestPage "NB534 Zero Kept Host";
-    begin
-        Initialize();
-        Host.OpenEdit();
-        Check('shown', Host.Lines."No.".Value(), '-1');
         Host.Close();
     end;
 

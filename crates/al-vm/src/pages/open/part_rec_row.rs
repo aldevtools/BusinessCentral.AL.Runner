@@ -9,8 +9,9 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
-/// Rec of a part before its OnOpenPage: the primary key, and the primary key of the row it last read.
-pub(super) type PartRecMark = (Vec<Value>, Option<Vec<Value>>);
+/// Rec of a part before its OnOpenPage: the primary key, the primary key of the row it last read, and whether a row of its
+/// temporary source has that primary key.
+pub(super) type PartRecMark = (Vec<Value>, Option<Vec<Value>>, bool);
 
 impl Session {
     /// A ListPart over a temporary source, without SubPageLink, SubPageView, OnOpenPage, OnFindRecord and OnNextRecord, in a
@@ -66,26 +67,30 @@ impl Session {
         Ok(!self.on_first_row_of_view(&rec)?)
     }
 
-    /// Rec of part `st` with a source table: its primary key and the row it last read. `note_part_rec_moved` compares the
-    /// mark from before the part's OnOpenPage with Rec after it and its event. `None` for any other page.
-    pub(super) fn part_rec_mark(&self, st: &St, has_source: bool) -> Result<Option<PartRecMark>, Signal> {
+    /// Rec of part `st` with a source table: its primary key, the row it last read and, over a temporary source, whether a
+    /// row has its primary key (asked of the store, no read). `note_part_rec_moved` compares the mark from before the part's
+    /// OnOpenPage with Rec after it and its event. `None` for any other page.
+    pub(super) fn part_rec_mark(&mut self, st: &St, has_source: bool) -> Result<Option<PartRecMark>, Signal> {
         if !has_source || st.borrow().host.is_none() {
             return Ok(None);
         }
         let rec = self.page_rec(st);
         let pk = self.row_key(&rec)?;
         let read = rec.borrow().position.as_ref().map(|p| p.to_vec());
-        Ok(Some((pk, read)))
+        let on_row = rec.borrow().temporary && self.row_exists(&rec)?;
+        Ok(Some((pk, read, on_row)))
     }
 
-    /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, or a row
-    /// read that Rec did not stand on before (a Get of the blank key's row moves it too). Rec as the host's code left it
-    /// before is no move (review of runner PR 10543, H3 and H4).
-    pub(super) fn note_part_rec_moved(&self, st: &St, before: Option<PartRecMark>) -> Result<(), Signal> {
-        let Some((pk, read)) = before else {
+    /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, a row
+    /// read that Rec did not stand on before (a Get of the blank key's row moves it too), or a row of its temporary source
+    /// inserted at the primary key Rec kept (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert: rows 1, 2, -2, -1 and 0
+    /// inserted, Rec on the blank key it had, `open` `0|O0;P0;P1;P2;P0;P-1;P-2;`, `close` `P0;`). Rec as the host's code left
+    /// it before is no move (review of runner PR 10543, H3 and H4).
+    pub(super) fn note_part_rec_moved(&mut self, st: &St, before: Option<PartRecMark>) -> Result<(), Signal> {
+        let Some((pk, read, on_row)) = before else {
             return Ok(());
         };
-        let Some((now_pk, now_read)) = self.part_rec_mark(st, true)? else {
+        let Some((now_pk, now_read, now_on_row)) = self.part_rec_mark(st, true)? else {
             return Ok(());
         };
         let same_read = match (&read, &now_read) {
@@ -93,7 +98,8 @@ impl Session {
             (Some(a), Some(b)) => Self::same_key(a, b),
             _ => false,
         };
-        st.borrow_mut().part_rec_moved_by_onopenpage = !Self::same_key(&pk, &now_pk) || !same_read;
+        st.borrow_mut().part_rec_moved_by_onopenpage =
+            !Self::same_key(&pk, &now_pk) || !same_read || (!on_row && now_on_row);
         Ok(())
     }
 

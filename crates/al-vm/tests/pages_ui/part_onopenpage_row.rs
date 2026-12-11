@@ -2,8 +2,8 @@
 //! it opens on that row in the states corpus probe PRs 2071 and 2119 measured (the corpus cases test those); in any other
 //! state it is refused at its open read instead of reading from its first row (`pages::open::part_rec_row`). A part whose
 //! OnOpenPage leaves Rec on its first row keeps its first-row read. So do a part whose OnOpenPage left alone the row its host's
-//! code chose, a part of a host that shows no row, and a Rec on the blank key no trigger read (review of runner PR 10543, H2
-//! to H4).
+//! code chose and a part of a host that shows no row (review of runner PR 10543, H2 and H3). Rows inserted back onto the blank
+//! key Rec had are a move (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert, a corpus case).
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, text};
@@ -141,11 +141,4 @@ fn a_row_the_hosts_code_chose_before_a_part_on_open_page_that_moves_nothing_keep
         "CurrPage.Lines.Page.FillAndGet();",
     ));
     assert_eq!(text(b.run_in("T", "OpenAndRead")), "1");
-}
-
-#[test]
-fn rows_inserted_back_to_the_blank_key_without_a_read_keep_main_s_read() {
-    // Review of runner PR 10543, H4: the last insert leaves Rec on the blank key it had before; no trigger read a row.
-    let mut b = Built::from_source(&src_with("Fill(-1, 0);", "ListPlus", ""));
-    assert_eq!(text(b.run_in("T", "OpenAndRead")), "-1");
 }
