@@ -78,6 +78,7 @@ fn partner(wrapper: &str, login: &str) -> String {
             end;
             local procedure Load() var Setup: Record WSetup; Sub: Record WSub;
             begin
+                if TempSetup.FindFirst() then;
                 TempSetup.DeleteAll();
                 if Setup.FindSet() then repeat TempSetup := Setup; TempSetup.Insert(); until Setup.Next() = 0;
                 Clear(TempSub);
