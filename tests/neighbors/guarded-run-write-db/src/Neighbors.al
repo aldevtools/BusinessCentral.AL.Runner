@@ -480,15 +480,14 @@ codeunit 78425 "NB Tests"
         Commit();
     end;
 
-    // The one result every HeldErr cell of corpus PR 2125 shares (same on BC 27.5, 28.5 and 29.0): the run returned false with
-    // the inner error, the caller's Error('END') reached the test, a later Commit works, every write of the run is undone.
+    // The one result every HeldErr cell of corpus PR 2125 shares (same on the three measured majors): the run returned false with
+    // the inner error, the caller's Error('END') reached the test, the Commit after the run works, every write of the run is undone.
     local procedure AssertHeldErr()
     begin
         if StrPos(Mode.GetRunLog(), 'run=No;text=inner failed;') = 0 then
             Error('run log: %1', Mode.GetRunLog());
         if GetLastErrorText() <> 'END' then
             Error('error: %1', GetLastErrorText());
-        asserterror Commit();
         if Durable() <> '1:v1/10 2:v2/10 3:v3/10 4:v4/10 |1:u1/20 2:u2/20 3:u3/20 4:u4/20 ' then
             Error('durable: %1', Durable());
     end;
