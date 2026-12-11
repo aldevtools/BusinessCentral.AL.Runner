@@ -275,8 +275,8 @@ const CELLS: &[Cell] = &[
     matrix(C, 2, BASIC | ALL_GOTO, R),
     // TT ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksSecond*,PicksFirstOk,PicksFirstReturns}_NoError;
     // BM ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError, `_HandlerGoToKeyMissing{,Ok}_Error`.
-    // Matrix: the same, and the handler changing the code table before or after the GoToKey (corpus-pr2114:"CEM Lookup Matrix
-    // Change Tests" `ListFieldMxD_Lookup_D{First,Second}{Modifies,Deletes}{Before,After}GoTo{First,Second}Ok`: the move and the pick
+    // Matrix: the same, and the handler changing the code table before or after the GoToKey (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    // `ListFieldMxD_Lookup_D{First,Second}{Modifies,Deletes}{Before,After}GoTo{First,Second}Ok`: the move and the pick
     // are the row the window kept, a deleted picked row fails the validation of the field).
     Cell {
         goto: GotoAfterChange::SnapshotOk,

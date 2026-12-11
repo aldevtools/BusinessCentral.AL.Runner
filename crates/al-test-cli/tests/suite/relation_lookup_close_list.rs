@@ -394,8 +394,9 @@ fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
 
 #[test]
 fn an_error_out_of_the_close_of_a_kind_the_row_lacks_is_refused() {
-    // Page D measures an error of OnQueryClosePage and of OnClosePage after a return and OK with the field blank (corpus-pr2114:"CEM
-    // Lookup Bare More Tests" `ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError`, "CEM Lookup Matrix Error Tests"
+    // Page D measures an error of OnQueryClosePage and of OnClosePage after a return and OK with the field blank
+    // (corpus-pr2114:"CEM Lookup Bare More Tests"
+    // `ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError`, "CEM Lookup Matrix Error Tests"
     // `ListFieldMxD_Lookup_{Returns,OkCurrent}_ClosePageError`), none with the field holding a row.
     let got = outcome("OpenEdit", "RefD", 0, "close", 3, "C2", false);
     assert!(not_run_with(&got, "no cell has (not measured)"), "{got:?}");

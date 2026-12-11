@@ -52,7 +52,7 @@ impl OriginInsert {
             OriginInsert::LogRef | OriginInsert::SetsName => &[],
             OriginInsert::Switch => &[(
                 "oninsert",
-                "var «V»: Codeunit \"«L»\"; «S»: Codeunit \"CEM Draft Switch\"; begin «V».Add(((((('T-insyT ' + Rec.\"Code\") + ' ') + Rec.\"Name\") + ' ') + Rec.\"Ref\")); case «S».Kind() of 'err': begin Error('CEM table insert refused'); end; 'set': begin Rec.\"Name\" := 'set-by-table-insert'; end; end; end",
+                "var «V»: Codeunit \"«L»\"; «X»: Codeunit \"CEM Draft Switch\"; begin «V».Add(((((('T-insyT ' + Rec.\"Code\") + ' ') + Rec.\"Name\") + ' ') + Rec.\"Ref\")); case «X».Kind() of 'err': begin Error('CEM table insert refused'); end; 'set': begin Rec.\"Name\" := 'set-by-table-insert'; end; end; end",
             )],
         }
     }
@@ -63,7 +63,7 @@ impl OriginInsert {
             OriginInsert::Log => "begin «V».InsRec('«a»', Rec.\"Name\"); exit(true); end",
             OriginInsert::LogRef => "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); exit(true); end",
             OriginInsert::Switch => {
-                "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); case «S».Kind() of 'lset': begin Rec.\"Name\" := 'set-by-page-insert'; end; 'false': begin exit(false); end; end; exit(true); end"
+                "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); case «X».Kind() of 'lset': begin Rec.\"Name\" := 'set-by-page-insert'; end; 'false': begin exit(false); end; end; exit(true); end"
             }
             OriginInsert::SetsName => {
                 "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); Rec.\"Name\" := 'set-by-insert'; exit(true); end"
@@ -179,8 +179,8 @@ impl Session {
             .filter(|_| related.borrow().relation_close == Some(RelationClose::Cancel));
         match owner {
             Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
-                // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup
-                // Matrix Change Tests" `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
+                // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+                // `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
                 Ok(()) if st.borrow().draft => {
                     related.borrow_mut().relation_draft_error =
                         Some(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
