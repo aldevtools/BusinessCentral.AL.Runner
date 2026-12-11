@@ -200,9 +200,7 @@ pub fn run_case(case: &Case, bc_major: u16) -> Outcome {
     let mut want = case.expect.clone();
     want.sort();
     let codes = |v: &[(String, String)]| v.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>();
-    // All expected codes found (as before the amendment) is a match whatever the order: BC lists one scope's
-    // codes in its own order (case 0023), which is not source order.
-    if first_got != first_want && codes(&got) != codes(&want) {
+    if first_got != first_want {
         // A code we cannot decide in general (AL0175 is reported only for Char - Text) makes the case "not
         // checked" when it was not found, even when another code of it is found: the verdict is about all of
         // the expected diagnostics.
@@ -515,6 +513,22 @@ mod tests {
             27,
         );
         assert!(matches!(o.verdict, Verdict::Mismatch(_)));
+    }
+
+    /// The order of the expected lines decides which code is first (ADR-009 Amendment 1): a case whose codes we all
+    /// report is a mismatch when ours is not the first expected one. The corpus checker compares the codes as a
+    /// multiset, so the order of the lines is the case writer's (case 0024 lists AL0161 before AL0296, we report
+    /// AL0296 first). 
+    #[test]
+    fn all_codes_reported_but_the_first_one_differs_is_a_mismatch() {
+        let src = "codeunit 50000 C { procedure P(): Integer var R: Record \"Agent Troubleshoot Info Data\"; begin exit(R.Count()); end; }";
+        let a = "// @expect AL0161 | t\n// @expect AL0296 | t\n";
+        let b = "// @expect AL0296 | t\n// @expect AL0161 | t\n";
+        let ours = |h: &str| run_case(&parse_case("x", &format!("{h}{src}")).unwrap(), 27);
+        let (oa, ob) = (ours(a), ours(b));
+        assert_eq!(oa.got.len(), 2, "both codes reported: {:?}", oa.got);
+        let matches = [&oa, &ob].iter().filter(|o| o.verdict == Verdict::Match).count();
+        assert_eq!(matches, 1, "{:?} / {:?}", oa.verdict, ob.verdict);
     }
 
     /// `@depends` may name corpus apps (the cross-app fixtures: corpus CONTRIBUTING.md "Multi-app fixtures",
