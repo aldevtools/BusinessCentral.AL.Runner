@@ -590,8 +590,23 @@ impl Lowerer<'_> {
     /// with no XLIFF name. Such a Label keeps the step 1 refusal.
     pub(crate) fn label_xliff_id(&self, routine: Option<&ast::Routine>, name: &str) -> Option<String> {
         let o = &self.ws.objects[self.oi];
-        let kind = al_ir::xliff_object_kind(o.kind)?;
-        let mut id = al_ir::xliff_part(kind, &o.name);
+        // The unit of a Label an extension of a table, page or report declares starts with the word and the hash of the name of
+        // the object it extends (its note names `TableExtension <extension> - NamedType <label>`): corpus
+        // Translations/AL Language Coverage Tests.da-DK.xlf:246-250 (`Table 2805606060` is the hash of `LOC LabelGen Row`),
+        // LabelMaxLengthGeneralDa.al:104 (LabelGen_TableExtensionGlobal).
+        let (kind, owner) = match o.kind {
+            ObjKind::TableExtension | ObjKind::PageExtension | ObjKind::ReportExtension => {
+                let target = self.ws.extension_target(self.oi)?;
+                let word = match o.kind {
+                    ObjKind::TableExtension => "Table",
+                    ObjKind::PageExtension => "Page",
+                    _ => "Report",
+                };
+                (word, &self.ws.objects[target].name)
+            }
+            other => (al_ir::xliff_object_kind(other)?, &o.name),
+        };
+        let mut id = al_ir::xliff_part(kind, owner);
         if let Some(r) = routine {
             let top = r.syntax().parent().is_some_and(|p| p.kind() == SyntaxKind::ObjectBody);
             let routine_name = r.name();
