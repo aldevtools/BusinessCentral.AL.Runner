@@ -256,11 +256,10 @@ fn reads_as(engine: &crate::Engine, object: usize, host: CellsHost) -> bool {
 /// write field properties such as NotBlank or OptionMembers.
 fn stored_fields_plain(program: &ir::Program, table: usize) -> bool {
     program.objects[table].table.as_ref().is_some_and(|t| {
-        t.fields.iter().filter(|f| f.stored && f.id < 2_000_000_000).all(|f| {
-            f.properties
-                .iter()
-                .all(|(k, _)| k.eq_ignore_ascii_case("DataClassification"))
-        })
+        t.fields
+            .iter()
+            .filter(|f| f.stored && f.id < 2_000_000_000)
+            .all(|f| super::pinned_shape::props_in(&f.properties, &["DataClassification"]))
     })
 }
 
