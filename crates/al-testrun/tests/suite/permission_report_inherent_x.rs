@@ -284,6 +284,10 @@ codeunit 51620 "RX Cell"
                 Answer := PageVar.RunRequestPage();
             52:
                 Answer := Report.RunRequestPage(Report::"RX Request Page Ent");
+            53:
+                Answer := PageVar.ObjectId(false);
+            54:
+                Result := Report.RdlcLayout(Report::"RX Request Page X", OutS);
             1:
                 Report.Run(Report::"RX X");
             2:
@@ -404,13 +408,15 @@ codeunit 51650 "RX T21" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51651 "RX T22" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Bare_Html() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 19); end; }
 codeunit 51653 "RX T24" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_EmptyDataset() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 21); end; }
 codeunit 51654 "RX T25" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_WithReportExtension() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 22); end; }
-codeunit 51790 "RX T90" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 7); end; }
-codeunit 51791 "RX T91" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 6); end; }
+codeunit 51790 "RX T90b" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Execute_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 7); end; }
+codeunit 51791 "RX T91b" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_RequestWindow_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 6); end; }
 codeunit 51792 "RX T92a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 50); end; }
 codeunit 51793 "RX T93a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_X_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 50); end; }
 codeunit 51794 "RX T94a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 51); end; }
 codeunit 51795 "RX T95a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 51); end; }
 codeunit 51796 "RX T96a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 52); end; }
+codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
+codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
 codeunit 51645 "RX T16" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_X_ExecuteGranted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 1); if Cell.Rows() <> 1 then Error('rows %1', Cell.Rows()); end; }
 codeunit 51670 "RX T51670" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run_InitReport_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 23); end; }
@@ -526,6 +532,30 @@ fn a_request_page_alone_of_a_declaring_report_is_refused_as_on_main() {
     }
 }
 
+/// A use of a declaring report that is no start (`ObjectId` of a variable) is refused as on main, under a set that grants Execute; the
+/// layout getters read no schema, so they are not refused for the property, as on main.
+#[test]
+fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
+    match &result("ObjectId_XVariable_Granted").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX Request Page X\": report property inherentpermissions is not supported yet"
+        ),
+        o => panic!("{o:?}"),
+    }
+    // UseRequestPage(false) before the Run: the setter reads the schema, so it is where main refuses.
+    match &result("Run_X_Variable").outcome {
+        Outcome::NotRun(why) => assert_eq!(
+            why,
+            "Report \"RX X\": report property inherentpermissions is not supported yet"
+        ),
+        o => panic!("{o:?}"),
+    }
+    if let Outcome::NotRun(why) = &result("RdlcLayout_X_Granted").outcome {
+        assert!(!why.contains("report property"), "{why}");
+    }
+}
+
 #[test]
 fn run_runmodal_and_saveas_of_the_measured_shape_run_under_the_assumption() {
     served("Run_X");
@@ -574,7 +604,6 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
         "Run_X_TwoSets",
         "Run_X_RequestWindow",
         "Execute_X",
-        "Run_X_Variable",
         "Run_X_ProcessingOnly",
         "Run_X_RequestPage",
         "SaveAs_X_ResultDropped",

@@ -143,7 +143,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -416,7 +416,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -469,7 +469,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -650,7 +650,7 @@ impl Session {
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema(&inst)?
+                    self.report_schema_not_started(&inst)?
                 } else {
                     self.report_by_number(id, args.first())?.1
                 };

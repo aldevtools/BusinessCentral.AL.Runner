@@ -172,6 +172,14 @@ impl Session {
         )))
     }
 
+    /// The schema of a report for a use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart` of a
+    /// variable): a report that declares either property is refused as on main, before anything of it is noted or assumed. The
+    /// starts the gate serves use `report_schema`. The layout getters and `DefaultLayout` read no schema, as on main.
+    pub(super) fn report_schema_not_started(&self, inst: &Inst) -> Result<Schema, Signal> {
+        self.declaring_refused(inst.borrow().object as usize)?;
+        self.report_schema(inst)
+    }
+
     /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares
     /// either property is refused at the lookup (`declaring_refused`), so a step main takes before it (the SetupPrinters) comes first.
     pub(super) fn request_page_lookup(

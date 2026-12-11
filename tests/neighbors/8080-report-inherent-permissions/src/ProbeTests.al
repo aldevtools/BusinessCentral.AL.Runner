@@ -284,6 +284,10 @@ codeunit 50851 "RIP Cells X"
                 Answer := RunReport.RunRequestPage();
             62:
                 Answer := Report.RunRequestPage(Report::"RIP AE");
+            63:
+                Answer := RunReport.ObjectId(false);
+            64:
+                Result := Report.RdlcLayout(Report::"RIP AP", OutS);
             1:
                 Report.Run(Report::"RIP AP");
             2:
@@ -1110,5 +1114,35 @@ codeunit 50815 "RIP NC 51"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('RIP A', '', 62));
+    end;
+}
+
+codeunit 50816 "RIP NC 52"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A use of a declaring report that is no start: main refuses the report (ObjectId) or reads no schema (RdlcLayout); so does the head.
+    [Test]
+    procedure ObjectId_Variable_X_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 63));
+    end;
+}
+
+codeunit 50817 "RIP NC 53"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A use of a declaring report that is no start: main refuses the report (ObjectId) or reads no schema (RdlcLayout); so does the head.
+    [Test]
+    procedure RdlcLayout_Static_X_SetGrantsExecute()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 64));
     end;
 }

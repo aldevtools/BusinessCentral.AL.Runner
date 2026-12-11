@@ -118,7 +118,7 @@ impl Session {
     /// The quit of the OnInitReport that `UseRequestPage(false)` ran as the first use of `inst` (:265, :305, :355): kept for the
     /// next Run or RunModal. Any other report than the measured one refuses.
     pub(super) fn defer_quit(&mut self, inst: &Inst) -> Result<(), Signal> {
-        let schema = self.report_schema(inst)?;
+        let schema = self.report_schema_not_started(inst)?;
         if !self.quit_in_init_measured(&schema) {
             return unsupported(QUIT_BEFORE_NON_RUN);
         }
