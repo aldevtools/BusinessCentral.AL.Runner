@@ -209,6 +209,7 @@ impl Session {
         related.borrow_mut().relation_origin = origin;
         if related.borrow().relation_cell.is_some_and(|c| c.draft) {
             related.borrow_mut().relation_draft_owner = Some(st.clone());
+            related.borrow_mut().relation_draft_field = Some(idx);
         }
         self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
@@ -238,7 +239,7 @@ impl Session {
             return Ok(Value::Null);
         }
         if let Err(e) = self.write_relation_pick(st, idx, &related, pos) {
-            Self::relation_note_failed_pick(st, &related, &e);
+            self.relation_note_failed_pick(st, &related, idx, &e);
             return Err(e);
         }
         Ok(Value::Null)
@@ -293,13 +294,10 @@ impl Session {
         // A row the OK closed on that the handler deleted afterwards is still written, with no validation: the pick was decided at the
         // OK (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListFieldPageD_Lookup_HandlerDeletedAfterOk_NoError` `value=D2`, stored at the
         // List close; deleted before the OK it fails: `..._HandlerDeletedBeforeOk_Error`).
-        if self.relation_pick_survives_delete(related, &picked)? {
-            let ir::Binding::Field(field) = page_of(&self.engine(), st).controls[idx].binding else {
-                return self.control_set_value(st, idx, &mut [value]).map(|_| ());
-            };
-            self.page_rec(st).borrow_mut().fields[field] = value;
-            st.borrow_mut().dirty = true;
-            return Ok(());
+        if self.relation_pick_deleted_after_ok(related, &picked)? {
+            return unsupported(
+                "a pick of page D whose row the handler deleted after OK (only the delete of that row alone is measured, not served)",
+            );
         }
         self.control_set_value(st, idx, &mut [value])?;
         Ok(())

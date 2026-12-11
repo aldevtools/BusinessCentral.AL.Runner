@@ -260,7 +260,7 @@ impl Session {
         };
         let calls = Self::test_calls(st)?;
         if let Some(cell) = cell {
-            let mode = mode_of(&calls, goto)?;
+            let mode = mode_of(&calls, goto, cell.reads_code_after_goto(goto))?;
             // A GoToKey to a missing key is measured as the error the page raises, which ends the handler.
             if mode == MISS && !st.borrow().relation_handler_error {
                 return None;

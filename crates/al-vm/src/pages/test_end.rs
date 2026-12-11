@@ -16,14 +16,12 @@ impl Session {
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        let Ok(()) = outcome else {
-            return outcome;
-        };
-        // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
-        if self.frames.len() != self.test_frame_base()
+        if outcome.is_err()
+            // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
+            || self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
-            return Self::refuse_failed_store_left_open(frame, routine).and(outcome);
+            return outcome;
         }
         let mut pages: Vec<St> = Vec::new();
         for v in frame.locals.iter().take(routine.locals.len()) {

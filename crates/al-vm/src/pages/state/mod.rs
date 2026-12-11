@@ -122,13 +122,11 @@ pub enum FailedStore {
     /// [OpenAtTestEnd]_Lookup_HandlerCancel_*`, "CEM Lookup Matrix Change Tests" `ListFieldBareNewRow{PageInsertError,
     /// TableInsertError}[OpenAtTestEnd]_Lookup_Rows3HandlerCancel_*`, "CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2
     /// DeletedBeforeGoToKey_Ok_Error`).
-    Silent,
-    /// The store of the switched bare origin whose OnInsertRecord exited false: a field read; Close() and a test end with the
-    /// List open run OnQueryClosePage and OnClosePage and store nothing (corpus-pr2114:"CEM Lookup Matrix Change Tests"
-    /// `ListFieldBareNewRowPageInsertFalse[OpenAtTestEnd]_Lookup_Rows3HandlerCancel_*`).
-    QueryAndClose,
-    /// Any other origin or write: a field read only.
-    Other,
+    /// `field`: the control the lookup ran from, read after the failure; `also`: the control Name of the switched bare origin,
+    /// which its cells read too (`ListFieldBareNewRow*_Lookup_Rows3HandlerCancel_ThenClose_Error` `fieldAfter` `Ref` and `Name`).
+    Silent { field: usize, also: Option<usize> },
+    /// Any other origin (`field`: the control the lookup ran from): a field read of that control only.
+    Other { field: usize, also: Option<usize> },
 }
 
 /// How a page was opened by the test client.
@@ -728,6 +726,8 @@ pub struct PageState {
     /// For a relation lookup page of a new row of a List (`Cell::draft`): the List page the lookup started from, which stores the
     /// draft row at a Cancel (`relation_lookup_draft.rs`).
     pub relation_draft_owner: Option<crate::pages::St>,
+    /// The control of that List the lookup ran from (the field a read after a failed store may read, `FailedStore::Silent`).
+    pub relation_draft_field: Option<usize>,
     /// The error the store of that draft raised at the Cancel: the lookup raises it when the handler has returned.
     pub relation_draft_error: Option<crate::Signal>,
     /// A lookup put its confirmed value into this List's draft row (`relation_pick_into_draft`): the close that stores the row

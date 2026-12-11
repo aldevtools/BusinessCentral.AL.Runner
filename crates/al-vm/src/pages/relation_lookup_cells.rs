@@ -393,13 +393,14 @@ pub(super) fn cell_for(
 /// The mode of the handler's calls `calls` on the lookup page, when `goto` is the window position of the row GoToKey moved to.
 /// `None` for every sequence no cell makes (GoToKey with Cancel, calls after Close(), a third row, a call after a GoToKey to a
 /// missing key).
-pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>) -> Option<Modes> {
+pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, read_ok: bool) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
     use TestCall::{Other, Page, Read};
     let (row, rest) = match calls {
         [Page(GoToKey)] if goto.is_none() => return Some(MISS),
-        // A read of the field right after the GoToKey raises (`relation_read_after_goto_raises`) and changes nothing else.
-        [Page(GoToKey), Read, rest @ ..] | [Page(GoToKey), rest @ ..] => (Some(goto.filter(|i| *i < 2)?), rest),
+        // The read of the field Code right after the GoToKey to C2 raises (`Cell::reads_code_after_goto`) and changes nothing else.
+        [Page(GoToKey), Read, rest @ ..] if read_ok => (Some(goto.filter(|i| *i < 2)?), rest),
+        [Page(GoToKey), rest @ ..] => (Some(goto.filter(|i| *i < 2)?), rest),
         all => (None, all),
     };
     let by_row = |plain: Modes, first: Modes, second: Modes| match row {
@@ -453,12 +454,26 @@ impl Cell {
         )
     }
 
-    /// A close in `mode` after the handler changed a related row refuses: no cell measures the table changed in that mode.
+    /// The handler's GoToKey went to the second row of a plain page over a blank field from OpenEdit or OpenView (`goto` the window
+    /// position): the tuple of the cells that read the field Code after it (corpus-pr2114:"CEM Lookup Matrix Edge Tests"
+    /// `ListField{,OpenView}_Lookup_Rows{2,3}HandlerC2{Unchanged,Modified,Deleted}BeforeGoToKey_{Returns,Close,Ok}`: `goto=Yes; current
+    /// read TestFieldNotFound`).
+    pub(super) fn reads_code_after_goto(&self, goto: Option<usize>) -> bool {
+        self.page == CodePage::Plain
+            && matches!(self.origin, CellOrigin::List | CellOrigin::View)
+            && self.start == BLANK
+            && self.goto == GotoAfterChange::Snapshot
+            && goto == Some(1)
+    }
+
+    /// A close in `mode` after the handler changed a related row refuses: no cell measures the table changed in that mode. A Cancel
+    /// after a GoToKey is measured with the table unchanged only (corpus-pr2114:"CEM Lookup Matrix NewRow Tests":1061-1112).
     pub(super) fn refuses_changed_table(&self, mode: Modes) -> bool {
         match self.goto {
+            GotoAfterChange::Snapshot => has(GX0 | GX1, mode),
             GotoAfterChange::Refuse => true,
             GotoAfterChange::SnapshotOk => !has(GO0 | GO1, mode),
-            GotoAfterChange::Earlier | GotoAfterChange::Snapshot => false,
+            GotoAfterChange::Earlier => false,
         }
     }
 
@@ -484,18 +499,21 @@ mod tests {
     #[test]
     fn an_action_without_invoke_is_a_return() {
         use PageMethod::{Cancel, GoToKey, Invoke, OK as Ok};
-        assert_eq!(mode_of(&[Page(Ok)], None), Some(R));
-        assert_eq!(mode_of(&[Page(Cancel)], None), Some(R));
-        assert_eq!(mode_of(&[Page(Ok), Other(Invoke)], None), Some(OK));
-        assert_eq!(mode_of(&[Page(Cancel), Other(Invoke)], None), Some(CANCEL));
-        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok)], Some(1)), Some(GR1));
-        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1)), Some(GO1));
+        assert_eq!(mode_of(&[Page(Ok)], None, false), Some(R));
+        assert_eq!(mode_of(&[Page(Cancel)], None, false), Some(R));
+        assert_eq!(mode_of(&[Page(Ok), Other(Invoke)], None, false), Some(OK));
+        assert_eq!(mode_of(&[Page(Cancel), Other(Invoke)], None, false), Some(CANCEL));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok)], Some(1), false), Some(GR1));
         assert_eq!(
-            mode_of(&[Page(GoToKey), Page(Cancel), Other(Invoke)], Some(1)),
+            mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], Some(1), false),
+            Some(GO1)
+        );
+        assert_eq!(
+            mode_of(&[Page(GoToKey), Page(Cancel), Other(Invoke)], Some(1), false),
             Some(GX1)
         );
         // A GoToKey to a missing key is its own mode, and nothing may follow it.
-        assert_eq!(mode_of(&[Page(GoToKey)], None), Some(MISS));
-        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], None), None);
+        assert_eq!(mode_of(&[Page(GoToKey)], None, false), Some(MISS));
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], None, false), None);
     }
 }

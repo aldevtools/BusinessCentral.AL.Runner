@@ -923,6 +923,27 @@ codeunit 53099 "NB7 Help"
                     P.OK().Invoke();
                     Error('NB handler error');
                 end;
+            15:
+                begin
+                    Rl.Get('C2');
+                    Rl.Description := 'changed';
+                    Rl.Modify();
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+            16:
+                begin
+                    P.OK().Invoke();
+                    if Rl.Get('C1') then
+                        Rl.Delete();
+                end;
+            17:
+                begin
+                    P.GoToKey('C1');
+                    if P."Code".Value() = '' then
+                        Error('NB blank');
+                    P.OK().Invoke();
+                end;
             13:
                 begin
                     P.GoToKey('C2');

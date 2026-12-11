@@ -491,6 +491,9 @@ impl Session {
             let mut s = st.borrow_mut();
             s.blank_after_empty_last = false;
             s.draft_from_open = false;
+            // The marks of a lookup belong to the draft they ran from (`relation_lookup_draft.rs`).
+            s.relation_draft_looked_up = false;
+            s.relation_draft_extra = false;
         }
         let rec = self.page_rec(st);
         let part_xrec = if keep_focus { self.part_new_xrec(st)? } else { None };
