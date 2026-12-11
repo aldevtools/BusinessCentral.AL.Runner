@@ -113,7 +113,7 @@ impl Rows {
     }
 
     /// The state of a source of the facts `of` reads: temporary, its origin and its method trail. Each state of corpus
-    /// PR 2067 (TransferFieldsRemovedText.al at 6a5ee59556): built in memory (no origin); a temporary source never inserted
+    /// PR 2067 (TransferFieldsRemovedText.al at 7cd6a9846a): built in memory (no origin); a temporary source never inserted
     /// (:2549, no method), after its Insert (:467), Insert and Modify (:2735, a Modify of a temporary record leaves no mark
     /// on the origin) or Insert, Clear and Get (:2936, the origin of a Get in the open transaction); a stored source filled
     /// by a TransferFields from a second record read by Get (:3137, the origin the TransferFields gave it, `lock_only`). A
@@ -260,7 +260,7 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
     }
 }
 
-/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 6a5ee59556, assumption
+/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 7cd6a9846a, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
