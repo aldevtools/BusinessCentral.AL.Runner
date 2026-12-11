@@ -1522,7 +1522,7 @@ impl Session {
         // as :345 QR_List_OpenView_SetCurrentKeyGet).
         let mut temp_ws_key = temp_key && self.temp_worksheet_set_before_open(st);
         // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19). A part opened on the row its
-        // OnOpenPage left Rec on reads that row first and goes on below (`part_rec_row.rs` `in_its_key_measured`).
+        // OnOpenPage left Rec on reads that row first and goes on below (`part_rec_row.rs` `other_order_measured`).
         let list = self.is_list(st);
         if temp_key && list && !temp_ws_key && !st.borrow().part_on_host_row {
             match self.temp_list_key_open(st)? {

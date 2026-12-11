@@ -38,7 +38,9 @@
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner issue
 //! 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any host and
-//! part that rule opens (`moved_rec_part_asked_at_open`); no cell is needed there.
+//! part that rule opens (`moved_rec_part_asked_at_open`); no cell is needed there. A move of its host that lands reads it
+//! again the same way when the host's read asks it once, and leaves it alone otherwise (`moved_rec_part_after_host_read`,
+//! by `part_refill_from_host.rs` `refill_part_after_host_read`).
 //!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
@@ -153,28 +155,31 @@ impl Session {
             return Ok(true);
         }
         let one_ask = matches!(&asks, Some((a, false)) if matches!(a[..], [(i, _)] if i == idx));
-        let opened_on = part.borrow().part_opened_on_moved_rec.clone();
-        let kept = {
-            let p = part.borrow();
-            p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
-        } && match opened_on {
-            // The same row, the same view and no write to the store since (review of runner PR 10543, round 3, HIGH 4: a count
-            // let a second read run over other rows; round 4, MED 1: told without reading a row).
-            Some(opened) => {
-                let rec = self.page_rec(&part);
-                Self::same_key(&opened.key, &self.row_key(&rec)?)
-                    && self.store_changes(&rec) == opened.changes
-                    && Self::same_view(&rec.borrow(), &opened.view)
-            }
-            None => false,
-        };
-        if !one_ask || !asked || !waiting.is_empty() || !kept {
+        if !one_ask || !asked || !waiting.is_empty() || !self.moved_rec_part_kept(&part)? {
             return unsupported(
                 "an Update of a part that opened on the row its OnOpenPage left Rec on, other than one asked by its host's OnAfterGetRecord at the open with the part's rows and row kept (not pinned)",
             );
         }
         self.reread_moved_rec_part(&part)?;
         Ok(true)
+    }
+
+    /// Part `part`, opened on the row its OnOpenPage left Rec on, still stands there: open, on a row it has not changed, in the
+    /// view it opened with, with no write to its store since (review of runner PR 10543, round 3, HIGH 4: a count let a second
+    /// read run over other rows; round 4, MED 1: told without reading a row).
+    pub(in crate::pages) fn moved_rec_part_kept(&mut self, part: &St) -> Result<bool, Signal> {
+        let opened_on = part.borrow().part_opened_on_moved_rec.clone();
+        let open = {
+            let p = part.borrow();
+            p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
+        };
+        let Some(opened) = opened_on.filter(|_| open) else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(part);
+        Ok(Self::same_key(&opened.key, &self.row_key(&rec)?)
+            && self.store_changes(&rec) == opened.changes
+            && Self::same_view(&rec.borrow(), &opened.view))
     }
 
     /// The part that opened on the row its OnOpenPage left Rec on reads again: the row it stands on, when it read another row
@@ -189,13 +194,52 @@ impl Session {
             p.window.clear();
             p.host_refill = HostRefill::None;
         }
-        let stands_on = self.row_key(&self.page_rec(part))?;
+        let rec = self.page_rec(part);
+        let stands_on = self.row_key(&rec)?;
         let read_last = part.borrow().agr_row.clone();
-        if read_last.is_some_and(|k| !Self::same_key(&k, &stands_on)) {
+        // In a second key the open read reads that row first anyway, and that read is the one: the second block equals the
+        // first (probe PR 2164 `OpenEdit_ListPart_UpdateFalse_SecondKeyAsc_GetRow5`
+        // `5|O5;U(G);P5;P5;P6;P7;P5;P4;P3;P2;P1;P5;P5;P6;P7;P5;P4;P3;P2;P1;`).
+        let reads_row_first = rec.borrow().temporary && rec.borrow().key != 0;
+        if !reads_row_first && read_last.is_some_and(|k| !Self::same_key(&k, &stands_on)) {
             self.page_trigger(part, "onaftergetrecord", vec![])?;
         }
         self.open_part_on_moved_row(part)?;
         part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRec);
+        Ok(())
+    }
+
+    /// The host `host` read the row a move of the test landed on, its OnAfterGetRecord asking `asked` (`(part, save)`): the
+    /// part that opened on the row its OnOpenPage left Rec on, still on that row over the rows it opened with, reads again as
+    /// at the open's second read when the read asked its `Update(false)` once, and is left alone when it asked nothing. The
+    /// move's own reads of its parts leave it alone either way (`RefillFrom::MovedRecHostMove`). Probe PR 2164
+    /// pages/parts/PartOpenOnMovedRecCloses.al: `OpenEdit_ListPart_UpdateFalse_HostNext_ThenClose` `hostnext`
+    /// `Yes|2|U(G);P2;P2;...;P21;P2;P1;`, the open's second read; `OpenEdit_ListPart_UpdateFalse_HostGoToRecord_ThenClose`
+    /// `gotorecord` the same block after each of the host's two reads; `OpenEdit_ListPart_NoAsk_HostGoToRecord_ThenClose` and
+    /// `OpenEdit_CardPart_NoAsk_HostGoToRecord_ThenClose` `Yes|2|`, nothing read; `close` as at the open. Any other part, ask
+    /// or state keeps main's path.
+    pub(super) fn moved_rec_part_after_host_read(&mut self, host: &St, asked: &[(usize, bool)]) -> Result<(), Signal> {
+        let parts = host.borrow().parts.clone();
+        let Some((idx, part)) = parts.into_iter().find(|(_, p)| {
+            matches!(
+                p.borrow().host_refill,
+                HostRefill::Done(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)
+            )
+        }) else {
+            return Ok(());
+        };
+        let asks: Vec<bool> = (asked.iter())
+            .filter(|(p, _)| *p == idx)
+            .map(|(_, save)| *save)
+            .collect();
+        let asked_once = asks == [false] && part.borrow().refresh.asked();
+        if !(asks.is_empty() || asked_once) || !self.moved_rec_part_kept(&part)? {
+            return Ok(());
+        }
+        if asked_once {
+            self.reread_moved_rec_part(&part)?;
+        }
+        part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRecHostMove);
         Ok(())
     }
 
@@ -261,29 +305,38 @@ impl Session {
     ///   `first` `Yes|1|`, `close` empty; `..._NoAsk_PartNext_ThenClose` `Yes|3|`, `close` `P3;`;
     ///   `..._UpdateFalse_PartNext_ThenClose` the same; `..._NoAsk_HostNextNo_ThenClose` and `..._UpdateFalse_HostNextNo_ThenClose`
     ///   `No|2|`, `close` `P2;`; `OpenView_Card_CurrRecord_PartFirst_ThenClose` `Yes|1|P1;P1;C1;`, `close` empty;
-    ///   `..._CurrRecord_HostNextNo_ThenClose` `No|2|`, `close` empty; review of runner PR 10543, round 3, HIGH 7). A host move
-    ///   that landed runs the host's read again, and the part's GoToKey: no moved-Rec cell measured them.
+    ///   `..._CurrRecord_HostNextNo_ThenClose` `No|2|`, `close` empty; review of runner PR 10543, round 3, HIGH 7); and the
+    ///   host's Next and GoToRecord that landed (their reads of the part, `moved_rec_part_after_host_read`), the part's moves
+    ///   that answered No, a value typed into a host field and the host's OK action in place of Close (probe PR 2164
+    ///   pages/parts/PartOpenOnMovedRecCloses.al, the same on each supported major: `OpenEdit_ListPart_NoAsk_HostNext_ThenClose`
+    ///   `Yes|2|`, `close` `P2;`; `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose` `next` `No|30|`, `close` empty;
+    ///   `OpenEdit_ListPart_NoAsk_PartFirstThenPrevious_ThenClose` `previous` `No|1|`, `close` empty;
+    ///   `OpenEdit_ListPart_NoAsk_HostSetValue_ThenClose` `X|2|`, `close` `P2;`; `OpenEdit_ListPart_NoAsk_HostOK` `ok` `P2;`;
+    ///   the same for the asking host and the CardPart; review of runner PR 10543, round 4, HIGH 1). The part's GoToKey: no
+    ///   moved-Rec cell measured it.
     ///
     /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
-    /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
-    /// write, an action, a move that failed, a GoToKey that answered No, and a part move that answered No.
+    /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: any other
+    /// write or action, a move that failed, a GoToKey that answered No; on the cells above but the moved-Rec part, a part
+    /// move that answered No, a value typed into the host and its OK.
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
         };
         match from {
-            RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => true,
-            RefillFrom::Open => moves.host == 0 && moves.part_keys == 0,
-            RefillFrom::MovedRec => moves.host_landed == 0 && moves.part_keys == 0,
+            RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
+            RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
+            RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => moves.part_keys == 0,
             RefillFrom::Validate => false,
         }
     }
 
-    /// The test's `call`, on a part of the page when `part`, as `after_open_calls_measured` counts it
+    /// The test's `call`, on a part of the page when `part`, on `control` of the page it was made on when it names one (a
+    /// built-in action names none), as `after_open_calls_measured` counts it
     /// (`state/calls_after_open.rs`, kept by `pinned_shape.rs` as the calls happen): value reads read nothing (probe PR 2118:
     /// each step reads the host's and the part's field, and the logs show no read for them).
-    pub(super) fn after_open_call(part: bool, call: TestCall) -> AfterOpenCall {
-        use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
+    pub(super) fn after_open_call(part: bool, call: TestCall, control: Option<usize>) -> AfterOpenCall {
+        use PageMethod::{Close, First, GoToKey, GoToRecord, Invoke, Last, Next, OK, Previous};
         match (part, call) {
             (_, TestCall::Read) => AfterOpenCall::Read,
             (_, TestCall::Other(m)) if Self::field_read(m) => AfterOpenCall::Read,
@@ -292,6 +345,10 @@ impl Session {
             (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) => AfterOpenCall::HostMove,
             (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
             (false, TestCall::Page(Close)) => AfterOpenCall::Close,
+            (false, TestCall::Page(OK)) => AfterOpenCall::HostOkAction,
+            // A built-in action names no control of the page (`pinned_shape.rs` `note_test_call`).
+            (false, TestCall::Other(Invoke)) if control.is_none() => AfterOpenCall::BuiltInInvoke,
+            (false, TestCall::Write(_)) => AfterOpenCall::HostWrite,
             _ => AfterOpenCall::Other,
         }
     }

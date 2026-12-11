@@ -20,6 +20,15 @@ pub enum AfterOpenCall {
     HostGoToKey,
     /// Close of the page itself.
     Close,
+    /// A value typed into a control of the page itself.
+    HostWrite,
+    /// `OK()` of the page itself: it gives the OK action and reads nothing.
+    HostOkAction,
+    /// `Invoke` of a built-in action of the page itself (OK, Cancel, Yes, No, Edit, View): the OK when the call before it was
+    /// `HostOkAction` (`CallsAfterOpen::started` sorts it as `HostOk`), any other call otherwise.
+    BuiltInInvoke,
+    /// The OK action of the page itself invoked: it closes the page.
+    HostOk,
     /// Any other call: a write, an action, a call no cell made.
     Other,
 }
@@ -35,6 +44,21 @@ pub struct Moves {
     pub host: u32,
     /// The page's own moves that landed (`host` without the ones that answered No).
     pub host_landed: u32,
+    /// The part's First, Last, Next and Previous that answered No (but the Previous that stepped up, see
+    /// `CallsAfterOpen::ended`).
+    pub part_no: u32,
+    /// The values typed into the page's own controls that did not raise.
+    pub host_writes: u32,
+    /// The page's OK ran, or runs now.
+    pub host_ok: bool,
+}
+
+impl Moves {
+    /// No part move that answered No, no value typed into the page and no OK: only calls the cells of the second read at the
+    /// open made (`part_refill_at_open.rs` `after_open_calls_measured`).
+    pub fn without_no_writes_or_ok(&self) -> bool {
+        self.part_no == 0 && self.host_writes == 0 && !self.host_ok
+    }
 }
 
 /// The calls since the page opened, counted as they end.
@@ -50,9 +74,8 @@ pub struct CallsAfterOpen {
     last: Option<AfterOpenCall>,
     /// The moves that did not fail: a part's that landed, the page's own that landed or answered No.
     moves: Moves,
-    /// A call ended that no cell measured: an `Other` call, a move or Close that raised, a part move or GoToKey or the page's
-    /// GoToKey that answered No (but the part's Previous that stepped up, see `ended`), a call after the page's Close; or
-    /// `mark_unmeasured`.
+    /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey or the page's GoToKey that
+    /// answered No, a call after the page's Close or OK; or `mark_unmeasured`.
     unmeasured: bool,
     /// The page's Close ended.
     closed: bool,
@@ -62,6 +85,11 @@ impl CallsAfterOpen {
     /// The test's `call` starts; `stepped_up`: the page it runs on holds the rows its Previous on the top row held stepped up
     /// to (`PageState::window_held_above`, `PreviousOnTopRow::SteppedUp`).
     pub fn started(&mut self, call: AfterOpenCall, stepped_up: bool) {
+        let call = match call {
+            AfterOpenCall::BuiltInInvoke if self.last == Some(AfterOpenCall::HostOkAction) => AfterOpenCall::HostOk,
+            AfterOpenCall::BuiltInInvoke => AfterOpenCall::Other,
+            _ => call,
+        };
         if self.closed && call != AfterOpenCall::Read {
             self.unmeasured = true;
         }
@@ -76,17 +104,20 @@ impl CallsAfterOpen {
     /// reads the row it stands on, as after the part's moves that land (probe PR 2146
     /// pages/parts/PartOpenReadsTwiceShapes.al, the same on each supported major:
     /// `OpenView_ListPlus_PartPrevious21Times_ThenClose` `Lines.Previous x21` `20|10|` and its log up to day 1, `close`
-    /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells).
+    /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move that
+    /// answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage left Rec on takes
+    /// (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {
         use AfterOpenCall::*;
         let Some(call) = self.running.take() else {
             return;
         };
         match call {
-            Read => {}
+            Read | HostOkAction => {}
             _ if failed => self.unmeasured = true,
             PartMove if no && stepped_up && !self.running_stepped_up => Self::count(&mut self.moves, call),
-            PartMove | PartGoToKey | HostGoToKey if no => self.unmeasured = true,
+            PartMove if no => self.moves.part_no += 1,
+            PartGoToKey | HostGoToKey if no => self.unmeasured = true,
             PartMove | PartGoToKey | HostMove | HostGoToKey => {
                 Self::count(&mut self.moves, call);
                 if !no && matches!(call, HostMove | HostGoToKey) {
@@ -94,7 +125,12 @@ impl CallsAfterOpen {
                 }
             }
             Close => self.closed = true,
-            Other => self.unmeasured = true,
+            HostOk => {
+                self.moves.host_ok = true;
+                self.closed = true;
+            }
+            HostWrite => self.moves.host_writes += 1,
+            BuiltInInvoke | Other => self.unmeasured = true,
         }
     }
 
@@ -117,8 +153,11 @@ impl CallsAfterOpen {
         let mut moves = self.moves;
         if let Some(call) = self.running {
             Self::count(&mut moves, call);
-            if matches!(call, AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey) {
-                moves.host_landed += 1;
+            match call {
+                AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey => moves.host_landed += 1,
+                AfterOpenCall::HostWrite => moves.host_writes += 1,
+                AfterOpenCall::HostOk => moves.host_ok = true,
+                _ => {}
             }
         }
         Some(moves)
@@ -134,7 +173,7 @@ impl CallsAfterOpen {
                 moves.part_keys += 1;
             }
             HostMove | HostGoToKey => moves.host += 1,
-            Read | Close | Other => {}
+            Read | Close | HostWrite | HostOkAction | BuiltInInvoke | HostOk | Other => {}
         }
     }
 }
@@ -156,6 +195,7 @@ mod tests {
             part_keys: 0,
             host: 0,
             host_landed: 0,
+            ..Moves::default()
         });
         assert_eq!(c.moves(), one_part_move);
         c.ended(false, false, false);
@@ -175,7 +215,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_move_that_answers_no_counts_a_part_move_that_answers_no_does_not() {
+    fn a_page_move_and_a_part_move_that_answer_no_count_a_part_goto_key_that_answers_no_does_not() {
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::HostMove, false);
         c.ended(true, false, false);
@@ -185,16 +225,44 @@ mod tests {
                 part: 0,
                 part_keys: 0,
                 host: 1,
-                host_landed: 0
+                host_landed: 0,
+                ..Moves::default()
             })
         );
         assert!(c.last_is_host_move());
         c.started(AfterOpenCall::PartMove, false);
         c.ended(true, false, false);
-        assert_eq!(c.moves(), None);
+        assert_eq!(c.moves().map(|m| (m.part, m.part_no)), Some((0, 1)));
+        assert!(!c.moves().unwrap().without_no_writes_or_ok());
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::PartGoToKey, false);
         c.ended(true, false, false);
+        assert_eq!(c.moves(), None);
+    }
+
+    #[test]
+    fn a_value_typed_into_the_page_and_its_ok_count_and_a_call_after_the_ok_is_unmeasured() {
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::HostWrite, false);
+        assert_eq!(c.moves().map(|m| m.host_writes), Some(1));
+        c.ended(false, false, false);
+        assert_eq!(c.moves().map(|m| m.host_writes), Some(1));
+        c.started(AfterOpenCall::HostOkAction, false);
+        c.ended(false, false, false);
+        assert_eq!(c.moves().map(|m| (m.host_writes, m.host_ok)), Some((1, false)));
+        c.started(AfterOpenCall::BuiltInInvoke, false);
+        assert_eq!(c.moves().map(|m| (m.host_writes, m.host_ok)), Some((1, true)));
+        c.ended(false, false, false);
+        assert!(!c.moves().unwrap().without_no_writes_or_ok());
+        c.started(AfterOpenCall::PartMove, false);
+        assert_eq!(c.moves(), None);
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::HostWrite, false);
+        c.ended(false, true, false);
+        assert_eq!(c.moves(), None);
+        // A built-in action invoked without the page's OK() just before it: Cancel, Yes, No, Edit, View.
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::BuiltInInvoke, false);
         assert_eq!(c.moves(), None);
     }
 
@@ -208,17 +276,20 @@ mod tests {
             part_keys: 0,
             host: 0,
             host_landed: 0,
+            ..Moves::default()
         });
         assert_eq!(c.moves(), one_part_move);
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::PartGoToKey, false);
         c.ended(true, false, true);
         assert_eq!(c.moves(), None);
-        // A Previous that answers No on rows it stepped up to before: not measured.
+        // A Previous that answers No on rows it stepped up to before: a part move that answered No, which only the moved-Rec
+        // part's close takes.
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::PartMove, true);
         c.ended(true, false, true);
-        assert_eq!(c.moves(), None);
+        assert_eq!(c.moves().map(|m| (m.part, m.part_no)), Some((0, 1)));
+        assert!(!c.moves().unwrap().without_no_writes_or_ok());
     }
 
     #[test]
@@ -251,7 +322,8 @@ mod tests {
                 part: 2,
                 part_keys: 1,
                 host: 0,
-                host_landed: 0
+                host_landed: 0,
+                ..Moves::default()
             })
         );
         c.ended(false, false, false);
@@ -261,7 +333,8 @@ mod tests {
                 part: 2,
                 part_keys: 1,
                 host: 0,
-                host_landed: 0
+                host_landed: 0,
+                ..Moves::default()
             })
         );
     }

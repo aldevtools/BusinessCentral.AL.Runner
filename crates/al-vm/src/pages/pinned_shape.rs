@@ -363,7 +363,7 @@ impl Session {
             r.tree_calls_unknown = true;
         }
         r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+            .started(Self::after_open_call(part.is_some(), call, control), stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {

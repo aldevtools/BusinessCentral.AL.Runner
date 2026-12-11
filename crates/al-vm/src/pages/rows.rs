@@ -1729,8 +1729,15 @@ impl Session {
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return unsupported("a move on a list that opened on a moved Rec, off the rows it holds (not pinned)");
         };
+        // A part without OnAfterGetCurrRecord reads the row it stands on first when it read another row last, and not the row it
+        // lands on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose`
+        // `last` `Yes|30|P2;P21;...;P30;`, `next` `No|30|`, `close` empty).
+        let part = st.borrow().host.is_some() && !self.declares(st, "onaftergetcurrrecord");
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             let before = s.xrec_before_move(st);
+            if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
+                s.populate_current(st)?;
+            }
             let edge = if up { 0 } else { len - 1 };
             let stored = st.borrow().window[edge].stored.clone();
             rec.borrow_mut().fields = stored.into();
@@ -1751,7 +1758,9 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
             }
-            s.populate_current(st)?;
+            if !part {
+                s.populate_current(st)?;
+            }
             let shown = rec.borrow().fields.clone();
             {
                 let mut b = st.borrow_mut();
@@ -1962,6 +1971,9 @@ impl Session {
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
+        if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
+            return Ok(false);
+        }
         if st.borrow().window_top_unread {
             if how == PageMethod::First {
                 return self.first_above_the_find_list_window(st);
