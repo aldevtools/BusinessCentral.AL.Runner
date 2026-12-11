@@ -147,17 +147,18 @@ impl Session {
     ///   `OpenEdit_PartFirst_ReadsBackToDayOne`, `OpenEdit_PartLast_ReadsOnToDaySixty`; probe PR 2118
     ///   `OpenEdit_PartNextTwice_ThenClose`, `OpenEdit_PartPreviousTwice_ThenClose`, `OpenEdit_PartNextThenPrevious_ThenClose`,
     ///   `OpenEdit_PartFirstThenNext_ThenClose`, `OpenEdit_PartGoToKey_ThenClose`).
-    /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`): the host's Next and GoToRecord that
-    ///   landed on a row, anywhere (`OpenEdit_HostNextTwice_ThenClose`, `OpenEdit_HostNextThenGoToRecord_ThenClose`,
-    ///   `OpenEdit_HostGoToRecordThenNext_ThenClose`, `OpenEdit_HostNextThenPartNext_ThenClose`,
-    ///   `OpenEdit_PartNextThenHostNext_ThenClose`); its First and Last that landed, and its Previous that answered No on the
-    ///   first row, before any other move of the host (`OpenEdit_HostFirst_ThenClose`, `OpenEdit_HostLast_ThenClose`,
-    ///   `OpenEdit_HostPrevious_ThenClose`).
+    /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`), anywhere: the host's First, Last, Next,
+    ///   Previous and GoToRecord that did not fail, landed or answered No (`OpenEdit_HostNextTwice_ThenClose`,
+    ///   `OpenEdit_HostNextThenGoToRecord_ThenClose`, `OpenEdit_HostGoToRecordThenNext_ThenClose`,
+    ///   `OpenEdit_HostNextThenPartNext_ThenClose`, `OpenEdit_PartNextThenHostNext_ThenClose`, `OpenEdit_HostFirst_ThenClose`,
+    ///   `OpenEdit_HostLast_ThenClose`, `OpenEdit_HostNextThenFirst_ThenClose`, `OpenEdit_HostNextThenLast_ThenClose`,
+    ///   `OpenEdit_HostNextThenPrevious_ThenClose`; No: `OpenEdit_HostPrevious_ThenClose`, `OpenEdit_HostNextOnLastRow_ThenClose`,
+    ///   `OpenEdit_HostNextPastLastRow_ThenClose`, `OpenEdit_HostGoToRecordMissingRow_ThenClose`), and its GoToKey that landed
+    ///   (`OpenEdit_HostGoToKey_ThenClose`).
     ///
     /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
-    /// write, an action, the host's GoToKey, a move that answered No or failed (but the host's Previous above), the host's
-    /// Next on its last row and GoToRecord to a row it does not show (review of probe PR 2118, round 1).
+    /// write, an action, a move that failed, the host's GoToKey that answered No, and a part move that answered No.
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
         let h = host.borrow();
@@ -170,22 +171,15 @@ impl Session {
                 !matches!(c.call, TestCall::Read) && !matches!(c.call, TestCall::Other(m) if Self::field_read(m))
             })
             .collect();
-        let mut host_moved = false;
-        for (i, c) in calls.iter().enumerate() {
+        calls.iter().enumerate().all(|(i, c)| {
             let landed = !c.no && !c.failed;
-            let ok = match (c.part.is_some(), c.call) {
+            match (c.part.is_some(), c.call) {
                 (false, TestCall::Page(Close)) => i + 1 == calls.len() && !c.failed,
                 (true, TestCall::Page(First | Last | Next | Previous | GoToKey)) => landed,
-                (false, TestCall::Page(Next | GoToRecord)) if host_moves => landed,
-                (false, TestCall::Page(First | Last)) if host_moves && !host_moved => landed,
-                (false, TestCall::Page(Previous)) if host_moves && !host_moved => c.no && !c.failed,
+                (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) if host_moves => !c.failed,
+                (false, TestCall::Page(GoToKey)) if host_moves => landed,
                 _ => false,
-            };
-            if !ok {
-                return false;
             }
-            host_moved |= c.part.is_none();
-        }
-        true
+        })
     }
 }

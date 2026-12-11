@@ -537,6 +537,52 @@ codeunit 51481 "NB10489 Tests"
         Check('close', Walker.Take(), 'R32;');
     end;
 
+    // Probe PR 2118 OpenEdit_HostGoToKey_ThenClose: GoToKey to the second host row refills the part twice, as GoToRecord does.
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToKeyThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('gotokey', Format(Host.GoToKey('B')) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill() + Refill());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2118 OpenEdit_HostNextOnLastRow_ThenClose: the host's Next on its only row answers No and reads nothing.
+    [Test]
+    procedure OpenEdit_HostNextOnLastRow_ThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'No|A|');
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2118 OpenEdit_HostNextThenPrevious_ThenClose: Previous after the host's Next refills the part once.
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextThenPrevious()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill());
+        Check('previous', Format(Host.Previous()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|A|' + Refill());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
     // Round 1: the test opens no TestPage itself (RunModal), so no cell.
     [Test]
     [HandlerFunctions('ListHostHandler')]
@@ -679,79 +725,5 @@ codeunit 51481 "NB10489 Tests"
         Host.OpenEdit();
         Check('open', Walker.Take(), 'U(G);' + PlainRead());
         Host.Close();
-    end;
-}
-
-// The host's moves after the second read at the open that no cell measured yet (probe PR 2118 measures them in its second
-// round): main reads as after its single read; the head refuses the host's close. In a codeunit of their own, so no other test runs after a refused step.
-codeunit 51482 "NB10489 Refused Tests"
-{
-    Subtype = Test;
-
-    local procedure Seed(Rows: Integer)
-    var
-        HostRow: Record "NB10489 Day Host";
-        Walker: Codeunit "NB10489 Walker";
-        i: Integer;
-    begin
-        HostRow.DeleteAll();
-        for i := 1 to Rows do begin
-            HostRow.Code := CopyStr('ABC', i, 1);
-            HostRow.Insert();
-        end;
-        Walker.SetAsk(1, false, false);
-        Walker.Take();
-    end;
-
-    local procedure Check(What: Text; Got: Text; Want: Text)
-    begin
-        if Got <> Want then
-            Error('%1: got [%2] want [%3]', What, CopyStr(Got, 1, 60), CopyStr(Want, 1, 60));
-    end;
-
-    // The host's GoToKey to the second row, then Close.
-    [Test]
-    procedure OpenEdit_HostGoToKeyThenClose_Refused()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 List Host";
-    begin
-        Seed(2);
-        Host.OpenEdit();
-        Host.GoToKey('B');
-        Walker.Take();
-        Host.Close();
-        Check('close', Walker.Take(), '');
-    end;
-
-    // The host's Next on its only row, then Close.
-    [Test]
-    procedure OpenEdit_HostNextOnLastRowThenClose_Refused()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 List Host";
-    begin
-        Seed(1);
-        Host.OpenEdit();
-        Check('next', Format(Host.Next()), 'No');
-        Walker.Take();
-        Host.Close();
-        Check('close', Walker.Take(), '');
-    end;
-
-    // The host's Next, then Previous back to the first row, then Close.
-    [Test]
-    procedure OpenEdit_HostNextThenPreviousThenClose_Refused()
-    var
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 List Host";
-    begin
-        Seed(2);
-        Host.OpenEdit();
-        Host.Next();
-        Check('previous', Format(Host.Previous()) + '|' + Host.Code.Value(), 'Yes|A');
-        Walker.Take();
-        Host.Close();
-        Check('close', Walker.Take(), '');
     end;
 }

@@ -26,7 +26,7 @@
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
 //! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
 //! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cell
-//! whose host's moves were measured (probe PR 2118), the host's First, Last, Next and GoToRecord refill the part from the
+//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the
 //! host's OnAfterGetRecord, before the move reads its parts (`refill_part_after_host_read`).
 //!
 //! Entry points: `note_part_update_in_host_validate` (by `pageops.rs` `ask_update_refresh`), `part_updates_in_validate`
@@ -265,11 +265,15 @@ impl Session {
     /// `OpenEdit_HostFirst_ThenClose`, `OpenEdit_HostLast_ThenClose`, `OpenEdit_HostGoToRecordSameRow_ThenClose`,
     /// `OpenEdit_HostNextThenGoToRecord_ThenClose` `GoToRecord(A)` the same once; a GoToRecord to the next row reads the host
     /// twice and the part after each, `OpenEdit_HostGoToRecordSecondRow_ThenClose`
-    /// `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`; probe PR 2050 `OpenEdit_TwoHostRows_HostNextRefillsThePart`).
+    /// `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`, and so does GoToKey, `OpenEdit_HostGoToKey_ThenClose`; a
+    /// GoToRecord to a row the table does not hold answers No after three, `OpenEdit_HostGoToRecordMissingRow_ThenClose`
+    /// `No|A|30|` and the same three times; Previous, First and Last after a Next once each,
+    /// `OpenEdit_HostNextThenPrevious_ThenClose`; Next on the last row answers No and reads nothing,
+    /// `OpenEdit_HostNextOnLastRow_ThenClose` `No|A|30|`; probe PR 2050 `OpenEdit_TwoHostRows_HostNextRefillsThePart`).
     /// Only on the cell the moves were measured on and after the calls they made (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); otherwise main's path runs and the host's close refuses.
     pub(super) fn refill_part_after_host_read(&mut self, host: &St) -> Result<(), Signal> {
-        use PageMethod::{First, GoToRecord, Last, Next};
+        use PageMethod::{First, GoToKey, GoToRecord, Last, Next, Previous};
         let parts: Vec<(usize, St)> = {
             let h = host.borrow();
             if h.host.is_some() {
@@ -290,10 +294,13 @@ impl Session {
         if parts.is_empty() {
             return Ok(());
         }
-        let landed =
-            host.borrow().tree_calls.last().is_some_and(|c| {
-                c.part.is_none() && matches!(c.call, TestCall::Page(First | Last | Next | GoToRecord))
-            });
+        let landed = host.borrow().tree_calls.last().is_some_and(|c| {
+            c.part.is_none()
+                && matches!(
+                    c.call,
+                    TestCall::Page(First | Last | Next | Previous | GoToKey | GoToRecord)
+                )
+        });
         if !landed || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
             return Ok(());
         }
