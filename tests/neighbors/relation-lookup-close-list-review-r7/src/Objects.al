@@ -923,6 +923,19 @@ codeunit 53099 "NB7 Help"
                     P.OK().Invoke();
                     Error('NB handler error');
                 end;
+            13:
+                begin
+                    P.GoToKey('C2');
+                    if P.Description.Value() = '' then
+                        Error('NB blank');
+                    P.OK().Invoke();
+                end;
+            14:
+                begin
+                    P.GoToKey('C2');
+                    if P."Code".Value() = '' then
+                        Error('NB blank');
+                end;
             20:
                 begin
                     Rl.Get('C2');

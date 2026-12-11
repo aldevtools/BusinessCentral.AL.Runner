@@ -16,12 +16,14 @@ impl Session {
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        if outcome.is_err()
-            // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
-            || self.frames.len() != self.test_frame_base()
+        if outcome.is_err() {
+            return outcome;
+        }
+        // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
+        if self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
-            return outcome;
+            return Self::refuse_failed_store_left_open(frame, routine).and(outcome);
         }
         let mut pages: Vec<St> = Vec::new();
         for v in frame.locals.iter().take(routine.locals.len()) {
@@ -78,8 +80,8 @@ impl Session {
     /// failed, a new row not inserted yet) is not measured, nor is another page type without a close trigger or opened with
     /// OpenNew: those pages stay as they were.
     fn closes_at_test_end(&mut self, st: &St) -> Result<bool, Signal> {
-        if !Self::failed_lookup_store_at_test_end(st)? {
-            return Ok(false);
+        if let Some(closes) = Self::failed_lookup_store_at_test_end(st)? {
+            return Ok(closes);
         }
         let top_card = self.is_card(st) && st.borrow().host.is_none();
         if top_card && !st.borrow().errors.is_empty() {

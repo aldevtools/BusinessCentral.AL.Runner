@@ -11,7 +11,7 @@
 //! (`relation_cancel_stores_draft`) and the error codes of the two stores (`relation_draft_save_error`). The close action, the
 //! write-back of an existing row and the errors are `relation_lookup_close.rs`.
 
-use super::relation_lookup_cells::{Cell, CodePage};
+use super::relation_lookup_cells::{Cell, CodePage, GotoAfterChange};
 use super::relation_lookup_close::RelationClose;
 use super::relation_lookup_page::bodies_are;
 use super::state::FailedStore;
@@ -93,19 +93,21 @@ impl Session {
     /// Whether the origin List `st`'s OnInsertRecord reads as one the row's cell measured (`Cell::insert`), and its table `table`
     /// has the triggers that go with it, each as the fixtures write it, calling the log codeunit as theirs do.
     pub(super) fn relation_draft_origin_code_is(&self, st: &St, table: usize, cell: &Cell) -> bool {
+        Self::relation_draft_origin_kind(self, st, table, cell).is_some()
+    }
+
+    /// The kind of `cell.insert` the origin List `st` is (`relation_draft_origin_code_is`).
+    pub(super) fn relation_draft_origin_kind(&self, st: &St, table: usize, cell: &Cell) -> Option<OriginInsert> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let Some((_, r)) = page_of(&engine, st)
+        let (_, r) = *page_of(&engine, st)
             .triggers
             .iter()
-            .find(|(n, _)| n == "oninsertrecord")
-        else {
-            return false;
-        };
-        cell.insert.iter().any(|kind| {
+            .find(|(n, _)| n == "oninsertrecord")?;
+        cell.insert.iter().copied().find(|kind| {
             let table_texts = kind.table_triggers();
             let names: Vec<&str> = table_texts.iter().map(|(n, _)| *n).collect();
-            let mut want = vec![(object, *r, kind.text().to_string())];
+            let mut want = vec![(object, r, kind.text().to_string())];
             for (name, text) in table_texts {
                 let at = engine.program.objects[table]
                     .routines
@@ -242,32 +244,107 @@ impl Session {
     /// no such state.
     pub(super) fn close_after_failed_lookup_store(&mut self, st: &St) -> Option<Result<Value, Signal>> {
         let kind = st.borrow().relation_failed_store?;
-        if kind != FailedStore::Plain {
-            return Some(unsupported(
-                "TestPage.Close() of a List whose new row failed to store at the Cancel of a lookup (not measured on this origin)",
-            ));
+        match kind {
+            FailedStore::Other => Some(unsupported(
+                "TestPage.Close() of a List after a failed write of a lookup (not measured on this origin)",
+            )),
+            FailedStore::Silent => {
+                let mut s = st.borrow_mut();
+                s.relation_failed_store = None;
+                s.dirty = false;
+                s.draft = false;
+                drop(s);
+                self.mark_closed(st);
+                Some(Ok(Value::Null))
+            }
+            // The close runs as the page's own with nothing left to store.
+            FailedStore::QueryAndClose => {
+                let mut s = st.borrow_mut();
+                s.relation_failed_store = None;
+                s.dirty = false;
+                s.draft = false;
+                None
+            }
         }
-        {
-            let mut s = st.borrow_mut();
-            s.relation_failed_store = None;
-            s.dirty = false;
-        }
-        self.mark_closed(st);
-        Some(Ok(Value::Null))
     }
 
-    /// A List left open at the end of the test after such a failed store: on the plain origin nothing runs there, no trigger, no
-    /// store, no error (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
-    /// `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}OpenAtTestEnd_Lookup_HandlerCancel_{Write,Read}`), so the page is
-    /// skipped (`Ok(false)`); another origin is refused. `Ok(true)`: no such state.
-    pub(super) fn failed_lookup_store_at_test_end(st: &St) -> Result<bool, Signal> {
-        match st.borrow().relation_failed_store {
-            None => Ok(true),
-            Some(FailedStore::Plain) => Ok(false),
+    /// A List left open at the end of the test after a failed write of a lookup (`FailedStore`): `Silent` runs nothing, so the
+    /// page is skipped (`Some(false)`); `QueryAndClose` closes with nothing to store (`Some(true)`); another is refused. `None`:
+    /// no such state.
+    pub(super) fn failed_lookup_store_at_test_end(st: &St) -> Result<Option<bool>, Signal> {
+        let kind = st.borrow().relation_failed_store;
+        match kind {
+            None => Ok(None),
+            Some(FailedStore::Silent) => Ok(Some(false)),
+            Some(FailedStore::QueryAndClose) => {
+                let mut s = st.borrow_mut();
+                s.relation_failed_store = None;
+                s.dirty = false;
+                s.draft = false;
+                Ok(Some(true))
+            }
             Some(FailedStore::Other) => unsupported(
-                "a List left open at the end of the test after its new row failed to store at the Cancel of a lookup (not measured on this origin)",
+                "a List left open at the end of the test after a failed write of a lookup (not measured on this origin)",
             ),
         }
+    }
+
+    /// A procedure that returns with a List open whose new row failed to store at a lookup's Cancel because OnInsertRecord exited
+    /// false (`FailedStore::QueryAndClose`): the page closes at the end of the test with OnQueryClosePage and OnClosePage, but the end
+    /// of the test closes the locals of the test method only, so the close would not run
+    /// (corpus-pr2114:"CEM Lookup Matrix Change Tests" `ListFieldBareNewRowPageInsertFalseOpenAtTestEnd_Lookup_Rows3HandlerCancel_Read`,
+    /// the page a local of a helper).
+    pub(crate) fn refuse_failed_store_left_open(frame: &crate::Frame, routine: &al_ir::Routine) -> Result<(), Signal> {
+        // Declared locals only: a parameter is the caller's variable.
+        for v in frame.locals.iter().take(routine.locals.len()).skip(routine.params) {
+            if let Value::TestPage(p) = v
+                && let st = st_of(p)
+                && st.borrow().open
+                && st.borrow().relation_failed_store == Some(FailedStore::QueryAndClose)
+            {
+                return unsupported(
+                    "a List left open by a procedure after its new row failed to store at the Cancel of a lookup (closes at the end of the test, not measured)",
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The kind of failed store of the origin List `st` of lookup `related`: the plain page's origin, and the switched bare origin
+    /// (`OriginInsert::Switch`), are the measured ones (`raised`: the store raised; else OnInsertRecord exited false, measured on the
+    /// switched origin only).
+    fn relation_failed_store_kind(&mut self, st: &St, related: &St, raised: bool) -> FailedStore {
+        let Some(cell) = related.borrow().relation_cell else {
+            return FailedStore::Other;
+        };
+        let Ok(rec_table) = self.table(&self.page_rec(st)) else {
+            return FailedStore::Other;
+        };
+        let switched =
+            self.relation_draft_origin_kind(st, rec_table.object as usize, cell) == Some(OriginInsert::Switch);
+        match (cell.page, raised, switched) {
+            (CodePage::Plain, true, _) | (CodePage::Bare, true, true) => FailedStore::Silent,
+            (CodePage::Bare, false, true) => FailedStore::QueryAndClose,
+            _ => FailedStore::Other,
+        }
+    }
+
+    /// The pick of a lookup from a List failed its validation (TestValidation): the origin List `st` then answers as after a failed
+    /// store on the plain page, a field read and a Close() that runs nothing (corpus-pr2114:"CEM Lookup Matrix Edge Tests"
+    /// `ListField*_Lookup_Rows*HandlerC2DeletedBeforeGoToKey_Ok_Error` `logAfterClose` empty); on another page a field read only.
+    pub(super) fn relation_note_failed_pick(st: &St, related: &St, e: &Signal) {
+        let Signal::Error(x) = e else { return };
+        let Some(cell) = related
+            .borrow()
+            .relation_cell
+            .filter(|c| !c.draft && x.code == "TestValidation")
+        else {
+            return;
+        };
+        st.borrow_mut().relation_failed_store = Some(match (cell.page, cell.goto) {
+            (CodePage::Plain, GotoAfterChange::Snapshot) => FailedStore::Silent,
+            _ => FailedStore::Other,
+        });
     }
 
     /// A Cancel the handler invoked on the lookup page of a new row stores the row, with the field blank, when the page is asked to
@@ -282,7 +359,8 @@ impl Session {
                 // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup Matrix Change Tests"
                 // `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
                 Ok(()) if st.borrow().draft => {
-                    st.borrow_mut().relation_failed_store = Some(FailedStore::Other);
+                    let kind = self.relation_failed_store_kind(&st, related, false);
+                    st.borrow_mut().relation_failed_store = Some(kind);
                     related.borrow_mut().relation_draft_error =
                         Some(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                             "TestValidation",
@@ -296,12 +374,8 @@ impl Session {
                 // that runs no trigger and stores nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
                 // `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}_Lookup_HandlerCancel_Error` `closeAfter = ok`).
                 Err(Signal::Error(mut e)) if e.code == "Dialog" => {
-                    let plain = related
-                        .borrow()
-                        .relation_cell
-                        .is_some_and(|c| matches!(c.page, CodePage::Plain));
-                    st.borrow_mut().relation_failed_store =
-                        Some(if plain { FailedStore::Plain } else { FailedStore::Other });
+                    let kind = self.relation_failed_store_kind(&st, related, true);
+                    st.borrow_mut().relation_failed_store = Some(kind);
                     e.code = "TestValidation".into();
                     related.borrow_mut().relation_draft_error = Some(Signal::Error(e));
                     Ok(())

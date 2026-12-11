@@ -12,6 +12,7 @@ use super::pinned_body::{Callees, Names, callees_with_calls_are, routine_text};
 use super::relation_lookup_cells::{CellOrigin, CodePage, GotoAfterChange, MAX_ROWS};
 use super::relation_lookup_close::{RelationClose, RelationOrigin};
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 const AGCR: &str = "onaftergetcurrrecord";
 const AGR: &str = "onaftergetrecord";
@@ -340,6 +341,47 @@ impl Session {
         }
     }
 
+    /// The pick of page D (`GotoAfterChange::SnapshotOk`) whose row was in the store at the OK and is gone now: written without
+    /// validation (`write_relation_pick`).
+    pub(super) fn relation_pick_survives_delete(&mut self, related: &St, picked: &Rec) -> Result<bool, Signal> {
+        let measured = {
+            let s = related.borrow();
+            s.relation_pick_present && s.relation_cell.is_some_and(|c| c.goto == GotoAfterChange::SnapshotOk)
+        };
+        Ok(measured && self.stored_row(picked)?.is_none())
+    }
+
+    /// A read of the field Code of the plain lookup page of a List after the handler's GoToKey to a row of the window raises
+    /// TestFieldNotFound, whether the row is unchanged, modified or deleted, over two and three rows, from OpenEdit and OpenView
+    /// (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField{,OpenView}_Lookup_Rows{2,3}HandlerC2{Unchanged,Modified,Deleted}BeforeGoToKey_
+    /// {Returns,Close,Ok}` `current read TestFieldNotFound`; the text is not read). Another field or page keeps its path.
+    pub(super) fn relation_read_after_goto_raises(&self, c: &ControlRef, m: PageMethod) -> Result<(), Signal> {
+        let ControlTarget::Control(i) = c.target else {
+            return Ok(());
+        };
+        let s = c.page.borrow();
+        let plain_goto = s.lookup_kind == LookupKind::Relation
+            && s.relation_goto.is_some()
+            && s.relation_cell.is_some_and(|cell| {
+                cell.page == CodePage::Plain
+                    && matches!(cell.origin, CellOrigin::List | CellOrigin::View)
+                    && cell.goto == GotoAfterChange::Snapshot
+            });
+        if plain_goto && m == PageMethod::Value && page_of(&self.engine(), &c.page).controls[i].name == "Code" {
+            return Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+                "TestFieldNotFound",
+                "the text of a field read after a GoToKey on a lookup page of a List",
+            ))));
+        }
+        // Every other call on a control after the GoToKey but the action that closes the page: no cell (the read of another field).
+        if plain_goto && m != PageMethod::Invoke {
+            return unsupported(format!(
+                "TestField.{m} on a TableRelation lookup page from a List after a GoToKey (only the read of the field Code is measured)"
+            ));
+        }
+        Ok(())
+    }
+
     /// GoToKey on a relation lookup page of a List with a row of the table of cells, to a row of its window:
     /// - a row with `GotoAfterChange::Snapshot` (the plain page: two and three rows, OpenEdit and OpenView) moves to the row the
     ///   window kept at the open, also when the handler changed, inserted or deleted a related row since
@@ -459,6 +501,8 @@ impl Session {
         };
         let how = st.borrow().relation_close;
         let rec = self.page_rec(st);
+        let present = self.stored_row(&rec)?.is_some();
+        st.borrow_mut().relation_pick_present = present;
         let key = self.row_key(&rec)?;
         let read_last = st
             .borrow()

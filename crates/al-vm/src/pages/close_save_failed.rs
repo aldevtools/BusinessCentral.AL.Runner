@@ -82,6 +82,7 @@ impl Session {
     pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_swallowed_part_insert(&c.page, None)?;
         self.refuse_after_failed_lookup_store(&c.page, method.method())?;
+        self.relation_read_after_goto_raises(c, method.method())?;
         if c.page.borrow().close.save_failed() {
             let ControlTarget::Control(idx) = c.target else {
                 return self.refuse_after_failed_close_save(&c.page);

@@ -2555,6 +2555,22 @@ codeunit 52099 "NB3 Help"
                         Rl.Delete();
                     P.OK().Invoke();
                 end;
+            38:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                end;
+            39:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                end;
             16:
                 begin
                     P.GoToKey('C2');

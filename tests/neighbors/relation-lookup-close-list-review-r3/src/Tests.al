@@ -4511,3 +4511,49 @@ codeunit 52432 "NB3 T200"
         Handlers.ModalD(P);
     end;
 }
+
+codeunit 52433 "NB3 T201"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_GoToSecondOk_ModifiedAfterOk()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 38, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}
+
+codeunit 52434 "NB3 T202"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB3 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure D_Edit_GoToSecondOk_DeletedAfterOk()
+    begin
+        Error('OBS %1', Help.Look('edit', 'D', 39, 'none', '', 3));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB3 Codes D")
+    var
+        Handlers: Codeunit "NB3 Help";
+    begin
+        Handlers.ModalD(P);
+    end;
+}

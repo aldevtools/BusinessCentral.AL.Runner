@@ -113,13 +113,21 @@ fn page_instance(handle: &PageHandle, f: &mut dyn FnMut(&Rc<RefCell<Instance>>))
     }
 }
 
-/// What a List answers after the store of its new row failed inside a lookup's Cancel (`relation_failed_store`).
+/// What a List answers after a write of a lookup failed on it (`relation_failed_store`), by the origin and what failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailedStore {
-    /// The plain origin "CEM List" (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,
-    /// RowTableInsertRaises}_Lookup_HandlerCancel_Error`): a field read, and a Close that runs no trigger and stores nothing.
-    Plain,
-    /// Any other origin, and a Cancel whose OnInsertRecord exited false: a field read only.
+    /// The raising store of a new row, plain origin "CEM List" or the switched bare origin "CEM List Y T", or a pick that failed
+    /// its validation on the plain page: a field read; Close() runs no trigger and stores nothing; a test end with the List open
+    /// runs nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}
+    /// [OpenAtTestEnd]_Lookup_HandlerCancel_*`, "CEM Lookup Matrix Change Tests" `ListFieldBareNewRow{PageInsertError,
+    /// TableInsertError}[OpenAtTestEnd]_Lookup_Rows3HandlerCancel_*`, "CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2
+    /// DeletedBeforeGoToKey_Ok_Error`).
+    Silent,
+    /// The store of the switched bare origin whose OnInsertRecord exited false: a field read; Close() and a test end with the
+    /// List open run OnQueryClosePage and OnClosePage and store nothing (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    /// `ListFieldBareNewRowPageInsertFalse[OpenAtTestEnd]_Lookup_Rows3HandlerCancel_*`).
+    QueryAndClose,
+    /// Any other origin or write: a field read only.
     Other,
 }
 
@@ -733,6 +741,10 @@ pub struct PageState {
     /// `test_page_op`, `closes_at_test_end`). Not `CloseOutcome::save_failed`: that flag's readers serve answers measured for a
     /// failed Modify of a Card.
     pub relation_failed_store: Option<FailedStore>,
+    /// For a relation lookup page: the row it stood on was in the store when the OK closed it (`relation_current_read_at_close`).
+    /// A handler that deletes it afterwards does not fail the pick (corpus-pr2114:"CEM Lookup Matrix Edge Tests"
+    /// `ListFieldPageD_Lookup_Handler{Modified,Deleted}AfterOk_NoError`).
+    pub relation_pick_present: bool,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.

@@ -3633,3 +3633,72 @@ codeunit 53370 "NB7 T170"
         Handlers.ModalN(P);
     end;
 }
+
+codeunit 53371 "NB7 T171"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_GoToSecond_ReadDescription_Ok()
+    begin
+        Error('OBS %1', Help.Run('pedit', 2, 13, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53372 "NB7 T172"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View3_GoToSecond_ReadDescription_Ok()
+    begin
+        Error('OBS %1', Help.Run('pview', 3, 13, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53373 "NB7 T173"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View2_GoToSecond_ReadCode_Returns()
+    begin
+        Error('OBS %1', Help.Run('pview', 2, 14, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}

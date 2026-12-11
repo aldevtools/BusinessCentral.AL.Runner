@@ -1,7 +1,7 @@
 //! The one table of the combinations a TableRelation lookup from a List (or from a Card with a lookup page that has code)
 //! serves with the paths of assumption relation-lookup-close-list: each row is a measured (lookup page shape, origin, related
 //! rows, start of the lookup) with the handler modes, vetoes and errors its cells of corpus PR 2059 at c8978ca9 and of corpus
-//! PR 2114 at c56dc0491f show. A combination is served only when its row says so, by equality; every other combination takes the
+//! PR 2114 at 2047b5216d show. A combination is served only when its row says so, by equality; every other combination takes the
 //! path the runner had before (`cell_for` at the open, `Cell::serves*` at the close, the veto and the errors).
 //! Owner of: the row data and its readers. The page shape facts are `relation_lookup_page.rs` (`relation_page_shape`), the
 //! close and its write-back `relation_lookup_close.rs`.
@@ -10,7 +10,7 @@
 //! Close(), or calls GoToKey first, to the first or the second row of the page's window, and then returns, invokes OK or calls
 //! Close(). A handler that raises an error is a column of the row (`handler_error`, `then_error`).
 //! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus PR 2059
-//! c8978ca9; CemLookupBarePageTests.al = BT, BM and BD (codeunit 99737 "CEM Lookup Bare Draft Tests") at corpus PR 2114 (c56dc0491f); MG, ME and MC = CemLookupMatrixGotoTests.al, CemLookupMatrixErrorTests.al and CemLookupMatrixChangeTests.al (codeunits 99747, 99748, 99749), NR = CemLookupMatrixNewRowTests.al (codeunit 99754).
+//! c8978ca9; CemLookupBarePageTests.al = BT, BM and BD (codeunit 99737 "CEM Lookup Bare Draft Tests") at corpus PR 2114 (2047b5216d); MG, ME and MC = CemLookupMatrixGotoTests.al, CemLookupMatrixErrorTests.al and CemLookupMatrixChangeTests.al (codeunits 99747, 99748, 99749), NR = CemLookupMatrixNewRowTests.al (codeunit 99754).
 
 use super::pinned_shape::TestCall;
 use super::relation_lookup_draft::OriginInsert;
@@ -200,7 +200,7 @@ use CellOrigin::{Card, List, NewList, View};
 use CodePage::{A, B, Bare, C, D, E, F, G, H, I, K, Plain};
 
 /// The table. Rows not listed keep the path the runner had. Cells of corpus PR 2059 (c8978ca9): LT = CemLookupTests.al, PT =
-/// CemLookupPageCodeTests.al, TT = CemLookupPageTriggerTests.al; of corpus PR 2114 (c56dc0491f): BT = CemLookupBarePageTests.al
+/// CemLookupPageCodeTests.al, TT = CemLookupPageTriggerTests.al; of corpus PR 2114 (2047b5216d): BT = CemLookupBarePageTests.al
 /// codeunit 99735 "CEM Lookup Bare Tests", BM = codeunit 99736 "CEM Lookup Bare More Tests", BD = codeunit 99737 "CEM Lookup Bare
 /// Draft Tests", NR = CemLookupMatrixNewRowTests.al codeunit 99754 "CEM Lookup Matrix NewRow Tests".
 const CELLS: &[Cell] = &[
@@ -241,6 +241,7 @@ const CELLS: &[Cell] = &[
     Cell {
         veto: R,
         then_error: THEN_ERROR,
+        query_error: R | OK,
         handler_error: R,
         goto: GotoAfterChange::Snapshot,
         ..cell(Plain, View, 2, BLANK, BASIC | GOTO_SECOND | GX1)
@@ -394,10 +395,11 @@ pub(super) fn cell_for(
 /// missing key).
 pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
-    use TestCall::{Other, Page};
+    use TestCall::{Other, Page, Read};
     let (row, rest) = match calls {
         [Page(GoToKey)] if goto.is_none() => return Some(MISS),
-        [Page(GoToKey), rest @ ..] => (Some(goto.filter(|i| *i < 2)?), rest),
+        // A read of the field right after the GoToKey raises (`relation_read_after_goto_raises`) and changes nothing else.
+        [Page(GoToKey), Read, rest @ ..] | [Page(GoToKey), rest @ ..] => (Some(goto.filter(|i| *i < 2)?), rest),
         all => (None, all),
     };
     let by_row = |plain: Modes, first: Modes, second: Modes| match row {

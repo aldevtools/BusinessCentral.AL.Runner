@@ -133,13 +133,13 @@ NB7 T151::P_NewRow_Cancel_TableInsertError_VetoAlways	REFUSED a handler error, a
 NB7 T153::P_NewRow_Cancel_TableInsertError_QueryError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
 NB7 T154::P_NewRow_Ok_TableInsertError_QueryError	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T156::Bare_NewRowT_PageInsertError_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerCancel_Error)
-NB7 T157::Bare_NewRowT_PageInsertError_Cancel_Close	REFUSED TestPage.Close() of a List whose new row failed to store at the Cancel of a lookup
+NB7 T157::Bare_NewRowT_PageInsertError_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerCancel_ThenClose_Error)
 NB7 T158::Bare_NewRowT_PageInsertError_Cancel_Setvalue	REFUSED TestPage.SetValue on a List whose new row failed to store at the Cancel of a lookup
 NB7 T159::Bare_NewRowT_TableInsertError_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_Error)
-NB7 T160::Bare_NewRowT_TableInsertError_Cancel_Close	REFUSED TestPage.Close() of a List whose new row failed to store at the Cancel of a lookup
+NB7 T160::Bare_NewRowT_TableInsertError_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_ThenClose_Error)
 NB7 T161::Bare_NewRowT_TableInsertError_Cancel_Setvalue	REFUSED TestPage.SetValue on a List whose new row failed to store at the Cancel of a lookup
 NB7 T162::Bare_NewRowT_PageInsertFalse_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error)
-NB7 T163::Bare_NewRowT_PageInsertFalse_Cancel_Close	REFUSED TestPage.Close() of a List whose new row failed to store at the Cancel of a lookup
+NB7 T163::Bare_NewRowT_PageInsertFalse_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_ThenClose_Error)
 NB7 T164::Bare_NewRowT_PageInsertFalse_Cancel_Setvalue	REFUSED TestPage.SetValue on a List whose new row failed to store at the Cancel of a lookup
 NB7 T165::Bare_NewRowT_PageInsertError_HandlerError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T166::Bare_NewRowT_PageInsertError_OkThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
@@ -149,3 +149,6 @@ NB7 T169::Bare_NewRowT_TableInsertError_OkThenError_ListClose	REFUSED a store of
 NB7 T170::Bare_NewRowT_TableInsertError_CloseThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T152::P_NewRow_Ok_TableInsertError_VetoAlways	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T155::P_NewRow_Returns_TableInsertError_ClosePageError	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T171::P_Edit2_GoToSecond_ReadDescription_Ok	REFUSED TestField.Value on a TableRelation lookup page from a List after a GoToKey
+NB7 T172::P_View3_GoToSecond_ReadDescription_Ok	REFUSED TestField.Value on a TableRelation lookup page from a List after a GoToKey
+NB7 T173::P_View2_GoToSecond_ReadCode_Returns	REFUSED The test result of an error whose text is not pinned
