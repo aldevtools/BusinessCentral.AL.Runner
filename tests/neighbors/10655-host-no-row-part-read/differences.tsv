@@ -1,4 +1,4 @@
 # key	entry
 NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB OFR Tests::Cell_OpenView_FilterLandsAgain_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
+NB OFR Refused Tests::Cell_OpenView_FilterLandsAgain_NoRow	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Tests::Cell_ThirdOpen_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the second open is the cell, the third keeps main)

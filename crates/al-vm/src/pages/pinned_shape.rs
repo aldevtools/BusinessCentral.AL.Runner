@@ -103,6 +103,12 @@ pub struct PinnedEnd {
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
     pub walk: bool,
+    /// The test's calls on a part of the page (`part_steps`, reads left out) are let through while those since the page
+    /// opened are the start of one of these lists; empty: none is.
+    pub part_steps: &'static [&'static [PartStep]],
+    /// After the page's `Close`, the test's next `OpenView`, `OpenEdit` or `OpenNew` of it is let through; the open drops
+    /// the end (`PageState::forget_pinned_scenario`).
+    pub reopen: bool,
 }
 
 impl PinnedEnd {
@@ -122,6 +128,8 @@ impl PinnedEnd {
             close: false,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
         }
     }
 }
@@ -240,7 +248,12 @@ impl Session {
         let let_through = match call {
             // Not a call of the test client (`note_test_call`).
             None => true,
+            Some(_) if part.is_some() && !end.part_steps.is_empty() => Self::part_steps(st)
+                .is_some_and(|steps| end.part_steps.iter().any(|measured| measured.starts_with(&steps))),
             Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
+            Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
+                end.reopen && part.is_none() && !root.borrow().open
+            }
             Some(TestCall::Page(PageMethod::OK)) if end.ok && part.is_none() => {
                 root.borrow_mut().pinned_end = Some(PinnedEnd::after_ok(end.reason));
                 true

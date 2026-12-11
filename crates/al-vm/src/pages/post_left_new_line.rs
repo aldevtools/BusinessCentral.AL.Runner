@@ -299,6 +299,8 @@ impl Session {
             close: true,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
         });
         Ok(Some(match cell {
             NewLineCell::Variant((_, rows, ..)) => self.extra_blank_pairs(rows),

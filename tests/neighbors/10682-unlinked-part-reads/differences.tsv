@@ -13,6 +13,11 @@ NB NRH Tests::DocRow_ThenSetFilter	ASSUMED unlinked-part-filter-lands-at-start (
 NB NRH Tests::NrxCard_FirstOpen_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612)
 NB NRH Tests::NrxCard_Again_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1865, its open)
 NB NRH Tests::NrxCard_PartOpenedBefore_NoRow	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612; the first open of host A is served, host B keeps main)
-NB NRH Tests::NrxCard_SetFilterNameOther	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1865, the open; the filter on R1 and R3 keeps main)
-NB NRH Tests::NrxCard_FirstNextSetFilter	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1865, the open; First and Next before the filter keep main)
+NB NRH Refused Tests::NrxCard_SetFilterNameOther	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::NrxCard_FirstNextSetFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Tests::NrxCard_SetFilterName_Reads	ASSUMED no-row-host-unlinked-part-reads-more,unlinked-part-filter-lands-at-start-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1917)
+NB NRH Refused Tests::Card_NoRow_ThenSetFilterOneRow	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::Card_NoRow_ThenFirstThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::Doc_NoRow_ThenFirst	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::Stored_NoRow_ThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::NrxCard_SetFilterR2OrR3	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

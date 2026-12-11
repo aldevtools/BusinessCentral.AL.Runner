@@ -30,7 +30,9 @@
 //!   `R:R2;F:==Yes;R:R2;C:R2;`). Assumption::UnlinkedPartFilterLandsAtStartMore.
 //!
 //! Only the cells themselves are served (`CELLS`): their pages (with their globals and procedures), table and whole log
-//! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's calls. Every other
+//! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's filter as it typed
+//! it, the test's calls. After a served open on no row the host takes `AFTER_SERVED_OPEN`: the part's calls no cell makes
+//! after that open, and a landing of the part no cell measures, are refused (review of al-runner PR 10724). Every other
 //! part of a Document, Card or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a
 //! stored table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored
@@ -39,7 +41,7 @@
 //! `filter_changed`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
-use super::super::pinned_shape::{PartStep, PinnedPart, TestCall};
+use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -369,8 +371,41 @@ struct Cell {
     /// The one filter of the part's Rec is the test's, in filter group 0, on the field at this position of `TABLE` (0
     /// `"No."`, `Filter.SetFilter("No.", 'R2..R3')`; 1 `Name`, `Filter.SetFilter(Name, 'bravo|charlie')`); `None`: no filter.
     test_filter: Option<usize>,
+    /// The test's calls on the part a cell of `CELLS` makes after this open, on a host with no row opened again
+    /// (`Opens::Again`), each list in full (`AFTER_SERVED_OPEN`); empty: none.
+    then: &'static [&'static [PartStep]],
     assumption: Assumption,
 }
+
+const SET_FILTER: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetFilter));
+const FIRST: PartStep = PartStep::Own(TestCall::Page(PageMethod::First));
+const NEXT: PartStep = PartStep::Own(TestCall::Page(PageMethod::Next));
+const LAST: PartStep = PartStep::Own(TestCall::Page(PageMethod::Last));
+
+/// The refusal of a test call after a served open of a cell on a host with no row that no cell makes, and of a landing of
+/// that part no cell measures (review of al-runner PR 10724: main showed no row there, the part now holds rows).
+const NOT_MEASURED_AFTER: &str =
+    "a test call after an unlinked part read on a host that shows no row is not measured (al-runner issue 10682)";
+
+/// What the host lets through after a served open on no row (`served_cell`): reads, Close and an open after it, and the
+/// part's calls of the cell's `then`, while the test writes nothing to the store.
+const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
+    reason: NOT_MEASURED_AFTER,
+    reads: Reads::Any,
+    caption: false,
+    part_reads: true,
+    one_action: false,
+    first_ends: false,
+    part_visible: false,
+    part_moves: false,
+    no_writes: true,
+    next: NextEnd::Refused,
+    close: true,
+    ok: false,
+    walk: false,
+    part_steps: &[],
+    reopen: true,
+};
 
 const R1_R3: &[&str] = &["R1", "R2", "R3"];
 const R2_R3: &[&str] = &["R2", "R3"];
@@ -400,6 +435,7 @@ const NRH_CARD: Cell = Cell {
     rec_on_first_row: true,
     mode_first_row: false,
     test_filter: None,
+    then: &[],
     assumption: Assumption::NoRowHostUnlinkedPartReads,
 };
 
@@ -454,7 +490,11 @@ const CELLS: &[Cell] = &[
         assumption: Assumption::HostNoRowSelfFilledPartReads,
         ..NRH_CARD
     },
-    NRH_CARD,
+    // :436, and the calls after its open: :594 First, :618 Next, :642 Last, :569 the filter.
+    Cell {
+        then: &[&[FIRST], &[NEXT], &[LAST], &[SET_FILTER]],
+        ..NRH_CARD
+    },
     // :400 DocHostNoRow_OpenView_SelfFilledPart.
     Cell {
         host_type: HostType::Document,
@@ -487,8 +527,12 @@ const CELLS: &[Cell] = &[
         assumption: Assumption::UnlinkedPartFilterLandsAtStart,
         ..NRX_DOC_ROW_FILTER
     },
-    // NoRowHostNeighborsMore.al:1612 FirstOpen_CardHostNoRow_OpenView_SelfFilledPart (and the opens of :1865 - :1941).
-    NRX_CARD,
+    // NoRowHostNeighborsMore.al:1612 FirstOpen_CardHostNoRow_OpenView_SelfFilledPart, and the opens of :1865, :1889 and
+    // :1917 with the calls after them: the filter, First and the filter.
+    Cell {
+        then: &[&[SET_FILTER], &[FIRST, SET_FILTER]],
+        ..NRX_CARD
+    },
     // :1580 FirstOpen_DocHostNoRow_OpenView_SelfFilledPart.
     Cell {
         opens: Opens::First,
@@ -525,11 +569,12 @@ const CELLS: &[Cell] = &[
         host: LIST_PLUS_OPEN_HOST,
         ..NRX_CARD
     },
-    // :1941 CardHostNoRow_OpenView_CurrRecordPart_ThenSetFilter, its open.
+    // :1941 CardHostNoRow_OpenView_CurrRecordPart_ThenSetFilter, its open and the filter after it.
     Cell {
         opens: Opens::Again,
         part_triggers: CUR_TRIGGERS,
         part: NRX_CUR_PART,
+        then: &[&[SET_FILTER]],
         ..NRX_CARD
     },
     // :1644 FirstOpen_CardHostNoRow_OpenView_StoredPartRows, :1662 FirstOpen_CardHostNoRow_OpenView_StoredPartEmpty.
@@ -611,17 +656,38 @@ impl Cell {
     }
 }
 
+/// Whether `expr` is the test's filter of the cells on the field at `field`, as `SetFilter` sets it: `'R2..R3'` on `"No."`
+/// (NoRowHostNeighbors.al:569, NoRowHostNeighborsMore.al:1865) or `'bravo|charlie'` on Name (:1917). Another text that
+/// leaves the same rows (`'>R1'`, `'R2|R3'`, `'R2..'`) is not measured (review of al-runner PR 10724, MED 1).
+fn cell_filter_is(field: usize, expr: &al_builtins::filter::FilterExpr) -> bool {
+    use al_builtins::filter::FilterExpr::{Eq, Or, Range};
+    match (field, expr) {
+        (0, Range(Some(Value::Code(from)), Some(Value::Code(to)))) => from.as_str() == "R2" && to.as_str() == "R3",
+        (1, Or(alternatives)) => matches!(
+            alternatives.as_slice(),
+            [Eq(Value::Text(a)), Eq(Value::Text(b))] if a.as_str() == "bravo" && b.as_str() == "charlie"
+        ),
+        _ => false,
+    }
+}
+
 impl Session {
     /// Whether part `st` reads its rows although its host shows no row, as a measured cell does (see the file header): the
     /// landing as the host opens, or the landing from `-` after the test's filter (`unlinked_part_filter_lands_at_start`).
     /// When it does, the cell's assumption is marked. Every other part keeps the no-row landing.
+    /// A landing of a part served at the open (`AFTER_SERVED_OPEN`) that no cell measures is refused.
     pub(in crate::pages) fn unlinked_part_reads(&mut self, st: &St) -> Result<bool, Signal> {
-        let landing = match Self::cell_landing(st) {
-            Some(Landing::Filter { .. }) if !st.borrow().landed_from_view_start => return Ok(false),
-            Some(landing) => landing,
-            None => return Ok(false),
+        let served = match Self::cell_landing(st) {
+            Some(Landing::Filter { .. }) if !st.borrow().landed_from_view_start => false,
+            Some(landing) => self.served_cell(st, landing)?,
+            None => false,
         };
-        self.served_cell(st, landing)
+        let (host, _) = Self::tree_root(st);
+        let after_served_open = host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_MEASURED_AFTER);
+        if !served && after_served_open {
+            return unsupported(NOT_MEASURED_AFTER);
+        }
+        Ok(served)
     }
 
     /// Whether the test's `Filter.SetFilter` on part `st`, its first call on the host or its parts since the open or its
@@ -638,8 +704,6 @@ impl Session {
     /// The landing of a cell the test's calls since the open make (`part_steps`): none, the part's `Filter.SetFilter`, or a
     /// First on the part and then its `Filter.SetFilter`.
     fn cell_landing(st: &St) -> Option<Landing> {
-        const SET_FILTER: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetFilter));
-        const FIRST: PartStep = PartStep::Own(TestCall::Page(PageMethod::First));
         match Self::part_steps(st).as_deref()? {
             [] => Some(Landing::Open),
             [SET_FILTER] => Some(Landing::Filter { after_first: false }),
@@ -693,6 +757,16 @@ impl Session {
                 continue;
             }
             assume(cell.assumption);
+            if landing == Landing::Open && !cell.host_row {
+                let then = if again { cell.then } else { &[] };
+                let mut h = host.borrow_mut();
+                if h.pinned_end.is_none() {
+                    h.pinned_end = Some(PinnedEnd {
+                        part_steps: then,
+                        ..AFTER_SERVED_OPEN
+                    });
+                }
+            }
             return Ok(true);
         }
         Ok(false)
@@ -704,7 +778,9 @@ impl Session {
         let order_and_filter = {
             let r = rec.borrow();
             let filter_ok = match cell.test_filter {
-                Some(field) => matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == field),
+                Some(field) => {
+                    matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == field && cell_filter_is(field, &f.expr))
+                }
                 None => r.filters.is_empty(),
             };
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && filter_ok

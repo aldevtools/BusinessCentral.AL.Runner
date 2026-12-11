@@ -103,23 +103,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The served part lands again after a filter of the test: main's no row. Not measured for this cell (probe requested);
-    // corpus PR 2107's own no-row cell (NoRowHostNeighbors.al:569) lands such a filter at the view's start.
-    [Test]
-    procedure Cell_OpenView_FilterLandsAgain_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'R2');
-        Expect(H.Lines.NoCtl.Value(), '', true);
-        H.Close();
-    end;
-
     [Test]
     procedure Cell_OpenEdit()
     var

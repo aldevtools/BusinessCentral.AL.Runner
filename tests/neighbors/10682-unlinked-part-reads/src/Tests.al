@@ -734,59 +734,6 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // A filter on Name leaving R1 and R3 (measured: R2 and R3): the open reads, the filter keeps main.
-    [Test]
-    procedure NrxCard_SetFilterNameOther()
-    var
-        H: TestPage "NB NRX Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('none');
-        H.OpenView();
-        H.Close();
-        NrxLog.Clear();
-        H.OpenView();
-        Open := NrxLog.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.Filter.SetFilter(Name, 'alpha|charlie');
-        CallLog := NrxLog.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
-    end;
-
-    // First and Next before the filter (measured: First alone): the open reads, the filter keeps main.
-    [Test]
-    procedure NrxCard_FirstNextSetFilter()
-    var
-        H: TestPage "NB NRX Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('none');
-        H.OpenView();
-        H.Close();
-        NrxLog.Clear();
-        H.OpenView();
-        Open := NrxLog.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.First();
-        H.Lines.Next();
-        NrxLog.Clear();
-        H.Lines.Filter.SetFilter("No.", 'R2..R3');
-        CallLog := NrxLog.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
-    end;
-
     // PR 2151 :1917: a filter on Name lands at the view's start. Served.
     [Test]
     procedure NrxCard_SetFilterName_Reads()
@@ -833,4 +780,5 @@ codeunit 80630 "NB NRH Tests"
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[C:;] cur=[] call=[] calllog=[] after=[]');
     end;
+
 }

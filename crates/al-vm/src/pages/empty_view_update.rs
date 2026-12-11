@@ -123,6 +123,8 @@ impl Session {
                 close: true,
                 ok: false,
                 walk: false,
+                part_steps: &[],
+                reopen: false,
             });
         }
         Ok(true)
