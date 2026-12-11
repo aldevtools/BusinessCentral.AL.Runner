@@ -200,20 +200,18 @@ codeunit 80644 "NB NRH Refused Tests"
         Error('not refused');
     end;
 
-    // A read of the part after a write to the store (the calls no longer tell what the part shows): refused (review of
-    // PR 10724, HIGH 1).
+    // A value read of the stored part after a write to the store (the write may change what the part reads): refused
+    // (review of PR 10724, rounds 2 and 3).
     [Test]
-    procedure Card_NoRow_WriteThenPartRead()
+    procedure Stored_NoRow_WriteThenPartRead()
     var
-        H: TestPage "NB NRH Card Host No Row";
+        H: TestPage "NB NRH Card Host Stored";
         Open: Text;
         Cur: Text;
-        CallText: Text;
-        CallLog: Text;
         After: Text;
         Row: Record "NB NRH Row";
     begin
-        Initialize('none');
+        Initialize('R1R3');
         H.OpenView();
         H.Close();
         Log.Clear();

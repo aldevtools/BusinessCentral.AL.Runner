@@ -868,4 +868,58 @@ codeunit 80630 "NB NRH Tests"
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
+
+    // The cell :436, then calls on the host and the part that only read them: ShowMandatory, ValidationErrorCount,
+    // HideValue, the filter's CurrentKey, the part control's Visible and Editable (review of PR 10724, round 3). Served.
+    [Test]
+    procedure Card_NoRow_ReadOnlyProps()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText := Format(H.HostNo.ShowMandatory()) + Format(H.ValidationErrorCount()) + Format(H.HostNo.HideValue())
+            + H.Filter.CurrentKey() + Format(H.Lines.NoCtl.Visible()) + Format(H.Lines.NoCtl.Editable());
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[No0NoNo.YesNo] calllog=[] after=[R1]');
+    end;
+
+    // The cell :436, then a write to the store and reads of the part, which is over a temporary table the write cannot
+    // change (review of PR 10724, round 3). Served.
+    [Test]
+    procedure Card_NoRow_WriteThenPartRead()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+        Row: Record "NB NRH Row";
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        Row."No." := 'W1';
+        Row.Insert();
+        CallText := Format(H.Lines.NoCtl.Visible());
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
+    end;
 }

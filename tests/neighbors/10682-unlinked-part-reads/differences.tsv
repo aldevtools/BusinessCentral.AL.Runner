@@ -24,4 +24,6 @@ NB NRH Refused Tests::NrxCard_SetFilterR2OrR3	REFUSED a test call after an unlin
 NB NRH Tests::Card_NoRow_HostReadThenPartRead	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:436, :594; a read of the host takes no step)
 NB NRH Tests::Card_NoRow_HostOnlyCalls	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:436; the host's own reads and OK run as on main)
 NB NRH Tests::Card_NoRow_WriteThenHostCalls	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:436; the host's own reads and Close after a write run as on main)
-NB NRH Refused Tests::Card_NoRow_WriteThenPartRead	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::Stored_NoRow_WriteThenPartRead	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Tests::Card_NoRow_ReadOnlyProps	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:436; calls that only read the host or the part run as on main)
+NB NRH Tests::Card_NoRow_WriteThenPartRead	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:436; a write to the store leaves the temporary part's reads as they were)

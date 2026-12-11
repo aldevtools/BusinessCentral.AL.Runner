@@ -252,7 +252,15 @@ impl Session {
         let let_through = match call {
             // Not a call of the test client (`note_test_call`).
             None => true,
-            Some(_) if part.is_some() && !end.part_steps.is_empty() => Self::steps_measured(st, &end),
+            // A call on a part that only reads is let through also once the calls no longer tell what the part shows (a
+            // write to the store between two calls): a property read, and a value read of a part over a temporary table,
+            // whose rows no write to the store changes. A value read of a stored part then is refused.
+            Some(c) if part.is_some() && !end.part_steps.is_empty() => {
+                Self::steps_measured(st, &end)
+                    || (Self::call_only_reads(c)
+                        && root.borrow().tree_calls_unknown
+                        && (!Self::call_reads_row(c) || self.page_rec(st).borrow().temporary))
+            }
             // A call on the page itself, as its parts see it (`PartStep::Host`); one that only reads the page takes no step,
             // also once the calls no longer tell what the parts show.
             Some(c) if part.is_none() && !end.part_steps.is_empty() && Self::call_only_reads(c) => true,
@@ -341,27 +349,22 @@ impl Session {
         Some(steps)
     }
 
-    /// Whether test call `call` only reads the page or a control: a value read or `AssertEquals`, the page's `Caption` or
-    /// `Editable`, a control's `Caption`, `Visible`, `Enabled` or `Editable`, the filter and its `GetFilter`.
+    /// Whether test call `call` only reads the page, a control or the filter (`method_only_reads`), or is the page's `Filter`,
+    /// which only hands the filter out.
     fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
-            TestCall::Page(m) => matches!(
-                m,
-                PageMethod::Caption | PageMethod::Editable | PageMethod::Visible | PageMethod::Filter
-            ),
-            TestCall::Other(m) => {
-                Self::field_read(m)
-                    || matches!(
-                        m,
-                        PageMethod::AssertEquals
-                            | PageMethod::Caption
-                            | PageMethod::Visible
-                            | PageMethod::Enabled
-                            | PageMethod::Editable
-                            | PageMethod::GetFilter
-                    )
-            }
+            TestCall::Page(PageMethod::Filter) => true,
+            TestCall::Page(m) | TestCall::Other(m) => m != PageMethod::Value && Self::method_only_reads(m),
+            TestCall::Write(_) => false,
+        }
+    }
+
+    /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
+    fn call_reads_row(call: TestCall) -> bool {
+        match call {
+            TestCall::Read => true,
+            TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),
             TestCall::Write(_) => false,
         }
     }
