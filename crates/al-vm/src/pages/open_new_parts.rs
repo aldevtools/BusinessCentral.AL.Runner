@@ -118,29 +118,27 @@ impl Session {
     }
 
     /// The test's SetValue on the control at `control` of `st` is the write cell 51 measures: on a field outside the primary
-    /// key, from the blank value the new row held to a value that is not blank (FSP_List_NewDirtyFirst writes 'NEW' to the
-    /// blank ParentCode). The value before is the fresh row's: the cells' pages and table set no field of the new row, and
-    /// this SetValue is the only change the test made (`test_calls_but_reads`). The value written is the one in Rec, or, when
-    /// the SetValue stores the new row before it writes, the one it is about to write (`PageState::set_value_arg`). Any other
-    /// write keeps main's answer.
+    /// key, a Text or Code argument (FSP_List_NewDirtyFirst writes the text 'NEW' to the blank ParentCode) that the field takes
+    /// as a value that is not blank, where the new row held the blank value. The value before is the fresh row's: the cells'
+    /// pages and table set no field of the new row, and this SetValue is the test's only change (`test_calls_but_reads`).
+    /// The decision reads the SetValue's own record (`PageState::last_set_value`), so the store during its activation and the
+    /// Firsts after it decide alike. Any other argument (a number, an Option, a Duration, ...) or value keeps main's answer.
     fn measured_write(&mut self, st: &St, control: usize) -> Result<bool, Signal> {
         let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[control].binding else {
+            return Ok(false);
+        };
+        let Some((at, arg @ (Value::Text(_) | Value::Code(_)))) = st.borrow().last_set_value.clone() else {
             return Ok(false);
         };
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let def = self.table(&rec)?;
-        if def.keys[0].contains(&pos) {
+        if at != control || def.keys[0].contains(&pos) {
             return Ok(false);
         }
-        let pending = st.borrow().set_value_arg.clone();
-        let written = match pending {
-            Some(v) => match al_builtins::ops::convert(v, &def.fields[pos].ty) {
-                Ok(v) => v,
-                Err(Signal::Error(_)) => return Ok(false),
-                Err(e) => return Err(e),
-            },
-            None => rec.borrow().fields[pos].clone(),
+        // A text the field cannot take (too long) is not the cell's write; the SetValue raises as before.
+        let Ok(written) = al_builtins::ops::convert(arg, &def.fields[pos].ty) else {
+            return Ok(false);
         };
         let blank = self.initial_fields(table)[pos].clone();
         Ok(!Self::same_values(

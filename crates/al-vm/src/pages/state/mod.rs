@@ -931,9 +931,10 @@ pub struct PageState {
     pub closed_by: Option<ClosedBy>,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
-    /// The value a control's SetValue (the test's, a lookup's or a `Value :=`) writes, while it activates the row before the write (the store of a new row then runs
-    /// before the value is in Rec; `open_new_parts.rs` `measured_write`).
-    pub set_value_arg: Option<Value>,
+    /// The control and the argument of the last SetValue on this page since it opened (the test's, a lookup's or a
+    /// `Value :=`), recorded before its activation, which may store a new row before the value is written: one record for
+    /// every gate of the sequence after it (`open_new_parts.rs` `measured_write`).
+    pub last_set_value: Option<(usize, Value)>,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused
     /// with this reason.
     pub unpinned_state: Option<String>,
@@ -1439,6 +1440,7 @@ impl PageState {
         self.stay_answered = false;
         self.next_answered_no = false;
         self.cells_calls_served = 0;
+        self.last_set_value = None;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;

@@ -1499,6 +1499,66 @@ codeunit 62663 "NB HM Shape Tests"
         Host.Close();
         Error('new %1|%2', Seen, Parent.Count());
     end;
+    [Test]
+    procedure List_NewOptionWriteFirstFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Opt: Option A,B;
+        Seen: Text;
+    begin
+        // Cell 51 with an Option argument to the SetValue.
+        Data.Seed(3, 2);
+        Opt := Opt::B;
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue(Opt);
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.ParentCode.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
+
+    [Test]
+    procedure List_NewDurationWriteFirstFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        D: Duration;
+        Seen: Text;
+    begin
+        // Cell 51 with a Duration argument to the SetValue.
+        Data.Seed(3, 2);
+        D := 5000;
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue(D);
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.ParentCode.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
+
+    [Test]
+    procedure List_NewNumberWriteFirstFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 51 with an Integer argument to the SetValue.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue(5);
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.ParentCode.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
 }
 
 codeunit 62664 "NB HM Sub Tests"
