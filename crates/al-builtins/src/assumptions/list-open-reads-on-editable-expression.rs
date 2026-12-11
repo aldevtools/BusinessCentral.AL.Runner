@@ -4,7 +4,7 @@ ListOpenReadsOnEditableExpression => {
     tests: "No Microsoft test. A partner app's test reads Editable() of a repeater control on a temporary tree Worksheet with OnAfterGetCurrRecord after walking past row 20; before this, al-runner held the first window only and refused that read.",
     probe: "Corpus PR 2147 (open), testpage/RowEditableAfterGetCurrRecord.al codeunit 69899 \"TP RE Agcr Tests\", asserted and green in its CI on every supported major: the `_OpenLog_` and `_WalkLog_` tests log the page triggers of the open, the moves, Last and First on flat and tree pages over 30, 60 and 102 rows, with and without OnAfterGetCurrRecord, stored and temporary, ExpandAll and CollapseAll, OpenEdit and OpenView, and the neighbors without the Editable expression that read the window only (OpenBarePlain, OpenBareList).",
     awaiting: Awaiting {
-        issues: &[5808],
+        issues: &[5808, 10751],
         cases: &[r#"corpus-pr2147:"TP RE Agcr Tests""#],
         since: "2026-12-11",
     },

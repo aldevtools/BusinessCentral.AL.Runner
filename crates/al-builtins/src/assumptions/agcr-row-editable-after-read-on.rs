@@ -4,7 +4,7 @@ AgcrRowEditableAfterReadOn => {
     tests: "No Microsoft test. The partner test of assumption list-open-reads-on-editable-expression.",
     probe: "Corpus PR 2147 (open), testpage/RowEditableAfterGetCurrRecord.al codeunit 69899 \"TP RE Agcr Tests\": the `_Moves_`, `_Walk_` and `_Expand_` tests read Editable() and Enabled() on the row the TestPage lands on; on page 69893, whose OnAfterGetCurrRecord turns the variable, the tree answers `H1:Yes/Yes/100` right after the open read the rows after H1 (AgcrInverseTreeTemp_Moves_EditableOfLandedRow `open`), on every supported major.",
     awaiting: Awaiting {
-        issues: &[5808],
+        issues: &[5808, 10751],
         cases: &[r#"corpus-pr2147:"TP RE Agcr Tests""#],
         since: "2026-12-11",
     },
