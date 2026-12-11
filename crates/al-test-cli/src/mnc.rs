@@ -1,14 +1,15 @@
 //! The must-not-compile corpus: `tests/must-not-compile/cases/NNNN-name.al` of the corpus repo.
 //! Each case is a small AL file the real AL compiler rejects. Its header records the diagnostics
-//! (`// @expect AL0161 | text`). The runtime has to refuse the case with the same codes
-//! (`CLAUDE.md` rule 6, owner decision of 2026-10-14).
+//! (`// @expect AL0161 | text`). The runtime has to refuse the case, and its first error code has to be
+//! the case's first expected code; the later expected codes are BC's follow-up diagnostics, reported as a note
+//! (ADR-009 Amendment 1, owner decision of 2026-12-11; `CLAUDE.md` rule 6).
 //!
 //! The format is the corpus's `tests/must-not-compile/README.md`. A case is compiled alone, in a
 //! one-app workspace. The dependencies it names (Base Application, System Application) are not
 //! loaded: a verdict that needs them is "not checked", never a guess.
 //!
 //! The must-not-compile corpus (`--must-not-compile [DIR]`): parse a case header, compile it alone,
-//! compare the ALnnnn codes, report match / mismatch / not checked / skipped. Entry points:
+//! compare the first ALnnnn code, report match / mismatch / not checked / skipped. Entry points:
 //! `parse_case`, `read_cases`, `run_case`, `render`.
 
 use al_sema::alcodes::{self, AppContext, AppTarget};
@@ -148,9 +149,9 @@ fn read_case_file(cases: &Path, p: &Path) -> Result<Case, String> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verdict {
-    /// We report exactly the expected codes.
+    /// We reject the case and our first error code is the first expected code (ADR-009 Amendment 1).
     Match,
-    /// We report other codes than the expected ones.
+    /// We accept the case, or our first error code is not the first expected one.
     Mismatch(String),
     /// A code of the case is one the front end cannot decide (`alcodes::NOT_CHECKED`), or is not
     /// implemented yet. The reason says which.
@@ -165,7 +166,8 @@ pub struct Outcome {
     pub verdict: Verdict,
     /// Our diagnostics as (code, text).
     pub got: Vec<(String, String)>,
-    /// Same code, different text: reported, never a failure (the README: the text is a reference).
+    /// Same code, different text, and expected codes after the first that we do not report: reported, never a
+    /// failure (the README: the text is a reference; ADR-009 Amendment 1: follow-up codes are diagnostics).
     pub text_notes: Vec<String>,
 }
 
@@ -189,13 +191,18 @@ pub fn run_case(case: &Case, bc_major: u16) -> Outcome {
         return out;
     }
     let (_, _, diags) = compile(case, bc_major);
+    // The first error is the one at the lowest offset; `diags` is in check order, so a tie keeps that order.
+    let first_got = diags.iter().min_by_key(|d| d.offset).map(|d| d.code.to_string());
     let mut got: Vec<(String, String)> = diags.iter().map(|d| (d.code.to_string(), d.message.clone())).collect();
     got.sort();
     out.got = got.clone();
+    let first_want = case.expect.first().map(|(c, _)| c.clone());
     let mut want = case.expect.clone();
     want.sort();
     let codes = |v: &[(String, String)]| v.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>();
-    if codes(&got) != codes(&want) {
+    // All expected codes found (as before the amendment) is a match whatever the order: BC lists one scope's
+    // codes in its own order (case 0023), which is not source order.
+    if first_got != first_want && codes(&got) != codes(&want) {
         // A code we cannot decide in general (AL0175 is reported only for Char - Text) makes the case "not
         // checked" when it was not found, even when another code of it is found: the verdict is about all of
         // the expected diagnostics.
@@ -209,10 +216,18 @@ pub fn run_case(case: &Case, bc_major: u16) -> Outcome {
         out.verdict = Verdict::Mismatch(format!("expected [{}], got [{}]", list(&want), list(&got)));
         return out;
     }
-    for ((_, w), (c, g)) in want.iter().zip(&got) {
-        if !w.is_empty() && !g.starts_with(w.as_str()) {
-            out.text_notes.push(format!("{c}: expected text `{w}`, ours `{g}`"));
+    if codes(&got) == codes(&want) {
+        for ((_, w), (c, g)) in want.iter().zip(&got) {
+            if !w.is_empty() && !g.starts_with(w.as_str()) {
+                out.text_notes.push(format!("{c}: expected text `{w}`, ours `{g}`"));
+            }
         }
+    } else {
+        out.text_notes.push(format!(
+            "follow-up codes differ (diagnostics, ADR-009 Amendment 1): expected [{}], ours [{}]",
+            codes(&want).join(", "),
+            codes(&got).join(", ")
+        ));
     }
     out
 }
@@ -474,6 +489,32 @@ mod tests {
         let o = run_case(&parse_case("x", src).unwrap(), 27);
         assert_eq!(o.verdict, Verdict::Match);
         assert_eq!(o.text_notes.len(), 1, "{:?}", o.text_notes);
+    }
+
+    /// Only the first error code decides (ADR-009 Amendment 1): later expected codes are follow-up diagnostics.
+    #[test]
+    fn the_first_error_code_decides_and_follow_up_codes_are_a_note() {
+        let src = "codeunit 50000 C { }\ncodeunit 50001 C { }";
+        let dup = "// @expect AL0197 | t\n";
+        // The first code is ours: a follow-up code we do not report is a note.
+        let o = run_case(
+            &parse_case("x", &format!("{dup}// @expect AL0162 | follow-up\n{src}")).unwrap(),
+            27,
+        );
+        assert_eq!(o.verdict, Verdict::Match, "{:?}", o.got);
+        assert_eq!(o.text_notes.len(), 1, "{:?}", o.text_notes);
+        // The follow-up code comes first: our first code is not it.
+        let o = run_case(
+            &parse_case("x", &format!("// @expect AL0162 | t\n{dup}{src}")).unwrap(),
+            27,
+        );
+        assert!(matches!(o.verdict, Verdict::Mismatch(_)), "{:?}", o.verdict);
+        // A program we accept is a mismatch whatever the codes.
+        let o = run_case(
+            &parse_case("x", "// @expect AL0162 | t\ncodeunit 50000 C { }").unwrap(),
+            27,
+        );
+        assert!(matches!(o.verdict, Verdict::Mismatch(_)));
     }
 
     /// `@depends` may name corpus apps (the cross-app fixtures: corpus CONTRIBUTING.md "Multi-app fixtures",
