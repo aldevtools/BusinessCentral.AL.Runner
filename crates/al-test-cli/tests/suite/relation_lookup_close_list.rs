@@ -520,7 +520,7 @@ fn a_list_after_the_store_of_its_new_row_failed_at_the_cancel_answers_a_field_re
     for call in ["P.\"Code\".SetValue('x');", "P.Next();"] {
         let got = new_row_then(2, 2, "insrec", "asserterror", call);
         assert!(
-            not_run_with(&got, "failed to store at the Cancel of a lookup"),
+            not_run_with(&got, "after a failed write of a lookup"),
             "{call}: {got:?}"
         );
     }
