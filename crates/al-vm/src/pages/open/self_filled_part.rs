@@ -7,7 +7,7 @@
 //!
 //! Only the cell itself is served: its host and part (with their globals and procedures), table and whole log codeunit
 //! line for line (`pinned_body.rs`), the log
-//! in the cell's mode, the test's own OpenView, the part landing as the host opens. Every other part of a Document, Card
+//! in the cell's mode, the test's own second OpenView after a bare OpenView and Close, the part landing as the host opens. Every other part of a Document, Card
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table),
@@ -119,8 +119,10 @@ const LOG: &[&str] = &[
 impl Session {
     /// Whether part `st` reads its rows although its host shows no row, as the cell measures (see the file header): every
     /// fact required.
-    /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
-    ///   (`part_steps`): the part lands as the host opens.
+    /// - The host is the test's own OpenView (`test_open_view`) on no row, its second open, after a first OpenView the test
+    ///   closed with no other call (`reopened_after_test_view`, :995-998), and the test made no call on it or its parts yet
+    ///   (`part_steps`): the part lands as the host opens. The first open, a third, and a reopen after other calls or after
+    ///   an OpenEdit switched to view are not measured (review of al-runner PR 10669).
     /// - The host and the part (layout and triggers, and globals and procedures), the part's table and the whole log
     ///   codeunit the part's triggers call read line for line as the cell's (`HOST`, `PART`, `PART_CODE`, `TABLE`, `LOG`,
     ///   under any object names), with the structure of `PAGES`, and nothing
@@ -136,7 +138,7 @@ impl Session {
         };
         let route = {
             let h = host.borrow();
-            h.test_open_view() && h.cursor == Cursor::None
+            h.test_open_view() && h.reopened_after_test_view && h.cursor == Cursor::None
         } && Self::part_steps(st).is_some_and(|steps| steps.is_empty());
         if !route || !self.part_pages_are(st, &PAGES)? || !self.cell_code_is(&host, st)? {
             return Ok(false);

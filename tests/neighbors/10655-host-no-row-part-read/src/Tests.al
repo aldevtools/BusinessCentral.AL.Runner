@@ -25,20 +25,10 @@ codeunit 79670 "NB OFR Tests"
             Error('reads %1; log [%2]', Reads, Dump);
     end;
 
-    // The cell (OpenFirstRowWhich.al:989): the part reads its rows and shows R1. Served.
+    // The cell (OpenFirstRowWhich.al:989): the test opens the host for view and closes it, then opens it for view again,
+    // and the part reads its rows and shows R1. Served.
     [Test]
     procedure Cell_OpenView_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
-    [Test]
-    procedure Cell_OpenView_Twice_Reads()
     var
         H: TestPage "NB OFR Host No Row";
     begin
@@ -51,6 +41,68 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
+    // The host's first open: main's no row. Not measured (the cell opens the host twice; probe requested).
+    [Test]
+    procedure Cell_FirstOpen_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // A third open: main's no row. Not measured (the second open is the cell's and is served).
+    [Test]
+    procedure Cell_ThirdOpen_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The first open reads the part before the Close: main's no row on the second. Not measured.
+    [Test]
+    procedure Cell_EarlierOpenRead_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('first open [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The first open is an OpenEdit switched to view by the View action: main's no row on the second. Not measured.
+    [Test]
+    procedure Cell_EarlierOpenEditViewed_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenEdit();
+        H.View().Invoke();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
     // The served part lands again after a filter of the test: main's no row. Not measured for this cell (probe requested);
     // corpus PR 2107's own no-row cell (NoRowHostNeighbors.al:569) lands such a filter at the view's start.
     [Test]
@@ -59,6 +111,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host No Row";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         H.Lines.Filter.SetFilter("No.", 'R2');
         Expect(H.Lines.NoCtl.Value(), '', true);
@@ -85,6 +140,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::OneRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -95,6 +153,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host No Row";
     begin
         Start(Mode::Reverse);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -107,6 +168,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::NoFind);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -117,6 +181,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host No Row";
     begin
         Start(Mode::SecondRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -129,6 +196,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::FirstRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -139,6 +209,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR ListPlus No Row";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -151,6 +224,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::FirstRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -161,6 +237,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host OnOpen";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -173,6 +252,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::FirstRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -183,6 +265,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host FindFalse";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -195,6 +280,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::FirstRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
     end;
@@ -205,6 +293,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host AgrWrites";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
@@ -217,6 +308,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         LogTrig.Clear();
         LogTrig.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        LogTrig.Clear();
         H.OpenView();
         if H.Lines.NoCtl.Value() <> '' then
             Error('current [%1]; log [%2]', H.Lines.NoCtl.Value(), LogTrig.Dump());
@@ -231,6 +325,9 @@ codeunit 79670 "NB OFR Tests"
     begin
         Start(Mode::FirstRow);
         H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
         if H.Lines.NoCtl.Value() <> '' then
             Error('current [%1]', H.Lines.NoCtl.Value());
         H.Close();
@@ -243,6 +340,9 @@ codeunit 79670 "NB OFR Tests"
         H: TestPage "NB OFR Host TempParam";
     begin
         Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
         H.OpenView();
         if H.Lines.NoCtl.Value() <> '' then
             Error('current [%1]', H.Lines.NoCtl.Value());
