@@ -242,7 +242,7 @@ codeunit 50121 "TH DD Default"
     assert_all_pass(&got, &["Rows1[alpha]", "Rows1[beta]", "Rows2[alpha]", "Rows2[beta]"]);
 }
 
-// corpus:codeunit:"LT BI DH Default Only" (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
+// corpus:"LT BI DH Default Only" (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
 // after bCU and before the first bP.
 #[test]
 fn the_default_handler_runs_for_a_codeunit_without_test_handlers_and_onrun_follows_bcu() {
