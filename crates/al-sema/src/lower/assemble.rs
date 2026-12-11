@@ -647,13 +647,13 @@ pub(crate) fn build_shared<'a>(
             pinned.is_some() || ext_triggers,
         ));
         layouts[oi] = Some(request);
-        let (exts, extension_reasons, extension_assumes) =
+        let (exts, extension_reasons, extensions_independent, extension_assumes) =
             match super::ext_order::report_extension_order(ws, oi, &changing.get(&oi).cloned().unwrap_or_default()) {
-                Ok(order) => (order.exts, Vec::new(), order.assumes),
+                Ok(order) => (order.exts, Vec::new(), order.independent_apps, order.assumes),
                 Err(why) => {
                     let mut exts = changing.get(&oi).cloned().unwrap_or_default();
                     exts.sort_by_key(|&e| (ws.objects[e].id, e));
-                    (exts, vec![why], Vec::new())
+                    (exts, vec![why], false, Vec::new())
                 }
             };
         let cx = crate::reports::Context {
@@ -666,6 +666,7 @@ pub(crate) fn build_shared<'a>(
             request_flag_slot: slots.len(),
             routine_at: &routine_at,
             extension_reasons,
+            extensions_independent,
             extension_assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),

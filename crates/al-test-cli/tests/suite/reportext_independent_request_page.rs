@@ -171,7 +171,7 @@ fn the_pinned_shape_runs_base_then_run_order_whatever_the_extension_ids() {
     for (b_id, d_id) in [(63110, 63120), (63130, 63111)] {
         let (o, hits) = run_shape(b_id, d_id, Shape::default());
         assert_eq!(o, Outcome::Pass, "{b_id} {d_id}");
-        assert!(hits.contains(&Assumption::ReportExtIndependentAppOrder), "{hits:?}");
+        assert!(hits.is_empty(), "{hits:?}");
     }
 }
 
@@ -474,5 +474,5 @@ fn a_request_page_the_gate_does_not_admit_keeps_its_close_by_cancel() {
         },
     );
     assert_eq!(o, Outcome::Pass);
-    assert!(hits.contains(&Assumption::ReportExtIndependentAppOrder), "{hits:?}");
+    assert!(hits.is_empty(), "{hits:?}");
 }

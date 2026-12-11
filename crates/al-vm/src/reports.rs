@@ -3394,6 +3394,10 @@ impl Session {
         }
         labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
         let mut contributing = 0;
+        // Labels of independent apps' extensions that each declare exactly one label and add no caption label: the shape of
+        // corpus:"RPT Order Rule Tests"/OrderRule_Labels and /TwoApps_ReportOne_Labels (`BaseLabel,ELabel,BLabel,DLabel,FLabel,`:
+        // the report's, then each extension's in the app id order).
+        let mut one_label_each = schema.report().independent_extension_apps;
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
                 continue;
@@ -3401,6 +3405,7 @@ impl Session {
             let captions: Vec<(String, String)> = x.adds.iter().flat_map(|a| self.caption_labels(&a.columns)).collect();
             if !captions.is_empty() || !x.labels.is_empty() {
                 contributing += 1;
+                one_label_each &= captions.is_empty() && x.labels.len() == 1;
             }
             for label in captions {
                 push(label, &mut labels);
@@ -3408,7 +3413,7 @@ impl Session {
             labels.extend(x.labels.iter().cloned().map(|l| (l, false)));
         }
         let ds = self.report.dataset.as_mut().expect("a SaveAs run has a dataset");
-        if contributing > 1 {
+        if contributing > 1 && !one_label_each {
             // Observable only in the written dataset (`Dataset::finish`).
             ds.labels_unpinned = Some(
                 "a report with two extensions that add caption labels or labels (their order is not pinned)"
@@ -3619,7 +3624,7 @@ impl Session {
             // An Option field (`blob_column::option_field`) shows its OptionCaption (`Beta cap`), the way Format(Opt) does;
             // its OptionCaptionML the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `Plain` shows `Zwei` in 1031).
             Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
-                let (t, pos) = blob_column::shown_option_field(&t, c).expect("checked");
+                let (t, pos) = blob_column::option_field(&t, c).expect("checked");
                 match self.members_of_field_in(t, pos, true)? {
                     Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
                         Some((_, name, caption)) => {
