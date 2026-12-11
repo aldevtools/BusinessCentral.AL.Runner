@@ -95,6 +95,25 @@ impl Session {
         // Whether a trigger of a field attribute or field element asked for Skip, Break or BreakUnbound, which the import does
         // not act on there: read by the second save of a row stored before its linked child rows (`Save::Again`).
         let mut field_flow = self.xp_import_attrs(inst, schema, node, elem, Some(&mut assigned))?;
+        // What a text attribute's OnAfterAssignVariable asked for is acted on there, not by a later trigger of the row: Quit ends
+        // the import at once, before OnBeforeInsertRecord of the row, and Break and BreakUnbound change nothing (the row is
+        // stored, the rows after it are read: corpus:"LT XmlPort AutoUpdate Assign"/FreshChild_LangTagQuit, _LangTagBreak,
+        // _LangTagBreakUnbound, XpAutoUpdateAssign.al:2386, :2334, :2438). Assumption `xmlport-stored-again-assign-triggers`.
+        match Self::xp_flow(inst) {
+            Some(Flow::Quit) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers,
+                );
+                return Err(Signal::Exit(None));
+            }
+            Some(Flow::Break | Flow::Unbound) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::XmlportStoredAgainAssignTriggers,
+                );
+                Self::xp_drop_flow(inst);
+            }
+            _ => {}
+        }
         // Whether every linked row below this one was skipped by its OnAfterInitRecord (`Row::InitSkipped`).
         let mut below_skipped = true;
         if sibling {
