@@ -105,6 +105,7 @@ impl SharedBaseline {
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
             install_rows: None,
+            auto_increment_left: None,
             company_unknown: self.company_unknown.clone(),
             full_copies: self.full_copies.clone(),
             restamped_rows: self.restamped_rows.clone(),

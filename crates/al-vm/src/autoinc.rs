@@ -38,6 +38,21 @@ impl Session {
         self.autoinc = c.0;
     }
 
+    /// Whether an AutoIncrement counter is above its value in `then` (or `then` holds none of it).
+    pub fn auto_increment_moved_up_since(&self, then: &AutoIncrementCounters) -> bool {
+        (self.autoinc.iter()).any(|(k, now)| then.0.get(k).is_none_or(|was| now > was))
+    }
+
+    /// Takes each counter of `left` that is above the session's: the counters the test codeunit before left, taken after
+    /// the session's login ran on the data that codeunit's login ran on (`Baseline::auto_increment_left`). A counter that
+    /// is lower in `left` (a Truncate there) stays: not measured, main's value.
+    pub fn raise_auto_increment_counters(&mut self, left: &AutoIncrementCounters) {
+        for (k, to) in &left.0 {
+            let now = self.autoinc.entry(k.clone()).or_insert(*to);
+            *now = (*now).max(*to);
+        }
+    }
+
     /// The tables (object index) whose AutoIncrement counter differs between this session and `other`, in any company: the
     /// next value an insert there takes differs. al-testrun runtime/held_login.rs `against_fresh` counts them with the
     /// tables whose rows differ (runner issue 10078).

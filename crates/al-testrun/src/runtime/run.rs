@@ -781,6 +781,9 @@ fn run_codeunit_inner(
     // SingleInstance state an earlier test codeunit left (ADR-066 amendment 2): notes from here on, and in the lane the
     // single instances of the codeunit before are moved in.
     start_singles(&mut session, execute, moved, scratch.watch);
+    // And the AutoIncrement counters it left, in the walk of one BC session (the lane).
+    let in_walk = !execute && LANE_SINGLES.with(|c| c.borrow().is_some());
+    let counters_from = super::numbers_taken::counters_start(&mut session, baseline, in_walk, isolation);
     if scratch.discovery.is_some() {
         return discover(
             &mut session,
@@ -1575,7 +1578,15 @@ fn run_codeunit_inner(
             &scratch.after_refused,
         );
     }
-    super::numbers_taken::carry_left(&session, obj, onrun_left, onrun_from, &skipped_installs);
+    let counters = super::numbers_taken::counters_left(&session, counters_from);
+    super::numbers_taken::carry_left(
+        &session,
+        obj,
+        onrun_left,
+        onrun_from,
+        (baseline, counters),
+        &skipped_installs,
+    );
     start.note_stopped(&mut session, scratch, &perturb, (changes_from, al_runner_object));
     out
 }

@@ -36,6 +36,13 @@ pub struct Baseline {
     /// codeunit's OnRun added to (al-testrun run.rs, runner 130450) keeps the set of the baseline it started from. A
     /// company BC creates holds the install rows, not those. Not part of the bytes: such a baseline stays on its thread.
     pub install_rows: Option<std::collections::BTreeSet<u32>>,
+    /// The AutoIncrement counters at the end of the test codeunit that left this state, when its tests moved one up: the
+    /// rollback of a test's inserts does not give a counter back, and it goes on in the next test codeunit
+    /// (corpus:"LT AIL Next"/Append_NextCodeunit_KeyFollowsThePreviousCodeunit, AutoIncrementAfterLogin.al:499-507; the
+    /// header :22-24). The store and `autoinc` are the data the session's login ran on: a session started from this
+    /// baseline takes these after its login ([`Session::raise_auto_increment_counters`]). Not part of the bytes: such a
+    /// baseline stays on its thread.
+    pub auto_increment_left: Option<crate::AutoIncrementCounters>,
     /// (company, table, why): per-company tables whose rows in a company other than the session company are not known,
     /// because install code stopped there (ADR-046 decision 6, `--companies`). Sorted.
     pub company_unknown: Vec<(String, u32, String)>,
@@ -348,6 +355,7 @@ impl Baseline {
             full_copies,
             restamped_rows,
             install_rows: None,
+            auto_increment_left: None,
             origin: new_origin(),
         })
     }
@@ -453,6 +461,7 @@ impl Session {
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             install_rows: Some(self.baseline_rows.clone()),
+            auto_increment_left: None,
             origin: new_origin(),
         }
     }
@@ -699,6 +708,7 @@ mod tests {
                 insert_value_read: true,
             }],
             install_rows: None,
+            auto_increment_left: None,
             origin: new_origin(),
         }
     }

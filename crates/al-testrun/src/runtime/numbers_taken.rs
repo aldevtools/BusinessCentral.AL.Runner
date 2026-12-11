@@ -1,7 +1,9 @@
 //! What a test codeunit under runner 130450 leaves for the later codeunits besides what its OnRun trigger wrote: the numbers
 //! its tests took from older number sequences. The codeunit's rollback does not give them back, while it drops the tests'
 //! new sequences and their isolated storage writes (testlibraries the file header of corpus:"LT Y35 A0 Prepare",
-//! C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage).
+//! C302_B2_TestWritesStorage corpus:"LT Y35 B2 Reads Test"/C302_B2_TestWritesStorage). And in the walk of one BC session
+//! the AutoIncrement counters its tests moved up (`counters_start`, `counters_left`; corpus:"LT AIL Next"/
+//! Append_NextCodeunit_KeyFollowsThePreviousCodeunit).
 
 use super::run::{CARRIED, Carried};
 
@@ -42,17 +44,87 @@ pub(super) fn onrun_left(
     }
 }
 
-/// Sets [`CARRIED`] to what the codeunit leaves ([`left_after_tests`]), when it leaves something known.
+/// Sets [`CARRIED`] to what the codeunit leaves ([`left_after_tests`], with the AutoIncrement counters its tests moved,
+/// [`with_counters`]), when it leaves something known. `given`: the state its session started from.
 pub(super) fn carry_left(
     session: &al_vm::Session,
     obj: &al_ir::Object,
     onrun_left: Option<Carried>,
     start: Option<al_vm::Baseline>,
+    (given, counters): (Option<&al_vm::Baseline>, Option<al_vm::AutoIncrementCounters>),
     skipped_installs: &[al_vm::SkippedInstall],
 ) {
-    if let Some(left) = left_after_tests(session, obj, onrun_left, start, skipped_installs) {
+    let has_onrun = has_onrun(obj);
+    let left = left_after_tests(session, obj, onrun_left, start, skipped_installs);
+    if let Some(left) = with_counters(left, has_onrun, given, counters) {
         CARRIED.with(|c| *c.borrow_mut() = Some(left));
     }
+}
+
+/// A session opened the company: it takes the AutoIncrement counters the test codeunit before left
+/// (`Baseline::auto_increment_left` of `given`, the state it started from). BC runs the login once in the session of a
+/// walk (AutoIncrementAfterLogin.al:499-507 "login calls in the session" 1), and the runner runs it again for each
+/// codeunit on the data the first login ran on, so its rows take the keys BC's one login took; the counters the earlier
+/// tests moved come after it, as the single instances do (`run.rs` `start_singles`). Returns the counters from which
+/// [`counters_left`] measures what this codeunit's tests moved, for a codeunit of the shape the pin measures: a member
+/// of the walk of one BC session (`in_walk`) under Codeunit isolation (corpus:"LT AIL First", corpus:"LT AIL Next": no
+/// isolation property, runner 130450). Under Function isolation: not measured, main's result (nothing carried).
+pub(super) fn counters_start(
+    session: &mut al_vm::Session,
+    given: Option<&al_vm::Baseline>,
+    in_walk: bool,
+    isolation: super::TestIsolation,
+) -> Option<al_vm::AutoIncrementCounters> {
+    if let Some(left) = given.and_then(|b| b.auto_increment_left.as_ref()) {
+        session.raise_auto_increment_counters(left);
+    }
+    (in_walk && isolation == super::TestIsolation::Codeunit).then(|| session.auto_increment_counters())
+}
+
+/// The session's AutoIncrement counters at the codeunit's end, when a test moved one up since `from`
+/// ([`counters_start`]): the rollback of the tests does not give them back, and the next test codeunit goes on from
+/// them (AutoIncrementAfterLogin.al:22-24 "between test codeunits (nothing resets the counter: rolled back inserts,
+/// asserterror and failed tests included)", :499-507).
+pub(super) fn counters_left(
+    session: &al_vm::Session,
+    from: Option<al_vm::AutoIncrementCounters>,
+) -> Option<al_vm::AutoIncrementCounters> {
+    let from = from?;
+    session
+        .auto_increment_moved_up_since(&from)
+        .then(|| session.auto_increment_counters())
+}
+
+/// `left` with the counters the codeunit's tests moved ([`counters_left`]) on the state it leaves. A codeunit that
+/// leaves the state it was given (`baseline: None`), or one without an OnRun trigger that leaves nothing else, leaves a
+/// copy of `given` with them: the store and the counters there stay the ones the session's login ran on. One whose OnRun
+/// did not run to its end leaves nothing known, as before.
+fn with_counters(
+    left: Option<Carried>,
+    has_onrun: bool,
+    given: Option<&al_vm::Baseline>,
+    counters: Option<al_vm::AutoIncrementCounters>,
+) -> Option<Carried> {
+    let Some(counters) = counters else { return left };
+    let mut left = match left {
+        Some(left) => left,
+        None if !has_onrun => Carried::nothing(),
+        None => return None,
+    };
+    if left.baseline.is_none() {
+        left.baseline = given.cloned();
+    }
+    match left.baseline.as_mut() {
+        Some(b) => b.auto_increment_left = Some(counters),
+        // No state given (a run without a baseline) and nothing else left: nothing to put them on.
+        None if left.tables.is_empty() && !left.everything => return None,
+        None => {}
+    }
+    Some(left)
+}
+
+fn has_onrun(obj: &al_ir::Object) -> bool {
+    (obj.routines.iter()).any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
 }
 
 /// What the codeunit leaves: `onrun_left`, or for a codeunit without an OnRun trigger the state it started from (`start`),
@@ -64,10 +136,7 @@ fn left_after_tests(
     start: Option<al_vm::Baseline>,
     skipped_installs: &[al_vm::SkippedInstall],
 ) -> Option<Carried> {
-    let has_onrun = obj
-        .routines
-        .iter()
-        .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
+    let has_onrun = has_onrun(obj);
     let onrun_left_was_none = onrun_left.is_none();
     let mut left = match onrun_left {
         Some(left) => left,
