@@ -286,7 +286,7 @@ codeunit 56456 "NR5 Tests"
         H.Refused();
     end;
 
-    // A value parameter is a copy: the caller's variable has no history of the callee's Insert.
+    // A value parameter is a copy: the caller has no history of the callee Insert; it is the never read variable of the Fresh cell (:556).
     local procedure InsertByValue(R: Record "NR5 Row")
     begin
         R.DeleteAll();
@@ -296,7 +296,7 @@ codeunit 56456 "NR5 Tests"
     end;
 
     [Test]
-    procedure Refused_ValueParameterInsert()
+    procedure Served_FreshAfterValueParameterInsert()
     var
         R: Record "NR5 Row";
     begin

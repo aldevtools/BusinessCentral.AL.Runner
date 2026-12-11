@@ -105,7 +105,7 @@ codeunit 56455 "NR5 Help"
 
     procedure Served()
     begin
-        if Log.Value() <> 'A;X x=n0 r=mid;' then
+        if Log.Value() <> 'A;X x=mid r=mid;' then
             Error('xRec read %1, expected the stored row', Log.Value());
     end;
 
