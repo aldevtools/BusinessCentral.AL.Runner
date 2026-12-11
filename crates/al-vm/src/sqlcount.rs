@@ -771,7 +771,10 @@ impl SqlCounters {
         let mut on_value = SqlAssumed::default();
         let marks = seg.iter().flat_map(|e| {
             let pinned = ask_pinned(seg, e, counter);
-            e.assume.iter().copied().filter(move |&a| !(pinned && a == Assumption::SqlSetupAskReadPermission))
+            e.assume
+                .iter()
+                .copied()
+                .filter(move |&a| !(pinned && a == Assumption::SqlSetupAskReadPermission))
         });
         for a in marks.chain(assumed) {
             if !on_value.note(a) {
