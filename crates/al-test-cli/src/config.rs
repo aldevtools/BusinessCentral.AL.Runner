@@ -445,7 +445,13 @@ alone = true
         let f = OracleFile::parse(&t).unwrap();
         let v = f.versions.iter().find(|v| v.major == 28).unwrap();
         assert!(v.suites[0].alone);
-        assert!(!OracleFile::parse(&format!("{TOML}")).unwrap().versions.iter().any(|v| v.suites.iter().any(|s| s.alone)));
+        assert!(
+            !OracleFile::parse(&format!("{TOML}"))
+                .unwrap()
+                .versions
+                .iter()
+                .any(|v| v.suites.iter().any(|s| s.alone))
+        );
     }
 
     // The corpus CI job "BC TryWrites" runs its app on a service tier with DisableWriteInsideTryFunctions=false (corpus

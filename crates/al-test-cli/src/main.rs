@@ -1624,13 +1624,7 @@ fn run_version_inner(
             Some(s) if pass.alone => root.join(&s.app),
             _ => root.join(&cfg.corpus_app),
         };
-        let deps = deps::load_corpus(
-            &deps_of,
-            &corpus_deps,
-            &args.deps,
-            Some(&provision),
-            &pass.extra_apps,
-        )?;
+        let deps = deps::load_corpus(&deps_of, &corpus_deps, &args.deps, Some(&provision), &pass.extra_apps)?;
         // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
         runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &app_dirs)?);
         deps
@@ -2757,9 +2751,13 @@ mod tests {
             let t = format!(
                 "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nalone = {alone}\n"
             );
-            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0].clone().try_into().unwrap()
+            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
+                .clone()
+                .try_into()
+                .unwrap()
         };
-        let mut version: config::VersionEntry = toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
+        let mut version: config::VersionEntry =
+            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
         version.suites = vec![suite("a", true), suite("plain", false), suite("b", true)];
         let passes = passes(&version);
         let shape: Vec<(bool, bool, Vec<&str>)> = passes
