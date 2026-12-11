@@ -1,5 +1,5 @@
 //! What a part control's Editable and Enabled say about the fields and actions of its part (al-vm `pages/part_field_gate.rs`,
-//! al-runner issue 10709, review rounds 1 and 2 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
+//! al-runner issue 10709, review rounds 1 to 3 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
 //! 2143, 2161 and 2166 pass flagged, a cell where BC is measured to differ from the runner's own answer is refused, and
 //! every other cell answers as before.
 
@@ -68,6 +68,7 @@ page 51704 "PG Grouped"
         {
             field(No; Rec."No.") { }
             group(G) { Editable = false; part(Ed; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+            group(E) { Enabled = false; part(EnG; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
             group(T) { Editable = true; part(Lit; "PG Lines") { SubPageLink = Head = field("No."); Editable = false; } part(EdT; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
         }
     }
@@ -127,6 +128,32 @@ page 51713 "PG Card Part Host"
     PageType = Card;
     SourceTable = "PG Head";
     layout { area(Content) { field(No; Rec."No.") { } part(Ed; "PG Line Card") { SubPageLink = Head = field("No."); Editable = Flag; } } }
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
+    var Flag: Boolean;
+}
+
+page 51714 "PG Grouped Locked"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout { area(Content) { field(No; Rec."No.") { } group(G) { Editable = false; part(Ed; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } } } }
+    trigger OnOpenPage() begin CurrPage.Editable(false); end;
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
+    var Flag: Boolean;
+}
+page 51715 "PG Doc Grouped"
+{
+    PageType = Document;
+    SourceTable = "PG Head";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            group(E) { Enabled = false; part(EnOff; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+            group(X) { Editable = not Flag; part(EdX; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+        }
+    }
     trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
     var Flag: Boolean;
 }
@@ -406,6 +433,86 @@ codeunit 51707 T
         P.OpenView(); P.GoToKey('H2');
         exit(P.Ed.Info.Editable());
     end;
+    procedure GroupLockedByCode(): Boolean
+    var
+        P: TestPage "PG Grouped Locked";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure GroupFalseThreeFlips(): Boolean
+    var
+        P: TestPage "PG Grouped";
+        H: Record "PG Head";
+    begin
+        Seed();
+        H.DeleteAll();
+        P.OpenView();
+        P.Edit().Invoke();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure GroupEnabledFalseAction(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.EnG.Mark.Enabled());
+    end;
+
+    procedure DocGroupEnabledFalseAction(): Boolean
+    var
+        P: TestPage "PG Doc Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.EnOff.Mark.Enabled());
+    end;
+
+    procedure DocGroupExpression(): Boolean
+    var
+        P: TestPage "PG Doc Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.EdX.Info.Editable());
+    end;
+
+    procedure UnlinkedHostOnNoRow(): Boolean
+    var
+        P: TestPage "PG Unlinked";
+        H: Record "PG Head";
+    begin
+        Seed();
+        H.DeleteAll();
+        P.OpenEdit();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure UnlinkedHostOnNoRowEmptyPart(): Boolean
+    var
+        P: TestPage "PG Unlinked";
+        H: Record "PG Head";
+        L: Record "PG Line";
+    begin
+        Seed();
+        H.DeleteAll();
+        L.DeleteAll();
+        P.OpenEdit();
+        exit(P.Ed.Info.Editable());
+    end;
+    procedure PartPastItsRows(): Boolean
+    var
+        P: TestPage "PG Pinned";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        P.Ed.New();
+        exit(P.Ed.Info.Editable());
+    end;
 }
 "#;
 
@@ -556,4 +663,46 @@ fn open_view_refuses_only_the_reads_whose_own_answer_differs() {
     assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
     assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
     answers("SourceViewTrue", false, true);
+}
+
+// Review round 3, HIGH 1: a group of the host that says false is a flip of its own, measured on the pinned layout opened for
+// edit with no other flip (PartEditableMatrix.al `GrpEdOff_Action`). With another flip (`CurrPage.Editable(false)`; the Edit
+// action and a host on no row) the cell is unmeasured and answers as before: a false expression is refused.
+#[test]
+fn a_host_group_that_says_false_with_other_flips_answers_as_before() {
+    refused("GroupLockedByCode", "Editable expression that is false (not pinned)");
+    refused("GroupFalseThreeFlips", "Editable expression that is false (not pinned)");
+}
+
+// Review round 3, HIGH 2: an action of the part under a group that says Enabled = false reads Enabled() Yes on the pinned
+// layout (PartEditableMatrix.al `GrpEnOff_Action` `....Y`): flagged. On a Document no probe measures that group, and a group
+// whose Editable is an expression is measured nowhere: both answer as before (a false Editable expression is refused).
+#[test]
+fn a_host_group_is_served_only_where_its_form_and_value_are_measured() {
+    answers("GroupEnabledFalseAction", true, true);
+    refused(
+        "DocGroupEnabledFalseAction",
+        "Editable expression that is false (not pinned)",
+    );
+    refused("DocGroupExpression", "Editable expression that is false (not pinned)");
+}
+
+// Review round 3, HIGH 3: an unlinked ListPart shows its own table, so a host on no row says nothing of the part's rows. With
+// rows in the part's table the host on no row is the measured cell (PartEditableMatrix.al `Unlinked_HostOnNoRow`, whose
+// `Seed` keeps the lines): flagged. With none it is a second flip no probe measures on that layout: as before, refused.
+#[test]
+fn an_unlinked_part_on_a_host_on_no_row_counts_its_own_rows() {
+    answers("UnlinkedHostOnNoRow", false, true);
+    refused(
+        "UnlinkedHostOnNoRowEmptyPart",
+        "Editable expression that is false (not pinned)",
+    );
+}
+
+// An empty ListPart opened for edit shows only its blank new line: that is the part on no row PartEditableFlips.al measures
+// (`CardLnkLP_Base_EmptyPart`). A cursor on the blank line past rows the part shows is a state no probe has: as before, a false
+// expression is refused.
+#[test]
+fn a_part_past_its_rows_answers_as_before() {
+    refused("PartPastItsRows", "Editable expression that is false (not pinned)");
 }

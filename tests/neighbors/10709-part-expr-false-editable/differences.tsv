@@ -39,3 +39,5 @@ NPX Review 2::EmptyPart_Literal	PINNED corpus:"LT PnG Part Rows"/ReadOnlyPartSet
 NPX Review 2::OpenView_True_PartPageReadOnly	ASSUMED part-field-under-true-part-expression (as on main; main only adds ran-after-refused-step)
 NPX Review 2::Unlinked_ViewThenEdit_True	ASSUMED part-field-under-true-part-expression (as on main; main only adds ran-after-refused-step)
 NPX Review 2 Kept::Card_EmptyCardPart_True	REFUSED Editable() of a field on a CardPart that shows no row, whose part control's Editable is true
+NPX Review 3::GroupEnabledFalse_Action	ASSUMED part-field-under-part-control-property (corpus PR 2161 GrpEnOff_Action Mark: Enabled() Yes)
+NPX Review 3::Unlinked_HostOnNoRow_PartRow	ASSUMED part-field-under-part-control-property (corpus PR 2161 Unlinked_HostOnNoRow EdVar; the part's table has rows)

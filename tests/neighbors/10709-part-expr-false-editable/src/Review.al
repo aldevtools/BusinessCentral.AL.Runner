@@ -52,7 +52,7 @@ page 50726 "NPX Card Act"
     layout { area(Content) { part(Lines; "NPX Lines Act") { Enabled = false; } } }
 }
 
-// The pinned layout with its part inside a group that says Editable = false.
+// The pinned layout with a part inside a group that says Editable = false, and one inside a group that says Enabled = false.
 page 50727 "NPX Head Card Group"
 {
     PageType = Card;
@@ -66,6 +66,11 @@ page 50727 "NPX Head Card Group"
             {
                 Editable = false;
                 part(Lines; "NPX Lines") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
+            }
+            group(Off)
+            {
+                Enabled = false;
+                part(ActLines; "NPX Lines Act") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
             }
         }
     }

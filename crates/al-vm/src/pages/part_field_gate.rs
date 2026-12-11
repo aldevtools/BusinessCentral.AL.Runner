@@ -19,9 +19,10 @@
 //!   with one and parts linked by `field(...)`), opened by the test's OpenEdit or OpenView, behind any mix of an Editable or
 //!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
 //!   the part. The facts of the host's state that the probes flip, where they flip them, are `flips_measured`.
-//! - **Refused**, where BC's answer is measured and the runner's own answer differs: a field under a group of the host whose
-//!   Editable (for Editable()) or Enabled (for Enabled()) is false, read through a part control that does not already answer
-//!   No (BC answers No: `GrpEdOff_Action`, `GrpEnOff_Action`, corpus PR 2163; al-runner issue 10734); Editable() of an
+//! - **Refused**, where BC's answer is measured and the runner's own answer differs: a field under a group of the host that
+//!   says the literal `Editable = false` (for Editable()) or `Enabled = false` (for Enabled()), on the pinned layout opened
+//!   for edit with no other flip, read through a part control that does not already answer No (BC answers No:
+//!   `GrpEdOff_Action`, `GrpEnOff_Action`, corpus PR 2163; al-runner issue 10734); Editable() of an
 //!   editable field through a part control whose Editable is true on a page without a source table that the test opened for
 //!   view (BC answers Yes: PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue` `YY..`, corpus PR 2153); Editable() of a
 //!   field of a CardPart that shows no row through a part control whose Editable is true, where the runner's own answer is
@@ -38,6 +39,8 @@ use al_builtins::assumptions::{Assumption, assume};
 struct Layout {
     /// A Card with a source table whose ListPart is linked by `field(...)` entries: the pinned layout.
     pinned: bool,
+    /// The part is linked by `field(...)` entries: it shows the rows of the host's row.
+    linked: bool,
     /// A host PartEditableFlips.al flips the state of: the pinned layout, a Document with a source table and a linked
     /// ListPart, a Card with a source table and a linked CardPart, a Card or a Document without a source table with a ListPart.
     flipped: bool,
@@ -59,11 +62,18 @@ enum Flip {
     HostLockedByCode,
     ExtensionPart,
     HostOnNoRow,
+    /// The part shows no row: no cursor, or (a ListPart opened for edit) only the blank new line.
     PartOnNoRow,
-    /// A group above the part control says Editable or Enabled, and every such value is true now.
+    /// The part's cursor is on the blank new line past rows it shows: no probe has it.
+    PartPastItsRows,
+    /// A group above the part control says the literal Editable or Enabled, and every such value is true.
     GroupTrue,
-    /// A group above the part control says false for the property the read does not ask.
+    /// A group above the part control says the literal false for the property the read asks.
+    GroupFalse,
+    /// A group above the part control says the literal false for the property the read does not ask.
     GroupOtherFalse,
+    /// A group above the part control says Editable or Enabled by an expression: no probe has it.
+    GroupExpression,
 }
 
 impl Session {
@@ -97,7 +107,11 @@ impl Session {
         let Some(layout) = self.part_layout(st, &host, idx) else {
             return self.part_field_gate_unmeasured(st, editable);
         };
-        if field && self.host_group_denies(&host, idx, editable)? {
+        let flips = self.part_flips(st, &host, idx, editable, &layout)?;
+        if !flips_measured(&layout, &flips) {
+            return self.part_field_gate_unmeasured(st, editable);
+        }
+        if field && flips.contains(&Flip::GroupFalse) {
             // GrpEdOff_Action, GrpEnOff_Action: BC answers No. Behind a part control that says No too, that is the rule's
             // answer; behind one that says Yes the runner's own answer leaves the group of the host out.
             let value = self.prop_bool_now(&host, idx, if editable { "editable" } else { "enabled" }, true)?;
@@ -114,13 +128,10 @@ impl Session {
                 )),
             };
         }
-        let flips = self.part_flips(st, &host, idx, editable)?;
-        if !flips_measured(&layout, &flips) {
-            return self.part_field_gate_unmeasured(st, editable);
-        }
         if !field {
-            // An action of the part: Enabled() Yes behind every part control and flip the probes measure (the fifth letter
-            // of every read of PartEditableMatrix.al and PartEditableFlips.al).
+            // An action of the part: Enabled() Yes behind every part control and flip the probes measure, a group that says
+            // `Enabled = false` among them (the fifth letter of every read of PartEditableMatrix.al and
+            // PartEditableFlips.al).
             assume(Assumption::PartFieldUnderPartControlProperty);
             return Ok(None);
         }
@@ -168,6 +179,7 @@ impl Session {
         let card_list_with_source = host_type == "card" && list && has_source;
         Some(Layout {
             pinned: card_list_with_source && linked,
+            linked,
             flipped: if has_source {
                 linked && (list || host_type == "card")
             } else {
@@ -245,37 +257,37 @@ impl Session {
         Ok(false)
     }
 
-    /// Whether a group above part control `idx` of `host` says false now for the property the read asks (`Editable` for
-    /// Editable(), `Enabled` for Enabled()).
-    fn host_group_denies(&mut self, host: &St, idx: usize, editable: bool) -> Result<bool, Signal> {
-        let name = if editable { "editable" } else { "enabled" };
-        let mut at = page_of(&self.engine(), host).controls[idx].parent;
-        while let Some(p) = at {
-            if !self.prop_bool_now(host, p, name, true)? {
-                return Ok(true);
-            }
-            at = page_of(&self.engine(), host).controls[p].parent;
-        }
-        Ok(false)
-    }
-
     /// The facts of `flips_measured` that hold for the part `st` that part control `idx` of `host` shows, read with
     /// Editable() (`editable`) or Enabled().
-    fn part_flips(&mut self, st: &St, host: &St, idx: usize, editable: bool) -> Result<Vec<Flip>, Signal> {
-        let other = if editable { "enabled" } else { "editable" };
-        let (mut group, mut group_other_false) = (false, false);
-        let mut at = page_of(&self.engine(), host).controls[idx].parent;
-        while let Some(p) = at {
-            let engine = self.engine();
-            let control = &page_of(&engine, host).controls[p];
-            group |= control.prop("editable").is_some() || control.prop("enabled").is_some();
-            at = control.parent;
-            drop(engine);
-            group_other_false |= !self.prop_bool_now(host, p, other, true)?;
-        }
+    fn part_flips(&self, st: &St, host: &St, idx: usize, editable: bool, layout: &Layout) -> Result<Vec<Flip>, Signal> {
+        let asked = if editable { "editable" } else { "enabled" };
+        // The probes measure a group's literal only (PartEditableMatrix.al `GrpEdOff`, PartEditableFlips.al `GrpEdOn`).
+        let (mut group, mut group_false, mut group_other_false, mut group_expression) = (false, false, false, false);
         let engine = self.engine();
+        let mut at = page_of(&engine, host).controls[idx].parent;
+        while let Some(p) = at {
+            let control = &page_of(&engine, host).controls[p];
+            for name in ["editable", "enabled"] {
+                match control.prop(name) {
+                    None => {}
+                    Some(ir::PropVal::Lit(v)) if is_true(v) => group = true,
+                    Some(ir::PropVal::Lit(_)) if name == asked => group_false = true,
+                    Some(ir::PropVal::Lit(_)) => group_other_false = true,
+                    Some(_) => group_expression = true,
+                }
+            }
+            at = control.parent;
+        }
         let h = host.borrow();
         let host_no_row = self.has_source(host) && h.cursor == Cursor::None;
+        let (part_no_row, part_past_rows) = {
+            let s = st.borrow();
+            let new_line = s.cursor == Cursor::NewLine;
+            (
+                s.cursor == Cursor::None || (new_line && s.window.is_empty()),
+                new_line && !s.window.is_empty(),
+            )
+        };
         let object = h.object as usize;
         Ok([
             (Flip::ModeSwitched, h.mode_switched_since_open),
@@ -291,10 +303,17 @@ impl Session {
                 page_of(&engine, host).controls[idx].owner.is_some(),
             ),
             (Flip::HostOnNoRow, host_no_row),
-            // A linked part of a host on no row is on no row too: one flip.
-            (Flip::PartOnNoRow, !host_no_row && st.borrow().cursor == Cursor::None),
-            (Flip::GroupTrue, group && !group_other_false),
+            // A linked part of a host on no row is on no row too: one flip. An unlinked part shows its own table, so its
+            // rows are a fact of their own.
+            (Flip::PartOnNoRow, (!layout.linked || !host_no_row) && part_no_row),
+            (Flip::PartPastItsRows, part_past_rows),
+            (
+                Flip::GroupTrue,
+                group && !group_false && !group_other_false && !group_expression,
+            ),
+            (Flip::GroupFalse, group_false),
             (Flip::GroupOtherFalse, group_other_false),
+            (Flip::GroupExpression, group_expression),
         ]
         .into_iter()
         .filter_map(|(f, on)| on.then_some(f))
@@ -424,12 +443,13 @@ fn literal_false(p: Option<&ir::PropVal>) -> bool {
 }
 
 /// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the
-/// pinned layout opened for edit: a part control a page extension adds, a group that says false for the property the read
-/// does not ask (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`); a host on no row also on a Card with an
-/// unlinked ListPart (`Unlinked_HostOnNoRow`). On the hosts of PartEditableFlips.al (`Layout::flipped`): the Edit or View
-/// action alone or with one other flip, in either mode; else one or two of a page that says `Editable = false`, a group
-/// whose Editable and Enabled are true, a host on no row and a part on no row, opened for edit. The Edit action of a page
-/// without a source table or with `Editable = false` is no cell: BC has no such action and raises (PartEditableFlips.al,
+/// pinned layout opened for edit: a part control a page extension adds, a group that says the literal false for either
+/// property (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`); a host on no row also on a Card with an
+/// unlinked ListPart whose table has rows (`Unlinked_HostOnNoRow`). On the hosts of PartEditableFlips.al
+/// (`Layout::flipped`): the Edit or View action alone or with one other flip, in either mode; else one or two of a page
+/// that says `Editable = false`, a group that says the literal true, a host on no row and a part on no row, opened for
+/// edit. A group that says Editable or Enabled by an expression is measured nowhere. The Edit action of a page without
+/// a source table or with `Editable = false` is no cell: BC has no such action and raises (PartEditableFlips.al,
 /// header).
 fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
     use Flip::*;
@@ -439,7 +459,7 @@ fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
     match flips {
         [] => true,
         _ if edit_action && (!layout.has_source || flips.contains(&HostNotEditable)) => false,
-        [ExtensionPart] | [GroupOtherFalse] => layout.pinned && edit,
+        [ExtensionPart] | [GroupFalse] | [GroupOtherFalse] => layout.pinned && edit,
         [HostOnNoRow] if layout.card_list_with_source && edit => true,
         _ if !layout.flipped => false,
         [ModeSwitched] => true,
