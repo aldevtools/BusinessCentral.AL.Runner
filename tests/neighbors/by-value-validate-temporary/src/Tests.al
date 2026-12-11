@@ -1,5 +1,5 @@
 // One test per row of the temporary matrix (T1-T17, review round 2 of PR 10505). The expected line is what BC shows for
-// the row: corpus PR 2060 at 82dadaa3, record/filters/ByValueHandOnView.al `A_Validate_Proc_Temp*` :2990-3868, a copy that
+// the row: corpus PR 2060 at 65a023b96e, record/filters/ByValueHandOnView.al `A_Validate_Proc_Temp*` :2990-3868, a copy that
 // is not temporary, with the view of a fresh record over the stored table and the record's fields.
 codeunit 51710 "BVT Tests"
 {

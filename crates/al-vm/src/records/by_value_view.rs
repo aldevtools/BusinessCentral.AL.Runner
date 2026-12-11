@@ -69,7 +69,7 @@ use crate::reports::ITEM_VIEW_GROUP;
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RowSource, RtType, Value};
 use al_ir::{self as ir, ObjKind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -193,8 +193,18 @@ pub(crate) struct ByValueCall<'a> {
     event_args: Vec<EventArg>,
     /// Per argument: where [`Session::by_value_arg_origins`] says it comes from.
     origins: Vec<ArgOrigin>,
-    /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)` (`Session::next_call_receiver`).
+    /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)`.
     receiver: bool,
+}
+
+/// What `exec/run.rs` `run_call` knows of the call it makes and the callee's frame asks, set in `Session::next_call` and taken
+/// once by `Session::call_inner` into the [`ByValueCall`].
+#[derive(Default)]
+pub(crate) struct NextCall {
+    /// Per argument: where [`Session::by_value_arg_origins`] says it comes from.
+    pub(crate) origins: Vec<ArgOrigin>,
+    /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)`.
+    pub(crate) receiver: bool,
 }
 
 /// Where an argument of a call comes from, as far as the by-value view asks ([`Session::by_value_arg_origins`]).
@@ -216,16 +226,15 @@ pub(crate) enum ArgOrigin {
 
 impl<'a> ByValueCall<'a> {
     /// `subscriber` and `interface`: the call is an event raise or an interface call; `event_args`: per parameter of a
-    /// subscriber, what [`Session::event_args`] says of it; `origins`: per argument, what
-    /// [`Session::by_value_arg_origins`] says of it; `receiver`: the call names a receiver (each taken once, at the call).
+    /// subscriber, what [`Session::event_args`] says of it; `next`: what `run_call` set for the call (each taken once, at the
+    /// call).
     pub(crate) fn new(
         (callee, routine): (usize, usize),
         instance: &'a Rc<RefCell<Instance>>,
         subscriber: bool,
         interface: bool,
         event_args: Vec<EventArg>,
-        origins: Vec<ArgOrigin>,
-        receiver: bool,
+        next: NextCall,
     ) -> Self {
         let dispatch = match (subscriber, interface) {
             (true, _) => Dispatch::Subscriber,
@@ -238,8 +247,8 @@ impl<'a> ByValueCall<'a> {
             instance,
             dispatch,
             event_args,
-            origins,
-            receiver,
+            origins: next.origins,
+            receiver: next.receiver,
         }
     }
 
@@ -845,7 +854,7 @@ impl Session {
     }
 
     /// Per argument `values` of the call `site` from frame `f`, where it comes from; empty when every one is
-    /// [`ArgOrigin::Other`]. Set by `exec/run.rs` `run_call` into `next_arg_origins` (for a call from a page, or one
+    /// [`ArgOrigin::Other`]. Set by `exec/run.rs` `run_call` into `next_call` (for a call from a page, or one
     /// whose site has a plain local as an argument), read by [`Session::measured_callee`].
     /// - [`ArgOrigin::OwnLocal`]: a plain local variable (not a parameter) of the calling routine, in the shape corpus
     ///   PR 1578 measures (record/filters/ByValueOwnTableLocalCopy.al `CallerT` :53-62 and `CallerX` :134-143,
@@ -1537,7 +1546,8 @@ impl Session {
     /// ([`EventArg::Measured`] or [`EventArg::PublisherByValue`]), without the view of a fresh record ([`fresh_view`]), is
     /// marked [`BY_VALUE_VIEW`]. A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
     /// record, marked `by-value-temporary-adhoc-key`, and so does Rec handed on from an OnValidate a `Record.Validate`
-    /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on`. Every other copy keeps the
+    /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
+    /// caller (an unmarked fresh view is main's). Every other copy keeps the
     /// caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
@@ -1555,17 +1565,22 @@ impl Session {
             st.view_assumption = Some(Assumption::ByValueTemporaryAdhocKey);
             return Value::Record(Rc::new(RefCell::new(st)));
         }
-        // Rec handed on from an OnValidate a Validate statement started: BC hands the view of a fresh record over the stored
-        // table, with the record's fields (corpus PR 2060 at 82dadaa3, record/filters/ByValueHandOnView.al, open:
-        // `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst` :1954, `_TempFailedFindInit` :1972 and the 47 cells
-        // `A_Validate_Proc_Temp*` :2990-3868, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count).
+        // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
+        // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
+        // (corpus PR 2060 at 65a023b96e, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
+        // :1954, `_TempFailedFindInit` :1972, the 47 cells `A_Validate_Proc_Temp*` :2990-3868 and `A_Validate_HopRead_Temp_*`
+        // :4790-5168, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count). The page route and the row's
+        // source are read in `Session::own_rec_hand_on`. A caller whose view is a fresh record's already gets that copy from main
+        // (`T07a_GetRow`, `T10b_AssignFromFiltered`, `T11a_ResetBefore`, `T11b_ClearBefore` of the neighbor app
+        // by-value-validate-temporary): the copy is no reading of the assumption then, and holds no mark.
         if unmarked
             && session_table_view(&st)
+            && !call.receiver
             && self.own_rec_origin(call, rc) == Some(RowOrigin::ValidateStatement)
-            && self.temporary_hand_on_measured(call, rc)
         {
+            let differs = !fresh_view(&st);
             primary_view(&mut st);
-            st.view_assumption = Some(Assumption::ByValueValidateHandOn);
+            st.view_assumption = differs.then_some(Assumption::ByValueValidateHandOn);
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         match (shape, call.dispatch) {
@@ -1587,17 +1602,6 @@ impl Session {
         }
         self.ref_source_step(&rc.borrow(), &mut st, RefStep::TemporaryParam { call, index });
         Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// Whether the cells of corpus PR 2060 at 82dadaa3 (record/filters/ByValueHandOnView.al, open) measure the hand-on of the
-    /// temporary Rec `rc` the [`RowOrigin::ValidateStatement`] arm of [`Session::temporary_into_stored_param`] serves, each
-    /// fact by equality: the call names no receiver (`Proc(Rec)` and `Proc(xRec)`, Mode 1 and 3 of every
-    /// `A_Validate_Proc_Temp*` cell; `Rec.Proc(Rec)` has no cell), and `rc` is the Rec of no page (:2990-3780) or of a page
-    /// on the route of a page cell (`PageState::opened_by_a_temporary_hand_on_cell_route`, :3805-3868). The route is read
-    /// through the page, so no write of the page's Rec by its own code loses it.
-    fn temporary_hand_on_measured(&self, call: &ByValueCall, rc: &Rec) -> bool {
-        !call.receiver
-            && self.every_page_holding_rec(rc, crate::pages::PageState::opened_by_a_temporary_hand_on_cell_route)
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has

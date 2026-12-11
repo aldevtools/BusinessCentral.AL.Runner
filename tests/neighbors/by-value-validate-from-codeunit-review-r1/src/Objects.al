@@ -483,7 +483,7 @@ codeunit 50884 "BVR Helper"
         ValidateCode(R, Mode);
     end;
 
-    // The record states of corpus PR 2060 at 82dadaa3, ByValueHandOnView.al:2600-2946.
+    // The record states of corpus PR 2060 at 65a023b96e, ByValueHandOnView.al:2600-2946.
     procedure SetFilterGroup0(Expression: Boolean)
     var
         R: Record "BVR Row";

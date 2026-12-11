@@ -285,6 +285,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                self.note_hand_on_route_call(&st, method.method(), None);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
@@ -308,6 +309,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                self.note_hand_on_route_call(&page, method.method(), Some(&c.target));
                 self.pending_add_in_reread(&page, method.method())?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;

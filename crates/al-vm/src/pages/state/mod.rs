@@ -928,6 +928,8 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// The test called a method on the page since it opened that no hand-on cell has (`pages/hand_on_route.rs`).
+    pub off_hand_on_cells: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
@@ -1289,16 +1291,34 @@ impl PageState {
         self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
     }
 
-    /// Whether this page opened on a route the temporary-Rec page cells of corpus PR 2060 have (82dadaa3,
+    /// Whether this page opened on a route the temporary-Rec page cells of corpus PR 2060 have (65a023b96e,
     /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenView
     /// (`A_Validate_Proc_TempPageAction_ListGroup0Filter` :3805, `_ListNoFilter` :3826, `_ListGroup2FilterInOnOpenPage`
     /// :3847), or the static `Page.Run(Id)` without a record caught by `TestPage.Trap` (`_CardGroup0Filter` :3868). A page
-    /// opened with a record, by the test's OpenEdit or OpenNew, or by another run has no cell.
+    /// opened with a record, by the test's OpenEdit or OpenNew, or by another run has no cell; nor a page a test call moved off the cells' routes ([`PageState::off_hand_on_cells`]).
     pub(crate) fn opened_by_a_temporary_hand_on_cell_route(&self) -> bool {
         let test_open = self.opened_by_test && self.mode == PageMode::View;
         let trapped =
             self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithoutRecord);
-        self.still_as_opened() && (test_open || trapped)
+        self.still_as_opened() && !self.off_hand_on_cells && (test_open || trapped)
+    }
+
+    /// Whether this page opened on a route the stored-Rec page cells of corpus PR 2060 have (65a023b96e,
+    /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenEdit or
+    /// OpenView, of a card or a list, with a SourceTableView or without, the list moved by GoToKey, Next or Last
+    /// (`A_Validate_HopPage_*_OpenEdit*` and `_OpenView*` :3897-4235); the test's own OpenNew of a card, its key typed or not
+    /// (`_OpenNew` :3941, `_OpenNewIdTyped` :3963 and :4030); the static `Page.Run(Id, Rec)` caught by `TestPage.Trap`
+    /// (`_List_RunFilteredGoToKeyThirdRow` :4258, `A_Validate_Proc_PageAction_ListRunFiltered` :2421, `_CardRunFiltered` :2466);
+    /// the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler, filtered, unfiltered and
+    /// after a Get (`_Card_RunModalFiltered` :4285 to `_List_RunModalUnfilteredGoToKeyThirdRow` :4374). Not a part, a lookup,
+    /// a Page variable's run, a PageHandler's, `Page.Run(Id)` without a record or `Page.RunModal(Id)` without one, and not a
+    /// page a test call left the cells' routes ([`PageState::off_hand_on_cells`]).
+    pub(crate) fn opened_by_a_stored_hand_on_cell_route(&self) -> bool {
+        let test_open = self.test_open_edit() || self.test_open_view();
+        let test_new = self.opened_new_by_test() && !self.modal && self.host.is_none();
+        self.still_as_opened()
+            && !self.off_hand_on_cells
+            && (test_open || test_new || self.trapped_static_run_with_record() || self.static_run_modal_with_record())
     }
 
     /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
@@ -1447,6 +1467,7 @@ impl PageState {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
+        self.off_hand_on_cells = false;
         self.stay_answered = false;
         self.next_answered_no = false;
         self.tree_calls = Vec::new();

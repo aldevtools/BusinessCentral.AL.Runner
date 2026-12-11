@@ -188,6 +188,7 @@ impl Session {
         };
         let al_read = self.mark_al_record_read(method, false);
         let r = self.record_op(method, rec, args);
+        super::row_source::after_method(&mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
         self.tx.write_of_al = None;

@@ -34,6 +34,7 @@ mod bump21_unbuilt;
 mod by_value_auto_calc;
 mod by_value_dispatch;
 mod by_value_hand_on_item_row;
+mod by_value_hand_on_reads;
 mod by_value_hand_on_view;
 mod by_value_page_procedure;
 mod by_value_page_rec;

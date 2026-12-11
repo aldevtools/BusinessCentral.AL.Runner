@@ -9,7 +9,7 @@ use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
-    ProbedSource, RecordState, RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
+    ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -63,6 +63,7 @@ pub(crate) struct RecordNode {
     view_assumption: Option<al_builtins::assumptions::Assumption>,
     buffer_assumption: Option<al_builtins::assumptions::Assumption>,
     auto_calc_dropped: bool,
+    row_source: RowSource,
     methods: al_builtins::record_op::MethodTrail,
 }
 
@@ -236,6 +237,7 @@ impl Walker<'_> {
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
+            row_source,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -346,6 +348,7 @@ impl Walker<'_> {
             view_assumption: *view_assumption,
             buffer_assumption: *buffer_assumption,
             auto_calc_dropped: *auto_calc_dropped,
+            row_source: *row_source,
             methods: *methods,
         })
     }
@@ -530,6 +533,7 @@ impl Maker<'_> {
             view_assumption,
             buffer_assumption,
             auto_calc_dropped,
+            row_source,
             methods,
         } = n;
         let temp_id = temp.map(|t| self.temp_id(t));
@@ -597,6 +601,7 @@ impl Maker<'_> {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: *row_source,
             rolled_read: Default::default(),
             failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
