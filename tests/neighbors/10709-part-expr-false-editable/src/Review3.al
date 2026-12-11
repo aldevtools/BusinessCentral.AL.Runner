@@ -162,4 +162,46 @@ codeunit 50719 "NPX Review 3"
         TP.OpenEdit();
         Check(TP.Lines.Quantity.Editable(), false, 'Editable()');
     end;
+
+    // Round 4, HIGH 1: a group that says a literal true beside a literal false, on one group or on a group around it, read
+    // with Enabled() of a field, Enabled() of an action and Editable() of a field: no probe has both on one chain; as main.
+    [Test]
+    procedure Group_TrueBesideFalse_FieldEnabled()
+    var
+        TP: TestPage "NPX Head Card Group";
+    begin
+        Seed(1);
+        TP.OpenEdit();
+        Check(TP.MixLines.Quantity.Enabled(), false, 'Enabled()');
+    end;
+
+    [Test]
+    procedure Group_TrueBesideFalse_Action()
+    var
+        TP: TestPage "NPX Head Card Group";
+    begin
+        Seed(1);
+        TP.OpenEdit();
+        Check(TP.MixLines.Mark.Enabled(), true, 'Enabled()');
+    end;
+
+    [Test]
+    procedure Group_TrueAroundFalse_FieldEnabled()
+    var
+        TP: TestPage "NPX Head Card Group";
+    begin
+        Seed(1);
+        TP.OpenEdit();
+        Check(TP.NestLines.Quantity.Enabled(), false, 'Enabled()');
+    end;
+
+    [Test]
+    procedure Group_FalseBesideTrue_FieldEditable()
+    var
+        TP: TestPage "NPX Head Card Group";
+    begin
+        Seed(1);
+        TP.OpenEdit();
+        Check(TP.RevLines.Quantity.Editable(), false, 'Editable()');
+    end;
 }

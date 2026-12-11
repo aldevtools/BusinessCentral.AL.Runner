@@ -52,7 +52,8 @@ page 50726 "NPX Card Act"
     layout { area(Content) { part(Lines; "NPX Lines Act") { Enabled = false; } } }
 }
 
-// The pinned layout with a part inside a group that says Editable = false, and one inside a group that says Enabled = false.
+// The pinned layout with a part inside a group that says Editable = false, one inside a group that says Enabled = false, and
+// three inside groups that say a literal true beside a literal false (review round 4).
 page 50727 "NPX Head Card Group"
 {
     PageType = Card;
@@ -71,6 +72,27 @@ page 50727 "NPX Head Card Group"
             {
                 Enabled = false;
                 part(ActLines; "NPX Lines Act") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
+            }
+            group(Mixed)
+            {
+                Editable = true;
+                Enabled = false;
+                part(MixLines; "NPX Lines Act") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
+            }
+            group(OuterTrue)
+            {
+                Editable = true;
+                group(InnerOff)
+                {
+                    Enabled = false;
+                    part(NestLines; "NPX Lines Act") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
+                }
+            }
+            group(Reverse)
+            {
+                Editable = false;
+                Enabled = true;
+                part(RevLines; "NPX Lines Act") { SubPageLink = Head = field("No."); Editable = LinesFlag; }
             }
         }
     }

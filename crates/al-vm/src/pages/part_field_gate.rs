@@ -66,7 +66,7 @@ enum Flip {
     PartOnNoRow,
     /// The part's cursor is on the blank new line past rows it shows: no probe has it.
     PartPastItsRows,
-    /// A group above the part control says the literal Editable or Enabled, and every such value is true.
+    /// A group above the part control says the literal true for Editable or Enabled.
     GroupTrue,
     /// A group above the part control says the literal false for the property the read asks.
     GroupFalse,
@@ -262,7 +262,8 @@ impl Session {
     fn part_flips(&self, st: &St, host: &St, idx: usize, editable: bool, layout: &Layout) -> Result<Vec<Flip>, Signal> {
         let asked = if editable { "editable" } else { "enabled" };
         // The probes measure a group's literal only (PartEditableMatrix.al `GrpEdOff`, PartEditableFlips.al `GrpEdOn`).
-        let (mut group, mut group_false, mut group_other_false, mut group_expression) = (false, false, false, false);
+        let (mut group_true, mut group_false, mut group_other_false, mut group_expression) =
+            (false, false, false, false);
         let engine = self.engine();
         let mut at = page_of(&engine, host).controls[idx].parent;
         while let Some(p) = at {
@@ -270,7 +271,7 @@ impl Session {
             for name in ["editable", "enabled"] {
                 match control.prop(name) {
                     None => {}
-                    Some(ir::PropVal::Lit(v)) if is_true(v) => group = true,
+                    Some(ir::PropVal::Lit(v)) if is_true(v) => group_true = true,
                     Some(ir::PropVal::Lit(_)) if name == asked => group_false = true,
                     Some(ir::PropVal::Lit(_)) => group_other_false = true,
                     Some(_) => group_expression = true,
@@ -307,10 +308,9 @@ impl Session {
             // rows are a fact of their own.
             (Flip::PartOnNoRow, (!layout.linked || !host_no_row) && part_no_row),
             (Flip::PartPastItsRows, part_past_rows),
-            (
-                Flip::GroupTrue,
-                group && !group_false && !group_other_false && !group_expression,
-            ),
+            // A true literal is a flip of its own, also beside a false literal or an expression (review round 4): the probes
+            // measure either alone, never both on one chain.
+            (Flip::GroupTrue, group_true),
             (Flip::GroupFalse, group_false),
             (Flip::GroupOtherFalse, group_other_false),
             (Flip::GroupExpression, group_expression),

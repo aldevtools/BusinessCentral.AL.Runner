@@ -1,5 +1,5 @@
 //! What a part control's Editable and Enabled say about the fields and actions of its part (al-vm `pages/part_field_gate.rs`,
-//! al-runner issue 10709, review rounds 1 to 3 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
+//! al-runner issue 10709, review rounds 1 to 4 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
 //! 2143, 2161 and 2166 pass flagged, a cell where BC is measured to differ from the runner's own answer is refused, and
 //! every other cell answers as before.
 
@@ -152,6 +152,24 @@ page 51715 "PG Doc Grouped"
             field(No; Rec."No.") { }
             group(E) { Enabled = false; part(EnOff; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
             group(X) { Editable = not Flag; part(EdX; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+        }
+    }
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
+    var Flag: Boolean;
+}
+
+page 51716 "PG Grouped Mixed"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            group(M) { Editable = true; Enabled = false; part(Mix; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+            group(O) { Editable = true; group(I) { Enabled = false; part(Nest; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } } }
+            group(R) { Editable = false; Enabled = true; part(Rev; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
         }
     }
     trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
@@ -513,6 +531,50 @@ codeunit 51707 T
         P.Ed.New();
         exit(P.Ed.Info.Editable());
     end;
+    procedure MixedGroupEnabled(): Boolean
+    var
+        P: TestPage "PG Grouped Mixed";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Mix.Info.Enabled());
+    end;
+
+    procedure MixedGroupAction(): Boolean
+    var
+        P: TestPage "PG Grouped Mixed";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Mix.Mark.Enabled());
+    end;
+
+    procedure NestedMixedGroupEnabled(): Boolean
+    var
+        P: TestPage "PG Grouped Mixed";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Nest.Info.Enabled());
+    end;
+
+    procedure ReverseMixedGroupEditable(): Boolean
+    var
+        P: TestPage "PG Grouped Mixed";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Rev.Info.Editable());
+    end;
+
+    procedure ReverseMixedGroupEditableTrue(): Boolean
+    var
+        P: TestPage "PG Grouped Mixed";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H2');
+        exit(P.Rev.Info.Editable());
+    end;
 }
 "#;
 
@@ -705,4 +767,27 @@ fn an_unlinked_part_on_a_host_on_no_row_counts_its_own_rows() {
 #[test]
 fn a_part_past_its_rows_answers_as_before() {
     refused("PartPastItsRows", "Editable expression that is false (not pinned)");
+}
+
+// Review round 4, HIGH 1: a group that says a literal true is a flip also beside a literal false, on the same group or on a
+// group around it. The probes measure a group with one false literal (PartEditableMatrix.al `GrpEdOff_Action`,
+// `GrpEnOff_Action`) and a group with a true literal (PartEditableFlips.al `GrpEdOn`), never both on one chain: two flips, as
+// before. A false part control expression is refused; a true one is taken as no property (assumption
+// part-field-under-true-part-expression).
+#[test]
+fn a_true_group_beside_a_false_one_answers_as_before() {
+    for proc in ["MixedGroupEnabled", "MixedGroupAction", "NestedMixedGroupEnabled"] {
+        refused(
+            proc,
+            "Enabled() of a field on a part whose control has an Editable expression that is false",
+        );
+    }
+    refused(
+        "ReverseMixedGroupEditable",
+        "Editable() of a field on a part whose control has an Editable expression that is false",
+    );
+    let (r, hits) = run_hits("ReverseMixedGroupEditableTrue");
+    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
+    assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
+    assert!(!hits.contains(&Assumption::PartFieldUnderPartControlProperty));
 }
