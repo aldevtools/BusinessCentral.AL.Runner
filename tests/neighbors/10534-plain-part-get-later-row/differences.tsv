@@ -59,18 +59,18 @@ NB534L Limit Tests::OpenView_Document_StoredListPart_UpdateFalse	ASSUMED plain-p
 # Review round 3, HIGH 4: the ask changes the part's rows before its open read; both reads read them as the ask left them.
 NB534L Limit Tests::OpenEdit_ChangeHost_PayloadChanged	ASSUMED plain-part-get-later-row (the open read and the second read read the rows the ask left, as probe PR 2150 OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse measured for a modified row)
 NB534L Limit Tests::OpenEdit_ChangeHost_SameCountReplaced	ASSUMED plain-part-get-later-row (the open read and the second read read the rows the ask left, as probe PR 2150 OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse measured for a modified row)
-# A temporary part over a key read descending: BC reads it otherwise (probe PR 2150 Desc cells); main read it from its first
-# row, the head keeps main's refusal of a temporary list in another key.
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above10_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above19_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above1_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above20_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above21_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below0	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below1	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below10	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below19	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below2	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below20	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below21	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
-NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+# A temporary ListPart over a second key read descending: main read it from its first row; the head reads the row once more
+# first, then as on the primary key, as BC does (review round 4, HIGH 3).
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above10_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above10_Below5)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above19_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above19_Below5)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above1_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above1_Below5)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above20_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above20_Below5)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above21_Below5)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below0	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below0)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below1	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below1)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below10	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below10)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below19	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below19)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below2	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below2)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below20	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below20)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below21)
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_Desc_Above2_Below5)

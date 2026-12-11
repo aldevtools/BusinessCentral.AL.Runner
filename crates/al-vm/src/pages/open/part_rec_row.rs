@@ -134,10 +134,13 @@ impl Session {
         assume(Assumption::PlainPartGetLaterRow);
         self.open_part_on_moved_row(st)?;
         let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let rows = self.view_rows(&rec, usize::MAX)?;
+        let opened = super::super::state::MovedRecOpen {
+            key: self.row_key(&rec)?,
+            changes: self.store_changes(&rec),
+            view: rec.borrow().clone(),
+        };
         let mut s = st.borrow_mut();
-        s.part_opened_on_moved_rec = Some((key, rows));
+        s.part_opened_on_moved_rec = Some(opened);
         s.host_refill = HostRefill::Done(RefillFrom::MovedRec);
         Ok(true)
     }
@@ -146,8 +149,8 @@ impl Session {
     /// OnNextRecord, over a temporary source without a link or a stored one linked by fields alone, on a ListPlus, Card,
     /// Document or Worksheet host the test's own OpenEdit or OpenView opened, on a row; its OnOpenPage (its own, an extension's
     /// or a subscriber's) left Rec on a row of its view other than the first, the view read on the primary key ascending
-    /// without marks. A temporary view in another key reads otherwise (2150 `OpenEdit_ListPlus_Desc_Above1_Below5`
-    /// `6|O6;P6;P6;P5;...`): it stays refused by main's `temp_list_key_open`; any other order keeps main's path.
+    /// without marks, or the ListPart in a second key read descending that probe PR 2150 measured (`in_its_key_measured`).
+    /// Any other order keeps main's path (review of runner PR 10543, round 4, HIGH 2 and 3).
     fn moved_rec_open_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let Some((host, control)) = st
             .borrow()
@@ -184,15 +187,13 @@ impl Session {
             }
             _ => temporary,
         };
-        // The primary key ascending without marks is measured. A temporary source in another key goes on to the moved-Rec
-        // open, where main's `temp_list_key_open` refuses it: BC reads it otherwise (2150 Desc cells). Any other order keeps
-        // main's path.
+        // The primary key ascending without marks is measured, and the ListPart over a temporary source in a second key read
+        // descending on a ListPlus host the test's OpenEdit opened, with no Update asked (`in_its_key_measured`). Any other
+        // order keeps main's path.
         let order = {
             let r = rec.borrow();
-            let primary_ascending =
-                r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only;
-            primary_ascending || (r.temporary && r.key != 0)
-        };
+            r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
+        } || self.in_its_key_measured(st, &host);
         if !part_type
             || !host_type
             || !route
@@ -222,6 +223,37 @@ impl Session {
             .map(|&f| self.default_value(&table.fields[f].ty))
             .collect();
         Ok(Self::same_key(&key, &blank))
+    }
+
+    /// A ListPart over a temporary source without a link, in a second key read descending without marks, on a ListPlus host the
+    /// test's OpenEdit opened, whose OnOpenPage left Rec on a row other than the first, with no Update asked: it opens on that
+    /// row and reads it once before its open read, which then reads as on the primary key ascending (probe PR 2150, codeunit
+    /// 76768 "LT OPL Limit Tests", the same on each supported major: `OpenEdit_ListPlus_Desc_Above1_Below5` `6|O6;P6;P6;P5;P4;
+    /// P3;P2;P1;P6;P7;`, `close` `P6;`, the view 7 to 1; `..._Desc_Above21_Below5` `6|O6;P6;P6;P5;...;P1;P6;P7;...;P26;`;
+    /// `..._Desc_Above2_Below21` `22|O22;P22;P22;P21;...;P3;P22;P23;P24;`; review of runner PR 10543, round 4, HIGH 3). The
+    /// read before is `open_on_rec_moved_by_onopenpage`'s for a temporary source in another key. The second key ascending, a
+    /// CardPart and the ask are not measured: main's path.
+    fn in_its_key_measured(&self, st: &St, host: &St) -> bool {
+        let list_part = matches!(
+            &self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Other(t)) if t == "listpart"
+        );
+        let list_plus = matches!(
+            self.engine.object_facts[host.borrow().object as usize].page_type,
+            Some(al_ir::PageType::ListPlus)
+        );
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        list_part
+            && list_plus
+            && host.borrow().test_open_edit()
+            && !st.borrow().refresh.asked()
+            && r.temporary
+            && r.key != 0
+            && r.adhoc.is_none()
+            && !r.ascending
+            && r.field_descending == 0
+            && !r.marked_only
     }
 
     /// The open read of a part on the row its OnOpenPage left Rec on, as `open_part_on_host_row`. A part without

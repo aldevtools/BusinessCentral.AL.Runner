@@ -2,11 +2,12 @@
 // of its own: the limits of the states probe PRs 2071 and 2119 measured (review of runner PR 10543, round 3, HIGH 1, 2, 3, 6
 // and 7). Each test expects BC's values, the same on each supported major (run 48766124596); the checker 70576 stands in for
 // the corpus Probe Observer. Main reads each part from its first row. The head opens it on the row its OnOpenPage (or the
-// subscriber) left Rec on, but over a key read descending, where main's refusal of a temporary list in another key stays.
+// subscriber) left Rec on; over a second key read descending it reads that row once more first (round 4, HIGH 3).
 // The last tests are HIGH 4's: the part's asked procedure changes its rows, their values or its view before Update(false).
 // The ask runs before the part's open read (BC logs U(G) before the part's first P), so the open read and the second read read
 // the rows as the ask left them, as the editable part's cell measured for a modified row (U(G);M2;P2;...). The head keeps the
-// rows of the open read and refuses a second read over others. Nothing is asserted: BC's logs of these rows are not measured.
+// row, the view and the store's change counter of the open read, and refuses a second read after any of them changed. Nothing
+// is asserted: BC's logs of these rows are not measured.
 
 // The days of host row A the stored parts show (a copy of the corpus table "LT OPF Stored Day").
 table 70572 "NB534L Stored Day"
@@ -1895,8 +1896,7 @@ page 70599 "NB534L Change Host"
     end;
 }
 
-// The cells over a key read descending: main's refusal of a temporary list in another key stays on the head. A codeunit of
-// their own, run after the others: the tests after a refused one are flagged.
+// The cells over a second key read descending.
 codeunit 70577 "NB534L Desc Tests"
 {
     Subtype = Test;

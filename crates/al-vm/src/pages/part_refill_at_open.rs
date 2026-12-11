@@ -158,17 +158,13 @@ impl Session {
             let p = part.borrow();
             p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
         } && match opened_on {
-            // The same row and the same rows of the view, in their order and with their values (review of runner PR 10543,
-            // round 3, HIGH 4: a count let a second read run over other rows).
-            Some((key, rows)) => {
+            // The same row, the same view and no write to the store since (review of runner PR 10543, round 3, HIGH 4: a count
+            // let a second read run over other rows; round 4, MED 1: told without reading a row).
+            Some(opened) => {
                 let rec = self.page_rec(&part);
-                let now = self.view_rows(&rec, usize::MAX)?;
-                Self::same_key(&key, &self.row_key(&rec)?)
-                    && now.len() == rows.len()
-                    && now
-                        .iter()
-                        .zip(&rows)
-                        .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)))
+                Self::same_key(&opened.key, &self.row_key(&rec)?)
+                    && self.store_changes(&rec) == opened.changes
+                    && Self::same_view(&rec.borrow(), &opened.view)
             }
             None => false,
         };
