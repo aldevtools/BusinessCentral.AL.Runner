@@ -671,14 +671,16 @@ codeunit 51481 "NB10489 Tests"
     end;
 
     // Rows host rows by OpenEdit, the part's Next to day 31 first when PartNext; then the test changes what the part's procedure
-    // asks (Updates Update(Saves), the rows kept when KeepRows) and moves the host: Next ('NEXT'), Next twice ('NEXTTWICE'),
-    // GoToRecord to the row it stands on ('SAME') or to the second row ('SECOND'); then Close. Moves gets each move's answer,
-    // the rows shown and the reads; Closes the reads of the Close.
-    local procedure MoveAfterAsk(Rows: Integer; PartNext: Boolean; Updates: Integer; Saves: Boolean; KeepRows: Boolean; Move: Text; var Moves: Text; var Closes: Text)
+    // asks (Updates Update(Saves), the rows kept when KeepRows) and makes the Steps, separated by '/': the host's Next ('NEXT'),
+    // Previous, First or Last, GoToRecord to the row it stands on ('SAME'), to the second row ('SECOND') or to a row the table
+    // does not hold ('MISSING'), GoToKey to the second row ('GOTOKEY'); the part's Next, Previous, First or Last ('PARTNEXT',
+    // ...), Next 19 times ('PARTNEXT19') or Previous 21 times ('PARTPREVIOUS21'); then Close. Moves gets each step's answer
+    // (for a part step how many landed), the rows shown and the reads, '/' between steps; Closes the reads of the Close.
+    local procedure MoveAfterAsk(Rows: Integer; PartNext: Boolean; Updates: Integer; Saves: Boolean; KeepRows: Boolean; Steps: Text; var Moves: Text; var Closes: Text)
     var
-        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
+        Step: Text;
     begin
         Seed(Rows, 1, false);
         Host.OpenEdit();
@@ -686,23 +688,77 @@ codeunit 51481 "NB10489 Tests"
         if PartNext then
             Check('partnext', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
         Walker.SetAsk(Updates, Saves, KeepRows);
-        case Move of
-            'SAME', 'SECOND':
-                begin
-                    if Move = 'SAME' then
-                        HostRow.Get('A')
-                    else
-                        HostRow.Get('B');
-                    Moves := Format(Host.GoToRecord(HostRow));
-                end;
+        Moves := '';
+        foreach Step in Steps.Split('/') do begin
+            if Moves <> '' then
+                Moves += '/';
+            if Step.StartsWith('PART') then
+                Moves += Format(PartStep(Host, Step))
             else
-                Moves := Format(Host.Next());
+                Moves += HostStep(Host, Step);
+            Moves += '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
         end;
-        Moves += '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
-        if Move = 'NEXTTWICE' then
-            Moves += '/' + Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take();
         Host.Close();
         Closes := Walker.Take();
+    end;
+
+    local procedure HostStep(var Host: TestPage "NB10489 List Host"; Step: Text): Text
+    var
+        HostRow: Record "NB10489 Day Host";
+    begin
+        case Step of
+            'SAME', 'SECOND', 'MISSING':
+                begin
+                    case Step of
+                        'SAME':
+                            HostRow.Get('A');
+                        'SECOND':
+                            HostRow.Get('B');
+                        else
+                            HostRow.Code := 'Z';
+                    end;
+                    exit(Format(Host.GoToRecord(HostRow)));
+                end;
+            'GOTOKEY':
+                exit(Format(Host.GoToKey('B')));
+            'PREVIOUS':
+                exit(Format(Host.Previous()));
+            'FIRST':
+                exit(Format(Host.First()));
+            'LAST':
+                exit(Format(Host.Last()));
+            else
+                exit(Format(Host.Next()));
+        end;
+    end;
+
+    // The part's step: how many of its moves landed.
+    local procedure PartStep(var Host: TestPage "NB10489 List Host"; Step: Text) Landed: Integer
+    var
+        i: Integer;
+    begin
+        case Step of
+            'PARTNEXT19':
+                for i := 1 to 19 do
+                    if Host.Lines.Next() then
+                        Landed += 1;
+            'PARTPREVIOUS21':
+                for i := 1 to 21 do
+                    if Host.Lines.Previous() then
+                        Landed += 1;
+            'PARTPREVIOUS':
+                if Host.Lines.Previous() then
+                    Landed := 1;
+            'PARTFIRST':
+                if Host.Lines.First() then
+                    Landed := 1;
+            'PARTLAST':
+                if Host.Lines.Last() then
+                    Landed := 1;
+            else
+                if Host.Lines.Next() then
+                    Landed := 1;
+        end;
     end;
 
     // The part's Next (Forward) or Previous Times times after the second read, by OpenEdit or OpenView of one host row, then
@@ -861,7 +917,7 @@ codeunit 51481 "NB10489 Tests"
         Moves: Text;
         Closes: Text;
     begin
-        MoveAfterAsk(3, false, 1, true, false, 'NEXTTWICE', Moves, Closes);
+        MoveAfterAsk(3, false, 1, true, false, 'NEXT/NEXT', Moves, Closes);
         Check('hostnext', Moves, 'Yes|B|30|' + Refill() + '/Yes|C|30|' + Refill());
         Check('close', Closes, 'R30;');
     end;
@@ -872,7 +928,7 @@ codeunit 51481 "NB10489 Tests"
         Moves: Text;
         Closes: Text;
     begin
-        MoveAfterAsk(3, false, 2, false, false, 'NEXTTWICE', Moves, Closes);
+        MoveAfterAsk(3, false, 2, false, false, 'NEXT/NEXT', Moves, Closes);
         Check('hostnext', Moves, 'Yes|B|30|' + Refill() + '/Yes|C|30|' + Refill());
         Check('close', Closes, 'R30;');
     end;
@@ -1053,6 +1109,151 @@ codeunit 51481 "NB10489 Tests"
         PartMovesThenClose(false, false, 22, Moves, Closes);
         Check('previous', Moves, '21|9|' + StepUp());
         Check('close', Closes, 'R9;');
+    end;
+
+    // Review of runner PR 10509, third pass, round 4, HIGH 1: each other host move with the part's rows kept (probe PR 2158
+    // OpenEdit_<move>_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_, the same on
+    // each supported major). Want holds the steps' answers with '#' for each host read: no Update reads nothing of the part
+    // (U(G);), one Update(true) and two Update(false) refill it once per host read; Close reads R30;.
+    local procedure CheckKeptRows(Rows: Integer; Steps: Text; Want: Text)
+    var
+        Moves: Text;
+        Closes: Text;
+    begin
+        MoveAfterAsk(Rows, false, 0, false, true, Steps, Moves, Closes);
+        Check(Steps + ' no update', Moves, Want.Replace('#', 'U(G);'));
+        Check('close', Closes, 'R30;');
+        MoveAfterAsk(Rows, false, 1, true, true, Steps, Moves, Closes);
+        Check(Steps + ' update true', Moves, Want.Replace('#', Refill()));
+        Check('close', Closes, 'R30;');
+        MoveAfterAsk(Rows, false, 2, false, true, Steps, Moves, Closes);
+        Check(Steps + ' two updates', Moves, Want.Replace('#', Refill()));
+        Check('close', Closes, 'R30;');
+    end;
+
+    [Test]
+    procedure OpenEdit_ThreeHostRows_HostNextTwiceKeepsRows()
+    begin
+        CheckKeptRows(3, 'NEXT/NEXT', 'Yes|B|30|#/Yes|C|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordSameRowKeepsRows()
+    begin
+        CheckKeptRows(2, 'SAME', 'Yes|A|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordMissingRowKeepsRows()
+    begin
+        CheckKeptRows(2, 'MISSING', 'No|A|30|###');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToKeyKeepsRows()
+    begin
+        CheckKeptRows(2, 'GOTOKEY', 'Yes|B|30|##');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextThenPreviousKeepsRows()
+    begin
+        CheckKeptRows(2, 'NEXT/PREVIOUS', 'Yes|B|30|#/Yes|A|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextThenFirstKeepsRows()
+    begin
+        CheckKeptRows(2, 'NEXT/FIRST', 'Yes|B|30|#/Yes|A|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostLastKeepsRows()
+    begin
+        CheckKeptRows(2, 'LAST', 'Yes|B|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostFirstKeepsRows()
+    begin
+        CheckKeptRows(2, 'FIRST', 'Yes|A|30|#');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostPreviousKeepsRows()
+    begin
+        CheckKeptRows(2, 'PREVIOUS', 'No|A|30|');
+    end;
+
+    [Test]
+    procedure OpenEdit_OneHostRow_HostNextKeepsRows()
+    begin
+        CheckKeptRows(1, 'NEXT', 'No|A|30|');
+    end;
+
+    // HIGH 2: the part's moves after a host Next or GoToRecord to the second row whose read asks no Update, the part's rows
+    // emptied or kept (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_Then<part move>_ThenClose, its _KeepsRows_ twin and the
+    // same for OpenEdit_HostGoToRecordSecondRow_): the part moves as it did before the host move, on each supported major.
+    // The host read itself reads nothing of the part with the rows kept; with them emptied BC 29 refills it and BC 27 and 28
+    // read nothing (#if BC29PLUS there; al-version host_move_refills_emptied_part), so this takes either. The part's Last:
+    // codeunit "NB10489 Refused Tests".
+    local procedure CheckPartAfterNoAsk(PartStep: Text; Want: Text; WantClose: Text)
+    var
+        Moves: Text;
+        Closes: Text;
+        HostWant: Text;
+        Refilled: Text;
+        Second: Boolean;
+        KeepRows: Boolean;
+        Cell: Integer;
+    begin
+        for Cell := 0 to 3 do begin
+            Second := Cell >= 2;
+            KeepRows := Cell mod 2 = 1;
+            if Second then begin
+                MoveAfterAsk(2, false, 0, false, KeepRows, 'SECOND/' + PartStep, Moves, Closes);
+                HostWant := 'Yes|B|30|U(G);U(G);';
+                Refilled := 'Yes|B|30|' + Refill() + Refill();
+            end else begin
+                MoveAfterAsk(2, false, 0, false, KeepRows, 'NEXT/' + PartStep, Moves, Closes);
+                HostWant := 'Yes|B|30|U(G);';
+                Refilled := 'Yes|B|30|' + Refill();
+            end;
+            if not KeepRows and (Moves <> HostWant + '/' + Want) then
+                HostWant := Refilled;
+            Check(PartStep, Moves, HostWant + '/' + Want);
+            Check('close', Closes, WantClose);
+        end;
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_NoAskThenPartNext()
+    begin
+        CheckPartAfterNoAsk('PARTNEXT', '1|B|31|', 'R31;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_NoAskThenPartPrevious()
+    begin
+        CheckPartAfterNoAsk('PARTPREVIOUS', '1|B|29|', 'R29;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_NoAskThenPartFirst()
+    begin
+        CheckPartAfterNoAsk('PARTFIRST', '1|B|1|R30;R10;' + StepUp(), '');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_NoAskThenPartNext19Times()
+    begin
+        CheckPartAfterNoAsk('PARTNEXT19', '19|B|49|' + ReadOn(), 'R49;');
+    end;
+
+    [Test]
+    procedure OpenEdit_TwoHostRows_NoAskThenPartPrevious21Times()
+    begin
+        CheckPartAfterNoAsk('PARTPREVIOUS21', '20|B|10|' + StepUp(), 'R10;');
     end;
 
     // Round 1: the test opens no TestPage itself (RunModal), so no cell.

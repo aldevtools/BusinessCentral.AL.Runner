@@ -238,6 +238,15 @@ impl Session {
     ///   `OpenEdit_EmptyPart`, `OpenEdit_HostOwnUpdateAfterPart`, `OpenEdit_HostOwnUpdateBeforePart`
     ///   (PartOpenReadsTwiceOpenPage.al) and `OpenEdit_Open` (PartRefillFromHostVariable.al); review of runner PR 10509, third
     ///   pass, round 2, HIGH 3).
+    /// - On the cell whose host's moves were measured, the part's Next, Previous and First after a host Next or GoToRecord to
+    ///   the second row whose read asked no `Update`, with the part's rows emptied or kept: they read as before the host move,
+    ///   on each supported major, whether that read refilled the part or read nothing of it (probe PR 2158
+    ///   pages/parts/PartOpenReadsTwiceAfterCalls.al `OpenEdit_HostNext_AsksNoUpdate_ThenPartNext_ThenClose` `Lines.Next`
+    ///   `1|31|`, `close` `R31;`; `.._ThenPartPrevious_..` `1|29|`, `R29;`; `.._ThenPartFirst_..`
+    ///   `1|1|R30;R10;N(-1)=-1:9;R9;...;N(-1)=0:1;`, an empty `close`; `.._ThenPartNext19Times_..` `19|49|R48;R49;...`,
+    ///   `R49;`; `.._ThenPartPrevious21Times_..` `20|10|N(-1)=-1:9;...`, `R10;`; their `_KeepsRows_` twins and the same for
+    ///   `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_`; review of runner PR 10509, third pass, round 4, HIGH 2). The
+    ///   part's Last there is main's refusal (`held_above.rs`), as on every cell.
     /// - The part's GoToKey that landed, on the cell whose host's moves were measured (`OpenEdit_PartGoToKey_ThenClose`): no
     ///   other cell measured it.
     /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`), anywhere: the host's First, Last, Next,

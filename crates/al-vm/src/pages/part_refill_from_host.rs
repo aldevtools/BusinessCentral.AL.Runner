@@ -314,10 +314,14 @@ impl Session {
             // `OpenEdit_PartNextThenHostNext_AsksTwoUpdateTrue_KeepsRows_ThenClose` `Next`
             // `Yes|B|31|U(G);R31;F(=>)=Y:31;W31;`, `close` `R31;`). How many asks is no shape. Asks that mix
             // `Update(true)` and `Update(false)` were not measured (no cell's procedure makes them): main's path runs,
-            // and the move's reads of its parts read the part as on main. With no ask, a read that kept the part's rows
-            // reads nothing of the part on each supported major, and the move's reads of its parts leave it alone too
-            // (probe PR 2146 `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)`
-            // `Yes|B|30|U(G);U(G);`, `close` `R30;`); one that emptied them refills it or reads nothing as the major
+            // and the move's reads of its parts read the part as on main. With the rows kept the asks read as above on
+            // every host move the cells made (probe PR 2158 `OpenEdit_<move>_Asks{UpdateTrue,TwoUpdates}_KeepsRows_ThenClose`,
+            // the same on each supported major). With no ask, a read that kept the part's rows reads nothing of the part on
+            // each supported major and on every move, and the move's reads of its parts leave it alone too (probe PR 2146
+            // `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)` `Yes|B|30|U(G);U(G);`,
+            // `close` `R30;`; probe PR 2158 `OpenEdit_<move>_AsksNoUpdate_KeepsRows_ThenClose`, `OpenEdit_HostGoToKey_..`
+            // `GoToKey(B)` `Yes|B|30|U(G);U(G);`, `OpenEdit_HostGoToRecordSameRow_..` `GoToRecord(A)` `Yes|A|30|U(G);`,
+            // `OpenEdit_HostPrevious_..` `No|A|30|`); one that emptied them refills it or reads nothing as the major
             // decides (`al_version::host_move_refills_emptied_part`, probe PR 2126 `..AsksNoUpdate`, probe PR 2146
             // `OpenEdit_<move>_AsksNoUpdate_ThenClose`). Any other write to the part's rows (no cell's procedure makes
             // one) was not measured either.
