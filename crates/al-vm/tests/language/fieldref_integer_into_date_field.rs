@@ -10,12 +10,12 @@
 //! (FvcIntegerIntoDateSteps.al:52-319) measured six steps between the Open and the write in both frames with the same
 //! answer, so the record state and the steps are no fact. Corpus PR 2088 (FvcOptionMemberVariantIntoDate.al:121-397)
 //! measured a Variant filled with an Option member constant: it holds the Integer 1 and writes as it. Corpus PR 2097
-//! (FvcVariantIntegerSourcesIntoDate.al:168-1437 at 781720a7, open draft) measured nine other sources of the Integer in
+//! (FvcVariantIntegerSourcesIntoDate.al:168-1437, merged as c44561ee) measured nine other sources of the Integer in
 //! the Variant (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a
 //! Variant reassigned after an Option or in the TryFunction) with the same answer, and corpus PR 2099
-//! (FvcVariantIntegerSourcesIntoDate2.al:136-864 at 0b6f2dcd, open draft) five more (a Variant copied from a Variant,
+//! (FvcVariantIntegerSourcesIntoDate2.al:136-864, merged as 3dab68aa) five more (a Variant copied from a Variant,
 //! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Corpus PR 2112
-//! (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, open draft) measured six more with the same answer (`Time - Time`,
+//! (FvcVariantIntegerSourcesIntoDate3.al:167-1223, merged as 96e19e10) measured six more with the same answer (`Time - Time`,
 //! Byte and Char arithmetic, a procedure's Variant, a `var` parameter's Variant) and `DateTime - DateTime`, which holds a
 //! Duration and keeps main's answer. Every other operand, value, field,
 //! record kind, frame, major and session keeps main's answer.
@@ -2046,10 +2046,11 @@ fn a_variant_holding_no_integer_keeps_mains_answer() {
     }
 }
 
-/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al:152-266: `V := T2 - T1` of two
-/// Times one millisecond apart holds the Integer 1 (IsInteger Yes, Format 1) and its four writes give the typed Integer's
-/// answers: from BC 28 the date-format error of '1' (Evaluate:Conversion), flagged; on BC 27 main's NavInteger conversion
-/// error, unflagged; the TryFunction returns false and the field stays blank.
+/// Corpus PR 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head
+/// 9c0f403b), FvcVariantIntegerSourcesIntoDate3.al:167-326: `V := T2 - T1` of two Times one millisecond apart holds the
+/// Integer 1 (IsInteger Yes, Format 1) and its four writes give the typed Integer's answers: from BC 28 the date-format
+/// error of '1' (Evaluate:Conversion), flagged; on BC 27 main's NavInteger conversion error, unflagged; the TryFunction
+/// returns false and the field stays blank.
 #[test]
 fn a_time_difference_in_a_variant_is_served_as_its_integer_in_both_frames() {
     let got = al_testkit::run_with(
@@ -2085,10 +2086,11 @@ fn a_time_difference_in_a_variant_is_served_as_its_integer_in_both_frames() {
     }
 }
 
-/// Corpus draft PR 2112 (at 40f13a22, observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al:267-381: `V := DT2 - DT1` of
-/// two DateTimes one millisecond apart holds a Duration (IsInteger No, Format '1 millisecond'). The entry reads only an
-/// Integer, so its four writes keep main's Duration answer, unflagged, which is BC's: from BC 28 the date-format error of
-/// '1 millisecond' (Evaluate:Conversion), on BC 27 the NavDuration conversion error; the field stays blank.
+/// Corpus PR 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head
+/// 9c0f403b), FvcVariantIntegerSourcesIntoDate3.al:328-488: `V := DT2 - DT1` of two DateTimes one millisecond apart
+/// holds a Duration (IsInteger No, Format '1 millisecond'). The entry reads only an Integer, so its four writes keep
+/// main's Duration answer, unflagged, which is BC's: from BC 28 the date-format error of '1 millisecond'
+/// (Evaluate:Conversion), on BC 27 the NavDuration conversion error; the field stays blank.
 #[test]
 fn a_datetime_difference_in_a_variant_is_a_duration_the_entry_does_not_serve() {
     let got = al_testkit::run_with(

@@ -250,18 +250,20 @@ pub struct FieldWrite {
 /// Both frames measured the same values, so one match serves both. A Variant is served by the Integer 0, 1 or 31 it
 /// holds when written, whatever filled it. The measured sources: a literal (corpus PRs 1629 and 1984 above); the member
 /// constant B of a local option and of a record Option field, corpus PR 2088 (merged at 245ca3a4, not yet pinned),
-/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (open draft, at 781720a7, observe run
-/// 48495340149, assert run 48504322887), FvcVariantIntegerSourcesIntoDate.al:168-1437: a typed Integer local (1 and
-/// 31), `I * 1`, a stored row's Integer field, an Integer procedure result, `FieldRef.Value` of an Integer field,
-/// `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction reassigns to
-/// 1 (that frame only); and five more, corpus PR 2099 (open draft, at 0b6f2dcd, observe run 48511532335, assert run
-/// 48528383985), FvcVariantIntegerSourcesIntoDate2.al:136-864: a Variant copied from a Variant, `List.Get`,
-/// `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`; and six more, corpus PR 2112 (open draft, at 40f13a22,
-/// observe run 48624570516), FvcVariantIntegerSourcesIntoDate3.al:152-883: `Time - Time`, `Byte + 0`, `Byte * 1`, `Char + 0`, a
+/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (merged as c44561ee, not yet pinned; observe
+/// run 48495340149, assert run 48504322887 at its head 781720a7), FvcVariantIntegerSourcesIntoDate.al:168-1437: a typed
+/// Integer local (1 and 31), `I * 1`, a stored row's Integer field, an Integer procedure result, `FieldRef.Value` of an
+/// Integer field, `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction
+/// reassigns to 1 (that frame only); and five more, corpus PR 2099 (merged as 3dab68aa, not yet pinned; observe run
+/// 48511532335, assert run 48528383985 at its head 0b6f2dcd), FvcVariantIntegerSourcesIntoDate2.al:136-864: a Variant
+/// copied from a Variant, `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`; and six more, corpus PR
+/// 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head 9c0f403b),
+/// FvcVariantIntegerSourcesIntoDate3.al:167-326 and :490-1223: `Time - Time`, `Byte + 0`, `Byte * 1`, `Char + 0`, a
 /// Variant returned by a procedure and one filled through a `var` parameter. Each holds an Integer at the write and
 /// writes as the typed Integer does. `DateTime - DateTime` holds a Duration in BC and in the runner (the same file
-/// :267-381, IsDuration Yes, Format '1 millisecond'), no `Value::Integer`, so this answer does not take it. The
-/// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (the same file :866-1011; al-runner issue 10643):
+/// :328-488, IsDuration Yes, Format '1 millisecond'), no `Value::Integer`, so this answer does not take it. The
+/// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (FvcVariantIntegerSourcesIntoDate2.al:866-1011;
+/// al-runner issue 10643):
 /// the match takes it, and from BC 28 BC writes that Decimal 1 as the Integer 1 (the same cells); on BC 27, where BC's
 /// error names NavDecimal, `from28` is false and nothing is served. An Option variable and
 /// an Enum fill a Variant with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option

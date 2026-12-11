@@ -7,15 +7,16 @@
 // statements: 0, 1 and 31, typed and in a Variant, as an asserterror in the test method right after RR.Field on a fresh
 // RecordRef.Open. Corpus PR 2088 (merged at 245ca3a4, FvcOptionMemberVariantIntoDate.al:121-397) measured a Variant filled
 // with an Option member constant, the record's (V := Row.O::B) or a local option's (V := LocalO::B): it holds the Integer 1
-// and its write gives the same answers (OptionMember_ tests). Corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al at
-// 781720a7, observe run 48495340149, assert run 48504322887) measured nine other sources of the Integer (a typed Integer,
-// an expression, a stored field, a procedure result, FieldRef.Value, Row.O::A, a Variant reassigned after an Option or
-// inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Corpus draft PR 2099
-// (FvcVariantIntegerSourcesIntoDate2.al at 0b6f2dcd, observe run 48511532335, assert run 48528383985) measured five more
-// the same way: a Variant copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Corpus draft
-// PR 2112 (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, observe run 48624570516) six more: Time - Time, Byte + 0,
-// Byte * 1, Char + 0, a Variant returned by a procedure and one filled through a var parameter; DateTime - DateTime holds a
-// Duration there, whose write keeps main's answer (Same_VariantDateTimeDifference_TryFunction). Head gives
+// and its write gives the same answers (OptionMember_ tests). Corpus PR 2097 (merged as c44561ee,
+// FvcVariantIntegerSourcesIntoDate.al, observe run 48495340149, assert run 48504322887) measured nine other sources of the
+// Integer (a typed Integer, an expression, a stored field, a procedure result, FieldRef.Value, Row.O::A, a Variant reassigned
+// after an Option or inside the TryFunction): each writes as the Integer does (Reached_Variant tests). Corpus PR 2099
+// (merged as 3dab68aa, FvcVariantIntegerSourcesIntoDate2.al, observe run 48511532335, assert run 48528383985) measured five
+// more the same way: a Variant copied from a Variant, List.Get, Dictionary.Get, JsonValue.AsInteger and Date - Date. Corpus
+// PR 2112 (merged as 96e19e10, FvcVariantIntegerSourcesIntoDate3.al:167-1223, observe run 48624570516, assert run
+// 48645143061) six more, each in both frames and by both calls: Time - Time, Byte + 0, Byte * 1, Char + 0, a Variant
+// returned by a procedure and one filled through a var parameter; DateTime - DateTime holds a Duration there, whose write
+// keeps main's answer (Same_VariantDateTimeDifference_ tests). Head gives
 // the error on BC 28 and 29, typed and in a Variant, flagged with fieldref-value-integer-into-date; BC 27 keeps main's
 // conversion error on every test. A Variant that holds no Integer (Same_Variant tests) keeps main's answer.
 // Step_ tests mirror corpus PR 2021 (FvcIntegerIntoDateSteps.al:65-607 at 9cc33b52): six steps between the Open and the
@@ -180,6 +181,28 @@ codeunit 50333 "FND Lib"
         Expect(Want);
         if Format(FR.Value, 0, 9) <> After then
             Error('after: got [%1], want [%2]', Format(FR.Value, 0, 9), After);
+    end;
+
+    // The write of a Variant whose Format is `T` failed with one of the two answers corpus PR 2112 asserts, text and code
+    // together (FvcVariantIntegerSourcesIntoDate3.al:219-225 for an Integer, :381-387 for a Duration): from BC 28 the
+    // date-format error of `T` (Evaluate:Conversion), on BC 27 the conversion error of `NavType` (Conversion); and the field
+    // stays blank. This app is compiled once for every major and gets no BC<n>PLUS symbol, so it accepts either pair; which
+    // major gives which is checked by the Rust tests and by the 2112 file run as an app.
+    procedure ExpectWrite(T: Text; NavType: Text; var FR: FieldRef)
+    var
+        Want: Text;
+    begin
+        if GetLastErrorCode() = 'Evaluate:Conversion' then
+            Want := DateText(T)
+        else
+            if GetLastErrorCode() = 'Conversion' then
+                Want := StrSubstNo('Unable to convert from Microsoft.Dynamics.Nav.Runtime.%1 to System.DateTime.', NavType)
+            else
+                Error('code: got [%1]', GetLastErrorCode());
+        if GetLastErrorText() <> Want then
+            Error('got [%1] (%2), want [%3]', GetLastErrorText(), GetLastErrorCode(), Want);
+        if Format(FR.Value, 0, 9) <> '' then
+            Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 }
 
@@ -2078,9 +2101,9 @@ codeunit 50331 "FND Tests"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Other sources of the Integer in the Variant, in the shape of corpus draft PR 2097 (FvcVariantIntegerSourcesIntoDate.al
-    // at 781720a7): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1 after
-    // an Option, and a Variant copied from another Variant, which corpus draft PR 2099 (at 0b6f2dcd) wrote with the value 1
+    // Other sources of the Integer in the Variant, in the shape of corpus PR 2097 (FvcVariantIntegerSourcesIntoDate.al,
+    // merged as c44561ee): a typed Integer, an Integer expression, a stored Integer field, Row.O::A, a Variant reassigned to 1
+    // after an Option, and a Variant copied from another Variant, which corpus PR 2099 (merged as 3dab68aa) wrote with the value 1
     // (here 31, a value 2097 wrote typed). The write reads only the Integer the Variant holds, so head serves each. No
     // Reached_ test for `Dec div 1`: BC's Variant holds a Decimal there and the runner's an Integer (al-runner issue
     // 10643); on BC 27 main and head both answer NavInteger where BC names NavDecimal.
@@ -2200,11 +2223,12 @@ codeunit 50331 "FND Tests"
             Error('after: got [%1]', Format(FR.Value, 0, 9));
     end;
 
-    // Six more sources of the Integer 1 in the Variant, in the shape of corpus draft PR 2112
-    // (FvcVariantIntegerSourcesIntoDate3.al:152-883 at 40f13a22, observe run 48624570516): Time - Time one millisecond apart, Byte + 0, Byte * 1, Char + 0, a Variant
-    // returned by a procedure and a Variant filled through a var parameter. BC holds the Integer 1 for each and writes it as
-    // the typed Integer; the runner holds the Integer 1 too, so head serves each. DateTime - DateTime holds a Duration:
-    // Same_VariantDateTimeDifference_TryFunction in "FND Variant Same Tests".
+    // Six more sources of the Integer 1 in the Variant, in the shape of corpus PR 2112 (merged as 96e19e10, observe run
+    // 48624570516, assert run 48645143061; FvcVariantIntegerSourcesIntoDate3.al:167-326 and :490-1223): Time - Time one
+    // millisecond apart, Byte + 0, Byte * 1, Char + 0, a Variant returned by a procedure and a Variant filled through a var
+    // parameter, each written in both frames (a used TryFunction, a lone asserterror) and by both calls (:= V and Value(V)).
+    // BC holds the Integer 1 for each and writes it as the typed Integer; the runner holds the Integer 1 too, so head serves
+    // each. DateTime - DateTime holds a Duration: the Same_VariantDateTimeDifference_ tests in "FND Variant Same Tests".
     local procedure GetV(): Variant
     var
         I: Integer;
@@ -2221,6 +2245,30 @@ codeunit 50331 "FND Tests"
         V := I;
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:196-228.
+    [Test]
+    procedure Reached_VariantTimeDifference_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        T1: Time;
+        T2: Time;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        T1 := 080000T;
+        T2 := T1 + 1;
+        V := T2 - T1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:230-262.
     [Test]
     procedure Reached_VariantTimeDifference_TryFunction_Value()
     var
@@ -2238,9 +2286,94 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         Ok := TryVar(FR, 'value', V);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:264-294.
+    [Test]
+    procedure Reached_VariantTimeDifference_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        T1: Time;
+        T2: Time;
+        V: Variant;
+    begin
+        T1 := 080000T;
+        T2 := T1 + 1;
+        V := T2 - T1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:296-326.
+    [Test]
+    procedure Reached_VariantTimeDifference_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        T1: Time;
+        T2: Time;
+        V: Variant;
+    begin
+        T1 := 080000T;
+        T2 := T1 + 1;
+        V := T2 - T1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:517-547.
+    [Test]
+    procedure Reached_VariantByteAdd_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        B := 1;
+        V := B + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:549-579.
+    [Test]
+    procedure Reached_VariantByteAdd_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        B := 1;
+        V := B + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:581-609.
     [Test]
     procedure Reached_VariantByteAdd_AssertError_Assign()
     var
@@ -2255,11 +2388,28 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         asserterror FR.Value := V;
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:611-639.
+    [Test]
+    procedure Reached_VariantByteAdd_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+    begin
+        B := 1;
+        V := B + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:668-698.
     [Test]
     procedure Reached_VariantByteMultiply_TryFunction_Assign()
     var
@@ -2275,9 +2425,129 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         Ok := TryVar(FR, 'assign', V);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:700-730.
+    [Test]
+    procedure Reached_VariantByteMultiply_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        B := 1;
+        V := B * 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:732-760.
+    [Test]
+    procedure Reached_VariantByteMultiply_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+    begin
+        B := 1;
+        V := B * 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:762-790.
+    [Test]
+    procedure Reached_VariantByteMultiply_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        B: Byte;
+        V: Variant;
+    begin
+        B := 1;
+        V := B * 1;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:819-849.
+    [Test]
+    procedure Reached_VariantCharAdd_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        C: Char;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        C := 1;
+        V := C + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:851-881.
+    [Test]
+    procedure Reached_VariantCharAdd_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        C: Char;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        C := 1;
+        V := C + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:883-911.
+    [Test]
+    procedure Reached_VariantCharAdd_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        C: Char;
+        V: Variant;
+    begin
+        C := 1;
+        V := C + 0;
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:913-941.
     [Test]
     procedure Reached_VariantCharAdd_AssertError_Value()
     var
@@ -2292,11 +2562,29 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         asserterror FR.Value(V);
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:968-996.
+    [Test]
+    procedure Reached_VariantProcedureVariant_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        V := GetV();
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:998-1026.
     [Test]
     procedure Reached_VariantProcedureVariant_TryFunction_Value()
     var
@@ -2310,9 +2598,82 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         Ok := TryVar(FR, 'value', V);
-        Lib.Check(Ok, Lib.DateText('1'), FR, '');
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
+    // FvcVariantIntegerSourcesIntoDate3.al:1028-1054.
+    [Test]
+    procedure Reached_VariantProcedureVariant_AssertError_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := GetV();
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:1056-1082.
+    [Test]
+    procedure Reached_VariantProcedureVariant_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        V := GetV();
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:1109-1137.
+    [Test]
+    procedure Reached_VariantVarParameter_TryFunction_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        Fill(V);
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'assign', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:1139-1167.
+    [Test]
+    procedure Reached_VariantVarParameter_TryFunction_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        Fill(V);
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:1169-1195.
     [Test]
     procedure Reached_VariantVarParameter_AssertError_Assign()
     var
@@ -2325,9 +2686,23 @@ codeunit 50331 "FND Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         asserterror FR.Value := V;
-        Lib.Expect(Lib.DateText('1'));
-        if Format(FR.Value, 0, 9) <> '' then
-            Error('after: got [%1]', Format(FR.Value, 0, 9));
+        Lib.ExpectWrite('1', 'NavInteger', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:1197-1223.
+    [Test]
+    procedure Reached_VariantVarParameter_AssertError_Value()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        V: Variant;
+    begin
+        Fill(V);
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1', 'NavInteger', FR);
     end;
 
     // A lone asserterror and a used TryFunction in the OnRun of a Codeunit.Run whose result is used.
@@ -3034,13 +3409,14 @@ codeunit 50335 "FND Variant Same Tests"
         VariantNoInteger('enum_literal', 'try');
     end;
 
-    // DateTime - DateTime one millisecond apart: BC's Variant holds a Duration (IsDuration Yes, Format '1 millisecond'), and
-    // its write gives the date-format error of '1 millisecond' from BC 28, the NavDuration conversion error on BC 27, the
-    // TryFunction returning false and the field blank (corpus draft PR 2112, FvcVariantIntegerSourcesIntoDate3.al:267-381 at
-    // 40f13a22, observe run 48624570516). The runner holds a Duration too; the entry reads only an Integer, so main's
-    // answer, which is BC's, is kept.
+    // DateTime - DateTime one millisecond apart, in both frames and by both calls: BC's Variant holds a Duration (IsDuration
+    // Yes, Format '1 millisecond'; FvcVariantIntegerSourcesIntoDate3.al:328-356), and its write gives the date-format error of
+    // '1 millisecond' (Evaluate:Conversion) from BC 28, the NavDuration conversion error (Conversion) on BC 27, the TryFunction
+    // returning false and the field blank (corpus PR 2112, merged as 96e19e10, observe run 48624570516, assert run
+    // 48645143061). The runner holds a Duration too; the entry reads only an Integer, so main's answer, which is BC's, is kept.
+    // FvcVariantIntegerSourcesIntoDate3.al:358-390.
     [Test]
-    procedure Same_VariantDateTimeDifference_TryFunction()
+    procedure Same_VariantDateTimeDifference_TryFunction_Assign()
     var
         Lib: Codeunit "FND Lib";
         RR: RecordRef;
@@ -3059,7 +3435,81 @@ codeunit 50335 "FND Variant Same Tests"
         RR.Open(Database::"FND Row");
         FR := RR.Field(2);
         Ok := TryVar(FR, 'assign', V);
-        Lib.Check(Ok, Lib.DateText('1 millisecond'), FR, '');
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1 millisecond', 'NavDuration', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:392-424.
+    [Test]
+    procedure Same_VariantDateTimeDifference_TryFunction_Value()
+    var
+        Lib: Codeunit "FND Lib";
+        RR: RecordRef;
+        FR: FieldRef;
+        DT1: DateTime;
+        DT2: DateTime;
+        V: Variant;
+        Ok: Boolean;
+    begin
+        DT1 := CreateDateTime(20240101D, 080000T);
+        DT2 := CreateDateTime(20240101D, 080000.001T);
+        V := DT2 - DT1;
+        if not V.IsDuration() or (Format(V) <> '1 millisecond') then
+            Error('held: [%1]', Format(V));
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        Ok := TryVar(FR, 'value', V);
+        if Ok then
+            Error('no error');
+        Lib.ExpectWrite('1 millisecond', 'NavDuration', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:426-456.
+    [Test]
+    procedure Same_VariantDateTimeDifference_AssertError_Assign()
+    var
+        Lib: Codeunit "FND Lib";
+        RR: RecordRef;
+        FR: FieldRef;
+        DT1: DateTime;
+        DT2: DateTime;
+        V: Variant;
+    begin
+        DT1 := CreateDateTime(20240101D, 080000T);
+        DT2 := CreateDateTime(20240101D, 080000.001T);
+        V := DT2 - DT1;
+        if not V.IsDuration() or (Format(V) <> '1 millisecond') then
+            Error('held: [%1]', Format(V));
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value := V;
+        Lib.ExpectWrite('1 millisecond', 'NavDuration', FR);
+    end;
+
+    // FvcVariantIntegerSourcesIntoDate3.al:458-488.
+    [Test]
+    procedure Same_VariantDateTimeDifference_AssertError_Value()
+    var
+        Lib: Codeunit "FND Lib";
+        RR: RecordRef;
+        FR: FieldRef;
+        DT1: DateTime;
+        DT2: DateTime;
+        V: Variant;
+    begin
+        DT1 := CreateDateTime(20240101D, 080000T);
+        DT2 := CreateDateTime(20240101D, 080000.001T);
+        V := DT2 - DT1;
+        if not V.IsDuration() or (Format(V) <> '1 millisecond') then
+            Error('held: [%1]', Format(V));
+        ClearLastError();
+        RR.Open(Database::"FND Row");
+        FR := RR.Field(2);
+        asserterror FR.Value(V);
+        Lib.ExpectWrite('1 millisecond', 'NavDuration', FR);
     end;
 
     [Test]
