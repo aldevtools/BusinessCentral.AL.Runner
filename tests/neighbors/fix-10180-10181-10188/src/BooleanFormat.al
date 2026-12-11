@@ -214,6 +214,182 @@ codeunit 71882 "NSR Boolean Format"
     end;
 
     [Test]
+    procedure StandardFormat5_ThenMonth_Len0_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 0, '<Standard Format,5><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_ThenMonth_Len0_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 0, '<Standard Format,5><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_ThenMonth_Len5_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 5, '<Standard Format,5><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_ThenMonth_Len5_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 5, '<Standard Format,5><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_AfterMonth_Len0_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 0, '<Month><Standard Format,5>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_AfterMonth_Len0_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 0, '<Month><Standard Format,5>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_AfterMonth_Len5_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 5, '<Month><Standard Format,5>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat5_AfterMonth_Len5_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 5, '<Month><Standard Format,5>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_ThenMonth_Len0_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 0, '<Standard Format,2><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_ThenMonth_Len0_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 0, '<Standard Format,2><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_ThenMonth_Len5_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 5, '<Standard Format,2><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_ThenMonth_Len5_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 5, '<Standard Format,2><Month>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_AfterMonth_Len0_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 0, '<Month><Standard Format,2>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_AfterMonth_Len0_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 0, '<Month><Standard Format,2>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_AfterMonth_Len5_1033_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1033);
+        asserterror R := Format(true, 5, '<Month><Standard Format,2>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure StandardFormat2_AfterMonth_Len5_1031_MainsAnswer()
+    var
+        R: Text;
+    begin
+        GlobalLanguage(1031);
+        asserterror R := Format(true, 5, '<Month><Standard Format,2>');
+        Check(GetLastErrorCode(), 'InvalidFormatString');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
     procedure Compose_NumberComma_Served()
     begin
         Check(Format(true, 0, '<Number><Comma,.>'), '1');

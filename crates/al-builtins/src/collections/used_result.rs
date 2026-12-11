@@ -9,11 +9,11 @@
 //!   OldValue and Result as they were (CollSetResult.al:157-379; CollSetResultTypes.al:55-3324). GetRange of no items from the
 //!   index Count + 1 is in range. The last error of a false answer is the list error (text `LIST_INVALID`): code
 //!   ArgumentOutOfRange for Set at any index outside 1..Count (measured at -1, 0, Count + 1, 3 or 4 past Count and, on an empty
-//!   list, 1 and 2; the index is the only thing Set checks), and for GetRange (0, 1),
-//!   (1, -1) and, on an empty list, (0, 0); code Argument for GetRange (Count + 1, 1), (Count, 2) and (Count + 2, 0). After any
+//!   list, 1 and 2; the index is the only thing Set checks), and for GetRange (0, 1) and (1, -1); code Argument for GetRange
+//!   (Count + 1, 1), (Count, 2) and (Count + 2, 0), each measured on a list with items. After any
 //!   other false answer the last error is one whose text and code are not pinned (`unpinned_error_for`).
-//! - The runner does not know the declared item type of an empty list; the empty-list cells are answered for it, and the probe
-//!   measured them for all ten kinds.
+//! - The runner does not know the declared item type of an empty list, so `List.GetRange` on an empty list keeps main's answer
+//!   (`measured_list` needs an item to read the kind from); `Set` reads the kind from the value it is given.
 //!
 //! Entry points: `measured_list`, `measured_value`, `dictionary_set_measured`, `list_set`, `list_get_range` (called by `collections.rs`).
 
@@ -46,6 +46,11 @@ pub(super) fn measured_list(r: &Option<&mut Value>) -> bool {
     matches!(r, Some(Value::List(l)) if !l.borrow().read_only && l.borrow().iter().all(measured_kind))
 }
 
+/// `measured_list` with at least one item: the declared item kind of an empty list is not known to the runner.
+fn measured_list_with_items(r: &Option<&mut Value>) -> bool {
+    measured_list(r) && matches!(r, Some(Value::List(l)) if !l.borrow().is_empty())
+}
+
 /// Whether the value given to `List.Set` is of a measured kind and the index an Integer.
 pub(super) fn measured_value(index: &Value, value: &Value) -> bool {
     matches!(index, Value::Integer(_)) && measured_kind(value)
@@ -70,7 +75,7 @@ pub(super) fn dictionary_set_measured(key: &Value, value: &Value) -> bool {
 /// used.
 pub(super) fn list_set(
     c: &mut dyn Ctx,
-    r: Option<&mut Value>,
+    mut r: Option<&mut Value>,
     a: &mut [Value],
     old: Option<usize>,
 ) -> Result<Value, Signal> {
@@ -79,11 +84,12 @@ pub(super) fn list_set(
     };
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let new = a[1].clone();
-    let replaced = with_list(r, |l| {
-        let len = l.len();
-        let at = usize::try_from(n).ok().filter(|i| (1..=len).contains(i));
-        Ok(at.map(|i| std::mem::replace(&mut l[i - 1], new)))
-    })?;
+    // The index is checked before the list is borrowed mutably: a false answer leaves the list and its enumeration state alone.
+    let at = read_list(r.as_mut().map(|v| &mut **v), |l| Ok(usize::try_from(n).ok().filter(|i| (1..=l.len()).contains(i))))?;
+    let replaced = match at {
+        Some(i) => Some(with_list(r, |l| Ok(std::mem::replace(&mut l[i - 1], new)))?),
+        None => None,
+    };
     match replaced {
         Some(value) => {
             if let Some(slot) = old {
@@ -110,6 +116,7 @@ pub(super) fn list_get_range(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             .then(|| l[(i - 1) as usize..(i - 1 + n) as usize].to_vec());
         Ok((range, l.len()))
     })?;
+    // `get_range_measured` gated a list with items, so `len` is at least 1 and (0, 0) is not a cell served.
     match items {
         Some(items) => {
             a[2] = Value::List(Rc::new(RefCell::new(items.into())));
@@ -119,7 +126,6 @@ pub(super) fn list_get_range(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             let len = len as i64;
             let code = match (i, n) {
                 (0, 1) | (1, -1) => Some("ArgumentOutOfRange"),
-                (0, 0) if len == 0 => Some("ArgumentOutOfRange"),
                 _ if (i, n) == (len + 1, 1) || (i, n) == (len, 2) || (i, n) == (len + 2, 0) => Some("Argument"),
                 _ => None,
             };
@@ -143,8 +149,8 @@ fn last_error(code: Option<&str>) -> AlError {
     )
 }
 
-/// Whether `List.GetRange(Index, Count, var Result)` with its result used is measured: a list of measured kinds and Integer
-/// index and count.
+/// Whether `List.GetRange(Index, Count, var Result)` with its result used is measured: a list with items, all of measured kinds,
+/// and Integer index and count.
 pub(super) fn get_range_measured(r: &Option<&mut Value>, index: &Value, count: &Value) -> bool {
-    measured_list(r) && matches!((index, count), (Value::Integer(_), Value::Integer(_)))
+    measured_list_with_items(r) && matches!((index, count), (Value::Integer(_), Value::Integer(_)))
 }

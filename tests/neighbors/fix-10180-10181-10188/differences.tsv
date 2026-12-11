@@ -25,7 +25,6 @@ NSR Collections::DictionarySetOld_GuidKey	ASSUMED collection-set-getrange-result
 NSR Collections::DictionarySetOld_GuidKeyBooleanValue_Served	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:3785)
 NSR Collections::GetRange_CountPlusOneCountOne_LastErrorCode	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:1463)
 NSR Collections::GetRange_DecimalItems	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:813)
-NSR Collections::GetRange_EmptyDecimalList_Served	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:907)
 NSR Collections::ListSetOld_DecimalItems	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:755)
 NSR Collections::ListSet_TwoArgs_DateCountPlusFive_LastErrorCode	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResultTypes.al:2005)
 NSR Collections::ListSet_TwoArgs_DateCountPlusSix_LastErrorCode	ASSUMED collection-set-getrange-result,ran-after-refused-step (corpus PR 1889, CollSetResultTypes.al:2005)
@@ -48,3 +47,5 @@ NSR Boolean Format::StandardFormat2_AfterNumber	ASSUMED format-boolean-number-co
 NSR Boolean Format::StandardFormat2_AfterNumber_ControlChar_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:142)
 NSR Boolean Format::StandardFormat5_AfterNumber	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:138)
 NSR Boolean Format::StandardFormat5_German_Served	ASSUMED format-boolean-number-codes,ran-after-refused-step (corpus PR 1889, FMBooleanCompose.al:945)
+NSR Collections::ListSet_TwoArgs_PastEnd_InForeach_KeepsEnumerating	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResult.al:181-184)
+NSR Collections::ListSetOld_PastEnd_InForeach_KeepsEnumerating	ASSUMED collection-set-getrange-result (corpus PR 1889, CollSetResult.al:181-184)

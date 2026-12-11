@@ -167,12 +167,113 @@ codeunit 71880 "NSR Collections"
     end;
 
     [Test]
-    procedure GetRange_EmptyDecimalList_Served()
+    procedure GetRange_EmptyDecimalList_MainsAnswer()
     var
         L: List of [Decimal];
         R: List of [Decimal];
     begin
         Check(Format(L.GetRange(1, 0, R)), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_EmptyTimeList_MainsAnswer()
+    var
+        L: List of [Time];
+        R: List of [Time];
+    begin
+        Check(Format(L.GetRange(1, 0, R)), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_TimeItems_MainsAnswer()
+    var
+        L: List of [Time];
+        R: List of [Time];
+    begin
+        L.Add(120000T);
+        Check(Format(L.GetRange(1, 1, R)), 'Yes');
+    end;
+
+    [Test]
+    procedure GetRange_EmptyIntegerList_IndexZeroCountTwo_MainsAnswer()
+    var
+        L: List of [Integer];
+        R: List of [Integer];
+    begin
+        Check(Format(L.GetRange(0, 2, R)) + GetLastErrorCode(), 'NoArgument');
+    end;
+
+    [Test]
+    procedure GetRange_EmptyIntegerList_IndexZeroCountZero_MainsAnswer()
+    var
+        L: List of [Integer];
+        R: List of [Integer];
+    begin
+        Check(Format(L.GetRange(0, 0, R)) + GetLastErrorCode(), 'NoArgumentOutOfRange');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_PastEnd_InForeach_KeepsEnumerating()
+    var
+        L: List of [Integer];
+        X: Integer;
+        Seen: Integer;
+    begin
+        L.Add(1);
+        L.Add(2);
+        foreach X in L do begin
+            if not L.Set(L.Count + 1, 9) then
+                Seen += 1;
+        end;
+        Check(Format(Seen), '2');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_InRange_InForeach_Enumerates()
+    var
+        L: List of [Integer];
+        X: Integer;
+        Seen: Integer;
+    begin
+        L.Add(1);
+        L.Add(2);
+        foreach X in L do begin
+            if L.Set(1, 5) then
+                Seen += 1;
+        end;
+        Check(Format(Seen), '2');
+    end;
+
+    [Test]
+    procedure ListSetOld_PastEnd_InForeach_KeepsEnumerating()
+    var
+        L: List of [Text];
+        X: Text;
+        Old: Text;
+        Seen: Integer;
+    begin
+        L.Add('a');
+        L.Add('b');
+        foreach X in L do begin
+            if not L.Set(L.Count + 1, 'z', Old) then
+                Seen += 1;
+        end;
+        Check(Format(Seen), '2');
+    end;
+
+    [Test]
+    procedure ListSet_TwoArgs_InRange_InLoop_EachItem()
+    var
+        L: List of [Integer];
+        i: Integer;
+        Ok: Integer;
+    begin
+        for i := 1 to 50 do
+            L.Add(i);
+        for i := 1 to 50 do
+            if L.Set(i, i * 2) then
+                Ok += 1;
+        Check(Format(Ok) + Format(L.Get(50)), '50100');
     end;
 
     [Test]

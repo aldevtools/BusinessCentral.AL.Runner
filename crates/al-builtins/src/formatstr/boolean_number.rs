@@ -92,7 +92,12 @@ fn composed(b: bool, length: i32, template: &str, v: &Value, ctx: &dyn FormatCtx
     }
     let pieces = super::split_pieces(template)?;
     let codes: Vec<&str> = pieces.iter().filter(|(c, _)| *c).map(|(_, t)| *t).collect();
+    // A Standard Format code next to an invalid code: which error wins is not measured, main answers.
+    let standard_format = codes.iter().any(|c| c.starts_with("Standard Format,"));
     if codes.iter().any(|c| OTHER_CODES.contains(c)) {
+        if standard_format {
+            return None;
+        }
         // Whatever text or code is around it, with the whole string in the text.
         return Some(Err(format!("{INVALID_FORMAT_MARK}{template}")));
     }

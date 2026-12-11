@@ -185,9 +185,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Set#1", |c, r, a| {
         // In range the answer is main's (true, unflagged); past either end the probe's false.
         if c.ret_used()
+            && used_result::set_out_of_range(&r, &a[0])
             && used_result::measured_list(&r)
             && used_result::measured_value(&a[0], &a[1])
-            && used_result::set_out_of_range(&r, &a[0])
         {
             return used_result::list_set(c, r, a, None);
         }
