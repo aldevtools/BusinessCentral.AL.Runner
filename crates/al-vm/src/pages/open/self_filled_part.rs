@@ -5,7 +5,8 @@
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Until that
 //! file is in the corpus pin the shape runs under Assumption::HostNoRowSelfFilledPartReads.
 //!
-//! Only the cell itself is served: its host, part, table and whole log codeunit line for line (`pinned_body.rs`), the log
+//! Only the cell itself is served: its host and part (with their globals and procedures), table and whole log codeunit
+//! line for line (`pinned_body.rs`), the log
 //! in the cell's mode, the test's own OpenView, the part landing as the host opens. Every other part of a Document, Card
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
@@ -35,7 +36,8 @@ const PAGES: PinnedPart = PinnedPart {
     temporary: true,
 };
 
-/// The host 68779 "LT OFR Host No Row" (OpenFirstRowWhich.al:480), line for line: no trigger, so it shows no row.
+/// The host 68779 "LT OFR Host No Row" (OpenFirstRowWhich.al:480), line for line: no trigger, so it shows no row, and no
+/// global or procedure.
 const HOST: &[&str] = &[
     "PageType = Card",
     "SourceTable = \"«T»\"",
@@ -60,6 +62,13 @@ const PART: &[&str] = &[
     "trigger onfindrecord: var Log: Codeunit \"«L»\"; begin exit(Log.Find(Rec, Which)); end",
     "trigger onnextrecord: var Log: Codeunit \"«L»\"; begin exit(Log.Next(Rec, Steps)); end",
     "trigger onaftergetrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('R:' + Rec.\"No.\")); end",
+];
+
+/// The part's globals and procedures (:289-:302), line for line as `object_code_lines` writes them: two procedures the cell
+/// does not call, and no global. The host has neither (`object_code_lines` is empty for it).
+const PART_CODE: &[&str] = &[
+    "procedure MoveToSecond(): var Log: Codeunit \"«L»\"; begin Log.Add(('P:R2=' + Format(Rec.Get('R2')))); end",
+    "procedure UpdateNoSave(): var Log: Codeunit \"«L»\"; begin Log.Add('P:Update'); CurrPage.Update(false); end",
 ];
 
 /// The table 68770 "LT OFR Row" (:52), line for line: no trigger.
@@ -112,8 +121,9 @@ impl Session {
     /// fact required.
     /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
     ///   (`part_steps`): the part lands as the host opens.
-    /// - The host, the part, the part's table and the whole log codeunit the part's triggers call read line for line as the
-    ///   cell's (`HOST`, `PART`, `TABLE`, `LOG`, under any object names), with the structure of `PAGES`, and nothing
+    /// - The host and the part (layout and triggers, and globals and procedures), the part's table and the whole log
+    ///   codeunit the part's triggers call read line for line as the cell's (`HOST`, `PART`, `PART_CODE`, `TABLE`, `LOG`,
+    ///   under any object names), with the structure of `PAGES`, and nothing
     ///   subscribes to the table or the log.
     /// - The log's `Mode` is the cell's FirstRow (`Log.SetMode(Mode::FirstRow)`, :994): Fill inserted R1, R2, R3 and left Rec
     ///   on R1 by FindFirst. Rec stands on the first row of its view, in the primary key ascending, as that leaves it.
@@ -143,7 +153,8 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether the host, the part, the part's table and the log codeunit are the cell's, line for line, and the log is in the
+    /// Whether the host and the part (with their globals and procedures), the part's table and the log codeunit are the
+    /// cell's, line for line, and the log is in the
     /// cell's mode (see `self_filled_part_reads`).
     fn cell_code_is(&self, host: &St, part: &St) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
@@ -153,6 +164,8 @@ impl Session {
         let mut names = Names::default();
         let lines = page_is(&engine, host_object, HOST, &mut callees, &mut names)
             && page_is(&engine, part_object, PART, &mut callees, &mut names)
+            && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
+            && object_code_reads_as(&engine.program, part_object, PART_CODE, &mut callees, &mut names)
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());
