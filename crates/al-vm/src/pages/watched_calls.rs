@@ -66,7 +66,7 @@ impl ClientCall {
             ClientCall::Dialog { kind, handled: false } => format!("a {} no handler took", kind.label()),
             ClientCall::Page { op, on_part, count, .. } => {
                 let on = if on_part { "the part" } else { "another page" };
-                format!("the page method {op:?} with {count} argument(s) on {on}")
+                format!("the page method {} with {count} argument(s) on {on}", op.name())
             }
             ClientCall::Report { .. } => {
                 "a report run other than Report.Run(Id, false) of a report without a TransactionType".into()

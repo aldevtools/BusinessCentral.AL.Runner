@@ -197,7 +197,7 @@ fn an_extension_trigger_that_errs_refuses_at_the_refill_and_at_the_close() {
 fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the_close() {
     for (mode, call) in [
         (7, "a report run other than Report.Run(Id, false)"),
-        (8, "the page method PageObjectId"),
+        (8, "the page method Page.ObjectId"),
     ] {
         for at_close in [false, true] {
             match refill_effect(mode, at_close) {
