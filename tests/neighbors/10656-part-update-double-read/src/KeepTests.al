@@ -372,10 +372,11 @@ codeunit 70665 "NB10656 Keep Set Value"
         Checker.Open(Have, Want);
     end;
 
-    // The field cell's open, a SetValue of HostNo, then a read of the field: the cells measure SetValue only with the value
-    // the field holds, and the gate does not see the value, so the read is refused.
+    // The field cell's open, a SetValue of HostNo longer than the field, then a read of the field. On BC the SetValue of an
+    // OpenView page does nothing (corpus PR 2157 HostFieldUpdatesPart_Reopen_HostSetValueTooLong_FieldRead); the runner fails it,
+    // and after a failed SetValue the read is refused.
     [Test]
-    procedure Field_ReadAfterSetValue_Refused()
+    procedure Field_ReadAfterFailedSetValue_Refused()
     var
         H: TestPage "NB10656 Host Field";
     begin
@@ -383,7 +384,282 @@ codeunit 70665 "NB10656 Keep Set Value"
         H.OpenView();
         H.Close();
         H.OpenView();
-        H.HostNo.SetValue('H');
+        if TrySetHostNo(H, 'ABCDEFGHIJK') then;
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+
+    [TryFunction]
+    local procedure TrySetHostNo(var H: TestPage "NB10656 Host Field"; Value: Text)
+    begin
+        H.HostNo.SetValue(Value);
+    end;
+}
+
+codeunit 70668 "NB10656 Keep Previous No"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The part's Previous answering No at R1 in the earlier open: the runner logs a Next(-1) BC does not read (corpus PR 2157
+    // HostFieldUpdatesPart_Reopen_PartPrevious_FieldRead, step), so that open is not a measured one: main's one read.
+    [Test]
+    procedure Update_FirstOpenPartPreviousNo_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        if H.Lines.Previous() then
+            Error('moved');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, the part's Previous answering No, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterPartPreviousNo_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        if H.Lines.Previous() then
+            Error('moved');
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70669 "NB10656 Keep Run Trigger"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // An Insert(true) into a table with no code in the earlier open (the cells write with RunTrigger false): main's one read.
+    [Test]
+    procedure Update_FirstOpenInsertRunTrigger_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, a Delete(true) of a table with no code, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterDeleteRunTrigger_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Get('X');
+        Other.Delete(true);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70693 "NB10656 Keep Props Table"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // An Insert into a table with a NotBlank field in the earlier open (no cell writes one): main's one read.
+    [Test]
+    procedure Update_FirstOpenPropsInsert_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Props: Record "NB10656 Other Props";
+    begin
+        Initialize(Mode::FirstRow);
+        Props.DeleteAll();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Props.Init();
+        Props."No." := 'X';
+        Props.Name := 'A';
+        Props.Insert();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, that Insert, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterPropsInsert_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Props: Record "NB10656 Other Props";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Props.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Props.Init();
+        Props."No." := 'X';
+        Props.Name := 'A';
+        Props.Insert();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70699 "NB10656 Keep RecRef Insert"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // An Insert through a RecordRef in the earlier open (the cells modify through one only): main's one read.
+    [Test]
+    procedure Update_FirstOpenRecRefInsert_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.Field(1).Value := 'X';
+        RecRef.Insert();
+        RecRef.Close();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, that Insert, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterRecRefInsert_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.Field(1).Value := 'X';
+        RecRef.Insert();
+        RecRef.Close();
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
         H.Close();

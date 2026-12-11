@@ -18,8 +18,8 @@ table 70650 "NB10656 Row"
     }
 }
 
-// A table of its own with no code, for the test's Insert between two reads (corpus PR 2157 table 68771 "LT OFR Other"), and
-// for the Modify of a keep test.
+// A table of its own with no code, for the test's writes between two reads: the shape of corpus PR 2157 table 68772 "LT OFR
+// Other Wide" and of the hosts' own table.
 table 70690 "NB10656 Other"
 {
     DataClassification = SystemMetadata;
@@ -62,7 +62,7 @@ table 70695 "NB10656 Other Flow"
         field(2; Others; Integer)
         {
             FieldClass = FlowField;
-            CalcFormula = count("NB10656 Other");
+            CalcFormula = count("NB10656 Other Key");
         }
     }
     keys
@@ -92,6 +92,38 @@ table 70696 "NB10656 Other Trigger"
         Other."No." := 'T';
         if Other.Insert() then;
     end;
+}
+
+// The shape of corpus PR 2157 table 68771 "LT OFR Other" (its key field only): the table the FlowField of 70695 counts, as
+// 68775 counts 68771, and the table of the round-6 DeleteAll and RecordRef Modify of 68771.
+table 70697 "NB10656 Other Key"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+// The shape of 70690 but for NotBlank on Name: a field property no cell measures.
+table 70698 "NB10656 Other Props"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { NotBlank = true; }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
 }
 
 codeunit 70651 "NB10656 Log"

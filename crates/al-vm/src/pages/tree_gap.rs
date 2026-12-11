@@ -1,6 +1,5 @@
 //! What the test wrote to the store between two calls on a page, when it is one Insert (assumption `by-value-hand-on-view`,
-//! the list line of `Session::trapped_static_list_line`), or only plain Record writes into a table the page does not show
-//! (`Session::plain_writes_since`, the host of `part_find_again_at_open.rs`).
+//! the list line of `Session::trapped_static_list_line`).
 //!
 //! Measured by the cells of corpus PR 1790 (merged, not pinned yet), record/filters/ByValueTriggerHandlerScopePage.al, the
 //! same on 27.5, 28.5 and 29.0: between `New()` of a list page opened by `Page.Run(Id, Rec)` and the `SetValue` of its line,
@@ -25,9 +24,12 @@ pub(super) type PageView = (usize, Vec<FieldFilter>);
 /// The store when the last call on a page tree ended (`PageState::tree_call_end`).
 #[derive(Debug, Clone, Copy)]
 pub struct CallEnd {
-    log: WriteLogMark,
-    counter: u64,
-    noted: u64,
+    /// The write log then (`TxState::writes_since`).
+    pub(super) log: WriteLogMark,
+    /// The store's change counter then.
+    pub(super) counter: u64,
+    /// The writes the session had counted then (`WriteCounts::all`).
+    pub(super) noted: u64,
     unmeasured: u64,
 }
 
@@ -99,37 +101,6 @@ impl Session {
             && at == self.store.change_counter()
             && counts.all - end.noted == writes.len() as u64
             && counts.unmeasured == end.unmeasured
-    }
-
-    /// Whether every write since `end` is a plain one: an Insert, Modify or Delete of one row, a Modify through a RecordRef,
-    /// or a ModifyAll or DeleteAll that ended, of the session's company, in a table that runs no trigger and has no
-    /// subscriber (`table_runs_no_trigger`), noted in the write log in one unbroken run of the store's change counter, with no
-    /// write that is not noted. Corpus PR 2157 (al-runner issue 10668) measures such writes before the first call on a host
-    /// and between two calls (`PageState::tree_gap_not_plain`, `part_find_again_at_open.rs`), also into the host's own
-    /// table, which the host shows as a temporary table, and into tables with an AutoIncrement key or a FlowField.
-    pub(super) fn plain_writes_since(&self, end: CallEnd) -> bool {
-        let Some(writes) = self.tx.writes_since(end.log) else {
-            return false;
-        };
-        let counts = &self.tx.write_counts;
-        let mut at = end.counter;
-        let plain = writes.iter().all(|w| {
-            let kind = match w.kind {
-                TxWriteKind::Insert | TxWriteKind::Delete => !w.through_recordref,
-                TxWriteKind::Modify => true,
-                TxWriteKind::ModifyAll | TxWriteKind::DeleteAll => !w.through_recordref && w.bulk.is_some(),
-                _ => false,
-            };
-            let ok = kind && w.before == at && w.company.is_none() && self.table_runs_no_trigger(w.table as usize);
-            // A DeleteAll the store did in one step notes no row after it: the counter it ended at follows.
-            at = match w.bulk {
-                Some(b) if b.entries == 0 => b.counter,
-                _ => w.after,
-            };
-            ok
-        });
-        // Every write the session counted is in the log (a write with no entry, such as IsolatedStorage, is counted only).
-        plain && at == self.store.change_counter() && counts.all - end.noted == writes.len() as u64
     }
 
     /// Whether the Insert `w` has the facts of the cells' writes, each by equality: RunTrigger false (`Insert()` :576,

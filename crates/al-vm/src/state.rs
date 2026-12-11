@@ -474,8 +474,8 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
-    /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
-    /// for other writes.
+    /// A single-row Insert, Modify or Delete, or a ModifyAll or DeleteAll, of a Record: the variable that wrote and its
+    /// RunTrigger argument. `None` for other writes.
     pub(crate) by: Option<WriteBy>,
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
@@ -487,7 +487,7 @@ pub(crate) struct TxWrite {
     pub(crate) writer_ref: Option<InsertBuffer>,
 }
 
-/// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
+/// Who wrote a Record Insert, Modify, Delete, ModifyAll or DeleteAll ([`TxWrite::by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WriteBy {
     /// The record variable that wrote (`Rc::as_ptr` of its state).
