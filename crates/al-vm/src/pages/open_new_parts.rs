@@ -113,7 +113,7 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        super::host_moves_quiet_parts::cells_call_served(st);
+        super::first_stay_cells::cells_call_served(st);
         Ok(Some(answer))
     }
 

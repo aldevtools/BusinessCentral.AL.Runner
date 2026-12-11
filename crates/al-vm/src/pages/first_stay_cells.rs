@@ -8,13 +8,15 @@
 //! or row keeps main's answer.
 //!
 //! Name slots: `«T»` the host's table, `«C»` the linked part's, `«U»` the free part's, `«I»`, `«K»` and `«F»` the part
-//! pages, and `«L»` the log codeunit. Entry points: `Session::cells_host`, `Session::cells_part` and `Session::cells_rows`.
+//! pages, and `«L»` the log codeunit. Entry points: `Session::cells_host`, `Session::cells_part` and `Session::cells_rows`,
+//! with `cells_call_served` (the served calls a later call of a cell requires) and `Session::gate_read` (a gate's read).
 
 use super::pinned_body::{
-    Callees, Names, callees_with_calls_are, object_code_reads_as, page_is, page_reads_as, stored_table_is,
+    Callees, Names, callees_with_calls_are, object_code_reads_as, page_is, page_reads_as, page_table, stored_table_is,
     subscribers_are,
 };
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RtType;
 
 /// A host of the cells (`Session::cells_host`).
@@ -201,15 +203,6 @@ fn part_lines(part: CellsPart) -> (&'static [&'static str], &'static [&'static s
     }
 }
 
-/// The table page `object` shows (its Rec), if any.
-fn page_table(program: &ir::Program, object: usize) -> Option<usize> {
-    let o = &program.objects[object];
-    match o.globals.get(o.rec_slot?)?.ty {
-        RtType::Record(t, _) => Some(t as usize),
-        _ => None,
-    }
-}
-
 /// The host page `object` and its parts read as the cells' host `host`: the pages, their code, their subscribers, the
 /// tables of the host and the linked part, and the log codeunit they call.
 fn reads_as(engine: &crate::Engine, object: usize, host: CellsHost) -> bool {
@@ -314,29 +307,7 @@ impl Session {
     /// parents 1 to 3, the children 10 * parent + 1 and + 2 linked to their parent, and the free rows 1 and 2. With
     /// `new_row`, the parents also hold the blank key 0, the row the host stands on (its OpenNew row, stored).
     pub(super) fn cells_rows(&mut self, st: &St, new_row: bool) -> Result<bool, Signal> {
-        let tables = {
-            let engine = self.engine();
-            let program = &engine.program;
-            let object = st.borrow().object as usize;
-            let part_table = |name: &str| {
-                let c = page_of(&engine, st).controls.iter().find(|c| c.name == name)?;
-                page_table(program, c.part_page?)
-            };
-            let at = |t: usize, id: i64| field_at(program, t, id);
-            (|| {
-                let (parent, child, free) = (page_table(program, object)?, part_table("Linked")?, part_table("Free")?);
-                Some((
-                    parent,
-                    child,
-                    free,
-                    at(parent, 1)?,
-                    at(child, 1)?,
-                    at(child, 2)?,
-                    at(free, 1)?,
-                ))
-            })()
-        };
-        let Some((parent, child, free, parent_key, child_key, child_link, free_key)) = tables else {
+        let Some(tables) = self.cells_tables(st) else {
             return Ok(false);
         };
         let int = |row: &Vec<Value>, at: usize| match row.get(at) {
@@ -345,6 +316,15 @@ impl Session {
         };
         let parents: Vec<i32> = (new_row.then_some(0)).into_iter().chain(1..=PARENTS).collect();
         let children: Vec<(i32, i32)> = (1..=PARENTS).flat_map(|p| [(10 * p + 1, p), (10 * p + 2, p)]).collect();
+        let CellsTables {
+            parent,
+            child,
+            free,
+            parent_key,
+            child_key,
+            child_link,
+            free_key,
+        } = tables;
         let have_parents = self.stored_rows(parent)?;
         let have_children = self.stored_rows(child)?;
         let have_free = self.stored_rows(free)?;
@@ -373,9 +353,62 @@ impl Session {
                 .eq(FREE_ROWS.into_iter().map(Some)))
     }
 
+    /// The tables of the cells' host `st` and its sourced parts, with the positions of the fields the cells' rows set.
+    fn cells_tables(&self, st: &St) -> Option<CellsTables> {
+        let engine = self.engine();
+        let program = &engine.program;
+        let part_table = |name: &str| {
+            let c = page_of(&engine, st).controls.iter().find(|c| c.name == name)?;
+            page_table(program, c.part_page?)
+        };
+        let at = |t: usize, id: i64| field_at(program, t, id);
+        let (parent, child, free) = (
+            page_table(program, st.borrow().object as usize)?,
+            part_table("Linked")?,
+            part_table("Free")?,
+        );
+        Some(CellsTables {
+            parent,
+            child,
+            free,
+            parent_key: at(parent, 1)?,
+            child_key: at(child, 1)?,
+            child_link: at(child, 2)?,
+            free_key: at(free, 1)?,
+        })
+    }
+
     /// Every stored row of `table`, read in its primary key, up to more than the cells store.
     fn stored_rows(&mut self, table: usize) -> Result<Vec<Vec<Value>>, Signal> {
         let rec = Rc::new(RefCell::new(self.fresh_record(table as u32, false)));
         self.gate_read(|s| s.view_rows(&rec, 16))
     }
+
+    /// Runs `f`, a read one of the cells' gates makes (a count or a Get), and gives `ret_used` back as the call being served
+    /// had it, so the gate does not change whether that call's result is used (as `new_host_on_part_access` does).
+    pub(super) fn gate_read<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
+        let used = self.ret_used;
+        let r = f(self);
+        self.ret_used = used;
+        r
+    }
+}
+
+/// The tables of the cells' host and its sourced parts (`Session::cells_tables`): the host's (ALT Parent), the linked
+/// part's (ALT Child) and the free part's, and the positions of their Entry No. fields and of the child's link field.
+struct CellsTables {
+    parent: usize,
+    child: usize,
+    free: usize,
+    parent_key: usize,
+    child_key: usize,
+    child_link: usize,
+    free_key: usize,
+}
+
+/// A call of the test on `st` was served as its cell measures it (`PageState::cells_calls_served`).
+pub(super) fn cells_call_served(st: &St) {
+    assume(Assumption::HostMoveUnlinkedPartsKeep);
+    let mut s = st.borrow_mut();
+    s.cells_calls_served = s.cells_calls_served.saturating_add(1);
 }

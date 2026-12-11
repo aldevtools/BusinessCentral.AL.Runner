@@ -12,7 +12,7 @@
 //! and `quiet_parts_after_set_filter` (from `filter.rs`), `quiet_moves_still_measured` (from `first_last_stays.rs`),
 //! `part_go_to_key_held` (from `rows.rs`), and `lend_view_line` and `end_view_line_step` (from `dirty_step.rs`).
 
-use super::first_stay_cells::{CellsHost, CellsPart, key_is};
+use super::first_stay_cells::{CellsHost, CellsPart, cells_call_served, key_is};
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -172,7 +172,7 @@ impl Session {
         filters_ok && !r.marked_only && sorted_by_primary_key(&r)
     }
 
-    /// A GoToKey of part `st` of a measured host (`quiet_parts_shape_but`, the host on row 1 of the cells' rows) from the first
+    /// A GoToKey of part `st` of a measured host (`host_shape_while_part_moves`, the host on row 1 of the cells' rows) from the first
     /// of its two rows onto the second: it reads that row as its Last does, OnAfterGetRecord twice and OnAfterGetCurrRecord
     /// there (FSP_List_PartGoToKeyFirst, FSP_Card_PartGoToKeyFirst `move log` `L.AGR12;L.AGR12;L.AGCR12;U.AGR2;U.AGR2;U.AGCR2;`,
     /// as FSP_List_PartLastFirst), and answers Yes. The two rows the part holds are still the two rows its view shows now.
@@ -199,7 +199,7 @@ impl Session {
             return Ok(None);
         }
         let host_on_first = key_is(&self.row_key(&self.page_rec(&host))?, 1) && self.host_filters_are(&host, None);
-        if !host_on_first || !self.quiet_parts_shape_but(&host, st)? || !self.view_keys_are(st, &held)? {
+        if !host_on_first || !self.host_shape_while_part_moves(&host, st)? || !self.view_keys_are(st, &held)? {
             return Ok(None);
         }
         self.read_client_row(st, 1)?;
@@ -227,14 +227,7 @@ impl Session {
     pub(super) fn lend_view_line(&mut self, st: &St, call: Option<TestCall>) -> Result<bool, Signal> {
         let opened = {
             let s = st.borrow();
-            s.test_open_view()
-                && s.still_as_opened()
-                && !s.new_line
-                && !s.editable_off
-                && s.editable_set_later.is_none()
-                && s.hidden_parts.is_empty()
-                && s.cursor == Cursor::Row
-                && !s.draft
+            opened_view_as_is(&s) && !s.new_line && s.cursor == Cursor::Row && !s.draft
         };
         let first_last = call.is_some()
             && matches!(
@@ -287,7 +280,7 @@ impl Session {
 
     /// `quiet_parts_shape` of `host` while its part `moving` makes the test's call: the host made no call since it opened, and
     /// the parts moved as in the cells, the linked part first and the free part after it (`parts_untouched`).
-    fn quiet_parts_shape_but(&mut self, host: &St, moving: &St) -> Result<bool, Signal> {
+    fn host_shape_while_part_moves(&mut self, host: &St, moving: &St) -> Result<bool, Signal> {
         if !matches!(super::pinned_shape::test_moves(&host.borrow()).as_deref(), Some([])) {
             return Ok(false);
         }
@@ -295,15 +288,7 @@ impl Session {
     }
 
     fn quiet_parts_shape_except(&mut self, st: &St, moving: Option<&St>) -> Result<bool, Signal> {
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view()
-                && s.still_as_opened()
-                && !s.editable_off
-                && s.editable_set_later.is_none()
-                && s.hidden_parts.is_empty()
-        };
-        if !opened
+        if !opened_view_as_is(&st.borrow())
             || !matches!(self.cells_host(st), Some(CellsHost::List | CellsHost::Card))
             || !self.parts_waiting_refresh(st).is_empty()
             || !self.parts_untouched(st, moving)
@@ -339,22 +324,15 @@ impl Session {
             c.open && !c.dirty && c.parts.is_empty() && c.part_kept_view.kept().is_none() && calls_ok
         })
     }
-
-    /// Runs `f`, a read one of the gates makes (a count or a Get), and gives `ret_used` back as the call being served had it,
-    /// so the gate does not change whether that call's result is used (as `new_host_on_part_access` does).
-    pub(super) fn gate_read<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
-        let used = self.ret_used;
-        let r = f(self);
-        self.ret_used = used;
-        r
-    }
 }
 
-/// A call of the test on `st` was served as its cell measures it (`PageState::cells_calls_served`).
-pub(super) fn cells_call_served(st: &St) {
-    assume(Assumption::HostMoveUnlinkedPartsKeep);
-    let mut s = st.borrow_mut();
-    s.cells_calls_served = s.cells_calls_served.saturating_add(1);
+/// The test opened the page with OpenView, it is still as it opened, not made read-only, and no part is hidden.
+fn opened_view_as_is(s: &PageState) -> bool {
+    s.test_open_view()
+        && s.still_as_opened()
+        && !s.editable_off
+        && s.editable_set_later.is_none()
+        && s.hidden_parts.is_empty()
 }
 
 /// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).

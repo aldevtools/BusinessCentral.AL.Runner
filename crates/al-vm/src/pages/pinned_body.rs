@@ -9,7 +9,8 @@
 //! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
 //! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
-//! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
+//! (`table_lines`, `table_is`; `stored_table_is` without the fields that are not stored), a page's subscribers
+//! (`subscribers_are`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
 //! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
 //! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
@@ -34,10 +35,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     if !page.extensions.is_empty() || !page.ext_triggers.is_empty() || !page.unsupported.is_empty() {
         return None;
     }
-    let table_object = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
-        RtType::Record(t, _) => program.objects.get(t as usize),
-        _ => None,
-    });
+    let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
     let mut lines: Vec<String> = o
@@ -180,6 +178,15 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
         lines.push(format!("trigger {t}: {}", routine_text(program, object, *r, callees)?));
     }
     Some(lines)
+}
+
+/// The table page `object` shows (the type of its Rec), if any.
+pub(super) fn page_table(program: &ir::Program, object: usize) -> Option<usize> {
+    let o = &program.objects[object];
+    match o.globals.get(o.rec_slot?)?.ty {
+        RtType::Record(t, _) => Some(t as usize),
+        _ => None,
+    }
 }
 
 /// The lines of table `object`: its properties, each field (`field 2 "Line No.": Integer`), each key (`key "Batch Name",
