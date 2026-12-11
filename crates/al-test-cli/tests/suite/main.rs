@@ -214,7 +214,7 @@ mod outside_fb_9655_field_relation;
 mod outside_fb_9655_later_writes;
 mod outside_fb_9655_literal;
 mod outside_fb_9655_other_writes;
-mod outside_fb_9712;
+mod handler_lists_9864;
 mod outside_fb_9731;
 mod outside_fb_9733;
 mod outside_fb_9835;

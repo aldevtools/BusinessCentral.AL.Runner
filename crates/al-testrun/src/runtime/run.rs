@@ -1066,7 +1066,7 @@ fn run_codeunit_inner(
             let carried_before = session.carried_random_draws();
             let bound_before = session.bound_subscriptions();
             let routine = &obj.routines[r];
-            let handlers = resolve_handlers(lowered, object, r);
+            let handlers = resolve_handlers(lowered, object, r, (isolation, models.get(&r).copied().unwrap_or_default()));
             let (mut failure, mut refused_in): (Option<AlError>, Option<(usize, usize)>) = (None, None);
             // Install code that did not run to its end wrote a table this test's record variables touch (ADR-083
             // decision 2: the test runs, flagged).
@@ -1260,7 +1260,6 @@ fn run_codeunit_inner(
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
-                        let result = refuse_unmeasured_shadowed_end(result, &unexecuted, isolation, model);
                         let result = refuse_inconsistent_end(session, result, model, unexecuted.is_empty());
                         let result = super::deferred_end::deferred_insert_at_end(
                             session,
@@ -1286,6 +1285,11 @@ fn run_codeunit_inner(
                             // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
                                 session.rollback_transaction();
+                                // A measured list: the text and the last error the runner codeunit reads are the probe's.
+                                if let Some(e) = unexecuted.last_error() {
+                                    al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
+                                    failure = Some(e);
+                                }
                                 Outcome::Fail(unexecuted.failure_text())
                             }
                             // An uncaught error whose text is not pinned would put a made-up text in the result: the test is not run.
