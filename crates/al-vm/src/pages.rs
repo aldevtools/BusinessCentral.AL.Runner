@@ -1032,7 +1032,7 @@ impl Session {
     }
 
     /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
-    /// (`PagesState::page_events_running`). No cell validates from a subscriber, which has no page frame below it
+    /// (`PageClients::page_events_running`). No cell validates from a subscriber, which has no page frame below it
     /// (`Session::validate_rec_measured`).
     fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
