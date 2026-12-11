@@ -1,7 +1,7 @@
-//! The shadow run (ADR-062 stage 4) of a static SaveAs that a SubstituteReport redirects from a report declaring
-//! `InherentPermissions` to a plain one: the substitution decision (`substituted_start_admitted`) goes through the shadow diagnostic
-//! handling, so with the switch on the runner-assigned set records an `unknown` line and the run continues as with the switch off.
-//! The switch is process-wide and cannot be turned off again, hence a binary of its own: the run without it comes first.
+//! A static SaveAs that a SubstituteReport redirects from a report declaring `InherentPermissions` keeps main's answer, with the
+//! runner's shadow permissions off and on (ADR-062 stage 4): the original is refused with the reason of its schema on main, and the
+//! shadow run neither changes that nor notes anything. The switch is process-wide and cannot be turned off again, hence a binary of
+//! its own: the run without it comes first.
 
 use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
@@ -215,20 +215,15 @@ fn run() -> Outcome {
 }
 
 #[test]
-fn a_substituted_saveas_continues_under_the_shadow_run_as_without_it() {
+fn a_substituted_saveas_keeps_main_s_answer_under_the_shadow_run_as_without_it() {
     let off = run();
     assert!(al_builtins::permission_shadow::take_all().is_empty());
     al_builtins::permission_shadow::enable();
     let on = run();
     assert_eq!(off, on, "the shadow run changes no outcome");
-    let Outcome::Fail(msg) = &on else { panic!("{on:?}") };
-    assert!(
-        msg.contains("log=plain init;"),
-        "the replacement's OnInitReport ran: {msg}"
-    );
-    let notes = al_builtins::permission_shadow::take_all();
-    assert!(
-        notes.iter().any(|l| l.contains("unknown\tsubstituted start\t")),
-        "{notes:?}"
+    let Outcome::NotRun(why) = &on else { panic!("{on:?}") };
+    assert_eq!(
+        why,
+        "Report \"SH Original\": report property inherentpermissions is not supported yet"
     );
 }

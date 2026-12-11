@@ -141,33 +141,39 @@ impl Session {
         self.report_start_gate(inst, schema, ReportStart::save(served))
     }
 
-    /// A static SaveAs after a SubstituteReport that replaced report id `asked` by `replacement`: refused when either report declares
-    /// InherentPermissions or InherentEntitlements, in a session whose permissions a test lowered. A SaveAs resolves the original before
-    /// the substitution, so main refuses its property too; which report BC checks is not measured (corpus PR 2075 has no subscriber).
-    /// Decided before the replacement runs a trigger, and not through the Execute check of either report, which lets a call of the same
-    /// object through (`permission_caller_object`). Run, RunModal, Execute and the ID lookup do not come here: main keeps its answer.
-    /// With the runner's shadow permissions the refusal is a diagnostic and the run goes on, as for every other gate (`shadow_unit`).
-    pub(super) fn substituted_start_admitted(&mut self, asked: i32, replacement: i32) -> Result<(), Signal> {
-        let r = self.substituted_start_decided(asked, replacement);
-        self.shadow_unit("substituted start", r)
-    }
-
-    fn substituted_start_decided(&self, asked: i32, replacement: i32) -> Result<(), Signal> {
-        if self.permissions.is_none() {
-            return Ok(());
-        }
-        for id in [asked, replacement] {
+    /// A start after a SubstituteReport that selected another report keeps main's answer, whichever start (Run, RunModal, Execute,
+    /// RunRequestPage, SaveAs) and whatever the session: a report that declares InherentPermissions or InherentEntitlements is
+    /// refused with the reason of its schema on main. Not served in this PR (corpus PR 2136 measured Run, RunModal and Execute; a
+    /// follow-up serves them). `original` is the report a SaveAs resolved before the substitution; Run, RunModal, Execute and
+    /// RunRequestPage never resolve it. When both properties are declared the name is InherentPermissions (main names the first
+    /// in source order).
+    pub(super) fn substituted_start_refused(&self, original: Option<i32>, replacement: i32) -> Result<(), Signal> {
+        for id in original.into_iter().chain([replacement]) {
             let Some(object) = report_numbered(&self.engine.program.objects, id) else {
                 continue;
             };
             if self.report_inherent(object) != ReportInherent::Absent {
                 let name = &self.engine.program.objects.heads()[object].name;
+                let property = match crate::platform::inherent_text(&self.engine, object, "InherentPermissions") {
+                    Some(_) => "inherentpermissions",
+                    None => "inherententitlements",
+                };
                 return Err(Signal::unsupported(format!(
-                    "a SubstituteReport start that involves report id {id} {name}, which declares InherentPermissions or InherentEntitlements: the probe measured starts with no substitution only; the test is not run"
+                    "Report \"{name}\": report property {property} is not supported yet"
                 )));
             }
         }
         Ok(())
+    }
+
+    /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.
+    pub(super) fn raise_substitute_save(&mut self, schema: &Schema, xml: Value) -> Result<Option<i32>, Signal> {
+        let original = self.object_id_of(schema.object as u32)? as i32;
+        let new = self.raise_substitute_report(schema, xml)?;
+        if let Some(n) = new {
+            self.substituted_start_refused(Some(original), n)?;
+        }
+        Ok(new)
     }
 
     /// ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run),
@@ -182,7 +188,7 @@ impl Session {
     /// - every start with an event subscriber on the call stack, and every start whose Execute verdict is not known (sets not fully
     ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
-    ///   shape, and a static SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one (`substituted_start_admitted`).
+    ///   shape, and a start after a SubstituteReport that selected another report is refused for a declaring report (`substituted_start_refused`).
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         if self.permissions.is_none() || !inst.borrow().born.0 {
             return Ok(());

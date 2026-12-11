@@ -542,49 +542,86 @@ fn both_properties_with_x_are_served_and_entitlements_alone_keeps_the_denial_and
     }
 }
 
-/// The SaveAs of a report that a SubstituteReport subscriber replaced by an `InherentPermissions = X` report of the probe's shape: the
-/// probe has no subscriber, so which report BC checks is not measured and the start is refused. The set grants Execute on every
-/// codeunit, so the subscriber itself runs.
+/// A start after a SubstituteReport that selected another report keeps main's answer (not served in this PR; corpus PR 2136 measured
+/// Run, RunModal and Execute for a follow-up): a report that declares either property is refused with the reason main gives for its
+/// schema, whichever start, under a lowered session or not. A SaveAs resolves the original first, so it is refused for the original too.
 const SUBSTITUTED: &str = r#"
 table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
-table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
-permissionset 51603 "RX D" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X; }
-report 51611 "RX X"
+permissionset 51603 "RX D" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, codeunit * = X; }
+report 51661 "RX S OrigA"
 {
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
+    UseRequestPage = false; DefaultRenderingLayout = L;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
 }
-report 51660 "RX Subst From"
+report 51662 "RX S OrigB"
 {
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
+    UseRequestPage = false; DefaultRenderingLayout = L;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'from'; Log.Insert(); end;
 }
-codeunit 51662 "RX Subst Sub"
+report 51663 "RX S OrigC"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51664 "RX S OrigX"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51665 "RX S ReplX"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin end;
+}
+report 51666 "RX S ReplEnt"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentEntitlements = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnInitReport() begin end;
+}
+report 51667 "RX S ReplNoInit"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51668 "RX S ReplPlain"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+codeunit 51669 "RX S Sub"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
     local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
     begin
-        if ReportId = 51660 then
-            NewReportId := 51611;
+        case ReportId of
+            51661: NewReportId := 51665;
+            51662: NewReportId := 51666;
+            51663: NewReportId := 51667;
+            51664: NewReportId := 51668;
+        end;
     end;
 }
 codeunit 51620 "RX Cell"
 {
     var
         Mock: Codeunit "Permissions Mock";
-        Row: Record "RX Row" temporary;
-        OutS: OutStream;
-    procedure Lowered()
+    procedure Start(Id: Integer; Mode: Integer)
     var
         Seeded: Record "RX Row";
+        Row: Record "RX Row" temporary;
+        OutS: OutStream;
         Result: Boolean;
+        Answer: Text;
     begin
         Seeded.Id := 1;
         Seeded.Insert();
@@ -592,120 +629,61 @@ codeunit 51620 "RX Cell"
         Row.Data.CreateOutStream(OutS);
         Mock.Start();
         Mock.SetExactPermissionSet('RX D');
-        Result := Report.SaveAs(Report::"RX Subst From", '', ReportFormat::Xml, OutS);
-    end;
-}
-codeunit 51692 "RX T92" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SaveAs_Substituted_X() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(); end; }
-"#;
-
-#[test]
-fn a_static_saveas_after_a_substitution_is_refused_for_a_report_with_the_property() {
-    let rt = run_app(SUBSTITUTED);
-    let r = rt
-        .results()
-        .iter()
-        .find(|r| r.test == "SaveAs_Substituted_X")
-        .expect("ran");
-    match &r.outcome {
-        Outcome::NotRun(why) => assert!(why.contains("InherentEntitlements"), "{why}"),
-        o => panic!("{o:?}"),
-    }
-}
-
-const SELFSUB: &str = r#"
-table 51600 "RX Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
-table 51601 "RX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
-permissionset 51606 "RX H" { Assignable = true; Permissions = tabledata "RX Row" = RIMD, tabledata "RX Log" = RIMD, codeunit * = X, report "RX SubPlain" = X; }
-report 51621 "RX SelfSub"
-{
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    procedure Touch() begin end;
-    procedure AgainSave() var OutS: OutStream; Row: Record "RX Row" temporary; Result: Boolean; begin Row.Data.CreateOutStream(OutS); Result := Report.SaveAs(Report::"RX SelfSub", '', ReportFormat::Xml, OutS); end;
-    procedure AgainRun() begin Report.Run(Report::"RX SelfSub"); end;
-    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'init'; if Log.Insert() then; end;
-}
-report 51622 "RX SubPlain"
-{
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    trigger OnInitReport() var Log: Record "RX Log"; begin Log.Name := 'plain init'; if Log.Insert() then; CurrReport.Quit(); end;
-}
-codeunit 51662 "RX Subst Sub"
-{
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
-    local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
-    begin
-        if ReportId = 51621 then
-            NewReportId := 51622;
-    end;
-}
-codeunit 51620 "RX Cell"
-{
-    var
-        Mock: Codeunit "Permissions Mock";
-        SelfSub: Report "RX SelfSub";
-    procedure Lowered(Which: Integer)
-    var
-        Seeded: Record "RX Row";
-        Row: Record "RX Row" temporary;
-        OutS: OutStream;
-        Result: Boolean;
-    begin
-        SelfSub.Touch();
-        Seeded.Id := 1;
-        Seeded.Insert();
-        Commit();
-        Row.Data.CreateOutStream(OutS);
-        Mock.Start();
-        Mock.SetExactPermissionSet('RX H');
-        case Which of
-            1:
-                SelfSub.AgainSave();
-            2:
-                SelfSub.AgainRun();
-            3:
-                Result := Report.SaveAs(Report::"RX SelfSub", '', ReportFormat::Xml, OutS);
-            4:
-                Report.Run(Report::"RX SelfSub");
+        case Mode of
+            1: Report.Run(Id);
+            2: Report.RunModal(Id);
+            3: Report.Execute(Id, '');
+            4: Result := Report.SaveAs(Id, '', ReportFormat::Xml, OutS);
+            5: Answer := Report.RunRequestPage(Id);
         end;
     end;
 }
-codeunit 51770 "RX Z0" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Save_OwnProcedure() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(1); end; }
-codeunit 51771 "RX Z1" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Run_OwnProcedure() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(2); end; }
-codeunit 51772 "RX Z2" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Save_TestCode() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(3); end; }
-codeunit 51773 "RX Z3" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Run_TestCode() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(4); end; }
 "#;
 
-/// A static SaveAs that a SubstituteReport redirects, from the test code or from a procedure of the original report's own variable
-/// (which the routine-call Execute shortcut would let through), is refused when either report declares a property. Run, RunModal and
-/// Execute keep main's answer: the plain replacement runs, and no refusal names the original. The set grants Execute on the
-/// replacement only.
+/// (cell, the report main names when it refuses): A, B, C replaced by a declaring report, and the declaring original X by a plain one.
+const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
+    ("A", 51661, 1, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 2, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 3, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 4, "RX S ReplX", "inherentpermissions"),
+    ("A", 51661, 5, "RX S ReplX", "inherentpermissions"),
+    ("B", 51662, 1, "RX S ReplEnt", "inherententitlements"),
+    ("B", 51662, 3, "RX S ReplEnt", "inherententitlements"),
+    ("B", 51662, 4, "RX S ReplEnt", "inherententitlements"),
+    ("C", 51663, 1, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 2, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 3, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 4, "RX S ReplNoInit", "inherentpermissions"),
+    ("C", 51663, 5, "RX S ReplNoInit", "inherentpermissions"),
+    ("X", 51664, 4, "RX S OrigX", "inherentpermissions"),
+];
+
 #[test]
-fn a_substituted_saveas_of_a_report_with_a_property_is_refused_for_every_caller() {
-    let rt = run_app(SELFSUB);
-    let outcome = |name: &str| {
-        rt.results()
-            .iter()
-            .find(|r| r.test == name)
-            .expect("ran")
-            .outcome
-            .clone()
-    };
-    for name in ["SelfSub_Save_OwnProcedure", "SelfSub_Save_TestCode"] {
-        match outcome(name) {
-            Outcome::NotRun(why) => assert!(why.contains("id 51621"), "{name}: {why}"),
-            o => panic!("{name}: {o:?}"),
-        }
+fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
+    let mut app = SUBSTITUTED.to_string();
+    for (n, (cell, id, mode, _, _)) in SUBSTITUTED_CELLS.iter().enumerate() {
+        app += &format!(
+            "codeunit {} \"RX T{n}\" {{ Subtype = Test; TestPermissions = Disabled; [Test] procedure Cell_{cell}_{mode}() var Cell: Codeunit \"RX Cell\"; begin Cell.Start({id}, {mode}); end; }}\n",
+            51700 + n
+        );
     }
-    for name in ["SelfSub_Run_OwnProcedure", "SelfSub_Run_TestCode"] {
-        if let Outcome::NotRun(why) = outcome(name) {
-            assert!(!why.contains("id 51621"), "{name}: {why}");
+    let rt = run_app(&app);
+    for (n, (cell, _, mode, name, property)) in SUBSTITUTED_CELLS.iter().enumerate() {
+        let test = format!("Cell_{cell}_{mode}");
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test && r.codeunit == 51700 + n as u32)
+            .expect("ran");
+        match &r.outcome {
+            Outcome::NotRun(why) => {
+                assert_eq!(
+                    why,
+                    &format!("Report \"{name}\": report property {property} is not supported yet"),
+                    "{test}"
+                )
+            }
+            o => panic!("{test}: {o:?}"),
         }
     }
 }

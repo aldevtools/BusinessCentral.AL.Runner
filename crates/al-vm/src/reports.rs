@@ -529,8 +529,7 @@ impl Session {
             }
             // The static forms run a fresh instance of the report with that id.
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => {
-                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA
-                // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
+                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
                 // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
@@ -2352,8 +2351,7 @@ impl Session {
                     (inst, schema) = self.report_by_number(id, Some(&n))?;
                 }
             }
-            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
-            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A subscriber that substitutes another report is not pinned.
+            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused, `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A subscriber that substitutes another report is not pinned.
             if record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
                 && self.format_unsupported_by_layout(&schema, &format)
@@ -2371,7 +2369,7 @@ impl Session {
             // parameters are the RequestPageXml (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB `xmlLen=155`, corpus master).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
                 let xml = Value::Text(parameters.to_string().into());
-                if let Some(new_id) = self.raise_substitute_report(&schema, xml)? {
+                if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_by_number(id, Some(&Value::Integer(new_id)))?;
                     dependency_items::require_pinned_entry(s.report(), pinned)?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
@@ -2639,7 +2637,7 @@ impl Session {
         let report_id = self.object_id_of(schema.object as u32)? as i32;
         match self.raise_substitute(report_id, 4, request_page_xml)? {
             n if n == -1 || n == report_id => Ok(None),
-            n => self.substituted_start_admitted(report_id, n).map(|()| Some(n)),
+            n => Ok(Some(n)),
         }
     }
 
@@ -2688,11 +2686,11 @@ impl Session {
             return Ok(None);
         }
         let new = self.raise_substitute(*n, run_mode, Value::Text(xml.to_string().into()))?;
-        let replaced = new != -1 && new != *n;
-        if replaced && run_mode == 4 {
-            self.substituted_start_admitted(*n, new)?;
+        if new == -1 || new == *n {
+            return Ok(None);
         }
-        Ok(replaced.then_some(Value::Integer(new)))
+        self.substituted_start_refused((run_mode == 4).then_some(*n), new)?;
+        Ok(Some(Value::Integer(new)))
     }
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
