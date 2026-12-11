@@ -145,11 +145,15 @@ NB NUT TwoPartsProps::SecondPartHiddenColumn_PartVisible	REFUSED Visible() of a 
 NB NUT TwoPartsProps::SecondPartReadOnlyColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT TwoPartsProps::SecondPartReadOnlyRepeater_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 
-# Review rounds 9 to 11 (Codex rounds 6 to 8): corpus PR 2162 measures a part page without a SourceTable. No first call on
+# Review rounds 9 to 12 (Codex rounds 6 to 9): corpus PR 2162 measures a part page without a SourceTable. No first call on
 # it inserts the host, on the three hosts, in the content or the FactBoxes, on every route, so the head runs it as main
 # does (NB NUT NoSourcePart, NoSourceTwoParts Card_*: no difference). Next to the line part on a ListPlus on the row
 # OpenNew opened, the line part's first Visible() inserts the host (TwoParts_*, Multi_*), which main does not. Next to a
-# sibling the cells do not measure there (a Decimal field, the FactBoxes), the line part's call refuses.
+# sibling the cells do not measure there (a Decimal field, the FactBoxes, four of them, a mix with a second line part, a
+# CardPart with eleven fields), the line part's call refuses.
 NB NUT NoSourceTwoParts::TwoParts_EmptySibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: TwoParts_Empty_ListPlus_LinesFirst_PartVisible)
 NB NUT NoSourceSiblingEdges::DecimalSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
 NB NUT NoSourceSiblingEdges::FactBoxSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingBounds::FourSiblings_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingBounds::MixedSiblings_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingBounds::ElevenFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)

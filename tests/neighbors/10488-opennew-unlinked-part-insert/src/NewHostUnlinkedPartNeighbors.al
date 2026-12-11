@@ -5339,3 +5339,155 @@ codeunit 79781 "NB NUT NoSourceSiblingEdges"
         P.Close();
     end;
 }
+
+page 79782 "NB NU NoSource Four ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Info1; "NB NU NoSource Part") { ApplicationArea = All; }
+            part(Info2; "NB NU NoSource Part") { ApplicationArea = All; }
+            part(Info3; "NB NU NoSource Part") { ApplicationArea = All; }
+            part(Info4; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79783 "NB NU NoSource Mix ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Lines2; "NB NU Lines") { ApplicationArea = All; }
+            part(Info; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79784 "NB NU NoSource Eleven Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Note1; Value1) { ApplicationArea = All; }
+            field(Note2; Value2) { ApplicationArea = All; }
+            field(Note3; Value3) { ApplicationArea = All; }
+            field(Note4; Value4) { ApplicationArea = All; }
+            field(Note5; Value5) { ApplicationArea = All; }
+            field(Note6; Value6) { ApplicationArea = All; }
+            field(Note7; Value7) { ApplicationArea = All; }
+            field(Note8; Value8) { ApplicationArea = All; }
+            field(Note9; Value9) { ApplicationArea = All; }
+            field(Note10; Value10) { ApplicationArea = All; }
+            field(Note11; Value11) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Value1: Text[30];
+        Value2: Text[30];
+        Value3: Text[30];
+        Value4: Text[30];
+        Value5: Text[30];
+        Value6: Text[30];
+        Value7: Text[30];
+        Value8: Text[30];
+        Value9: Text[30];
+        Value10: Text[30];
+        Value11: Text[30];
+}
+
+page 79785 "NB NU NoSource Eleven ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Eleven; "NB NU NoSource Eleven Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+// Review round 12 (Codex round 9): the line part's first Visible() beside parts without a SourceTable in a count or mix
+// corpus PR 2162 does not measure: four of them (its cells measure one to three), a second line part beside one of them,
+// and a CardPart with eleven fields (its cells measure one to ten).
+codeunit 79786 "NB NUT NoSourceSiblingBounds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure FourSiblings_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Four ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure MixedSiblings_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Mix ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure ElevenFieldSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Eleven ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+}
