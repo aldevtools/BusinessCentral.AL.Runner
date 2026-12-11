@@ -671,6 +671,76 @@ page 51990 "NLC ConfirmP"
     }
 }
 
+codeunit 51991 "NLC Log"
+{
+    SingleInstance = true;
+
+    var
+        Lines: Text;
+
+    procedure Add(Line: Text)
+    begin
+        Lines += Line + ';';
+    end;
+}
+
+table 51992 "NLC RowF"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('table insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILINS') or (Rec."Code" = 'BADINS') then
+            Error('Table insert refused for %1.', Rec."Code");
+    end;
+}
+
+page 51993 "NLC ConfirmF"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowF";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('page insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILPAGE') or (Rec."Code" = 'BADPAGE') then
+            Error('Page insert refused for %1.', Rec."Code");
+        exit(true);
+    end;
+}
+
 page 51977 "NLC Api"
 {
     PageType = API;
@@ -2009,6 +2079,39 @@ codeunit 51973 "NLC Kept Tests"
         P.OpenEdit();
         P.New();
         P."Code".SetValue('N1');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '0');
+    end;
+    [Test]
+    procedure Confirm_CleanInsert_ProbeBodies_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmF";
+        Row: Record "NLC RowF";
+    begin
+        Row.DeleteAll();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '0');
+    end;
+
+    [Test]
+    procedure Confirm_FailingKey_ProbeBodies_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmF";
+        Row: Record "NLC RowF";
+    begin
+        Row.DeleteAll();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('BADINS');
         P.Name.SetValue('x');
         P.Close();
         Steps.Check('stored', Format(Row.Count()), '0');

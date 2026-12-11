@@ -216,7 +216,7 @@ impl Session {
     /// key, or after New(), a SetValue of a field of the key and one outside it; on an API page that states DelayedInsert = true after OpenEdit, GoToRecord and
     /// a SetValue of a field outside the key. The writes are the measured ones (`measured_write`, `cell_of`); the page states no
     /// DelayedInsert (an API page states it) and reads no temporary table; a new row is served only where neither the table
-    /// nor the page has an insert trigger (`insert_could_fail`: a failing insert is not measured). In these states the SetValue that
+    /// nor the page has an insert trigger but the probe's (`insert_could_fail`; any other body keeps the earlier behavior). In these states the SetValue that
     /// would insert the new row and the Close save nothing; an API page whose `New()` failed asks OnQueryClosePage with OK at
     /// the Close that follows (E_Api_CleanInsert_Close, `queryclose OK R1;close R1;`). Any other state of these page types
     /// keeps the earlier behavior. The answer is flagged.
@@ -247,16 +247,128 @@ impl Session {
         })
     }
 
-    /// The table declares an OnInsert trigger or the page an OnInsertRecord (or a subscriber of its event could): the insert
-    /// the client would run could fail, and a failing insert is not measured.
+    /// The insert the client would run for the new row of `object` could fail in a way the probe did not measure: the table
+    /// declares an OnInsert trigger, or the page an OnInsertRecord, whose body is not the probe's (`probe_insert_body`: a log
+    /// line, then an Error for two constants; Y67CloseSaveError.al:7669 table 93675 and the OnInsertRecord of page 93735),
+    /// or a page extension, a table extension or a subscriber of the page's insert event is there. Absent triggers cannot fail it.
     fn insert_could_fail(&self, st: &St, object: usize) -> bool {
+        let program = &self.engine.program;
         let table = self.page_rec(st).borrow().table as usize;
-        self.declares(st, "oninsertrecord")
-            || self.engine.events.is_subscribed(object, "oninsertrecordevent")
-            || self.engine.program.objects[table]
+        let triggers = |o: usize, name: &str| {
+            program.objects[o]
                 .routines
                 .iter()
-                .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("oninsert"))
+                .filter(|r| r.is_trigger && r.name.eq_ignore_ascii_case(name))
+                .collect::<Vec<_>>()
+        };
+        let own_bodies = triggers(table, "oninsert")
+            .iter()
+            .all(|r| self.probe_insert_body(r, false))
+            && triggers(object, "oninsertrecord")
+                .iter()
+                .all(|r| self.probe_insert_body(r, true));
+        let extended = program.objects[object]
+            .page
+            .as_ref()
+            .is_some_and(|p| !p.extensions.is_empty())
+            || program.objects[table]
+                .table
+                .as_ref()
+                .is_some_and(|t| !t.extensions.is_empty())
+            || self.engine.events.any_subscriber_of(table);
+        !own_bodies || extended || self.engine.events.is_subscribed(object, "oninsertrecordevent")
+    }
+
+    /// `r` is the insert trigger of the probe's fixtures, by body (as `cem_trigger_call` matches its fixtures): a call of a
+    /// text log procedure with `'<table|page> insert ' + Rec.Code + ' name=' + Rec.Name`, then
+    /// `if (Rec.Name = 'FAIL…') or (Rec.Code = 'BAD…') then Error('… insert refused for %1.', Rec.Code)`, and on the page
+    /// `exit(true)`. Y67CloseSaveError.al:7669 and the page 93735 (the NoMod pages carry the same bodies).
+    fn probe_insert_body(&self, r: &ir::Routine, page: bool) -> bool {
+        use ir::{BinOp, Const, Expr, Place, Stmt};
+        let program = &self.engine.program;
+        let (log, by_name, by_key, text) = if page {
+            ("page insert ", "FAILPAGE", "BADPAGE", "Page insert refused for %1.")
+        } else {
+            ("table insert ", "FAILINS", "BADINS", "Table insert refused for %1.")
+        };
+        let code = |stmts: &[Stmt]| {
+            stmts
+                .iter()
+                .filter(|s| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_)))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let body = code(r.body.stmts());
+        let [log_call, guard, rest @ ..] = body.as_slice() else {
+            return false;
+        };
+        let exits =
+            matches!(rest, [Stmt::Exit(Some(t))] if matches!(t.unconverted(), Expr::Const(Const::Boolean(true))));
+        if rest.len() != usize::from(page) || (page && !exits) {
+            return false;
+        }
+        let field = |e: &Expr| match e {
+            Expr::Load(Place::Field(b, f)) => match **b {
+                Place::Global(g) => Some((g, *f)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let text_is = |e: &Expr, want: &str| matches!(e, Expr::Const(Const::Text(t)) if t == want);
+        // The log line: log + Code + ' name=' + Name.
+        let Stmt::Expr(Expr::Call {
+            object: callee,
+            routine,
+            instance: Some(instance),
+            args,
+            try_call: false,
+        }) = log_call
+        else {
+            return false;
+        };
+        let [ir::Arg::Value(arg)] = args.as_slice() else {
+            return false;
+        };
+        let Expr::Binary(BinOp::Add, left, name) = arg.unconverted() else {
+            return false;
+        };
+        let Expr::Binary(BinOp::Add, left, sep) = &**left else {
+            return false;
+        };
+        let Expr::Binary(BinOp::Add, head, code_field) = &**left else {
+            return false;
+        };
+        let (Some(key), Some(name_field)) = (field(code_field), field(name)) else {
+            return false;
+        };
+        let log_ok = matches!(**instance, Expr::Load(Place::Local(_)))
+            && super::pinned_shape::text_log_routine(program, *callee, *routine)
+            && text_is(head, log)
+            && text_is(sep, " name=")
+            && key.0 == name_field.0
+            && key.1 != name_field.1;
+        // The guard: (Name = by_name) or (Code = by_key), raising Error(text, Code).
+        let Stmt::If(cond, then, otherwise) = guard else {
+            return false;
+        };
+        let Expr::Binary(BinOp::Or, by_n, by_k) = cond else {
+            return false;
+        };
+        let (Expr::Binary(BinOp::Eq, n, nc), Expr::Binary(BinOp::Eq, k, kc)) = (&**by_n, &**by_k) else {
+            return false;
+        };
+        let raise = code(then);
+        let raises = matches!(raise.as_slice(), [Stmt::Expr(Expr::Builtin { id, receiver: None, args, .. })]
+            if *id == al_builtins::builtin_id::ids::DIALOG_ERROR_2
+                && matches!(args.as_slice(), [ir::Arg::Value(t), ir::Arg::Value(c)]
+                    if text_is(t, text) && field(c) == Some(key)));
+        log_ok
+            && code(otherwise).is_empty()
+            && field(n) == Some(name_field)
+            && text_is(nc, by_name)
+            && field(k) == Some(key)
+            && text_is(kc, by_key)
+            && raises
     }
 
     /// The calls of the test since the page opened are a `New()` that failed and the Close that runs now, on a page opened by
