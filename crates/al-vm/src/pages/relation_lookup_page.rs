@@ -410,8 +410,8 @@ impl Session {
         Ok(view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored)))
     }
 
-    /// Whether the related table differs from the three rows the open took only in its first two (modified or deleted), with the
-    /// third row as it was and no row inserted: the changes the matrix measures (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    /// Whether the related table differs from the three rows the open took in exactly one of its first two (modified or deleted),
+    /// with the other two as they were and no row inserted: the changes the matrix measures (corpus-pr2114:"CEM Lookup Matrix Change Tests"
     /// `ListFieldMxD_Lookup_D{First,Second}{Modifies,Deletes}{Before,After}GoTo{First,Second}Ok`).
     fn relation_changes_first_two_only(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -419,11 +419,13 @@ impl Session {
         let table = self.table(&rec)?;
         let s = st.borrow();
         let key_of = |row: &[Value]| -> Vec<Value> { table.keys[0].iter().map(|p| row[*p].clone()).collect() };
+        let kept = |i: usize| view.iter().any(|v| Self::same_values(v, &s.window[i].stored));
         Ok(s.window.len() == 3
             && view
                 .iter()
                 .all(|v| s.window.iter().any(|w| Self::same_key(&w.key, &key_of(v))))
-            && view.iter().any(|v| Self::same_values(v, &s.window[2].stored)))
+            && kept(2)
+            && usize::from(!kept(0)) + usize::from(!kept(1)) == 1)
     }
 
     /// The close of a relation lookup page whose open deferred its reads: the row the page stands on is read once before

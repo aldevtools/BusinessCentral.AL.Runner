@@ -421,6 +421,304 @@ table 52217 "NB3 Code Kval"
     }
 }
 
+table 52220 "NB3 Code C"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes C";
+    DrillDownPageId = "NB3 Codes C";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 52221 "NB3 Code F"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes F";
+    DrillDownPageId = "NB3 Codes F";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 52222 "NB3 Code H"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes H";
+    DrillDownPageId = "NB3 Codes H";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 52223 "NB3 Code I"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB3 Codes I";
+    DrillDownPageId = "NB3 Codes I";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+page 52120 "NB3 Codes C"
+{
+    PageType = List;
+    SourceTable = "NB3 Code C";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesC', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesC');
+    end;
+}
+
+page 52121 "NB3 Codes F"
+{
+    PageType = List;
+    SourceTable = "NB3 Code F";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-codesF');
+        Rec.FindLast();
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesF', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesF');
+    end;
+}
+
+page 52122 "NB3 Codes H"
+{
+    PageType = List;
+    SourceTable = "NB3 Code H";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-codesH');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesH', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesH');
+    end;
+}
+
+page 52123 "NB3 Codes I"
+{
+    PageType = List;
+    SourceTable = "NB3 Code I";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-codesI');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codesI', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codesI');
+    end;
+}
+
+codeunit 52130 "NB3 Codes C Subscribers"
+{
+    EventSubscriberInstance = StaticAutomatic;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB3 Codes C", 'OnOpenPageEvent', '', false, false)]
+    local procedure OnOpenCodesC()
+    var
+        Cfg: Codeunit "NB3 Cfg";
+    begin
+        Cfg.Add('O-subC');
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB3 Codes C", 'OnClosePageEvent', '', false, false)]
+    local procedure OnCloseCodesC()
+    var
+        Cfg: Codeunit "NB3 Cfg";
+    begin
+        Cfg.Closed('subC');
+    end;
+}
+
+codeunit 52131 "NB3 Codes H Subscribers"
+{
+    EventSubscriberInstance = StaticAutomatic;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB3 Codes H", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure OnGetRecordCodesH(var Rec: Record "NB3 Code H")
+    var
+        Cfg: Codeunit "NB3 Cfg";
+    begin
+        Cfg.Add('R-subH:' + Rec."Code");
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"NB3 Codes H", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure OnGetCurrRecordCodesH(var Rec: Record "NB3 Code H")
+    var
+        Cfg: Codeunit "NB3 Cfg";
+    begin
+        Cfg.Add('C-subH:' + Rec."Code");
+    end;
+}
+
+pageextension 52132 "NB3 Codes I Ext 1" extends "NB3 Codes I"
+{
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-extI1');
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('extI1');
+    end;
+}
+
+pageextension 52133 "NB3 Codes I Ext 2" extends "NB3 Codes I"
+{
+    var
+        Cfg: Codeunit "NB3 Cfg";
+
+    trigger OnOpenPage()
+    begin
+        Cfg.Add('O-extI2');
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('extI2');
+    end;
+}
+
 page 52090 "NB3 Code Card"
 {
     PageType = Card;
@@ -1274,6 +1572,10 @@ table 52095 "NB3 Row"
         field(17; RefDprop; Code[10]) { TableRelation = "NB3 Code Dprop"; }
         field(18; RefBareprop; Code[10]) { TableRelation = "NB3 Code Bareprop"; }
         field(19; RefKval; Code[10]) { TableRelation = "NB3 Code Kval"; }
+        field(20; RefC; Code[10]) { TableRelation = "NB3 Code C"; }
+        field(21; RefF; Code[10]) { TableRelation = "NB3 Code F"; }
+        field(22; RefH; Code[10]) { TableRelation = "NB3 Code H"; }
+        field(23; RefI; Code[10]) { TableRelation = "NB3 Code I"; }
     }
 
     keys
@@ -1314,6 +1616,10 @@ page 52096 "NB3 List"
                 field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
                 field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
                 field(RefKval; Rec.RefKval) { ApplicationArea = All; }
+                field(RefC; Rec.RefC) { ApplicationArea = All; }
+                field(RefF; Rec.RefF) { ApplicationArea = All; }
+                field(RefH; Rec.RefH) { ApplicationArea = All; }
+                field(RefI; Rec.RefI) { ApplicationArea = All; }
             }
         }
     }
@@ -1364,6 +1670,10 @@ page 52097 "NB3 List Rec"
                 field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
                 field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
                 field(RefKval; Rec.RefKval) { ApplicationArea = All; }
+                field(RefC; Rec.RefC) { ApplicationArea = All; }
+                field(RefF; Rec.RefF) { ApplicationArea = All; }
+                field(RefH; Rec.RefH) { ApplicationArea = All; }
+                field(RefI; Rec.RefI) { ApplicationArea = All; }
             }
         }
     }
@@ -1407,6 +1717,10 @@ page 52098 "NB3 Card"
             field(RefDprop; Rec.RefDprop) { ApplicationArea = All; }
             field(RefBareprop; Rec.RefBareprop) { ApplicationArea = All; }
             field(RefKval; Rec.RefKval) { ApplicationArea = All; }
+            field(RefC; Rec.RefC) { ApplicationArea = All; }
+            field(RefF; Rec.RefF) { ApplicationArea = All; }
+            field(RefH; Rec.RefH) { ApplicationArea = All; }
+            field(RefI; Rec.RefI) { ApplicationArea = All; }
         }
     }
 }
@@ -1437,6 +1751,10 @@ codeunit 52099 "NB3 Help"
         CodeDprop: Record "NB3 Code Dprop";
         CodeBareprop: Record "NB3 Code Bareprop";
         CodeKval: Record "NB3 Code Kval";
+        CodeC: Record "NB3 Code C";
+        CodeF: Record "NB3 Code F";
+        CodeH: Record "NB3 Code H";
+        CodeI: Record "NB3 Code I";
         i: Integer;
     begin
         CodeP.DeleteAll();
@@ -1529,6 +1847,26 @@ codeunit 52099 "NB3 Help"
             CodeKval."Code" := 'C' + Format(i);
             CodeKval.Insert();
         end;
+        CodeC.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeC."Code" := 'C' + Format(i);
+            CodeC.Insert();
+        end;
+        CodeF.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeF."Code" := 'C' + Format(i);
+            CodeF.Insert();
+        end;
+        CodeH.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeH."Code" := 'C' + Format(i);
+            CodeH.Insert();
+        end;
+        CodeI.DeleteAll();
+        for i := 1 to Rows do begin
+            CodeI."Code" := 'C' + Format(i);
+            CodeI.Insert();
+        end;
         Row.DeleteAll();
         Row."Code" := 'R1';
         Row.Insert();
@@ -1551,6 +1889,10 @@ codeunit 52099 "NB3 Help"
             Row.RefDprop := CopyStr(Held, 1, 10);
             Row.RefBareprop := CopyStr(Held, 1, 10);
             Row.RefKval := CopyStr(Held, 1, 10);
+            Row.RefC := CopyStr(Held, 1, 10);
+            Row.RefF := CopyStr(Held, 1, 10);
+            Row.RefH := CopyStr(Held, 1, 10);
+            Row.RefI := CopyStr(Held, 1, 10);
             Row.Modify();
         end;
         Commit();
@@ -1563,7 +1905,7 @@ codeunit 52099 "NB3 Help"
     begin
         if Row.FindSet() then
             repeat
-                Result += Row."Code" + '=' + Row.RefP + Row.RefA + Row.RefD + Row.RefG + Row.RefE + Row.RefK + Row.RefB + Row.RefPother + Row.RefDmod + Row.RefEother + Row.RefPvar + Row.RefNolog + Row.RefBare + Row.RefPext + Row.RefDhelp + Row.RefDprop + Row.RefBareprop + Row.RefKval + ' ';
+                Result += Row."Code" + '=' + Row.RefP + Row.RefA + Row.RefD + Row.RefG + Row.RefE + Row.RefK + Row.RefB + Row.RefPother + Row.RefDmod + Row.RefEother + Row.RefPvar + Row.RefNolog + Row.RefBare + Row.RefPext + Row.RefDhelp + Row.RefDprop + Row.RefBareprop + Row.RefKval + Row.RefC + Row.RefF + Row.RefH + Row.RefI + ' ';
             until Row.Next() = 0;
         Result += '(' + Format(Row.Count()) + ')';
     end;
@@ -1661,6 +2003,26 @@ codeunit 52099 "NB3 Help"
                     L.RefKval.Lookup();
                     exit(L.RefKval.Value());
                 end;
+            'C':
+                begin
+                    L.RefC.Lookup();
+                    exit(L.RefC.Value());
+                end;
+            'F':
+                begin
+                    L.RefF.Lookup();
+                    exit(L.RefF.Value());
+                end;
+            'H':
+                begin
+                    L.RefH.Lookup();
+                    exit(L.RefH.Value());
+                end;
+            'I':
+                begin
+                    L.RefI.Lookup();
+                    exit(L.RefI.Value());
+                end;
         end;
     end;
 
@@ -1757,6 +2119,26 @@ codeunit 52099 "NB3 Help"
                     L.RefKval.Lookup();
                     exit(L.RefKval.Value());
                 end;
+            'C':
+                begin
+                    L.RefC.Lookup();
+                    exit(L.RefC.Value());
+                end;
+            'F':
+                begin
+                    L.RefF.Lookup();
+                    exit(L.RefF.Value());
+                end;
+            'H':
+                begin
+                    L.RefH.Lookup();
+                    exit(L.RefH.Value());
+                end;
+            'I':
+                begin
+                    L.RefI.Lookup();
+                    exit(L.RefI.Value());
+                end;
         end;
     end;
 
@@ -1852,6 +2234,26 @@ codeunit 52099 "NB3 Help"
                 begin
                     Card.RefKval.Lookup();
                     exit(Card.RefKval.Value());
+                end;
+            'C':
+                begin
+                    Card.RefC.Lookup();
+                    exit(Card.RefC.Value());
+                end;
+            'F':
+                begin
+                    Card.RefF.Lookup();
+                    exit(Card.RefF.Value());
+                end;
+            'H':
+                begin
+                    Card.RefH.Lookup();
+                    exit(Card.RefH.Value());
+                end;
+            'I':
+                begin
+                    Card.RefI.Lookup();
+                    exit(Card.RefI.Value());
                 end;
         end;
     end;
@@ -2228,6 +2630,39 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.Cancel().Invoke();
                 end;
+            35:
+                begin
+                    if Rl.Get('C1') then
+                        Rl.Delete();
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            36:
+                begin
+                    if Rl.Get('C1') then
+                        Rl.Delete();
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            37:
+                begin
+                    if Rl.Get('C1') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
         end;
     end;
 
@@ -2408,6 +2843,354 @@ codeunit 52099 "NB3 Help"
     procedure ModalK(var P: TestPage "NB3 Codes K")
     var
         Rl: Record "NB3 Code K";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalC(var P: TestPage "NB3 Codes C")
+    var
+        Rl: Record "NB3 Code C";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalF(var P: TestPage "NB3 Codes F")
+    var
+        Rl: Record "NB3 Code F";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalH(var P: TestPage "NB3 Codes H")
+    var
+        Rl: Record "NB3 Code H";
+    begin
+        case Cfg.Mode() of
+            1:
+                P.OK().Invoke();
+            2:
+                P.Cancel().Invoke();
+            3:
+                P.Close();
+            4:
+                Error('NB handler error');
+            5:
+                begin
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            6:
+                begin
+                    P.Cancel().Invoke();
+                    Error('NB handler error');
+                end;
+            7:
+                begin
+                    P.Close();
+                    Error('NB handler error');
+                end;
+            8:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            9:
+                P.GoToKey('C2');
+            10:
+                begin
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            11:
+                begin
+                    P.GoToKey('C2');
+                    P.Close();
+                end;
+            14:
+                P.GoToKey('ZZ');
+            12:
+                begin
+                    if Rl.Get('C2') then begin
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            13:
+                begin
+                    if Rl.Get('C2') then
+                        Rl.Delete();
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
+        end;
+    end;
+
+    procedure ModalI(var P: TestPage "NB3 Codes I")
+    var
+        Rl: Record "NB3 Code I";
     begin
         case Cfg.Mode() of
             1:

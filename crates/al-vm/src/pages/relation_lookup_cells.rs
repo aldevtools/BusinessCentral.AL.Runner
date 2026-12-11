@@ -204,11 +204,12 @@ use CodePage::{A, B, Bare, C, D, E, F, G, H, I, K, Plain};
 /// codeunit 99735 "CEM Lookup Bare Tests", BM = codeunit 99736 "CEM Lookup Bare More Tests", BD = codeunit 99737 "CEM Lookup Bare
 /// Draft Tests".
 const CELLS: &[Cell] = &[
-    // BD ListField_Lookup_Rows2HandlerPicksC2Ok_Row{Changed,Deleted,Inserted,FirstRowDeleted}: the handler changes the code table
-    // before GoToKey and OK (`Snapshot`; a GoToKey then returns or Close() is measured with the table unchanged only).
     // LT ListField_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2Ok,PicksC2Returns,PicksC2Close}_NoError, `_Error_NoError`,
     // `_Veto{Always,Once}` (Returns, OkFirstRow, Cancel, Close), `_{Ok,Cancel,Close}ThenError`, `_QueryCloseError` and
     // `_ClosePageError` (every mode), `_ClosePageConfirmUnhandled` (Returns, OkFirstRow, Close, PicksC2Ok).
+    // BD ListField_Lookup_Rows2HandlerPicksC2Ok_Row{Changed,Deleted,Inserted,FirstRowDeleted}: the handler changes the code table
+    // before GoToKey and OK (`Snapshot`). A GoToKey then a return or Close() after such a change is not measured: it is served as
+    // a chain (the GoToKey step is the changed one, the return and Close() read nothing from the table), named in the entry text.
     Cell {
         veto: BASIC,
         then_error: THEN_ERROR,
