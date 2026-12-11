@@ -149,20 +149,42 @@ NB7 T169::Bare_NewRowT_TableInsertError_OkThenError_ListClose	REFUSED a store of
 NB7 T170::Bare_NewRowT_TableInsertError_CloseThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T152::P_NewRow_Ok_TableInsertError_VetoAlways	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
 NB7 T155::P_NewRow_Returns_TableInsertError_ClosePageError	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
-NB7 T171::P_Edit2_GoToSecond_ReadDescription_Ok	ASSUMED relation-lookup-close-list (keeps the earlier path result: a GoToKey then a read of a field the cells do not read, then OK)
-NB7 T172::P_View3_GoToSecond_ReadDescription_Ok	ASSUMED relation-lookup-close-list (keeps the earlier path result: a GoToKey then a read of a field the cells do not read, then OK)
+NB7 T171::P_Edit2_GoToSecond_ReadDescription_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T172::P_View3_GoToSecond_ReadDescription_Ok	REFUSED The test result of an error whose text is not pinned
 NB7 T173::P_View2_GoToSecond_ReadCode_Returns	REFUSED The test result of an error whose text is not pinned
-NB7 T175::P_Edit2_OkThenFirstDeleted	ASSUMED relation-lookup-close-list (keeps the earlier path result: OK writes C1, which the handler then deleted)
-NB7 T176::P_Edit2_GoToFirst_ReadCode_Ok	ASSUMED relation-lookup-close-list (keeps the earlier path result: a GoToKey then a read of a field the cells do not read, then OK)
+NB7 T175::P_Edit2_OkThenFirstDeleted	REFUSED a pick whose row the handler deleted after OK
+NB7 T176::P_Edit2_GoToFirst_ReadCode_Ok	REFUSED The test result of an error whose text is not pinned
 NB7 T177::P_TwoDrafts_FirstLookupRaised_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first lookup are cleared by New())
 NB7 T174::P_Edit2_ModifiedThenGoToSecondCancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
-NB7 T178::P_Edit2_GoToSecond_ReadDescriptionFilled_Ok	ASSUMED relation-lookup-close-list (keeps the earlier path result: a read of Description, not Code, after the GoToKey, then OK)
-NB7 T179::P_View3_GoToSecond_ReadDescriptionFilled_Ok	ASSUMED relation-lookup-close-list (keeps the earlier path result: a read of Description, not Code, after the GoToKey, then OK)
-NB7 T180::P_Edit2_GoToSecond_ReadDescriptionFilled_Returns	ASSUMED relation-lookup-close-list (keeps the earlier path result: a read of Description, not Code, after the GoToKey, then a return)
-NB7 T181::P_Edit3_GoToSecond_DeleteBetweenGoToKeyAndOk	ASSUMED relation-lookup-close-list (keeps the earlier path result: C2 deleted between the GoToKey and the OK)
-NB7 T182::P_Edit3_GoToSecond_Ok_DeleteAfterOk	ASSUMED relation-lookup-close-list (keeps the earlier path result: C2 deleted after the OK)
+NB7 T178::P_Edit2_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T179::P_View3_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T180::P_Edit2_GoToSecond_ReadDescriptionFilled_Returns	REFUSED The test result of an error whose text is not pinned
+NB7 T181::P_Edit3_GoToSecond_DeleteBetweenGoToKeyAndOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows3HandlerGoToC2DeleteC2_Ok_Error: a silent Close of the List)
+NB7 T182::P_Edit3_GoToSecond_Ok_DeleteAfterOk	REFUSED a pick whose row the handler deleted after OK
 NB7 T183::T_NewRow_TableInsertError_ReadName_Plain	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_Error)
 NB7 T184::T_NewRow_TableInsertError_ReadName_ExpressionControl	REFUSED TestPage.Value on a List after a failed write of a lookup
 NB7 T185::T_NewRow_TableInsertError_ReadName_OtherFieldControl	REFUSED TestPage.Value on a List after a failed write of a lookup
 NB7 T186::P_TwoDrafts_SecondByNewLine_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft reached by moving to the new line, whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first draft are cleared by every draft start)
 NB7 T187::P_Edit3_DeleteBeforeGoToKey_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListField_Lookup_Rows3HandlerC2DeletedBeforeGoToKey_Ok_Error)
+NB7 T188::P_Edit2_DeleteC2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescription_Returns)
+NB7 T189::P_Edit2_DeleteC2_GoTo_ReadDesc_GoToAgain_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescriptionGoToC2Again_Returns)
+NB7 T190::P_Edit2_ModifyC2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerModifyC2GoToC2ReadDescription_Returns)
+NB7 T191::P_Edit2_DeleteC2_GoTo_ReadDesc_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescription_Ok_Error)
+NB7 T192::P_Edit2_GoTo_DeleteC2_GoToAgain_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2DeleteC2GoToC2Again_Ok_Error)
+NB7 T193::P_Edit2_GoTo_ReadDescThenCode_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2ReadDescriptionThenCode_Ok_NoError)
+NB7 T194::P_Edit2_GoTo_ReadCodeThenDesc_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2ReadCodeThenDescription_Ok_NoError)
+NB7 T195::P_Edit2_GoTo_Ok_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Ok_ThenError_Error)
+NB7 T196::P_View3_GoTo_Ok_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ThenError_Error)
+NB7 T197::P_Edit2_GoTo_Cancel_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_QueryCloseError)
+NB7 T198::P_Edit2_GoTo_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_ClosePageError)
+NB7 T199::P_Edit2_GoTo_Cancel_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_ClosePageConfirmUnhandled)
+NB7 T200::P_View3_GoTo_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_QueryCloseError)
+NB7 T201::P_View3_GoTo_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ClosePageError)
+NB7 T202::P_View3_GoTo_Ok_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ClosePageConfirmUnhandled)
+NB7 T203::P_View2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescription_Returns)
+NB7 T204::P_Edit2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2BlankDescriptionHandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T205::P_View3_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3BlankDescriptionHandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T206::P_Edit2_GoToFirst_ReadCodeUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC1ReadCodeUncaught_Ok_Error)
+NB7 T207::P_View2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T208::P_Edit3_GoTo_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey
+NB7 T209::P_Edit2_GoToFirst_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey

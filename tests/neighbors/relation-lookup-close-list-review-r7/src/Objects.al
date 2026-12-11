@@ -986,6 +986,27 @@ codeunit 53099 "NB7 Help"
         exit(Result + 'close ' + Cfg.Take() + '| ' + RowsText());
     end;
 
+    /// A lookup from a List opened with OpenEdit or OpenView ('pedit', 'pview') whose handler of `Mode` may end with an error, caught:
+    /// the code of the error with the log, then the value of the field and the Close() of the List.
+    procedure RunCaught(Kind: Text; Rows: Integer; Mode: Integer): Text
+    var
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Setup(Kind, Rows, '', Mode, 'none', 'none');
+        if Kind = 'pview' then
+            L.OpenView()
+        else
+            L.OpenEdit();
+        L.First();
+        asserterror L.Ref.Lookup();
+        Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+        ClearLastError();
+        Result += 'value=' + L.Ref.Value() + ' ' + Cfg.Take() + '| ';
+        L.Close();
+        exit(Result + 'close ' + Cfg.Take() + '| ' + RowsText());
+    end;
+
     /// Two drafts on one List, the second reached by moving to the new line: the first lookup raised in its handler, the first
     /// draft is stored when the cursor leaves it, and the insert of the second draft raises when the List closes.
     procedure RunTwoDraftsLanded(): Text
@@ -1096,6 +1117,35 @@ codeunit 53099 "NB7 Help"
             end;
         end;
         exit(Result + ' ' + Cfg.Take() + '| ' + RowsText());
+    end;
+
+    [TryFunction]
+    local procedure TryDesc(var P: TestPage "NB7 Codes"; var Result: Text)
+    begin
+        Result := P.Description.Value();
+    end;
+
+    [TryFunction]
+    local procedure TryCode(var P: TestPage "NB7 Codes"; var Result: Text)
+    begin
+        Result := P."Code".Value();
+    end;
+
+    local procedure ReadCaught(var P: TestPage "NB7 Codes"; Field: Text)
+    var
+        Current: Text;
+        Ok: Boolean;
+    begin
+        if Field = 'Code' then
+            Ok := TryCode(P, Current)
+        else
+            Ok := TryDesc(P, Current);
+        if Ok then
+            Cfg.Add(Field + '=' + Current)
+        else begin
+            Cfg.Add(Field + ' read ' + GetLastErrorCode());
+            ClearLastError();
+        end;
     end;
 
     procedure ModalP(var P: TestPage "NB7 Codes")
@@ -1236,6 +1286,53 @@ codeunit 53099 "NB7 Help"
                     P.OK().Invoke();
                     Rl.Get('C2');
                     Rl.Delete();
+                end;
+            31 .. 35:
+                begin
+                    if Cfg.Mode() in [31, 32, 34] then begin
+                        Rl.Get('C2');
+                        Rl.Delete();
+                    end;
+                    if Cfg.Mode() = 33 then begin
+                        Rl.Get('C2');
+                        Rl.Description := 'changed';
+                        Rl.Modify();
+                    end;
+                    P.GoToKey('C2');
+                    if Cfg.Mode() = 35 then begin
+                        Rl.Get('C2');
+                        Rl.Delete();
+                        P.GoToKey('C2');
+                        P.OK().Invoke();
+                    end else begin
+                        ReadCaught(P, 'Description');
+                        if Cfg.Mode() = 32 then
+                            P.GoToKey('C2');
+                        if Cfg.Mode() = 34 then
+                            P.OK().Invoke();
+                    end;
+                end;
+            36, 37:
+                begin
+                    P.GoToKey('C2');
+                    if Cfg.Mode() = 36 then begin
+                        ReadCaught(P, 'Description');
+                        ReadCaught(P, 'Code');
+                    end else begin
+                        ReadCaught(P, 'Code');
+                        ReadCaught(P, 'Description');
+                    end;
+                    P.OK().Invoke();
+                end;
+            41:
+                begin
+                    P.GoToKey('C2');
+                    ReadCaught(P, 'Description');
+                end;
+            42:
+                begin
+                    P.GoToKey('C1');
+                    ReadCaught(P, 'Description');
                 end;
         end;
     end;

@@ -11,7 +11,7 @@
 //! (`relation_cancel_stores_draft`) and the error codes of the two stores (`relation_draft_save_error`). The close action, the
 //! write-back of an existing row and the errors are `relation_lookup_close.rs`.
 
-use super::relation_lookup_cells::{Cell, CodePage};
+use super::relation_lookup_cells::{Cell, CodePage, GO1};
 use super::relation_lookup_close::RelationClose;
 use super::relation_lookup_page::bodies_are;
 use super::state::FailedStore;
@@ -331,10 +331,11 @@ impl Session {
     }
 
     /// The pick of a lookup from a List failed with TestValidation: the origin List then runs nothing at its `Close()` when it is
-    /// the measured failure, the pick of C2 after a GoToKey to it from a blank field of the plain page, C2 deleted before the move
-    /// (`relation_goto_row_present` false at the GoToKey; a delete between the GoToKey and the OK, or after the OK, is not measured
-    /// and keeps the path the runner had; corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2DeletedBeforeGoToKey_Ok_Error` `logAfterClose`
-    /// empty); any other failed pick keeps the path the runner had.
+    /// the measured failure: the handler's GoToKey to C2 and OK (`GO1`) from a blank field of the plain page over OpenEdit or
+    /// OpenView, C2 gone from the table when OK was invoked, deleted before the GoToKey, between it and the OK, or before a second
+    /// GoToKey to it (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2DeletedBeforeGoToKey_Ok_Error`
+    /// `logAfterClose` empty; "CEM Lookup Matrix Read Tests" `*DeleteC2GoToC2ReadDescription_Ok_Error`, `*GoToC2DeleteC2_Ok_Error`,
+    /// `*GoToC2DeleteC2GoToC2Again_Ok_Error`); any other failed pick keeps the path the runner had.
     pub(super) fn relation_note_failed_pick(&mut self, st: &St, related: &St, idx: usize, e: &Signal) {
         let Signal::Error(x) = e else { return };
         let Some(cell) = related
@@ -348,12 +349,9 @@ impl Session {
             let picked = self.page_rec(related);
             self.stored_row(&picked).is_ok_and(|r| r.is_none())
         };
-        let (goto, deleted_before_goto) = {
-            let r = related.borrow();
-            (r.relation_goto, !r.relation_goto_row_present)
-        };
-        // Only the delete before the GoToKey is measured: a delete between the GoToKey and the OK, or after the OK, keeps the path.
-        if cell.reads_code_after_goto(goto) && gone && deleted_before_goto {
+        let went_ok = matches!(Self::served_mode(related), Some((_, Some((_, GO1)))));
+        let gone_at_ok = !related.borrow().relation_pick_present;
+        if cell.is_plain_blank_view() && went_ok && gone && gone_at_ok {
             st.borrow_mut().relation_failed_store = Some(FailedStore::Silent { field: idx, also: None });
         }
     }

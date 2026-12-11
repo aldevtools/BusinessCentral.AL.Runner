@@ -296,7 +296,7 @@ impl Session {
         // the OK it fails: `..._HandlerDeletedBeforeOk_Error`). Only that delete of that row alone is measured: the pick is refused.
         if self.relation_pick_deleted_after_ok(related, &picked)? {
             return unsupported(
-                "a pick of page D whose row the handler deleted after OK (only the delete of that row alone is measured, not served)",
+                "a pick whose row the handler deleted after OK (BC writes it without validation; only the delete of that row alone is measured, not served)",
             );
         }
         self.control_set_value(st, idx, &mut [value])?;

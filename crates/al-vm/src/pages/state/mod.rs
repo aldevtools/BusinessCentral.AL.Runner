@@ -717,10 +717,10 @@ pub struct PageState {
     pub relation_cell: Option<&'static crate::pages::relation_lookup_cells::Cell>,
     /// The window position of the row the last `GoToKey` on a relation lookup page with a cell moved to.
     pub relation_goto: Option<usize>,
-    /// Whether the row the handler's last GoToKey moved to was in the store at that GoToKey (`relation_note_go_to_key`).
-    pub relation_goto_row_present: bool,
-    /// The handler read a control other than the field Code after its GoToKey (`relation_read_after_goto_raises`).
-    pub relation_read_other: bool,
+    /// The handler's last GoToKey went to another row than its GoToKey before (`relation_note_go_to_key`).
+    pub relation_goto_moved: bool,
+    /// A read of a field raised TestFieldNotFound after the handler's last GoToKey (`relation_read_after_goto_raises`).
+    pub relation_read_raised: bool,
     /// OnQueryClosePage refused the close, in a mode the cell measures with a veto.
     pub relation_vetoed: bool,
     /// The handler raised an error and left the page open (`close_modal_after_handler_error`).

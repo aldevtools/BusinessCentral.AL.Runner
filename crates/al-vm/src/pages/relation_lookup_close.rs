@@ -251,7 +251,7 @@ impl Session {
     pub(super) fn served_mode(st: &St) -> Option<(RelationOrigin, Option<(&'static Cell, Modes)>)> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
-        let (origin, cell, goto, read_other) = {
+        let (origin, cell, goto, moved) = {
             let s = st.borrow();
             if s.lookup_kind != LookupKind::Relation {
                 return None;
@@ -260,12 +260,13 @@ impl Session {
                 s.relation_origin?,
                 s.relation_cell,
                 s.relation_goto,
-                s.relation_read_other,
+                s.relation_goto_moved,
             )
         };
         let calls = Self::test_calls(st)?;
         if let Some(cell) = cell {
-            let mode = mode_of(&calls, goto, cell.reads_code_after_goto(goto) && !read_other)?;
+            let reads = cell.is_plain_blank_view() && goto.is_some();
+            let mode = mode_of(&calls, goto, reads, cell.repeats_goto() && !moved)?;
             // A GoToKey to a missing key is measured as the error the page raises, which ends the handler.
             if mode == MISS && !st.borrow().relation_handler_error {
                 return None;
@@ -511,10 +512,10 @@ impl Session {
     }
 
     /// Whether the lookup writes the row of the relation's list page `st` although the handler raised an error after OK: the
-    /// row of the cells says so (`Cell::writes_before_error`).
+    /// row of the cells says so for the handler's mode (`Cell::writes_before_error`).
     pub(super) fn relation_writes_before_error(st: &St) -> bool {
-        let s = st.borrow();
-        s.relation_close == Some(RelationClose::Ok) && s.relation_cell.is_some_and(|c| c.writes_before_error)
+        st.borrow().relation_close == Some(RelationClose::Ok)
+            && matches!(Self::served_mode(st), Some((_, Some((cell, mode)))) if has(cell.writes_before_error, mode))
     }
 
     /// Whether `e` came out of the close of the relation's list page `related` (OnClosePage, or the message of OnQueryClosePage
@@ -544,6 +545,22 @@ impl Session {
         // An error out of the close itself is served where the cells raise one (CemLookupPageCodeTests.al `*_QueryCloseError`,
         // `*_ClosePageError`, `*_ExtClosePageError`, `*_SubscriberClosePageError`); the handler's own error where its cells do.
         let close_error = Self::relation_error_is_from_close(related, &e);
+        // The error of a read after GoToKey that the handler did not catch ends the lookup as it is, not wrapped
+        // (corpus-pr2114:"CEM Lookup Matrix Read Tests" `*GoToC2ReadDescriptionUncaught_Ok_Error`, `*GoToC1ReadCodeUncaught_Ok_Error`: `TestFieldNotFound`).
+        if matches!(&e, Signal::Error(x) if x.code == "TestFieldNotFound")
+            && related.borrow().relation_read_raised
+            && Self::first_ask_is_the_cells(related)
+        {
+            let measured =
+                matches!(Self::served_mode(related), Some((_, Some((cell, mode)))) if has(cell.read_error, mode));
+            return if measured {
+                Err(e)
+            } else {
+                unsupported(
+                    "an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has (not measured)",
+                )
+            };
+        }
         let served = if close_error {
             // The message of an OnQueryClosePage error nobody handled, or the wrapped error of OnClosePage.
             let kind = if matches!(&e, Signal::Error(x) if x.code == "MissingUIHandler") {
