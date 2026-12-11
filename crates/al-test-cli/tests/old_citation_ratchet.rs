@@ -128,7 +128,10 @@ mod tests {
         assert_eq!(base_source(None, Some("push")), Ok(Base::Local));
         assert_eq!(base_source(None, None), Ok(Base::Local));
         assert_eq!(base_source(Some("absent"), Some("pull_request")), Ok(Base::Absent));
-        assert_eq!(base_source(Some("/t/x.toml"), Some("pull_request")), Ok(Base::Table("/t/x.toml".into())));
+        assert_eq!(
+            base_source(Some("/t/x.toml"), Some("pull_request")),
+            Ok(Base::Table("/t/x.toml".into()))
+        );
     }
 
     #[test]
