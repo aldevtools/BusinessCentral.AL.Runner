@@ -89,7 +89,7 @@ fn object(p: &mut Parser) {
                 qualified_name(p);
             }
             // An interface extends a list of interfaces (`interface "IBoth" extends "IFirst", "ISecond"`: al-runner issue
-            // 9865, alc 18.0 on 27, 28 and 29; corpus probe `LT IX Multi Extends`, assumption `interface-multi-extends`).
+            // 9865, alc 18.0 on 27, 28 and 29; corpus probe `LT IX Multi Extends`, corpus pull request 1786 (IxMultiExtends*.al)).
             // Another object kind keeps the one target.
             while is_interface && p.eat(Comma) {
                 qualified_name(p);

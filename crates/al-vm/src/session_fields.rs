@@ -396,7 +396,7 @@ macro_rules! session_fields {
                 part_open_running => |s: &Session| !s.part_open_running,
                 host_move_running => |s: &Session| s.host_move_running.is_none(),
                 part_sync_keeps_same_link => |s: &Session| s.part_sync_keeps_same_link.is_none(),
-                run_trigger_unknown => |s: &Session| s.run_trigger_unknown.is_none(),
+                copy_company => |s: &Session| s.copy_company.is_none(),
                 package_load => |s: &Session| !s.package_load,
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,

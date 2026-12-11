@@ -495,6 +495,7 @@ impl Session {
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
+                self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
                 // (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert).
                 let insert_xrec = id_slot.map(|i| {

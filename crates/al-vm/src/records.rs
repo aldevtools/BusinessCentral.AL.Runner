@@ -894,10 +894,11 @@ impl Session {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            "onbeforeinsertevent" | "onafterinsertevent" if self.run_trigger_unknown.is_some() => (
-                &["Rec", "RunTrigger"],
-                Value::Unknown(self.run_trigger_unknown.unwrap_or_default().into()),
-            ),
+            // The insert events of the Company row `Database.CopyCompany` inserts get RunTrigger true, a plain Insert() of a
+            // Company row false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124 `rt=Yes` of the copy, :110 `rt=No` of the plain insert, BC 27-29).
+            "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
+                (&["Rec", "RunTrigger"], Value::Boolean(true))
+            }
             "onbeforeinsertevent" | "onafterinsertevent" | "onbeforedeleteevent" | "onafterdeleteevent" => {
                 (&["Rec", "RunTrigger"], Value::Boolean(run_trigger))
             }
