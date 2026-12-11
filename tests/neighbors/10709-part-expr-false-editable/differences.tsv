@@ -1,0 +1,14 @@
+# key	entry
+NPX Repros::AFieldOfThePartIsNotEditableWhileThePartExpressionIsFalse	ASSUMED part-field-under-part-control-property (corpus PR 2143 Repro_ReadWhileFalse `open` No/Yes/No/Yes)
+NPX Repros::AFieldOfThePartIsEditableOnceThePartExpressionIsTrue	ASSUMED part-field-under-part-control-property (corpus PR 2143 Repro_ReadOnceTrue `set` Yes/Yes/No/Yes)
+NPX Repros::AFieldOfThePartIsNotEditableAgainOnceTheReasonIsCleared	ASSUMED part-field-under-part-control-property (corpus PR 2143 Repro_ReadOnceCleared `cleared` No/Yes/No/Yes)
+NPX Served::Card_False_EnabledIsOwn	ASSUMED part-field-under-part-control-property (corpus PR 2143 Card_Sequence `open`: Enabled() Yes behind a false Editable)
+NPX Served::EnabledLiteral_EnabledIsNo	ASSUMED part-field-under-part-control-property (corpus PR 2143 EnabledLiteral_Sequence `open` Yes/No)
+NPX Served::EnabledLiteral_EditableIsOwn	ASSUMED part-field-under-part-control-property (corpus PR 2143 EnabledLiteral_Sequence `open` Yes/No)
+NPX Served::EditableLiteral_EnabledIsOwn	ASSUMED part-field-under-part-control-property (corpus PR 2143 EditableLiteral_Sequence, observe round 2)
+NPX Served::Document_False	ASSUMED part-field-under-part-control-property (corpus PR 2143 Document_Sequence `open` No)
+NPX Served::CardPart_False	ASSUMED part-field-under-part-control-property (corpus PR 2143 CardPart_Sequence `open` No)
+NPX Served::Pinned_FlagFalse	PINNED corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable'
+NPX Served::Pinned_FlagTrue	PINNED corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable'
+NPX Served::OpenView_False	ASSUMED part-field-under-part-control-property (corpus PR 2143 Card_OpenView `open` No/Yes/No/Yes)
+NPX Kept::OpenView_True	REFUSED Editable() of a field on a part of a page opened with OpenView whose control has an Editable expression that is true
