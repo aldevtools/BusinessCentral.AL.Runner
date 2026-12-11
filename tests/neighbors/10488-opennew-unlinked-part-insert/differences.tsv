@@ -88,3 +88,9 @@ NB NUT SeedNewRoute::OpenEditEmptyNew_Seed_PartVisible	REFUSED the insert of a n
 NB NUT SeedNewRoute::OpenEditNew_Seed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
 NB NUT SeedNewRoute::OpenNewNew_Seed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made wrote other rows than the measured ones (the host's own, or one row of the part's tab
 NB NUT SubscriberSeed::SubscriberSeed_PartVisible	REFUSED the insert of a new host that the first call on a part without a link made, whose table has a table extension or an event subscriber (not pinned)
+# Review round 5 (H1): after the first call stored a row New() started only Close is measured (a typed key or name is
+# measured on the row OpenNew opened alone), and a failed insert on that row is not measured.
+NB NUT NewRowError::OpenNewNew_Error_PartVisible	REFUSED a failed insert of a new host that Visible() of a part without a link or of one of its columns tried, other than Visible() of the part on the row OpenNew opened
+NB NUT NewRowThenTyped::OpenEditEmptyNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)
+NB NUT NewRowThenTyped::OpenEditNew_ThenKeyTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)
+NB NUT NewRowThenTyped::OpenNewNew_ThenNameTyped	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)

@@ -1022,6 +1022,9 @@ pub struct PageState {
     /// A new host whose insert, tried by the first Visible() or Editable() of a part, failed and was swallowed (pages/parts/
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
+    /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
+    /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
+    pub new_row_stored_by_part_access: bool,
     /// A field outside the key was typed on that host row: its parts read their rows again (once is pinned).
     pub blank_key_edit_reread: bool,
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page

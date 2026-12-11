@@ -77,13 +77,22 @@ impl Session {
     }
 
     /// A call on `st` after the swallowed insert of its host (or of `st` itself): only Close of the host and Visible() or
-    /// Editable() of a part are pinned. `name` is `None` for a control call.
-    pub(super) fn refuse_after_swallowed_part_insert(&self, st: &St, name: Option<PageMethod>) -> Result<(), Signal> {
+    /// Editable() of a part are pinned. After a row New() started that a part access stored (`new_row_stored_by_part_access`,
+    /// `new_host_part_access.rs`), only Close of the host is. `name` is `None` for a control call.
+    pub(super) fn refuse_after_part_insert(&self, st: &St, name: Option<PageMethod>) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let (swallowed, is_part) = match &host {
-            Some(h) => (h.borrow().part_insert_swallowed, true),
-            None => (st.borrow().part_insert_swallowed, false),
+        let is_part = host.is_some();
+        let (swallowed, new_row) = {
+            let h = host.as_ref().map_or_else(|| st.borrow(), |h| h.borrow());
+            (h.part_insert_swallowed, h.new_row_stored_by_part_access)
         };
+        let call = || name.map_or_else(|| "a control call".to_string(), |n| n.to_string());
+        if new_row && !(name == Some(PageMethod::Close) && !is_part) {
+            return unsupported(format!(
+                "{} on a row New() started (or its part) that the first call on a part without a link stored (only Close is pinned)",
+                call()
+            ));
+        }
         if !swallowed {
             return Ok(());
         }
@@ -95,9 +104,9 @@ impl Session {
         if allowed {
             return Ok(());
         }
-        let call = name.map_or_else(|| "a control call".to_string(), |n| n.to_string());
         unsupported(format!(
-            "{call} on a new host (or its part) whose insert, tried by Visible() or Editable() of a part, failed (only Close and the part's Visible() and Editable() are pinned)"
+            "{} on a new host (or its part) whose insert, tried by Visible() or Editable() of a part, failed (only Close and the part's Visible() and Editable() are pinned)",
+            call()
         ))
     }
 }

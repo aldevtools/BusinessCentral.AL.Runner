@@ -3372,3 +3372,90 @@ codeunit 79733 "NB NUT SeedNewRoute"
         P.Close();
     end;
 }
+
+// A key or a name typed after the first Visible() of the part stored a row New() started (review round 5 H1): what a typed
+// edit does on that stored row is measured on the row OpenNew opened alone (corpus PR 2048 _ThenKeyTyped, corpus PR 2062
+// KeyAssigned_*); the New() routes are measured up to Close (Route_*).
+codeunit 79734 "NB NUT NewRowThenTyped"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenEditNew_ThenKeyTyped()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddHost();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckHosts(2);
+        P."No.".SetValue('A1');
+        Lib.CheckHosts(2);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNewNew_ThenNameTyped()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckHosts(1);
+        P.Name.SetValue('N1');
+        P.Close();
+        Lib.CheckHosts(1);
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_ThenKeyTyped()
+    var
+        P: TestPage "NB NU ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckHosts(1);
+        P."No.".SetValue('A1');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+}
+
+// The host table's OnInsert raises on a row New() started (review round 5): the swallow is measured at Visible() of the
+// part on the row OpenNew opened alone (corpus PR 2062 Error_*).
+codeunit 79735 "NB NUT NewRowError"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNewNew_Error_PartVisible()
+    var
+        P: TestPage "NB NU Error ListPlus";
+        ErrorHost: Record "NB NU Error Host";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckLog('[H.OnInsert:;]');
+        if not ErrorHost.IsEmpty() then
+            Error('error host rows: %1', ErrorHost.Count());
+        P.Close();
+    end;
+}

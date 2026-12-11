@@ -1610,6 +1610,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.trapped_empty_part_skipped = false;
     s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;
 }

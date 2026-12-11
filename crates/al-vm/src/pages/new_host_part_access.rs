@@ -106,13 +106,14 @@ impl Session {
     }
 
     /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,
-    /// `part_visible`: the call is `Visible()` of the part. Answers `Ok(true)` (the call was handled).
+    /// `failure_measured`: for a part without a link, the call is `Visible()` of the part on the row OpenNew opened, where a
+    /// failed or vetoed insert is measured. Answers `Ok(true)` (the call was handled).
     fn insert_new_host_for_part(
         &mut self,
         host: &St,
         m: PageMethod,
         field_linked: bool,
-        part_visible: bool,
+        failure_measured: bool,
     ) -> Result<bool, Signal> {
         let used = self.ret_used;
         let writes = self.write_mark();
@@ -135,7 +136,7 @@ impl Session {
             // (corpus PR 2062 Error_{ListPlus,Card,Document}_PartVisible, PageError_{ListPlus,Document}_PartVisible,
             // SubscriberError_{ListPlus,Card,Document}_PartVisible: `read` = `true`, the log up to the error, 0 hosts after the
             // call and after Close, `close_log` = `[]`). An error raised anywhere else is not measured.
-            Err(Signal::Error(e)) if !field_linked && part_visible => {
+            Err(Signal::Error(e)) if !field_linked && failure_measured => {
                 if !self.insert_error_from_measured_hook(host, &e)? {
                     return unsupported(format!(
                         "a failed insert of a new host that {m}() of a part without a link tried, whose error was raised outside the body of the host table's OnInsert, the host page's OnInsertRecord or an OnBeforeInsertEvent subscriber of the host table (not pinned)"
@@ -146,7 +147,7 @@ impl Session {
             }
             Err(Signal::Error(_)) if !field_linked => {
                 return unsupported(format!(
-                    "a failed insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part (not pinned)"
+                    "a failed insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part on the row OpenNew opened (not pinned)"
                 ));
             }
             r => r?,
@@ -155,9 +156,9 @@ impl Session {
         // Veto_{ListPlus,Document}_PartVisible: `read` = `true`, `read_log` = `[P.OnInsertRecord;]`, `close_log` = `[]`, 0 hosts).
         // Nothing tries again (`part_insert_swallowed`), and any later call but Close is refused.
         if !field_linked && host.borrow().draft {
-            if !part_visible {
+            if !failure_measured {
                 return unsupported(format!(
-                    "the page's OnInsertRecord answered false to the insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part (not pinned)"
+                    "the page's OnInsertRecord answered false to the insert of a new host that {m}() of a part without a link or of one of its columns tried, other than Visible() of the part on the row OpenNew opened (not pinned)"
                 ));
             }
             let mut h = host.borrow_mut();
@@ -255,9 +256,20 @@ impl Session {
         }
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         let mark = self.tx.write_log_mark();
-        self.insert_new_host_for_part(host, m, false, part_visible)?;
-        let seed_measured = part_visible && route == NewRowRoute::OpenNew;
-        self.unlinked_insert_wrote_measured(host, child, mark, no_row, seed_measured)
+        // A failed or vetoed insert, and a seeded part row, are measured at Visible() of the part on the row OpenNew opened
+        // alone (corpus PR 2062 Error_*, PageError_*, SubscriberError_*, Veto_*, Seed_* all start on it).
+        let on_open_new_row = part_visible && route == NewRowRoute::OpenNew;
+        self.insert_new_host_for_part(host, m, false, on_open_new_row)?;
+        let handled = self.unlinked_insert_wrote_measured(host, child, mark, no_row, on_open_new_row)?;
+        // A row New() started that the call stored: the Route_* and RouteCall_ListPlus_* cells read nothing after the call
+        // but Close, so only Close is served (`refuse_after_part_insert`); what a key typed afterwards does is measured on
+        // the row OpenNew opened alone (`host_stored_by_part_access`; corpus PR 2048 _ThenKeyTyped, 2062 KeyAssigned_*).
+        if new_route && !host.borrow().draft {
+            let mut h = host.borrow_mut();
+            h.host_stored_by_part_access = false;
+            h.new_row_stored_by_part_access = true;
+        }
+        Ok(handled)
     }
 
     /// The insert that the first call on part `child` made (or tried) wrote, since `mark`, what one of the measured cells
