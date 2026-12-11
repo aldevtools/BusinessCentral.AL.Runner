@@ -349,13 +349,15 @@ impl Session {
         Some(steps)
     }
 
-    /// Whether test call `call` only reads the page, a control or the filter (`method_only_reads`), or is the page's `Filter`,
-    /// which only hands the filter out.
+    /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
+    /// the page's `Filter`, which only hands the filter out.
     fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
-            TestCall::Page(m) | TestCall::Other(m) => m != PageMethod::Value && Self::method_only_reads(m),
+            TestCall::Page(m) | TestCall::Other(m) => {
+                m != PageMethod::Value && (Self::method_only_reads(m) || Self::filter_read(m))
+            }
             TestCall::Write(_) => false,
         }
     }
