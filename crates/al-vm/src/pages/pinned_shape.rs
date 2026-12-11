@@ -502,7 +502,7 @@ impl Session {
             });
         let part_page = page_of(&engine, part);
         let part_type_ok = |t: &str| t == "listpart" || (pin.card_part && t == "cardpart");
-        // A part page without a SourceTable has no Rec to read below (al-runner PR 10508 review round 7 H1).
+        // A part page without a SourceTable has no Rec to read below.
         let part_ok = self.has_source(part)
             && matches!(page_type(part), Some(ir::PageType::Other(t)) if part_type_ok(&t))
             && declares_within(part, pin.part_triggers, pin.part_properties)

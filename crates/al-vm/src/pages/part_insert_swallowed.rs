@@ -127,7 +127,7 @@ impl Session {
             return false;
         }
         // The field's CaptionClass as the caption reader sees it (`control_caption_plain`): a literal one can raise
-        // OnResolveCaptionClass too (al-runner PR 10508 review round 4 H1).
+        // OnResolveCaptionClass too.
         let no_class = page_of(&self.engine(), &c.page).controls[idx]
             .prop("captionclass")
             .is_none();

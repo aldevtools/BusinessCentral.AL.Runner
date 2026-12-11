@@ -16,8 +16,8 @@
 //!   (`new_host_part_bodies.rs`). On a row New() started the plain pages are measured, with a blank key, and after
 //!   OpenView no call inserts (`new_row_route`). The first call on a part page without a SourceTable keeps main's path
 //!   (no insert); corpus PR 2162 (pages/parts/NewHostNoSourcePart*.al) measures that answer on its pages, and that the
-//!   line part beside one to three such parts still inserts (`no_source_sibling_is`). The same calls on other pages refuse; any other first call keeps main's
-//!   behavior (no insert). The inserts run through assumption `new-host-unlinked-part-read` until a corpus bump pins the
+//!   line part beside any number of such parts still inserts (`sibling_parts_are`, `no_source_sibling_is`). The same calls
+//!   on other pages refuse; any other first call keeps main's behavior (no insert). The inserts run through assumption `new-host-unlinked-part-read` until a corpus bump pins the
 //!   probes; where BC inserts nothing the call runs as on main, outside it.
 //!
 //! A failed insert is swallowed by `part_insert_swallowed.rs`.
@@ -247,7 +247,7 @@ impl Session {
         // LinesEmpty_*: every call this path knows, on a ListPlus, a Card and a Document host with no trigger, in the
         // content and the FactBoxes, on every route, a CardPart without a trigger whose fields are Text, Integer, Boolean or
         // Date page variables and a ListPart with no control; `read_log` and `close_log` `[]`). Every other such page keeps
-        // main's answer, not pinned (al-runner PR 10508 review round 9 M1).
+        // main's answer, not pinned.
         if !self.has_source(child) {
             return Ok(false);
         }
@@ -514,9 +514,10 @@ impl Session {
             .iter()
             .enumerate()
             .any(|(i, c)| Some(i) != idx && c.kind == ir::ControlKind::Part);
+        // A sibling may stand in the FactBoxes when its page has no SourceTable (`sibling_parts_are`).
         let siblings_ok = list_plus_visible
             && controls.iter().enumerate().all(|(i, c)| {
-                Some(i) == idx || c.kind != ir::ControlKind::Part || plain_unlinked_part(c) == Some((false, false))
+                Some(i) == idx || c.kind != ir::ControlKind::Part || matches!(plain_unlinked_part(c), Some((_, false)))
             });
         if siblings && (!siblings_ok || only_plain) {
             return Ok(UnlinkedFirstCall::Unmeasured);
@@ -569,7 +570,7 @@ impl Session {
     }
 
     /// Whether part page `part` declares no control property but ApplicationArea and its table reads as the probes' line
-    /// table (`unlinked_controls_plain`, `unlinked_part_table_is`; al-runner PR 10508 review round 5 H1 and H2). Called
+    /// table (`unlinked_controls_plain`, `unlinked_part_table_is`). Called
     /// only after `part_pages_are` accepted `part`, which requires a SourceTable, so the Rec read below has one.
     fn unlinked_part_plain(&self, part: &St) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
@@ -577,12 +578,13 @@ impl Session {
         Ok(unlinked_controls_plain(&engine, part.borrow().object as usize) && unlinked_part_table_is(&engine, table))
     }
 
-    /// Whether every other part `host` shows is a page as `pin` lists them (`part_pages_are`), as `child` is, or else every one
-    /// is a part page without a SourceTable as corpus PR 2162 measures them beside the line part, at most
-    /// `MEASURED_NO_SOURCE_SIBLINGS` of them (`no_source_sibling_is`: the line part's Visible() inserts the host,
-    /// `[H.OnInsert:/;]`, and the other part's Visible() then runs nothing), declared before or after the line part and read
-    /// in either order (round 6 Multi_ThreeTenLines_*, Multi_TypedMix_*, Multi_Typed3Lines_*; review round 10 MED 1). A mix
-    /// of both kinds, or more such parts, is not measured (al-runner PR 10508 review round 9 H1).
+    /// Whether every other part `host` shows is either a page as `pin` lists them (`part_pages_are`, a plain part with a
+    /// SourceTable that shows no row, in the content), as `child` is, or a part page without a SourceTable as corpus PR 2162
+    /// measures it beside the line part (`no_source_sibling_is`), in the content or the FactBoxes. Beside any number of
+    /// either kind, in any mix, declared before or after the line part and read in any order, the line part's first
+    /// Visible() inserts the host (`[H.OnInsert:/;]`) and every other part's Visible() then runs nothing
+    /// (NewHostNoSourcePart.al TwoParts_*; NewHostNoSourcePartSiblings.al Multi_*: one to five and twelve such parts,
+    /// Multi_LinesMix_* a second line part beside one, Multi_LinesFB_* one in the FactBoxes).
     fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let h = host.borrow();
         if !h.hidden_parts.is_empty() {
@@ -594,27 +596,31 @@ impl Session {
             .filter(|(_, p)| !Rc::ptr_eq(p, child))
             .map(|(_, p)| p.clone())
             .collect();
-        let shown = page_of(&self.engine(), host)
-            .controls
-            .iter()
-            .filter(|c| c.kind == ir::ControlKind::Part)
-            .count();
         drop(h);
+        let (shown, in_factbox) = {
+            let engine = self.engine();
+            let controls = &page_of(&engine, host).controls;
+            let shown = controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count();
+            let in_factbox: Vec<bool> = others
+                .iter()
+                .map(|p| p.borrow().host.as_ref().is_some_and(|(_, i)| controls[*i].factbox))
+                .collect();
+            (shown, in_factbox)
+        };
         if others.len() + 1 != shown {
             return Ok(false);
         }
-        let no_source = others.iter().filter(|p| !self.has_source(p)).count();
-        if no_source > 0 {
-            return Ok(no_source == others.len()
-                && no_source <= MEASURED_NO_SOURCE_SIBLINGS
-                && others.iter().all(|p| self.no_source_sibling_is(p)));
-        }
-        for p in &others {
-            if !self.part_pages_are(p, pin)?
-                || !self.unlinked_part_plain(p)?
-                || p.borrow().cursor == Cursor::Row
-                || !p.borrow().window.is_empty()
-            {
+        for (p, factbox) in others.iter().zip(in_factbox) {
+            let ok = if self.has_source(p) {
+                !factbox
+                    && self.part_pages_are(p, pin)?
+                    && self.unlinked_part_plain(p)?
+                    && p.borrow().cursor != Cursor::Row
+                    && p.borrow().window.is_empty()
+            } else {
+                self.no_source_sibling_is(p)
+            };
+            if !ok {
                 return Ok(false);
             }
         }
@@ -623,17 +629,14 @@ impl Session {
 }
 
 impl Session {
-    /// Whether part page `part` has no SourceTable and is one corpus PR 2162 measures next to the line part, whose first
-    /// Visible() then inserts the host as it does alone: a CardPart whose controls are fields bound to page variables of
-    /// type Text, Integer, Boolean or Date, without a trigger ("LT NNS Info", one Text field; round 3 "LT NNC Info Two",
-    /// "LT NNC Info Ten", "LT NNC Info Typed"), or a ListPart with no control ("LT NNS Empty"); the page declares no trigger
-    /// and no property but the plain ones, and its controls none but ApplicationArea, at most `MEASURED_SIBLING_FIELDS` of
-    /// them (NewHostNoSourcePart.al TwoParts_Info_*, TwoParts_Empty_*; NewHostNoSourcePartSiblings.al
-    /// Multi_LinesTwo_Lines_Two, Multi_LinesTen_Lines_Ten, Multi_LinesTyped_Lines_Typed: one, two, three and ten fields,
-    /// `[H.OnInsert:/;]` at the line part's first Visible(); al-runner PR 10508 review round 9 H2). Round 6 measures the
-    /// bounds together: three ten-field CardParts (Multi_LinesThreeTen_*, Multi_ThreeTenLines_*), and the typed CardPart
-    /// beside the ten- and two-field ones or two more typed ones (Multi_TypedMix_*, Multi_Typed3Lines_*; round 10 MED 1);
-    /// round 7 three ten-field CardParts that each mix the four types (Multi_LinesMixTen_*, Multi_MixTenLines_*; round 11).
+    /// Whether part page `part` has no SourceTable and is one corpus PR 2162 measures beside the line part, whose first
+    /// Visible() then inserts the host as it does alone: a CardPart whose controls, one or more, are fields bound to page
+    /// variables of type Text, Integer, Boolean, Date or Decimal, without a trigger, or a ListPart with no control; the page
+    /// declares no trigger and no property but the plain ones, and its controls none but ApplicationArea
+    /// (NewHostNoSourcePart.al TwoParts_Info_*, TwoParts_Empty_*; NewHostNoSourcePartSiblings.al Multi_LinesTwo_*,
+    /// Multi_LinesTen_*, Multi_LinesEleven_*, Multi_LinesF25_*: two, ten, eleven and twenty-five Text fields;
+    /// Multi_LinesTyped_*, Multi_LinesDecimal_*, Multi_MixTenLines_*: Integer, Boolean, Date and Decimal fields, alone and
+    /// mixed; `[H.OnInsert:/;]` at the line part's first Visible()).
     fn no_source_sibling_is(&self, part: &St) -> bool {
         if self.has_source(part) || !self.page_declares_within(part, &[], &[]) {
             return false;
@@ -646,13 +649,15 @@ impl Session {
             return true;
         }
         let measured_type = |g: usize| {
-            engine.program.objects[o]
-                .globals
-                .get(g)
-                .is_some_and(|s| matches!(s.ty, RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Date))
+            engine.program.objects[o].globals.get(g).is_some_and(|s| {
+                matches!(
+                    s.ty,
+                    RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Date | RtType::Decimal
+                )
+            })
         };
         page_type("cardpart")
-            && (1..=MEASURED_SIBLING_FIELDS).contains(&controls.len())
+            && !controls.is_empty()
             && unlinked_controls_plain(&engine, o)
             && controls.iter().all(|c| {
                 c.kind == ir::ControlKind::Field
@@ -661,13 +666,6 @@ impl Session {
             })
     }
 }
-
-/// The most parts without a SourceTable beside the line part that corpus PR 2162 measures (NewHostNoSourcePartSiblings.al
-/// Multi_LinesThree_Lines_Info_Empty_Two, Multi_LinesThree_Two_Lines; three ten-field CardParts, Multi_LinesThreeTen_*).
-const MEASURED_NO_SOURCE_SIBLINGS: usize = 3;
-/// The most fields of a CardPart without a SourceTable beside the line part that corpus PR 2162 measures
-/// (Multi_LinesTen_Lines_Ten; three of them together, Multi_ThreeTenLines_*, also mixing the four types, Multi_MixTenLines_*).
-const MEASURED_SIBLING_FIELDS: usize = 10;
 
 /// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property
 /// but ApplicationArea and a SubPageView; `factbox`: it stands in the FactBoxes, `view`: it declares a SubPageView.

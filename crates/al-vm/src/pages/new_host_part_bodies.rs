@@ -1,15 +1,13 @@
 //! The bodies of the page triggers that `new_host_part_access.rs` admits by name on a new host and its part without a link
 //! (`unlinked_first_call_measured`): each trigger runs one of the bodies the probes measure, compared line for line
-//! (`pinned_body::routine_text`), and its one callee is the log codeunit's Add (al-runner PR 10508 review round 3 H5;
-//! recurring finding 25). The pages are corpus PR 2048 pages/parts/NewHostUnlinkedPartShapes.al "LT NX Traced ListPlus",
+//! (`pinned_body::routine_text`), and its one callee is the log codeunit's Add (recurring finding 25). The pages are corpus PR 2048 pages/parts/NewHostUnlinkedPartShapes.al "LT NX Traced ListPlus",
 //! "LT NX Traced Document" and "LT NX Traced Lines", and corpus PR 2062 pages/parts/NewHostUnlinkedPartRoutes.al
 //! "LT NHR Traced ListPlus", "LT NHR Traced Lines", "LT NHR Veto ListPlus", "LT NHR Veto Document", "LT NHR Page Error
 //! ListPlus", "LT NHR Page Error Document", "LT NHR Modify Trigger ListPlus" and "LT NHR Close Trigger ListPlus". `«V»` is
 //! the page's log variable, `«L»` the log codeunit, `«E»` the text of the error. Entry point: `unlinked_trigger_bodies_are`.
 //!
 //! Also the host tables the probes insert into, line for line with their fields, key and triggers, by route
-//! (`unlinked_host_table_is`), and the plain controls of the host and part pages (`unlinked_controls_plain`; al-runner PR
-//! 10508 review round 4 H2 and H3).
+//! (`unlinked_host_table_is`), and the plain controls of the host and part pages (`unlinked_controls_plain`).
 
 use super::pinned_body::{Names, callees_are, routine_text};
 
@@ -115,8 +113,8 @@ pub(super) enum HostTableRoute {
 
 /// Whether host table `table` (object index) reads line for line as one of the host tables the probes insert into on
 /// `route`, its fields declare no property but DataClassification (an InitValue, NotBlank or AutoIncrement changes the
-/// stored row), and its triggers call the log codeunit's Add alone (al-runner PR 10508 review round 4 H2: an OnInsert
-/// that sets another field, a field default or another key type is not measured).
+/// stored row), and its triggers call the log codeunit's Add alone (an OnInsert that sets another field, a field default
+/// or another key type is not measured).
 pub(super) fn unlinked_host_table_is(engine: &crate::Engine, table: usize, route: HostTableRoute) -> bool {
     let head = HOST_TABLE_HEAD.to_vec();
     let with = |more: &[&'static str]| [head.clone(), more.to_vec()].concat();
@@ -153,7 +151,7 @@ const LINE_TABLE: [&str; 4] = [
 ];
 
 /// Whether part table `table` (object index) reads line for line as the probes' line table and its fields declare no
-/// property but DataClassification (al-runner PR 10508 review round 5 H1: an Editable, an InitValue or a FlowField on
+/// property but DataClassification (an Editable, an InitValue or a FlowField on
 /// the field behind a column changes what a column call answers, and whether it inserts is not measured).
 pub(super) fn unlinked_part_table_is(engine: &crate::Engine, table: usize) -> bool {
     let program = &engine.program;
@@ -175,7 +173,7 @@ fn fields_plain(program: &al_ir::Program, table: usize) -> bool {
 }
 
 /// Whether every control of page `object` but its parts declares no property but ApplicationArea: the controls of every
-/// host and part page of the probes (al-runner PR 10508 review round 4 H3: an Editable, Visible or Enabled on a column
+/// host and part page of the probes (an Editable, Visible or Enabled on a column
 /// changes what the call answers, and whether it inserts is not measured).
 pub(super) fn unlinked_controls_plain(engine: &crate::Engine, object: usize) -> bool {
     engine.program.objects[object].page.as_ref().is_some_and(|p| {

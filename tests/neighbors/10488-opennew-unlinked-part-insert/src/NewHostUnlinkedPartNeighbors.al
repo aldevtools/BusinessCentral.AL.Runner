@@ -5304,9 +5304,9 @@ page 79780 "NB NU NoSource FB ListPlus"
     }
 }
 
-// Review round 11 (Codex round 8): the line part's first Visible() next to a part without a SourceTable that corpus PR 2162
-// does not measure there: a CardPart whose field is a Decimal page variable (its cells measure Text, Integer, Boolean and
-// Date), and the CardPart in the FactBoxes (its line-part cells have it in the content).
+// The line part's first Visible() next to a part without a SourceTable: a CardPart whose field is a Decimal page variable,
+// and the CardPart in the FactBoxes. BC inserts the host (corpus PR 2162 Multi_LinesDecimal_Lines_Rest,
+// Multi_LinesFB_Lines_Rest: `[H.OnInsert:/;]`).
 codeunit 79781 "NB NUT NoSourceSiblingEdges"
 {
     Subtype = Test;
@@ -5323,7 +5323,7 @@ codeunit 79781 "NB NUT NoSourceSiblingEdges"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
-        Lib.CheckHosts(0);
+        Lib.CheckInserted();
         P.Close();
     end;
 
@@ -5335,7 +5335,7 @@ codeunit 79781 "NB NUT NoSourceSiblingEdges"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
-        Lib.CheckHosts(0);
+        Lib.CheckInserted();
         P.Close();
     end;
 }
@@ -5444,9 +5444,9 @@ page 79785 "NB NU NoSource Eleven ListPlus"
     }
 }
 
-// Review round 12 (Codex round 9): the line part's first Visible() beside parts without a SourceTable in a count or mix
-// corpus PR 2162 does not measure: four of them (its cells measure one to three), a second line part beside one of them,
-// and a CardPart with eleven fields (its cells measure one to ten).
+// The line part's first Visible() beside four parts without a SourceTable, beside a second line part and one of them, and
+// beside a CardPart with eleven fields. BC inserts the host (corpus PR 2162 Multi_LinesFour_Lines_Rest,
+// Multi_LinesMix_Lines_Rest, Multi_LinesEleven_Lines_Rest: `[H.OnInsert:/;]`).
 codeunit 79786 "NB NUT NoSourceSiblingBounds"
 {
     Subtype = Test;
@@ -5463,7 +5463,7 @@ codeunit 79786 "NB NUT NoSourceSiblingBounds"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
-        Lib.CheckHosts(0);
+        Lib.CheckInserted();
         P.Close();
     end;
 
@@ -5475,7 +5475,7 @@ codeunit 79786 "NB NUT NoSourceSiblingBounds"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
-        Lib.CheckHosts(0);
+        Lib.CheckInserted();
         P.Close();
     end;
 
@@ -5487,7 +5487,7 @@ codeunit 79786 "NB NUT NoSourceSiblingBounds"
         Lib.Initialize();
         P.OpenNew();
         P.Lines.Visible();
-        Lib.CheckHosts(0);
+        Lib.CheckInserted();
         P.Close();
     end;
 }
