@@ -32,6 +32,13 @@ impl Session {
         }
     }
 
+    /// A Rename of a temporary record to the key it has is no measured write (`TemporaryWrite::Other`).
+    pub(super) fn note_temporary_same_key_rename(&self, rec: &Rec, same_key: bool) {
+        if let Some(table) = rec.borrow().temp_id.clone().filter(|_| same_key) {
+            self.note_temporary_write(&table, TemporaryWrite::Other);
+        }
+    }
+
     /// The write `write` to the temporary table `table` is about to run: appended to its log. A write through a RecordRef is no
     /// cell's (`Other`).
     pub(super) fn note_temporary_write(&self, table: &al_builtins::value::TempId, write: TemporaryWrite) {
