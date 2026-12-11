@@ -686,7 +686,7 @@ impl Session {
     /// Base Application's Sales Invoice Header, read with FieldCaption and FieldRef.Caption under 1043; the source caption
     /// under 1031, which has no file, and 1033). An extension of a table of its own app keeps the source caption (below).
     /// Refused (`why`): a field with `CaptionML` or `CaptionClass`, and a table another extension in an app that translates
-    /// into the language extends (it could `modify` the caption; not pinned).
+    /// into the language extends, when that extension is in the same app or a `modify` sets the field's caption (not pinned).
     fn extension_field_caption_translation(
         &self,
         t: &al_data::TableDef,
@@ -737,8 +737,22 @@ impl Session {
         // Another extension of an app that translates into the language could `modify` the caption (not pinned for a
         // field an extension declares). With no unit for the field in the file the source caption is read either way
         // (corpus:"LT R7184 Base App Caption"/R7184_ItemFieldCaptions_English, corpus:"LT R7184 Base App Caption"/R7184_BaseAppEnumValue_Dutch and corpus:"LT R7187 Page Caption"/R7187_SalesLineCaptionClassField_Dutch,
-        // al-runner issue 7184: extension fields of Item and Sales Line, no unit); with a unit it stays refused.
-        if other_translating_extension && unit.is_some() {
+        // al-runner issue 7184: extension fields of Item and Sales Line, no unit); with a unit it stays refused, but for the shape below.
+        // A second extension of the table in ANOTHER app that does not `modify` the caption leaves the extension's unit in force
+        // (corpus:"LT R7144 Ext Field Caption"/R7144_FieldCaption_Dutch, corpus:"LT R7144 Ext Field Caption"/R7144_FieldRefCaption_Dutch with the app "AL Language XApp C" published: its nl-NL file
+        // and `XC XSM SalesInvHdr Ext` extend Sales Invoice Header without a `modify`; 'Betalings-ID' under 1043). A second
+        // extension in the same app made them read 'Payment ID' (XRecMsTablesTests.al:41-45 header, which does not say which unit BC
+        // uses), and a `modify` of the caption in another extension is not pinned: both stay refused.
+        let same_app_other = p.objects.iter().enumerate().any(|(i, o)| {
+            i != ext && o.kind == al_ir::ObjKind::TableExtension && o.extends_id == e.extends_id && o.app == e.app
+        });
+        let modified = p
+            .objects
+            .get(t.object as usize)
+            .and_then(|b| b.table.as_ref())
+            .and_then(|tb| tb.fields.get(pos))
+            .is_some_and(|f| f.caption_modified);
+        if other_translating_extension && (same_app_other || modified) && unit.is_some() {
             return Err(why);
         }
         Ok(unit)

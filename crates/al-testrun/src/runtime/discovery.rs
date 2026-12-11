@@ -319,7 +319,8 @@ pub(super) fn take_found() -> Found {
 /// Refuses the tests a discovery pass makes unknown (`ChainReport`): every test of a session whose pass changed session
 /// state the run does not carry, and without `strict` (ADR-066 amendment 12: each test codeunit starts with fresh single
 /// instances) every test of a codeunit whose reach reads a SingleInstance global the pass changed; on BC the run sees
-/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls).
+/// what the pass left there (the file header of corpus:"LT SW OnRun Writes", the reader expects two OnRun calls). A global
+/// the reach only assigns or updates from itself (`ReachFacts::globals_observed`) is not read: no test can see its value.
 pub(super) fn refuse_after_pass(
     slots: &mut [Option<UnitResult>],
     report: &super::ChainReport,
@@ -348,7 +349,7 @@ pub(super) fn refuse_after_pass(
         if strict || changed.is_empty() {
             continue;
         }
-        let reads = unit_facts(engine, lowered, oi).globals_read;
+        let reads = unit_facts(engine, lowered, oi).globals_observed;
         if let Some(&(o, g)) = reads.intersection(&changed).next() {
             let why = format!(
                 "BcContainerHelper's discovery pass changed the SingleInstance global {}.{} that this codeunit reads; without --strict-order every test codeunit starts with fresh SingleInstance state",

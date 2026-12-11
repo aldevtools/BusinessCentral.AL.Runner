@@ -137,6 +137,11 @@ pub(crate) struct ReachFacts {
     pub reads_any: bool,
     /// Global variables of codeunits (object, slot) a reached routine names.
     pub globals_read: BTreeSet<(usize, usize)>,
+    /// The part of [`Self::globals_read`] whose value a reached routine can use: a global a routine only assigns (`:=`) or
+    /// updates from itself (`g += x`, `g := g - x`) is named but never observed, as the counter and the flags of a
+    /// recording codeunit that no reached routine returns. A load anywhere else, a `var` argument, a call on it and a
+    /// `Clear` count.
+    pub globals_observed: BTreeSet<(usize, usize)>,
     /// Global variables of codeunits (object, slot) a reached routine assigns, hands to a `var` parameter, calls a
     /// method on, or clears. Globals of tables, pages and reports live with their variable, which is a slot of
     /// its own.
@@ -164,6 +169,7 @@ impl ReachFacts {
         self.recordref_writes |= other.recordref_writes;
         self.reads_any |= other.reads_any;
         self.globals_read.extend(other.globals_read.iter().copied());
+        self.globals_observed.extend(other.globals_observed.iter().copied());
         self.globals_written.extend(other.globals_written.iter().copied());
         self.state_reads |= other.state_reads;
         self.state_writes |= other.state_writes;
@@ -1075,6 +1081,7 @@ impl<'a> Walk<'a> {
                 self.touch(t);
             }
             self.out.globals_read.extend(s.globals_read.iter().copied());
+            self.out.globals_observed.extend(s.globals_observed.iter().copied());
             self.out.globals_written.extend(s.globals_written.iter().copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
@@ -1109,6 +1116,7 @@ impl<'a> Walk<'a> {
 pub(crate) struct Summary {
     touched: Vec<u32>,
     globals_read: Vec<(usize, usize)>,
+    globals_observed: Vec<(usize, usize)>,
     globals_written: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
@@ -1153,6 +1161,10 @@ struct Rec<'a> {
     unknown: bool,
     /// The addresses of the member expressions [`Rec::unrun_members`] found in a body that never runs.
     unrun: HashSet<usize>,
+    /// Per codeunit global, the loads the body names, and those of them that are the self-read of a `g := g op x`
+    /// ([`Rec::assign_place`]): a global loaded more often than that is observed.
+    loads: HashMap<(usize, usize), usize>,
+    self_loads: HashMap<(usize, usize), usize>,
 }
 
 impl Rec<'_> {
@@ -1165,6 +1177,8 @@ impl Rec<'_> {
             summary: Summary::default(),
             unknown: false,
             unrun: HashSet::new(),
+            loads: HashMap::new(),
+            self_loads: HashMap::new(),
         };
         rec.routine(o, r);
         rec.finish()
@@ -1172,9 +1186,16 @@ impl Rec<'_> {
 
     /// The [`Summary`] of what was recorded.
     fn finish(self) -> Summary {
-        let Rec { out, mut summary, .. } = self;
+        let Rec { out, mut summary, loads, self_loads, .. } = self;
         summary.touched = out.touched.into_iter().collect();
         summary.globals_read = out.globals_read.into_iter().collect();
+        summary.globals_observed = out
+            .globals_observed
+            .into_iter()
+            .chain(loads.iter().filter(|(g, n)| **n > self_loads.get(*g).copied().unwrap_or(0)).map(|(g, _)| *g))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
         summary.globals_written = out.globals_written.into_iter().collect();
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
@@ -1376,6 +1397,20 @@ impl Rec<'_> {
         if let Some(g) = self.global_of(o, p) {
             self.out.globals_written.insert(g);
             self.out.globals_read.insert(g);
+            self.out.globals_observed.insert(g);
+        }
+    }
+
+    /// `p := value`: names the global and writes it, and observes it only through what `value` loads. The load of `p`
+    /// itself in `p := p op x` (a compound assignment) is not an observation of its own: the new value stays in `p`.
+    fn assign_place(&mut self, o: usize, p: &Place, value: &Expr) {
+        let Some(g) = self.global_of(o, p) else { return };
+        self.out.globals_written.insert(g);
+        self.out.globals_read.insert(g);
+        if matches!(p, Place::Global(_))
+            && matches!(value, Expr::Binary(_, l, _) if matches!(&**l, Expr::Load(q) if q == p))
+        {
+            *self.self_loads.entry(g).or_default() += 1;
         }
     }
 
@@ -1501,7 +1536,7 @@ impl Rec<'_> {
     fn places(&mut self, o: usize, r: usize, body: &[Stmt]) {
         for s in body {
             match s {
-                Stmt::Assign(p, _) => self.write_place(o, p),
+                Stmt::Assign(p, e) => self.assign_place(o, p, e),
                 Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
                     if let Stmt::Foreach {
                         collection: Expr::Load(c),
@@ -1556,6 +1591,7 @@ impl Rec<'_> {
             Expr::Load(p) => {
                 if let Some(g) = self.global_of(o, p) {
                     self.out.globals_read.insert(g);
+                    *self.loads.entry(g).or_default() += 1;
                 }
             }
             Expr::Call { args, instance, .. } => {
@@ -1805,6 +1841,7 @@ impl Rec<'_> {
                     let n = obj.globals.len();
                     self.out.globals_written.extend((0..n).map(|g| (o, g)));
                     self.out.globals_read.extend((0..n).map(|g| (o, g)));
+                    self.out.globals_observed.extend((0..n).map(|g| (o, g)));
                 }
             }
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
@@ -2043,6 +2080,7 @@ mod tests {
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any
             && a.globals_read == b.globals_read
+            && a.globals_observed == b.globals_observed
             && a.globals_written == b.globals_written
             && a.state_reads == b.state_reads
             && a.state_writes == b.state_writes
