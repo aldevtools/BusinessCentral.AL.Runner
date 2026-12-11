@@ -3,20 +3,22 @@
 //! issue 10710). Entry: `array_element_editable`, asked by `control_editable` (format.rs).
 //!
 //! Probe corpus PR 2144, tests/al-language/pages/array-element-fields/ArrayElementCellEditable.al, codeunit 78883 "LT ACE
-//! Tests" (assumption `array-element-control-editable` until it is in the pin). It read every array-element cell next to a
-//! plain-variable twin in 17 states, and the two answered alike in each, on BC 27.5, 28.5 and 29.0. Served are only the facts
+//! Tests" (assumption `array-element-control-editable` until it is in the pin). It reads every array-element cell next to a
+//! plain-variable twin, and the two answer alike in every state, on every major of the corpus CI. Served are only the facts
 //! it measured, each by equality:
-//! - the element's type: Decimal, Integer, Text, Code, Boolean, Date or Option (`OpenEdit_CardHost_ListPartCells`);
+//! - the element's type: Decimal, Integer, Text, Code, Boolean, Date or Option (`OpenEdit_CardHost_ListPartCells`,
+//!   `OpenView_CardHost_ListPartCells`);
 //! - the page: a ListPart or a CardPart shown by a Card that is no part, does not say `Editable = false` and did not call
-//!   `CurrPage.Editable(false)` (`*_CardHost_*`), or a Card or a
-//!   List that is no part (`*_CardOwnCells`, `*_ListPageCells`, `OpenEdit_SourceCardOwnCells`, `OpenEdit_ReadOnlyListPageCells`);
+//!   `CurrPage.Editable(false)` (`OpenEdit_CardHost_*`), or a Card or a List that is no part (`*_CardOwnCells`,
+//!   `OpenEdit_SourceCardOwnCells`, `OpenEdit_ReadOnlyCardHost_OwnCells`, `*_ListPageCells`, `OpenEdit_ReadOnlyListPageCells`);
 //! - the route: the test's own OpenEdit or OpenView of that Card or List, its mode not switched since, not in lookup mode;
 //! - `CurrPage.Editable(false)` only on a Card that is no part (`*_CurrPageEditableFalseCard`).
 //!
 //! Measured and refused: a part of a Card that says `Editable = false` reads No for both cells
-//! (`OpenEdit_ReadOnlyCardHost_OwnAndPartCells`), where the plain-variable path answers Yes; the element refuses rather than
-//! copy that answer. A two-dimensional element (`GridData[1, 2]`, Yes) has no `array_element` and stays refused with any other
-//! expression. Every other page type, route, element type, a request page and a part of a part refuse.
+//! (`OpenEdit_ReadOnlyCardHost_PartCells`), where the plain-variable path answers Yes (al-runner issue 10726); the element
+//! refuses rather than copy that answer. A two-dimensional element (`GridData[1, 2]`, Yes, `*_GridAndSumCells`) has no
+//! `array_element` and stays refused with any other expression. Every other page type, route, element type, a request page
+//! and a part of a part refuse.
 
 use super::*;
 
