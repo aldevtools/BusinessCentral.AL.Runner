@@ -1,0 +1,9 @@
+{
+  "id": "5168b614-a115-423b-8b5a-8d28a3d346a3",
+  "name": "Neutral Document Action Save",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [{"from": 55210, "to": 55219}]
+}

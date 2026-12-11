@@ -64,7 +64,9 @@ impl Session {
     /// left no uncommitted write, and the stored row differs from the one the page read. The test's calls on the page are
     /// exactly GoToRecord and the running Invoke, with no store write between them (`test_calls_all_succeeded`), so the
     /// stored row still was the one GoToRecord read when the action started, and the action committed its write through
-    /// another buffer.
+    /// another buffer. The local probe also measures a host with a linked ListPart and clean visible and hidden parts.
+    /// On that shape the action can assign a stored field its old value. The comparison below still requires every stored
+    /// value in Rec to equal the value before the action.
     fn document_view_action_only_changed_flowfields(
         &mut self,
         st: &St,
@@ -72,12 +74,13 @@ impl Session {
         before: &[Value],
     ) -> Result<bool, Signal> {
         let state = st.borrow();
+        let with_parts = !state.parts.is_empty();
         if state.mode != PageMode::View
             || !state.opened_by_test
             || state.mode_switched_since_open
             || state.caught_by_trap
             || state.modal
-            || !state.parts.is_empty()
+            || (with_parts && !self.clean_linked_document_parts(st, &state))
             || state.host.is_some()
             || self.engine.object_facts[state.object as usize].page_type != Some(ir::PageType::Document)
             || !self.tx.open.writes.is_empty()
@@ -107,7 +110,7 @@ impl Session {
         };
         let current = rec.borrow();
         if current.temporary
-            || current.assigned
+            || (current.assigned && !with_parts)
             || current.fields.len() != before.len()
             || table.fields.len() != before.len()
         {
@@ -133,6 +136,31 @@ impl Session {
                 changed_flowfield = true;
             }
         }
-        Ok(changed_flowfield && stored_changed)
+        let no_save = changed_flowfield && stored_changed;
+        if no_save && with_parts {
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::DocumentPartActionCalculatedFieldNotDirty,
+            );
+        }
+        Ok(no_save)
+    }
+
+    /// The local Document probe has a directly linked ListPart. No part has a pending edit to save with the header.
+    fn clean_linked_document_parts(&self, st: &St, state: &PageState) -> bool {
+        let page = page_of(&self.engine, st);
+        state.parts.iter().any(|(control, part)| {
+            self.engine.object_facts[part.borrow().object as usize].page_type_lower() == "listpart"
+                && page.controls[*control].part_link.as_ref().is_some_and(|link| {
+                    link.provider.is_none()
+                        && !link.entries.is_empty()
+                        && link
+                            .entries
+                            .iter()
+                            .all(|entry| matches!(entry, ir::LinkEntry::Field(_, _)))
+                })
+        }) && state.parts.iter().chain(&state.hidden_parts).all(|(_, part)| {
+            let part = part.borrow();
+            !part.dirty && !part.draft
+        })
     }
 }
