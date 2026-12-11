@@ -127,10 +127,7 @@ fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
         "Record" => PLAIN_RECORD.contains(&method),
         "Text" | "Label" | "TextConst" => true,
         // The session's user, a value (corpus:table:"CCF Row"/CueCc in CueCc; captions at corpus:"CCF State Free Tests"/StateFree_FieldCaption_SetupRow_KindStreet, corpus:"CCF State Free Tests"/StateFree_Card_OpenEdit_SetupRow_KindStreet).
-        // UserId reads the same session user as UserSecurityId and writes nothing (al-runner issue 8469: the reporter's
-        // `UpperCase(UserId)` in a CaptionClass expression passes on BC 29.1; the run count stays under the assumption
-        // page-open-caption-class-empty-record-count, as for UserSecurityId).
-        "Database" => matches!(method, "UserSecurityId" | "UserId"),
+        "Database" => method == "UserSecurityId",
         _ => false,
     }
 }

@@ -1,5 +1,5 @@
-// Neighbors of the blank Enum member on the new-row line of a ListPart (al-runner issue 7380) and of a CaptionClass expression
-// that reads UserId (issue 8469). The objects follow corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al).
+// Neighbors of the blank Enum member on the new-row line of a ListPart (al-runner issue 7380).
+// The objects follow corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al).
 enum 91300 "NB Action3"
 {
     Extensible = false;
@@ -252,85 +252,5 @@ codeunit 91300 "NB Enum Tests"
         List.OpenEdit();
         List.First();
         List.Action3Ctl.Value(Format(Enum::"NB Action3"::Empty));
-    end;
-}
-
-table 91310 "NB Cc Setup"
-{
-    fields
-    {
-        field(1; "User ID"; Code[50]) { }
-        field(2; "Column Caption"; Text[80]) { }
-    }
-    keys { key(PK; "User ID") { Clustered = true; } }
-}
-
-table 91311 "NB Cc Line"
-{
-    fields
-    {
-        field(1; "Line No."; Integer) { }
-        field(2; Column1; Text[250]) { CaptionClass = '3,' + UserCaption('1'); }
-        field(3; Column2; Text[250]) { CaptionClass = '3,' + UserCaption('2'); }
-        field(4; Column3; Text[250]) { CaptionClass = '3,' + UserCaption('3'); }
-    }
-    keys { key(PK; "Line No.") { Clustered = true; } }
-    local procedure UserCaption(Which: Text): Text
-    var Setup: Record "NB Cc Setup";
-    begin
-        if Setup.Get(UpperCase(UserId())) then
-            exit(Setup."Column Caption" + Which);
-        exit('none' + Which);
-    end;
-}
-
-table 91312 "NB Cc Session Line"
-{
-    fields
-    {
-        field(1; "Line No."; Integer) { }
-        field(2; Column1; Text[250]) { CaptionClass = '3,' + Format(SessionId()); }
-        field(3; Column2; Text[250]) { CaptionClass = '3,' + Format(SessionId()); }
-        field(4; Column3; Text[250]) { CaptionClass = '3,' + Format(SessionId()); }
-    }
-    keys { key(PK; "Line No.") { Clustered = true; } }
-}
-
-page 91310 "NB Cc List" { PageType = List; SourceTable = "NB Cc Line"; ApplicationArea = All; layout { area(Content) { repeater(R) { field(Id; Rec."Line No.") { } field(C1; Rec.Column1) { } field(C2; Rec.Column2) { } field(C3; Rec.Column3) { } } } } }
-page 91311 "NB Cc Session List" { PageType = List; SourceTable = "NB Cc Session Line"; ApplicationArea = All; layout { area(Content) { repeater(R) { field(Id; Rec."Line No.") { } field(C1; Rec.Column1) { } field(C2; Rec.Column2) { } field(C3; Rec.Column3) { } } } } }
-
-codeunit 91310 "NB Caption Tests"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-
-    // Main's refusal stays: SessionId is not the session user, nobody measured it as state free.
-    [Test]
-    procedure SessionIdOnly_ListOpenView()
-    var
-        Line: Record "NB Cc Session Line";
-        P: TestPage "NB Cc Session List";
-    begin
-        Line."Line No." := 1;
-        Line.Insert();
-        P.OpenView();
-    end;
-
-    // The reporter's shape: the expression reads the setup row of UpperCase(UserId).
-    [Test]
-    procedure UserIdOnly_ListOpenView()
-    var
-        Setup: Record "NB Cc Setup";
-        Line: Record "NB Cc Line";
-        P: TestPage "NB Cc List";
-    begin
-        Setup."User ID" := UpperCase(UserId());
-        Setup."Column Caption" := 'Col';
-        Setup.Insert();
-        Line."Line No." := 1;
-        Line.Insert();
-        P.OpenView();
-        if P.C1.Caption() <> 'Col1' then
-            Error('C1 %1', P.C1.Caption());
     end;
 }
