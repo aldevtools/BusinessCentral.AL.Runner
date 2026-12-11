@@ -79,6 +79,8 @@ pub struct CallsAfterOpen {
     unmeasured: bool,
     /// The page's Close ended.
     closed: bool,
+    /// The method of the last call that started, when it is a move of the page itself (`note_host_method`).
+    last_host_method: Option<al_builtins::page_op::PageMethod>,
 }
 
 impl CallsAfterOpen {
@@ -143,6 +145,16 @@ impl CallsAfterOpen {
     /// The last call the test started is a move of the page itself.
     pub fn last_is_host_move(&self) -> bool {
         matches!(self.last, Some(AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey))
+    }
+
+    /// The call that just started is `method` of the page itself (`None`: any other call), told after `started`.
+    pub fn note_host_method(&mut self, method: Option<al_builtins::page_op::PageMethod>) {
+        self.last_host_method = method;
+    }
+
+    /// The method of the last call the test started, when that call is a move of the page itself.
+    pub fn last_host_move(&self) -> Option<al_builtins::page_op::PageMethod> {
+        self.last_host_method.filter(|_| self.last_is_host_move())
     }
 
     /// The moves so far, the running call counted as landing; `None` once a call no cell measured ran, or runs now.
@@ -212,6 +224,28 @@ mod tests {
         c.started(AfterOpenCall::HostMove, false);
         c.ended(true, false, false);
         assert_eq!(c.moves().map(|m| (m.host, m.host_landed)), Some((2, 1)));
+    }
+
+    #[test]
+    fn the_last_host_move_names_its_method_until_another_call_starts() {
+        use al_builtins::page_op::PageMethod;
+        let mut c = CallsAfterOpen::default();
+        assert_eq!(c.last_host_move(), None);
+        c.started(AfterOpenCall::HostMove, false);
+        c.note_host_method(Some(PageMethod::Next));
+        c.ended(false, false, false);
+        assert_eq!(c.last_host_move(), Some(PageMethod::Next));
+        c.started(AfterOpenCall::Read, false);
+        c.note_host_method(None);
+        c.ended(false, false, false);
+        assert_eq!(c.last_host_move(), None);
+        c.started(AfterOpenCall::HostMove, false);
+        c.note_host_method(Some(PageMethod::GoToRecord));
+        assert_eq!(c.last_host_move(), Some(PageMethod::GoToRecord));
+        c.ended(false, false, false);
+        c.started(AfterOpenCall::PartMove, false);
+        c.note_host_method(None);
+        assert_eq!(c.last_host_move(), None);
     }
 
     #[test]

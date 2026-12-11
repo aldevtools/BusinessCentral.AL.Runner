@@ -147,3 +147,10 @@ NB534M Order Tests::OpenEdit_ListPart_SecondKeyDesc_PartNext_ThenClose	ASSUMED p
 NB534M Order Tests::OpenEdit_ListPart_SecondKeyDesc_PartPrevious_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2167 OpenEdit_ListPart_SecondKeyDesc_PartPrevious_ThenClose)
 NB534M Order Tests::OpenEdit_ViewCardPart_SecondKeyDesc_GetRow5	ASSUMED plain-part-get-later-row (probe PR 2167 OpenEdit_ViewCardPart_SecondKeyDesc_GetRow5)
 NB534M Order Tests::OpenEdit_ViewListPart_SecondKeyDesc_GetRow5	ASSUMED plain-part-get-later-row (probe PR 2167 OpenEdit_ViewListPart_SecondKeyDesc_GetRow5)
+# Round 5, HIGH 1: a stored part linked to its Document host opens on the row its OnOpenPage got, as probe PR 2119 measured;
+# the host's Next and GoToRecord then read it for the host's new row as main does (no probe measured that move yet).
+NB534R Review Tests::OpenEdit_LinkedPart_HostNext_ReadsForB	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
+NB534R Review Tests::OpenEdit_LinkedPart_HostGoToRecord_ReadsForB	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
+# Round 5, HIGH 6: a value typed into a host field whose OnValidate runs is not the plain write probe PR 2164 measured; the
+# close after it is refused (probe PR 2173 measures it). Main read nothing at the close of the part it opened on row 1.
+NB534R Review Tests::OpenEdit_ValidatedHostSetValue_ThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made

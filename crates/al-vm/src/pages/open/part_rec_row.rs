@@ -228,7 +228,10 @@ impl Session {
             || !route
             || !source
             || !order
-            || ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t))
+            || ["onfindrecord", "onnextrecord"]
+                .iter()
+                .any(|t| self.declares_or_ext_declares(st, t))
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord") != self.declares(st, "onaftergetcurrrecord")
         {
             return Ok(false);
         }
@@ -317,19 +320,45 @@ impl Session {
             && order
     }
 
-    /// The test's Last on CardPart `st`, opened on the row its OnOpenPage left Rec on and still standing there: it answers No and
-    /// reads nothing; its Next after it lands on the next row (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al
-    /// `OpenEdit_CardPart_NoAsk_PartLastThenNext_ThenClose` `last` `No|2|`, `next` `Yes|3|P3;`, `close` empty). Any other part
-    /// or state keeps main's path.
+    /// The test's Last on CardPart `st`, opened on the row its OnOpenPage left Rec on and still standing there, as its first
+    /// move (`moved_rec_part_first_move`): it answers No and reads nothing; its Next after it lands on the next row (probe PR
+    /// 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_CardPart_NoAsk_PartLastThenNext_ThenClose` `last` `No|2|`,
+    /// `next` `Yes|3|P3;`, `close` empty; probe PR 2167 `OpenEdit_CardPart_<order>_PartLast_ThenClose` `last` `No|5|` in each
+    /// order). Any other part or state keeps main's path (review of runner PR 10543, round 5, HIGH 4).
     pub(in crate::pages) fn moved_rec_card_part_last_stays(&mut self, st: &St) -> Result<bool, Signal> {
         let card_part = matches!(
             &self.engine.object_facts[st.borrow().object as usize].page_type,
             Some(al_ir::PageType::Other(t)) if t == "cardpart"
         );
-        if !card_part || st.borrow().host_refill != HostRefill::Done(RefillFrom::MovedRec) {
+        if !card_part || !self.moved_rec_part_first_move(st) {
             return Ok(false);
         }
         self.moved_rec_part_kept(st)
+    }
+
+    /// Part `st` opened on the row its OnOpenPage left Rec on, in the state probe PRs 2164 and 2167 moved it in: a ListPlus
+    /// host the test's OpenEdit opened, a temporary source without a link, no OnAfterGetCurrRecord on the part or an
+    /// extension of it, not read again since the open (`RefillFrom::MovedRec`), and the move of the part running now is the
+    /// test's first call after the open but value reads (review of runner PR 10543, round 5, HIGH 3 and 4).
+    pub(in crate::pages) fn moved_rec_part_first_move(&self, st: &St) -> bool {
+        let Some((host, control)) = (st.borrow().host.as_ref()).and_then(|(h, c)| h.upgrade().map(|h| (h, *c))) else {
+            return false;
+        };
+        let list_plus = matches!(
+            self.engine.object_facts[host.borrow().object as usize].page_type,
+            Some(al_ir::PageType::ListPlus)
+        );
+        let unlinked = (page_of(&self.engine(), &host).controls[control].part_link.as_ref())
+            .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
+        let first_move = (host.borrow().calls_after_open.moves())
+            .is_some_and(|m| m.part == 1 && m.host == 0 && m.without_no_writes_or_ok());
+        st.borrow().host_refill == HostRefill::Done(RefillFrom::MovedRec)
+            && list_plus
+            && host.borrow().test_open_edit()
+            && unlinked
+            && self.page_rec(st).borrow().temporary
+            && !self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && first_move
     }
 
     /// The open read of a part on the row its OnOpenPage left Rec on, as `open_part_on_host_row`. A part without
