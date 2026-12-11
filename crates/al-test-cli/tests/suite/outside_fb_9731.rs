@@ -1,10 +1,10 @@
 //! The corpus probes of al-runner issues 9731 and 9732, run here until a bump pins them: on the page of the page-with-code
-//! shape (`al-vm` pages/code_inserted_coded.rs `joined_visible`), an action's Visible that joins two comparisons.
+//! shape (`al-vm` pages/code_inserted_joined_visible.rs `joined_visible`), an action's Visible that joins two comparisons.
 //! - corpus pull request 1720, merged at cc583dc5, not pinned yet:
 //!   tests/al-language/pages/currpage/ListNewLineExtraCodeCodedActionVisibleJoined.al:553-605, 4 of 4 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1809, open: ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800, the expression changed while
+//! - corpus pull request 1809, merged at f99e2b21b, not pinned yet: ListNewLineExtraCodeCodedActionVisibleJoinedChanged.al:564-800, the expression changed while
 //!   the page is open, 16 of 16 green on BC 29.1 in 3 runs;
-//! - corpus pull request 1853, open: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al, the joined forms on the page
+//! - corpus pull request 1853, merged at 8e111d5a0, not pinned yet: ListNewLineExtraCodeCodedPagePropertiesActionVisibleJoined.al, the joined forms on the page
 //!   with every property kind :556-:584, on that page with the sorted view :1707-:1735, and 1720 whole with the sorted view
 //!   :2864-:2906, 10 of 10 green on BC 29.1 in 3 runs.
 //!

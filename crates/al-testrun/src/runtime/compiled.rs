@@ -829,6 +829,8 @@ pub(crate) struct WarmSlot {
     pub(crate) key: String,
     /// The text of every workspace file the compile was made from: (app, path, hash of the text).
     pub(crate) files: Vec<(usize, String, u64)>,
+    /// The runs the compile was made with, as the caller gave them ([`Warm::run_with_resources`]).
+    pub(crate) suites: Vec<SuiteRun>,
     pub(crate) compiled: Compiled,
 }
 
@@ -854,9 +856,10 @@ impl Warm {
     }
 
     /// Runs like [`CorpusRuntime::try_run_suites_with`], keeping the compile for the next call. `key` names everything
-    /// the compile depends on except the selection and the text of the workspace files (the dependency apps, the
-    /// symbols, the target, the names of the files); `files` are those texts. With the same key, nothing is compiled
-    /// when the texts are the same, and only what changed is when they differ in the code of routines
+    /// the compile depends on except the runs, the selection and the text of the workspace files (the dependency apps,
+    /// the symbols, the target, the names of the files); `files` are those texts. With the same key and the same runs
+    /// (`suites`, issue 10210), nothing is compiled when the texts are the same, and only what changed is when they
+    /// differ in the code of routines
     /// ([`Compiled::update_files`]). The compile holds every test codeunit, whatever `opts.only` selects; the selection
     /// only chooses what runs, so a request with another selection reuses the compile (al-runner issue 7978: a client
     /// that ran a suite one codeunit per request compiled again on every request). A recipe lane (`--recipe microsoft`,
@@ -908,7 +911,14 @@ impl Warm {
         let mut used = WarmUse::Reused;
         let mut reusable = false;
         let mut broken = false;
-        if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key) {
+        // The kept compile is made for its runs: it reads them (the baseline decision, `may_skip_baseline`; the
+        // selected tests, `selected_tests`; the key of the workspace layer) and its run phase runs them
+        // (`Compiled::suites`). So it is reused only by a request with the same runs (al-runner issue 10210: serve's
+        // `settle_wrapper` compiles a statement list with no runs, and the run that followed reused that compile and
+        // ran nothing). The runs are compared here, not put in `key`: they are this call's `suites`, numbered by the
+        // caller, and the slot keeps them as given (the compile renumbers its copy). The selection (`opts.only`) is
+        // not a run: another selection still reuses the compile (issue 7978).
+        if let Some(slot) = self.slot.as_mut().filter(|s| s.key == key && s.suites == suites) {
             let same_files = slot.files.len() == hashes.len()
                 && slot.files.iter().zip(&hashes).all(|(a, b)| a.0 == b.0 && a.1 == b.1);
             if same_files {
@@ -926,6 +936,8 @@ impl Warm {
                     reusable = true;
                 } else if std::env::var_os("ALRUNNER_NO_INCREMENTAL").is_none() {
                     // (ALRUNNER_NO_INCREMENTAL=1 compiles all of it when a text changed, to measure what the update saves.)
+                    opts.hooks
+                        .phase_starts(true, crate::events::Phase::Compile { incremental: true });
                     match slot.compiled.update_files(&changed) {
                         Ok(()) => {
                             slot.files = hashes.clone();
@@ -986,6 +998,7 @@ impl Warm {
             self.slot = Some(WarmSlot {
                 key: key.to_string(),
                 files: hashes,
+                suites: suites.to_vec(),
                 compiled,
             });
         }
@@ -1011,7 +1024,7 @@ impl Warm {
 }
 
 /// A test runner run over the test codeunits of some apps (the unit of an oracle file).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SuiteRun {
     /// The name the report uses; empty for the main corpus app.
     pub name: String,

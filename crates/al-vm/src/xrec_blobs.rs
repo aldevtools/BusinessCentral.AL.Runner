@@ -37,7 +37,7 @@ impl Session {
     /// Before a stream write (`CreateOutStream`, `Import`) to the Blob field `place` whose buffer is `b` (`operand`: the
     /// call's own references to it): refused when the record is a live xRec and another holder shares the buffer (Rec,
     /// [`Session::xrec_handle`]). BC keeps the two apart: a write to xRec does not show in Rec
-    /// (streams/BlobCopyStates.al:2419-2453, OnModify_Mode2_*).
+    /// (corpus:"LT BC3 Calls"/OnModify_Mode2_Ins, corpus:"LT BC3 Calls"/OnModify_Mode2_Calc, corpus:"LT BC3 Calls"/OnModify_Mode2_Get, OnModify_Mode2_*).
     pub(crate) fn xrec_blob_write_check(
         &mut self,
         place: &ir::Place,

@@ -1,0 +1,4 @@
+{ "id": "10157000-0000-4000-8000-000000055200", "name": "Neighbor 10157-numberseq-company-chain", "publisher": "Neighbor 10157", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0",
+  "idRanges": [ { "from": 55200, "to": 55299 } ],
+  "dependencies": [] }

@@ -6,8 +6,8 @@ use super::*;
 
 /// Separator `kind` (0 delimiter, 1 field, 2 record, 3 table) as an export or import uses it. A value the program set is
 /// used as it is: a token such as `<TAB>`, `<None>` or `<CR/LF>` is written literally, an empty text leaves the
-/// separator out (xmlports/shapes-properties/Y67XpSeparators.al:314-366 m8, m9, m13; :367-391 m16, m18; :393-418
-/// m26; :441-471 Assign_Import `record sep crlf token`). A declared one reads its tokens (`text_separator`).
+/// separator out (corpus:"LT Y67 Sep Tests"/FieldSeparator_AssignForms_Export, corpus:"LT Y67 Sep Tests"/FieldDelimiter_AssignForms_Export, corpus:"LT Y67 Sep Tests"/RecordAndTableSeparator_AssignForms_Export m8, m9, m13; corpus:"LT Y67 Sep Tests"/RecordAndTableSeparator_AssignForms_Export m16, m18; corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export
+/// m26; corpus:"LT Y67 Sep Tests"/Assign_Import `record sep crlf token`). A declared one reads its tokens (`text_separator`).
 pub(super) fn separator(inst: &Inst, kind: u8, declared: Option<&str>, default: &str) -> Result<String, Signal> {
     let set = inst
         .borrow()
@@ -22,7 +22,7 @@ pub(super) fn separator(inst: &Inst, kind: u8, declared: Option<&str>, default: 
 }
 
 /// The port declares no FieldDelimiter, FieldSeparator, RecordSeparator or TableSeparator and the program set none of them
-/// (`Instance::xp_text` kinds 0 to 3), as port 75182 of corpus pull request 1340 (xmlports/import/XpLegacyGuidImport.al:53-71).
+/// (`Instance::xp_text` kinds 0 to 3), as port 75182 of corpus pull request 1340 (corpus:xmlport:"XP LGI VarText").
 pub(super) fn default_separators(inst: &Inst, xp: &ir::XmlPort) -> bool {
     xp.field_delimiter.is_none()
         && xp.field_separator.is_none()
@@ -35,8 +35,8 @@ impl Session {
     /// `FieldDelimiter`, `FieldSeparator`, `RecordSeparator` and `TableSeparator` of a text xmlport. The setter stores the text
     /// as given; the getter reads the separator as an export uses it (`separator`): a value the program set as it was given
     /// (metadata/session-system/P94XpDelim.al:Getters_*, Setters_*, *_Variants), a declared one with its tokens read as
-    /// `text_separator` reads them (xmlports/shapes-properties/XpSeparatorGetterTokens.al:105-118 for <>, <None>, <none>,
-    /// <TAB>, <tab>, <LF>, <CR>, <CR/LF>, <NewLine>, ;<TAB>, <TAB><TAB>; :155-156 for <none>, <tab>, ;<LF>, <None> as record and
+    /// `text_separator` reads them (corpus:"XP SepG Tests"/SepG_FieldDelimiterAndSeparatorTokens for <>, <None>, <none>,
+    /// <TAB>, <tab>, <LF>, <CR>, <CR/LF>, <NewLine>, ;<TAB>, <TAB><TAB>; corpus:"XP SepG Tests"/SepG_RecordAndTableSeparatorTokens for <none>, <tab>, ;<LF>, <None> as record and
     /// table separators), an undeclared one as the default.
     pub(super) fn xp_separator_builtin(
         &mut self,
@@ -97,9 +97,9 @@ pub(super) fn mark_run_start(inst: &Inst) {
     i.xp_text.push((ENCODING_AT_START, now));
 }
 
-/// The encoding the port's triggers set during this run (in OnPreXmlPort or OnAfterGetRecord: Y67XpSeparators.al:393-439).
+/// The encoding the port's triggers set during this run (in OnPreXmlPort or OnAfterGetRecord: corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export, corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export).
 /// One set on the variable before Export() keeps the handling it had: metadata/session-system/
-/// P94XpEncoding.al observes no byte of it, so its effect is not pinned.
+/// corpus:"LT P94 Xp Encoding" observes no byte of it, so its effect is not pinned.
 pub(super) fn set_in_run(inst: &Inst) -> Option<i64> {
     let start = inst
         .borrow()

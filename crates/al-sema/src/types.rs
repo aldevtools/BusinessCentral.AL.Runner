@@ -53,7 +53,7 @@ pub enum Ty {
 }
 
 /// The members of the platform's `TextEncoding` option, in ordinal order (docs: MSDos, UTF8, UTF16,
-/// Windows); the corpus uses `TextEncoding::Windows` and `::UTF8` (text/TestTextEncodingWindows.al).
+/// Windows); the corpus uses `TextEncoding::Windows` and `::UTF8` (corpus:"TEW Tests").
 pub fn text_encoding_members() -> Vec<String> {
     ["MSDos", "UTF8", "UTF16", "Windows"].map(String::from).to_vec()
 }

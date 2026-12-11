@@ -7,7 +7,7 @@
 //! declared, else its type's default, worked out once per table and session (`InitialFields`,
 //! `Session::initial_cache`; a shared object such as a Blob is built fresh for each record, and a
 //! table without one hands out the cached values as a shared `Fields`), with the InitValue of a table
-//! extension field of an app not installed yet cleared (Y8InstallOrderTests.al:88-110). Also
+//! extension field of an app not installed yet cleared (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall). Also
 //! `state_with_fields`, a copy of a record's state around given field values. Entry points:
 //! `Session::initial_fields`, `state_with_fields`.
 
@@ -100,7 +100,7 @@ impl Session {
     }
 
     /// The InitValue of a table extension field of an app not installed yet does not apply: the field holds its type's
-    /// default (install-upgrade/install-order/Y8InstallOrderTests.al:88-110, row 1 that XApp A's install writes has an empty
+    /// default (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall, row 1 that XApp A's install writes has an empty
     /// "Y8 XB Mark", XApp B's InitValue 'B init' applies to B's own install row and at test time).
     /// It takes `&mut` to `fields` only for a slot it clears, so a shared buffer stays shared unless one is cleared.
     fn clear_uninstalled_init_values(&mut self, table: usize, fields: &mut Fields) {
@@ -158,6 +158,7 @@ impl Session {
             assigned: false,
             inserted: false,
             fields_from_other: false,
+            whole_write_unmeasured: false,
             copied_in: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
@@ -168,9 +169,12 @@ impl Session {
             own_read: Default::default(),
             rolled_read: Default::default(),
             probed_source: Default::default(),
+            by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
             view_assumption: None,
+            buffer_assumption: None,
+            failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
             page_view: Default::default(),
@@ -227,7 +231,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.unpinned_buffer.is_none()
         && rec.run_page_link.is_none()
         && rec.read_isolation == 0
-        && rec.load.request.is_none()
+        && rec.load.list.request().is_none()
         && !rec.load.partial
         && rec.auto_calc.is_empty()
         && rec.security_filtering == 0

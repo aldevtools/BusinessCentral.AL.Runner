@@ -1,7 +1,7 @@
 //! A guarded `Codeunit.Run` whose OnRun uses the result of a TryFunction that writes: the TryFunctionWrite error ends the run,
 //! the guard traps it (returns false, last error text and code set, the run's rows undone).
 //!
-//! Pinned by errors/Y68Small.al:211-274 (Q6_CodeunitRun_GuardedOnRunWrites_*), values measured on the
+//! Pinned by corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms, corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ErrorCommitModifyTemporary (Q6_CodeunitRun_GuardedOnRunWrites_*), values measured on the
 //! 27.5, 28.5 and 29.0 CI containers (the SaaS server does not apply the rule).
 
 use al_builtins::native::Signal;
@@ -81,32 +81,32 @@ fn trapped(function: &str) -> String {
     )
 }
 
-/// Y68Small.al:221-225 (expression form), :231-240 (if and if-not forms).
+/// corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms (expression form), corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms (if and if-not forms).
 #[test]
 fn a_used_try_that_inserts_inside_a_guarded_run_is_trapped_by_the_guard() {
     assert_eq!(text(go("M1")), trapped("INSERT"));
     assert_eq!(text(go("M3")), trapped("INSERT"));
 }
 
-/// Y68Small.al:226-230: a TryFunction whose result is unused writes, and the guarded run commits it.
+/// corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms: a TryFunction whose result is unused writes, and the guarded run commits it.
 #[test]
 fn an_unused_try_inside_a_guarded_run_writes() {
     assert_eq!(text(go("M2")), "Yes|||[2|]|start;end ok=No;");
 }
 
-/// Y68Small.al:263-267: Modify names MODIFY, also on a row that does not exist.
+/// corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ErrorCommitModifyTemporary: Modify names MODIFY, also on a row that does not exist.
 #[test]
 fn a_used_try_that_modifies_inside_a_guarded_run_names_modify() {
     assert_eq!(text(go("M4")), trapped("MODIFY"));
 }
 
-/// Y68Small.al:268-272: a temporary record is written.
+/// corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ErrorCommitModifyTemporary: a temporary record is written.
 #[test]
 fn a_used_try_on_a_temporary_record_inside_a_guarded_run_succeeds() {
     assert_eq!(text(go("M5")), "Yes||||start;end ok=Yes;");
 }
 
-/// The scope name is pinned only for a run called by a helper of the test method (Y68Small.al:191-201); a run called by the
+/// The scope name is pinned only for a run called by a helper of the test method (corpus:"LT Y68 Small Tests"/RunMode); a run called by the
 /// test method itself keeps the unpinned text.
 #[test]
 fn a_guarded_run_called_by_the_test_method_itself_stays_unpinned() {

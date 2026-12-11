@@ -112,12 +112,12 @@ fn the_before_delete_event_runs_and_then_the_delete_raises_record_changed() {
         text(run("StaleDelete")),
         "DB:RecordChanged / OnBeforeDeleteEvent; / rows 1"
     );
-    // Pinned by the corpus (record/crud/Y32StaleDeleteTests.al): no assumption is marked.
+    // Pinned by the corpus (corpus:"LT Y32 Stale Delete"): no assumption is marked.
     assert!(take_hits().is_empty());
 }
 
 /// Delete(true): OnBeforeDeleteEvent, then the OnDelete trigger, then DB:RecordChanged; OnAfterDeleteEvent never runs
-/// (Y32StaleDeleteTests.al Y32_2C_Nothing_Sub_DeleteTrue).
+/// (corpus:"LT Y32 Stale Delete" Y32_2C_Nothing_Sub_DeleteTrue).
 #[test]
 fn a_stale_delete_with_the_delete_trigger_runs_it_before_the_error() {
     assert_eq!(
@@ -127,7 +127,7 @@ fn a_stale_delete_with_the_delete_trigger_runs_it_before_the_error() {
 }
 
 /// Another variable modified the row in the new transaction: the Delete goes through with the order of a fresh Delete
-/// (Y32StaleDeleteTests.al Y32_2C_Other_*).
+/// (corpus:"LT Y32 Stale Delete" Y32_2C_Other_*).
 #[test]
 fn a_stale_delete_after_another_variable_modified_the_row_deletes_it() {
     for (run_trigger, log) in [

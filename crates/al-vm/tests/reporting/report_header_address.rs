@@ -232,7 +232,7 @@ fn lines(routine: &str) -> String {
     text(al_testkit::run_in(FIXTURE, "AH Header Tests", routine))
 }
 
-/// The eight elements as the corpus helper reads them (AhDatasetHeader.al:44-66): `n=[text] `.
+/// The eight elements as the corpus helper reads them (corpus:"LT AH Dataset Header"/AddressLines): `n=[text] `.
 fn expect(lines: &[&str]) -> String {
     (1..=8)
         .map(|n| {
@@ -249,7 +249,7 @@ fn assert_refused(routine: &str, needle: &str) {
     }
 }
 
-/// AhDatasetHeader.al:125-126: without a country, the city line is the post code, a space and the city.
+/// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants: without a country, the city line is the post code, a space and the city.
 #[test]
 fn without_a_country_the_city_line_is_post_code_then_city() {
     assert_eq!(
@@ -262,7 +262,7 @@ fn without_a_country_the_city_line_is_post_code_then_city() {
     );
 }
 
-/// AhDatasetHeader.al:127-129: with a country of the City+Post Code format (the InitValue), the city line is the
+/// corpus:"LT AH Dataset Header"/Header_AddressLines_Variants: with a country of the City+Post Code format (the InitValue), the city line is the
 /// city, a comma and the post code; County, then the country's name follow.
 #[test]
 fn with_a_country_the_city_line_is_city_then_post_code() {
@@ -280,7 +280,7 @@ fn with_a_country_the_city_line_is_city_then_post_code() {
     );
 }
 
-/// AhDatasetHeader.al:152-156: empty lines are left out; a post code alone keeps its trailing space.
+/// corpus:"LT AH Dataset Header"/Header_AddressLines_PartlyFilled: empty lines are left out; a post code alone keeps its trailing space.
 #[test]
 fn partly_filled_addresses_leave_out_empty_lines() {
     assert_eq!(lines("OnlyCity"), expect(&["Co", "Town"]));
@@ -307,7 +307,7 @@ fn full(rest: &[&str]) -> String {
     expect(&FULL.iter().chain(rest).copied().collect::<Vec<_>>())
 }
 
-/// AhDatasetHeader.al:309-361 (writer RB): Name 2 is line 2; Post Code+City and Blank Line+Post Code+City write the post code,
+/// corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_PostCodeCity, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CityPostCode, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CityCountyPostCode (writer RB): Name 2 is line 2; Post Code+City and Blank Line+Post Code+City write the post code,
 /// a space and the city (no blank line), County on its own line; City+County+Post Code writes the city, a comma, the county
 /// and the post code (the city, a comma and the post code without a county); the Contact Person is never written.
 #[test]
@@ -324,7 +324,7 @@ fn each_country_address_format_writes_its_city_line() {
     assert_eq!(county("CityCountyPostCode", ""), full(&["Town, ZIP 12", "Ahland"]));
 }
 
-/// AhDatasetHeader.al:366-388: the Custom rows Validate writes from City+Post Code give the city, a space and the post code,
+/// corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_BlankLinePostCodeCity, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CustomAndUnknownCode: the Custom rows Validate writes from City+Post Code give the city, a space and the post code,
 /// and no County; a code without a Country/Region row writes as City+Post Code with the code as the country line.
 #[test]
 fn custom_rows_and_a_code_without_a_row() {
@@ -337,7 +337,7 @@ fn custom_rows_and_a_code_without_a_row() {
     assert_eq!(county("CountryMissing", ""), full(&["Town, ZIP 12", "AHX"]));
 }
 
-/// AhDatasetHeader.al:390-430: without a country, the General Ledger Setup's Local Address Format 0..3 gives the city line of the
+/// corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CustomAndUnknownCode, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_BlankCountryPerLocalFormat: without a country, the General Ledger Setup's Local Address Format 0..3 gives the city line of the
 /// matching country format, and no country line.
 #[test]
 fn every_local_address_format() {
@@ -358,7 +358,7 @@ fn every_local_address_format() {
     assert_eq!(local(2, ""), full(&["Town, ZIP 12"]));
 }
 
-/// What AhDatasetHeader.al does not pin is refused: a country with only one of City and Post Code, City+County+Post Code
+/// What corpus:"LT AH Dataset Header" does not pin is refused: a country with only one of City and Post Code, City+County+Post Code
 /// without a post code or a city, a local format other than Post Code+City with only one of them, Custom rows of another shape
 /// or with only one of City and Post Code, and a local format without a General Ledger Setup row.
 #[test]

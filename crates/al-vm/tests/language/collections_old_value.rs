@@ -1,5 +1,5 @@
 //! `Dictionary.Set`, `List.Set` with a `var OldValue` and `List.GetRange` with a `var Result`
-//! (collections/P107Collections.al).
+//! (corpus:"LT P107 Collections").
 
 use al_builtins::native::Signal;
 
@@ -13,7 +13,7 @@ fn read(src: &str) -> String {
 
 #[test]
 fn dictionary_set_with_old_value_hands_back_the_replaced_value() {
-    // P107Collections.al:14-39 (P107_DictionarySetOld).
+    // corpus:"LT P107 Collections"/P107_DictionarySetOld (P107_DictionarySetOld).
     let src = code(
         "procedure F(): Text var D: Dictionary of [Text, Integer]; Old: Integer; R: Text; begin Old := 99; \
          D.Set('a', 1, Old); R := Format(Old) + '|' + Format(D.Count()); D.Set('a', 2, Old); \
@@ -24,7 +24,7 @@ fn dictionary_set_with_old_value_hands_back_the_replaced_value() {
 
 #[test]
 fn list_set_with_old_value_hands_back_the_replaced_value_and_raises_outside_the_list() {
-    // P107Collections.al:138-176 (P107_ListSetOld).
+    // corpus:"LT P107 Collections"/P107_ListSetOld (P107_ListSetOld).
     let src = code(
         "procedure F(): Text var L: List of [Text]; Old: Text; R: Text; begin L.Add('a'); L.Add('b'); Old := 'u'; \
          L.Set(2, 'B', Old); R := Old + L.Get(2); Old := 'keep'; asserterror L.Set(3, 'z', Old); \
@@ -35,7 +35,7 @@ fn list_set_with_old_value_hands_back_the_replaced_value_and_raises_outside_the_
 
 #[test]
 fn list_get_range_into_a_var_result_replaces_its_content() {
-    // P107Collections.al:67-113 (P107_ListGetRangeVar), :115-136 (P107_ListGetRangeVarSelf).
+    // corpus:"LT P107 Collections"/P107_ListGetRangeVar (P107_ListGetRangeVar), corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf (P107_ListGetRangeVarSelf).
     let src = code(
         "procedure F(): Text var L: List of [Integer]; R: List of [Integer]; i: Integer; T: Text; begin \
          for i := 1 to 5 do L.Add(i * 10); R.Add(777); L.GetRange(2, 3, R); T := Format(R.Count()) + Format(R.Get(1)); \

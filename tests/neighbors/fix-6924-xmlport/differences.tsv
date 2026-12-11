@@ -1,0 +1,40 @@
+# key	entry
+# VariableText export of a leaf text element as a column: main refused every text element in a table element of a text-format port.
+NB XM Tests 1::VT_TextColumn_TwoRows	PINNED corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement
+# Root table element with MaxOccurs = Once and MinOccurs = Zero on an Xml export: main refused every such root.
+NB XM Tests 11::Root_Zero_OneRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow
+NB XM Tests 12::Root_Zero_NoRow	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_NoRow
+NB XM Tests 13::Root_Zero_TwoRows	PINNED corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows
+NB XM Tests 28::VT_TextColumn_DefaultDelimiter	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 29::VT_TextColumn_DeclaredDelimiter	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 30::VT_TextColumn_DelimiterSetInOnPre	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 32::VT_TextColumn_NeverAssigned	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 33::VT_TextColumn_MinOccursZero	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 34::VT_TextColumn_BigText	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 35::VT_TextColumn_FirstColumn	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 36::VT_TextColumn_AfterGetRecord	ASSUMED xmlport-text-column-states (corpus PR 2016)
+NB XM Tests 37::Root_Zero_NoTrigger_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 38::Root_Zero_NoTrigger_NoRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 39::Root_Zero_ThreeRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 40::Root_Zero_Skip_ThreeRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 41::Root_Zero_Skip_OneRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 42::Root_Zero_Break_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 43::Root_Zero_Quit_TwoRows	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 44::Root_Zero_SkipAtSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 45::Root_Zero_PostSeesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 46::Root_Zero_PostSeesFirstAfterBreak	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 47::Root_Zero_PostNotRunAfterQuit	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+# OnAfterGetRecord of that root writes the table or moves the record: main refused the root; the read ahead comes after the body.
+NB XM Tests 49::Root_Zero_Write_W1_NameAssignedNoModify	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 50::Root_Zero_Write_W2_ModifyNonKeyField	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 51::Root_Zero_Write_W3_OtherVariableModifiesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 52::Root_Zero_Write_W4_DeleteCurrentRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 53::Root_Zero_Write_W5_OtherVariableDeletesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 54::Root_Zero_Write_W6_GetThirdRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 55::Root_Zero_Write_W6_NextInBody	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016)
+NB XM Tests 56::Root_Zero_Write_W7_SetRangeExcludesSecondRow	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetRangeExcludesSecondRow)
+NB XM Tests 57::Root_Zero_Write_W8_SetCurrentKeyDescending	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_SetCurrentKeyDescending)
+NB XM Tests 58::Root_Zero_Write_TwoRows_NoPost	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_Write_OtherVariableDeletesSecondRow)
+# OnAfterGetRecord of that root calls a procedure that touches no record (the log codeunit of the cells): main refused the root.
+NB XM Tests 60::Root_Zero_LogCall	ASSUMED xmlport-root-once-zero-rows (corpus PR 2016, ROR_LoggingTrigger_ZeroToThreeRows)
+# OnAfterGetRecord of that root calls an event publisher, directly or through a plain procedure: its subscriber may touch any record, unmeasured; main refused the root and head keeps that. No test asserts a result.

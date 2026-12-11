@@ -1,6 +1,6 @@
 //! A move of a plain list onto a row that a deletion by code took from the table after the list read it. The pinned values are
-//! the Y80_Moved_All_* and Y80_Moved_NoNew_* tests of pages/deleted-rows/Y80GoneRows.al (:1677 Next, :1715 Previous, :1785
-//! First, :1854 Last, :1922 GoToKey on the deleted key, and the same five for the list without the new-row line from :1960).
+//! the Y80_Moved_All_* and Y80_Moved_NoNew_* tests of corpus:"LT Y80 Gone Row Tests" (corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_NextOntoDeleted Next, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_PreviousOntoDeleted Previous, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_FirstOntoDeleted
+//! First, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_LastOntoDeleted Last, corpus:"LT Y80 Gone Row Tests"/Y80_Moved_All_GoToKeyDeleted GoToKey on the deleted key, and the same five for the list without the new-row line from corpus:"LT Y80 Gone Row Tests"/Y80_Moved_NoNew_NextOntoDeleted).
 //! The list stands on row `c` and one other row of the rows it holds is gone; `c` is the row the cursor stays on or moves from.
 //!
 //! BC 27 and BC 29: the move logs `R:c;C:c` (not for Last on a list with the new-row line, which logged `N:0;C:0` first), then the

@@ -1,0 +1,23 @@
+# key	entry
+LT VL Crlf Declarations::Label_TextConst_Crlf_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Declarations::Label_Empty_MaxLength_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Declarations::Label_StrSubstNo_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Declarations::Label_Values_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Declarations::TextConst_GlobalLanguage_Deu_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+LT VL Declarations::TextConst_Values_Verbatim	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Empty Variant::GlobalPlainEmptyMaxLength5	ASSUMED verbatim-literal-positions corpus PR 1892: the other quote form of the measured `Label @'', MaxLength = 5`: a TextConstant in the Variant, IsText No
+Verbatim Empty Variant::GlobalVerbatimEmptyMaxLength6	ASSUMED verbatim-literal-positions corpus PR 1892: MaxLength 6 is not measured: keeps main's Text; flagged by the read of a verbatim Label
+Verbatim Empty Variant::GlobalVerbatimEmptyNoMaxLength	ASSUMED verbatim-literal-positions corpus PR 1892: the other quote form of the measured `Label ''`: same answer as main, now through the assumption
+Verbatim Label Crlf::CrlfLineEnd	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::AllProperties	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::DoubledQuote	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::Empty	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::GlobalComment	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::GlobalNoProperties	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::LfLineEnd	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::LocalLocked	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::MaxLengthCuts	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::StrSubstNoOfVerbatimLabel	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Neighbors::VerbatimTextConst	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Repro::VerbatimLabelJsonReadFrom	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)
+Verbatim Label Repro::VerbatimLabelText	ASSUMED verbatim-literal-positions corpus PR 1892: the verbatim literal read as its plain counterpart, values of corpus PR 1892 on BC 27.5, 28.5, 29.0 (issue 10185)

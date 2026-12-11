@@ -242,7 +242,7 @@ fn selected_backup_writes_are_isolated_by_company_and_rollback_restores_rows() {
 
 #[test]
 fn selected_backup_rows_block_renaming_a_shared_parent() {
-    // record/TestRenamePropagationCompany.al:5-8.
+    // the file header of corpus:"Test Company Rename Cascade".
     let result = run_with_selected_backup("P.Id := 1; P.Insert(); Commit(); P.Get(1); P.Rename(2); exit(1);");
     assert!(matches!(result, Err(Signal::Unsupported(_))), "{result:?}");
 }
@@ -258,7 +258,7 @@ fn renaming_a_selected_backup_company_is_refused_with_its_name() {
 
 #[test]
 fn deleting_and_recreating_a_selected_backup_company_starts_empty() {
-    // record/TestChangeCompanyFiltersCopyDeleteContracts.al:204-212.
+    // corpus:"Probe Chg Company Arm"/ChangeCompany_TriggerCompany_VariantAndInsertIntoEmptyTable_BQ.
     let result = run_with_selected_backup(
         "Co.Get('Other'); Co.Delete(true); Commit(); Co.Name := 'Other'; Co.Insert(); Commit(); R.ChangeCompany('Other'); exit(R.Count());",
     );
@@ -294,7 +294,7 @@ fn selected_company_loads_are_counted_and_later_exclusions_are_named() {
 
 #[test]
 fn change_company_to_the_empty_name_is_the_current_company() {
-    // record/TestRecordGet.al:145-153 (`ChangeCompany('')` is true: empty string = current company).
+    // corpus:"Test Record Get"/Record_ChangeCompany_ValidCompany_ChangesContext (`ChangeCompany('')` is true: empty string = current company).
     let r = run_with(
         NO_COMPANY_TABLE,
         "R: Record \"CC Row\"; ok: Boolean;",
@@ -308,7 +308,7 @@ fn change_company_to_the_empty_name_is_the_current_company() {
 
 #[test]
 fn change_company_to_an_unknown_name_is_false() {
-    // record/TestSecurityFilteringContracts.al:149-160 (a name nobody created answers false). The
+    // corpus:"Test Security Filtering"/CurrentCompany_MatchesCompanyName, corpus:"Test Security Filtering"/ChangeCompany_InvalidCompany_ReturnsFalse (a name nobody created answers false). The
     // test's app does not use the Company table, so the session company is the only company.
     let r = run_with(
         NO_COMPANY_TABLE,
@@ -358,7 +358,7 @@ fn log(e: &str) -> String {
 
 #[test]
 fn the_rows_of_two_companies_are_apart_and_a_table_not_per_company_is_shared() {
-    // record/TestRecordChangeCompanyRows.al:75-132 (ChangeCompany_ToInsertedCompany_ReadsAndWritesThatCompanysOwnRows).
+    // corpus:"Test ChangeCompany Rows"/ChangeCompany_ToInsertedCompany_ReadsAndWritesThatCompanysOwnRows (ChangeCompany_ToInsertedCompany_ReadsAndWritesThatCompanysOwnRows).
     let out = text(
         &format!(
             "{NEW_CO} Home: Record \"CC Row\"; Other: Record \"CC Row\"; Back: Record \"CC Row\";
@@ -400,7 +400,7 @@ fn the_rows_of_two_companies_are_apart_and_a_table_not_per_company_is_shared() {
 
 #[test]
 fn a_table_relation_is_validated_against_the_rows_of_the_records_own_company() {
-    // record/TestRecordChangeCompanyRows.al:121-131: the session company holds Id 1, the other
+    // corpus:"Test ChangeCompany Rows"/ChangeCompany_ToInsertedCompany_ReadsAndWritesThatCompanysOwnRows: the session company holds Id 1, the other
     // company does not, so Validate fails there until the other company holds the row.
     let out = text(
         &format!("{NEW_CO} Home: Record \"CC Row\"; Other: Record \"CC Row\"; Rel: Record \"CC Rel\"; s: Text;"),
@@ -495,7 +495,7 @@ fn recordref_open_and_change_company_use_the_other_companys_rows() {
 #[test]
 fn recordref_open_with_the_session_company_name_opens_the_session_company() {
     // Base App's Change Log Management.LogModification opens `xRecRef.Open(No, false, RecRef.CurrentCompany())`;
-    // the onprem tests of the User table pass through it (permissions/access-control/TestUserAuthEmailTrigger.al:187).
+    // the onprem tests of the User table pass through it (corpus:"Test User Auth Email Trigger"/AuthEmail_Insert_EmailOfADisabledUserIsAccepted).
     let out = text(
         "Home: Record \"CC Row\"; Opened: RecordRef; s: Text;",
         &format!(
@@ -750,8 +750,8 @@ fn text_in(tables: &str, vars: &str, body: &str) -> String {
 
 // Microsoft's Assert.RecordCount(Variant, N) counts a caller's temporary record through a Variant parameter (Tests-ERM
 // Price Source List UT.T001 expects 2 on BC). A by-value copy of a temporary record is an empty buffer
-// (record/TestTempTableContracts.al:141-148), but a Variant parameter keeps the caller's table
-// (recordref-fieldref/recordref/PWRecordMisc.al:TempRecord_PassedToVariantParameter_ByValue).
+// (corpus:"Test Temp Table Contracts"/InsertIntoTempByValue), but a Variant parameter keeps the caller's table
+// (corpus:"PW Record Misc Probe"/TempRecord_PassedToVariantParameter_ByValue).
 #[test]
 fn a_temporary_record_handed_to_a_variant_parameter_keeps_its_rows() {
     let tables = r#"
@@ -772,11 +772,11 @@ codeunit 50932 "TS Assert" { procedure RecordCount(RecVariant: Variant): Integer
     assert_eq!(out, "22");
 }
 
-// ---- Database.CopyCompany: types/variant/OSmallBuiltins.al (BC 27, 28, 29) ---------------------------------
+// ---- Database.CopyCompany: corpus:"LT O Small Builtins" (BC 27, 28, 29) ---------------------------------
 
 #[test]
 fn copy_company_from_a_missing_source_fails_and_makes_no_company() {
-    // OSmallBuiltins.al:98-108: RecordNotFound on the Company table, and the destination does not exist after it.
+    // corpus:"LT O Small Builtins"/O_Database_CopyCompany: RecordNotFound on the Company table, and the destination does not exist after it.
     let out = text(
         "Co: Record Company;",
         "asserterror CopyCompany('LT O No Such Company', 'LT O Copy Target');
@@ -790,7 +790,7 @@ fn copy_company_from_a_missing_source_fails_and_makes_no_company() {
 
 #[test]
 fn copy_company_to_an_existing_destination_fails() {
-    // OSmallBuiltins.al:102-110: copying the session company onto itself is RecordExists on the Company table.
+    // corpus:"LT O Small Builtins"/O_Database_CopyCompany: copying the session company onto itself is RecordExists on the Company table.
     let out = text(
         "",
         "asserterror CopyCompany(CompanyName(), CompanyName());
@@ -821,7 +821,7 @@ fn copy_company_with_the_result_used_still_raises_for_a_missing_source() {
 
 #[test]
 fn copy_company_with_the_result_used_and_an_existing_destination_is_refused() {
-    // Only the statement form of this error is pinned (OSmallBuiltins.al:102, :129).
+    // Only the statement form of this error is pinned (corpus:"LT O Small Builtins"/O_Database_CopyCompany, corpus:"LT O Copy Runner"/OnRun).
     let r = run_with(
         TABLES,
         "ok: Boolean;",
@@ -1065,7 +1065,7 @@ fn baseline_built() -> al_testkit::Built {
 #[test]
 fn a_copy_of_the_session_company_holds_the_rows_install_code_wrote() {
     // A new company would hold the install rows too, which the runtime made only for the session company: refused. A copy
-    // holds the session company's rows as they are (Y22CopyCompany.al:Y22_CopyCompany_CopiesCompanyAndRows): answered.
+    // holds the session company's rows as they are (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows): answered.
     let mut b = baseline_built();
     b.run_in("C", "Install").unwrap();
     let baseline = b.session.capture_baseline();
@@ -1087,7 +1087,7 @@ fn a_copy_made_by_install_code_stays_a_copy_through_the_baseline_bytes() {
     assert_eq!(al_testkit::text(fresh.run_in("C", "ReadCopy")), "1");
 }
 
-// CompanyProperty.DisplayName is non-empty (session-system/TestBCPlatformContracts.al:CompanyProperty_DisplayName_NonEmpty); for a
+// CompanyProperty.DisplayName is non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty); for a
 // company whose row states a Display Name the answer is not pinned: refused. Without one it keeps main's answer.
 #[test]
 fn display_name_of_a_company_with_a_display_name_is_refused() {
