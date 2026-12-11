@@ -924,6 +924,135 @@ page 51981 "NLC PromptContent"
 }
 
 // The cells the probe measured (assumption close-save-error-page-types): the head's answer is the Card's.
+table 51997 "NLC RowD"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('table insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILINS') or (Rec."Code" = 'BADINS') then
+            Error('Table insert refused for %1.', Rec."Code");
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('table modify ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then
+            Error('Table modify refused for %1.', Rec."Code");
+    end;
+}
+
+page 51994 "NLC ConfirmD"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowD";
+    DelayedInsert = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('page insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILPAGE') or (Rec."Code" = 'BADPAGE') then
+            Error('Page insert refused for %1.', Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('page modify ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILPAGE' then
+            Error('Page modify refused for %1.', Rec."Code");
+        exit(true);
+    end;
+}
+
+page 51995 "NLC ConfirmDX"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowD";
+    DelayedInsert = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('other modify');
+        exit(true);
+    end;
+}
+
+page 51996 "NLC ConfirmDF"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowD";
+    DelayedInsert = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
 codeunit 51961 "NLC Tests"
 {
     Subtype = Test;
@@ -1511,6 +1640,98 @@ codeunit 51961 "NLC Tests"
         P.Close();
         Steps.Check('stored', Steps.StoredCodes(), 'R1');
     end;
+    [Test]
+    procedure ConfirmD_CleanEdit_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('x');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+        asserterror Value := P.Name.Value();
+        Steps.Check('read after close', GetLastErrorCode(), 'TestPageNotOpened');
+        ClearLastError();
+    end;
+
+    [Test]
+    procedure ConfirmD_TableModifyError_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+        asserterror Value := P.Name.Value();
+        Steps.Check('read after close', GetLastErrorCode(), 'TestPageNotOpened');
+        ClearLastError();
+    end;
+
+    [Test]
+    procedure ConfirmD_CleanInsert_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '1');
+    end;
+
+    [Test]
+    procedure ConfirmD_TableInsertError_SavesNothing()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('FAILINS');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '1');
+    end;
+
 }
 
 // The states next to those cells that the probe did not measure, or measured as another answer: main's answer stays (the
@@ -2132,6 +2353,113 @@ codeunit 51973 "NLC Kept Tests"
         P.Close();
         Steps.Check('stored', Format(Row.Count()), '1');
     end;
+    [Test]
+    procedure ConfirmD_FailPageModify()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILPAGE');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Page modify refused for R1.|Dialog');
+    end;
+
+    [Test]
+    procedure ConfirmDX_OtherModifyBody()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmDX";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('x');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'x');
+    end;
+
+    [Test]
+    procedure ConfirmDF_DelayedFalse()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmDF";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('x');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'x');
+    end;
+
+    [Test]
+    procedure ConfirmD_BadKey_Insert()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('BADINS');
+        P.Name.SetValue('x');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table insert refused for BADINS.|Dialog');
+    end;
+
+    [Test]
+    procedure ConfirmD_FailPageInsert()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmD";
+        Row: Record "NLC RowD";
+        Value: Text;
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('FAILPAGE');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Page insert refused for N1.|Dialog');
+    end;
+
 }
 
 // The page variable lives in the test codeunit: the second test finds the page open as the first left it.

@@ -60,6 +60,14 @@ const EIGHT: [&str; 8] = [
     "standarddialog",
 ];
 
+/// The trigger bodies of the probe's fixtures that `probe_body` recognizes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProbeBody {
+    TableInsert,
+    PageInsert,
+    PageModify,
+}
+
 /// The values the probe's insert triggers raise their Error for, as (Name, Code): the table's, then the page's
 /// (Y67CloseSaveError.al:7669 and the OnInsertRecord of page 93735).
 const PROBE_ERRORS: [(&str, &str); 2] = [("FAILINS", "BADINS"), ("FAILPAGE", "BADPAGE")];
@@ -213,7 +221,7 @@ impl Session {
     }
 
     /// The close action the page asks OnQueryClosePage with when the client saves nothing of its changed row, in a state
-    /// where it saves none (corpus PR 2066, Y67CloseSaveError.al, codeunit "LT Y67 CS Tests 3" E_ConfirmDlg_CleanEdit_Close
+    /// where it saves none (corpus PR 2066 (head 0b7092edb), Y67CloseSaveErrorCleanSave.al:837, codeunit "LT Y67 CS Tests 3" E_ConfirmDlg_CleanEdit_Close
     /// `queryclose Cancel R1;close R1;`, E_ConfirmDlg_CleanInsert_Close `queryclose Cancel N1;close N1;`, E_Api_CleanEdit_Close
     /// `queryclose OK R1;close R1;`, with and without OnModifyRecord, and the failing saves of codeunit "LT Y67 CS Tests 2"
     /// A_ConfirmDlg_* and A_Api_*): on a ConfirmationDialog after OpenEdit, GoToRecord and a SetValue of a field outside the
@@ -243,9 +251,10 @@ impl Session {
         // The probe's pages read a stored table; its ConfirmationDialog states no DelayedInsert. A new row is served only where
         // the insert triggers are the probe's and no value of the row hits their Error: the probe measured a clean insert only.
         let page_measured = !self.source_temporary(object)
-            && (page_type == Some("api") || !self.states_delayed_insert(object))
+            && self.delayed_insert_measured(st, object, page_type, cell.map(|(c, _)| c))
             && (cell.is_none_or(|(c, _)| c != CloseCell::InsertThenModify)
-                || !(self.insert_could_fail(st, object) || self.hits_probe_error_value(st)));
+                || !(self.insert_could_fail(st, object)
+                    || self.hits_probe_error_value(st, self.delayed_confirmation(object, page_type))));
         page_measured.then(|| {
             assume(Assumption::CloseSaveErrorPageTypes);
             action
@@ -253,7 +262,7 @@ impl Session {
     }
 
     /// The insert the client would run for the new row of `object` could fail in a way the probe did not measure: the table
-    /// declares an OnInsert trigger, or the page an OnInsertRecord, whose body is not the probe's (`probe_insert_body`: a log
+    /// declares an OnInsert trigger, or the page an OnInsertRecord, whose body is not the probe's (`probe_body`: a log
     /// line, then an Error for two constants; Y67CloseSaveError.al:7669 table 93675 and the OnInsertRecord of page 93735),
     /// or a page extension, a table extension or a subscriber of the page's insert event is there. Absent triggers cannot fail it.
     fn insert_could_fail(&self, st: &St, object: usize) -> bool {
@@ -268,10 +277,10 @@ impl Session {
         };
         let own_bodies = triggers(table, "oninsert")
             .iter()
-            .all(|r| self.probe_insert_body(r, false))
+            .all(|r| self.probe_body(r, ProbeBody::TableInsert))
             && triggers(object, "oninsertrecord")
                 .iter()
-                .all(|r| self.probe_insert_body(r, true));
+                .all(|r| self.probe_body(r, ProbeBody::PageInsert));
         let extended = program.objects[object]
             .page
             .as_ref()
@@ -286,14 +295,18 @@ impl Session {
 
     /// A value of the new row, or the one being written, is one the probe's insert triggers raise their Error for
     /// (`PROBE_ERRORS`, compared as AL compares text: without case). The probe measured the clean insert only.
-    fn hits_probe_error_value(&self, st: &St) -> bool {
+    /// With `table_name_measured` the table's constant for the name (FAILINS) does not count: the DelayedInsert
+    /// ConfirmationDialog measured it (Y67CloseSaveErrorDelayed.al:445 F_ConfirmDlgDelayed_TableInsertError_Close).
+    fn hits_probe_error_value(&self, st: &St, table_name_measured: bool) -> bool {
         use al_builtins::value::Value;
         let pending = st.borrow().writing_value.clone();
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         rec.fields.iter().chain(pending.as_ref()).any(|v| {
             matches!(v, Value::Text(t) | Value::Code(t)
-                if PROBE_ERRORS.iter().any(|(a, b)| t.as_str().eq_ignore_ascii_case(a) || t.as_str().eq_ignore_ascii_case(b)))
+                if PROBE_ERRORS.iter().enumerate().any(|(i, (a, b))| {
+                    (!(table_name_measured && i == 0) && t.as_str().eq_ignore_ascii_case(a)) || t.as_str().eq_ignore_ascii_case(b)
+                }))
         })
     }
 
@@ -301,13 +314,14 @@ impl Session {
     /// text log procedure with `'<table|page> insert ' + Rec.Code + ' name=' + Rec.Name`, then
     /// `if (Rec.Name = 'FAIL…') or (Rec.Code = 'BAD…') then Error('… insert refused for %1.', Rec.Code)`, and on the page
     /// `exit(true)`. Y67CloseSaveError.al:7669 and the page 93735 (the NoMod pages carry the same bodies).
-    fn probe_insert_body(&self, r: &ir::Routine, page: bool) -> bool {
+    fn probe_body(&self, r: &ir::Routine, which: ProbeBody) -> bool {
         use ir::{BinOp, Const, Expr, Place, Stmt};
         let program = &self.engine.program;
-        let (log, (by_name, by_key), text) = if page {
-            ("page insert ", PROBE_ERRORS[1], "Page insert refused for %1.")
-        } else {
-            ("table insert ", PROBE_ERRORS[0], "Table insert refused for %1.")
+        let page = which != ProbeBody::TableInsert;
+        let (log, (by_name, by_key), text) = match which {
+            ProbeBody::PageInsert => ("page insert ", PROBE_ERRORS[1], "Page insert refused for %1."),
+            ProbeBody::PageModify => ("page modify ", PROBE_ERRORS[1], "Page modify refused for %1."),
+            ProbeBody::TableInsert => ("table insert ", PROBE_ERRORS[0], "Table insert refused for %1."),
         };
         let code = |stmts: &[Stmt]| {
             stmts
@@ -369,11 +383,16 @@ impl Session {
         let Stmt::If(cond, then, otherwise) = guard else {
             return false;
         };
-        let Expr::Binary(BinOp::Or, by_n, by_k) = cond else {
-            return false;
-        };
-        let (Expr::Binary(BinOp::Eq, n, nc), Expr::Binary(BinOp::Eq, k, kc)) = (&**by_n, &**by_k) else {
-            return false;
+        // The inserts test the name or the key; the page's OnModifyRecord tests the name only.
+        let (n, nc, by_key_ok) = match (which, cond) {
+            (ProbeBody::PageModify, Expr::Binary(BinOp::Eq, n, nc)) => (n, nc, true),
+            (ProbeBody::TableInsert | ProbeBody::PageInsert, Expr::Binary(BinOp::Or, by_n, by_k)) => {
+                let (Expr::Binary(BinOp::Eq, n, nc), Expr::Binary(BinOp::Eq, k, kc)) = (&**by_n, &**by_k) else {
+                    return false;
+                };
+                (n, nc, field(k) == Some(key) && text_is(kc, by_key))
+            }
+            _ => return false,
         };
         let raise = code(then);
         let raises = matches!(raise.as_slice(), [Stmt::Expr(Expr::Builtin { id, receiver: None, args, .. })]
@@ -384,8 +403,7 @@ impl Session {
             && code(otherwise).is_empty()
             && field(n) == Some(name_field)
             && text_is(nc, by_name)
-            && field(k) == Some(key)
-            && text_is(kc, by_key)
+            && by_key_ok
             && raises
     }
 
@@ -402,8 +420,8 @@ impl Session {
     }
 
     /// `TestPage.New()` on an API page opened with OpenEdit, the first call the test made on it: it fails with the code
-    /// DB:ClientInsertDenied; the text is language dependent in the probe (Y67CloseSaveError.al:10040 E_Api_CleanInsert_Close,
-    /// :10082 E_ApiNoMod_CleanInsert_Close observe the code only), so it is not pinned.
+    /// DB:ClientInsertDenied; the text is language dependent in the probe (Y67CloseSaveErrorCleanSave.al:946 E_Api_CleanInsert_Close,
+    /// :988 E_ApiNoMod_CleanInsert_Close observe the code only), so it is not pinned.
     pub(super) fn api_new_denied(&self, st: &St) -> Option<Signal> {
         let object = st.borrow().object as usize;
         let api = self.engine.object_facts[object]
@@ -423,17 +441,57 @@ impl Session {
             assume(Assumption::CloseSaveErrorPageTypes);
             Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                 "DB:ClientInsertDenied",
-                "the text of TestPage.New() on an API page (Y67CloseSaveError.al:10040, language dependent in the probe)",
+                "the text of TestPage.New() on an API page (Y67CloseSaveErrorCleanSave.al:946, language dependent in the probe)",
             )))
         })
     }
 
-    /// The page states `DelayedInsert = true` (the probe's API pages, Y67CloseSaveError.al:9568 codeunit "LT Y67 CS Tests 3").
+    /// The page states `DelayedInsert = true` (the probe's API pages, Y67CloseSaveErrorCleanSave.al:474 codeunit "LT Y67 CS Tests 3").
     fn delayed_insert_true(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"))
+    }
+
+    /// A ConfirmationDialog that states `DelayedInsert = true`.
+    fn delayed_confirmation(&self, object: usize, page_type: Option<&str>) -> bool {
+        page_type == Some("confirmationdialog") && self.delayed_insert_true(object)
+    }
+
+    /// The page's DelayedInsert is in a state the probe measured for its type. An API page states it true. A ConfirmationDialog
+    /// states none, or true: with `DelayedInsert = true` it behaves as without in the Modify and the New-key-value cells, clean
+    /// or failing in the table's triggers (corpus PR 2066 head 0b7092edb, Y67CloseSaveErrorDelayed.al:379-490, codeunit
+    /// "LT Y67 CS Tests 4"); a failing page OnModifyRecord or OnInsertRecord is not measured there, so a page with another
+    /// OnModifyRecord than the probe's, or a page extension, keeps the earlier behavior (the insert triggers are gated by
+    /// `insert_could_fail` and `hits_probe_error_value`). Other types are served only without it.
+    fn delayed_insert_measured(
+        &self,
+        st: &St,
+        object: usize,
+        page_type: Option<&str>,
+        cell: Option<CloseCell>,
+    ) -> bool {
+        match page_type {
+            Some("api") => true,
+            Some("confirmationdialog") if self.delayed_confirmation(object, page_type) => {
+                let program = &self.engine.program;
+                let own_modify = program.objects[object]
+                    .routines
+                    .iter()
+                    .filter(|r| r.is_trigger && r.name.eq_ignore_ascii_case("onmodifyrecord"))
+                    .all(|r| self.probe_body(r, ProbeBody::PageModify));
+                let extended = program.objects[object]
+                    .page
+                    .as_ref()
+                    .is_some_and(|p| !p.extensions.is_empty());
+                own_modify
+                    && !extended
+                    && !self.hits_probe_error_value(st, true)
+                    && matches!(cell, Some(CloseCell::Modify | CloseCell::InsertThenModify))
+            }
+            _ => !self.states_delayed_insert(object),
+        }
     }
 
     /// The page states `DelayedInsert` (the probe's pages of the cells `Insert` state none: Y67CloseSaveError.al:7689-8327;
