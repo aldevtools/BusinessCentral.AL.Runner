@@ -53,13 +53,22 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
         && o.routines.len() == 1 + column_routines
 }
 
-/// Whether a routine of the report calls a use that is no start on its own report (`CurrReport.ObjectId`, a bare `SetTableView`,
-/// `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`): the body is read, so a start never reaches `not_started_refused`
-/// in the middle of its run. The measured shape has no procedure, so the routines of the object are its triggers.
+/// Whether a routine of the report or of one of its reportextensions calls a use that is no start on its own report
+/// (`CurrReport.ObjectId`, a bare `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`): the bodies are read, so
+/// a start never reaches `not_started_refused` in the middle of its run. The nine builtins are refused because they read the report's
+/// schema, which main refused for a declaring report; every other statement of the body runs as in a report without the property,
+/// which only adds permissions and changes nothing a statement computes. No allow-list.
 fn reads_schema_itself(engine: &crate::Engine, object: usize) -> bool {
     use al_builtins::builtin_id::ids;
     let mut found = false;
-    for r in &engine.program.objects[object].routines {
+    let extensions = engine.program.objects[object]
+        .report
+        .iter()
+        .flat_map(|r| r.extensions.iter().copied());
+    for r in std::iter::once(object)
+        .chain(extensions)
+        .flat_map(|o| &engine.program.objects[o].routines)
+    {
         al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
             found |= matches!(e, ir::Expr::Builtin { id, .. } if [
                 ids::REPORT_OBJECTID_1,
@@ -198,9 +207,8 @@ impl Session {
         )))
     }
 
-    /// Whether the permissions of `inst` are lowered: a session with a permission set, and an instance born under it. The start gate and
-    /// the non-start refusals read this one fact; an unrestricted session runs a declaring report as before, the properties only add
-    /// permissions there.
+    /// Whether the permissions of `inst` are lowered: a session with a permission set, and an instance born under it. Only the start
+    /// gate reads this fact; the non-start refusals (`not_started_refused`) do not, they refuse in any session.
     fn report_restricted(&self, inst: &Inst) -> bool {
         self.permissions.is_some() && inst.borrow().born.0
     }

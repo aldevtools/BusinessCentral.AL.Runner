@@ -182,6 +182,21 @@ reportextension 51622 "RX Ext" extends "RX Ext Base X"
     dataset { add(Row) { column(IdAgain; Id) { } } }
 }
 
+report 51633 "RX Ext Curr X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'ec'; Log.Insert(); end;
+}
+
+reportextension 51634 "RX Ext Curr" extends "RX Ext Curr X"
+{
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50); Log.Insert(); end;
+}
+
 report 51623 "RX Init X"
 {
     UseRequestPage = false;
@@ -356,6 +371,8 @@ codeunit 51620 "RX Cell"
                 Report.Print(Report::"RX Request Page X", '');
             76:
                 Report.Run(Report::"RX Curr X");
+            85:
+                Report.Run(Report::"RX Ext Curr X");
             54:
                 Result := Report.RdlcLayout(Report::"RX Request Page X", OutS);
             1:
@@ -515,6 +532,8 @@ codeunit 51843 "RX W80" { Subtype = Test; TestPermissions = Disabled; [Test] pro
 codeunit 51844 "RX V81" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ProcUseRequestPage_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 81); end; }
 codeunit 51845 "RX W81" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ProcUseRequestPage_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(81); end; }
 codeunit 51846 "RX W76" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(76); end; }
+codeunit 51860 "RX V85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 85); end; }
+codeunit 51861 "RX W85" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ExtCurrReportObjectId_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(85); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -698,7 +717,14 @@ fn a_declaring_report_is_refused_for_every_use_that_is_no_start_in_any_session()
     }
     // A start whose report reads CurrReport.ObjectId in its OnPreReport is refused at the start, not in the middle of its run.
     let text = "Report \"RX Curr X\": report property inherentpermissions is not supported yet";
-    for test in ["CurrReportObjectId_Running", "CurrReportObjectId_Unrestricted"] {
+    let ext = "Report \"RX Ext Curr X\": report property inherentpermissions is not supported yet";
+    for test in [
+        "CurrReportObjectId_Running",
+        "CurrReportObjectId_Unrestricted",
+        "ExtCurrReportObjectId_Restricted",
+        "ExtCurrReportObjectId_Unrestricted",
+    ] {
+        let text = if test.starts_with("Ext") { ext } else { text };
         match &result(test).outcome {
             Outcome::NotRun(why) => assert_eq!(why, text, "{test}"),
             o => panic!("{test}: {o:?}"),
