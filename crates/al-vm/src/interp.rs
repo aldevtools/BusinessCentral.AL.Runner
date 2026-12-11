@@ -2850,7 +2850,10 @@ mod div_mod_typed_tests {
             assumed: Default::default(),
         });
         let two = Value::Decimal("2.0".parse().unwrap());
-        for (typed, plain) in [(ir::BinOp::IntDivTyped, ir::BinOp::IntDiv), (ir::BinOp::ModTyped, ir::BinOp::Mod)] {
+        for (typed, plain) in [
+            (ir::BinOp::IntDivTyped, ir::BinOp::IntDiv),
+            (ir::BinOp::ModTyped, ir::BinOp::Mod),
+        ] {
             let a = Session::sql_count_op(typed, &exact, &two).expect("typed operator reads the counter");
             let b = Session::sql_count_op(plain, &exact, &two).expect("plain operator reads the counter");
             assert_eq!(format!("{a:?}"), format!("{b:?}"));
