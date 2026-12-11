@@ -1,6 +1,6 @@
 //! GoToKey in a ModalPageHandler on a list that opened on the last row of its descending view in a secondary key (al-runner issue
-//! 8172; corpus:"LT WD Modal GoToKey Desc"). The corpus measures two cells of rows held and rows above them: 21 held
-//! with 9 above (30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First) and 5 held with none above (5 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows). Every other count is refused.
+//! 8172; corpus:"LT WD Modal GoToKey Desc"). The corpus measures four cells of rows held and rows above them: 21 held
+//! with 9 above (30 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First) and 5 held with none above (5 rows, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows). 45 rows hold 21 with 24 above and 60 rows with 39 above (WdModalGoToKeyDescSecondary.al). Every other count is refused.
 
 use al_test_cli::report::Outcome;
 
@@ -67,12 +67,16 @@ fn refused(o: &Outcome) -> bool {
     matches!(o, Outcome::NotRun(why) if why.contains("GoToKey on a list that opened on the last row of its descending view"))
 }
 
-// The two measured cells run: 30 rows (:146 D01, :165 D30) and 5 rows (:184 D02).
+// The measured cells run: 30 rows (:146 D01, :165 D30), 5 rows (:184 D02), 45 rows (D45, D30, D03) and 60 rows (D60) in
+// WdModalGoToKeyDescSecondary.al (BC 28.4).
 #[test]
 fn the_measured_counts_run() {
     assert_eq!(outcome(30, "D01"), Outcome::Pass);
     assert_eq!(outcome(30, "D30"), Outcome::Pass);
     assert_eq!(outcome(5, "D02"), Outcome::Pass);
+    for (rows, want) in [(45, "D45"), (45, "D30"), (45, "D03"), (60, "D60")] {
+        assert_eq!(outcome(rows, want), Outcome::Pass, "{rows} rows, {want}");
+    }
 }
 
 // 35 rows: 14 rows above the 21 held, which no case measures (al-runner issue 8172).
@@ -84,12 +88,12 @@ fn rows_above_that_no_case_measured_refuse() {
     }
 }
 
-// More rows above than a window holds keeps the refusal it had (the reporter's 60 rows).
+// More rows above than the largest measured cell (39, at 60 rows) keeps the refusal it had.
 #[test]
-fn more_rows_above_than_a_window_refuse() {
-    let o = outcome(60, "D01");
+fn more_rows_above_than_a_case_measured_refuse() {
+    let o = outcome(70, "D01");
     assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("with more rows above the rows it holds than a window")),
+        matches!(&o, Outcome::NotRun(why) if why.contains("with more rows above the rows it holds than a case measured")),
         "{o:?}"
     );
 }
