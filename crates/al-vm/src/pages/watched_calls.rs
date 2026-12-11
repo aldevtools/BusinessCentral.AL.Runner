@@ -26,7 +26,8 @@ pub(crate) enum ClientCall {
         arg: Option<bool>,
         count: usize,
     },
-    /// A report run (`reports/transaction_world.rs` `report_enter_world`): `plain` for a report without a TransactionType,
+    /// A report run (`reports/transaction_world.rs` `report_enter_world`): `plain` for a report without a TransactionType that
+    /// is processing-only or renders by an RDLC or Word layout (the cells' reports 89361, 89362 and 89363),
     /// `static_run` once it started as `Report.Run(Id, false)` (`note_report_run_start`).
     Report { plain: bool, static_run: bool },
 }
@@ -37,8 +38,9 @@ impl ClientCall {
     ///   `R30;M(WD effect message on day 30);XE;`;
     /// - the part's `CurrPage.Update(false)`: `..._UpdateOnce_At{Refill,Close}_*` (no read more);
     /// - the part's `CurrPage.Editable()` read: `..._EditableReadOnce_At{Refill,Close}_*` `R30;XG0;XE;`;
-    /// - `Report.Run(Id, false)` of a processing-only report without a TransactionType: `..._ReportOnce_At{Refill,Close}_*`
-    ///   `R30;XP;XE;`.
+    /// - `Report.Run(Id, false)` of a report without a TransactionType: processing-only (`..._ReportOnce_At{Refill,Close}_*`
+    ///   `R30;XP;XE;`), or one that renders by an RDLC or Word layout, run without output as anywhere (assumption
+    ///   `report-run-without-output`; `..._{Rdlc,Word}ReportOnce_At{Refill,Close}_*` `R30;XPR;XE;`, `R30;XPW;XE;`).
     fn measured(self) -> bool {
         match self {
             ClientCall::Dialog { kind, handled } => kind == UiKind::Message && handled,
@@ -69,7 +71,8 @@ impl ClientCall {
                 format!("the page method {} with {count} argument(s) on {on}", op.name())
             }
             ClientCall::Report { .. } => {
-                "a report run other than Report.Run(Id, false) of a report without a TransactionType".into()
+                "a report run other than Report.Run(Id, false) of a processing-only, RDLC or Word report without a TransactionType"
+                    .into()
             }
         }
     }
@@ -135,7 +138,8 @@ impl Session {
         });
     }
 
-    /// A report run starts (`reports/transaction_world.rs` `report_enter_world`); `plain` without a TransactionType.
+    /// A report run starts (`reports/transaction_world.rs` `report_enter_world`); `plain` for a report without a TransactionType
+    /// that is processing-only or renders by an RDLC or Word layout.
     pub(crate) fn note_report_call(&mut self, plain: bool) {
         self.note_client_call(ClientCall::Report {
             plain,

@@ -99,7 +99,8 @@ codeunit 51503 "NBX Walker"
 
     // What the OnAfterGetRecord of page extension "NBX Part Reads" also does: 0 nothing, 1 changes the shared Rec, 2 writes a
     // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
-    // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false).
+    // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false),
+    // 12 runs Report.Run(Id, false) of a report that renders (RDLC).
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -312,6 +313,8 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Log.Add('C');
             11:
                 Report.RunModal(Report::"NBX Effect Report", false);
+            12:
+                Report.Run(Report::"NBX Rdlc Report", false);
         end;
         Log.Add('XR');
     end;
@@ -1266,6 +1269,39 @@ report 51552 "NBX Effect Report"
     trigger OnPreReport()
     begin
         Log.Add('P');
+    end;
+
+    var
+        Log: Codeunit "NBX Log";
+}
+
+// Run by the extension's OnAfterGetRecord (effect 12): a report that renders, by an RDLC layout.
+report 51554 "NBX Rdlc Report"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = NbxRdlc;
+
+    dataset
+    {
+        dataitem(NbxRow; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = filter(1 .. 1));
+            column(NbxNum; Number) { }
+        }
+    }
+
+    rendering
+    {
+        layout(NbxRdlc)
+        {
+            Type = RDLC;
+            LayoutFile = './src/NbxRdlc.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('PR');
     end;
 
     var

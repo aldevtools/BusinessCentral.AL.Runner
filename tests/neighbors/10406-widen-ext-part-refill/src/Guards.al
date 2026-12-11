@@ -731,9 +731,10 @@ page 51550 "NBX Visible Host"
         RefillKind: Integer;
 }
 
-// Review rounds 2 and 3 of al-runner PR 10521, HIGH 1: what the extension's OnAfterGetRecord does from the SetValue on (a
-// Commit, CurrPage.Update(false), an error a TryFunction catches, a Message, Report.Run(Id, false), a read of
-// CurrPage.Editable()). The head runs each as probe PR 2155 measures; main read nothing at the SetValue.
+// Review rounds 2 to 4 of al-runner PR 10521: what the extension's OnAfterGetRecord does from the SetValue on (an error, a
+// Commit, CurrPage.Update(false), an error a TryFunction catches, a Message, Report.Run(Id, false) of a processing-only report,
+// a read of CurrPage.Editable()). The head runs each as probe PR 2155 measures (an error at the refill closes the host, one at
+// the close read comes wrapped in the close's error); main read nothing at the SetValue.
 codeunit 51551 "NBX Effects"
 {
     Subtype = Test;
@@ -797,6 +798,39 @@ codeunit 51551 "NBX Effects"
     end;
 
     [Test]
+    procedure ExtError_AtRefill()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.SetEffect(3);
+        Log.Take();
+        asserterror Host.RefillKind.SetValue(0);
+        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetEffect(0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    [Test]
+    procedure ExtError_AtClose()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(3);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2', Seen, GetLastErrorText());
+    end;
+
+    [Test]
     procedure ExtCommit_AtRefill()
     begin
         EffectAtRefill(4);
@@ -831,6 +865,30 @@ codeunit 51551 "NBX Effects"
     procedure ExtEditableRead_AtRefill()
     begin
         EffectAtRefill(9);
+    end;
+
+    // Review round 4, HIGH 1: Report.Run(Id, false) of a report that renders by an RDLC layout runs as anywhere (without
+    // output), at the refill and at the host's close read.
+    [Test]
+    procedure ExtRdlcReport_AtRefill()
+    begin
+        EffectAtRefill(12);
+    end;
+
+    [Test]
+    procedure ExtRdlcReport_AtClose()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(12);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2', Seen, Log.Take());
     end;
 
     [Test]
@@ -877,9 +935,8 @@ codeunit 51551 "NBX Effects"
     end;
 }
 
-// Review round 3, LOW 1: an error, and calls no cell measures (a Confirm, a static Report.RunModal), at the refill and at the
-// host's close read; apart so their refusals flag no test of "NBX Effects". BC closes the host after an error at the refill
-// and wraps one of the close read in the close's error (probe PR 2155); the head refuses both.
+// Review rounds 3 and 4: calls no cell measures (a Confirm, a static Report.RunModal), at
+// the refill and at the host's close read; apart so their refusals flag no test of "NBX Effects".
 codeunit 51553 "NBX Refused Effects"
 {
     Subtype = Test;
@@ -919,18 +976,6 @@ codeunit 51553 "NBX Refused Effects"
         Host.Close();
         Walker.SetEffect(0);
         Error('%1 close=%2', Seen, Log.Take());
-    end;
-
-    [Test]
-    procedure ExtError_AtRefill_Refused()
-    begin
-        EffectAt(3, false);
-    end;
-
-    [Test]
-    procedure ExtError_AtClose_Refused()
-    begin
-        EffectAt(3, true);
     end;
 
     [Test]
