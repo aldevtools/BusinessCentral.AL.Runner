@@ -2,7 +2,7 @@
 //! last group returned (corpus:"LT QAW Aggregated Write Loop", corpus:"LT P160 Query Live Write"); the shapes the corpus
 //! has not measured keep main's refusal.
 
-use al_builtins::native::Signal;
+use al_testkit::refusal as refused;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -115,13 +115,6 @@ codeunit 50290 C
     end;
 }
 "#;
-
-fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 /// The pinned shape: a Count and a Sum grouped by one Code column, OrderBy on it. The group already read is not handed out
 /// again, the groups after it are read with the rows as they are now (corpus:"LT P160 Query Live Write"/Aggregated_InsertIntoReadGroupAndNewGroups).

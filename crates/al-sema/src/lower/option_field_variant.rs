@@ -115,9 +115,7 @@ impl Lowerer<'_> {
         value: ir::Expr,
     ) -> L<ir::Expr> {
         let place = match assigned {
-            ir::Place::Local(s) if *s >= self.var_params.len() && Some(*s) != self.named_ret => {
-                VariantPlace::DeclaredLocal
-            }
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => VariantPlace::DeclaredLocal,
             _ => VariantPlace::Other,
         };
         let value = self.option_field_into_variant(place, target, node, value)?;

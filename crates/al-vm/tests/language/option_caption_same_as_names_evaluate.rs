@@ -1,6 +1,7 @@
 //! Evaluate into an Option field whose OptionCaption repeats its member names (`Alpha,Beta` for `Alpha,Beta`), the shape of
 //! al-runner issue 8355: a number past the members, for two members named by letters only.
 
+use al_testkit::refusal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -78,13 +79,6 @@ fn pair(start: i32, t: &str) -> Result<al_builtins::value::Value, al_builtins::n
 fn statement(start: i32, t: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     use al_builtins::value::Value;
     run("PairStatement", vec![Value::Integer(start), Value::Text(t.into())])
-}
-
-fn refusal(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 // The reporter's repro of al-runner issue 8355 (BC 28.4 and 29.0: `2` and `99` true and stored, `-1` false and the value

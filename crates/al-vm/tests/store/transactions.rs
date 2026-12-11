@@ -4,6 +4,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::text;
 use al_vm::{Engine, Session};
 
@@ -562,13 +563,6 @@ fn a_tableno_codeunit_that_changes_rec_changes_the_callers_record() {
 }
 
 // ---- al-runner issue 5767: LockTable and a locking ReadIsolation start the write transaction ----
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 // corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState and corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState (temporary: No).
 #[test]

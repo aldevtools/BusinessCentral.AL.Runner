@@ -4,6 +4,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as unsupported;
 use al_testkit::text;
 
 /// corpus _fixtures/tables ALT Universal (the fields the query fixtures read).
@@ -644,13 +645,6 @@ query 60994 "QC With Variable"
 fn run(body: &str) -> Result<Value, Signal> {
     let src = format!("{TABLES}\ncodeunit 50100 C {{ {body} }}");
     al_testkit::run_in(&src, "C", "F")
-}
-
-fn unsupported(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(s)) => s.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// Entries 1 and 2 of the ALT Universal table, as corpus:"Test Query Object"/InsertQueryRows.
