@@ -932,11 +932,13 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// How many times the variable opened, this open included (`forget_flags_at_reopen`).
     pub opens: u32,
-    /// This open of the variable is its second, and the one before it was the test's own `OpenView`, as it opened (no Edit
-    /// or View action), with no call of the test on it or its parts before the test's `Close`, in the same test method
-    /// (`forget_flags_at_reopen`). The measured cells of `pages/open/self_filled_part.rs` open their host so before the
-    /// open they observe (OpenFirstRowWhich.al:995-998).
-    pub reopened_after_test_view: bool,
+    /// `Some(c)`: this open of the variable is its second, the one before it was the test's own `OpenView`, as it opened (no
+    /// Edit or View action), with no call of the test on it or its parts before the test's `Close`, in the same test
+    /// method, and the test method's own statements right before this open are `H.OpenView(); H.Close(); X.Clear();` on
+    /// the variable, `X` a variable of codeunit `c` (`forget_flags_at_reopen`, `Session::reopen_clears`). `None` for every
+    /// other open. The measured cells of `pages/open/self_filled_part.rs` open their host so, `c` their log, before the open
+    /// they observe (OpenFirstRowWhich.al:995-998).
+    pub test_reopen_cleared: Option<usize>,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
