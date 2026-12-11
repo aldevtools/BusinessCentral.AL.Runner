@@ -3,7 +3,7 @@
 //! asks [`Session::hand_on_routines_plain`] and [`Session::own_rec_hand_on`] (which asks [`Session::hand_on_view`]); the
 //! copy gets `primary_view` and holds the assumption of the [`RowOrigin`].
 //! - `by-value-validate-hand-on` (corpus PR 1604 and corpus PR 2060, record/filters/ByValueHandOnView.al): Rec or xRec handed
-//!   on from a field's OnValidate that a `Record.Validate` statement of AL code started, whatever code runs that statement.
+//!   on from a field's OnValidate that a `Record.Validate` statement of AL code started, a Validate with both arguments run by a routine of the kinds the cells have (`Session::validate_statement_has_cells`).
 //! - `by-value-hand-on-view`, groups A and E of corpus PR 1604 and PR 1729: Rec handed on from the table's OnInsert, OnModify
 //!   or a global procedure run from the test codeunit's own code on a row that code read (the mark `RecordState::codeunit_read`
 //!   is `codeunit_read.rs`'s), the line of a TestPage list a control's write validates, and a plain local of another table.
@@ -72,8 +72,8 @@ impl Session {
     /// caller's own instance (`Proc(Rec)`, `Rec.Proc(Rec)`, `Proc(xRec)`), and its view is one [`Session::hand_on_view`]
     /// names for it; `None` for every other hand-on.
     /// - [`RowOrigin::ValidateStatement`], assumption `by-value-validate-hand-on`: the caller is a field's OnValidate that a
-    ///   `Record.Validate` statement of AL code started on Rec ([`Session::al_validates_at`]), whatever code runs that
-    ///   statement and whatever row Rec holds. Corpus PR 1604 (record/filters/ByValueHandOnView.al, merged, not pinned)
+    ///   `Record.Validate` statement of AL code started on Rec ([`Session::al_validates_at`]), run by a routine of the kinds
+    ///   [`Session::validate_statement_has_cells`] names, a Validate with both arguments, and a row and a page the cells have. Corpus PR 1604 (record/filters/ByValueHandOnView.al, merged, not pinned)
     ///   measures the statement in the test method (`A_Validate_*`, :699-1239); corpus PR 2060 (the same file, open) in a
     ///   codeunit that is not a test codeunit, a second codeunit level, a TryFunction, subscribers to OnAfterInsertEvent and
     ///   OnAfterModifyEvent, a ModalPageHandler (:1630-1832, :2225-2266), a page action on the page's Rec (:2421-2466), and
@@ -120,7 +120,7 @@ impl Session {
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and
         // the page whose Rec it is, if any, opened on a route the cells have (`Session::validate_rec_measured`).
         let validated = || {
-            (self.validate_rec_measured(&rec) && source.borrow().row_source == RowSource::Measured)
+            (self.validate_rec_measured(&rec) && source.borrow().row_source.is_measured())
                 .then(|| view(RowOrigin::ValidateStatement))
                 .flatten()
         };
@@ -150,21 +150,15 @@ impl Session {
 
     /// Whether the Rec `rec` of the instance a `Record.Validate` statement runs on is one the cells of assumption
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
-    /// ([`RowSource::Measured`], `records/row_source.rs`: `A_Validate_HopRead_*` of corpus PR 2060 at e73aaaed3 :4394-5168 and the
-    /// cells :1630-3868), and every page whose Rec it is opened on a route the cells have: for a temporary Rec the routes of
-    /// `PageState::opened_by_a_temporary_hand_on_cell_route`, for a stored one those of
-    /// `PageState::opened_by_a_stored_hand_on_cell_route`; the Rec of no page is the codeunit cells' (:1630-3780).
+    /// ([`RowSource::is_measured`], `records/row_source.rs`: `A_Validate_TabRead_*` and `A_Validate_HopRead_*` of corpus PR 2060
+    /// at e73aaaed3 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
+    /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
         let (temporary, row) = {
             let s = rec.borrow();
             (s.temporary, s.row_source)
         };
-        let route: fn(&crate::pages::PageState) -> bool = if temporary {
-            crate::pages::PageState::opened_by_a_temporary_hand_on_cell_route
-        } else {
-            crate::pages::PageState::opened_by_a_stored_hand_on_cell_route
-        };
-        row == RowSource::Measured && self.every_page_holding_rec(rec, route)
+        row.is_measured() && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]

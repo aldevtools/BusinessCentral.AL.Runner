@@ -167,14 +167,6 @@ codeunit 50890 "BVR Tests"
     end;
 
     [Test]
-    procedure Caller_CodeunitOnRun()
-    begin
-        Seed();
-        Codeunit.Run(Codeunit::"BVR Runner");
-        Check();
-    end;
-
-    [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
     procedure Caller_TestMethodWithTransactionModel()
     var

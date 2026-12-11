@@ -1153,7 +1153,7 @@ impl Session {
         d.field_descending = s.field_descending;
         d.position = s.position;
         // The row's source comes over with the row (`records/row_source.rs`).
-        d.row_source = s.row_source;
+        d.row_source = self.row_source_carried(src);
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;

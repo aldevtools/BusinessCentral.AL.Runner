@@ -69,7 +69,7 @@ use crate::reports::ITEM_VIEW_GROUP;
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Instance, RecordState, RowSource, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_ir::{self as ir, ObjKind};
 use std::cell::RefCell;
 use std::rc::Rc;

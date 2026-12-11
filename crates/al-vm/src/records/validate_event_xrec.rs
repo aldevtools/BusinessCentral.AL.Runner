@@ -318,7 +318,7 @@ impl Session {
     }
 
     /// Whether frame `i` runs the OnAction trigger of a page action.
-    fn page_action_at(&self, i: usize) -> bool {
+    pub(super) fn page_action_at(&self, i: usize) -> bool {
         let (o, cf) = (self.frames[i], self.call_stack[i]);
         let object = &self.engine.program.objects[o];
         let r = &object.routines[cf.routine];

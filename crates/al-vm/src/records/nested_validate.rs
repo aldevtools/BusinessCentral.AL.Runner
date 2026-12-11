@@ -289,16 +289,49 @@ impl Session {
     /// How many Validates of the record at `handle` run now, when each is a `Record.Validate` AL code called and the
     /// innermost one's trigger runs in frame `depth` (from the outside in); `None` otherwise. One is the
     /// [`Session::sole_validate_from_al_at`] shape; two or more is a `Record.Validate` inside another `Record.Validate` of
-    /// the same record, whatever code runs the inner statement (corpus PR 2060, ByValueHandOnView.al :2540).
+    /// the same record, the inner statement run by a routine of the cells ([`Session::validate_statement_has_cells`]; corpus PR 2060,
+    /// ByValueHandOnView.al :2540).
     pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
         let (mut count, mut last) = (0, None);
         for v in self.validate_sites.iter().filter(|v| v.handle == handle) {
-            if v.site != Some(ValidateSite::AlRecordValidate) {
+            if v.site != Some(ValidateSite::AlRecordValidate)
+                || !v.with_value
+                || !self.validate_statement_has_cells(v.depth)
+            {
                 return None;
             }
             (count, last) = (count + 1, Some(v.depth));
         }
         (last? == depth).then_some(count)
+    }
+
+    /// Whether the routine that runs the `Record.Validate` statement whose trigger runs in frame `depth` (the frame below it)
+    /// is a kind the cells of assumption `by-value-validate-hand-on` have (corpus PR 2060, ByValueHandOnView.al, open): a
+    /// procedure of a codeunit (the test method, a helper, a second helper, a TryFunction, a subscriber of OnAfterInsertEvent
+    /// or OnAfterModifyEvent, a ModalPageHandler: :699-1832, :2225-2266), the action trigger of a page (:2421-2466), a
+    /// procedure, OnInsert, OnModify or a field's OnValidate of a table (:2489-2564). A report, a query, an XmlPort, a
+    /// codeunit's OnRun, a table's OnDelete or OnRename and the other triggers of a page have no cell.
+    fn validate_statement_has_cells(&self, depth: usize) -> bool {
+        let Some(i) = depth.checked_sub(1) else {
+            return false;
+        };
+        let (Some(&o), Some(f)) = (self.frames.get(i), self.call_stack.get(i)) else {
+            return false;
+        };
+        let object = &self.engine.program.objects[o];
+        let r = &object.routines[f.routine];
+        let named = |n: &str| r.is_trigger && r.field.is_none() && r.name.eq_ignore_ascii_case(n);
+        match object.kind {
+            ObjKind::Codeunit => !r.is_trigger,
+            ObjKind::Table => {
+                !r.is_trigger
+                    || named("OnInsert")
+                    || named("OnModify")
+                    || (r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate"))
+            }
+            ObjKind::Page => self.page_action_at(i),
+            _ => false,
+        }
     }
 
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list

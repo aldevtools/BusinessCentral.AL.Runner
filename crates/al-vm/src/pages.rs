@@ -226,6 +226,7 @@ mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod first_last_stays;
+mod hand_on_cells;
 mod hand_on_route;
 mod modal_handler_error;
 mod page_run_close;

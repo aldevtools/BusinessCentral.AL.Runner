@@ -31,8 +31,6 @@ BR3 Served Tests::Route_CardView_OpenNew	ASSUMED by-value-validate-hand-on (corp
 BR3 Served Tests::Route_ListView_OpenEdit_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditGoToKeySecondRow :605)
 BR3 Served Tests::Route_ListView_OpenEdit_FirstRow	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenEditFirstRow :628)
 BR3 Served Tests::Route_ListView_OpenView_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_ListSourceTableView_OpenViewGoToKeySecondRow :650)
-BR3 Served Tests::Route_ListView_OpenEdit_Next	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_OpenEditNext :718)
-BR3 Served Tests::Route_ListView_OpenEdit_Last	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_OpenEditLast :741)
 BR3 Served Tests::Route_List_TrappedRunFiltered_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_RunFilteredGoToKeyThirdRow :787)
 BR3 Served Tests::Route_Card_RunModalFiltered	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_Card_RunModalFiltered :814)
 BR3 Served Tests::Route_Card_RunModalFilteredAfterGet	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_Card_RunModalFilteredAfterGet :836)

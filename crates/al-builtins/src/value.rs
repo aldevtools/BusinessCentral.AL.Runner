@@ -804,19 +804,27 @@ pub struct RecordState {
     pub row_source: RowSource,
 }
 
-/// Whether the row a record variable holds came from a source the cells of assumption `by-value-validate-hand-on` measure
-/// (corpus PR 2060, record/filters/ByValueHandOnView.al): the read or write that left the row, or a whole record written into
-/// the variable. al-vm `records/row_source.rs` sets it after each record method and each whole-record write; a copy of the
-/// state (`Record.Copy`, `:=`, a record passed by value, xRec) carries the source's value. A new variable holds
-/// [`RowSource::Measured`].
+/// Where the row a record variable holds came from, for assumption `by-value-validate-hand-on` (corpus PR 2060,
+/// record/filters/ByValueHandOnView.al and ByValueHandOnTableProcedure.al). al-vm `records/row_source.rs` sets it after each
+/// record method and whole-record write; a copy (`Record.Copy`, `:=`, a record passed by value, xRec) carries it, except a copy
+/// of a page's Rec, which is [`RowSource::Unmeasured`]. A new variable holds [`RowSource::Measured`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RowSource {
-    /// The row is the one a measured source left: no row yet, or a read, write or whole-record write a cell measures.
+    /// A source a cell measures: no row yet, Get, FindLast, Find with '+', '-', '>' or '<', a whole record from such a row.
     #[default]
     Measured,
-    /// The last source of the row is none a cell measures (another Find direction, GetBySystemId, a Next with a count,
-    /// Rename, Delete, TransferFields, SetTable, a page's GetRecord). It stays until a measured read finds a row, or a Clear.
+    /// A FindFirst or FindSet, or a Next with no count after one: the reads a cell moves with Next.
+    Forward,
+    /// None a cell measures (another Find, GetBySystemId, a Next after any other read, Rename, Delete, TransferFields). It
+    /// stays until a measured read finds a row, or a Clear.
     Unmeasured,
+}
+
+impl RowSource {
+    /// Whether a cell measures the source.
+    pub fn is_measured(self) -> bool {
+        self != RowSource::Unmeasured
+    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,

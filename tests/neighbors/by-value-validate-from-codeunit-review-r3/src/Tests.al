@@ -531,34 +531,6 @@ codeunit 51749 "BR3 Served Tests"
         Log.Check(1);
     end;
 
-    // A_Validate_TabPage_List_OpenEditNext :718, on the list with the SourceTableView.
-    [Test]
-    procedure Route_ListView_OpenEdit_Next()
-    var
-        P: TestPage "BR3 List View";
-    begin
-        Log.Seed();
-        P.OpenEdit();
-        P.Next();
-        P.ValidateCode.Invoke();
-        P.Close();
-        Log.Check(1);
-    end;
-
-    // A_Validate_TabPage_List_OpenEditLast :741, on the list with the SourceTableView.
-    [Test]
-    procedure Route_ListView_OpenEdit_Last()
-    var
-        P: TestPage "BR3 List View";
-    begin
-        Log.Seed();
-        P.OpenEdit();
-        P.Last();
-        P.ValidateCode.Invoke();
-        P.Close();
-        Log.Check(1);
-    end;
-
     // A_Validate_TabPage_List_RunFilteredGoToKeyThirdRow :787 and A_Validate_Proc_PageAction_ListRunFiltered :2421.
     [Test]
     procedure Route_List_TrappedRunFiltered_GoToKey()
@@ -762,6 +734,33 @@ codeunit 51750 "BR3 Kept Tests"
     end;
 
     // ---- Routes no cell has.
+
+    // A list with a SourceTableView moved by Next or Last: the cells of Next and Last are those of the list without one.
+    [Test]
+    procedure Route_ListView_OpenEdit_Next()
+    var
+        P: TestPage "BR3 List View";
+    begin
+        Log.Seed();
+        P.OpenEdit();
+        P.Next();
+        P.ValidateCode.Invoke();
+        P.Close();
+        Log.Check(1);
+    end;
+
+    [Test]
+    procedure Route_ListView_OpenEdit_Last()
+    var
+        P: TestPage "BR3 List View";
+    begin
+        Log.Seed();
+        P.OpenEdit();
+        P.Last();
+        P.ValidateCode.Invoke();
+        P.Close();
+        Log.Check(1);
+    end;
 
     // A_Validate_TabPage_CardSourceTableView_OpenNewIdTyped :492: BC counts the typed row (page Rec n=3, copy n=5), the runtime does not: main's answer.
     [Test]
