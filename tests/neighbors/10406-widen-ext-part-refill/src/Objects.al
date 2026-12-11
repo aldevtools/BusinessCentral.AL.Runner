@@ -61,6 +61,7 @@ codeunit 51503 "NBX Walker"
         HostAsksKind: Integer;
         EffectKind: Integer;
         CurrAsks: Boolean;
+        ExtReads: Integer;
 
     // Also ends Gone.
     procedure SetLastDay(NewLastDayNo: Integer)
@@ -100,10 +101,19 @@ codeunit 51503 "NBX Walker"
     // What the OnAfterGetRecord of page extension "NBX Part Reads" also does: 0 nothing, 1 changes the shared Rec, 2 writes a
     // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
     // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false),
-    // 12 runs Report.Run(Id, false) of a report that renders (RDLC).
+    // 12 runs Report.Run(Id, false) of a report that renders (RDLC), 13 raises an error at its second read from SetEffect on,
+    // 14 runs a TestField that fails.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
+        ExtReads := 0;
+    end;
+
+    // The extension's reads since SetEffect, this one counted.
+    procedure CountExtRead(): Integer
+    begin
+        ExtReads += 1;
+        exit(ExtReads);
     end;
 
     procedure Effect(): Integer
@@ -315,6 +325,15 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                 Report.RunModal(Report::"NBX Effect Report", false);
             12:
                 Report.Run(Report::"NBX Rdlc Report", false);
+            13:
+                if Walker.CountExtRead() = 2 then
+                    Error('Ext error at read 2, day %1', Rec."Day No.");
+            14:
+                begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.TestField("Day No.");
+                end;
         end;
         Log.Add('XR');
     end;
@@ -359,6 +378,22 @@ page 51506 "NBX Host"
             part(Lines; "NBX Part")
             {
                 ApplicationArea = All;
+            }
+        }
+    }
+
+    // Review round 5: the host closed by CurrPage.Close() from its own action.
+    actions
+    {
+        area(Processing)
+        {
+            action(CloseHost)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    CurrPage.Close();
+                end;
             }
         }
     }

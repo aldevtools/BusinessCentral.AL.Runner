@@ -56,6 +56,21 @@ NBX Effects::ExtEditableRead_AtRefill_HostValues	ASSUMED part-refill-from-host-v
 # the head runs it without output as anywhere (probe PR 2155, the RDLC and Word cells).
 NBX Effects::ExtRdlcReport_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads,report-run-without-output (probe PR 2155)
 NBX Effects::ExtRdlcReport_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads,report-run-without-output (probe PR 2155)
+# Review round 5 of PR 10521 (probe PR 2155): the error at the close read when the host closes by OK, Cancel (not found, then
+# Close), its own action's CurrPage.Close() or the modal handler's return; an error at the second read of the refill; a
+# TestField that fails at the refill and at the close read; the error at the host's own Next. Main read nothing at the SetValue
+# and raised no error; the head raises it as BC does and closes the host.
+NBX Effects::ExtError_AtClose_ByOK	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose_ByCancel	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose_ByCloseAction	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose_RunModal_ByReturn	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtFoundRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtHostNext	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 5b: the modal handler raises after the refill; the head reads the part at the close as BC does and RunModal
+# raises the handler's error, the read's error dropped (probe PR 2155, the ByCancel and ByHandlerError cells).
+NBX Effects::ExtError_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
 # Review round 3 of PR 10521: a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at the refill or at the
 # host's close read: no cell measures them yet; the head refuses, main read nothing at the SetValue.
 NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm

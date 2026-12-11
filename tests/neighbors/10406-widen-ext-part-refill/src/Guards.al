@@ -830,6 +830,164 @@ codeunit 51551 "NBX Effects"
         Error('%1 close=%2', Seen, GetLastErrorText());
     end;
 
+    // Review round 5, HIGH 1: the error at the close read when the host closes by OK, Cancel (no Cancel action on the page: then
+    // Close) or its own action's CurrPage.Close(), and when the modal handler returns with the host open.
+    local procedure ErrorAtCloseBy(Kind: Text)
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(3);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        case Kind of
+            'OK':
+                asserterror Host.OK().Invoke();
+            'Cancel':
+                asserterror Host.Cancel().Invoke();
+            'Action':
+                asserterror Host.CloseHost.Invoke();
+        end;
+        Seen += ' by=' + GetLastErrorText();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    [Test]
+    procedure ExtError_AtClose_ByOK()
+    begin
+        ErrorAtCloseBy('OK');
+    end;
+
+    [Test]
+    procedure ExtError_AtClose_ByCancel()
+    begin
+        ErrorAtCloseBy('Cancel');
+    end;
+
+    [Test]
+    procedure ExtError_AtClose_ByCloseAction()
+    begin
+        ErrorAtCloseBy('Action');
+    end;
+
+    [Test]
+    [HandlerFunctions('ReturnHandler')]
+    procedure ExtError_AtClose_RunModal_ByReturn()
+    var
+        HostRow: Record "NBX Host Row";
+    begin
+        Seed();
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Host", HostRow);
+        Walker.SetEffect(0);
+        Error('runmodal=%1 log=%2', GetLastErrorText(), Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure ReturnHandler(var Host: TestPage "NBX Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(3);
+    end;
+
+    // Review round 5b: the modal handler raises after the refill, with the error effect armed for the close read; the close read
+    // still runs and RunModal raises the handler's error.
+    [Test]
+    [HandlerFunctions('HandlerErrorHandler')]
+    procedure ExtError_AtClose_RunModal_ByHandlerError()
+    var
+        HostRow: Record "NBX Host Row";
+    begin
+        Seed();
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Host", HostRow);
+        Walker.SetEffect(0);
+        Error('runmodal=%1 log=%2', GetLastErrorText(), Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerErrorHandler(var Host: TestPage "NBX Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Log.Take();
+        Walker.SetEffect(3);
+        Error('NBX handler error');
+    end;
+
+    // Review round 5, HIGH 2 and 3: an error at the second read of the refill (the row OnFindRecord('=>') found), a TestField that
+    // fails at the refill and at the close read, and the error at the host's own Next by OpenEdit.
+    [Test]
+    procedure ExtError_AtFoundRow_AtRefill()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.SetEffect(13);
+        Log.Take();
+        asserterror Host.RefillKind.SetValue(0);
+        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetEffect(0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    [Test]
+    procedure ExtTestField_AtRefill()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.SetEffect(14);
+        Log.Take();
+        asserterror Host.RefillKind.SetValue(0);
+        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetEffect(0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    [Test]
+    procedure ExtTestField_AtClose()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(14);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2', Seen, GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ExtError_AtHostNext()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        Walker.SetEffect(3);
+        asserterror Host.Next();
+        Seen += ' next=' + GetLastErrorText();
+        Walker.SetEffect(0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
     [Test]
     procedure ExtCommit_AtRefill()
     begin

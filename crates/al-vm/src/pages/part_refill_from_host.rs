@@ -37,15 +37,18 @@
 //! and an OnAfterGetRecord of the extension that changes the shared Rec or writes a stored row). The extension may set no page
 //! property and modify no control (`ir::Control::ext_modifies`), and adds only fields as the cells' (`extension_reads_only`).
 //! Its trigger's body is not read: its commits and caught errors run as anywhere, a call BC's client answers runs only where
-//! probe PR 2155 measures its kind, an AL error closes the host as BC does (at the SetValue and the close read), and any
-//! other call or error refuses (`extension_reads_watched`, `watched_calls.rs`). At
+//! probe PR 2155 measures its kind, an AL error of the measured kinds closes the host as BC does (at any read of the refill,
+//! at the host's Next and at the close read, however the host closes; after a modal handler's error the close read still runs
+//! and its error is dropped), and any other call or error refuses
+//! (`extension_reads_watched`, `watched_calls.rs`). At
 //! the host's Next only the host's own OnAfterGetRecord
 //! asking exactly one `Update(false)` of the part refills it (the asks are counted by `note_part_update_after_refill`).
 //!
 //! Entry points: `note_part_update_in_host_validate` and `note_part_update_after_refill` (by `pageops.rs`
 //! `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
-//! `parts.rs` `refresh_parts_asked_by_host`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`).
+//! `parts.rs` `refresh_parts_asked_by_host`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`),
+//! `read_refilled_parts_after_handler_error` (by `modal_handler_error.rs` `close_modal_after_handler_error`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -91,6 +94,20 @@ pub struct AsksInHostCall {
     others: u8,
 }
 
+/// Whether an AL error of code `code` that the part's triggers raised at `at` closes the host as the cells measure
+/// (`error_out_of_reads`): `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`) anywhere (probe PR
+/// 2155 `WD_DayEffectHost_*_{Error,TestField,FieldError}Once_*`), a failed `Get` (`DB:RecordNotFound`) only at the close read
+/// (`..._FailedGetOnce_AtClose_*`, `..._FailedGetOnce_AtClose_ByCancel`): at the refill BC leaves the host open after it and
+/// the part shows no row (`..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That is not served: main's path raises nothing there,
+/// which is no closer to BC, and serving it needs a rule for the part's rows after it that no cell measures.
+fn measured_error(code: &str, at: ReadsAt) -> bool {
+    match code {
+        "Dialog" | "TestField" | "NCLCSRTS:TableErrorStr" => true,
+        "DB:RecordNotFound" => matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError),
+        _ => false,
+    }
+}
+
 /// Where a part with an extension's OnAfterGetRecord reads again (`extension_reads_watched`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReadsAt {
@@ -100,6 +117,9 @@ enum ReadsAt {
     HostNext,
     /// The read of the row it stands on when the host closes (`read_refilled_parts_on_close`).
     CloseRead,
+    /// The same read when a ModalPageHandler raised an error and left the host open
+    /// (`read_refilled_parts_after_handler_error`).
+    AfterHandlerError,
 }
 
 impl Session {
@@ -483,7 +503,8 @@ impl Session {
     /// `WD_DayEffectHost_{OpenEdit,Trap,RunModal}_CommitOnce_At{Refill,Close}_*`), a caught error goes on (`..._CaughtErrorOnce_*`
     /// `R30;XT;XE;`). A call BC's client answers is served where the cells measure its kind (`watched_calls.rs`
     /// `ClientCall::measured`); any other refuses, as where BC's client takes it during the part's refresh is not measured.
-    /// An AL error (`Error`, code `Dialog`) is served where the cells measure it (`error_out_of_reads`); any other error refuses.
+    /// An AL error of the measured kinds (`measured_error`) is served as the cells measure it, raised by any trigger of the part
+    /// at any of its reads (`error_out_of_reads`); any other error refuses.
     fn extension_reads_watched(
         &mut self,
         part: &St,
@@ -494,8 +515,8 @@ impl Session {
         let did = match (r, unmeasured) {
             (r @ Err(Signal::Unsupported(_)), _) => return r,
             (_, Some(call)) => format!("made {call}"),
-            (Err(Signal::Error(e)), None) if e.code == "Dialog" && at != ReadsAt::HostNext => {
-                return Err(self.error_out_of_reads(part, at, e));
+            (Err(Signal::Error(e)), None) if measured_error(&e.code, at) => {
+                return self.error_out_of_reads(part, at, e);
             }
             (Err(Signal::Error(_)), None) => "raised an error".to_string(),
             (r, None) => return r,
@@ -509,19 +530,34 @@ impl Session {
     /// The AL error `e` the triggers of `part` raised while it read at `at`, and the host it leaves closed. At the SetValue's
     /// refill the SetValue raises it as it is and BC's client closes the host: a read of the host and its Close raise `The
     /// TestPage is not open.` after it, also an OK in a modal handler (probe PR 2155
-    /// `WD_DayEffectHost_{OpenEdit,Trap,RunModal}_ErrorOnce_AtRefill_*` `error=The TestPage is not open.|U(R):10;R30;`). At the
-    /// close read the close raises it wrapped in the close's error, and a second Close raises `The TestPage is not open.`
-    /// (`..._ErrorOnce_AtClose_*` `One or more errors occurred while closing the page.\\WD effect error on day 30`,
-    /// `afterClose`).
-    fn error_out_of_reads(&mut self, part: &St, at: ReadsAt, e: Box<al_builtins::native::AlError>) -> Signal {
+    /// `WD_DayEffectHost_{OpenEdit,Trap,RunModal}_ErrorOnce_AtRefill_*` `error=The TestPage is not open.|U(R):10;R30;`). So for
+    /// an error at a later read of the refill and one of the part's own OnFindRecord, OnNextRecord or OnAfterGetRecord
+    /// (`..._ErrorAt{FoundRow,MiddleRow,LastForwardRow,FirstBackRow,LastBackRow,PartFind,PartNext,PartRead}_AtRefill_*`), and at
+    /// the host's Next (`..._ErrorOnce_AtHostNext_*`, the Next raises it). At the close read the close raises it wrapped in the
+    /// close's error, and a second Close raises `The TestPage is not open.` (`..._ErrorOnce_AtClose_*` `One or more errors
+    /// occurred while closing the page.\\WD effect error on day 30`, `afterClose`), whatever closes the host: Close, OK, the
+    /// host's own `CurrPage.Close()`, the modal handler's Close or return (`..._ErrorOnce_AtClose_By*`). Cancel, which the host
+    /// has no action for, raises its own error and leaves the error to the Close after it (`..._ByCancel`). After a modal
+    /// handler's error RunModal raises the handler's error, not the read's: the read's error is dropped and the host closes as
+    /// after the handler's error (`WD_DayEffectHost_RunModal_{TestField,FailedGet,FieldError}Once_AtClose_ByCancel`,
+    /// `..._ErrorAtPartRead_AtClose_ByCancel`, `..._ErrorOnce_AtClose_ByHandlerError`, all `closeError` the handler's error).
+    fn error_out_of_reads(
+        &mut self,
+        part: &St,
+        at: ReadsAt,
+        e: Box<al_builtins::native::AlError>,
+    ) -> Result<(), Signal> {
+        if at == ReadsAt::AfterHandlerError {
+            return Ok(());
+        }
         let host = part.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         if let Some(host) = host {
             self.mark_closed(&host);
         }
-        match at {
+        Err(match at {
             ReadsAt::CloseRead => crate::pages::relation_lookup_close::closing_error(&e.message),
-            ReadsAt::SetValue | ReadsAt::HostNext => Signal::Error(e),
-        }
+            ReadsAt::SetValue | ReadsAt::HostNext | ReadsAt::AfterHandlerError => Signal::Error(e),
+        })
     }
 
     /// Host `host` closes: a part it refilled reads the row it stands on when its OnAfterGetRecord ran for another row last
@@ -531,6 +567,20 @@ impl Session {
     /// after the open read). Before the host's OnQueryClosePage and OnClosePage
     /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
+        self.read_refilled_parts(host, ReadsAt::CloseRead)
+    }
+
+    /// A ModalPageHandler raised an error and left host `host` open, and no close trigger asks the close
+    /// (`modal_handler_error.rs`): BC's client still reads the row a refilled part stands on, as at any close, and RunModal
+    /// raises the handler's error (probe PR 2155 `WD_DayEffectHost_RunModal_NoEffect_AtClose_ByCancel` `R30;XE;`,
+    /// `..._NoEffect_AtClose_ByHandlerError` `R30;XE;` with `WD handler error`, `..._MessageOnce_AtClose_ByCancel`
+    /// `R30;M(WD effect message on day 30);XE;`). Measured on a part with a page extension's OnAfterGetRecord; a part without
+    /// one refuses.
+    pub(super) fn read_refilled_parts_after_handler_error(&mut self, host: &St) -> Result<(), Signal> {
+        self.read_refilled_parts(host, ReadsAt::AfterHandlerError)
+    }
+
+    fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {
             if !matches!(std::mem::take(&mut part.borrow_mut().host_refill), HostRefill::Done(_)) {
@@ -546,10 +596,15 @@ impl Session {
                 continue;
             }
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);
-            if page_of(&self.engine(), &part).extensions.is_empty() {
-                read(self)?;
+            if !page_of(&self.engine(), &part).extensions.is_empty() {
+                self.extension_reads_watched(&part, at, read)?;
+            } else if at == ReadsAt::AfterHandlerError {
+                return unsupported(
+                    "a ListPart its host refilled after CurrPage.Update, read again after the host's ModalPageHandler raised an \
+                     error (measured only for a part with a page extension's OnAfterGetRecord, al-runner issue 10515)",
+                );
             } else {
-                self.extension_reads_watched(&part, ReadsAt::CloseRead, read)?;
+                read(self)?;
             }
         }
         Ok(())

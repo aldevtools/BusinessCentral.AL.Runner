@@ -30,7 +30,8 @@ impl Session {
     /// None, then the page with its own action, and RunModal raises the handler's error (pages/triggers/
     /// corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerCancel_HostVetoes, where the page refuses the close). Pinned only
     /// for a refusal by a page with open parts, and for a close allowed in lookup mode (corpus:"LT WB Modal Close Tests"); a page without
-    /// parts, or one where no close trigger is declared, closes as before without asking; another allowed close, or one with an
+    /// parts, or one where no close trigger is declared, closes as before without asking (a part the page refilled after its
+    /// CurrPage.Update reads the row it stands on first, `read_refilled_parts_after_handler_error`); another allowed close, or one with an
     /// unsaved row, is refused. `caught_before`: the session's count of caught errors before the handler ran (caught_errors.rs).
     pub(super) fn close_modal_after_handler_error(
         &mut self,
@@ -59,7 +60,8 @@ impl Session {
         }
         let asks = self.declares(st, "onqueryclosepage") || parts.iter().any(|p| self.declares(p, "onqueryclosepage"));
         if !asks || parts.is_empty() {
-            return Ok(());
+            // A part the host refilled after CurrPage.Update reads the row it stands on first (part_refill_from_host.rs).
+            return self.read_refilled_parts_after_handler_error(st);
         }
         if st.borrow().dirty || st.borrow().draft || !st.borrow().hidden_parts.is_empty() {
             return unsupported(
