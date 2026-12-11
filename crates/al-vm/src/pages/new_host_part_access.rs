@@ -20,7 +20,9 @@
 //!
 //! A failed insert is swallowed by `part_insert_swallowed.rs`.
 
-use super::new_host_part_bodies::{HostTableRoute, unlinked_controls_plain, unlinked_host_table_is};
+use super::new_host_part_bodies::{
+    HostTableRoute, unlinked_controls_plain, unlinked_host_table_is, unlinked_part_table_is,
+};
 use super::pinned_shape::PinnedPart;
 use super::*;
 use al_builtins::native::AlError;
@@ -466,16 +468,19 @@ impl Session {
         };
         let card = host_type == al_ir::PageType::Card;
         let list_plus = host_type == al_ir::PageType::ListPlus;
+        // The part is a plain probe part page (`unlinked_part_plain`), and the host's controls declare no property but
+        // ApplicationArea, as on every probe page.
+        if !self.unlinked_part_plain(child)? {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
         let (engine, idx) = (self.engine(), child.borrow().host.as_ref().map(|(_, i)| *i));
+        if !unlinked_controls_plain(&engine, host.borrow().object as usize) {
+            return Ok(UnlinkedFirstCall::Unmeasured);
+        }
         let controls = &page_of(&engine, host).controls;
         let Some((factbox, view)) = idx.and_then(|i| plain_unlinked_part(&controls[i])) else {
             return Ok(UnlinkedFirstCall::Unmeasured);
         };
-        // The controls of both pages declare no property but ApplicationArea, as on every probe page.
-        let objects = (host.borrow().object as usize, child.borrow().object as usize);
-        if !unlinked_controls_plain(&engine, objects.0) || !unlinked_controls_plain(&engine, objects.1) {
-            return Ok(UnlinkedFirstCall::Unmeasured);
-        }
         if view && !(visible_of_part && list_plus && no_row && !factbox) {
             return Ok(UnlinkedFirstCall::Unmeasured);
         }
@@ -552,6 +557,14 @@ impl Session {
         Ok(UnlinkedFirstCall::Unmeasured)
     }
 
+    /// Whether part page `part` declares no control property but ApplicationArea and its table reads as the probes' line
+    /// table (`unlinked_controls_plain`, `unlinked_part_table_is`; al-runner PR 10508 review round 5 H1 and H2).
+    fn unlinked_part_plain(&self, part: &St) -> Result<bool, Signal> {
+        let table = self.table(&self.page_rec(part))?.object as usize;
+        let engine = self.engine();
+        Ok(unlinked_controls_plain(&engine, part.borrow().object as usize) && unlinked_part_table_is(&engine, table))
+    }
+
     /// Whether every other part `host` shows is a page as `pin` lists them (`part_pages_are`), as `child` is.
     fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let h = host.borrow();
@@ -574,7 +587,11 @@ impl Session {
             return Ok(false);
         }
         for p in &others {
-            if !self.part_pages_are(p, pin)? || p.borrow().cursor == Cursor::Row || !p.borrow().window.is_empty() {
+            if !self.part_pages_are(p, pin)?
+                || !self.unlinked_part_plain(p)?
+                || p.borrow().cursor == Cursor::Row
+                || !p.borrow().window.is_empty()
+            {
                 return Ok(false);
             }
         }

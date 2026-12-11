@@ -133,22 +133,45 @@ pub(super) fn unlinked_host_table_is(engine: &crate::Engine, table: usize, route
         ]);
     }
     let program = &engine.program;
-    let fields_plain = program.objects[table].table.as_ref().is_some_and(|t| {
+    let mut callees = Vec::new();
+    let Some(have) = super::pinned_body::table_lines(program, table, &mut callees) else {
+        return false;
+    };
+    fields_plain(program, table)
+        && shapes.iter().any(|want| {
+            let mut names = Names::default();
+            names.lines_are(&have, want) && callees_are(engine, &callees, &LOG_ADD, &mut names)
+        })
+}
+
+/// The part table of every probe page ("LT NU Line", "LT NX Line", "LT NHR Line"): no trigger.
+const LINE_TABLE: [&str; 4] = [
+    "DataClassification = SystemMetadata",
+    "field 1 \"Line No.\": Integer",
+    "field 2 \"Note\": Text[30]",
+    "key \"Line No.\" {Clustered=true}",
+];
+
+/// Whether part table `table` (object index) reads line for line as the probes' line table and its fields declare no
+/// property but DataClassification (al-runner PR 10508 review round 5 H1: an Editable, an InitValue or a FlowField on
+/// the field behind a column changes what a column call answers, and whether it inserts is not measured).
+pub(super) fn unlinked_part_table_is(engine: &crate::Engine, table: usize) -> bool {
+    let program = &engine.program;
+    let mut callees = Vec::new();
+    fields_plain(program, table)
+        && super::pinned_body::table_lines(program, table, &mut callees)
+            .is_some_and(|have| callees.is_empty() && Names::default().lines_are(&have, &LINE_TABLE))
+}
+
+/// Whether every field of table `table` (but the platform's own) declares no property but DataClassification.
+fn fields_plain(program: &al_ir::Program, table: usize) -> bool {
+    program.objects[table].table.as_ref().is_some_and(|t| {
         t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
             f.properties
                 .iter()
                 .all(|(k, _)| k.eq_ignore_ascii_case("DataClassification"))
         })
-    });
-    let mut callees = Vec::new();
-    let Some(have) = super::pinned_body::table_lines(program, table, &mut callees) else {
-        return false;
-    };
-    fields_plain
-        && shapes.iter().any(|want| {
-            let mut names = Names::default();
-            names.lines_are(&have, want) && callees_are(engine, &callees, &LOG_ADD, &mut names)
-        })
+    })
 }
 
 /// Whether every control of page `object` but its parts declares no property but ApplicationArea: the controls of every

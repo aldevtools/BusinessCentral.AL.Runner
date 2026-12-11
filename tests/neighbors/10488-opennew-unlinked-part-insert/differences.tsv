@@ -101,8 +101,9 @@ NB NUT NewRowKeyAssigned::OpenEditEmptyNew_KeyAssigned	REFUSED the insert of a n
 # nothing, the head refuses at the call. H2: the host table reads line for line as a probe's (an OnInsert that sets the name,
 # a name with an InitValue, an Integer key, a key of two fields, an AutoIncrement field); H3: the part's columns declare no
 # property but ApplicationArea (Editable = false on the column or the repeater, Visible = false on the column; BC's
-# Visible() of a hidden column fails on main); H1: Caption() of a part column with a literal CaptionClass after the store,
-# and a host field with one (its table is not a measured one).
+# Visible() of a hidden column fails on main); H1: Caption() of a part column with a literal CaptionClass after the store
+# (since round 8 refused at the insert: the part's table is not the probes' line table), and a host field with one (its
+# table is not a measured one).
 NB NUT NewRowColumnProps::OpenEditEmptyNew_HiddenColumn_Visible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT NewRowColumnProps::OpenEditEmptyNew_ReadOnlyColumn_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
 NB NUT NewRowColumnProps::OpenEditEmptyNew_ReadOnlyRepeater_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
@@ -120,7 +121,26 @@ NB NUT NewRowHostTables::OpenNewNew_IntegerKey	REFUSED the insert of a new host 
 NB NUT NewRowHostTables::OpenNewNew_NameInitValue	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
 NB NUT NewRowHostTables::OpenNewNew_PairKey	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
 NB NUT NewRowHostTables::OpenNew_InsertSetsName	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
-NB NUT NewRowLiteralCaption::OpenEditEmptyNew_PartColumnLiteralCaption	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
-NB NUT NewRowLiteralCaption::OpenEditNew_PartColumnLiteralCaption	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowLiteralCaption::OpenEditEmptyNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NewRowLiteralCaption::OpenEditNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT NewRowLiteralCaption::OpenNewNew_HostFieldLiteralCaption	REFUSED the insert of a new host that Visible() of a part without a link makes, into a table whose fields, key or triggers differ from the measured ones (not pinned)
-NB NUT NewRowLiteralCaption::OpenNewNew_PartColumnLiteralCaption	REFUSED a control call on a row New() started (or its part) that the first call on a part without a link stored (only Close and a static Caption are pinned)
+NB NUT NewRowLiteralCaption::OpenNewNew_PartColumnLiteralCaption	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+# Review round 8 (Codex round 5): the part's table reads as the probes' line table, and every other part on the host is a
+# plain probe part page too. One fact changed at a time; main inserts nothing, the head refuses at the call. H1: Editable =
+# false on the field behind a column, an InitValue, a FlowField column, on the row OpenNew opened and the three New()
+# routes; H2: a second part with Editable = false on its column or repeater, or Visible = false on its column.
+NB NUT PartTableFacts::OpenEditEmptyNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditEmptyNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditEmptyNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenEditNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenEditNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenNewNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNewNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNewNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT PartTableFacts::OpenNew_FlowFieldColumn_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNew_InitValueField_Value	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT PartTableFacts::OpenNew_ReadOnlyField_Editable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured on
+NB NUT TwoPartsProps::SecondPartHiddenColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT TwoPartsProps::SecondPartReadOnlyColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT TwoPartsProps::SecondPartReadOnlyRepeater_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one

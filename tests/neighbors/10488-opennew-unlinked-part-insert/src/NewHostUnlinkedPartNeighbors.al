@@ -43,14 +43,13 @@ table 79601 "NB NU Line"
 
     fields
     {
-        field(1; "Host No."; Code[20]) { DataClassification = SystemMetadata; }
-        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
-        field(3; Note; Text[30]) { DataClassification = SystemMetadata; }
+        field(1; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(2; Note; Text[30]) { DataClassification = SystemMetadata; }
     }
 
     keys
     {
-        key(PK; "Host No.", "Line No.") { Clustered = true; }
+        key(PK; "Line No.") { Clustered = true; }
     }
 }
 
@@ -392,7 +391,7 @@ page 79621 "NB NU Linked Card"
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(Name; Rec.Name) { ApplicationArea = All; }
             }
-            part(Lines; "NB NU Lines")
+            part(Lines; "NB NU Linked Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Host No." = field("No.");
@@ -584,7 +583,15 @@ codeunit 79629 "NB NU Library"
         AutoHost: Record "NB NU Auto Host";
         CapHost: Record "NB NU Cap Host";
         CapLine: Record "NB NU Cap Line";
+        LinkedLine: Record "NB NU Linked Line";
+        ROLine: Record "NB NU RO Line";
+        InitLine: Record "NB NU Init Line";
+        FlowLine: Record "NB NU Flow Line";
     begin
+        LinkedLine.DeleteAll();
+        ROLine.DeleteAll();
+        InitLine.DeleteAll();
+        FlowLine.DeleteAll();
         RouteHost.DeleteAll();
         NamedHost.DeleteAll();
         InitHost.DeleteAll();
@@ -1734,7 +1741,7 @@ page 79670 "NB NU Linked Sibling LP"
                 field(Name; Rec.Name) { ApplicationArea = All; }
             }
             part(Lines; "NB NU Lines") { ApplicationArea = All; }
-            part(Lines2; "NB NU Lines")
+            part(Lines2; "NB NU Linked Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Host No." = field("No.");
@@ -4508,6 +4515,508 @@ codeunit 79757 "NB NUT NewRowLiteralCaption"
         if P.Name.Caption() = '' then
             Error('empty caption');
         Lib.CheckLog('[]');
+        P.Close();
+    end;
+}
+
+// The field-linked parts above show "NB NU Linked Line", the shape "NB NU Line" had before review round 8 made it the
+// probes' line table ("LT NHR Line": "Line No." and Note, keyed by "Line No.").
+
+table 79769 "NB NU Linked Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Host No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(3; Note; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "Host No.", "Line No.") { Clustered = true; }
+    }
+}
+
+page 79769 "NB NU Linked Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU Linked Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+// Review round 5 of PR 10508 (H1): one fact of the part's table changed at a time (Editable = false on the field behind a
+// column, an InitValue, a FlowField column). Main inserts nothing, the head refuses at the call.
+
+table 79758 "NB NU RO Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(2; Note; Text[30]) { DataClassification = SystemMetadata; Editable = false; }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 79759 "NB NU Init Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(2; Note; Text[30]) { DataClassification = SystemMetadata; InitValue = 'I'; }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 79760 "NB NU Flow Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Line No."; Integer) { DataClassification = SystemMetadata; }
+        field(2; Note; Text[30]) { DataClassification = SystemMetadata; }
+        field(3; Hosts; Integer) { FieldClass = FlowField; CalcFormula = count("NB NU Route Host"); }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+page 79758 "NB NU RO Field Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU RO Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 79759 "NB NU Init Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU Init Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 79760 "NB NU Flow Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB NU Flow Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Hosts; Rec.Hosts) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 79761 "NB NU RO Field ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Route Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU RO Field Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79762 "NB NU Init Lines ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Route Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Init Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79763 "NB NU Flow ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Route Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Flow Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 79764 "NB NUT PartTableFacts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure OpenNew_ReadOnlyField_Editable()
+    var
+        P: TestPage "NB NU RO Field ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Note.Editable();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNew_InitValueField_Value()
+    var
+        P: TestPage "NB NU Init Lines ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNew_FlowFieldColumn_Value()
+    var
+        P: TestPage "NB NU Flow ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Hosts.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNewNew_ReadOnlyField_Editable()
+    var
+        P: TestPage "NB NU RO Field ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Editable();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNewNew_InitValueField_Value()
+    var
+        P: TestPage "NB NU Init Lines ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenNewNew_FlowFieldColumn_Value()
+    var
+        P: TestPage "NB NU Flow ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.New();
+        Log.Take();
+        P.Lines.Hosts.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_ReadOnlyField_Editable()
+    var
+        P: TestPage "NB NU RO Field ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddRouteHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Editable();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_InitValueField_Value()
+    var
+        P: TestPage "NB NU Init Lines ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddRouteHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_FlowFieldColumn_Value()
+    var
+        P: TestPage "NB NU Flow ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddRouteHost();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Hosts.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_ReadOnlyField_Editable()
+    var
+        P: TestPage "NB NU RO Field ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Editable();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_InitValueField_Value()
+    var
+        P: TestPage "NB NU Init Lines ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Note.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditEmptyNew_FlowFieldColumn_Value()
+    var
+        P: TestPage "NB NU Flow ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenEdit();
+        P.New();
+        Log.Take();
+        P.Lines.Hosts.Value();
+        Lib.CheckLog('[H.OnInsert:/;]');
+        P.Close();
+    end;
+}
+
+// Review round 5 of PR 10508 (H2): a second part without a link next to the plain one (TwoParts_ListPlus_PartVisible), with
+// a control property on its column or repeater. Main inserts nothing, the head refuses at Visible() of the first part.
+
+page 79765 "NB NU Two RO ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Lines2; "NB NU RO Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79766 "NB NU Two Hidden ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Lines2; "NB NU Hidden Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79767 "NB NU Two RO Rows ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Lines2; "NB NU RO Rows Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 79768 "NB NUT TwoPartsProps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+        Log: Codeunit "NB NU Log";
+
+    [Test]
+    procedure SecondPartReadOnlyColumn_PartVisible()
+    var
+        P: TestPage "NB NU Two RO ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+
+    [Test]
+    procedure SecondPartHiddenColumn_PartVisible()
+    var
+        P: TestPage "NB NU Two Hidden ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+
+    [Test]
+    procedure SecondPartReadOnlyRepeater_PartVisible()
+    var
+        P: TestPage "NB NU Two RO Rows ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        Log.Take();
+        P.Lines.Visible();
+        Lib.CheckInserted();
         P.Close();
     end;
 }
