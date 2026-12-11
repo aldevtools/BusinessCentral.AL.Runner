@@ -458,11 +458,16 @@ fn new_row(mode: u8, rows: u8, source: &str, close: bool) -> Outcome {
     } else {
         "Error('OBS v=%1 n=%2', P.RefP.Value(), R.Count());"
     };
+    new_row_then(mode, rows, source, "", after)
+}
+
+/// `new_row` with `lookup` (`asserterror` or empty) before the lookup call and the AL statements `after` that run once it is over.
+fn new_row_then(mode: u8, rows: u8, source: &str, lookup: &str, after: &str) -> Outcome {
     // `insrec` raises in the OnInsertRecord of the origin List (its scope is `rows`).
     let scope = if source == "insrec" { "rows" } else { "codesP" };
     let test = format!(
         "[Test] [HandlerFunctions('PModal')] procedure T() var P: TestPage \"L Rows\"; R: Record \"L Row\"; begin Setup({mode}, '{source}', '{scope}', {rows}, ''); \
-         P.OpenEdit(); P.New(); P.\"Code\".SetValue('R9'); P.RefP.Lookup(); {after} end;"
+         P.OpenEdit(); P.New(); P.\"Code\".SetValue('R9'); {lookup} P.RefP.Lookup(); {after} end;"
     );
     let mut o = al_testkit::outcomes_in(&SRC.replace("{TEST}", &test), "L Tests");
     assert_eq!(o.len(), 1, "{o:?}");
@@ -505,4 +510,18 @@ fn a_lookup_from_a_new_row_of_a_list_in_a_mode_no_cell_measures_keeps_the_earlie
     // A related table of three rows has no cell for the plain page from a new row (the earlier path writes and stores the row).
     let got = new_row(1, 3, "none", false);
     assert!(fails_with(&got, "OBS v=C1 n=2"), "{got:?}");
+}
+
+#[test]
+fn a_list_after_the_store_of_its_new_row_failed_at_the_cancel_answers_a_field_read_and_refuses_the_rest() {
+    // The state of that List is its own (`relation_failed_store`), not the failed save of a card: a field read is measured
+    // (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error` `fieldAfter`),
+    // SetValue and Next after it are not.
+    for call in ["P.\"Code\".SetValue('x');", "P.Next();"] {
+        let got = new_row_then(2, 2, "insrec", "asserterror", call);
+        assert!(
+            not_run_with(&got, "failed to store at the Cancel of a lookup"),
+            "{call}: {got:?}"
+        );
+    }
 }

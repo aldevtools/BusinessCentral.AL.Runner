@@ -824,6 +824,54 @@ codeunit 53099 "NB7 Help"
         exit(Result);
     end;
 
+    /// A lookup from a new row that is expected to raise, then one more step on the origin List. Kind: pnew, pnew_failins (the
+    /// plain origin; name FAILINS typed first), tnew (the switched bare origin). After: value, close, setvalue, next, end (the
+    /// test ends with the List open).
+    procedure RunAfter(Kind: Text; Rows: Integer; Mode: Integer; Source: Text; Scope: Text; After: Text): Text
+    var
+        L: TestPage "NB7 List";
+        LT: TestPage "NB7 List Y T";
+        Result: Text;
+    begin
+        Setup(Kind, Rows, '', Mode, Source, Scope);
+        if Kind = 'tnew' then begin
+            LT.OpenEdit();
+            LT.New();
+            LT."Code".SetValue('Y9');
+            asserterror LT.Ref.Lookup();
+            Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+            case After of
+                'value':
+                    Result += 'value=' + LT.Ref.Value();
+                'close':
+                    LT.Close();
+                'setvalue':
+                    LT.Name.SetValue('x');
+                'next':
+                    LT.Next();
+            end;
+        end else begin
+            L.OpenEdit();
+            L.New();
+            if Kind = 'pnew_failins' then
+                L.Name.SetValue('FAILINS');
+            L."Code".SetValue('R9');
+            asserterror L.Ref.Lookup();
+            Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+            case After of
+                'value':
+                    Result += 'value=' + L.Ref.Value();
+                'close':
+                    L.Close();
+                'setvalue':
+                    L.Name.SetValue('x');
+                'next':
+                    L.Next();
+            end;
+        end;
+        exit(Result + ' ' + Cfg.Take() + '| ' + RowsText());
+    end;
+
     procedure ModalP(var P: TestPage "NB7 Codes")
     var
         Rl: Record "NB7 Code";

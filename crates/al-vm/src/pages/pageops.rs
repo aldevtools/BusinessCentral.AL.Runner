@@ -360,6 +360,13 @@ impl Session {
     }
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+        match self.answer_after_failed_lookup_store(st, method.method())? {
+            Some(v) => Ok(v),
+            None => self.test_page_op_unfailed(method, st, args),
+        }
+    }
+
+    fn test_page_op_unfailed(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
             // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.

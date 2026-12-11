@@ -11,10 +11,12 @@
 //! (`relation_cancel_stores_draft`) and the error codes of the two stores (`relation_draft_save_error`). The close action, the
 //! write-back of an existing row and the errors are `relation_lookup_close.rs`.
 
-use super::relation_lookup_cells::Cell;
+use super::relation_lookup_cells::{Cell, CodePage};
 use super::relation_lookup_close::RelationClose;
 use super::relation_lookup_page::bodies_are;
+use super::state::FailedStore;
 use super::*;
+use al_builtins::page_op::PageMethod;
 
 /// The OnInsertRecord of the List a new row's lookup starts from, as the cells ran it: the Cancel stores the row inside the lookup,
 /// so its body and its table's OnInsert run there (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_*`,
@@ -150,6 +152,38 @@ impl Session {
         }
     }
 
+    /// Notes on the origin List of a lookup `related` from a new row that it had a handler error, a veto or an error out of its
+    /// close (a mark of its own, read once by `relation_draft_extra_at_close`). After a Cancel whose store failed, any of these
+    /// refuses (a raising store is served in the four single-step modes only).
+    pub(super) fn relation_note_draft_extra(related: &St, returned: bool) -> Result<(), Signal> {
+        let Some(st) = Self::relation_draft_owner(related) else {
+            return Ok(());
+        };
+        let extra = !returned || {
+            let r = related.borrow();
+            r.relation_vetoed || r.close.refused_or_handled()
+        };
+        if extra {
+            st.borrow_mut().relation_draft_extra = true;
+            if related.borrow().relation_draft_error.is_some() {
+                return unsupported(
+                    "a handler error, a veto or an error of the close after a Cancel whose store of the new row failed (raising store, not measured)",
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The marks `(looked_up, extra)` the close of List `st` reads once (`relation_draft_looked_up_at_close` and the mark of
+    /// `relation_note_draft_extra`).
+    pub(super) fn relation_draft_marks_at_close(st: &St) -> (bool, bool) {
+        let extra = {
+            let mut s = st.borrow_mut();
+            std::mem::take(&mut s.relation_draft_extra) && s.draft
+        };
+        (Self::relation_draft_looked_up_at_close(st), extra)
+    }
+
     /// Whether the close of List `st` stores a draft row a relation lookup ran from (the mark is read once).
     pub(super) fn relation_draft_looked_up_at_close(st: &St) -> bool {
         let mut s = st.borrow_mut();
@@ -160,8 +194,15 @@ impl Session {
     /// TestWrapped, after a return, OK and Close() (corpus-pr2114:"CEM Lookup Bare Draft Tests"
     /// `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`; "CEM Lookup Matrix Change Tests"
     /// `ListFieldBareNewRow{PageInsertError,TableInsertError}_Lookup_Rows3Handler{Returns,OkFirstRow,Close}_Error`).
-    pub(super) fn relation_draft_save_error(looked_up: bool, e: Signal) -> Signal {
+    ///
+    /// A store that raises after a lookup with a handler error, a veto or an error out of its close (`extra`) is refused: the cells
+    /// measure a raising store after a return, OK, Cancel and Close() only (`relation_draft_extra`).
+    pub(super) fn relation_draft_save_error((looked_up, extra): (bool, bool), e: Signal) -> Signal {
         match e {
+            Signal::Error(x) if extra && x.code == "Dialog" => unsupported::<()>(
+                "a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close (not measured)",
+            )
+            .unwrap_err(),
             Signal::Error(mut x) if looked_up && x.code == "Dialog" => {
                 x.code = "TestWrapped".into();
                 Signal::Error(x)
@@ -170,15 +211,63 @@ impl Session {
         }
     }
 
-    /// An error of the handler after a Cancel whose store of the new row failed (or exited false) is not measured: which of the two
-    /// errors the lookup ends with is not pinned. Refused (`lookup_through_page`).
-    pub(super) fn relation_refuse_error_after_failed_store(related: &St) -> Result<(), Signal> {
-        if related.borrow().relation_draft_error.is_some() {
-            return unsupported(
-                "an error of the handler after a Cancel whose store of the new row failed (not measured)",
-            );
+    /// What a List answers after the store of its new row failed inside a lookup's Cancel (`relation_failed_store`, readers: this
+    /// fn by `test_control_op` and `test_page_op`, `close_after_failed_lookup_store`, `closes_at_test_end`): the cells read the
+    /// field and close the List (plain origin) only, so every other call is refused.
+    pub(super) fn refuse_after_failed_lookup_store(&self, st: &St, method: PageMethod) -> Result<(), Signal> {
+        if st.borrow().relation_failed_store.is_some() && method != PageMethod::Value {
+            return unsupported(format!(
+                "TestPage.{method} on a List whose new row failed to store at the Cancel of a lookup (not measured)"
+            ));
         }
         Ok(())
+    }
+
+    /// The answer of `test_page_op` on a List whose store failed at a lookup's Cancel: `Close()` by `close_after_failed_lookup_store`,
+    /// every other call but the field read refused. `None`: no such state.
+    pub(super) fn answer_after_failed_lookup_store(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+    ) -> Result<Option<Value>, Signal> {
+        if name == PageMethod::Close {
+            return self.close_after_failed_lookup_store(st).transpose();
+        }
+        self.refuse_after_failed_lookup_store(st, name)?;
+        Ok(None)
+    }
+
+    /// `TestPage.Close()` of a List whose store failed at a lookup's Cancel: the plain origin closes with no trigger and no store
+    /// (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `closeAfter = ok`, `logAfterClose` empty); another origin is refused. `None`:
+    /// no such state.
+    pub(super) fn close_after_failed_lookup_store(&mut self, st: &St) -> Option<Result<Value, Signal>> {
+        let kind = st.borrow().relation_failed_store?;
+        if kind != FailedStore::Plain {
+            return Some(unsupported(
+                "TestPage.Close() of a List whose new row failed to store at the Cancel of a lookup (not measured on this origin)",
+            ));
+        }
+        {
+            let mut s = st.borrow_mut();
+            s.relation_failed_store = None;
+            s.dirty = false;
+        }
+        self.mark_closed(st);
+        Some(Ok(Value::Null))
+    }
+
+    /// A List left open at the end of the test after such a failed store: on the plain origin nothing runs there, no trigger, no
+    /// store, no error (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
+    /// `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}OpenAtTestEnd_Lookup_HandlerCancel_{Write,Read}`), so the page is
+    /// skipped (`Ok(false)`); another origin is refused. `Ok(true)`: no such state.
+    pub(super) fn failed_lookup_store_at_test_end(st: &St) -> Result<bool, Signal> {
+        match st.borrow().relation_failed_store {
+            None => Ok(true),
+            Some(FailedStore::Plain) => Ok(false),
+            Some(FailedStore::Other) => unsupported(
+                "a List left open at the end of the test after its new row failed to store at the Cancel of a lookup (not measured on this origin)",
+            ),
+        }
     }
 
     /// A Cancel the handler invoked on the lookup page of a new row stores the row, with the field blank, when the page is asked to
@@ -193,6 +282,7 @@ impl Session {
                 // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup Matrix Change Tests"
                 // `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
                 Ok(()) if st.borrow().draft => {
+                    st.borrow_mut().relation_failed_store = Some(FailedStore::Other);
                     related.borrow_mut().relation_draft_error =
                         Some(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                             "TestValidation",
@@ -202,11 +292,16 @@ impl Session {
                 }
                 // An AL error of OnInsertRecord or of the table's OnInsert comes out of the lookup as TestValidation, the draft not
                 // stored (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
-                // The origin List then answers as a page whose save failed: a field read, and a Close that runs no trigger and stores
-                // nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}_
-                // Lookup_HandlerCancel_Error` `closeAfter = ok`, `logAfterClose = ` empty, `rowsAfterClose`).
+                // The origin List then has a state of its own (`relation_failed_store`): a field read, and on the plain origin a Close
+                // that runs no trigger and stores nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests"
+                // `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}_Lookup_HandlerCancel_Error` `closeAfter = ok`).
                 Err(Signal::Error(mut e)) if e.code == "Dialog" => {
-                    st.borrow_mut().close.insert_failed_at_lookup_cancel();
+                    let plain = related
+                        .borrow()
+                        .relation_cell
+                        .is_some_and(|c| matches!(c.page, CodePage::Plain));
+                    st.borrow_mut().relation_failed_store =
+                        Some(if plain { FailedStore::Plain } else { FailedStore::Other });
                     e.code = "TestValidation".into();
                     related.borrow_mut().relation_draft_error = Some(Signal::Error(e));
                     Ok(())

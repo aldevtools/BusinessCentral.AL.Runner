@@ -113,6 +113,16 @@ fn page_instance(handle: &PageHandle, f: &mut dyn FnMut(&Rc<RefCell<Instance>>))
     }
 }
 
+/// What a List answers after the store of its new row failed inside a lookup's Cancel (`relation_failed_store`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedStore {
+    /// The plain origin "CEM List" (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,
+    /// RowTableInsertRaises}_Lookup_HandlerCancel_Error`): a field read, and a Close that runs no trigger and stores nothing.
+    Plain,
+    /// Any other origin, and a Cancel whose OnInsertRecord exited false: a field read only.
+    Other,
+}
+
 /// How a page was opened by the test client.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageMode {
@@ -715,6 +725,14 @@ pub struct PageState {
     /// A lookup put its confirmed value into this List's draft row (`relation_pick_into_draft`): the close that stores the row
     /// raises an error of its OnInsertRecord as TestWrapped.
     pub relation_draft_looked_up: bool,
+    /// The lookup that ran from this List's draft row had a handler error, a veto or an error out of its close: the close that
+    /// stores the row refuses if the store raises (`relation_lookup_draft.rs`, owner).
+    pub relation_draft_extra: bool,
+    /// The store of this List's new row failed inside a lookup's Cancel (`relation_lookup_draft.rs`, owner, with every reader:
+    /// `refuse_after_failed_lookup_store` by `test_control_op` and `test_page_op`, `close_after_failed_lookup_store` by
+    /// `test_page_op`, `closes_at_test_end`). Not `CloseOutcome::save_failed`: that flag's readers serve answers measured for a
+    /// failed Modify of a Card.
+    pub relation_failed_store: Option<FailedStore>,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.
