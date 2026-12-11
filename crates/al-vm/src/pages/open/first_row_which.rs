@@ -130,8 +130,11 @@ impl Session {
         others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
     }
 
-    /// Rec's buffer holds its row as stored (found again on a copy): what every source of the cells leaves, a read, an
-    /// Insert or a shared `Copy`. A buffer changed since, or a primary key assigned with no read, is not measured.
+    /// Rec's buffer holds its row as stored, system fields aside (found again on a copy; `hostvalues::changed`): what every
+    /// source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer, false)` from another record whose
+    /// own row carries other system values (OpenFirstRowCopyAndMoves.al, corpus PR 2141, :718
+    /// List_OpenView_CopyNoShareFirstRow, :655 RealList_OpenView_CopyNoShareFirstRow). A buffer changed since, or a primary
+    /// key assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -141,8 +144,9 @@ impl Session {
         ) {
             return Ok(false);
         }
-        let same = Self::same_values(&probe.borrow().fields, &rec.borrow().fields);
-        Ok(same)
+        let table = self.table(rec)?;
+        let changed = crate::hostvalues::changed(&table, &probe.borrow().fields, &rec.borrow().fields);
+        Ok(!changed)
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by a
@@ -180,9 +184,8 @@ impl Session {
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
     /// most an OnOpenPage and an OnAfterGetRecord with an empty body (:899 one OnOpenPage that inserts the host's row; :989
     /// none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with no
-    /// trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts whose page is
-    /// unextended with no subscriber and declares no trigger but OnOpenPage (:1186 HostTwoParts_OpenView_PartFirstRow).
-    /// Host code that runs before the part's
+    /// trigger and no property given by an expression; the part, unlinked; after it, at most one other unlinked part
+    /// (`later_part_measured`; :1186 HostTwoParts_OpenView_PartFirstRow). Host code that runs before the part's
     /// first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a
     /// Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
     /// expression, whose reads the runner does not give yet.
@@ -202,6 +205,11 @@ impl Session {
             .iter()
             .all(|(n, r)| n == "onopenpage" || (n == "onaftergetrecord" && empty(*r)));
         let unlinked = |c: &al_ir::Control| c.part_link.as_ref().is_none_or(|l| l.entries.is_empty());
+        let parts = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == al_ir::ControlKind::Part)
+            .count();
         let controls_measured = page.controls.iter().enumerate().all(|(i, c)| {
             let plain = c.triggers.is_empty()
                 && c.ext_triggers.is_empty()
@@ -218,18 +226,20 @@ impl Session {
                     _ => false,
                 }
         });
-        triggers_measured && controls_measured
+        // At most one later part: the cells have none and one (:899, :1186); two and more are being measured.
+        triggers_measured && controls_measured && parts <= 2
     }
 
-    /// A later part's page (object `object`) as the cell's second part is: unextended, with no subscriber, declaring no
-    /// trigger but OnOpenPage. Its OnOpenPage runs before the measured part's first fill (`open_parts`); an extension or a
-    /// subscriber of it would run more code there, which no cell has (review round 3 of runner PR 10506, H3).
+    /// A later part's page (object `object`) as the cells' second part is: no subscriber, and no trigger but OnOpenPage, of
+    /// its own or of a page extension. Its OnOpenPage runs before the measured part's first fill (`open_parts`), and what
+    /// it writes the first part may read there; BC asks `=>` all the same (OpenFirstRowCopyAndMoves.al, corpus PR 2141,
+    /// :776 HostTwoParts_OpenView_PlainSecondPart, :797 _SecondPartWritesFlag and :818 _SecondPartExtensionWritesFlag,
+    /// `F:=>=Yes@B`). A subscriber runs code no cell has.
     fn later_part_measured(&self, object: usize) -> bool {
         let engine = self.engine();
-        engine.program.objects[object]
-            .page
-            .as_ref()
-            .is_some_and(|p| p.extensions.is_empty() && p.triggers.iter().all(|(n, _)| n == "onopenpage"))
-            && !engine.events.any_subscriber_of(object)
+        engine.program.objects[object].page.as_ref().is_some_and(|p| {
+            p.triggers.iter().all(|(n, _)| n == "onopenpage")
+                && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage")
+        }) && !engine.events.any_subscriber_of(object)
     }
 }

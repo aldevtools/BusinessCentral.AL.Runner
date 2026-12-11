@@ -7,9 +7,9 @@ codeunit 79620 "NB OFR Tests"
 
     var
         Log: Codeunit "NB OFR Log";
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     var
         Row: Record "NB OFR Row";
     begin
@@ -35,13 +35,13 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
     end;
 
-    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     begin
         WarmList();
         Log.SetMode(NewMode);
     end;
 
-    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     var
         P: TestPage "NB OFR List";
     begin
@@ -209,7 +209,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real List";
@@ -473,7 +473,7 @@ codeunit 79620 "NB OFR Tests"
             Error('log %1', Log.Dump());
     end;
 
-    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real Init List";
@@ -554,10 +554,11 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    // Review round 3 (H3): a later part whose page extension runs code before the first part's fill. No cell has it:
-    // main's `=><`.
+    // Review rounds 3 and 4: a later part whose page extension, or own OnOpenPage, writes shared state the first part reads,
+    // before the first part's fill: measured (corpus PR 2141 HostTwoParts_OpenView_SecondPartExtensionWritesFlag,
+    // HostTwoParts_OpenView_SecondPartWritesFlag), `F:=>=Yes@B`.
     [Test]
-    procedure ExtPartHost_OpenView_PartFirstRow()
+    procedure ExtPartHost_OpenView_PartFirstRow_Measured()
     var
         H: TestPage "NB OFR Ext Part Host";
     begin
@@ -567,7 +568,54 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
         H.OpenView();
         H.Close();
+        ExpectFirstFind('F:=>=Yes@B');
+    end;
+
+    [Test]
+    procedure FlagPartHost_OpenView_PartFirstRow_Measured()
+    var
+        H: TestPage "NB OFR Flag Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=>=Yes@B');
+    end;
+
+    // Two later parts: no cell has more than one (review round 4, H3). Main's `=><`.
+    [Test]
+    procedure ThreePartsHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR Three Parts Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
         ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review rounds 2 to 4 (H2/H1): Rec copied without sharing from another record that read R1, on the temporary List (its
+    // own store holds the same rows) and on the database List: measured (corpus PR 2141 List_OpenView_CopyNoShareFirstRow,
+    // RealList_OpenView_CopyNoShareFirstRow).
+    [Test]
+    procedure List_OpenView_CopyNoShare_Measured()
+    begin
+        Initialize(Mode::CopyNoShare);
+        OpenListView(Mode::CopyNoShare);
+        ExpectFirstFind('F:=>=Yes');
+    end;
+
+    [Test]
+    procedure RealList_OpenView_CopyNoShare_Measured()
+    begin
+        OpenRealList(Mode::CopyNoShare);
+        ExpectFirstFind('F:=>=Yes');
     end;
 
     [ModalPageHandler]

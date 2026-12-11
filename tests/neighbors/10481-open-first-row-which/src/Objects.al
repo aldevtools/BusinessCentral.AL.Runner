@@ -26,9 +26,9 @@ codeunit 79601 "NB OFR Log"
         Entries: Text;
         FirstRowId: Guid;
         Flag: Boolean;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
     begin
         Mode := NewMode;
     end;
@@ -36,6 +36,7 @@ codeunit 79601 "NB OFR Log"
     procedure Clear()
     begin
         Entries := '';
+        Flag := false;
     end;
 
     procedure Add(Entry: Text)
@@ -66,6 +67,14 @@ codeunit 79601 "NB OFR Log"
             InsertRows(Buffer);
             Buffer.FindFirst();
             Row.Copy(Buffer, true);
+            exit;
+        end;
+        // Rec's own store holds R1, R2, R3; a temporary Buffer with rows of its own is copied without sharing.
+        if Mode = Mode::CopyNoShare then begin
+            InsertRows(Row);
+            InsertRows(Buffer);
+            Buffer.FindFirst();
+            Row.Copy(Buffer, false);
             exit;
         end;
         case Mode of
@@ -99,8 +108,16 @@ codeunit 79601 "NB OFR Log"
     end;
 
     procedure Position(var Row: Record "NB OFR Row")
+    var
+        DbBuffer: Record "NB OFR Row";
     begin
         case Mode of
+            // Over the database table (79604): another record variable reads R1, then Rec is copied from it without sharing.
+            Mode::CopyNoShare:
+                begin
+                    DbBuffer.FindFirst();
+                    Row.Copy(DbBuffer, false);
+                end;
             Mode::FirstRow:
                 Row.FindFirst();
             Mode::SecondRow:
@@ -148,10 +165,15 @@ codeunit 79601 "NB OFR Log"
         end;
     end;
 
-    // Shared state a later part's code writes before the first part's fill (79622).
+    // Shared state a later part's code writes before the first part's fill (79622, 79624).
     procedure SetFlag()
     begin
         Flag := true;
+    end;
+
+    procedure GetFlag(): Boolean
+    begin
+        exit(Flag);
     end;
 
     // The OnOpenPage of 79615 finds again, except in mode InitOnly.
@@ -173,7 +195,10 @@ codeunit 79601 "NB OFR Log"
     procedure Find(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
         Found := Row.Find(Which);
-        Add('F:' + Which + '=' + Format(Found));
+        if Flag then
+            Add('F:' + Which + '=' + Format(Found) + '@B')
+        else
+            Add('F:' + Which + '=' + Format(Found));
     end;
 
     procedure Next(var Row: Record "NB OFR Row"; Steps: Integer) Moved: Integer
@@ -885,6 +910,91 @@ page 79623 "NB OFR Ext Part Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
             part(LinesC; "NB OFR Part C") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// A later part whose own OnOpenPage writes shared state (corpus PR 2141 HostTwoParts_OpenView_SecondPartWritesFlag).
+page 79624 "NB OFR Part Flag"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Rec.Init();
+        Rec."No." := 'F1';
+        Rec.Insert();
+        Log.SetFlag();
+    end;
+}
+
+page 79625 "NB OFR Flag Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesF; "NB OFR Part Flag") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// The measured Card host with two later parts, which no cell has.
+page 79626 "NB OFR Three Parts Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+            part(LinesB2; "NB OFR Part B") { ApplicationArea = All; }
         }
     }
 
