@@ -58,7 +58,7 @@ impl Session {
         // The move back onto the row is the client's two reads of a row it holds: the first runs no function control
         // (Y15LookupThreeFieldLink.al:337 Y26_ThreeLinkCurr_LookupRefresh `next log`). A host without OnAfterGetCurrRecord
         // reads nothing here (:467 Y26_ThreeLinkPlain_LookupRefresh).
-        if st.borrow().lookup_left.next_plain() {
+        if st.borrow().lookup_left.next_plain() || Self::deferred_open_read(st, false) {
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         } else {
             self.populate_current_pair_first(st)?;

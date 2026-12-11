@@ -1,0 +1,212 @@
+# key	entry
+NB7 T01::P_Edit2_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowChanged)
+NB7 T02::P_View2_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_RowChanged)
+NB7 T03::P_View3_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_RowChanged)
+NB7 T04::P_Edit2_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowDeleted)
+NB7 T05::P_View2_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_RowDeleted)
+NB7 T06::P_View3_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_RowDeleted)
+NB7 T07::P_Edit2_GoToSecondOk_Inserted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowInserted)
+NB7 T08::P_View2_GoToSecondOk_Inserted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_RowInserted)
+NB7 T09::P_View3_GoToSecondOk_Inserted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_RowInserted)
+NB7 T10::P_Edit2_GoToSecondOk_FirstRowDeleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowFirstRowDeleted)
+NB7 T11::P_View2_GoToSecondOk_FirstRowDeleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_RowFirstRowDeleted)
+NB7 T12::P_View3_GoToSecondOk_FirstRowDeleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_RowFirstRowDeleted)
+NB7 T13::P_NewRow_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerOkFirstRow_NoError)
+NB7 T14::P_NewRow_Close	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_HandlerClose_NoError)
+NB7 T15::P_NewRow_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowEnd_Lookup_HandlerReturns_Closed)
+NB7 T16::P_NewRow_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowEnd_Lookup_HandlerCancel_Closed)
+NB7 T17::P_NewRow_OkThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkThenError)
+NB7 T18::P_NewRow_CloseThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerCloseThenError)
+NB7 T19::P_NewRow_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerError)
+NB7 T20::P_NewRow_Ok_QueryError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkFirstRow_QueryCloseError)
+NB7 T21::P_NewRow_Ok_QueryErrorMessageHandler	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkFirstRow_QueryCloseErrorMessageHandler)
+NB7 T22::P_NewRow_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkFirstRow_ClosePageError)
+NB7 T23::P_NewRow_Close_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerClose_ClosePageError)
+NB7 T24::P_NewRow_Ok_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldNewRowErr_HandlerOkFirstRow_ClosePageConfirmUnhandled)
+NB7 T25::P_NewRow_CancelThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowErr_HandlerCancelThenError_Error)
+NB7 T26::P_NewRow_Close_QueryError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowQueryCloseError_Lookup_HandlerCloseMessageHandler_NoError)
+NB7 T27::P_NewRow_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowClosePageError_Lookup_HandlerReturns_NoError)
+NB7 T28::P_NewRow_Ok_Veto	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerOkFirstRow_NoError)
+NB7 T29::P_NewRow_Returns_Veto	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerReturns_NoError)
+NB7 T34::Bare_NewCancel_InsertTriggerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError)
+NB7 T35::Bare_NewOk_InsertTriggerError_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T36::Bare_NewCancel_InsertSetsName	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowInsSet_Lookup_Rows3HandlerCancel_NoError)
+NB7 T37::Bare_NewOk_InsertSetsName	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowInsSet_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T38::Bare_NewEmpty_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowEmpty_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T39::Bare_NewEmpty_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowEmpty_Lookup_Rows3HandlerCancel_NoError)
+NB7 T40::Bare_NewAfterNext_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowAfterNext_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T41::Bare_NewAfterNext_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowAfterNext_Lookup_Rows3HandlerCancel_NoError)
+NB7 T42::Bare_OpenNew_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowOpenNew_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T43::Bare_OpenNew_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowOpenNew_Lookup_Rows3HandlerCancel_NoError)
+NB7 T45::Bare_New_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldBareNewRow_Lookup_Rows3HandlerError_Error)
+NB7 T46::Bare_New_OkThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldBareNewRow_Lookup_Rows3HandlerOkThenError_Error)
+NB7 T47::Bare_New_CancelThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldBareNewRow_Lookup_Rows3HandlerCancelThenError_Error)
+NB7 T48::Bare_New_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRow_Lookup_Rows3HandlerPicksSecondOk_NoError)
+NB7 T33::P_NewRow_GoToSecondOk	ASSUMED relation-lookup-close-list (the new-row cell opens the lookup (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError); a GoToKey to the second row then OK has no cell there and keeps the earlier path result)
+NB7 T44::Bare_OpenNew_Returns	ASSUMED relation-lookup-close-list (the OpenNew cell opens the lookup (corpus PR 2114, CemLookupBarePageTests.al ListFieldBareNewRowOpenNew_Lookup_Rows3Handler{OkFirstRow,Cancel}_NoError); a return has no cell there and keeps the earlier path result)
+NB7 T60::Bare_NewRowT_None_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowNone_Lookup_Rows3HandlerReturns_NoError)
+NB7 T61::Bare_NewRowT_None_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowNone_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T62::Bare_NewRowT_None_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowNone_Lookup_Rows3HandlerCancel_NoError)
+NB7 T63::Bare_NewRowT_None_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowNone_Lookup_Rows3HandlerClose_NoError)
+NB7 T64::Bare_NewRowT_PageInsertError_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerReturns_Error)
+NB7 T65::Bare_NewRowT_PageInsertError_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerOkFirstRow_Error)
+NB7 T66::Bare_NewRowT_PageInsertError_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerCancel_Error)
+NB7 T67::Bare_NewRowT_PageInsertError_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerClose_Error)
+NB7 T68::Bare_NewRowT_PageInsertSetsName_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertSetsName_Lookup_Rows3HandlerReturns_NoError)
+NB7 T69::Bare_NewRowT_PageInsertSetsName_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertSetsName_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T70::Bare_NewRowT_PageInsertSetsName_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertSetsName_Lookup_Rows3HandlerCancel_NoError)
+NB7 T71::Bare_NewRowT_PageInsertSetsName_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertSetsName_Lookup_Rows3HandlerClose_NoError)
+NB7 T72::Bare_NewRowT_PageInsertFalse_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerReturns_NoError)
+NB7 T73::Bare_NewRowT_PageInsertFalse_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T74::Bare_NewRowT_PageInsertFalse_Cancel	REFUSED a Cancel of a lookup from a new row whose OnInsertRecord exits false
+NB7 T75::Bare_NewRowT_PageInsertFalse_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerClose_NoError)
+NB7 T76::Bare_NewRowT_TableInsertError_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerReturns_Error)
+NB7 T77::Bare_NewRowT_TableInsertError_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerOkFirstRow_Error)
+NB7 T78::Bare_NewRowT_TableInsertError_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_Error)
+NB7 T79::Bare_NewRowT_TableInsertError_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerClose_Error)
+NB7 T80::Bare_NewRowT_TableInsertSetsName_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertSetsName_Lookup_Rows3HandlerReturns_NoError)
+NB7 T81::Bare_NewRowT_TableInsertSetsName_OkFirstRow	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertSetsName_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB7 T82::Bare_NewRowT_TableInsertSetsName_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertSetsName_Lookup_Rows3HandlerCancel_NoError)
+NB7 T83::Bare_NewRowT_TableInsertSetsName_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertSetsName_Lookup_Rows3HandlerClose_NoError)
+NB7 T90::P_NewRow_Returns_QueryError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowQueryCloseError_Lookup_HandlerReturns_NoError)
+NB7 T91::P_NewRow_Cancel_QueryError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowQueryCloseError_Lookup_HandlerCancel_Error)
+NB7 T92::P_NewRow_Returns_QueryErrorMessageHandler	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowQueryCloseError_Lookup_HandlerReturnsMessageHandler_NoError)
+NB7 T93::P_NewRow_Cancel_QueryErrorMessageHandler	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowQueryCloseError_Lookup_HandlerCancelMessageHandler_NoError)
+NB7 T94::P_NewRow_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowClosePageError_Lookup_HandlerCancel_Error)
+NB7 T95::P_NewRow_Returns_Confirm	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowClosePageConfirmUnhandled_Lookup_HandlerReturns_NoError)
+NB7 T96::P_NewRow_Cancel_Confirm	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowClosePageConfirmUnhandled_Lookup_HandlerCancel_Error)
+NB7 T98::P_NewRow_Returns_VetoAlways	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerReturns_NoError)
+NB7 T99::P_NewRow_Ok_VetoAlways	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerOkFirstRow_NoError)
+NB7 T100::P_NewRow_Cancel_VetoAlways	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerCancel_NoError)
+NB7 T101::P_NewRow_Close_VetoAlways	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoAlways_Lookup_HandlerClose_NoError)
+NB7 T102::P_NewRow_Returns_VetoOnce	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoOnce_Lookup_HandlerReturns_NoError)
+NB7 T103::P_NewRow_Ok_VetoOnce	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoOnce_Lookup_HandlerOkFirstRow_NoError)
+NB7 T104::P_NewRow_Cancel_VetoOnce	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoOnce_Lookup_HandlerCancel_NoError)
+NB7 T105::P_NewRow_Close_VetoOnce	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowVetoOnce_Lookup_HandlerClose_NoError)
+NB7 T108::P_NewRow_Returns_InsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerReturns_Error)
+NB7 T109::P_NewRow_Ok_InsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerOkFirstRow_Error)
+NB7 T110::P_NewRow_Cancel_InsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T111::P_NewRow_Close_InsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerClose_Error)
+NB7 T112::P_NewRow_Returns_TableInsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerReturns_Error)
+NB7 T113::P_NewRow_Ok_TableInsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerOkFirstRow_Error)
+NB7 T114::P_NewRow_Cancel_TableInsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T115::P_NewRow_Close_TableInsertError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerClose_Error)
+NB7 T116::P_NewRow_CancelThenError_InsertError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T117::P_NewRow_CancelThenError_TableInsertError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T118::Bare_New_CloseThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldBareNewRow_Lookup_Rows3HandlerCloseThenError_Error)
+NB7 T119::Bare_New_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB7 T120::Bare_NewRowT_PageInsertError_CancelThenError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T121::Bare_NewRowT_PageInsertFalse_CancelThenError	REFUSED a Cancel of a lookup from a new row whose OnInsertRecord exits false
+NB7 T122::Bare_NewRowT_TableInsertError_CancelThenError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T123::P_Edit3_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListField_Lookup_Rows3HandlerPicksC2Ok_NoError)
+NB7 T124::P_Edit3_GoToSecondReturns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListField_Lookup_Rows3HandlerPicksC2Returns_NoError)
+NB7 T125::P_Edit3_GoToSecondClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListField_Lookup_Rows3HandlerPicksC2Close_NoError)
+NB7 T127::P_View2_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Ok_NoError)
+NB7 T128::P_View2_GoToSecondReturns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Returns_NoError)
+NB7 T129::P_View2_GoToSecondClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Close_NoError)
+NB7 T131::P_View3_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_NoError)
+NB7 T132::P_View3_GoToSecondReturns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Returns_NoError)
+NB7 T133::P_View3_GoToSecondClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Close_NoError)
+NB7 T106::P_NewRow_GoToSecondOk_Veto	ASSUMED relation-lookup-close-list (the new-row cell opens the lookup (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError); a GoToKey to the second row then OK with a veto has no cell there and keeps the earlier path result)
+NB7 T107::P_NewRow_GoToSecondReturns	ASSUMED relation-lookup-close-list (the new-row cell opens the lookup (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError); a GoToKey to the second row then a return has no cell there and keeps the earlier path result)
+NB7 T97::P_NewRow_Close_Confirm	ASSUMED relation-lookup-close-list (the new-row cell opens the lookup (corpus PR 2059, CemLookupTests.al ListFieldNewRow_Lookup_Handler{OkFirstRow,Close}_NoError); a Confirm of OnClosePage no handler takes, after Close() has no cell there and keeps the earlier path result)
+NB7 T126::P_Edit3_GoToSecondCancel	ASSUMED relation-lookup-close-list (the plain List cell opens the lookup (corpus PR 2114, CemLookupMatrixNewRowTests.al ListField_Lookup_Rows3HandlerPicksC2Ok_NoError); a GoToKey to the second row then Cancel has no cell there and keeps the earlier path result)
+NB7 T130::P_View2_GoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows2HandlerPicksC2Cancel_NoError)
+NB7 T134::P_View3_GoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldOpenView_Lookup_Rows3HandlerPicksC2Cancel_NoError)
+NB7 T135::P_NewRow_Cancel_InsertError_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T136::P_NewRow_Cancel_InsertError_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T137::P_NewRow_Cancel_InsertError_Setvalue	REFUSED TestPage.SetValue on a List after a failed write of a lookup
+NB7 T138::P_NewRow_Cancel_InsertError_Next	REFUSED TestPage.Next on a List after a failed write of a lookup
+NB7 T139::P_NewRow_Cancel_InsertError_End	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowPageInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T143::P_NewRow_Cancel_TableInsertError_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T144::P_NewRow_Cancel_TableInsertError_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T145::P_NewRow_Cancel_TableInsertError_Setvalue	REFUSED TestPage.SetValue on a List after a failed write of a lookup
+NB7 T146::P_NewRow_Cancel_TableInsertError_Next	REFUSED TestPage.Next on a List after a failed write of a lookup
+NB7 T147::P_NewRow_Cancel_TableInsertError_End	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixNewRowTests.al ListFieldNewRowTableInsertRaises_Lookup_HandlerCancel_Error)
+NB7 T140::P_NewRow_HandlerError_InsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T141::P_NewRow_OkThenError_InsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T142::P_NewRow_CloseThenError_InsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T148::P_NewRow_HandlerError_TableInsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T149::P_NewRow_OkThenError_TableInsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T150::P_NewRow_CloseThenError_TableInsertError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T151::P_NewRow_Cancel_TableInsertError_VetoAlways	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T153::P_NewRow_Cancel_TableInsertError_QueryError	REFUSED a handler error, a veto or an error of the close after a Cancel whose store of the new row failed
+NB7 T154::P_NewRow_Ok_TableInsertError_QueryError	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T156::Bare_NewRowT_PageInsertError_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerCancel_Error)
+NB7 T157::Bare_NewRowT_PageInsertError_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertError_Lookup_Rows3HandlerCancel_ThenClose_Error)
+NB7 T158::Bare_NewRowT_PageInsertError_Cancel_Setvalue	REFUSED TestPage.SetValue on a List after a failed write of a lookup
+NB7 T159::Bare_NewRowT_TableInsertError_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_Error)
+NB7 T160::Bare_NewRowT_TableInsertError_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_ThenClose_Error)
+NB7 T161::Bare_NewRowT_TableInsertError_Cancel_Setvalue	REFUSED TestPage.SetValue on a List after a failed write of a lookup
+NB7 T162::Bare_NewRowT_PageInsertFalse_Cancel_Value	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error)
+NB7 T163::Bare_NewRowT_PageInsertFalse_Cancel_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_ThenClose_Error)
+NB7 T164::Bare_NewRowT_PageInsertFalse_Cancel_Setvalue	REFUSED a Cancel of a lookup from a new row whose OnInsertRecord exits false
+NB7 T165::Bare_NewRowT_PageInsertError_HandlerError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T166::Bare_NewRowT_PageInsertError_OkThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T167::Bare_NewRowT_PageInsertError_CloseThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T168::Bare_NewRowT_TableInsertError_HandlerError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T169::Bare_NewRowT_TableInsertError_OkThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T170::Bare_NewRowT_TableInsertError_CloseThenError_ListClose	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T152::P_NewRow_Ok_TableInsertError_VetoAlways	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T155::P_NewRow_Returns_TableInsertError_ClosePageError	REFUSED a store of a new row that raises, after a lookup with a handler error, a veto or an error of the close
+NB7 T171::P_Edit2_GoToSecond_ReadDescription_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T172::P_View3_GoToSecond_ReadDescription_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T173::P_View2_GoToSecond_ReadCode_Returns	REFUSED The test result of an error whose text is not pinned
+NB7 T175::P_Edit2_OkThenFirstDeleted	REFUSED a pick whose row the handler deleted after OK
+NB7 T176::P_Edit2_GoToFirst_ReadCode_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T177::P_TwoDrafts_FirstLookupRaised_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first lookup are cleared by New())
+NB7 T174::P_Edit2_ModifiedThenGoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T178::P_Edit2_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T179::P_View3_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
+NB7 T180::P_Edit2_GoToSecond_ReadDescriptionFilled_Returns	REFUSED The test result of an error whose text is not pinned
+NB7 T181::P_Edit3_GoToSecond_DeleteBetweenGoToKeyAndOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows3HandlerGoToC2DeleteC2_Ok_Error: a silent Close of the List)
+NB7 T182::P_Edit3_GoToSecond_Ok_DeleteAfterOk	REFUSED a pick whose row the handler deleted after OK
+NB7 T183::T_NewRow_TableInsertError_ReadName_Plain	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldBareNewRowTableInsertError_Lookup_Rows3HandlerCancel_Error)
+NB7 T184::T_NewRow_TableInsertError_ReadName_ExpressionControl	REFUSED TestPage.Value on a List after a failed write of a lookup
+NB7 T185::T_NewRow_TableInsertError_ReadName_OtherFieldControl	REFUSED TestPage.Value on a List after a failed write of a lookup
+NB7 T186::P_TwoDrafts_SecondByNewLine_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft reached by moving to the new line, whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first draft are cleared by every draft start)
+NB7 T187::P_Edit3_DeleteBeforeGoToKey_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListField_Lookup_Rows3HandlerC2DeletedBeforeGoToKey_Ok_Error)
+NB7 T188::P_Edit2_DeleteC2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescription_Returns)
+NB7 T189::P_Edit2_DeleteC2_GoTo_ReadDesc_GoToAgain_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescriptionGoToC2Again_Returns)
+NB7 T190::P_Edit2_ModifyC2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerModifyC2GoToC2ReadDescription_Returns)
+NB7 T191::P_Edit2_DeleteC2_GoTo_ReadDesc_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerDeleteC2GoToC2ReadDescription_Ok_Error)
+NB7 T192::P_Edit2_GoTo_DeleteC2_GoToAgain_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2DeleteC2GoToC2Again_Ok_Error)
+NB7 T193::P_Edit2_GoTo_ReadDescThenCode_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2ReadDescriptionThenCode_Ok_NoError)
+NB7 T194::P_Edit2_GoTo_ReadCodeThenDesc_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2ReadCodeThenDescription_Ok_NoError)
+NB7 T195::P_Edit2_GoTo_Ok_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Ok_ThenError_Error)
+NB7 T196::P_View3_GoTo_Ok_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ThenError_Error)
+NB7 T197::P_Edit2_GoTo_Cancel_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_QueryCloseError)
+NB7 T198::P_Edit2_GoTo_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_ClosePageError)
+NB7 T199::P_Edit2_GoTo_Cancel_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC2Cancel_ClosePageConfirmUnhandled)
+NB7 T200::P_View3_GoTo_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_QueryCloseError)
+NB7 T201::P_View3_GoTo_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ClosePageError)
+NB7 T202::P_View3_GoTo_Ok_ConfirmUnhandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3HandlerGoToC2Ok_ClosePageConfirmUnhandled)
+NB7 T203::P_View2_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescription_Returns)
+NB7 T204::P_Edit2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2BlankDescriptionHandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T205::P_View3_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3BlankDescriptionHandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T206::P_Edit2_GoToFirst_ReadCodeUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC1ReadCodeUncaught_Ok_Error)
+NB7 T207::P_View2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescriptionUncaught_Ok_Error)
+NB7 T208::P_Edit3_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadDescriptionGoToC1_Returns_NoError)
+NB7 T209::P_Edit2_GoToFirst_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadDescriptionGoToC1_Returns_NoError)
+NB7 T210::P_Edit2_GoTo_ReadCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListField_Lookup_Rows2HandlerC2UnchangedBeforeGoToKey_Close_NoError)
+
+NB7 T211::P_Edit3_ReadCode_NoGoTo_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadCodeNoGoTo_Ok_NoError)
+NB7 T212::P_Edit2_ReadCode_NoGoTo_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadCodeNoGoTo_Ok_NoError)
+NB7 T213::P_View3_GoToFirst_ReadDescription_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows3HandlerReadDescriptionGoToC1_Cancel_NoError)
+NB7 T214::P_View2_GoToFirst_ReadDescription_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows2HandlerReadDescriptionGoToC1_Cancel_NoError)
+NB7 T215::P_Edit3_GoToFirst_ReadCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadCodeGoToC1_Close_NoError)
+NB7 T217::P_Edit3_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T218::P_View2_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows2HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T219::P_View3_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows3HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T220::P_Edit2_DeleteC2_Miss_GoToSecond_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError (a silent Close of the List))
+NB7 T221::P_Edit2_GoToSecond_LowercaseMiss_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenLowercaseKey_Ok_NoError)
+NB7 T222::P_Edit2_GoToFirstTwice_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1Twice_Ok_NoError)
+NB7 T223::P_Edit2_GoToSecondTwice_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Close_NoError)
+NB7 T224::P_Edit2_GoToSecondTwice_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Cancel_NoError)
+NB7 T228::P_Edit2_GoToMissTwice_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB7 T229::P_Swap_ReadAlpha_GoToSecond_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadCodeGoToC2_Ok_NoError (the control bound to the field Code, named Alpha))
+NB7 T230::P_Swap_ReadCode_GoToSecond_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadDescriptionGoToC2_Ok_NoError (the control bound to the Description, named Code))
+NB7 T216::P_Edit2_UncaughtRead_NoGoTo	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T225::P_Edit2_GoToSecondTwice_Error	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T226::P_Edit2_GoToSecondTwice_Returns_Veto	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode
+NB7 T227::P_Edit3_GoToSecondTwice_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type

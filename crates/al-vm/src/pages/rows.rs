@@ -716,7 +716,7 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.declares(st, "onaftergetcurrrecord");
-        let single = !agcr && !self.reads_as_part(st) && end_reached;
+        let single = Self::deferred_open_read(st, true) || (!agcr && !self.reads_as_part(st) && end_reached);
         // A view of one row without OnAfterGetCurrRecord is read once, on a page and in a part (pages/list-order/
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
@@ -742,6 +742,7 @@ impl Session {
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !Self::deferred_open_read(st, false)
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
@@ -1204,6 +1205,9 @@ impl Session {
     /// row of an opened page has a blank xRec); once it has run xRec is the row itself (corpus:"LT PnG GoTo Scan":
     /// GoToKeyFromTheFirstRow).
     pub(super) fn current_record_trigger(&mut self, st: &St, before: Option<Vec<Value>>) -> Result<(), Signal> {
+        if Self::lookup_reads_deferred(st) {
+            return Ok(());
+        }
         if let Some(prev) = before {
             self.set_xrec_fields(st, prev);
         }
@@ -2123,6 +2127,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.relation_note_go_to_key(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
         }
@@ -2144,6 +2149,9 @@ impl Session {
             if first_is_cur && Self::same_key(&cur, &want) {
                 return Ok(Value::Boolean(true));
             }
+        }
+        if let Some(found) = self.relation_go_to_key(st, &want, result_used)? {
+            return Ok(found);
         }
         if st.borrow().read_up_from_last != ReadUpFromLast::Off {
             return self.go_to_key_from_the_last_row_read_up(st, &want);
@@ -2862,6 +2870,9 @@ impl Session {
             // Modal_HandlerOkThenClose_VetoAlways). Only a veto by the page's own trigger is pinned.
             self.refuse_unpinned_modal_veto(&st)?;
             st.borrow_mut().modal = false;
+            if let Some(none) = self.relation_vetoed_test_close(&st) {
+                return Ok(none);
+            }
             let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
             return Err(error_code(
                 format!("The RunModal procedure could not close the page {id} as it has already been closed."),

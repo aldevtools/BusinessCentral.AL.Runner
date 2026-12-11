@@ -38,7 +38,8 @@ impl Session {
         }))
     }
 
-    /// What a lookup page does before it opens, over a field of a card or list: OnOpenPage runs once more, and for a held value that
+    /// What a lookup page does before it opens, over a field of a card or list: OnOpenPage runs once more (not for a relation
+    /// lookup from a List, `relation_open_runs_once`), and for a held value that
     /// names a row the page opens on it, after its own OnOpenPage a first OnAfterGetRecord reads that row (`lead_read`) (corpus:"LT Y80 LK Tests" `handler log` of every case:
     /// `open();open();R:G2;R:G2;R:G3;R:G4;R:G2;R:G1;R:G2;R:G2;C:G2`, a blank or unmatched value `open();open();R:G1;R:G2;...`). The page
     /// then opens on that row (`lookup_held_row`, `handed_or_group_list_on_row`).
@@ -48,7 +49,7 @@ impl Session {
         handed: &Rec,
         start: Option<Vec<Value>>,
     ) -> Result<(), Signal> {
-        if self.declares(related, "onopenpage") {
+        if self.declares(related, "onopenpage") && !Self::relation_open_runs_once(related) {
             self.page_trigger(related, "onopenpage", vec![])?;
         }
         let Some(fields) = start else { return Ok(()) };

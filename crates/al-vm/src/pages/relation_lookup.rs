@@ -205,24 +205,66 @@ impl Session {
             None
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
-        self.lookup_pre_open(&related, &blank, start)?;
-        let origin = self.relation_origin(st, idx, field, &related)?;
+        let origin = self.relation_origin(st, idx, field, &related, holds_value, start.as_ref())?;
         related.borrow_mut().relation_origin = origin;
+        if related.borrow().relation_cell.is_some_and(|c| c.draft) {
+            related.borrow_mut().relation_draft_owner = Some(st.clone());
+            related.borrow_mut().relation_draft_field = Some(idx);
+        }
+        self.lookup_pre_open(&related, &blank, start)?;
         let outcome = match self.run_page_ui(&related, Some(blank), true) {
             Ok(v) => v,
-            Err(e) => return self.relation_lookup_error(&related, e),
+            Err(e) => {
+                Self::relation_note_draft_extra(&related, false)?;
+                let from_close = Self::relation_error_is_from_close(&related, &e);
+                let r = self.relation_lookup_error(&related, e);
+                // OK was invoked before the handler raised: the field holds the row (corpus-pr2114:"CEM Lookup Bare Tests"
+                // `ListFieldBare_Lookup_Rows3HandlerOkThenError_Error` `fieldAfter` N1).
+                if matches!(r, Err(Signal::Error(_))) && !from_close && Self::relation_writes_before_error(&related) {
+                    self.write_relation_pick(st, idx, &related, pos)?;
+                }
+                return r;
+            }
         };
-        let confirmed = self.relation_pick_written(&related, &outcome).unwrap_or_else(|| {
+        Self::relation_note_draft_extra(&related, true)?;
+        if let Some(stored) = related.borrow_mut().relation_draft_error.take() {
+            return Err(stored);
+        }
+        Self::relation_note_draft_lookup(&related);
+        let confirmed = self.relation_pick_written(&related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
         });
         if !confirmed {
             return Ok(Value::Null);
         }
-        let picked = self.page_rec(&related);
+        if let Err(e) = self.write_relation_pick(st, idx, &related, pos) {
+            self.relation_note_failed_pick(st, &related, idx, &e);
+            return Err(e);
+        }
+        Ok(Value::Null)
+    }
+
+    /// Writes the row the relation's lookup page `related` stands on into control `idx` of `st` (the related field `pos`, `None`:
+    /// the first primary key field).
+    fn write_relation_pick(&mut self, st: &St, idx: usize, related: &St, pos: Option<usize>) -> Result<(), Signal> {
+        let picked = self.page_rec(related);
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = picked.borrow().fields[pos].clone();
+        // A lookup from the new row of a List, in a handler mode of its cell: the value goes into the draft row
+        // (`relation_lookup_draft.rs`); another mode keeps the write the lookup had.
+        if related.borrow().relation_cell.is_some_and(|c| c.draft)
+            && Self::pinned_origin(related).is_some()
+            && self.relation_pick_into_draft(st, idx, &table_def.fields[pos].ty, value.clone())
+        {
+            return Ok(());
+        }
+        // A lookup from a List that picks the row the field holds writes nothing, so nothing validates it, also when the row is
+        // gone (corpus-pr2114:"CEM Lookup Bare More Tests" `ListFieldHolds_Lookup_HandlerPicksC2Ok_RowDeleted` `value=C2`).
+        if Self::relation_pick_is_held(related, &self.control_value(st, idx)?, &value) {
+            return Ok(());
+        }
         st.borrow_mut().refresh.cancel();
         // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
         // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
@@ -249,8 +291,16 @@ impl Session {
                 self.page_call(st, object, routine, inst, vec![selected.clone()])?;
             }
         }
+        // A row the OK closed on that the handler deleted afterwards: BC writes it with no validation, stored at the List close
+        // (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListFieldPageD_Lookup_HandlerDeletedAfterOk_NoError` `value=D2`; deleted before
+        // the OK it fails: `..._HandlerDeletedBeforeOk_Error`). Only that delete of that row alone is measured: the pick is refused.
+        if self.relation_pick_deleted_after_ok(related, &picked)? {
+            return unsupported(
+                "a pick whose row the handler deleted after OK (BC writes it without validation; only the delete of that row alone is measured, not served)",
+            );
+        }
         self.control_set_value(st, idx, &mut [value])?;
-        Ok(Value::Null)
+        Ok(())
     }
 }
 
@@ -265,7 +315,7 @@ pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
 }
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
-fn named(o: &al_ir::Object, n: &str) -> bool {
+pub(super) fn named(o: &al_ir::Object, n: &str) -> bool {
     o.name.eq_ignore_ascii_case(n) || o.id.is_some_and(|i| i.to_string() == n)
 }
 

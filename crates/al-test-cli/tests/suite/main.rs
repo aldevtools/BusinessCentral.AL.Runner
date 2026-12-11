@@ -273,6 +273,7 @@ mod record_windows_oracle;
 mod recordref_var_writeback;
 mod refusal_keys;
 mod refusal_reason_texts;
+mod relation_lookup_close_list;
 mod relation_lookup_close_places;
 mod relation_lookup_close_shape;
 mod rename_blank_key_page_close;

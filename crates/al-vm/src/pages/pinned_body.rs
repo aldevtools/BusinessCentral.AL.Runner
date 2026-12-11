@@ -406,7 +406,7 @@ impl Names {
             return have.strip_prefix(bound.as_str()).is_some_and(|h| self.rest_is(h, rest));
         }
         let allowed = |c: char| match name {
-            'V' => c.is_ascii_alphanumeric() || c == '_',
+            'V' | 'X' => c.is_ascii_alphanumeric() || c == '_',
             n if n.is_ascii_lowercase() => c != '\'',
             _ => c != '"',
         };

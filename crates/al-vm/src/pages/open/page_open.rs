@@ -261,6 +261,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        self.relation_rec_before_open(st);
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         self.pages.run_page_link_opening -= u32::from(linked);
         self.note_handed_rec_moved(st, before)?;

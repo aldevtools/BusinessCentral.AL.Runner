@@ -327,7 +327,7 @@ impl Session {
             },
             _ => None,
         };
-        let no_missing = !engine.events.missing.keys().any(|(o, _)| *o == table);
+        let no_missing = !engine.events.any_missing_of(table);
         drop(engine);
         own && extension_ok && no_missing && subscriber.is_some_and(|cu| self.bound_instances(cu).is_empty())
     }

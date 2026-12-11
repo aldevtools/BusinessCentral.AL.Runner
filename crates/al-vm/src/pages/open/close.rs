@@ -70,7 +70,9 @@ impl Session {
                 self.mark_closed(st);
                 // A Confirm no handler took, in a relation lookup (corpus:"CEM Lookup Tests") or a pinned Page.Run page closed in its
                 // handler (`page_run_test_close_confirm`).
-                let confirm = (e.code == "MissingUIHandler" && self.relation_closed_in_handler(st))
+                let confirm = (e.code == "MissingUIHandler"
+                    && self
+                        .relation_close_errors_served(st, crate::pages::relation_lookup_cells::CloseError::Confirm)?)
                     || self.page_run_test_close_confirm(page_run, st, &e);
                 if e.code != "Dialog" && e.code != crate::control_add_in::NOT_CREATED && !confirm {
                     return Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())));
@@ -217,6 +219,8 @@ impl Session {
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
+        self.relation_cancel_stores_draft(st)?;
+        self.relation_current_read_at_close(st)?;
         let page_run = self.page_run_close(st, action, via_action, test_close)?;
         let mapped = self.close_action(st, action);
         let action = mapped.as_str();
@@ -311,7 +315,11 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let save = self.close_denied_modify(st).and_then(|()| self.close_save_row(st));
+        let draft_marks = Self::relation_draft_marks_at_close(st);
+        let save = self
+            .close_denied_modify(st)
+            .and_then(|()| self.close_save_row(st))
+            .map_err(|e| Self::relation_draft_save_error(draft_marks, e));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }
@@ -421,6 +429,7 @@ impl Session {
                     return r;
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
+                self.refuse_relation_query_error(st)?;
                 st.borrow_mut().close.refused_by_error();
                 // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
                 // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
@@ -475,6 +484,11 @@ impl Session {
             refuse_error(r, "OnClosePage at a close by an action or a handler")?;
         }
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
+        // An error of a subscriber at a close by an action or the platform comes out as one of OnClosePage, from a relation
+        // lookup whose page has subscribers (`relation_close_page_error`).
+        if !test_close && let Some(e) = self.relation_close_page_error(st, &r) {
+            return Err(e);
+        }
         refuse_error(r, "an OnClosePageEvent subscriber")?;
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;

@@ -113,6 +113,22 @@ fn page_instance(handle: &PageHandle, f: &mut dyn FnMut(&Rc<RefCell<Instance>>))
     }
 }
 
+/// What a List answers after a write of a lookup failed on it (`relation_failed_store`), by the origin and what failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedStore {
+    /// The raising store of a new row, plain origin "CEM List" or the switched bare origin "CEM List Y T", or a pick that failed
+    /// its validation on the plain page: a field read; Close() runs no trigger and stores nothing; a test end with the List open
+    /// runs nothing (corpus-pr2114:"CEM Lookup Matrix NewRow Tests" `ListFieldNew{RowPageInsertRaises,RowTableInsertRaises}
+    /// [OpenAtTestEnd]_Lookup_HandlerCancel_*`, "CEM Lookup Matrix Change Tests" `ListFieldBareNewRow{PageInsertError,
+    /// TableInsertError}[OpenAtTestEnd]_Lookup_Rows3HandlerCancel_*`, "CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2
+    /// DeletedBeforeGoToKey_Ok_Error`).
+    /// `field`: the control the lookup ran from, read after the failure; `also`: the control Name of the switched bare origin,
+    /// which its cells read too (`ListFieldBareNewRow*_Lookup_Rows3HandlerCancel_ThenClose_Error` `fieldAfter` `Ref` and `Name`).
+    Silent { field: usize, also: Option<usize> },
+    /// Any other origin (`field`: the control the lookup ran from): a field read of that control only.
+    Other { field: usize, also: Option<usize> },
+}
+
 /// How a page was opened by the test client.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageMode {
@@ -694,6 +710,45 @@ pub struct PageState {
     /// (`pages/relation_lookup_close.rs`).
     pub relation_origin: Option<crate::pages::relation_lookup_close::RelationOrigin>,
     pub relation_close: Option<crate::pages::relation_lookup_close::RelationClose>,
+    /// What the open of a relation lookup page from a List reads (`pages/relation_lookup_page.rs`).
+    pub relation_reads: crate::pages::relation_lookup_page::LookupReads,
+    /// The measured combination the relation lookup page serves (`pages/relation_lookup_cells.rs`); `None`: the pinned places of
+    /// the earlier pins (a Card with the plain page, a ListPart on a Document) or no served place.
+    pub relation_cell: Option<&'static crate::pages::relation_lookup_cells::Cell>,
+    /// The window position of the row the last `GoToKey` on a relation lookup page with a cell moved to.
+    pub relation_goto: Option<usize>,
+    /// The related table was no longer the rows the open took when the handler's last GoToKey hit a row (`relation_note_go_to_key`).
+    pub relation_changed_at_goto: bool,
+    /// A read of a field raised TestFieldNotFound after the handler's last GoToKey (`relation_read_after_goto_raises`).
+    pub relation_read_raised: bool,
+    /// OnQueryClosePage refused the close, in a mode the cell measures with a veto.
+    pub relation_vetoed: bool,
+    /// The handler raised an error and left the page open (`close_modal_after_handler_error`).
+    pub relation_handler_error: bool,
+    /// The fields of Rec before OnOpenPage ran, kept for a relation lookup page from a List until the open ends.
+    pub relation_rec_before_open: Option<al_builtins::record_fields::Fields>,
+    /// For a relation lookup page of a new row of a List (`Cell::draft`): the List page the lookup started from, which stores the
+    /// draft row at a Cancel (`relation_lookup_draft.rs`).
+    pub relation_draft_owner: Option<crate::pages::St>,
+    /// The control of that List the lookup ran from (the field a read after a failed store may read, `FailedStore::Silent`).
+    pub relation_draft_field: Option<usize>,
+    /// The error the store of that draft raised at the Cancel: the lookup raises it when the handler has returned.
+    pub relation_draft_error: Option<crate::Signal>,
+    /// A lookup put its confirmed value into this List's draft row (`relation_pick_into_draft`): the close that stores the row
+    /// raises an error of its OnInsertRecord as TestWrapped.
+    pub relation_draft_looked_up: bool,
+    /// The lookup that ran from this List's draft row had a handler error, a veto or an error out of its close: the close that
+    /// stores the row refuses if the store raises (`relation_lookup_draft.rs`, owner).
+    pub relation_draft_extra: bool,
+    /// The store of this List's new row failed inside a lookup's Cancel (`relation_lookup_draft.rs`, owner, with every reader:
+    /// `refuse_after_failed_lookup_store` by `test_control_op` and `test_page_op`, `close_after_failed_lookup_store` by
+    /// `test_page_op`, `closes_at_test_end`). Not `CloseOutcome::save_failed`: that flag's readers serve answers measured for a
+    /// failed Modify of a Card.
+    pub relation_failed_store: Option<FailedStore>,
+    /// For a relation lookup page: the row it stood on was in the store when the OK closed it (`relation_current_read_at_close`).
+    /// A handler that deletes it afterwards does not fail the pick (corpus-pr2114:"CEM Lookup Matrix Edge Tests"
+    /// `ListFieldPageD_Lookup_Handler{Modified,Deleted}AfterOk_NoError`).
+    pub relation_pick_present: bool,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.
@@ -1357,6 +1412,14 @@ impl PageState {
                             | TestCall::Other(PageMethod::Value)
                     ) || after_actions && *c == TestCall::Other(PageMethod::Invoke))
             })
+    }
+
+    /// A draft starts (`New()`, the landing on the new line of a list or of a part): the marks of a lookup belong to the draft
+    /// they ran from (`relation_lookup_draft.rs`), so the new draft has none. The one place every draft start goes through.
+    pub(crate) fn begin_draft(&mut self) {
+        self.draft = true;
+        self.relation_draft_looked_up = false;
+        self.relation_draft_extra = false;
     }
 
     /// The cursor leaves the line `New()` started: `after_new` is taken and its write marks are cleared with it.

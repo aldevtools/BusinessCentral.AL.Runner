@@ -192,6 +192,14 @@ pub(super) struct PinnedPart<'a> {
 pub(super) const PLAIN_PROPERTIES: [&str; 5] =
     ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
 
+/// Whether object `object` declares no property but `PLAIN_PROPERTIES` and `extra` (lower case).
+pub(super) fn properties_within(engine: &Engine, object: usize, extra: &[&str]) -> bool {
+    engine.program.objects[object].properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        PLAIN_PROPERTIES.contains(&k.as_str()) || extra.contains(&k.as_str())
+    })
+}
+
 /// More calls than this are not kept; a page with that many is no pinned scenario (`test_calls_overflow`).
 const KEPT_CALLS: usize = 256;
 
@@ -448,10 +456,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object)
-            && engine.program.objects[object].properties.iter().all(|(k, _)| {
-                let k = k.to_ascii_lowercase();
-                PLAIN_PROPERTIES.contains(&k.as_str()) || properties.contains(&k.as_str())
-            })
+            && properties_within(&engine, object, properties)
             && page.controls.iter().all(|c| {
                 c.owner.is_none()
                     && c.ext_triggers.is_empty()
@@ -629,7 +634,6 @@ impl Session {
 
     /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
     pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
-        const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -644,10 +648,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object);
-        let properties = engine.program.objects[object].properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            PLAIN.contains(&k.as_str()) || pin.properties.contains(&k.as_str())
-        });
+        let properties = properties_within(&engine, object, pin.properties);
         let controls = page.controls.iter().all(|c| {
             let kind = match c.kind {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,

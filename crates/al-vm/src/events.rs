@@ -1014,14 +1014,18 @@ impl Registry {
 
     /// Whether any subscriber (compiled or not) listens to an event of object `object`.
     pub fn any_subscriber_of(&self, object: usize) -> bool {
-        self.subscribers.iter().any(|((o, _), v)| *o == object && !v.is_empty())
-            || self.missing.keys().any(|(o, _)| *o == object)
+        self.subscribers.iter().any(|((o, _), v)| *o == object && !v.is_empty()) || self.any_missing_of(object)
+    }
+
+    /// Whether a subscriber that was not compiled listens to an event of object `object`.
+    pub fn any_missing_of(&self, object: usize) -> bool {
+        self.missing.keys().any(|(o, _)| *o == object)
     }
 
     /// The subscriber codeunits (object indexes) of the events of object `object` when every subscriber is a compiled one
     /// that declares `EventSubscriberInstance = Manual`; `None` when any other subscriber listens.
     pub fn manual_subscribers_of(&self, object: usize) -> Option<Vec<usize>> {
-        if self.missing.keys().any(|(o, _)| *o == object) {
+        if self.any_missing_of(object) {
             return None;
         }
         let mut found = Vec::new();

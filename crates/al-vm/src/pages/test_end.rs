@@ -78,6 +78,9 @@ impl Session {
     /// failed, a new row not inserted yet) is not measured, nor is another page type without a close trigger or opened with
     /// OpenNew: those pages stay as they were.
     fn closes_at_test_end(&mut self, st: &St) -> Result<bool, Signal> {
+        if let Some(closes) = Self::failed_lookup_store_at_test_end(st)? {
+            return Ok(closes);
+        }
         let top_card = self.is_card(st) && st.borrow().host.is_none();
         if top_card && !st.borrow().errors.is_empty() {
             return Ok(false);

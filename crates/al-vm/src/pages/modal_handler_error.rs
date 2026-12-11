@@ -38,7 +38,8 @@ impl Session {
         e: &Signal,
         caught_before: u64,
     ) -> Result<(), Signal> {
-        if self.relation_closed_in_handler(st) {
+        st.borrow_mut().relation_handler_error = true;
+        if self.relation_errors_served(st)? {
             return self.close_relation_lookup_after_handler_error(st);
         }
         if self.document_close_pinned(st)? {

@@ -191,7 +191,7 @@ const MEASURED_EVENTS: [&str; 10] = [
 /// insert, modify, delete and rename events and on the validate events a field as [`validate_field_as_measured`] says,
 /// and is the only one of its app for its event and field (one subscriber codeunit per app in the cells).
 fn subscriber_apps(program: &al_ir::Program, events: &crate::events::Registry, table: usize) -> Option<Vec<u32>> {
-    if events.missing.keys().any(|(o, _)| *o == table) {
+    if events.any_missing_of(table) {
         return None;
     }
     let mut seen: Vec<(&str, String, u32)> = Vec::new();

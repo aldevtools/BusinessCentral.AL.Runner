@@ -243,7 +243,10 @@ mod parts;
 mod qualified_name;
 mod read_backwards;
 mod relation_lookup;
+pub(crate) mod relation_lookup_cells;
 pub(crate) mod relation_lookup_close;
+pub(crate) mod relation_lookup_draft;
+pub(crate) mod relation_lookup_page;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
@@ -667,7 +670,10 @@ impl Session {
         // PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;extA..;extB..;sub.OnAfterGetRecordEvent;`). Raised
         // only where the page declares the trigger: when the client fetches a row of a page without it is not pinned
         // (`check_page_events` refuses such a page).
-        if name == "onaftergetrecord" && result.is_ok() && self.declares(st, "onaftergetrecord") {
+        if name == "onaftergetrecord"
+            && result.is_ok()
+            && (self.declares(st, "onaftergetrecord") || Self::lookup_reads_deferred(st))
+        {
             self.page_event(st, "onaftergetrecordevent", None, None)?;
         }
         result.map(|()| answer)
@@ -1108,6 +1114,7 @@ impl Session {
             if *o == object
                 && ev == "onaftergetrecordevent"
                 && !self.declares(st, "onaftergetrecord")
+                && !Self::lookup_reads_deferred(st)
                 && !no_source_pinned
             {
                 return unsupported(

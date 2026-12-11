@@ -1,0 +1,132 @@
+# key	entry
+NB3 T01::P_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerOkFirstRow_NoError)
+NB3 T02::P_Edit_Returns	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerReturns_NoError)
+NB3 T03::K_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldCardPageId_Lookup_HandlerOkFirstRow_NoError)
+NB3 T04::Bare_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows2HandlerOkFirstRow_NoError)
+NB3 T05::Bare_Edit_Ok_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerOkFirstRow_NoError)
+NB3 T06::Bare_Edit_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows2HandlerReturns_NoError)
+NB3 T07::Bare_Edit_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows2HandlerCancel_NoError)
+NB3 T08::Bare_Edit_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows2HandlerClose_NoError)
+NB3 T09::Bare_Edit_GoToSecondClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerPicksSecondClose_NoError)
+NB3 T100::P_Edit_Held_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldHolds_Lookup_HandlerPicksC2Ok_RowChanged)
+NB3 T101::A_Edit_GoToSecondOk_Changed	REFUSED GoToKey on a TableRelation lookup page from a List after the handler changed a related row
+NB3 T102::A_Edit_GoToKeyMissing	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T103::A_Card_TwoRows_Ok_VetoOnce	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al CardFieldPageA_Lookup_HandlerOkFirstRow_VetoOnce)
+NB3 T104::A_Card_TwoRows_Cancel_VetoAlways	ASSUMED relation-lookup-close-list (a Card over page A, two rows, Cancel and a veto: a Card: the earlier close and veto answer; the open is the Card cells' (corpus PR 2114 measures a return and OK))
+NB3 T105::D_Card_Close_VetoOnce	ASSUMED relation-lookup-close-list (a Card over page D, Close() and a veto: a Card: the earlier close and veto answer; the open is the Card cells' (corpus PR 2114 measures a return and OK))
+NB3 T106::P_View_Returns_QueryCloseError_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_HandlerReturns_QueryCloseError)
+NB3 T107::P_View_Ok_ClosePageError_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldOpenView_Lookup_HandlerOkFirstRow_ClosePageError)
+NB3 T108::E_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageE_Lookup_HandlerError_Error)
+NB3 T109::K_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageK_Lookup_HandlerError_Error)
+NB3 T10::Bare_Edit_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows2HandlerPicksSecondOk_NoError)
+NB3 T112::D_Edit_GoToFirstClose_Held	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HoldsMiddleHandlerClose_NoError)
+NB3 T115::D_Edit_GoToSecondOk_Unchanged	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldGetRecord_Lookup_HandlerPicksSecondOk_NoError)
+NB3 T116::D_Edit_GoToFirstOk_Unchanged	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldGetRecord_Lookup_HandlerPicksFirstOk_NoError)
+NB3 T11::Bare_Edit_Ok_FourRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows4HandlerOkFirstRow_NoError)
+NB3 T121::D_Edit_ModifyFirst_Ok	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T122::D_Edit_DeleteFirst_Ok	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T123::D_Edit_ModifySecond_Cancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T125::D_Edit_Held_ModifyFirst_Ok	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T12::A_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerOkFirstRow_NoError)
+NB3 T13::D_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldGetRecord_Lookup_HandlerOkFirstRow_NoError)
+NB3 T14::P_View_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListFieldOpenView_Lookup_HandlerPicksC2Ok)
+NB3 T15::P_View_Cancel_VetoAlways	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T16::P_View_Close_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T17::P_View_Ok_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T18::A_Edit_Cancel_VetoAlways	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T19::A_Edit_Close_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T20::D_Edit_Returns_VetoAlways	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T21::D_Edit_Ok_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T22::G_Edit_Returns_VetoAlways	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T23::P_Edit_Held_Ok_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T24::P_Edit_GoToSecondOk_VetoOnce	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T28::D_Edit_Held_GoToSecondOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HoldsMiddleHandlerPicksSecondOk_NoError)
+NB3 T29::D_Edit_Held_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HoldsMiddleHandlerCancel_NoError)
+NB3 T30::E_Edit_Ok	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageTriggerTests.al ListFieldOpenPageFilter_Lookup_HandlerOkFirstRow_NoError)
+NB3 T31::E_Edit_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageE_Lookup_HandlerCancel_NoError)
+NB3 T32::E_Edit_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageE_Lookup_HandlerClose_NoError)
+NB3 T33::A_Card_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card
+NB3 T34::D_Card_GoToSecondOk	ASSUMED relation-lookup-close-list (a Card over page D, GoToKey then OK: a Card: the earlier close and veto answer; the open is the Card cells')
+NB3 T35::K_Edit_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageK_Lookup_HandlerCancel_NoError)
+NB3 T36::D_Edit_Returns_QueryError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HandlerReturns_QueryCloseError)
+NB3 T39::A_Edit_Cancel_ClosePageError	REFUSED an error out of the close of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T40::A_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupPageCodeTests.al ListFieldActionOnOpen_Lookup_HandlerReturns_ClosePageError)
+NB3 T41::D_Card_Ok_ClosePageError	REFUSED an error in OnClosePage at a close by an action or a handler while the page closes
+NB3 T42::P_Edit_Cancel_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerCancel_ClosePageError)
+NB3 T43::P_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerReturns_ClosePageError)
+NB3 T50::A_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageA_Lookup_HandlerError_Error)
+NB3 T51::Bare_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerError_Error)
+NB3 T52::B_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldPageB_Lookup_HandlerError_Error)
+NB3 T53::P_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2059, CemLookupTests.al ListField_Lookup_HandlerError_NoError)
+NB3 T55::A_Edit_OkThenError_Veto	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
+NB3 T56::P_Edit_OkThenError_VetoOnce	REFUSED an error of the handler of a TableRelation lookup whose page's OnQueryClosePage refused the close
+NB3 T58::P_Edit_Ok_ThreeRows	ASSUMED relation-lookup-close-list (the plain page over three blank rows has the GoToKey cells only (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_HandlerPicksC2Ok_Row*): OK keeps the earlier path, whose open is the plain page's)
+NB3 T63::P_View_Returns_QueryMessage	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldOpenView_Lookup_Rows2HandlerReturns_QueryCloseError_NoError)
+NB3 T64::P_View_Returns_QueryMessageHandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldOpenView_Lookup_Rows2HandlerReturns_QueryCloseErrorMessageHandler_NoError)
+NB3 T65::P_View_Ok_QueryMessage	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldOpenView_Lookup_Rows2HandlerOkFirstRow_QueryCloseError_Error)
+NB3 T66::P_View_Ok_QueryMessageHandled	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldOpenView_Lookup_Rows2HandlerOkFirstRow_QueryCloseErrorMessageHandler_NoError)
+NB3 T72::P_Edit_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowChanged)
+NB3 T73::P_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_Rows2HandlerPicksC2Ok_RowDeleted)
+NB3 T84::D_Edit_GoToKeyMissing	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HandlerGoToKeyMissing_Error)
+NB3 T85::A_Card_Ok_VetoOnce	ASSUMED relation-lookup-close-list (a Card over page A, three rows, a veto: a Card: the earlier close and veto answer; the open is the Card cells' (corpus PR 2114 measures it over two rows))
+NB3 T86::D_Card_Returns_VetoAlways	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al CardFieldPageD_Lookup_HandlerReturns_VetoAlways)
+NB3 T89::Bare_Edit_HandlerError_HeldNoRow	ASSUMED relation-lookup-close-list (a page without trigger, the field holding no row: the cells have no handler error for that start (corpus PR 2114 measures the blank and the middle start); the earlier path answers)
+NB3 T90::Bare_Edit_OkThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerOkThenError_Error)
+NB3 T91::Bare_Edit_Close_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerClose_NoError)
+NB3 T92::Bare_Edit_Close_ZeroRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows0HandlerClose_NoError)
+NB3 T95::D_Edit_Returns_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HandlerReturns_QueryCloseError)
+NB3 T96::D_Edit_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldGetRecord_Lookup_HandlerOkFirstRow_QueryCloseError)
+NB3 T97::P_Edit_GoToSecondOk_Changed_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_HandlerPicksC2Ok_RowChanged)
+NB3 T98::P_Edit_GoToSecondOk_Deleted_ThreeRows	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListField_Lookup_HandlerPicksC2Ok_RowDeleted)
+NB3 T99::P_Edit_Held_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupBarePageTests.al ListFieldHolds_Lookup_HandlerPicksC2Ok_RowDeleted)
+NB3 T146::Bare_NewOther_Ok	ASSUMED relation-lookup-close-list (a second field typed stores the new row, so the lookup starts from a stored row: the cells of an existing row, corpus PR 2114, CemLookupBarePageTests.al ListFieldBare_Lookup_Rows3HandlerOkFirstRow_NoError; the result is main's)
+NB3 T117::D_Edit_GoToSecond_Delete	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DSecondDeletesAfterGoToSecondOk_Error)
+NB3 T118::D_Edit_GoToSecond_Modify	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DSecondModifiesAfterGoToSecondOk_NoError)
+NB3 T119::D_Edit_ModifyFirst_GoToFirstOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DFirstModifiesBeforeGoToFirstOk_NoError)
+NB3 T120::D_Edit_DeleteFirst_GoToFirstOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DFirstDeletesBeforeGoToFirstOk_Error)
+NB3 T70::D_Edit_GoToSecondOk_Changed	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DSecondModifiesBeforeGoToSecondOk_NoError)
+NB3 T71::D_Edit_GoToSecondOk_Deleted	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixChangeTests.al ListFieldMxD_Lookup_DSecondDeletesBeforeGoToSecondOk_Error)
+NB3 T124::D_Edit_GoToSecond_DeleteThird	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T25::G_Edit_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxG_Lookup_Cancel)
+NB3 T26::G_Edit_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxG_Lookup_Close)
+NB3 T27::G_Edit_GoToSecond	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxG_Lookup_GoToSecondReturns)
+NB3 T37::D_Edit_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxD_Lookup_OkCurrent_ClosePageError)
+NB3 T38::G_Edit_Ok_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxG_Lookup_OkCurrent_ClosePageError)
+NB3 T54::D_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxD_Lookup_ErrorHandler)
+NB3 T93::B_Edit_Returns_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxB_Lookup_Returns_QueryCloseError)
+NB3 T94::D_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxD_Lookup_Returns_ClosePageError)
+NB3 T150::D_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxD_Lookup_GoToFirstCancel)
+NB3 T151::G_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxG_Lookup_GoToFirstCancel)
+NB3 T152::A_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxA_Lookup_GoToFirstCancel)
+NB3 T153::B_Edit_GoToFirstClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxB_Lookup_GoToFirstClose)
+NB3 T154::K_Edit_GoToFirstClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxK_Lookup_GoToFirstClose)
+NB3 T155::E_Edit_GoToFirstClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxE_Lookup_GoToFirstClose)
+NB3 T156::E_Edit_GoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxE_Lookup_GoToSecondCancel)
+NB3 T157::G_Edit_GoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxG_Lookup_GoToSecondCancel)
+NB3 T158::D_Edit_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T159::G_Edit_Veto_Returns	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T160::G_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxG_Lookup_ErrorHandler)
+NB3 T161::E_Edit_CancelThenError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxE_Lookup_CancelThenErrorHandler)
+NB3 T162::K_Edit_Returns_ClosePageError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxK_Lookup_Returns_ClosePageError)
+NB3 T163::A_Edit_Ok_QueryCloseError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxA_Lookup_OkCurrent_QueryCloseError)
+NB3 T170::C_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxC_Lookup_GoToFirstCancel)
+NB3 T171::C_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxC_Lookup_ErrorHandler)
+NB3 T172::C_Edit_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T173::C_Edit_Veto_Returns	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T177::F_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxF_Lookup_GoToFirstCancel)
+NB3 T178::F_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxF_Lookup_ErrorHandler)
+NB3 T179::F_Edit_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T180::F_Edit_Veto_Returns	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T184::H_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxH_Lookup_GoToFirstCancel)
+NB3 T185::H_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxH_Lookup_ErrorHandler)
+NB3 T186::H_Edit_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T187::H_Edit_Veto_Returns	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T191::I_Edit_GoToFirstCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixGotoTests.al ListFieldMxI_Lookup_GoToFirstCancel)
+NB3 T192::I_Edit_HandlerError	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixErrorTests.al ListFieldMxI_Lookup_ErrorHandler)
+NB3 T193::I_Edit_GoToSecondOk_ThenError	REFUSED an error of a TableRelation lookup from a List in a handler mode or of a kind no cell has
+NB3 T194::I_Edit_Veto_Returns	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode no cell measures with a veto
+NB3 T198::D_Edit_GoToSecondOk_BothDeleted	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T199::D_Edit_GoToSecondOk_FirstDeletedSecondModified	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T200::D_Edit_GoToSecondOk_BothModified	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB3 T201::D_Edit_GoToSecondOk_ModifiedAfterOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldPageD_Lookup_HandlerModifiedAfterOk_NoError)
+NB3 T202::D_Edit_GoToSecondOk_DeletedAfterOk	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListFieldPageD_Lookup_HandlerDeletedAfterOk_NoError)
