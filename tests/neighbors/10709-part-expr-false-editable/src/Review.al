@@ -316,7 +316,8 @@ codeunit 50718 "NPX Review Refused"
         Line.Insert();
     end;
 
-    // HIGH 5: the part inside a group that says Editable = false; BC reads No (GrpEdOff_Action), head refuses.
+    // The part inside a group that says Editable = false, behind a true expression: BC reads No (GrpEdOff_Action), head
+    // refuses (the runner's own answer leaves the group out, al-runner issue 10734).
     [Test]
     procedure Group_EditableFalse()
     var
@@ -326,42 +327,5 @@ codeunit 50718 "NPX Review Refused"
         TP.OpenEdit();
         TP.GoToKey('H2');
         Check(TP.Lines.Quantity.Editable(), false, 'Editable()');
-    end;
-
-    // HIGH 5: the same off the pinned layout: no cell measures it, head refuses.
-    [Test]
-    procedure Sourceless_ViewThenEdit()
-    var
-        TP: TestPage "NPX Card";
-    begin
-        Seed();
-        TP.OpenView();
-        TP.Edit().Invoke();
-        Check(TP.Lines.Quantity.Editable(), false, 'Editable()');
-    end;
-
-    // HIGH 3: two flips at once (the host on no row, then the Edit action): no cell measures it, head refuses.
-    [Test]
-    procedure PinnedLayout_HostOnNoRowViewThenEdit()
-    var
-        Head: Record "NPX Head";
-        TP: TestPage "NPX Head Card";
-    begin
-        Seed();
-        Head.DeleteAll();
-        TP.OpenView();
-        TP.Edit().Invoke();
-        Check(TP.Lines.Quantity.Editable(), false, 'Editable()');
-    end;
-
-    // HIGH 5: a page that says Editable = false, off the pinned layout: head refuses.
-    [Test]
-    procedure Sourceless_PageNotEditable()
-    var
-        TP: TestPage "NPX Card Locked";
-    begin
-        Seed();
-        TP.OpenEdit();
-        Check(TP.Lines.Quantity.Enabled(), false, 'Enabled()');
     end;
 }

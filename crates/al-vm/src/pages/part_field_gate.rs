@@ -6,27 +6,30 @@
 //! `Enabled()` the same way. Neither property changes the other read, and neither changes `Enabled()` of an action of the
 //! part. The expression itself is the client's (`al-sema` `pages/client_expr.rs`, which refuses what it cannot follow, a call
 //! among them).
-//! - **Pinned**: a Card with a source table whose linked ListPart says `Editable = Flag`, `Enabled = Flag`, both, or the
-//!   literal `Editable = false`, opened by the test's OpenEdit, `Flag` a page variable the host's OnAfterGetRecord sets, also
-//!   after the host moves (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates,
+//! - **Pinned**: the literal `Editable = false` alone, read with Editable(), on any part control, before every other fact
+//!   (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`). A Card with a source table whose linked
+//!   ListPart says `Editable = Flag`, `Enabled = Flag` or both, opened by the test's OpenEdit, the host's page properties
+//!   those of the pin's host, `Flag` a page variable the host's OnAfterGetRecord sets, also after the host moves
+//!   (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates,
 //!   corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates,
-//!   corpus:"LT BE Part Editable Tests"/PartEditableExpr_HostMoves_ControlStatesFollow). The literal `Editable = false` read
-//!   with Editable() is pinned on any part control (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`).
-//! - **Assumed** (assumption part-field-under-part-control-property; corpus PR 2143 `pages/parts/PartEditableExprSources.al`
-//!   and corpus PR 2161 `pages/parts/PartEditableMatrix.al`): every host of the matrix (a Card or a Document, with a ListPart or
-//!   a CardPart, without a source table, with one and unlinked parts, with one and parts linked by `field(...)`), opened by
-//!   the test's OpenEdit or OpenView, behind any mix of an Editable or Enabled expression, the literal `Editable = false`,
-//!   `Editable = true` or `Enabled = false`; `Enabled()` of an action of the part. On the pinned layout also one flip at a
-//!   time (`flips_measured`): the Edit or View action, a host page that says `Editable = false`, a part control a page
-//!   extension adds, a host on no row (also on a Card with an unlinked ListPart), a part on no row.
-//! - **Refused**: Editable() through a part control whose Editable is true on a page without a source table that the test
-//!   opened for view. BC answers the field's own Editable() there, Yes (PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue`
-//!   `YY..`), and the runner's own answer is No (corpus PR 2153). A part control with either property inside a group that
-//!   says Editable or Enabled: BC applies the group's value too (`GrpEdOff_Action`, `GrpEnOff_Action`), which the runner's
-//!   own answer leaves out. Any other flip or two flips at once.
+//!   corpus:"LT BE Part Editable Tests"/PartEditableExpr_HostMoves_ControlStatesFollow).
+//! - **Assumed** (assumption part-field-under-part-control-property; corpus PR 2143 `pages/parts/PartEditableExprSources.al`,
+//!   corpus PR 2161 `pages/parts/PartEditableMatrix.al`, corpus PR 2166 `pages/parts/PartEditableFlips.al`): every host of
+//!   the matrix (a Card or a Document, with a ListPart or a CardPart, without a source table, with one and unlinked parts,
+//!   with one and parts linked by `field(...)`), opened by the test's OpenEdit or OpenView, behind any mix of an Editable or
+//!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
+//!   the part. The facts of the host's state that the probes flip, where they flip them, are `flips_measured`.
+//! - **Refused**, where BC's answer is measured and the runner's own answer differs: a field under a group of the host whose
+//!   Editable (for Editable()) or Enabled (for Enabled()) is false, read through a part control that does not already answer
+//!   No (BC answers No: `GrpEdOff_Action`, `GrpEnOff_Action`, corpus PR 2163; al-runner issue 10734); Editable() of an
+//!   editable field through a part control whose Editable is true on a page without a source table that the test opened for
+//!   view (BC answers Yes: PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue` `YY..`, corpus PR 2153); Editable() of a
+//!   field of a CardPart that shows no row through a part control whose Editable is true, where the runner's own answer is
+//!   Yes (BC answers No, also without the property: PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, corpus PR 2169).
 //! - **Every other shape answers as before** (`part_field_gate_unmeasured`): a part further down a chain of parts, a host
 //!   that is no Card or Document, a part that is no ListPart or CardPart, a link other than `field(...)` entries, a literal
-//!   `Enabled = true`, a host the test did not open with its own OpenEdit or OpenView.
+//!   `Enabled = true`, a host the test did not open with its own OpenEdit or OpenView, and a state of the host that
+//!   `flips_measured` does not list.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -35,33 +38,32 @@ use al_builtins::assumptions::{Assumption, assume};
 struct Layout {
     /// A Card with a source table whose ListPart is linked by `field(...)` entries: the pinned layout.
     pinned: bool,
+    /// A host PartEditableFlips.al flips the state of: the pinned layout, a Document with a source table and a linked
+    /// ListPart, a Card with a source table and a linked CardPart, a Card or a Document without a source table with a ListPart.
+    flipped: bool,
     /// A Card with a source table and a ListPart, linked or not: a host on no row is measured there.
     card_list_with_source: bool,
+    /// The part is a CardPart.
+    card_part: bool,
     has_source: bool,
     /// The host is in view mode.
     view: bool,
 }
 
-/// A fact the probes flip only on the pinned layout (`flips_measured`).
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// A fact of the host's state that the probes flip (`flips_measured`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Flip {
     ModeSwitched,
     HostNotEditable,
+    /// `CurrPage.Editable(false)` or a preset: no probe has it.
+    HostLockedByCode,
     ExtensionPart,
     HostOnNoRow,
     PartOnNoRow,
-}
-
-impl Flip {
-    fn text(self) -> &'static str {
-        match self {
-            Flip::ModeSwitched => "after the Edit or View action",
-            Flip::HostNotEditable => "on a page that says Editable",
-            Flip::ExtensionPart => "added by a page extension",
-            Flip::HostOnNoRow => "on a host that shows no row",
-            Flip::PartOnNoRow => "on a part that shows no row",
-        }
-    }
+    /// A group above the part control says Editable or Enabled, and every such value is true now.
+    GroupTrue,
+    /// A group above the part control says false for the property the read does not ask.
+    GroupOtherFalse,
 }
 
 impl Session {
@@ -75,28 +77,54 @@ impl Session {
         let Some(host) = host.upgrade() else {
             return Ok(None);
         };
+        let engine = self.engine();
+        let field = match page_of(&engine, st).controls[read].kind {
+            ir::ControlKind::Field => true,
+            ir::ControlKind::Action if !editable => false,
+            _ => return self.part_field_gate_unmeasured(st, editable),
+        };
+        let control = &page_of(&engine, &host).controls[idx];
+        let (ed, en) = (control.prop("editable"), control.prop("enabled"));
+        // No property, or a part further down a chain of parts: as without this module.
+        let top = host.borrow().host.is_none();
+        if (ed.is_none() && en.is_none()) || !top {
+            return self.part_field_gate_unmeasured(st, editable);
+        }
+        // ReadOnlyPartSetValue: the literal `Editable = false` alone, read with Editable(), on any part control.
+        if field && editable && literal_false(ed) && en.is_none() {
+            return Ok(Some(false));
+        }
         let Some(layout) = self.part_layout(st, &host, idx) else {
             return self.part_field_gate_unmeasured(st, editable);
         };
-        let engine = self.engine();
-        let control = &page_of(&engine, &host).controls[idx];
-        let has_property = control.prop("editable").is_some() || control.prop("enabled").is_some();
-        match page_of(&engine, st).controls[read].kind {
-            ir::ControlKind::Field if has_property => {
-                self.part_field_by_control(st, read, &host, idx, editable, &layout)
-            }
-            // No property: the field's own answer, as without this module.
-            ir::ControlKind::Field => Ok(None),
-            // An action of the part: Enabled() Yes behind every part control and flip of the matrix
-            // (PartEditableMatrix.al, the fifth letter of every read).
-            ir::ControlKind::Action if !editable => {
-                if has_property {
+        if field && self.host_group_denies(&host, idx, editable)? {
+            // GrpEdOff_Action, GrpEnOff_Action: BC answers No. Behind a part control that says No too, that is the rule's
+            // answer; behind one that says Yes the runner's own answer leaves the group of the host out.
+            let value = self.prop_bool_now(&host, idx, if editable { "editable" } else { "enabled" }, true)?;
+            return match value {
+                false => {
                     assume(Assumption::PartFieldUnderPartControlProperty);
+                    Ok(Some(false))
                 }
-                Ok(None)
-            }
-            _ => self.part_field_gate_unmeasured(st, editable),
+                true => unsupported(format!(
+                    "{} of a field on a part inside a group of the host that says {} = false (BC answers No; the runner's \
+                     own answer leaves the group out, al-runner issue 10734)",
+                    if editable { "Editable()" } else { "Enabled()" },
+                    if editable { "Editable" } else { "Enabled" }
+                )),
+            };
         }
+        let flips = self.part_flips(st, &host, idx, editable)?;
+        if !flips_measured(&layout, &flips) {
+            return self.part_field_gate_unmeasured(st, editable);
+        }
+        if !field {
+            // An action of the part: Enabled() Yes behind every part control and flip the probes measure (the fifth letter
+            // of every read of PartEditableMatrix.al and PartEditableFlips.al).
+            assume(Assumption::PartFieldUnderPartControlProperty);
+            return Ok(None);
+        }
+        self.part_field_by_control(st, read, &host, idx, editable, &layout, flips.is_empty())
     }
 
     /// The layout of the part control `idx` of `host` that shows `st`, when the probes measure it (see the module header).
@@ -136,10 +164,17 @@ impl Session {
             Some(_) => return None,
         };
         let has_source = self.has_source(host);
-        let card_list_with_source = host_type == "card" && part_type == "listpart" && has_source;
+        let list = part_type == "listpart";
+        let card_list_with_source = host_type == "card" && list && has_source;
         Some(Layout {
             pinned: card_list_with_source && linked,
+            flipped: if has_source {
+                linked && (list || host_type == "card")
+            } else {
+                list
+            },
             card_list_with_source,
+            card_part: !list,
             has_source,
             view,
         })
@@ -147,6 +182,7 @@ impl Session {
 
     /// The rule of the module header for a field of a part whose control has Editable or Enabled: the property the read asks
     /// (`Editable` for Editable(), `Enabled` for Enabled()) now; false is No, true leaves the field's own answer.
+    #[allow(clippy::too_many_arguments)]
     fn part_field_by_control(
         &mut self,
         st: &St,
@@ -155,64 +191,101 @@ impl Session {
         idx: usize,
         editable: bool,
         layout: &Layout,
+        no_flip: bool,
     ) -> Result<Option<bool>, Signal> {
-        let what = if editable { "Editable()" } else { "Enabled()" };
-        if self.part_in_group_with_state(host, idx) {
-            return unsupported(format!(
-                "{what} of a field on a part whose control has Editable or Enabled, inside a group that says Editable or \
-                 Enabled (BC applies the group's value too; not served)"
-            ));
-        }
-        let flips = self.part_flips(st, host, idx);
-        if !flips_measured(layout, &flips) {
-            let facts: Vec<&str> = flips.iter().map(|f| f.text()).collect();
-            return unsupported(format!(
-                "{what} of a field on a part whose control has Editable or Enabled, {} (not measured)",
-                facts.join(", ")
-            ));
-        }
         let value = self.prop_bool_now(host, idx, if editable { "editable" } else { "enabled" }, true)?;
-        let engine = self.engine();
-        let own_read_only =
-            matches!(page_of(&engine, st).controls[read].prop("editable"), Some(ir::PropVal::Lit(v)) if !is_true(v));
-        if layout.view && !layout.has_source && editable && value && !own_read_only {
+        if layout.view && !layout.has_source && editable && value {
+            let engine = self.engine();
+            let own_read_only = literal_false(page_of(&engine, st).controls[read].prop("editable"));
+            drop(engine);
+            // PartEditableMatrix.al `CardNoSrcLP_View` `EdLitTrue` `..N.` measures a field with its own literal
+            // `Editable = false`; any other read-only field answers as before.
+            if !own_read_only {
+                if self.part_read_control_read_only(st, read)? {
+                    return self.part_field_gate_unmeasured(st, editable);
+                }
+                return unsupported(
+                    "Editable() of a field on a part of a page without a source table opened for view, whose control's \
+                     Editable is true (BC answers the field's own Editable() Yes there; not served)",
+                );
+            }
+        }
+        // PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, `CardLnkCP_Base_HostNoRow`: every field of a CardPart that shows no
+        // row reads Editable() No, also behind no property (corpus PR 2169). Refused where the runner's own answer is Yes.
+        if editable
+            && value
+            && layout.card_part
+            && st.borrow().cursor == Cursor::None
+            && self.control_editable(st, read)?
+        {
             return unsupported(
-                "Editable() of a field on a part of a page without a source table opened for view, whose control's Editable \
-                 is true (BC answers the field's own Editable() Yes there; not served)",
+                "Editable() of a field on a CardPart that shows no row, whose part control's Editable is true (BC answers No \
+                 there; the runner's own answer is Yes)",
             );
         }
-        if !self.part_control_pinned(host, idx, layout, editable, flips.is_empty()) {
+        if !self.part_control_pinned(host, idx, layout, editable, no_flip) {
             assume(Assumption::PartFieldUnderPartControlProperty);
         }
         Ok((!value).then_some(false))
     }
 
-    /// Whether a group above part control `idx` of `host` says Editable or Enabled.
-    fn part_in_group_with_state(&self, host: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, host);
-        let mut at = page.controls[idx].parent;
-        while let Some(p) = at {
-            if page.controls[p].prop("editable").is_some() || page.controls[p].prop("enabled").is_some() {
-                return true;
-            }
-            at = page.controls[p].parent;
+    /// Whether control `read` of part `st` is read-only by its own Editable or that of a group, a repeater or the part page.
+    fn part_read_control_read_only(&mut self, st: &St, read: usize) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        if flag_denied(&self.engine(), object, "Editable")? {
+            return Ok(true);
         }
-        false
+        let mut at = Some(read);
+        while let Some(c) = at {
+            if !self.prop_bool_now(st, c, "editable", true)? {
+                return Ok(true);
+            }
+            at = page_of(&self.engine(), st).controls[c].parent;
+        }
+        Ok(false)
     }
 
-    /// The facts of `flips_measured` that hold for the part `st` that part control `idx` of `host` shows.
-    fn part_flips(&self, st: &St, host: &St, idx: usize) -> Vec<Flip> {
+    /// Whether a group above part control `idx` of `host` says false now for the property the read asks (`Editable` for
+    /// Editable(), `Enabled` for Enabled()).
+    fn host_group_denies(&mut self, host: &St, idx: usize, editable: bool) -> Result<bool, Signal> {
+        let name = if editable { "editable" } else { "enabled" };
+        let mut at = page_of(&self.engine(), host).controls[idx].parent;
+        while let Some(p) = at {
+            if !self.prop_bool_now(host, p, name, true)? {
+                return Ok(true);
+            }
+            at = page_of(&self.engine(), host).controls[p].parent;
+        }
+        Ok(false)
+    }
+
+    /// The facts of `flips_measured` that hold for the part `st` that part control `idx` of `host` shows, read with
+    /// Editable() (`editable`) or Enabled().
+    fn part_flips(&mut self, st: &St, host: &St, idx: usize, editable: bool) -> Result<Vec<Flip>, Signal> {
+        let other = if editable { "enabled" } else { "editable" };
+        let (mut group, mut group_other_false) = (false, false);
+        let mut at = page_of(&self.engine(), host).controls[idx].parent;
+        while let Some(p) = at {
+            let engine = self.engine();
+            let control = &page_of(&engine, host).controls[p];
+            group |= control.prop("editable").is_some() || control.prop("enabled").is_some();
+            at = control.parent;
+            drop(engine);
+            group_other_false |= !self.prop_bool_now(host, p, other, true)?;
+        }
         let engine = self.engine();
         let h = host.borrow();
         let host_no_row = self.has_source(host) && h.cursor == Cursor::None;
-        [
+        let object = h.object as usize;
+        Ok([
             (Flip::ModeSwitched, h.mode_switched_since_open),
-            // A page's Editable takes no expression (BePartEditableExpr.al:14); any value counts.
+            // A page's Editable takes no expression (BePartEditableExpr.al:14); `Editable = true` is measured as no flip
+            // (PartEditableFlips.al `HostEdOn`).
             (
                 Flip::HostNotEditable,
-                effective_prop(&engine, h.object as usize, "Editable").map_or(true, |v| v.is_some()),
+                flag_denied(&engine, object, "Editable").unwrap_or(true),
             ),
+            (Flip::HostLockedByCode, h.editable_off),
             (
                 Flip::ExtensionPart,
                 page_of(&engine, host).controls[idx].owner.is_some(),
@@ -220,10 +293,12 @@ impl Session {
             (Flip::HostOnNoRow, host_no_row),
             // A linked part of a host on no row is on no row too: one flip.
             (Flip::PartOnNoRow, !host_no_row && st.borrow().cursor == Cursor::None),
+            (Flip::GroupTrue, group && !group_other_false),
+            (Flip::GroupOtherFalse, group_other_false),
         ]
         .into_iter()
         .filter_map(|(f, on)| on.then_some(f))
-        .collect()
+        .collect())
     }
 
     /// Whether the cell is the pinned one (see the module header): no assumption.
@@ -231,15 +306,11 @@ impl Session {
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[idx];
         let (ed, en) = (control.prop("editable"), control.prop("enabled"));
-        let literal_false = |p: Option<&ir::PropVal>| matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v));
-        // ReadOnlyPartSetValue: the literal `Editable = false` alone, read with Editable(), on any part control.
-        if editable && literal_false(ed) && en.is_none() {
-            return true;
-        }
         if !layout.pinned || layout.view || !no_flip {
             return false;
         }
-        // BePartEditableExpr.al: a page variable alone in Editable, in Enabled or in both, or the literal `Editable = false`.
+        // BePartEditableExpr.al: a page variable alone in Editable, in Enabled or in both, or the literal `Editable = false`
+        // read with Enabled() (`H1-lit-enabled` Yes).
         let object = control.owner.unwrap_or(host.borrow().object as usize);
         let variable = |p: Option<&ir::PropVal>| -> Option<String> {
             let Some(ir::PropVal::Routine(r)) = p else { return None };
@@ -252,7 +323,7 @@ impl Session {
             names.bound('V').map(str::to_string)
         };
         let var = match (ed, en) {
-            (Some(_), None) if literal_false(ed) => return true,
+            (Some(_), None) if literal_false(ed) => return !editable,
             (Some(_), None) => variable(ed),
             (None, Some(_)) => variable(en),
             (Some(_), Some(_)) => variable(ed).filter(|v| variable(en).as_ref() == Some(v)),
@@ -261,8 +332,8 @@ impl Session {
         var.is_some_and(|v| self.set_only_on_get_record(host, &v))
     }
 
-    /// Whether the only code of `host` is its OnAfterGetRecord setting Boolean page variable `var` from a field of Rec, as
-    /// the pin's host has it (BePartEditableExpr.al:147-153).
+    /// Whether `host` has the page properties of the pin's host and its only code is its OnAfterGetRecord setting Boolean
+    /// page variable `var` from a field of Rec, as the pin's host has it (BePartEditableExpr.al:97-153).
     fn set_only_on_get_record(&self, host: &St, var: &str) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
@@ -272,6 +343,9 @@ impl Session {
         };
         // AL names are case-insensitive: compared in lower case.
         let lower = |l: Vec<String>| -> Vec<String> { l.into_iter().map(|l| l.to_lowercase()).collect() };
+        let props = engine.program.objects[object].properties.len();
+        let mut properties = lower(lines[..props.min(lines.len())].to_vec());
+        properties.sort();
         let code = lower(
             lines
                 .into_iter()
@@ -279,7 +353,15 @@ impl Session {
                 .collect(),
         );
         let mut names = pinned_body::Names::default();
-        names.line_is(&var.to_lowercase(), "«V»")
+        names.lines_are(
+            &properties,
+            &[
+                "applicationarea = all",
+                "pagetype = card",
+                "sourcetable = \"«T»\"",
+                "usagecategory = none",
+            ],
+        ) && names.line_is(&var.to_lowercase(), "«V»")
             && names.lines_are(&code, &["trigger onaftergetrecord: begin «V» := rec.\"«F»\"; end"])
             && pinned_body::object_code_lines(&engine.program, object, &mut callees)
                 .is_some_and(|l| names.lines_are(&lower(l), &["var «V»: boolean"]))
@@ -336,16 +418,34 @@ impl Session {
     }
 }
 
-/// Whether the probes measure `flips` on `layout`: none on every layout, in either mode; one on the pinned layout, opened for
-/// edit, or the Edit or View action there (PartEditableMatrix.al `HostEdOff_Action`, `Extension_Actions`,
-/// `Pinned_OpenViewThenEdit`, `Pinned_OpenEditThenView`, `Pinned_HostOnNoRow`, `Pinned_PartOnNoRow`); a host on no row
-/// also on a Card with an unlinked ListPart (`Unlinked_HostOnNoRow`).
+/// Whether `p` is the literal false.
+fn literal_false(p: Option<&ir::PropVal>) -> bool {
+    matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
+}
+
+/// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the
+/// pinned layout opened for edit: a part control a page extension adds, a group that says false for the property the read
+/// does not ask (`Extension_Actions`, `GrpEdOff_Action`, `GrpEnOff_Action`); a host on no row also on a Card with an
+/// unlinked ListPart (`Unlinked_HostOnNoRow`). On the hosts of PartEditableFlips.al (`Layout::flipped`): the Edit or View
+/// action alone or with one other flip, in either mode; else one or two of a page that says `Editable = false`, a group
+/// whose Editable and Enabled are true, a host on no row and a part on no row, opened for edit. The Edit action of a page
+/// without a source table or with `Editable = false` is no cell: BC has no such action and raises (PartEditableFlips.al,
+/// header).
 fn flips_measured(layout: &Layout, flips: &[Flip]) -> bool {
+    use Flip::*;
+    let edit = !layout.view;
+    let flippable = |f: &Flip| matches!(f, HostNotEditable | GroupTrue | HostOnNoRow | PartOnNoRow);
+    let edit_action = edit && flips.contains(&ModeSwitched);
     match flips {
         [] => true,
-        [Flip::ModeSwitched] => layout.pinned,
-        [Flip::HostOnNoRow] => layout.card_list_with_source && !layout.view,
-        [_] => layout.pinned && !layout.view,
+        _ if edit_action && (!layout.has_source || flips.contains(&HostNotEditable)) => false,
+        [ExtensionPart] | [GroupOtherFalse] => layout.pinned && edit,
+        [HostOnNoRow] if layout.card_list_with_source && edit => true,
+        _ if !layout.flipped => false,
+        [ModeSwitched] => true,
+        [ModeSwitched, f] => flippable(f),
+        [f] => edit && flippable(f),
+        [f, g] => edit && flippable(f) && flippable(g),
         _ => false,
     }
 }

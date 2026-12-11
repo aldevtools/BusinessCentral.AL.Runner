@@ -124,11 +124,14 @@ page 50718 "NPX Card CardPart"
     var Reason: Text[100];
 }
 
-// The pinned shape: a Card with a source table, a linked ListPart, Editable = Flag set in OnAfterGetRecord.
+// The pinned shape: a Card with a source table and the pin's page properties, a linked ListPart, Editable = Flag set in
+// OnAfterGetRecord.
 page 50719 "NPX Head Card"
 {
     PageType = Card;
     SourceTable = "NPX Head";
+    ApplicationArea = All;
+    UsageCategory = None;
     layout
     {
         area(Content)

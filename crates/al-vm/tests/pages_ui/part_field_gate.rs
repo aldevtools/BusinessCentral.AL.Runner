@@ -1,6 +1,7 @@
 //! What a part control's Editable and Enabled say about the fields and actions of its part (al-vm `pages/part_field_gate.rs`,
-//! al-runner issue 10709, review round 1 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs 2143
-//! and 2161 pass flagged, and what no probe measures is refused.
+//! al-runner issue 10709, review rounds 1 and 2 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
+//! 2143, 2161 and 2166 pass flagged, a cell where BC is measured to differ from the runner's own answer is refused, and
+//! every other cell answers as before.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -21,10 +22,19 @@ page 51701 "PG Lines"
     layout { area(Content) { repeater(Rows) { field(Info; Rec.Info) { } field(Code; Rec.Code) { Editable = false; } } } }
     actions { area(Processing) { action(Mark) { trigger OnAction() begin end; } } }
 }
+page 51708 "PG Lines Locked"
+{
+    PageType = ListPart;
+    SourceTable = "PG Line";
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(Info; Rec.Info) { } } } }
+}
 page 51702 "PG Pinned"
 {
     PageType = Card;
     SourceTable = "PG Head";
+    ApplicationArea = All;
+    UsageCategory = None;
     layout
     {
         area(Content)
@@ -58,6 +68,7 @@ page 51704 "PG Grouped"
         {
             field(No; Rec."No.") { }
             group(G) { Editable = false; part(Ed; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
+            group(T) { Editable = true; part(Lit; "PG Lines") { SubPageLink = Head = field("No."); Editable = false; } part(EdT; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } }
         }
     }
     trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
@@ -66,7 +77,7 @@ page 51704 "PG Grouped"
 page 51705 "PG Sourceless"
 {
     PageType = Card;
-    layout { area(Content) { part(Ed; "PG Lines") { Editable = Flag; } } }
+    layout { area(Content) { part(Ed; "PG Lines") { Editable = Flag; } part(Lit; "PG Lines") { Editable = false; } part(EdLocked; "PG Lines Locked") { Editable = Flag; } } }
     actions { area(Processing) { action(Open) { trigger OnAction() begin Flag := true; end; } } }
     var Flag: Boolean;
 }
@@ -75,6 +86,48 @@ page 51706 "PG Sourceless Locked"
     PageType = Card;
     Editable = false;
     layout { area(Content) { part(En; "PG Lines") { Enabled = Flag; } } }
+    var Flag: Boolean;
+}
+page 51709 "PG Pinned Modify Off"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    ApplicationArea = All;
+    UsageCategory = None;
+    ModifyAllowed = false;
+    layout { area(Content) { field(No; Rec."No.") { } part(Ed; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } } }
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
+    var Flag: Boolean;
+}
+page 51710 "PG Pinned Editable"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    Editable = true;
+    layout { area(Content) { field(No; Rec."No.") { } part(Ed; "PG Lines") { SubPageLink = Head = field("No."); Editable = Flag; } } }
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
+    var Flag: Boolean;
+}
+page 51711 "PG Unlinked"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(Ed; "PG Lines") { Editable = Flag; } part(En; "PG Lines") { Enabled = Flag; } } }
+    actions { area(Processing) { action(Open) { trigger OnAction() begin Flag := true; end; } } }
+    var Flag: Boolean;
+}
+page 51712 "PG Line Card"
+{
+    PageType = CardPart;
+    SourceTable = "PG Line";
+    layout { area(Content) { field(Info; Rec.Info) { } field(Code; Rec.Code) { Editable = false; } } }
+}
+page 51713 "PG Card Part Host"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(Ed; "PG Line Card") { SubPageLink = Head = field("No."); Editable = Flag; } } }
+    trigger OnAfterGetRecord() begin Flag := Rec.Open; end;
     var Flag: Boolean;
 }
 
@@ -87,6 +140,7 @@ codeunit 51707 T
     begin
         H."No." := 'H1'; H.Insert();
         H."No." := 'H2'; H.Open := true; H.Insert();
+        H."No." := 'H3'; H.Open := true; H.Insert();
         L.Head := 'H1'; L."Line No." := 1; L.Insert();
         L.Head := 'H2'; L."Line No." := 1; L.Insert();
     end;
@@ -101,6 +155,15 @@ codeunit 51707 T
         R := Format(P.Ed.Info.Editable()) + Format(P.Ed.Info.Enabled()) + Format(P.En.Info.Editable()) + Format(P.En.Info.Enabled());
         P.GoToKey('H2');
         exit(R + Format(P.Ed.Info.Editable()) + Format(P.En.Info.Enabled()) + Format(P.Ed.Code.Editable()));
+    end;
+
+    procedure PinnedModifyOff(): Boolean
+    var
+        P: TestPage "PG Pinned Modify Off";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Ed.Info.Editable());
     end;
 
     procedure PinnedLayoutOtherExpressions(): Text
@@ -131,12 +194,82 @@ codeunit 51707 T
         exit(P.En.Mark.Enabled());
     end;
 
-    procedure Grouped(): Boolean
+    procedure PartActionUnmeasured(): Boolean
+    var
+        P: TestPage "PG Unlinked";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H1');
+        P.Edit().Invoke();
+        exit(P.En.Mark.Enabled());
+    end;
+
+    procedure GroupedFalse(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure GroupedTrue(): Boolean
     var
         P: TestPage "PG Grouped";
     begin
         Seed();
         P.OpenEdit(); P.GoToKey('H2');
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure GroupedEnabled(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H1');
+        exit(P.Ed.Info.Enabled());
+    end;
+
+    procedure GroupTrueLiteral(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H3');
+        exit(P.Lit.Info.Editable());
+    end;
+
+    procedure GroupTrueThreeFlips(): Boolean
+    var
+        P: TestPage "PG Grouped";
+        H: Record "PG Head";
+    begin
+        Seed();
+        H.DeleteAll();
+        P.OpenView();
+        P.Edit().Invoke();
+        exit(P.EdT.Info.Editable());
+    end;
+
+    procedure SourcelessEmptyLiteral(): Boolean
+    var
+        P: TestPage "PG Sourceless";
+        L: Record "PG Line";
+    begin
+        Seed();
+        L.DeleteAll();
+        P.OpenEdit();
+        exit(P.Lit.Info.Editable());
+    end;
+
+    procedure SourcelessEditThenView(): Boolean
+    var
+        P: TestPage "PG Sourceless";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.View().Invoke();
         exit(P.Ed.Info.Editable());
     end;
 
@@ -148,6 +281,24 @@ codeunit 51707 T
         P.OpenView();
         P.Edit().Invoke();
         exit(P.Ed.Info.Editable());
+    end;
+
+    procedure EmptyCardPart(): Boolean
+    var
+        P: TestPage "PG Card Part Host";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H3');
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure EmptyCardPartFalse(): Boolean
+    var
+        P: TestPage "PG Card Part Host";
+    begin
+        Seed();
+        P.OpenEdit(); P.GoToKey('H3');
+        exit(P.Ed.Code.Editable());
     end;
 
     procedure SourcelessLocked(): Boolean
@@ -186,6 +337,37 @@ codeunit 51707 T
         exit(P.Ed.Info.Editable());
     end;
 
+    procedure PinnedEditableEmptyPartViewThenEdit(): Boolean
+    var
+        P: TestPage "PG Pinned Editable";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H3');
+        P.Edit().Invoke();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure UnlinkedViewThenEdit(): Boolean
+    var
+        P: TestPage "PG Unlinked";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H1');
+        P.Edit().Invoke();
+        P.Open.Invoke();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure UnlinkedViewThenEditFalse(): Boolean
+    var
+        P: TestPage "PG Unlinked";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H1');
+        P.Edit().Invoke();
+        exit(P.Ed.Info.Editable());
+    end;
+
     procedure SourcelessViewTrue(): Boolean
     var
         P: TestPage "PG Sourceless";
@@ -206,6 +388,16 @@ codeunit 51707 T
         exit(P.Ed.Code.Editable());
     end;
 
+    procedure SourcelessViewPartPageReadOnly(): Boolean
+    var
+        P: TestPage "PG Sourceless";
+    begin
+        Seed();
+        P.OpenView();
+        P.Open.Invoke();
+        exit(P.EdLocked.Info.Editable());
+    end;
+
     procedure SourceViewTrue(): Boolean
     var
         P: TestPage "PG Pinned";
@@ -216,6 +408,13 @@ codeunit 51707 T
     end;
 }
 "#;
+
+/// Runs `proc` of codeunit T: its answer, and the assumptions it took.
+fn run_hits(proc: &str) -> (Result<Value, Signal>, Vec<Assumption>) {
+    take_hits();
+    let r = run_in(SRC, "T", proc);
+    (r, take_hits())
+}
 
 /// Runs `proc` of codeunit T: its answer, and whether it took assumption part-field-under-part-control-property.
 fn run(proc: &str) -> (Result<Value, Signal>, bool) {
@@ -232,8 +431,14 @@ fn refused(proc: &str, why: &str) {
     );
 }
 
-// The pin's cells: the reporter's host (a Card with a source table, linked ListParts, OpenEdit), the variable alone in the
-// property, set by OnAfterGetRecord from Rec (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates
+fn answers(proc: &str, want: bool, flagged: bool) {
+    let (r, f) = run(proc);
+    assert!(matches!(r, Ok(Value::Boolean(b)) if b == want), "{proc}: {r:?}");
+    assert_eq!(f, flagged, "{proc}: flagged");
+}
+
+// The pin's cells: the reporter's host (a Card with a source table, linked ListParts, OpenEdit, the pin's page properties),
+// the variable alone in the property, set by OnAfterGetRecord from Rec (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates
 // `H1-ed-editable` No, `H1-ed-enabled` Yes, `H1-en-editable` Yes, `H1-en-enabled` No;
 // corpus:"LT BE Part Editable Tests"/PartEditableExpr_HostMoves_ControlStatesFollow `next-ed-editable` Yes). A field that
 // says Editable = false itself stays No. No assumption.
@@ -244,6 +449,13 @@ fn the_pinned_cells_pass_clean() {
     assert!(!flagged);
 }
 
+// Review round 2, HIGH 4: a host with a page property the pin's host does not have (`ModifyAllowed = false`) is no pinned
+// cell: flagged.
+#[test]
+fn a_host_with_other_page_properties_is_flagged() {
+    answers("PinnedModifyOff", false, true);
+}
+
 // Review round 1, HIGH 1: another expression, the literal Editable = false beside an Enabled expression, or a variable another
 // code sets is no pinned cell, also on the pinned layout. Corpus PR 2161 measures them (PartEditableMatrix.al
 // `CardLnkLP_Validate` `EdNot`, `EdRec`, `EdLitEnVar`; `CardLnkLP_Action` `EdVar` `Y...` after OpenAll): flagged.
@@ -252,55 +464,96 @@ fn other_expressions_and_setters_on_the_pinned_layout_are_flagged() {
     let (r, flagged) = run("PinnedLayoutOtherExpressions");
     assert_eq!(al_testkit::text(r), "YesNoNo");
     assert!(flagged);
-    let (r, flagged) = run("PinnedLayoutActionSetter");
-    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
-    assert!(flagged);
+    answers("PinnedLayoutActionSetter", true, true);
 }
 
 // Review round 1, HIGH 4: an action of the part reads Enabled() Yes behind a false Enabled expression (PartEditableMatrix.al,
-// `Mark` Yes in every read): flagged.
+// `Mark` Yes in every read): flagged. Review round 2, HIGH 3: on a flip no probe measures for its layout (the Edit action on a
+// Card with an unlinked ListPart) it answers as before: a false Enabled expression is refused.
 #[test]
-fn an_action_of_the_part_answers_by_itself() {
-    let (r, flagged) = run("PartAction");
+fn an_action_of_the_part_answers_by_itself_where_measured() {
+    answers("PartAction", true, true);
+    refused("PartActionUnmeasured", "Enabled expression that is false (not pinned)");
+}
+
+// Review round 2, HIGH 1: the literal `Editable = false` alone, read with Editable(), is pinned on any part control
+// (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`): No inside a group and on a part on no row, clean.
+#[test]
+fn the_literal_editable_false_answers_no_before_any_other_fact() {
+    answers("GroupTrueLiteral", false, false);
+    answers("SourcelessEmptyLiteral", false, false);
+}
+
+// A group of the host that says Editable = false: BC answers No for the part's fields (PartEditableMatrix.al
+// `GrpEdOff_Action`). Behind a part control that says No too: No. Behind one that says Yes the runner's own answer leaves the
+// group out: refused. A group's Editable does not decide Enabled() (`GrpEdOff_Action` `.N..` with Flag false).
+#[test]
+fn a_host_group_that_says_false_answers_no_or_is_refused() {
+    let (r, hits) = run_hits("GroupedFalse");
+    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
+    assert!(hits.contains(&Assumption::PartFieldUnderPartControlProperty));
+    refused("GroupedTrue", "inside a group of the host that says Editable = false");
+    answers("GroupedEnabled", true, true);
+}
+
+// PartEditableFlips.al: on its hosts one flip and two flips at once are measured; the part control decides as without them.
+// The View action on a Card without a source table (`CardNoSrcLP_Base_ViewAction` `EdVar` `N...`), a page that says
+// Editable = false (`CardNoSrcLP_HostEdOff_Action` `EnVar` `.N..`), the Edit action on the pinned layout and on its host on no
+// row (`CardLnkLP_Base_EditAction`, `CardLnkLP_Base_HostNoRowEdit`), a page that says Editable = true with the Edit action on
+// a part on no row (review round 2, HIGH 2: `Editable = true` is no flip; `CardLnkLP_HostEdOn_EditAction`,
+// `CardLnkLP_Base_EmptyPartEdit`): flagged.
+#[test]
+fn one_or_two_flips_on_the_flipped_hosts_are_served() {
+    answers("SourcelessEditThenView", false, true);
+    answers("SourcelessLocked", false, true);
+    answers("PinnedViewThenEdit", false, true);
+    answers("PinnedHostOnNoRow", false, true);
+    answers("PinnedHostOnNoRowViewThenEdit", false, true);
+    answers("PinnedEditableEmptyPartViewThenEdit", true, true);
+}
+
+// Review round 2, HIGH 1: a flip no probe measures for its layout answers as before this change: a true expression is taken
+// as no property (assumption part-field-under-true-part-expression), a false one is refused. The Edit action on a Card with
+// an unlinked ListPart; three flips at once (a group that says Editable = true, the Edit action, a host on no row).
+#[test]
+fn unmeasured_flips_answer_as_before() {
+    let (r, hits) = run_hits("UnlinkedViewThenEdit");
     assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
-    assert!(flagged);
-}
-
-// Review round 1, HIGH 5: a group that says Editable above the part control (BC applies it too, PartEditableMatrix.al
-// `GrpEdOff_Action`), the Edit action and a page that says Editable off the pinned layout: refused.
-#[test]
-fn unmeasured_containers_and_flips_are_refused() {
-    refused("Grouped", "inside a group");
-    refused("SourcelessViewThenEdit", "after the Edit or View action");
-    refused("SourcelessLocked", "on a page that says Editable");
-}
-
-// Review round 1, HIGH 3 and 5: one flip on the pinned layout is measured (PartEditableMatrix.al `Pinned_OpenViewThenEdit`,
-// `Pinned_HostOnNoRow` EdVar `N...`): flagged. Two at once are not: refused.
-#[test]
-fn one_flip_on_the_pinned_layout_is_served_two_are_refused() {
-    for proc in ["PinnedViewThenEdit", "PinnedHostOnNoRow"] {
-        let (r, flagged) = run(proc);
-        assert!(matches!(r, Ok(Value::Boolean(false))), "{proc}: {r:?}");
-        assert!(flagged, "{proc}");
-    }
+    assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
+    assert!(!hits.contains(&Assumption::PartFieldUnderPartControlProperty));
     refused(
-        "PinnedHostOnNoRowViewThenEdit",
-        "after the Edit or View action, on a host that shows no row",
+        "UnlinkedViewThenEditFalse",
+        "Editable expression that is false (not pinned)",
     );
+    refused("GroupTrueThreeFlips", "Editable expression that is false (not pinned)");
+    // A page without a source table has no Edit action on BC (PartEditableFlips.al, header): no cell, as before.
+    refused(
+        "SourcelessViewThenEdit",
+        "Editable expression that is false (not pinned)",
+    );
+}
+
+// PartEditableFlips.al `CardLnkCP_Base_EmptyPart`: every field of a CardPart that shows no row reads Editable() No, also
+// behind a part control that says Yes. The runner's own answer is Yes there: refused. A field that is read-only itself reads
+// No either way: flagged.
+#[test]
+fn an_empty_card_part_refuses_where_its_own_answer_differs() {
+    refused("EmptyCardPart", "on a CardPart that shows no row");
+    answers("EmptyCardPartFalse", false, true);
 }
 
 // Review round 1, HIGH 6: on a page without a source table opened for view, a true Editable leaves the field's own answer,
 // Yes on BC (PartEditableMatrix.al `CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`) and No here: refused. A field that says
-// Editable = false itself reads No there (`..N` in the same cell), its own answer. On a host with a source table every part
-// field reads No in view mode (`CardLnkLP_ViewOnOpen` `EdVar` `N...`), its own answer here too: flagged.
+// Editable = false itself reads No there (`..N` in the same cell), its own answer: flagged. Review round 2, HIGH 1: a field
+// read-only through its part page answers as before (No, assumption part-field-under-true-part-expression). On a host with a
+// source table every part field reads No in view mode (`CardLnkLP_ViewOnOpen` `EdVar` `N...`), its own answer here too:
+// flagged.
 #[test]
 fn open_view_refuses_only_the_reads_whose_own_answer_differs() {
     refused("SourcelessViewTrue", "without a source table opened for view");
-    let (r, flagged) = run("SourcelessViewOwnReadOnly");
+    answers("SourcelessViewOwnReadOnly", false, true);
+    let (r, hits) = run_hits("SourcelessViewPartPageReadOnly");
     assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(flagged);
-    let (r, flagged) = run("SourceViewTrue");
-    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(flagged);
+    assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
+    answers("SourceViewTrue", false, true);
 }
