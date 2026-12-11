@@ -75,6 +75,7 @@ impl Session {
             after: self.store.change_counter(),
             bulk: None,
             through_recordref: self.through_recordref,
+            failed_insert_source_version: None,
             bulk_shape,
             by,
             changed,

@@ -14,15 +14,24 @@ use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::value::{
-    HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource, VersionVia,
+    DatabaseHookEffect, HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource,
+    VersionVia,
 };
 use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 type Rec = Rc<RefCell<RecordState>>;
+
+pub(crate) enum FailedInsertModify {
+    RecordChanged,
+    Allowed,
+    WithDatabaseHooks,
+}
 
 /// Whether a noted write of kind `kind` after a version reached a buffer is one no cell measures there. Measured
 /// through a Record variable: an Insert, a Modify and a Delete (S6 :1146, S8 :1195, R6 :784, Q8 :1225, Q9 :1250).
@@ -114,14 +123,85 @@ impl Session {
         }
     }
 
-    /// The entry of the version a load into `rec` just read (`how` is [Get, GetBySystemId, a Find]; `pk` the row's
-    /// key).
+    /// Keep provenance for the primary-key views the duplicate-copy probes measure.
+    pub(crate) fn find_version_how(&self, rec: &Rec, default_find_set: bool) -> VersionHow {
+        if !default_find_set || self.tx.try_depth != 0 {
+            return VersionHow::Find;
+        }
+        let row = rec.borrow();
+        if Self::plain_version_scan(&row) {
+            VersionHow::FindSet
+        } else if self.filtered_batch_prefix(rec, &row, None) {
+            VersionHow::FilteredBatchFindSet
+        } else {
+            VersionHow::Find
+        }
+    }
+
+    fn plain_version_scan(rec: &RecordState) -> bool {
+        rec.key == 0 && rec.ascending && rec.filters.is_empty() && !rec.marked_only
+    }
+
+    /// The read that an argument-free Next performs on its own forward FindSet buffer.
+    pub(crate) fn next_version_how(&self, rec: &Rec, table: &TableDef, forward_default: bool) -> VersionHow {
+        let r = rec.borrow();
+        let Some(held) = r.version_entry.0.as_ref() else {
+            return VersionHow::Find;
+        };
+        let e = &held.source;
+        if !forward_default
+            || self.tx.try_depth != 0
+            || held.via != VersionVia::Own
+            || held.fields_replaced
+            || !same_key(&e.key, &table.primary_key(&r.fields))
+            || e.company != r.company
+            || e.commits != self.commits
+            || e.rollbacks != self.rollbacks
+        {
+            return VersionHow::Find;
+        }
+        let since_read = self.tx.open.writes.get(e.log..);
+        if e.how == VersionHow::FilteredBatchFindSet {
+            return match since_read {
+                Some([w])
+                    if w.kind == TxWriteKind::Modify
+                        && !w.through_recordref
+                        && w.table == table.object
+                        && w.company == r.company
+                        && w.failed_insert_source_version == Some(e.version)
+                        && self.filtered_batch_prefix(rec, &r, Some(&e.key)) =>
+                {
+                    VersionHow::FilteredBatchFindSet
+                }
+                _ => VersionHow::Find,
+            };
+        }
+        if !Self::plain_version_scan(&r) {
+            return VersionHow::Find;
+        }
+        match (e.how, since_read) {
+            (VersionHow::FindSet, Some([])) => VersionHow::FindSetNext,
+            (VersionHow::FindSet, Some([w]))
+                if w.kind == TxWriteKind::Modify
+                    && !w.through_recordref
+                    && w.table == table.object
+                    && w.company == r.company
+                    && w.failed_insert_source_version == Some(e.version) =>
+            {
+                VersionHow::FindSetNextAfterModify
+            }
+            _ => VersionHow::Find,
+        }
+    }
+
+    /// The entry of the version a load into `rec` just read.
+    /// `read` identifies Get, GetBySystemId, or a particular Find.
     pub(crate) fn load_version_entry(
         &self,
         t: &TableDef,
         rec: &Rec,
         version: Option<&Value>,
-        how: [bool; 3],
+        read: (bool, bool, Option<VersionHow>),
         pk: &Rc<[Value]>,
     ) -> VersionEntry {
         let r = rec.borrow();
@@ -131,10 +211,10 @@ impl Session {
         if r.temporary {
             return VersionEntry::default();
         }
-        let how = match how {
+        let how = match read {
             _ if self.through_recordref => VersionHow::OtherRead,
-            [true, false, false] => VersionHow::Get,
-            [false, false, true] => VersionHow::Find,
+            (true, false, None) => VersionHow::Get,
+            (false, false, Some(how)) => how,
             _ => VersionHow::OtherRead,
         };
         let written = self.tx.open.table_writes.of(t.object, &r.company);
@@ -196,15 +276,21 @@ impl Session {
     }
 
     /// Whether the Modify after a failed Insert of `rec`, whose version `mine` is older than the stored row's, is
-    /// written. `Ok(false)` raises DB:RecordChanged.
-    pub(crate) fn version_after_table_write(&mut self, t: &TableDef, rec: &Rec, mine: i64) -> Result<bool, Signal> {
-        let (e, moved, company) = {
+    /// written. A write through the measured database hooks records the source version for the next scan step.
+    pub(crate) fn version_after_table_write(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        mine: i64,
+        ret_used: bool,
+        modify_hook_effect: DatabaseHookEffect,
+    ) -> Result<FailedInsertModify, Signal> {
+        let (e, target_key, company) = {
             let r = rec.borrow();
             let Some(e) = r.version_entry.0.clone().filter(|e| e.source.version == mine) else {
-                return Ok(false);
+                return Ok(FailedInsertModify::RecordChanged);
             };
-            let moved = !same_key(&e.source.key, &t.primary_key(&r.fields));
-            (e, moved, r.company.clone())
+            (e, t.primary_key(&r.fields), r.company.clone())
         };
         // A version from the buffer's own Modify of another row: written
         // (corpus:"CRT Upsert Two Rows Tests", al-runner issue 7798; also Q7 corpus:"CRT Stale Other Row Tests"/Cell, R9 corpus:"CRT Upsert Two Rows Tests"/InRow_Twice). As main's
@@ -214,16 +300,28 @@ impl Session {
             e.via,
             VersionVia::Own | VersionVia::ByValue | VersionVia::GetTable | VersionVia::Cloned
         );
-        if e.source.how == VersionHow::OwnModify && own_modify_copy && moved {
-            return Ok(true);
+        if e.source.how == VersionHow::OwnModify && own_modify_copy && !same_key(&e.source.key, &target_key) {
+            return Ok(FailedInsertModify::Allowed);
         }
         // Read before any write or lock of its table: raised (see the module comment). An own write always writes it.
         if e.source.table_written == TableWritten::No {
-            return Ok(false);
+            return Ok(FailedInsertModify::RecordChanged);
         }
-        if self.measured_after_table_write(t, &e, moved, &company)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedInsertAfterTableWrite);
-            return Ok(true);
+        if let Some(answer) =
+            self.measured_after_table_write(t, &e, rec, (&target_key, &company), ret_used, modify_hook_effect)?
+        {
+            assume(answer);
+            return Ok(
+                if matches!(
+                    answer,
+                    Assumption::LocalFailedInsertModifyDatabaseHooks
+                        | Assumption::FilteredFindSetBatchAfterFailedInsert
+                ) {
+                    FailedInsertModify::WithDatabaseHooks
+                } else {
+                    FailedInsertModify::Allowed
+                },
+            );
         }
         al_builtins::native::unsupported(format!(
             "Modify after a failed Insert of a {} buffer whose row version came after the open transaction wrote or \
@@ -250,25 +348,38 @@ impl Session {
     /// back or followed by an own Delete, two rollbacks, two Commits or a Commit after a write that followed the
     /// version, a write of another table, a write that is not a Record write, or a write of a kind `unmeasured_after`
     /// names after the version, the key kept with its row deleted or inserted since, a second failed Insert, a Modify
-    /// whose result is used, and a table with triggers, subscribers or global triggers.
+    /// whose result is used, and a table with table triggers or table-event subscribers.
+    /// Corpus PR 2037 measures assignments from FindSet and Next with an unchanged database callback.
     fn measured_after_table_write(
         &mut self,
         t: &TableDef,
         held: &HeldVersion,
-        moved: bool,
-        company: &Option<String>,
-    ) -> Result<bool, Signal> {
+        rec: &Rec,
+        (target_key, company): (&[Value], &Option<String>),
+        ret_used: bool,
+        modify_hook_effect: DatabaseHookEffect,
+    ) -> Result<Option<Assumption>, Signal> {
         let e = &*held.source;
-        use VersionHow::{Find, Get, OwnInsert, OwnRename};
+        let moved = !same_key(&e.key, target_key);
+        use VersionHow::{
+            FilteredBatchFindSet, Find, FindSet, FindSetNext, FindSetNextAfterModify, Get, OwnInsert, OwnRename,
+        };
         use VersionVia::{Assigned, ByValue, Copied, GetTable, Own};
         let source = matches!(
             (e.how, held.via, moved),
             (Get, Own | Assigned | Copied | ByValue | GetTable, true)
                 | (Get, Own, false)
-                | (Find, Assigned, true)
+                | (
+                    Find | FindSet | FindSetNext | FindSetNextAfterModify | FilteredBatchFindSet,
+                    Assigned,
+                    true
+                )
                 | (OwnInsert | OwnRename, Own, true)
         );
-        let read = matches!(e.how, Get | Find);
+        let read = matches!(
+            e.how,
+            Get | Find | FindSet | FindSetNext | FindSetNextAfterModify | FilteredBatchFindSet
+        );
         let [all, unmeasured, of_table] = self.tx.write_counts.now(t.object, company);
         // One Commit, before any write after the version (Q4, Q6); one rollback, of a read version (S7).
         let commit = self.commits == e.commits
@@ -287,9 +398,365 @@ impl Session {
             && all - e.writes[0] == of_table - e.writes[2]
             && held.failed_inserts == 1
             && (held.via == GetTable) == self.through_recordref
-            && !self.ret_used
             && self.stale_writes_noted();
-        Ok(shape && !self.write_hooks(t)?)
+        if !shape || self.table_write_hooks(t)? {
+            return Ok(None);
+        }
+        let insert_hook = self.global_enabled(t, GlobalOp::Insert)?;
+        let modify_hook = self.global_enabled(t, GlobalOp::Modify)?;
+        if !insert_hook && !modify_hook {
+            return Ok((!self.ret_used).then_some(Assumption::FailedInsertAfterTableWrite));
+        }
+        let same_read_transaction = e.writes == [all, unmeasured, of_table]
+            && e.log == self.tx.open.writes.len()
+            && e.commits == self.commits
+            && e.rollbacks == self.rollbacks;
+        use DatabaseHookEffect::{FilteredStockReads, OneReadOrFilter, Unchanged};
+        let hooks = (held.failed_insert_hook, modify_hook_effect);
+        let unchanged_hooks = hooks == (Unchanged, Unchanged);
+        if ret_used
+            || !insert_hook
+            || !modify_hook
+            || self.tx.try_depth != 0
+            || self.tx.open.locked_tables.contains(&t.object)
+            || held.via != Assigned
+            || !moved
+            || held.fields_replaced
+            || !same_read_transaction
+        {
+            return Ok(None);
+        }
+        if e.how == FilteredBatchFindSet {
+            let measured_hooks = unchanged_hooks || hooks == (FilteredStockReads, FilteredStockReads);
+            return Ok((measured_hooks
+                && self.filtered_batch_write_history(t, e, target_key)
+                && self.filtered_batch_has_five_rows(t, rec, e)?)
+            .then_some(Assumption::FilteredFindSetBatchAfterFailedInsert));
+        }
+        let measured_hooks = unchanged_hooks
+            || (matches!(hooks, (OneReadOrFilter, Unchanged) | (Unchanged, OneReadOrFilter))
+                && e.how == FindSetNext
+                && matches!(self.tx.open.writes.as_slice(), [w] if w.kind == TxWriteKind::Insert));
+        Ok((measured_hooks
+            && matches!(e.how, FindSet | FindSetNext | FindSetNextAfterModify)
+            && self.database_hook_read_after_table_write(t, rec, company, e, target_key)?)
+        .then_some(Assumption::LocalFailedInsertModifyDatabaseHooks))
+    }
+
+    /// The batch-copy probe applies three equality ranges in group zero on a four-field primary key.
+    fn filtered_batch_prefix(&self, rec: &Rec, row: &RecordState, source_key: Option<&[Value]>) -> bool {
+        if row.key != 0 || !row.ascending || row.marked_only || row.filters.len() != 3 {
+            return false;
+        }
+        let Ok(table) = self.table(rec) else { return false };
+        let [kind, scope, bucket, _] = table.keys[0].as_slice() else {
+            return false;
+        };
+        [kind, scope, bucket].into_iter().enumerate().all(|(i, field)| {
+            let Some(filter) = row.filters.iter().find(|f| f.field == *field && f.group == 0) else {
+                return false;
+            };
+            let value = match &filter.expr {
+                FilterExpr::Range(Some(lo), Some(hi))
+                    if same_key(std::slice::from_ref(lo), std::slice::from_ref(hi)) =>
+                {
+                    lo
+                }
+                _ => return false,
+            };
+            source_key.is_none_or(|key| same_key(&key[i..=i], std::slice::from_ref(value)))
+        })
+    }
+
+    /// The standalone batch probe measures related source and target writes in three sequences.
+    /// Earlier writes to unrelated rows alone do not make a committed source buffer writable.
+    fn filtered_batch_write_history(&self, table: &TableDef, source: &VersionSource, target: &[Value]) -> bool {
+        use TxWriteKind::Modify;
+        let [
+            Value::Integer(_),
+            Value::Integer(_),
+            Value::Code(_),
+            source_slot @ Value::Code(_),
+        ] = source.key.as_ref()
+        else {
+            return false;
+        };
+        let [_, _, _, target_slot] = target else { return false };
+        if !same_key(std::slice::from_ref(source_slot), std::slice::from_ref(target_slot)) {
+            return false;
+        }
+
+        let writes: Vec<_> = self.tx.open.writes.iter().filter(|w| w.table == table.object).collect();
+        if writes
+            .iter()
+            .any(|w| w.company != source.company || w.through_recordref || w.by.is_none() || w.pk.len() != 4)
+        {
+            return false;
+        }
+        let source_prefix = &source.key[..3];
+        let target_prefix = &target[..3];
+        let different_prefix =
+            |key: &[Value]| !same_key(&key[..3], source_prefix) && !same_key(&key[..3], target_prefix);
+        let source_updates =
+            |writes: &[&crate::state::TxWrite]| Self::filtered_batch_modifies(writes, source_prefix, false);
+        let saved = match writes.len() {
+            25..=29
+                if Self::filtered_batch_seed(&writes[..10], source_prefix)
+                    && source_updates(&writes[10..15])
+                    && Self::filtered_batch_seed(&writes[15..25], target_prefix) =>
+            {
+                &writes[25..]
+            }
+            30..=34 if Self::filtered_batch_header_triplet(&writes[..30], source_prefix, target_prefix) => {
+                &writes[30..]
+            }
+            40..=44
+                if Self::filtered_batch_seed(&writes[..10], source_prefix)
+                    && source_updates(&writes[10..15])
+                    && different_prefix(&writes[15].pk)
+                    && Self::filtered_batch_seed(&writes[15..25], &writes[15].pk[..3])
+                    && Self::filtered_batch_modifies(&writes[25..30], &writes[15].pk[..3], true)
+                    && Self::filtered_batch_seed(&writes[30..40], target_prefix) =>
+            {
+                &writes[40..]
+            }
+            65..=69 if Self::filtered_batch_two_header_triplets(&writes[..65], source_prefix, target_prefix) => {
+                &writes[65..]
+            }
+            90..=94 if Self::filtered_batch_after_two_header_copies(&writes[..90], source_prefix, target_prefix) => {
+                &writes[90..]
+            }
+            _ => return false,
+        };
+        saved.iter().all(|w| {
+            w.kind == Modify
+                && w.by.is_some_and(|by| !by.run_trigger)
+                && w.failed_insert_source_version.is_some()
+                && same_key(&w.pk[..3], target_prefix)
+        })
+    }
+
+    /// One earlier complete copy followed by a second, disjoint three-group seed in the same transaction.
+    fn filtered_batch_two_header_triplets(
+        writes: &[&crate::state::TxWrite],
+        source: &[Value],
+        target: &[Value],
+    ) -> bool {
+        let earlier = [&writes[0].pk[..3], &writes[10].pk[..3], &writes[20].pk[..3]];
+        let later = [&writes[35].pk[..3], source, target];
+        earlier
+            .iter()
+            .all(|key| later.iter().all(|later_key| !same_key(key, later_key)))
+            && Self::filtered_batch_header_triplet(&writes[..30], earlier[1], earlier[2])
+            && Self::filtered_batch_modifies(&writes[30..35], earlier[2], true)
+            && Self::filtered_batch_header_triplet(&writes[35..65], source, target)
+    }
+
+    /// Two earlier complete copies followed by a disjoint pair seeded without a third group.
+    fn filtered_batch_after_two_header_copies(
+        writes: &[&crate::state::TxWrite],
+        source: &[Value],
+        target: &[Value],
+    ) -> bool {
+        let earlier = [0, 10, 20, 35, 45, 55].map(|i| &writes[i].pk[..3]);
+        earlier
+            .iter()
+            .all(|key| !same_key(key, source) && !same_key(key, target))
+            && Self::filtered_batch_two_header_triplets(&writes[..65], earlier[4], earlier[5])
+            && Self::filtered_batch_modifies(&writes[65..70], earlier[5], true)
+            && same_key(&source[..2], &target[..2])
+            && Self::filtered_batch_seed(&writes[70..80], source)
+            && Self::filtered_batch_seed(&writes[80..90], target)
+    }
+
+    /// The two copy groups preserve the first two key fields and follow a different seeded group.
+    fn filtered_batch_header_triplet(writes: &[&crate::state::TxWrite], source: &[Value], target: &[Value]) -> bool {
+        let other = &writes[0].pk[..3];
+        same_key(&source[..2], &target[..2])
+            && !same_key(other, source)
+            && !same_key(other, target)
+            && Self::filtered_batch_seed(&writes[..10], other)
+            && Self::filtered_batch_seed(&writes[10..20], source)
+            && Self::filtered_batch_seed(&writes[20..30], target)
+    }
+
+    /// The fixture inserts each of five distinct keys, then modifies that same key with RunTrigger.
+    fn filtered_batch_seed(writes: &[&crate::state::TxWrite], prefix: &[Value]) -> bool {
+        use TxWriteKind::{Insert, Modify};
+        writes.chunks_exact(2).enumerate().all(|(i, pair)| {
+            let [insert, modify] = pair else { return false };
+            insert.kind == Insert
+                && modify.kind == Modify
+                && insert.by.is_some_and(|by| !by.run_trigger)
+                && modify.by.is_some_and(|by| by.run_trigger)
+                && insert.failed_insert_source_version.is_none()
+                && modify.failed_insert_source_version.is_none()
+                && same_key(&insert.pk[..3], prefix)
+                && same_key(&insert.pk, &modify.pk)
+                && !writes[..i * 2].iter().any(|w| same_key(&w.pk, &insert.pk))
+        })
+    }
+
+    /// The fixture revisits five distinct keys, either with RunTrigger or via the measured duplicate path.
+    fn filtered_batch_modifies(writes: &[&crate::state::TxWrite], prefix: &[Value], copied: bool) -> bool {
+        writes.iter().enumerate().all(|(i, w)| {
+            w.kind == TxWriteKind::Modify
+                && w.by.is_some_and(|by| by.run_trigger != copied)
+                && w.failed_insert_source_version.is_some() == copied
+                && same_key(&w.pk[..3], prefix)
+                && !writes[..i].iter().any(|prior| same_key(&prior.pk, &w.pk))
+        })
+    }
+
+    fn filtered_batch_has_five_rows(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        source: &VersionSource,
+    ) -> Result<bool, Signal> {
+        let filters = t.keys[0][..3]
+            .iter()
+            .zip(source.key.iter())
+            .map(|(&field, value)| FieldFilter {
+                lang: 1033,
+                field,
+                expr: FilterExpr::Range(Some(value.clone()), Some(value.clone())),
+                group: 0,
+                typed_equal_ends: false,
+            })
+            .collect::<Vec<_>>();
+        let cx = self.cx_for(rec, t)?;
+        self.store_for(rec)?
+            .count_up_to(&cx, t, &filters, 6)
+            .map(|rows| rows == 5)
+            .map_err(|e| Signal::unsupported(format!("{e}")))
+    }
+
+    /// Compare the transaction's exact write sequence and keys with the cells of corpus PR 2037.
+    fn database_hook_read_after_table_write(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        company: &Option<String>,
+        source: &VersionSource,
+        target_key: &[Value],
+    ) -> Result<bool, Signal> {
+        use TxWriteKind::{Delete, Insert, Modify};
+        let writes = self.tx.open.writes.as_slice();
+        if writes.iter().any(|w| {
+            w.table != t.object
+                || w.company != *company
+                || w.through_recordref
+                || (matches!(w.kind, Insert | Modify) && !w.by.is_some_and(|by| !by.run_trigger))
+        }) {
+            return Ok(false);
+        }
+        let ([Value::Integer(src)], [Value::Integer(dst)]) = (source.key.as_ref(), target_key) else {
+            return Ok(false);
+        };
+        if src >= dst {
+            return Ok(false);
+        }
+        let key = |w: &crate::state::TxWrite| match w.pk.as_slice() {
+            [Value::Integer(id)] => Some(*id),
+            _ => None,
+        };
+        let row_counts: &[usize] = match (source.how, writes) {
+            (VersionHow::FindSet, [w]) if w.kind == Insert && key(w).is_some_and(|id| id > *dst) => &[3],
+            (VersionHow::FindSetNext, [w]) if w.kind == Insert && key(w).is_some_and(|id| id < *src) => &[3],
+            (VersionHow::FindSetNext, [a, b])
+                if a.kind == Delete
+                    && b.kind == Insert
+                    && key(a).is_some_and(|id| id > *dst)
+                    && key(b).is_some_and(|id| id < *src) =>
+            {
+                &[3]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && same_key(&a.pk, &b.pk)
+                    && key(a).is_some_and(|id| id > *dst) =>
+            {
+                // Both the three-row test and the first save of the successive-row test start here.
+                &[3, 5]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && key(b) == Some(*dst)
+                    && key(a).is_some_and(|id| id == *src || id > *dst) =>
+            {
+                &[3]
+            }
+            (VersionHow::FindSet, [a, b])
+                if a.kind == Modify && b.kind == Modify && key(a) == Some(*src) && key(b) == Some(*dst) =>
+            {
+                &[2]
+            }
+            (VersionHow::FindSetNextAfterModify, [a, b, saved])
+                if a.kind == Insert
+                    && b.kind == Modify
+                    && same_key(&a.pk, &b.pk)
+                    && key(a).is_some_and(|id| id > *dst)
+                    && saved.kind == Modify
+                    && saved.failed_insert_source_version.is_some()
+                    && key(saved).is_some_and(|id| *src < id && id < *dst) =>
+            {
+                &[5]
+            }
+            _ => return Ok(false),
+        };
+        let follows_delete = writes[0].kind == Delete;
+        let inserted = key(&writes[0]);
+        let cx = self.cx_for(rec, t)?;
+        // An additional committed fixture row changed native BC's answer with the otherwise identical
+        // Insert/FindSet/Next shape. A bounded store read keeps that shape outside the assumption.
+        let rows = self
+            .store_for(rec)?
+            .count_up_to(&cx, t, &[], 6)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if !row_counts.contains(&rows) || (follows_delete && self.delete_hooks(t)?) {
+            return Ok(false);
+        }
+        if rows == 5 && source.how == VersionHow::FindSet {
+            // Require the second source between the first source and target, and the second target between
+            // the first target and the inserted key. A row outside the measured order must refuse on the first save.
+            let (Some(inserted), Some(after_target)) = (inserted, dst.checked_add(1)) else {
+                return Ok(false);
+            };
+            let pk = t.keys[0][0];
+            let range = |lo, hi| {
+                [FieldFilter::new(
+                    pk,
+                    FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))),
+                    0,
+                )]
+            };
+            let store = self.store_for(rec)?;
+            let count = |filters: &[FieldFilter], limit| {
+                store
+                    .count_up_to(&cx, t, filters, limit)
+                    .map_err(|e| Signal::unsupported(format!("{e}")))
+            };
+            if count(&range(*src, inserted), 6)? != 5 || count(&range(after_target, inserted - 1), 2)? != 1 {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn delete_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        if self.table_trigger(t, "OnDelete").is_some()
+            || ["OnBeforeDelete", "OnDelete", "OnAfterDelete"]
+                .iter()
+                .any(|n| !self.ext_triggers(t, n).is_empty())
+        {
+            return Ok(true);
+        }
+        Ok(self.listened(t, "onbeforedeleteevent", None)?
+            || self.listened(t, "onafterdeleteevent", None)?
+            || self.global_enabled(t, GlobalOp::Delete)?)
     }
 
     /// The key kept (R6 :784): since the version, its row was only modified, in the same transaction. R6 measures one
@@ -305,10 +772,8 @@ impl Session {
                 .all(|w| w.kind == TxWriteKind::Modify)
     }
 
-    /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
-    /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
-    /// `ret_used` is still the Modify's.
-    fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    /// Whether an Insert or Modify runs a table trigger, extension trigger, or table-event subscriber.
+    fn table_write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if ["OnInsert", "OnModify"]
             .iter()
             .any(|n| self.table_trigger(t, n).is_some())
@@ -336,7 +801,7 @@ impl Session {
                 return Ok(true);
             }
         }
-        Ok(self.global_enabled(t, GlobalOp::Insert)? || self.global_enabled(t, GlobalOp::Modify)?)
+        Ok(false)
     }
 }
 

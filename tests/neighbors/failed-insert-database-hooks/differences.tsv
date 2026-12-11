@@ -1,0 +1,9 @@
+FI Probe Tests::Record_Modify_FailedInsertAfterInsertAndNext_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterInsertAndModifyAndFindSet_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertOnSuccessiveFindSetRows_WritesBothTargets	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterDeleteAndInsertAndNext_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterEarlierTargetModify_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterEarlierSourceModify_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterInsertOfSource_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Tests::Record_Modify_FailedInsertAfterInsertOnlyAndFindSet_Writes	ASSUMED local-failed-insert-modify-database-hooks
+FI Probe Key Order Tests::Record_Modify_FailedInsertWithSecondTargetBetweenFirstTargetAndInsert_WritesBothTargets	ASSUMED local-failed-insert-modify-database-hooks

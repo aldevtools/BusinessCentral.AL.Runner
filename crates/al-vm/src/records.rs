@@ -1915,11 +1915,11 @@ impl Session {
                 }
             }
         }
-        // A full load (the default) needs no bookkeeping beyond the flag; a partial one is worked
-        // out in partial.rs.
+        // Full loads need only the flag. See partial.rs for partial loads.
         let via_get = std::mem::take(&mut self.get_load);
         let via_sysid = std::mem::take(&mut self.sysid_load);
-        let via_find = std::mem::take(&mut self.find_load);
+        let find_how = self.find_load.take();
+        let via_find = find_how.is_some();
         // The row replaces the SystemId a failed Insert nulled (`failed_insert_id_read`).
         rec.borrow_mut().failed_insert_id = false;
         let fresh = rec.borrow().load.buffer.is_none();
@@ -1941,7 +1941,7 @@ impl Session {
         let passes = self.row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
-        let entry = self.load_version_entry(&t, rec, version, [via_get, via_sysid, via_find], &pk);
+        let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         if via_get && !temporary && self.tx.open.locked_tables.contains(&t.object) {
@@ -2579,6 +2579,14 @@ impl Session {
         rec.borrow_mut().methods.note(method);
         self.tx.queue_pending = outer;
         self.note_locking_read(method, rec, args, &r);
+        if matches!(
+            self.tx.open.locks.failed_insert_hook_get,
+            Some(crate::stale_own_modify::HookGet::FilteredStock(_))
+        ) && Self::is_read_call(method)
+            && !rec.borrow().temporary
+        {
+            self.note_filtered_stock_read(method, &rec.borrow(), args, &r);
+        }
         self.guarded_body_record_op(method, rec, args, &r);
         let r = self.note_insert_buffer(method, rec, insert, r);
         if !counted

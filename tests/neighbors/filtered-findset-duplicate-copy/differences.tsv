@@ -1,0 +1,5 @@
+REC Filtered Batch Copy Tests::FilteredFindSetCopiesRowsWrittenInThisTransaction	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)
+REC Filtered Batch Copy Tests::FilteredFindSetCopiesAnotherTargetBatchAfterFirstSave	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)
+REC Filtered Batch Copy Tests::FilteredFindSetCopiesWithinSameHeaderKindAfterThirdBatch	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)
+REC Filtered Batch Copy Tests::FilteredFindSetCopiesTwoHeaderPairsInOneTransaction	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)
+REC Filtered Batch Copy Tests::FilteredFindSetCopiesAfterTwoCompletedHeaderPairs	ASSUMED filtered-findset-batch-after-failed-insert (corpus PR 2106)

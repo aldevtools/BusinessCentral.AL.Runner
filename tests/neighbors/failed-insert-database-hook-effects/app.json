@@ -1,0 +1,9 @@
+{
+  "id": "ef8073e4-0193-4719-8c11-9d0155e5dc3d",
+  "name": "Neutral Failed Insert Callback Effects",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [{"from": 59490, "to": 59493}]
+}

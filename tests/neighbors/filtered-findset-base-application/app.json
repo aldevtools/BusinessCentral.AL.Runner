@@ -1,0 +1,22 @@
+{
+  "id": "af827998-3df3-4f5c-b8d2-96a1cfa117dc",
+  "name": "Neutral Filtered Batch Copy with Base Application",
+  "publisher": "Neutral Fixtures",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 59480,
+      "to": 59482
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "437dbf0e-84ff-417a-965d-ed2bb9650972",
+      "publisher": "Microsoft",
+      "name": "Base Application",
+      "version": "27.0.0.0"
+    }
+  ]
+}
