@@ -5,15 +5,15 @@
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Until that
 //! file is in the corpus pin the shape runs under Assumption::HostNoRowSelfFilledPartReads.
 //!
-//! Only the cell itself is served: its host, part, table and log codeunit line for line (`pinned_body.rs`), the log in the
-//! cell's mode, the test's own OpenView, the part landing as the host opens. Every other part of a Document, Card or
-//! ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
+//! Only the cell itself is served: its host, part, table and whole log codeunit line for line (`pinned_body.rs`), the log
+//! in the cell's mode, the test's own OpenView, the part landing as the host opens. Every other part of a Document, Card
+//! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table),
 //! and so does a later landing of the served part. Entry point: `Session::self_filled_part_reads` (by
 //! `page_first_row_from`).
 
-use super::super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, table_is};
+use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::super::pinned_shape::PinnedPart;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -70,25 +70,41 @@ const TABLE: &[&str] = &[
     "key \"No.\" {Clustered=true}",
 ];
 
-/// The procedures of the log codeunit 68771 "LT OFR Log" (:67) the part's triggers reach, line for line.
+/// The log codeunit 68771 "LT OFR Log" (:67-:190), line for line as `object_code_lines` writes it: its SingleInstance, its
+/// globals with their types (`Mode`'s members in the cell's order) and every procedure with its signature. The test and the
+/// part's triggers share its one instance, so Fill's rows are the ones Find and Next read.
 const LOG: &[&str] = &[
-    "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
-    "\"«L»\".Find: begin Found := Row.Find(Which); Add(((('F:' + Which) + '=') + Format(Found))); end",
-    "\"«L»\".Next: begin Moved := Row.Next(Steps); Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
-    "\"«L»\".Fill: var Buffer: Record \"«T»\" temporary; begin if (Mode = option#CopyShared) then begin \
-     Insert(Buffer, 'R1', 'alpha'); Insert(Buffer, 'R2', 'bravo'); Insert(Buffer, 'R3', 'charlie'); Buffer.FindFirst(); \
+    "SingleInstance = true",
+    "var Entries: Text",
+    "var FirstRowId: Guid",
+    "var Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,\
+     BySystemId,ReverseFindEq,CopyShared",
+    "procedure SetMode(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,\
+     FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared): begin Mode := NewMode; end",
+    "procedure Clear(): begin Entries := ''; end",
+    "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end",
+    "procedure Dump(): Text: begin exit(Entries); end",
+    "procedure FindsInOpen(): Boolean: begin exit((Mode = option#FirstRow)); end",
+    "procedure Fill(var Row: Record \"«T»\"): var Buffer: Record \"«T»\" temporary; begin if (Mode = option#CopyShared) then \
+     begin Insert(Buffer, 'R1', 'alpha'); Insert(Buffer, 'R2', 'bravo'); Insert(Buffer, 'R3', 'charlie'); Buffer.FindFirst(); \
      Row.Copy(Buffer, true); exit; end; case Mode of option#OneRow, option#OneRowFirst: begin Insert(Row, 'R1', 'alpha'); \
      end; option#Reverse, option#ReverseFindEq: begin Insert(Row, 'R3', 'charlie'); Insert(Row, 'R2', 'bravo'); \
      Insert(Row, 'R1', 'alpha'); end; else begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); \
      Insert(Row, 'R3', 'charlie'); end; end; Position(Row); end",
-    "\"«L»\".Position: begin case Mode of option#FirstRow, option#OneRowFirst: begin Row.FindFirst(); end; \
-     option#SecondRow: begin Row.Get('R2'); end; option#GetFirst: begin Row.Get('R1'); end; option#Filtered: begin \
-     Row.SetRange(field#0, 'R2', 'R3'); Row.FindFirst(); end; option#FindMinus: begin Row.Find('-'); end; \
-     option#FindSetFirst: begin Row.FindSet(); end; option#LastBack: begin Row.FindLast(); Row.Next((- 1)); \
+    "procedure Position(var Row: Record \"«T»\"): begin case Mode of option#FirstRow, option#OneRowFirst: begin \
+     Row.FindFirst(); end; option#SecondRow: begin Row.Get('R2'); end; option#GetFirst: begin Row.Get('R1'); end; \
+     option#Filtered: begin Row.SetRange(field#0, 'R2', 'R3'); Row.FindFirst(); end; option#FindMinus: begin Row.Find('-'); \
+     end; option#FindSetFirst: begin Row.FindSet(); end; option#LastBack: begin Row.FindLast(); Row.Next((- 1)); \
      Row.Next((- 1)); end; option#BySystemId: begin Row.GetBySystemId(FirstRowId); end; option#ReverseFindEq: begin \
      Row.Find('='); end; end; end",
-    "\"«L»\".Insert: begin Row.Init(); Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); if (No = 'R1') then begin \
-     FirstRowId := Row.\"SystemId\"; end; end",
+    "procedure InsertRows(var Row: Record \"«T»\"): begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); \
+     Insert(Row, 'R3', 'charlie'); end",
+    "local procedure Insert(var Row: Record \"«T»\"; No: Code[10]; RowName: Text[30]): begin Row.Init(); Row.\"No.\" := No; \
+     Row.\"Name\" := RowName; Row.Insert(); if (No = 'R1') then begin FirstRowId := Row.\"SystemId\"; end; end",
+    "procedure Find(var Row: Record \"«T»\"; Which: Text): Boolean: begin Found := Row.Find(Which); \
+     Add(((('F:' + Which) + '=') + Format(Found))); end",
+    "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
+     Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
 ];
 
 impl Session {
@@ -96,8 +112,9 @@ impl Session {
     /// fact required.
     /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
     ///   (`part_steps`): the part lands as the host opens.
-    /// - The host, the part, the part's table and the log procedures the part's triggers reach read line for line as the
-    ///   cell's (`HOST`, `PART`, `TABLE`, `LOG`, under any object names), with the structure of `PAGES`.
+    /// - The host, the part, the part's table and the whole log codeunit the part's triggers call read line for line as the
+    ///   cell's (`HOST`, `PART`, `TABLE`, `LOG`, under any object names), with the structure of `PAGES`, and nothing
+    ///   subscribes to the table or the log.
     /// - The log's `Mode` is the cell's FirstRow (`Log.SetMode(Mode::FirstRow)`, :994): Fill inserted R1, R2, R3 and left Rec
     ///   on R1 by FindFirst. Rec stands on the first row of its view, in the primary key ascending, as that leaves it.
     ///
@@ -138,20 +155,25 @@ impl Session {
             && page_is(&engine, part_object, PART, &mut callees, &mut names)
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
-            && names.bound('T') == Some(engine.program.objects[table].name.as_str())
-            && callees_with_calls_are(&engine, &callees, LOG, &mut names);
+            && names.bound('T') == Some(engine.program.objects[table].name.as_str());
         let Some(&(log, _)) = callees.first() else {
             return Ok(false);
         };
-        if !lines || callees.iter().any(|&(o, _)| o != log) {
+        if !lines
+            || names.bound('L') != Some(engine.program.objects[log].name.as_str())
+            || engine.events.any_subscriber_of(log)
+            || !object_code_reads_as(&engine.program, log, LOG, &mut callees, &mut names)
+            || callees.iter().any(|&(o, _)| o != log)
+        {
             return Ok(false);
         }
-        // `Mode` declares FirstRow as its first member, so its ordinal 0 is FirstRow, and 0 is also what the global holds
-        // before the log's first use. The callees' lines do not include the global's declaration, so its members are read here.
-        let mode = engine.program.objects[log].globals.iter().position(|g| {
-            g.name.eq_ignore_ascii_case("Mode")
-                && matches!(&g.ty, RtType::Option(m) if m.first().is_some_and(|f| f.eq_ignore_ascii_case("FirstRow")))
-        });
+        // `Mode`'s members are the cell's (`LOG`), so ordinal 0 is FirstRow. `None` is a log not used yet, whose `Mode` holds
+        // ordinal 0 too: that holds only because `LOG` pins SingleInstance = true (`single_global` reads only a
+        // single-instance codeunit), so this arm must not outlive that pin.
+        let mode = engine.program.objects[log]
+            .globals
+            .iter()
+            .position(|g| g.name.eq_ignore_ascii_case("Mode"));
         Ok(mode.is_some_and(|g| match self.single_global(log, g) {
             None => true,
             Some(Value::Option(ordinal, _)) => ordinal == 0,

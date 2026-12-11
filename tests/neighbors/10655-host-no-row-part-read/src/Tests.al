@@ -221,4 +221,30 @@ codeunit 79670 "NB OFR Tests"
             Error('current [%1]; log [%2]', H.Lines.NoCtl.Value(), LogTrig.Dump());
         H.Close();
     end;
+
+    // The log codeunit without SingleInstance: each trigger of the part runs its own instance (Fill's, Find's).
+    [Test]
+    procedure LogNotSingleInstance_NoRow()
+    var
+        H: TestPage "NB OFR Host NoSI";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The log codeunit whose Fill declares its Row parameter temporary: the cell's bodies under another signature.
+    [Test]
+    procedure LogFillParamTemporary_NoRow()
+    var
+        H: TestPage "NB OFR Host TempParam";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
 }
