@@ -734,7 +734,8 @@ pub struct Report {
     /// `lower/ext_order.rs`). Empty: none does.
     #[serde(default)]
     pub extensions: Vec<usize>,
-    /// The unprobed assumptions the report's run rests on; the VM marks them when the report runs or its layout parts are
+    /// The unprobed assumptions the report's run rests on (the order of `extensions` for several extensions in one of two
+    /// independent apps); the VM marks them when the report runs or its layout parts are
     /// read.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,

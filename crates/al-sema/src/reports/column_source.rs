@@ -355,9 +355,7 @@ fn dotted_column_measured(
                 && dotted_text_measured(f, t, column, ColumnShape::IncludeCaption);
             // `Parent.Field` over a Decimal of the dotted parent (:91-92, line :250): the rule of `parent_fields`.
             let decimal = items[i].parent == Some(j)
-                && tables[i].is_some_and(|ct| {
-                    parent_column_measured(members, items, true, (i, j), (t, ct), f, column)
-                });
+                && tables[i].is_some_and(|ct| parent_column_measured(members, items, true, (i, j), (t, ct), f, column));
             text || decimal
         }
         Some("ToUpper()") => j == i && dotted_text_measured(f, t, column, ColumnShape::NoProperty),
@@ -433,10 +431,7 @@ fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &R
     };
     // Price is no. 4 (:55): a parent field's number meets it only in the cell's numbering (corpus cell P6, another number,
     // would measure the rest).
-    price.id == 4
-        && linked_child(child)
-        && cell_price(price, ct)
-        && own_column_over(child, &price.name)
+    price.id == 4 && linked_child(child) && cell_price(price, ct) && own_column_over(child, &price.name)
 }
 
 /// Whether column `column` of item `i`, over field `f` of its parent `p`'s table `t`, is the probe's `Parent.Field` shape

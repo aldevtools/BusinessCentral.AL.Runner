@@ -13,8 +13,12 @@
 //!   The request page triggers of such apps run in that order too (corpus:"RPT Order Rule Tests"/OrderRule_RequestPage,
 //!   corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder; `ext_request_page.rs` admits the shape).
 //!
-//! Everything else is refused: other apps on a path with ids against it, apps where only some pairs have a path, and several
-//! extensions in one of the apps without a path. The refusal stops the report's run, not a variable of the
+//! Assumed (assumption `report-ext-independent-app-order`, a flagged pass): two apps with no dependency path, at least one
+//! with several extensions: the app whose id sorts first, where its name sorts the same way, applies first, each app's
+//! extensions by object id. The pin measures one extension per app only.
+//!
+//! Everything else is refused: other apps on a path with ids against it, apps where only some pairs have a path, and more
+//! than two apps without a path where one holds several extensions. The refusal stops the report's run, not a variable of the
 //! report: it is kept in `ir::Report::extension_order`, apart from `unsupported` (the reasons a variable is refused for), and
 //! `ir::Report::run_refusal` reads both where the report runs (al-vm `Session::report_schema`, al-testrun `written.rs`).
 //!
@@ -24,6 +28,8 @@
 //! points: `report_extension_order`, `page_extension_key`.
 
 use crate::workspace::Workspace;
+use al_builtins::assumptions::Assumption;
+use std::cmp::Ordering;
 
 /// The report extensions in the order they apply.
 pub(crate) struct ExtOrder {
@@ -31,6 +37,8 @@ pub(crate) struct ExtOrder {
     /// At least two extensions, one in each of as many apps with no dependency path between any two of them, ordered by app
     /// id: the shape of corpus:"RPT Order Rule Tests" (apps B, D, E, F) and corpus:"RPT Indep Ext Tests" (B, D).
     pub(crate) independent_apps: bool,
+    /// The unprobed assumptions the order rests on (the several-in-one-app shape).
+    pub(crate) assumes: Vec<Assumption>,
 }
 
 /// The report extensions `exts` in the order they apply, or why that order is not pinned.
@@ -38,6 +46,7 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     let pinned = |exts| ExtOrder {
         exts,
         independent_apps: false,
+        assumes: Vec::new(),
     };
     let mut by_id = exts.to_vec();
     by_id.sort_by_key(|&e| (ws.objects[e].id, e));
@@ -64,13 +73,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         return Ok(pinned(vec![owner, consumer]));
     }
     // Apps with no dependency path between any two of them, one extension each: the shape of corpus:"RPT Order Rule Tests"
-    // (apps B, D, E, F) and corpus:"RPT Indep Ext Tests" (B, D). Several extensions in one app, or a path between two of
-    // the apps, stay refused.
+    // (apps B, D, E, F) and corpus:"RPT Indep Ext Tests" (B, D). A path between two of the apps stays refused.
     let mut apps: Vec<usize> = by_id.iter().map(|&e| app(e)).collect();
     apps.sort_unstable();
     apps.dedup();
-    if apps.len() != by_id.len() || apps.iter().any(|&a| apps.iter().any(|&b| a != b && ws.app_sees(a, b))) {
+    if apps.iter().any(|&a| apps.iter().any(|&b| a != b && ws.app_sees(a, b))) {
         return Err(refused());
+    }
+    if apps.len() != by_id.len() {
+        return several_in_one_app(ws, by_id, &apps).ok_or_else(refused);
     }
     let ids: Option<Vec<String>> = by_id
         .iter()
@@ -83,6 +94,7 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     ranked.sort();
     Ok(ExtOrder {
         independent_apps: true,
+        assumes: Vec::new(),
         exts: ranked.into_iter().map(|(_, e)| e).collect(),
     })
 }
@@ -95,6 +107,27 @@ fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner:
     crate::reports::dependency_dataset_items(ws, consumer, base)
         .iter()
         .any(|(source, _, _)| *source == owner)
+}
+
+/// Two apps with no dependency path between them, at least one with several extensions (assumption
+/// `report-ext-independent-app-order`): the app whose id sorts first, where its name sorts the same way, applies first,
+/// each app's extensions by object id. The pin measures one extension per app only, so this shape stays a flagged pass.
+fn several_in_one_app(ws: &Workspace, mut by_id: Vec<usize>, apps: &[usize]) -> Option<ExtOrder> {
+    let [a, b] = apps[..] else { return None };
+    let (x, y) = (ws.apps.get(a)?, ws.apps.get(b)?);
+    let by_app_id = x.id.to_lowercase().cmp(&y.id.to_lowercase());
+    let by_name = x.name.to_lowercase().cmp(&y.name.to_lowercase());
+    let first = match (by_app_id == by_name, by_app_id) {
+        (true, Ordering::Less) => a,
+        (true, Ordering::Greater) => b,
+        _ => return None,
+    };
+    by_id.sort_by_key(|&e| (ws.objects[e].app != first, ws.objects[e].id, e));
+    Some(ExtOrder {
+        exts: by_id,
+        independent_apps: false,
+        assumes: vec![Assumption::ReportExtIndependentAppOrder],
+    })
 }
 
 /// The order page extensions (and the request page extensions of a report) apply in: dependencies first, then by object id,

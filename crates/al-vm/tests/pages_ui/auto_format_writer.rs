@@ -325,7 +325,10 @@ codeunit 69483 "AfW Sub"
 /// A child column over its parent's AutoFormatType 1 field in the layout of corpus
 /// DataItemNamesDottedQualifier.al (parent Amt no. 4 :33, child Price no. 4 :55, columns :113, :128, :130), with subscriber `sub`. `without_own_column` drops the parent's own column `DAmt` from the lowered report, so the
 /// child column is the first one over the field. Returns the column line.
-fn parent_amt_column(sub: &str, without_own_column: bool) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
+fn parent_amt_column(
+    sub: &str,
+    without_own_column: bool,
+) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     let src = format!(
         r#"
 table 69490 "AfW P"

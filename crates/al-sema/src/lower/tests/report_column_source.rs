@@ -43,12 +43,11 @@ fn lowered(report: &str) -> Vec<(String, Option<usize>)> {
     let (ws, l) = lower_src(&format!("{TABLE}\n{report}"));
     let oi = ws.objects.iter().position(|o| o.name == "R").unwrap();
     let r = l.program.objects[oi].report.as_ref().unwrap();
-    let columns = r.items[0]
+    r.items[0]
         .columns
         .iter()
         .map(|c| (c.name.clone(), c.item_field))
-        .collect();
-    columns
+        .collect()
 }
 
 #[test]

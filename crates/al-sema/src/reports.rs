@@ -996,6 +996,8 @@ pub struct Context<'a> {
     pub extension_reasons: Vec<String>,
     /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
     pub extensions_independent: bool,
+    /// The unprobed assumptions the order of [`Context::extensions`] rests on.
+    pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
     pub extensions: Vec<usize>,
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
@@ -1518,7 +1520,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         on_post: object_trigger(&o, obj, "OnPostReport"),
         on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
         extensions: cx.extensions.clone(),
-        assumes: Vec::new(),
+        assumes: cx.extension_assumes.clone(),
         independent_extension_apps: cx.extensions_independent,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,

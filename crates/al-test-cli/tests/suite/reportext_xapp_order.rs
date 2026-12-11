@@ -152,8 +152,64 @@ fn apps_without_a_path_run_in_app_id_order_whatever_their_names() {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
         let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
         assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{names:?}");
-        assert_eq!(hits, vec![("Run".to_string(), vec![])], "{names:?}");
+        assert!(hits.is_empty(), "{names:?}: {hits:?}");
     }
+}
+
+const TEST_SEVERAL: &str = r#"
+codeunit 62990 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'B1:beforepredataitem;B2:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;B1:afteraftergetrecord;B2:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+/// Several extensions in one of two apps without a path: the corpus pin measures one extension per app only, so main's
+/// answer stays, flagged (assumption `report-ext-independent-app-order`), where the app names sort as the app ids.
+#[test]
+fn several_extensions_in_one_of_two_apps_without_a_path_stay_a_flagged_pass() {
+    let a = BASE.to_string();
+    // B (app1) holds two extensions, M (app2) one with the lowest object id.
+    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    let m = format!("{}{TEST_SEVERAL}", ext(62930, "M"));
+    let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
+    );
+    // App names against the app ids: refused, as before the pin.
+    let names: Vec<String> = ["base", "zulu", "alpha"].iter().map(|n| n.to_string()).collect();
+    let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+    assert!(
+        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
+        "{o:?}"
+    );
+}
+
+/// Three apps without a path where one holds several extensions: refused, as before the pin.
+#[test]
+fn several_extensions_in_one_of_three_apps_without_a_path_stay_refused() {
+    let a = BASE.to_string();
+    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    let d = ext(62950, "D");
+    let m = format!("{}{TEST_SEVERAL}", ext(62930, "M"));
+    let names: Vec<String> = ["app0", "app1", "app2", "app3"].iter().map(|n| n.to_string()).collect();
+    let o = run_named(&[(&a, &[]), (&b, &[0]), (&d, &[0]), (&m, &[0])], &names);
+    assert!(
+        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
+        "{o:?}"
+    );
 }
 
 #[test]
