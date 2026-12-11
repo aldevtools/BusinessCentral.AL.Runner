@@ -23,11 +23,11 @@
 //! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
 //! `write_raises_no_global_event`.
 
+use crate::Session;
 use crate::dispatch::EventCall;
 use crate::records::Rec;
-use crate::Session;
 use al_builtins::describe::Describe;
-use al_builtins::native::{unsupported, Signal};
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 use al_data::TableDef;
 
