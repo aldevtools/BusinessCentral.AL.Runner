@@ -15,7 +15,10 @@ fn outcomes_on(bc: &str, codeunit: &str) -> Vec<Row> {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
     // The corpus symbols the neighbor's `#if` reads (BC27PLUS, BC29PLUS), as the CLI sets them from the run's version.
     let major = al_version::BcVersion::parse(bc).unwrap().major;
-    let defines: String = (27..=major).step_by(2).map(|m| format!("#define BC{m}PLUS\n")).collect();
+    let defines: String = (27..=major)
+        .step_by(2)
+        .map(|m| format!("#define BC{m}PLUS\n"))
+        .collect();
     al_testkit::outcomes_and_marks_on(&format!("{defines}{SRC}"), codeunit, Some(target))
 }
 
@@ -68,7 +71,11 @@ fn bc27_and_28_raise_every_measured_open_through_the_assumption() {
         let o = outcomes(bc);
         for t in SERVED_27_28.iter().chain(&["RunModal_ReadingHandler"]) {
             let r = row(&o, t);
-            assert_eq!((&r.1, &r.2[..]), (&Outcome::Pass, &[Assumption::ReportPreviewOpenLayoutFormatError][..]), "{bc} {t}: {o:#?}");
+            assert_eq!(
+                (&r.1, &r.2[..]),
+                (&Outcome::Pass, &[Assumption::ReportPreviewOpenLayoutFormatError][..]),
+                "{bc} {t}: {o:#?}"
+            );
         }
         for t in MAINS {
             assert!(row(&o, t).2.is_empty(), "{bc} {t}: {o:#?}");
@@ -85,7 +92,11 @@ fn bc29_opens_and_answers_runmodal_as_a_request_page() {
     }
     for t in &SERVED_27_28[11..] {
         let r = row(&o, t);
-        assert_eq!((&r.1, &r.2[..]), (&Outcome::Pass, &[Assumption::ReportPreviewOpenLayoutFormatError][..]), "{t}: {o:#?}");
+        assert_eq!(
+            (&r.1, &r.2[..]),
+            (&Outcome::Pass, &[Assumption::ReportPreviewOpenLayoutFormatError][..]),
+            "{t}: {o:#?}"
+        );
     }
     for t in MAINS.iter().chain(&["RunModal_ReadingHandler"]) {
         assert!(row(&o, t).2.is_empty(), "{t}: {o:#?}");

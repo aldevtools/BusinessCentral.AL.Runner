@@ -49,7 +49,12 @@ impl Session {
     /// `Page.Run(Id)` without a record into a Trap of the page's TestPage (F:2194), on a page with a source table, no code,
     /// no extension and no subscriber: raises on a major where the open raises; the TestPage stays not open.
     fn report_preview_trapped_run(&self, st: &St, record: bool) -> Result<(), Signal> {
-        if !record && self.permissions.is_none() && self.is_report_preview(st) && self.plain_page(st) && self.report_preview_open_raises() {
+        if !record
+            && self.permissions.is_none()
+            && self.is_report_preview(st)
+            && self.plain_page(st)
+            && self.report_preview_open_raises()
+        {
             return Err(self.report_preview_raised());
         }
         Ok(())
@@ -61,11 +66,7 @@ impl Session {
     /// a handler of another report is not used, F:2530). With one: on a major where the open raises, it counts as executed and
     /// does not run, and the open raises (F:2500 `calls` 0); on the others it runs once and RunModal returns Cancel (`calls` 1,
     /// `action` Cancel), measured for a handler that does not read its TestRequestPage (another one keeps main's path).
-    fn report_preview_run_modal(
-        &mut self,
-        st: &St,
-        record: bool,
-    ) -> Option<Result<Value, Signal>> {
+    fn report_preview_run_modal(&mut self, st: &St, record: bool) -> Option<Result<Value, Signal>> {
         let object = st.borrow().object;
         let static_run = st.borrow().modal_run == ModalRun::Static;
         if record
@@ -89,7 +90,8 @@ impl Session {
             return Some(Err(self.report_preview_raised()));
         }
         let (hobject, hroutine, hinst) = self.page_handler_of(UiKind::RequestPage, report as u32)?;
-        if crate::pages::param_read::reads_first_param(&self.engine().program.objects[hobject].routines[hroutine].body) {
+        if crate::pages::param_read::reads_first_param(&self.engine().program.objects[hobject].routines[hroutine].body)
+        {
             return None;
         }
         assume(Assumption::ReportPreviewOpenLayoutFormatError);

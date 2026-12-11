@@ -46,8 +46,17 @@ codeunit 51580 "RPP Tests"
 fn a_denied_execute_keeps_the_permission_abort_on_every_version() {
     for bc in ["27.5", "28.5", "29.0"] {
         let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
-        let rt = run_main_on_target(MAIN, super::permission_writes::BASE, &RunOptions::default(), Some(&target));
-        let r = rt.results().iter().find(|r| r.test == "DeniedExecuteKeepsThePermissionAbort").unwrap();
+        let rt = run_main_on_target(
+            MAIN,
+            super::permission_writes::BASE,
+            &RunOptions::default(),
+            Some(&target),
+        );
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == "DeniedExecuteKeepsThePermissionAbort")
+            .unwrap();
         assert_eq!(r.outcome, Outcome::Pass, "{bc}");
     }
 }
