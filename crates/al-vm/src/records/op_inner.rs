@@ -1929,16 +1929,7 @@ impl Session {
                 // content from before the Rename, also a write since the last Insert or Modify
                 // (corpus:"LT BW Cross App Tests"/Rename_BlobOnlyExtensionOfAnotherApp_BlobAndOldKey, corpus:"LT BW Cross App Tests"/Rename_UnsavedBlobWrites_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobsWrittenBeforeInsert_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_UnsavedOverwriteOfInsertedBlobs_OwnFieldAndTwoExtensionFields; a table of the caller's
                 // own app: corpus:"LT BW Cross App Tests"/Rename_BlobOfTableOfThisApp_VariableAfterRename).
-                let database_blobs: Vec<usize> = if rec.borrow().temporary {
-                    Vec::new()
-                } else {
-                    t.fields
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| matches!(old.get(*i), Some(Value::Blob(_))))
-                        .map(|(i, _)| i)
-                        .collect()
-                };
+                let database_blobs = Self::renamed_database_blobs(rec, &old);
                 // More values than the primary key has fields (corpus:"LT RfT Write"/Rename_Variants `rename_too_many`).
                 if args.len() > t.keys[0].len() {
                     return Err(Signal::Error(Box::new(AlError {
