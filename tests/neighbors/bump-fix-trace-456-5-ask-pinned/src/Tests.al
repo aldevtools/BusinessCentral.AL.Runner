@@ -57,20 +57,25 @@ codeunit 52057 "NB5 Ask Tests"
     [Test]
     procedure AutoIncrementLoopSum()
     var
-        R: Record "NB5 Auto Loop";
         i: Integer;
     begin
         Mark();
-        for i := 1 to 5 do begin
-            R.SetRange(Name, 'n' + Format(i));
-            if not R.FindFirst() then begin
-                R.Init();
-                R.Name := 'n' + Format(i);
-                R.Insert(true);
-            end;
-        end;
+        for i := 1 to 5 do
+            GetOrCreate('n' + Format(i));
         if Format(SessionInformation.SqlStatementsExecuted() - Stmts) + '/' + Format(SessionInformation.SqlRowsRead() - Rows) <> '11/5' then
             Error('loop');
+    end;
+
+    local procedure GetOrCreate(NodeName: Text[30])
+    var
+        R: Record "NB5 Auto Loop";
+    begin
+        R.SetRange(Name, NodeName);
+        if R.FindFirst() then
+            exit;
+        R.Init();
+        R.Name := NodeName;
+        R.Insert(true);
     end;
 
     // Neighbor: the rows read across a plain first Insert keep the assumption (refused on main and head).
