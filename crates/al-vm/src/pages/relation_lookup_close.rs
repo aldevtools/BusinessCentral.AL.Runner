@@ -251,22 +251,16 @@ impl Session {
     pub(super) fn served_mode(st: &St) -> Option<(RelationOrigin, Option<(&'static Cell, Modes)>)> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
-        let (origin, cell, goto, moved) = {
+        let (origin, cell, goto) = {
             let s = st.borrow();
             if s.lookup_kind != LookupKind::Relation {
                 return None;
             }
-            (
-                s.relation_origin?,
-                s.relation_cell,
-                s.relation_goto,
-                s.relation_goto_moved,
-            )
+            (s.relation_origin?, s.relation_cell, s.relation_goto)
         };
         let calls = Self::test_calls(st)?;
         if let Some(cell) = cell {
-            let reads = cell.is_plain_blank_view() && goto.is_some();
-            let mode = mode_of(&calls, goto, reads, cell.repeats_goto() && !moved)?;
+            let mode = mode_of(&calls, goto, cell.is_plain_blank_view(), cell.repeats_goto())?;
             // A GoToKey to a missing key is measured as the error the page raises, which ends the handler.
             if mode == MISS && !st.borrow().relation_handler_error {
                 return None;

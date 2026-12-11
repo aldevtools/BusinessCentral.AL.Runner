@@ -1335,6 +1335,64 @@ codeunit 53099 "NB7 Help"
                     ReadCaught(P, 'Code');
                     P.Close();
                 end;
+            44:
+                begin
+                    ReadCaught(P, 'Code');
+                    P.OK().Invoke();
+                end;
+            45:
+                begin
+                    P.GoToKey('C1');
+                    ReadCaught(P, 'Description');
+                    P.Cancel().Invoke();
+                end;
+            46:
+                begin
+                    P.GoToKey('C1');
+                    ReadCaught(P, 'Code');
+                    P.Close();
+                end;
+            47:
+                Cfg.Add('uncaught=' + P."Code".Value());
+            48:
+                begin
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    if P.GoToKey('C9') then;
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                end;
+            49:
+                begin
+                    P.GoToKey('C2');
+                    if P.GoToKey('c2') then;
+                    P.OK().Invoke();
+                end;
+            50:
+                begin
+                    P.GoToKey('C1');
+                    P.GoToKey('C1');
+                    P.OK().Invoke();
+                end;
+            51, 52, 53, 54:
+                begin
+                    P.GoToKey('C2');
+                    P.GoToKey('C2');
+                    case Cfg.Mode() of
+                        51:
+                            P.Close();
+                        52:
+                            P.Cancel().Invoke();
+                        53:
+                            Error('NB handler error');
+                    end;
+                end;
+            55:
+                begin
+                    if P.GoToKey('C9') then;
+                    if P.GoToKey('C9') then;
+                    P.Close();
+                end;
             42:
                 begin
                     P.GoToKey('C1');
@@ -1424,5 +1482,158 @@ codeunit 53099 "NB7 Help"
                     P.OK().Invoke();
                 end;
         end;
+    end;
+}
+
+table 53105 "NB7 Code S"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB7 Codes S";
+    DrillDownPageId = "NB7 Codes S";
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Description; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+table 53106 "NB7 Row S"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Ref; Code[10]) { TableRelation = "NB7 Code S"; }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+// The plain lookup page with the control names swapped: the control Alpha shows the field Code, the control Code shows the Description.
+page 53118 "NB7 Codes S"
+{
+    PageType = List;
+    SourceTable = "NB7 Code S";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Alpha; Rec."Code") { ApplicationArea = All; }
+                field("Code"; Rec.Description) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('codes', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('codes');
+    end;
+}
+
+page 53119 "NB7 List S"
+{
+    PageType = List;
+    SourceTable = "NB7 Row S";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+codeunit 53098 "NB7 Help S"
+{
+    var
+        Cfg: Codeunit "NB7 Cfg";
+
+    [TryFunction]
+    local procedure TryAlpha(var P: TestPage "NB7 Codes S"; var Result: Text)
+    begin
+        Result := P.Alpha.Value();
+    end;
+
+    [TryFunction]
+    local procedure TryCode(var P: TestPage "NB7 Codes S"; var Result: Text)
+    begin
+        Result := P."Code".Value();
+    end;
+
+    procedure ModalS(var P: TestPage "NB7 Codes S")
+    var
+        Current: Text;
+        Ok: Boolean;
+    begin
+        P.GoToKey('C2');
+        if Cfg.Mode() = 60 then
+            Ok := TryAlpha(P, Current)
+        else
+            Ok := TryCode(P, Current);
+        if Ok then
+            Cfg.Add('read=' + Current)
+        else begin
+            Cfg.Add('read ' + GetLastErrorCode());
+            ClearLastError();
+        end;
+        P.OK().Invoke();
+    end;
+
+    /// The lookup from the List "NB7 List S" over the swapped plain page: mode 60 reads the control Alpha (it shows the field Code),
+    /// mode 61 the control Code (it shows the Description), after GoToKey C2, then OK.
+    procedure RunSwap(Mode: Integer): Text
+    var
+        Row: Record "NB7 Row S";
+        CodeS: Record "NB7 Code S";
+        L: TestPage "NB7 List S";
+        Result: Text;
+    begin
+        Row.DeleteAll();
+        CodeS.DeleteAll();
+        CodeS."Code" := 'C1';
+        CodeS.Insert();
+        CodeS."Code" := 'C2';
+        CodeS.Insert();
+        Row."Code" := 'R1';
+        Row.Insert();
+        Commit();
+        Cfg.Set('none', 'codes', Mode);
+        L.OpenEdit();
+        L.First();
+        L.Ref.Lookup();
+        Result := 'value=' + L.Ref.Value() + ' ' + Cfg.Take();
+        L.Close();
+        exit(Result);
     end;
 }

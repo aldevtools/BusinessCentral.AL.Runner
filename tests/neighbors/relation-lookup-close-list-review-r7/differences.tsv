@@ -155,7 +155,7 @@ NB7 T173::P_View2_GoToSecond_ReadCode_Returns	REFUSED The test result of an erro
 NB7 T175::P_Edit2_OkThenFirstDeleted	REFUSED a pick whose row the handler deleted after OK
 NB7 T176::P_Edit2_GoToFirst_ReadCode_Ok	REFUSED The test result of an error whose text is not pinned
 NB7 T177::P_TwoDrafts_FirstLookupRaised_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first lookup are cleared by New())
-NB7 T174::P_Edit2_ModifiedThenGoToSecondCancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
+NB7 T174::P_Edit2_ModifiedThenGoToSecondCancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerModifyC2GoToC2_Cancel_NoError)
 NB7 T178::P_Edit2_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
 NB7 T179::P_View3_GoToSecond_ReadDescriptionFilled_Ok	REFUSED The test result of an error whose text is not pinned
 NB7 T180::P_Edit2_GoToSecond_ReadDescriptionFilled_Returns	REFUSED The test result of an error whose text is not pinned
@@ -186,6 +186,27 @@ NB7 T204::P_Edit2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-
 NB7 T205::P_View3_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows3BlankDescriptionHandlerGoToC2ReadDescriptionUncaught_Ok_Error)
 NB7 T206::P_Edit2_GoToFirst_ReadCodeUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListField_Lookup_Rows2HandlerGoToC1ReadCodeUncaught_Ok_Error)
 NB7 T207::P_View2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescriptionUncaught_Ok_Error)
-NB7 T208::P_Edit3_GoTo_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey
-NB7 T209::P_Edit2_GoToFirst_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey
+NB7 T208::P_Edit3_GoTo_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadDescriptionGoToC1_Returns_NoError)
+NB7 T209::P_Edit2_GoToFirst_ReadDesc_Returns	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadDescriptionGoToC1_Returns_NoError)
 NB7 T210::P_Edit2_GoTo_ReadCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListField_Lookup_Rows2HandlerC2UnchangedBeforeGoToKey_Close_NoError)
+
+NB7 T211::P_Edit3_ReadCode_NoGoTo_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadCodeNoGoTo_Ok_NoError)
+NB7 T212::P_Edit2_ReadCode_NoGoTo_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadCodeNoGoTo_Ok_NoError)
+NB7 T213::P_View3_GoToFirst_ReadDescription_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows3HandlerReadDescriptionGoToC1_Cancel_NoError)
+NB7 T214::P_View2_GoToFirst_ReadDescription_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows2HandlerReadDescriptionGoToC1_Cancel_NoError)
+NB7 T215::P_Edit3_GoToFirst_ReadCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerReadCodeGoToC1_Close_NoError)
+NB7 T217::P_Edit3_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows3HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T218::P_View2_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows2HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T219::P_View3_ModifyC2_GoToSecond_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListFieldOpenView_Lookup_Rows3HandlerModifyC2GoToC2_Cancel_NoError)
+NB7 T220::P_Edit2_DeleteC2_Miss_GoToSecond_Ok_ListClose	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerMissThenGoToC2DeletedC2_Ok_NoError (a silent Close of the List))
+NB7 T221::P_Edit2_GoToSecond_LowercaseMiss_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2ThenLowercaseKey_Ok_NoError)
+NB7 T222::P_Edit2_GoToFirstTwice_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC1Twice_Ok_NoError)
+NB7 T223::P_Edit2_GoToSecondTwice_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Close_NoError)
+NB7 T224::P_Edit2_GoToSecondTwice_Cancel	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerGoToC2Twice_Cancel_NoError)
+NB7 T228::P_Edit2_GoToMissTwice_Close	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB7 T229::P_Swap_ReadAlpha_GoToSecond_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadCodeGoToC2_Ok_NoError (the control bound to the field Code, named Alpha))
+NB7 T230::P_Swap_ReadCode_GoToSecond_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadMatrixTests.al ListField_Lookup_Rows2HandlerReadDescriptionGoToC2_Ok_NoError (the control bound to the Description, named Code))
+NB7 T216::P_Edit2_UncaughtRead_NoGoTo	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T225::P_Edit2_GoToSecondTwice_Error	REFUSED an error of a TableRelation lookup from a List in a handler mode
+NB7 T226::P_Edit2_GoToSecondTwice_Returns_Veto	REFUSED OnQueryClosePage of a TableRelation lookup page refused the close in a handler mode
+NB7 T227::P_Edit3_GoToSecondTwice_Close	REFUSED a TestPage.Close() in a ModalPageHandler of a page type

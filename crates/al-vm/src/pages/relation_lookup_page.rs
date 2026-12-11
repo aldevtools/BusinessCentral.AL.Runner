@@ -339,10 +339,15 @@ impl Session {
             return Ok(());
         }
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
+        let changed = !self.relation_store_is_snapshot(st)?;
+        let plain = st.borrow().relation_cell.is_some_and(|c| c.is_plain_blank_view());
         let mut s = st.borrow_mut();
-        // A second GoToKey is measured to the same row only (`Cell::repeats_goto`).
-        s.relation_goto_moved |= s.relation_goto.is_some_and(|before| Some(before) != at);
-        s.relation_goto = at;
+        // On the plain page a key that is no row leaves the page where it was (corpus-pr2114:"CEM Lookup Read Matrix Tests"
+        // `ListField_Lookup_Rows2HandlerGoTo{C1,C2,Miss}ThenGoTo{C1,C2,Miss}_Ok_NoError`).
+        if !(plain && at.is_none()) {
+            s.relation_goto = at;
+            s.relation_changed_at_goto = changed;
+        }
         s.relation_read_raised = false;
         Ok(())
     }
@@ -360,35 +365,59 @@ impl Session {
         Ok(measured && self.stored_row(picked)?.is_none())
     }
 
-    /// A read of a field of the plain lookup page after the handler's GoToKey, over a blank field, raises TestFieldNotFound
-    /// (`Cell::reads_raise_after_goto`; the text is not read; the handler's mode keeps the read: `relation_read_raised`). A read
-    /// of a field no cell measures after that GoToKey refuses: once the GoToKey answered from the rows the window kept, the earlier
-    /// path's read is no longer reachable.
+    /// A read of a field of the plain lookup page over a blank field raises TestFieldNotFound, whichever field and wherever the
+    /// page stands (`Cell::is_plain_blank_view`; the text is not read; the handler's mode keeps the read: `relation_read_raised`).
+    /// The measured table has two fields, its primary key and one other; a read of a control that is bound to no field of such a
+    /// table refuses (no cell measures it, and the earlier path's read would answer a value).
     pub(super) fn relation_read_after_goto_raises(&self, c: &ControlRef, m: PageMethod) -> Result<(), Signal> {
         let ControlTarget::Control(i) = c.target else {
             return Ok(());
         };
-        let (cell, goto) = {
+        let cell = {
             let s = c.page.borrow();
             if s.lookup_kind != LookupKind::Relation || m != PageMethod::Value {
                 return Ok(());
             }
-            (s.relation_cell, s.relation_goto)
+            s.relation_cell
         };
-        let name = page_of(&self.engine(), &c.page).controls[i].name.clone();
-        match cell.and_then(|cell| cell.reads_raise_after_goto(goto, &name)) {
-            None => Ok(()),
-            Some(true) => {
-                c.page.borrow_mut().relation_read_raised = true;
-                Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
-                    "TestFieldNotFound",
-                    "the text of a field read after a GoToKey on a lookup page of a List",
-                ))))
-            }
-            Some(false) => unsupported(
-                "a read of a field of a TableRelation lookup page after a GoToKey, in a cell that does not measure it",
-            ),
+        if !cell.is_some_and(|cell| cell.is_plain_blank_view()) {
+            return Ok(());
         }
+        let engine = self.engine();
+        let table = self.page_rec(&c.page).borrow().table as usize;
+        let two_fields = engine.program.objects[table]
+            .table
+            .as_ref()
+            .is_some_and(|t| t.fields.iter().filter(|f| f.id < 2_000_000_000).count() == 2);
+        if self.control_field(&c.page, i).is_none() || !two_fields {
+            return unsupported(
+                "a read of a control of a TableRelation lookup page that is bound to no field of its two-field table (not measured)",
+            );
+        }
+        c.page.borrow_mut().relation_read_raised = true;
+        Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+            "TestFieldNotFound",
+            "the text of a field read on a lookup page of a List",
+        ))))
+    }
+
+    /// Whether the related table differs from the rows the open took in the fields other than the key of its second row only
+    /// (C2 modified): the change the Cancel cells measure (`Cell::cancel_after_modified_c2_measured`).
+    fn relation_only_second_row_modified(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let view = self.view_rows(&rec, MAX_ROWS + 1)?;
+        let table = self.table(&rec)?;
+        let s = st.borrow();
+        let key_of = |row: &[Value]| -> Vec<Value> { table.keys[0].iter().map(|p| row[*p].clone()).collect() };
+        Ok(s.window.len() >= 2
+            && view.len() == s.window.len()
+            && view.iter().zip(&s.window).enumerate().all(|(n, (v, w))| {
+                if n == 1 {
+                    Self::same_key(&w.key, &key_of(v))
+                } else {
+                    Self::same_values(v, &w.stored)
+                }
+            }))
     }
 
     /// GoToKey on a relation lookup page of a List with a row of the table of cells, to a row of its window:
@@ -504,9 +533,13 @@ impl Session {
         }
         // A mode the cell measures only with the table unchanged (a Cancel after a GoToKey) refuses on a changed one, on every page
         // that serves the cell (`Cell::main_open` or not).
-        let refused_change = served.is_some_and(|(c, mode)| c.refuses_changed_table(mode));
+        // A Cancel after C2 was modified before the GoToKey is measured on the plain cells (`Cell::cancel_after_modified_c2_measured`).
+        let c2_modified = served.is_some_and(|(c, mode)| c.cancel_after_modified_c2_measured(mode))
+            && st.borrow().relation_changed_at_goto
+            && self.relation_only_second_row_modified(st)?;
+        let refused_change = served.is_some_and(|(c, mode)| c.refuses_changed_table(mode)) && !c2_modified;
         let measured_change = match served {
-            Some((c, mode)) if c.refuses_changed_table(mode) => false,
+            Some((c, mode)) if c.refuses_changed_table(mode) => c2_modified,
             Some((c, _)) if c.goto == GotoAfterChange::SnapshotOk => self.relation_changes_first_two_only(st)?,
             _ => true,
         };

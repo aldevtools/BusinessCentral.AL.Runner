@@ -10,7 +10,7 @@
 //! Close(), or calls GoToKey first, to the first or the second row of the page's window, and then returns, invokes OK or calls
 //! Close(). A handler that raises an error is a column of the row (`handler_error`, `then_error`).
 //! Cells: CemLookupTests.al = LT, CemLookupPageCodeTests.al = PT, CemLookupPageTriggerTests.al = TT, each at corpus PR 2059
-//! c8978ca9; CemLookupBarePageTests.al = BT, BM and BD (codeunit 99737 "CEM Lookup Bare Draft Tests") at corpus PR 2114 (a6555b4a57); MG, ME and MC = CemLookupMatrixGotoTests.al, CemLookupMatrixErrorTests.al and CemLookupMatrixChangeTests.al (codeunits 99747, 99748, 99749), NR = CemLookupMatrixNewRowTests.al (codeunit 99754), MR = CemLookupMatrixReadTests.al (codeunit 99757).
+//! c8978ca9; CemLookupBarePageTests.al = BT, BM and BD (codeunit 99737 "CEM Lookup Bare Draft Tests") at corpus PR 2114 (a6555b4a57); MG, ME and MC = CemLookupMatrixGotoTests.al, CemLookupMatrixErrorTests.al and CemLookupMatrixChangeTests.al (codeunits 99747, 99748, 99749), NR = CemLookupMatrixNewRowTests.al (codeunit 99754), MR = CemLookupMatrixReadTests.al (codeunit 99757), RM = CemLookupMatrixReadMatrixTests.al (codeunit 99758, corpus PR 2114 at fb94c0a18).
 
 use super::pinned_shape::TestCall;
 use super::relation_lookup_draft::OriginInsert;
@@ -34,10 +34,6 @@ pub(super) const MISS: Modes = 1024;
 /// GoToKey to the first or the second row, then Cancel invoked (corpus-pr2114:"CEM Lookup Matrix Goto Tests" `*_GoTo{First,Second}Cancel`).
 const GX0: Modes = 2048;
 const GX1: Modes = 4096;
-/// GoToKey to the first row and a read of the field Code (it raises TestFieldNotFound), then the handler returns, or ends with
-/// the error of the read (`RR0`), or invokes OK (`RO0`): corpus-pr2114:"CEM Lookup Matrix Read Tests" `*GoToC1ReadCode*`.
-const RR0: Modes = 8192;
-const RO0: Modes = 16384;
 const NONE: Modes = 0;
 /// The four modes without GoToKey.
 const BASIC: Modes = R | OK | CANCEL | CLOSE;
@@ -220,8 +216,9 @@ const CELLS: &[Cell] = &[
     // BD ListField_Lookup_Rows2HandlerPicksC2Ok_Row{Changed,Deleted,Inserted,FirstRowDeleted}: the handler changes the code table
     // before GoToKey and OK (`Snapshot`). A GoToKey then a return or Close() after such a change is not measured: it is served as
     // a chain (the GoToKey step is the changed one, the return and Close() read nothing from the table), named in the entry text.
-    // MR (CemLookupMatrixReadTests.al, codeunit 99757, 2114 at a6555b4a57): the reads after GoToKey (`reads_raise_after_goto`), the
-    // errors of the handler after GoToKey and OK, of OnQueryClosePage, OnClosePage and a Confirm after GoToKey and Cancel.
+    // MR (CemLookupMatrixReadTests.al, codeunit 99757) and RM (CemLookupMatrixReadMatrixTests.al, codeunit 99758, 2114 at fb94c0a18):
+    // the reads (`reads_raise`), GoToKey to the first row and to the second row ended four ways, the pairs of GoToKey calls
+    // (`repeats_goto`), the errors of the handler after GoToKey and OK, of OnQueryClosePage, OnClosePage and a Confirm after GoToKey and Cancel.
     Cell {
         veto: BASIC,
         then_error: THEN_ERROR | GO1,
@@ -229,10 +226,10 @@ const CELLS: &[Cell] = &[
         close_error: BASIC | GOTO_SECOND | GX1,
         confirm_error: R | OK | CLOSE | GO1 | GX1,
         handler_error: R,
-        read_error: GR1 | RR0,
+        read_error: GR0 | GR1,
         writes_before_error: GO1,
         goto: GotoAfterChange::Snapshot,
-        ..cell(Plain, List, 2, BLANK, BASIC | GOTO_SECOND | GX1 | RR0 | RO0)
+        ..cell(Plain, List, 2, BLANK, BASIC | ALL_GOTO)
     },
     // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
     // handler changes the code table, then GoToKey C2 and OK. NR ListField_Lookup_Rows3HandlerPicksC2{Ok,Returns,Close}_NoError:
@@ -240,7 +237,7 @@ const CELLS: &[Cell] = &[
     Cell {
         goto: GotoAfterChange::Snapshot,
         main_open: true,
-        ..cell(Plain, List, 3, BLANK, GOTO_SECOND | GX1)
+        ..cell(Plain, List, 3, BLANK, BASIC | ALL_GOTO)
     },
     // LT ListFieldHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close,PicksC2*,PicksC1*}_NoError (C2 of three); BM
     // ListFieldHolds_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}.
@@ -259,7 +256,7 @@ const CELLS: &[Cell] = &[
         handler_error: R,
         read_error: GR1,
         goto: GotoAfterChange::Snapshot,
-        ..cell(Plain, View, 2, BLANK, BASIC | GOTO_SECOND | GX1)
+        ..cell(Plain, View, 2, BLANK, BASIC | ALL_GOTO)
     },
     // BM ListFieldOpenView_Lookup_Handler{Returns,OkFirstRow}_{QueryCloseError (with and without a MessageHandler),
     // ClosePageError,ClosePageConfirmUnhandled}: three rows (C3 added), blank; BD ListFieldOpenView_Lookup_Rows3HandlerPicksC2Ok_Row*
@@ -270,10 +267,10 @@ const CELLS: &[Cell] = &[
         query_error: R | OK | GO1,
         close_error: R | OK | GO1,
         confirm_error: R | OK | GO1,
-        read_error: GR1 | RR0,
+        read_error: GR0 | GR1,
         writes_before_error: GO1,
         goto: GotoAfterChange::Snapshot,
-        ..cell(Plain, View, 3, BLANK, R | OK | GOTO_SECOND | GX1 | RR0 | RO0)
+        ..cell(Plain, View, 3, BLANK, BASIC | ALL_GOTO)
     },
     // LT ListFieldOpenViewHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}.
     cell(Plain, View, 3, MIDDLE_OF_3, BASIC),
@@ -408,37 +405,40 @@ pub(super) fn cell_for(
         .find(|c| c.page == page && c.origin == origin && c.rows == rows && c.start == start && c.draft == draft)
 }
 
-/// The mode of the handler's calls `calls` on the lookup page, `goto` the window position of the row its last GoToKey moved to.
-/// `reads`: the cell's reads after GoToKey raise TestFieldNotFound (`Cell::reads_raise_after_goto`), so the calls may hold
-/// them; `repeats`: a second GoToKey to the same row is a measured step (`Cell::repeats_goto`). `None` for every sequence no cell
-/// makes (a Cancel after a read, calls after a GoToKey to a missing key).
-pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, reads: bool, repeats: bool) -> Option<Modes> {
+/// The mode of the handler's calls `calls` on the lookup page, `goto` the window position of the last row a GoToKey hit (`None`:
+/// no GoToKey hit; a missing key leaves the page where it was on the plain page). `plain`: the cell is the plain page over a blank
+/// field (`Cell::is_plain_blank_view`), where reads raise TestFieldNotFound and change nothing (`Cell::reads_raise`), so the calls
+/// may hold them; `many`: the cell measured every pair of GoToKey calls (`Cell::repeats_goto`), else one call. `None` for every
+/// sequence no cell makes (a Close() or Cancel after a missing key, calls after a GoToKey to a missing key on another page).
+pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, plain: bool, many: bool) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
     use TestCall::{Other, Page, Read};
-    let mut read = false;
-    let (row, rest) = match calls {
-        [Page(GoToKey)] if goto.is_none() => return Some(MISS),
-        [Page(GoToKey), tail @ ..] => {
-            let mut rest = tail;
-            loop {
-                match rest {
-                    [Read, after @ ..] if reads => (rest, read) = (after, true),
-                    [Page(GoToKey), after @ ..] if repeats => rest = after,
-                    _ => break,
-                }
+    let (row, rest, missed) = if plain {
+        let (mut rest, mut gotos) = (calls, 0usize);
+        loop {
+            match rest {
+                [Read, after @ ..] => rest = after,
+                [Page(GoToKey), after @ ..] => (rest, gotos) = (after, gotos + 1),
+                _ => break,
             }
-            (Some(goto.filter(|i| *i < 2)?), rest)
         }
-        all => (None, all),
+        if gotos > 1 && !many {
+            return None;
+        }
+        match (gotos, goto) {
+            (0, _) => (None, rest, false),
+            (_, Some(i)) if i < 2 => (Some(i), rest, false),
+            // Every GoToKey missed: the page stays on the first row (measured on the cells that take many calls).
+            (_, None) if many => (None, rest, true),
+            _ => return None,
+        }
+    } else {
+        match calls {
+            [Page(GoToKey)] if goto.is_none() => return Some(MISS),
+            [Page(GoToKey), tail @ ..] => (Some(goto.filter(|i| *i < 2)?), tail, false),
+            all => (None, all, false),
+        }
     };
-    if read && row == Some(0) {
-        // GoToKey to the first row and a read: only a return or OK after it is measured.
-        return match rest {
-            [] | [Page(Ok)] | [Page(Cancel)] => Some(RR0),
-            [Page(Ok), Other(Invoke)] => Some(RO0),
-            _ => None,
-        };
-    }
     let by_row = |plain: Modes, first: Modes, second: Modes| match row {
         None => plain,
         Some(0) => first,
@@ -449,8 +449,8 @@ pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, reads: bool, repe
         // The action of the page without Invoke is a handler that returns.
         [Page(Ok)] | [Page(Cancel)] => Some(by_row(R, GR0, GR1)),
         [Page(Ok), Other(Invoke)] => Some(by_row(OK, GO0, GO1)),
-        [Page(Close)] => Some(by_row(CLOSE, GC0, GC1)),
-        [Page(Cancel), Other(Invoke)] if !read => Some(by_row(CANCEL, GX0, GX1)),
+        [Page(Close)] if !missed => Some(by_row(CLOSE, GC0, GC1)),
+        [Page(Cancel), Other(Invoke)] if !missed => Some(by_row(CANCEL, GX0, GX1)),
         _ => None,
     }
 }
@@ -490,23 +490,10 @@ impl Cell {
         )
     }
 
-    /// The handler's GoToKey went to a row of the window (`goto` its position) of a plain page over a blank field from OpenEdit or
-    /// OpenView: a read of the field `field` of the page raises TestFieldNotFound (the text of the error is not read). Measured:
-    /// the Description after GoToKey C2 over two rows from both opens and over three from OpenView, the field Code after GoToKey C2
-    /// over two and three rows from both opens, the field Code after GoToKey C1 over two rows from OpenEdit and three from OpenView
-    /// (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField{,OpenView}_Lookup_Rows{2,3}HandlerC2{Unchanged,Modified,Deleted}
-    /// BeforeGoToKey_{Returns,Close,Ok}` `goto=Yes; current read TestFieldNotFound`; "CEM Lookup Matrix Read Tests"
-    /// `*GoToC2ReadDescription*`, `*GoToC1ReadCode*`, `*GoToC2ReadCode*`). `None`: the page is no such cell.
-    pub(super) fn reads_raise_after_goto(&self, goto: Option<usize>, field: &str) -> Option<bool> {
-        (self.is_plain_blank_view() && goto.is_some()).then_some(match (goto, field) {
-            (Some(1), "Code") => true,
-            (Some(1), "Description") => !matches!((self.origin, self.rows), (CellOrigin::List, 3)),
-            (Some(0), "Code") => matches!((self.origin, self.rows), (CellOrigin::List, 2) | (CellOrigin::View, 3)),
-            _ => false,
-        })
-    }
-
-    /// The plain page over a blank field from OpenEdit or OpenView, whose GoToKey answers from the rows the window kept.
+    /// A read of a field of the plain lookup page over a blank field from OpenEdit or OpenView raises TestFieldNotFound (the text of
+    /// the error is not read), without a GoToKey, after GoToKey to the first and to the second row, whichever field, every end
+    /// (corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField{,OpenView}_Lookup_Rows{2,3}HandlerRead{Code,Description}
+    /// {NoGoTo,GoToC1,GoToC2}_{Returns,Ok,Cancel,Close}_NoError`; "CEM Lookup Matrix Edge Tests"; "CEM Lookup Matrix Read Tests").
     pub(super) fn is_plain_blank_view(&self) -> bool {
         self.page == CodePage::Plain
             && matches!(self.origin, CellOrigin::List | CellOrigin::View)
@@ -514,17 +501,26 @@ impl Cell {
             && self.goto == GotoAfterChange::Snapshot
     }
 
-    /// The cell measured a second GoToKey to the same row (OpenEdit over two rows, corpus-pr2114:"CEM Lookup Matrix Read Tests"
-    /// `ListField_Lookup_Rows2Handler{DeleteC2GoToC2ReadDescriptionGoToC2Again_Returns,GoToC2DeleteC2GoToC2Again_Ok}`).
+    /// A Cancel in `mode` after the handler modified C2 before its GoToKey to C2 is measured on every plain cell over a blank field
+    /// (corpus-pr2114:"CEM Lookup Matrix Read Tests" `ListField_Lookup_Rows2HandlerModifyC2GoToC2_Cancel_NoError`; "CEM Lookup
+    /// Matrix Read Matrix Tests" `*Rows{2,3}HandlerModifyC2GoToC2_Cancel_NoError`: the field blank, asked once with LookupOK).
+    pub(super) fn cancel_after_modified_c2_measured(&self, mode: Modes) -> bool {
+        self.is_plain_blank_view() && has(GX1, mode)
+    }
+
+    /// The cell measured every pair of GoToKey calls (to C1, to C2, to a key that is no row) ended with a return or OK, a single
+    /// missing key, and two calls to one row ended four ways (OpenEdit over two rows,
+    /// corpus-pr2114:"CEM Lookup Read Matrix Tests" `ListField_Lookup_Rows2HandlerGoTo{C1,C2,Miss}ThenGoTo{C1,C2,Miss}_{Ok,Returns}_NoError`,
+    /// `*GoToC{1,2}Twice_*`): the page stands on the last row hit, on the first row when none hit.
     pub(super) fn repeats_goto(&self) -> bool {
-        self.page == CodePage::Plain && self.origin == CellOrigin::List && self.rows == 2 && self.start == BLANK
+        self.is_plain_blank_view() && self.origin == CellOrigin::List && self.rows == 2
     }
 
     /// A close in `mode` after the handler changed a related row refuses: no cell measures the table changed in that mode. A Cancel
     /// after a GoToKey is measured with the table unchanged only (corpus-pr2114:"CEM Lookup Matrix NewRow Tests":1061-1112).
     pub(super) fn refuses_changed_table(&self, mode: Modes) -> bool {
         match self.goto {
-            GotoAfterChange::Snapshot => has(GX0 | GX1 | RO0 | RR0, mode),
+            GotoAfterChange::Snapshot => has(GX0 | GX1, mode),
             GotoAfterChange::Refuse => true,
             GotoAfterChange::SnapshotOk => !has(GO0 | GO1, mode),
             GotoAfterChange::Earlier => false,
@@ -572,30 +568,23 @@ mod tests {
         );
         // A GoToKey to a missing key is its own mode, and nothing may follow it.
         assert_eq!(mode_of(&[Page(GoToKey)], None, false, false), Some(MISS));
-        // A read raised after a GoToKey is part of the measured sequence only where the cell says so; a second GoToKey likewise.
+        // On the plain page reads and one GoToKey are part of the measured sequence; a second GoToKey only where the cell says so.
         let read = [Page(GoToKey), Read, Page(Ok), Other(Invoke)];
         assert_eq!(mode_of(&read, Some(1), true, false), Some(GO1));
         assert_eq!(mode_of(&read, Some(1), false, false), None);
-        assert_eq!(mode_of(&read, Some(0), true, false), Some(RO0));
+        assert_eq!(mode_of(&read, Some(0), true, false), Some(GO0));
+        assert_eq!(mode_of(&[Read, Page(Ok), Other(Invoke)], None, true, false), Some(OK));
         assert_eq!(
             mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false),
             Some(GC1)
         );
-        assert_eq!(
-            mode_of(
-                &[Page(GoToKey), Read, Page(Cancel), Other(Invoke)],
-                Some(1),
-                true,
-                false
-            ),
-            None
-        );
         let again = [Page(GoToKey), Read, Page(GoToKey)];
         assert_eq!(mode_of(&again, Some(1), true, true), Some(GR1));
         assert_eq!(mode_of(&again, Some(1), true, false), None);
-        assert_eq!(
-            mode_of(&[Page(GoToKey), Page(Ok), Other(Invoke)], None, false, false),
-            None
-        );
+        // A missing key leaves the page where it was: only a return or OK is measured after it.
+        let miss = [Page(GoToKey)];
+        assert_eq!(mode_of(&miss, None, true, true), Some(R));
+        assert_eq!(mode_of(&miss, None, true, false), None);
+        assert_eq!(mode_of(&[Page(GoToKey), Page(Close)], None, true, true), None);
     }
 }
