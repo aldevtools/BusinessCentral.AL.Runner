@@ -521,19 +521,36 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
-/// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
-/// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
+/// As `callees_are`, and a procedure may call others, at any depth, each of which reads as one of `want` and whose object
+/// has no subscriber (the page's ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's
+/// FilterStep and UpdateStep; the log's Fill of pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al calls InsertRows,
+/// which calls Insert). A chain of pinned procedures is pinned: depth is not a shape (CLAUDE.md, rule 3).
 pub(super) fn callees_with_calls_are(
     engine: &crate::Engine,
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
+    calls_read_as(engine, callees, want, names, &mut Vec::new())
+}
+
+/// `callees_with_calls_are` for `callees`, each procedure in `seen` already read (a recursive call reads once).
+fn calls_read_as(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+    seen: &mut Callees,
+) -> bool {
     callees.iter().all(|&(o, r)| {
+        if seen.contains(&(o, r)) {
+            return true;
+        }
+        seen.push((o, r));
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
-            && callees_are(engine, &inner, want, names)
+            && calls_read_as(engine, &inner, want, names, seen)
     })
 }
 

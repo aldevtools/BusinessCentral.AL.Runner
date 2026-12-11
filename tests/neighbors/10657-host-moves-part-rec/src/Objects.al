@@ -1560,3 +1560,290 @@ page 79784 "NB HMP Host Not Editable"
         CurrPage.Lines.Page.MoveToSecond();
     end;
 }
+
+// The log codeunit 68834 of corpus PR 2141 (OpenFirstRowCopyAndMoves.al:48-164 at fec092ea), under other names.
+codeunit 79785 "NB HMP OFC Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+        Flag: Text;
+        Mode: Option FirstRow,CopyNoShare,CopyNoShareSecond,FourRows;
+
+    procedure SetMode(NewMode: Option FirstRow,CopyNoShare,CopyNoShareSecond,FourRows)
+    begin
+        Mode := NewMode;
+    end;
+
+    procedure Clear()
+    begin
+        Entries := '';
+        Flag := '';
+    end;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Dump(): Text
+    begin
+        exit(Entries);
+    end;
+
+    procedure SetFlag(NewFlag: Text)
+    begin
+        Flag := NewFlag;
+    end;
+
+    procedure GetFlag(): Text
+    begin
+        exit(Flag);
+    end;
+
+    // The temporary List and the part: their own rows, then the record is positioned by the mode.
+    procedure Fill(var Row: Record "NB HMP Row")
+    var
+        Buffer: Record "NB HMP Row" temporary;
+    begin
+        InsertRows(Row);
+        case Mode of
+            Mode::FourRows:
+                begin
+                    Insert(Row, 'R4', 'delta');
+                    Row.FindFirst();
+                end;
+            Mode::CopyNoShare, Mode::CopyNoShareSecond:
+                begin
+                    InsertRows(Buffer);
+                    PositionBuffer(Buffer);
+                    Row.Copy(Buffer, false);
+                end;
+            else
+                Row.FindFirst();
+        end;
+    end;
+
+    // The List over the normal table: the test inserted the rows.
+    procedure Position(var Row: Record "NB HMP Row")
+    var
+        Buffer: Record "NB HMP Row";
+    begin
+        case Mode of
+            Mode::CopyNoShare, Mode::CopyNoShareSecond:
+                begin
+                    PositionBuffer(Buffer);
+                    Row.Copy(Buffer, false);
+                end;
+            else
+                Row.FindFirst();
+        end;
+    end;
+
+    local procedure PositionBuffer(var Buffer: Record "NB HMP Row")
+    begin
+        if Mode = Mode::CopyNoShareSecond then
+            Buffer.Get('R2')
+        else
+            Buffer.FindFirst();
+    end;
+
+    procedure InsertRows(var Row: Record "NB HMP Row")
+    begin
+        Insert(Row, 'R1', 'alpha');
+        Insert(Row, 'R2', 'bravo');
+        Insert(Row, 'R3', 'charlie');
+    end;
+
+    local procedure Insert(var Row: Record "NB HMP Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+
+    procedure Find(var Row: Record "NB HMP Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        if Flag = '' then
+            Add('F:' + Which + '=' + Format(Found))
+        else
+            Add('F:' + Which + '=' + Format(Found) + '@' + Flag);
+    end;
+
+    procedure Next(var Row: Record "NB HMP Row"; Steps: Integer) Moved: Integer
+    begin
+        Moved := Row.Next(Steps);
+        Add('N:' + Format(Steps) + '=' + Format(Moved));
+    end;
+}
+
+// The part 68837 of corpus PR 2141 (:264-332), under other names, with a Get onto R4 as well.
+page 79786 "NB HMP OFC Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB HMP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    procedure MoveToFirst()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Add('P:R1=' + Format(Rec.Get('R1')));
+    end;
+
+    procedure MoveToSecond()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Add('P:R2=' + Format(Rec.Get('R2')));
+    end;
+
+    procedure MoveToThird()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Add('P:R3=' + Format(Rec.Get('R3')));
+    end;
+
+    procedure MoveToFourth()
+    var
+        Log: Codeunit "NB HMP OFC Log";
+    begin
+        Log.Add('P:R4=' + Format(Rec.Get('R4')));
+    end;
+}
+
+page 79787 "NB HMP OFC Host Second"
+{
+    PageType = Card;
+    SourceTable = "NB HMP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB HMP OFC Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.MoveToSecond();
+    end;
+}
+
+page 79788 "NB HMP OFC Host Third"
+{
+    PageType = Card;
+    SourceTable = "NB HMP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB HMP OFC Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.MoveToThird();
+    end;
+}
+
+page 79789 "NB HMP OFC Host Fourth"
+{
+    PageType = Card;
+    SourceTable = "NB HMP Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB HMP OFC Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.MoveToFourth();
+    end;
+}

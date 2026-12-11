@@ -9,6 +9,8 @@ codeunit 79770 "NB HMP Tests"
     var
         Log: Codeunit "NB HMP Log";
         Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+        OfcLog: Codeunit "NB HMP OFC Log";
+        OfcMode: Option FirstRow,CopyNoShare,CopyNoShareSecond,FourRows;
 
     local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
     var
@@ -52,6 +54,63 @@ codeunit 79770 "NB HMP Tests"
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         CheckMeasured(Got);
+    end;
+
+    // Corpus PR 2141 HostMovesPartToThird_OpenView_PartFirstRow under other names: the Get onto R3 of three rows.
+    [Test]
+    procedure OfcHostGetThird_OpenView_Measured()
+    var
+        H: TestPage "NB HMP OFC Host Third";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        OfcLog.Clear();
+        OfcLog.SetMode(OfcMode::FirstRow);
+        H.OpenView();
+        H.Close();
+        OfcLog.Clear();
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        CheckAroundFirstFind(Got, 'P:R3=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+    end;
+
+    // Corpus PR 2141 HostMovesPartToSecond_OpenView_PartFirstRow_FourRows: the Get onto R2 of four rows.
+    [Test]
+    procedure OfcHostGetSecond_FourRows_OpenView_Measured()
+    var
+        H: TestPage "NB HMP OFC Host Second";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        OfcLog.Clear();
+        OfcLog.SetMode(OfcMode::FourRows);
+        H.OpenView();
+        H.Close();
+        OfcLog.Clear();
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        CheckAroundFirstFind(Got, 'P:R2=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
+    end;
+
+    // Corpus PR 2141 HostMovesPartToThird_OpenView_PartFirstRow_FourRows: the Get onto R3 of four rows.
+    [Test]
+    procedure OfcHostGetThird_FourRows_OpenView_Measured()
+    var
+        H: TestPage "NB HMP OFC Host Third";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        OfcLog.Clear();
+        OfcLog.SetMode(OfcMode::FourRows);
+        H.OpenView();
+        H.Close();
+        OfcLog.Clear();
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        CheckAroundFirstFind(Got, 'P:R3=Yes;R:R1;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=1;R:R4;N:1=0;R:R1;N:-1=0;|R1');
     end;
 
     // The same Get onto the last row of the view: not measured.
@@ -433,6 +492,44 @@ codeunit 79770 "NB HMP Tests"
         TrigLog.Clear();
         H.OpenView();
         Got := TrigLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The Get onto R4, the last of four rows: not measured.
+    [Test]
+    procedure OfcHostGetFourth_FourRows_OpenView()
+    var
+        H: TestPage "NB HMP OFC Host Fourth";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        OfcLog.Clear();
+        OfcLog.SetMode(OfcMode::FourRows);
+        H.OpenView();
+        H.Close();
+        OfcLog.Clear();
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The log in mode CopyNoShare (Rec on R1 by a non-sharing Copy): not measured with a host move.
+    [Test]
+    procedure OfcHostGetSecond_CopyNoShare_OpenView()
+    var
+        H: TestPage "NB HMP OFC Host Second";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        OfcLog.Clear();
+        OfcLog.SetMode(OfcMode::CopyNoShare);
+        H.OpenView();
+        H.Close();
+        OfcLog.Clear();
+        H.OpenView();
+        Got := OfcLog.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         KeepsMainsRefusal(Got);
     end;
