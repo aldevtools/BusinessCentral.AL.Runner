@@ -13,7 +13,10 @@ type Row = (String, Outcome, Vec<Assumption>);
 /// The tests of a neighbor codeunit, run as Business Central `bc`, with the assumptions each ran through.
 fn outcomes_on(bc: &str, codeunit: &str) -> Vec<Row> {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse(bc).unwrap());
-    al_testkit::outcomes_and_marks_on(SRC, codeunit, Some(target))
+    // The corpus symbols the neighbor's `#if` reads (BC27PLUS, BC29PLUS), as the CLI sets them from the run's version.
+    let major = al_version::BcVersion::parse(bc).unwrap().major;
+    let defines: String = (27..=major).step_by(2).map(|m| format!("#define BC{m}PLUS\n")).collect();
+    al_testkit::outcomes_and_marks_on(&format!("{defines}{SRC}"), codeunit, Some(target))
 }
 
 fn row<'a>(o: &'a [Row], name: &str) -> &'a Row {

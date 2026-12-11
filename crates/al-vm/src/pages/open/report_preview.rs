@@ -3,8 +3,9 @@
 //! testpage/GetFieldByControlId.al:2648). On BC 27 and 28 (`al_version::report_preview_open_raises`) the server's open raises
 //! "The identifier 'ReportLayoutFormat' could not be found." (code Expression) before the page shows, and the TestPage stays
 //! not open (F:2281 Close and F:2308 a field read then raise 'The TestPage is not open.', F:2335 a second open raises again).
-//! On every version Page.RunModal of such a page is answered as a request page (F:2486-2560). Every other open keeps main's
-//! result. Entry points: `Session::report_preview_open`, `Session::report_preview_run`.
+//! On every version Page.RunModal of such a page is answered as a request page (F:2486-2560).
+//! A session whose permissions a test lowered keeps main's result for every open (the order of the permission abort and this
+//! error is not measured: probe cell). Every other open keeps main's result. Entry points: `Session::report_preview_open`, `Session::report_preview_run`.
 
 use super::*;
 
@@ -18,7 +19,10 @@ impl Session {
     /// source, properties, triggers, extension, subscriber or app (F:568-2148, F:2583); and a TestPage's open of a Card with
     /// a ReportPreview page as a part (F:2415, :2436: a Card with a source table, no code, no extension, no subscriber).
     pub(super) fn report_preview_open(&self, st: &St, test_open: bool, as_part: bool) -> Result<(), Signal> {
-        let measured = test_open && !as_part && (self.is_report_preview(st) || self.card_hosts_report_preview(st));
+        let measured = test_open
+            && !as_part
+            && self.permissions.is_none()
+            && (self.is_report_preview(st) || self.card_hosts_report_preview(st));
         if measured && self.report_preview_open_raises() {
             return Err(self.report_preview_raised());
         }
@@ -45,7 +49,7 @@ impl Session {
     /// `Page.Run(Id)` without a record into a Trap of the page's TestPage (F:2194), on a page with a source table, no code,
     /// no extension and no subscriber: raises on a major where the open raises; the TestPage stays not open.
     fn report_preview_trapped_run(&self, st: &St, record: bool) -> Result<(), Signal> {
-        if !record && self.is_report_preview(st) && self.plain_page(st) && self.report_preview_open_raises() {
+        if !record && self.permissions.is_none() && self.is_report_preview(st) && self.plain_page(st) && self.report_preview_open_raises() {
             return Err(self.report_preview_raised());
         }
         Ok(())
@@ -65,6 +69,7 @@ impl Session {
         let object = st.borrow().object;
         let static_run = st.borrow().modal_run == ModalRun::Static;
         if record
+            || self.permissions.is_some()
             || !static_run
             || !self.is_report_preview(st)
             || !self.plain_page(st)
