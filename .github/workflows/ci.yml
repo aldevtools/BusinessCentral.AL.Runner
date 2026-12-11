@@ -197,6 +197,9 @@ jobs:
   #   docs/probes-needed.md            al-builtins assumptions.rs tests, suite/refusal_keys.rs, `--assumptions-doc`
   #   docs/corpus-coverage.*, docs/corpus-behavior-coverage.*   written by al-test-cli (not committed)
   #   crates/**, tools/**, .github/**  suite/no_microsoft_source_in_repo.rs reads every tracked file there
+  #   docs/** that holds `File.al`      the old citation ratchet (old_citation_ratchet.rs) counts its citations; the check
+  #                                     reads the file before and after the change (a merge to main runs no push, so the
+  #                                     pull request is where a raise is caught)
   # The push `paths` filter (`on:` above) re-includes the same files. A failed API call, or a pull request with 3,000
   # files or more (the API's limit), leaves the output unset, and every job runs.
   docs-check:
@@ -212,6 +215,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
       - name: Does the pull request change markdown files only?
         id: paths
@@ -234,6 +239,27 @@ jobs:
             echo "Every job runs: $f is not a markdown file, or a test or tool reads it." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           done <<<"$files"
+          # The old citation ratchet (crates/al-test-cli/tests/old_citation_ratchet.rs) counts the old `File.al:line`
+          # citations of every file under docs/, so a changed docs file that holds `File.al` before or after the
+          # change can move a count: then every job runs. A file with none on both sides cannot (the count of the
+          # area is the sum of its files). A file that cannot be read runs every job.
+          cites='\.al($|[^A-Za-z0-9_])'
+          rows=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq '.[] | select(.filename | startswith("docs/")) | [.filename, .status, (.previous_filename // .filename)] | @tsv')
+          while IFS=$'\t' read -r f status old; do
+            [ -n "$f" ] || continue
+            for side in head base; do
+              if [ "$side" = head ]; then [ "$status" = removed ] && continue; sha=$HEAD_SHA; path=$f
+              else [ "$status" = added ] && continue; sha=$BASE_SHA; path=$old; fi
+              if ! text=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/$path?ref=$sha"); then
+                echo "Every job runs: could not read $path at $sha." | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              if grep -Eq "$cites" <<<"$text"; then
+                echo "Every job runs: $path cites the corpus by file, and the old citation ratchet counts it." | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            done
+          done <<<"$rows"
           echo "Markdown only: none of the $count changed files is read by a test or tool. Only the legal guard runs." | tee -a "$GITHUB_STEP_SUMMARY"
           echo "docs_only=true" >> "$GITHUB_OUTPUT"
 
@@ -409,6 +435,18 @@ jobs:
         with:
           binary: ./target/debug/al-test-cli
           versions: --all-versions
+      # The caps of the old citation ratchet may not rise against the base branch (old_citation_ratchet.rs): the test
+      # reads the base table from OLD_CITATION_BASE_TABLE. Main has no table yet, or a call failed: the variable stays
+      # unset and the test passes (the other test of the file still compares the table with the tree).
+      - name: Old citation caps of the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/metrics/old-citations.toml?ref=$BASE_REF" > "$RUNNER_TEMP/old-citations-base.toml"; then
+            echo "OLD_CITATION_BASE_TABLE=$RUNNER_TEMP/old-citations-base.toml" >> "$GITHUB_ENV"
+          fi
       # Without the cli-e2e feature: `dev_tooling` runs in the corpus job and `corpus_harness` in the release-tests job.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.

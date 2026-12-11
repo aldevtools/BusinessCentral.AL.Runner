@@ -9,9 +9,9 @@
 "crates/alrunner-cli" = 11
 "crates/al-sema" = 591
 "crates/al-syntax" = 19
-"crates/al-test-cli" = 709
+"crates/al-test-cli" = 708
 "crates/al-testkit" = 2
 "crates/al-testrun" = 414
 "crates/al-version" = 44
-"crates/al-vm" = 7795
+"crates/al-vm" = 7787
 "docs" = 313

@@ -156,7 +156,7 @@ impl Taker {
 
 /// `RecordState::probed_source` byte: a declared variable on which, since it was made, only Init, Clear(Rec), IsTemporary,
 /// field writes and streams on its Blob fields ran (corpus PR 1375, streams/BlobCopyStates.al corpus:"LT BC3 Lib"/PrepareF states
-/// mem and empty; PR 1387, streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep-:212 states mem and empty).
+/// mem and empty; PR 1387, streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep states mem and empty).
 const FRESH: u8 = 1;
 /// `RecordState::probed_source` byte: a declared variable on which, since it was made, only the record methods [`after`]
 /// names, the builtins [`builtin_keeps_probed`] names, record assignments between such variables, field writes and streams
@@ -240,7 +240,7 @@ pub(crate) fn probed_reading(r: &RecordState, commits: u64) -> &'static str {
 /// Whether record state `r` may become or stay [`MEASURED`], with `commits` the session's commit count now: a [`FRESH`] or
 /// [`MEASURED`] variable on which no Commit ran since it was made. Every Insert, Modify, Get, CalcFields, FindFirst, record
 /// assignment and SetTable the probes ran on a source ran with no Commit before it in the test (PR 1387
-/// streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep-:303, :3205, :3243); a Commit before them is not measured.
+/// streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep, corpus:"LT BC4 Sequences"/Sequence_StoredMethodThenByValue_Source, corpus:"LT BC4 Sequences"/Sequence_TempMethodThenByValue_Source); a Commit before them is not measured.
 fn measured_variable(r: &RecordState, commits: u64) -> bool {
     matches!(r.probed_source, ProbedSource(FRESH | MEASURED, at) if at == commits)
 }

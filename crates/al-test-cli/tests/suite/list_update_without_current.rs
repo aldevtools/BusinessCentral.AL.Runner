@@ -130,7 +130,7 @@ fn goto_key_on_a_list_without_current_record_trigger_then_next_reads_nothing_mor
     );
 }
 
-// corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose, :1049 Nav_GoToKey_ThenClose:
+// corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose, corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenClose:
 // a GoToKey that moved a list without OnAfterGetCurrRecord and read nothing (the key is among the rows the client holds): Close reads
 // the row once, also after field value reads.
 #[test]

@@ -247,11 +247,20 @@ pub fn old_form_counts(root: &Path) -> Result<BTreeMap<String, usize>, String> {
         let rel = path
             .strip_prefix(root)
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        let depth = if rel.starts_with("crates") { 2 } else { 1 };
-        let area: PathBuf = rel.iter().take(depth).collect();
-        *counts.entry(area.to_string_lossy().into_owned()).or_insert(0) += n;
+        *counts.entry(area_key(rel)).or_insert(0) += n;
     }
     Ok(counts)
+}
+
+/// The area of a path relative to the root, as the key of `metrics/old-citations.toml`: `crates/<name>` or `docs`,
+/// joined with `/` on every platform (a native `PathBuf` join would give `crates\\al-vm` on Windows).
+fn area_key(rel: &Path) -> String {
+    let depth = if rel.starts_with("crates") { 2 } else { 1 };
+    rel.iter()
+        .take(depth)
+        .map(|c| c.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Every file under `dir`, sorted; `target` and hidden folders skipped.
@@ -281,6 +290,14 @@ pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_area_key_joins_its_parts_with_a_slash() {
+        let krate: PathBuf = ["crates", "al-vm", "src", "lib.rs"].iter().collect();
+        let docs: PathBuf = ["docs", "adr", "001.md"].iter().collect();
+        assert_eq!(area_key(&krate), "crates/al-vm");
+        assert_eq!(area_key(&docs), "docs");
+    }
 
     /// Corpus-detach step 4: the strict-order list names codeunits by token, so the check resolves it and a bump
     /// rewrites it like a citation of `crates/` or `docs/`.
