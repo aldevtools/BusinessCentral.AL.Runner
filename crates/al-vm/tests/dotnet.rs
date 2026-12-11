@@ -134,6 +134,7 @@ fn handle(h: u64, ty: &str) -> DotNetValue {
 
 const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.Convert\"; \"Convert\") { }
+    type(\"System.Text.RegularExpressions.Regex\"; \"Regex\") { }
     type(\"System.Security.Cryptography.X509Certificates.X509Certificate2\"; \"X509Certificate2\") { }
     type(\"System.Uri\"; \"Uri\") { }
     type(\"System.Timers.Timer\"; \"Timer\") { }
@@ -191,6 +192,7 @@ const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"System.Type\"; \"ClrType\") { }
   }
   assembly(\"Microsoft.Exchange.WebServices\") { type(\"Microsoft.Exchange.WebServices.Data.ExchangeService\"; \"ExchangeService\") { } }
+  assembly(\"Microsoft.Dynamics.Nav.ImageProcessing\") { type(\"Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler\"; \"ImageHandler\") { } }
 }\n";
 
 const TABLE: &str = r#"
@@ -604,6 +606,31 @@ fn copystream_into_a_dotnet_stream_hands_the_unread_bytes_to_the_host_and_ends_t
     assert!(matches!(r.result, Ok(Value::Boolean(true))), "{:?}", r.result);
     assert!(
         host.log().contains(&Req::StreamWrite(9, b"abc".to_vec())),
+        "{:?}",
+        host.log()
+    );
+}
+
+/// assumption `instream-live-view`: CopyStream into a DotNet stream reads like ReadText, so a reader that read to the end of an
+/// old content that was replaced by a shorter one refuses (BC returns freed memory there), and nothing reaches the host.
+#[test]
+fn copystream_into_a_dotnet_stream_refuses_a_reader_past_the_end_of_replaced_content() {
+    let host = Fake::new(|r| match r {
+        Req::Construct(..) => reply(handle(9, "System.IO.MemoryStream")),
+        other => panic!("{other:?}"),
+    });
+    let r = run(
+        &host,
+        "M: DotNet MemoryStream; B: Record \"ALT Blob\" temporary; C: Record \"ALT Blob\" temporary; O: OutStream; I: InStream; T: Text;",
+        "B.Code := 'a'; B.Insert(); B.Data.CreateOutStream(O); O.WriteText('abcdefghijkl'); B.Modify(); \
+         C.Code := 'b'; C.Insert(); C.Data.CreateOutStream(O); O.WriteText('hello'); C.Modify(); C.CalcFields(Data); B.CalcFields(Data); \
+         B.Data.CreateInStream(I); I.ReadText(T); B.Data := C.Data; M := M.MemoryStream(); CopyStream(M, I);",
+        "",
+    );
+    let why = unsupported(&r);
+    assert!(why.contains("stands past the end"), "{why}");
+    assert!(
+        !host.log().iter().any(|q| matches!(q, Req::StreamWrite(..))),
         "{:?}",
         host.log()
     );
@@ -2121,6 +2148,8 @@ fn the_declared_result_types_match_the_registry() {
         if [
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM,
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
+            // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
+            al_builtins::dotnet_sigs::IMAGE_HANDLER,
         ]
         .contains(clr)
         {
@@ -4521,6 +4550,38 @@ fn argument_exception_of_the_certificate_constructor_is_an_error_whose_text_is_r
     assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
 }
 
+// RegexParseException of the Regex constructor: BC's text and code, caught by asserterror, and a plain call fails with it
+// (assumption dotnet-regex-parse-exception).
+#[test]
+fn regex_parse_exception_of_the_regex_constructor_is_an_al_error_with_bc_text() {
+    let host = throwing(
+        "System.Text.RegularExpressions.RegexParseException",
+        "Invalid pattern '[invalid(' at offset 9. Unterminated [] set.",
+        "constructor",
+        false,
+    );
+    hits();
+    let r = run(
+        &host,
+        "R: DotNet Regex;",
+        "asserterror R := R.Regex('[invalid('); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
+        ": Text",
+    );
+    assert_eq!(
+        text(r),
+        "A call to System.Text.RegularExpressions.Regex failed with this message: Invalid pattern '[invalid(' at offset 9. Unterminated [] set.|DotNetInvoke:RegexParse"
+    );
+    assert_eq!(
+        hits(),
+        vec![al_builtins::assumptions::Assumption::DotNetRegexParseException]
+    );
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(');", "");
+    assert!(matches!(r.result, Err(Signal::Error(_))), "{:?}", r.result);
+    // Only the one- and three-argument constructors are measured; a two-argument one keeps main's refusal.
+    let r = run(&host, "R: DotNet Regex;", "R := R.Regex('[invalid(', 1);", "");
+    assert!(matches!(r.result, Err(Signal::Unsupported(_))), "{:?}", r.result);
+}
+
 // Outside the measured calls nothing is shown as an AL error: ArgumentException of another constructor or of a method, a measured
 // class thrown by another member, by a measured member with another class, by a member written in another letter case, or with an
 // inner exception. Each keeps main's refusal.
@@ -5412,4 +5473,70 @@ fn a_null_value_type_argument_outside_the_measured_calls_is_refused() {
         .map(|(bc, body, r)| format!("{bc} {body}: {r:?}"))
         .collect();
     assert!(served.is_empty(), "{served:#?}");
+}
+
+// ---- ImageHandler (al-vm dotnet/image_handler.rs; probes of corpus PR 1848 and 1978, assumption image-handler-measured-images) ----
+
+/// The answer of `F` after the handler was made from a stream holding `put` (statements that write the Blob).
+fn image_handler(put: &str, after: &str) -> Ran {
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; B: Byte; Skip: Text[2];";
+    let body = format!(
+        "Holder.Data.CreateOutStream(Out); {put} Holder.Data.CreateInStream(Ins); {after} H := H.ImageHandler(Ins); H.ResizeImage(0, 0, 200);"
+    );
+    run_extra(cfg(&no_host()), vars, &body, "", "", |_| {})
+}
+
+const TIFF_SIGNATURE: &str = "B := 73; Out.Write(B); Out.Write(B); B := 42; Out.Write(B); B := 0; Out.Write(B);";
+
+#[test]
+fn image_handler_refuses_what_a_linux_host_measured_and_windows_did_not_confirm() {
+    for (what, put) in [
+        ("TIFF", TIFF_SIGNATURE),
+        (
+            "ICO",
+            "B := 0; Out.Write(B); Out.Write(B); B := 1; Out.Write(B); B := 0; Out.Write(B);",
+        ),
+    ] {
+        let why = unsupported(&image_handler(put, ""));
+        assert!(why.contains("Windows nightly check open"), "{what}: {why}");
+    }
+}
+
+#[test]
+fn image_handler_refuses_a_header_the_probes_do_not_measure() {
+    let why = unsupported(&image_handler(
+        "B := 1; Out.Write(B); B := 2; Out.Write(B); B := 3; Out.Write(B);",
+        "",
+    ));
+    assert!(why.contains("an image header the probes do not measure"), "{why}");
+}
+
+#[test]
+fn image_handler_refuses_a_successful_resize_and_a_side_with_the_quality_out_of_range() {
+    // Plain text is 1 x 1 for the handler (measured), so the constructor passes and ResizeImage answers.
+    let why = unsupported(&image_handler("Out.WriteText('abc');", ""));
+    assert!(why.contains("both out of range"), "{why}");
+    let vars = "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler;";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); H := H.ImageHandler(Ins); H.ResizeImage(1, 1, 90);";
+    let why = unsupported(&run_extra(cfg(&no_host()), vars, body, "", "", |_| {}));
+    assert!(why.contains("the bytes of a resized image are not measured"), "{why}");
+}
+
+#[test]
+fn image_handler_reads_the_whole_stream_from_any_position_and_leaves_it_there() {
+    let vars =
+        "Holder: Record \"ALT Blob\" temporary; Ins: InStream; Out: OutStream; H: DotNet ImageHandler; Skip: Text[2];";
+    let body = "Holder.Data.CreateOutStream(Out); Out.WriteText('abc'); Holder.Data.CreateInStream(Ins); Ins.Read(Skip, 2); H := H.ImageHandler(Ins); exit(Format(H.Width) + 'x' + Format(H.Height) + ' ' + Format(Ins.Position));";
+    let r = run_extra(cfg(&no_host()), vars, body, ": Text", "", |_| {});
+    assert_eq!(text(r), "1x1 3");
+}
+
+#[test]
+fn image_handler_of_a_stream_never_created_raises_not_initialized() {
+    let vars = "Ins: InStream; H: DotNet ImageHandler;";
+    let r = run_extra(cfg(&no_host()), vars, "H := H.ImageHandler(Ins);", "", "", |_| {});
+    match r.result {
+        Err(Signal::Error(e)) => assert_eq!(e.code, "NotInitialized"),
+        other => panic!("{other:?}"),
+    }
 }

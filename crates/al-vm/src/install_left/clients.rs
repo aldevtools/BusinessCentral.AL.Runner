@@ -166,6 +166,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        login_bindings: _,
         page_held,
         pages_with_instance,
         page_var_runs,

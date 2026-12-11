@@ -1249,6 +1249,9 @@ pub struct XmlNode {
     /// `MinOccurs = Zero`: the element may be missing from an imported document.
     #[serde(default)]
     pub min_zero: bool,
+    /// An explicit `MinOccurs = Once`: told apart from no `MinOccurs` (the default), which `min_zero = false` alone does not.
+    #[serde(default)]
+    pub min_once: bool,
     /// A declared `MaxOccurs`: `Some(true)` for `Unbounded`, `Some(false)` for `Once`; `None` when the node does not declare it.
     #[serde(default)]
     pub max_unbounded: Option<bool>,
