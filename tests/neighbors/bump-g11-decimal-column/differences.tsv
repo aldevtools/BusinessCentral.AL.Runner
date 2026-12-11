@@ -1,0 +1,10 @@
+# key	entry
+NB DCK Tests::Pk_InsertGet	ASSUMED decimal-column-cuts-twenty-places (corpus PR 1427, Record_Get_HighScaleDecimalKey_UsesStoredPrecision)
+NB DCK Tests::Unique_InsertCollision	ASSUMED decimal-column-cuts-twenty-places (corpus PR 1427, Record_Insert_UniqueDecimalCollision_ReturnsFalse)
+NB DCK Reads Tests::Plain_FindFirstFilter	ASSUMED decimal-column-cuts-twenty-places (corpus PR 1427, Record_SetFilter_HighScaleDecimal_UsesStoredPrecision)
+NB DCK Reads Tests::Plain_FindLastFilter	ASSUMED decimal-column-cuts-twenty-places (corpus PR 1427, Record_SetFilter_HighScaleDecimal_UsesStoredPrecision)
+NB DCK Refused Tests::Pk_Modify	REFUSED a write other than the Record.Insert(), Record.Modify() or Record.Rename() of a shape the corpus measures
+NB DCK Refused Tests::Pk_FindEqual	REFUSED Find('=') of a row by a Decimal primary key value of more than 20 decimals
+NB DCK Refused Tests::Pk_Delete	REFUSED Delete() of a row by a Decimal primary key value of more than 20 decimals
+NB DCK Refused Tests::Pk_FilterCount	REFUSED a filter on field Amount of table NB DCK PK with a Decimal value of more than 20 decimals
+NB DCK Refused Tests::Unique_FilterCount	REFUSED a filter on field Amount of table NB DCK Unique with a Decimal value of more than 20 decimals

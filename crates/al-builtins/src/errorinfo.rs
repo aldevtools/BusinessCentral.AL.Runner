@@ -517,7 +517,8 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
     }
     let raised = matches!((measured, collectible, scopes), (true, false, (0, 0, 0) | (1, 1, 0)));
     // The shapes measured on the raised text only: raised while not collectible with no scope open.
-    let raised_only = !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
+    let raised_only =
+        !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
     assume_measured(raised || raised_only);
     Err(if raised {
         dialog_error(
@@ -661,7 +662,11 @@ fn raised_text_measured(s: &ErrorInfoState) -> bool {
         s.actions != 0,
     ];
     let (message, detailed) = (!s.message.is_empty(), !s.detailed_message.is_empty());
-    match (set.into_iter().filter(|&b| b).count(), s.data_classification, s.verbosity) {
+    match (
+        set.into_iter().filter(|&b| b).count(),
+        s.data_classification,
+        s.verbosity,
+    ) {
         (1, 0, 1) => message && !detailed && s.actions <= 1,
         (0, 6, 1) => message == detailed,
         (0, 6, 4) => message && !detailed,

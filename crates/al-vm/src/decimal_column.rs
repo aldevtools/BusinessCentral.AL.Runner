@@ -64,13 +64,17 @@ fn shape_of(t: &TableDef, schema: &al_ir::Table, i: usize) -> Option<Shape> {
         // `key(PK; Dc) { Clustered = true; }` (corpus:table:"LT RcA DecKey"): the property of the declared primary key.
         return match schema.key_props.first()?.as_slice() {
             [] => Some(Shape::PrimaryKey),
-            [(name, value)] if name.eq_ignore_ascii_case("Clustered") && value.trim().eq_ignore_ascii_case("true") => Some(Shape::PrimaryKey),
+            [(name, value)] if name.eq_ignore_ascii_case("Clustered") && value.trim().eq_ignore_ascii_case("true") => {
+                Some(Shape::PrimaryKey)
+            }
             _ => None,
         };
     }
     match schema.key_props.get(holding[0])?.as_slice() {
         [] => Some(Shape::Plain),
-        [(name, value)] if name.eq_ignore_ascii_case("Unique") && value.trim().eq_ignore_ascii_case("true") => Some(Shape::Unique),
+        [(name, value)] if name.eq_ignore_ascii_case("Unique") && value.trim().eq_ignore_ascii_case("true") => {
+            Some(Shape::Unique)
+        }
         _ => None,
     }
 }
@@ -149,9 +153,29 @@ pub(crate) fn get_key(t: &TableDef, schema: &al_ir::Table, pk: &[Value], by_al: 
     key
 }
 
+/// A lookup of a row by the primary key `pk` other than `Get`: refused when the table's primary key is one Decimal field the column cuts
+/// and the value has more than 20 decimals (only Insert() and Get() are measured for that shape; `what` names the lookup).
+fn refuse_uncut_key_lookup(t: &TableDef, schema: &al_ir::Table, pk: &[Value], what: &str) -> Result<(), Signal> {
+    if let [Value::Decimal(d)] = pk
+        && cut(d).is_some()
+        && shape_of(t, schema, t.keys[0][0]) == Some(Shape::PrimaryKey)
+    {
+        return Err(Signal::unsupported(format!(
+            "{what} of a row by a Decimal primary key value of more than 20 decimals, which the column cuts (not measured; only Insert() and Get() are)"
+        )));
+    }
+    Ok(())
+}
+
 /// `row` of a database table as the columns hold its Decimal values, for the unique-key check of a write: the same cut and the same
 /// refusals as [`store`].
-pub(crate) fn column_row(t: &TableDef, schema: &al_ir::Table, row: &[Value], write: Write, by_al: bool) -> Result<Vec<Value>, Signal> {
+pub(crate) fn column_row(
+    t: &TableDef,
+    schema: &al_ir::Table,
+    row: &[Value],
+    write: Write,
+    by_al: bool,
+) -> Result<Vec<Value>, Signal> {
     let mut held = row.to_vec();
     store(t, schema, &mut held, write, by_al)?;
     Ok(held)
@@ -220,7 +244,17 @@ pub(crate) fn read_filters(
     read_by_al: bool,
 ) -> Result<(), Signal> {
     for f in filters {
-        if !measured_field(t, schema, f.field) || !expr_cuts(&f.expr) {
+        if !expr_cuts(&f.expr) {
+            continue;
+        }
+        if matches!(shape_of(t, schema, f.field), Some(Shape::Unique | Shape::PrimaryKey)) {
+            // The column of these shapes holds the cut value, and only the plain shape's filters are measured.
+            return Err(Signal::unsupported(format!(
+                "a filter on field {} of table {} with a Decimal value of more than 20 decimals, where the column cuts the stored value (how the column compares it is not measured for a unique or a primary-key field)",
+                t.fields[f.field].name, t.name
+            )));
+        }
+        if !measured_field(t, schema, f.field) {
             continue;
         }
         let marked = marks
@@ -243,11 +277,68 @@ pub(crate) fn read_filters(
 }
 
 impl crate::Session {
+    /// The primary key of a `Get` of `rec` as the column holds it ([`get_key`]); `pk` stays when the Get is not a Get of values (`by_get` false) and for a temporary record.
+    pub(crate) fn column_get_key(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        pk: Vec<Value>,
+        by_get: bool,
+    ) -> Vec<Value> {
+        use al_builtins::record_op::RecordOp;
+        match self.engine.program.objects[t.object as usize].table.as_ref() {
+            Some(schema) if by_get && !rec.borrow().temporary => {
+                get_key(t, schema, &pk, self.is_al_record_call(RecordOp::Get, rec))
+            }
+            _ => pk,
+        }
+    }
+
+    /// Refuses the lookup `what` of `rec`'s row by its primary key `pk` when the column cuts that key ([`refuse_uncut_key_lookup`]).
+    pub(crate) fn refuse_cut_key_lookup(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        pk: &[Value],
+        what: &str,
+    ) -> Result<(), Signal> {
+        match self.engine.program.objects[t.object as usize].table.as_ref() {
+            Some(schema) if !rec.borrow().temporary => refuse_uncut_key_lookup(t, schema, pk, what),
+            _ => Ok(()),
+        }
+    }
+
+    /// The row of the write `write` of `rec` as the columns hold it, for the unique-key check ([`column_row`]); `None` for a temporary record.
+    pub(crate) fn column_row_of(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        row: &[Value],
+        write: Write,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        use al_builtins::record_op::RecordOp;
+        let Some(schema) = self.engine.program.objects[t.object as usize]
+            .table
+            .as_ref()
+            .filter(|_| !rec.borrow().temporary)
+        else {
+            return Ok(None);
+        };
+        let op = match write {
+            Write::Insert { .. } => RecordOp::Insert,
+            Write::Modify { .. } => RecordOp::Modify,
+            Write::Rename => RecordOp::Rename,
+        };
+        column_row(t, schema, row, write, self.is_al_record_call(op, rec)).map(Some)
+    }
+
     /// Whether the read that runs is a `Count()`, `FindFirst()` or `FindLast()` AL code called on the Record variable `rec`: the
     /// reads that compare a filter value a Decimal column cuts ([`read_filters`]).
     pub(crate) fn measured_decimal_read(&self, rec: &crate::records::Rec) -> bool {
         use al_builtins::record_op::RecordOp;
-        [RecordOp::Count, RecordOp::FindFirst, RecordOp::FindLast].into_iter().any(|op| self.is_al_record_call(op, rec))
+        [RecordOp::Count, RecordOp::FindFirst, RecordOp::FindLast]
+            .into_iter()
+            .any(|op| self.is_al_record_call(op, rec))
     }
 
     /// Marks the filter `set` (the record op that set it and the filter) on `r` when it is a measured setter

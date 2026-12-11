@@ -1365,19 +1365,8 @@ impl Session {
             return Ok(None);
         }
         // Two values the Decimal column cuts to the same value repeat each other (corpus:"LT RcA GetFind"/Record_Insert_UniqueDecimalCollision_ReturnsFalse).
-        let held;
-        let row = if rec.borrow().temporary {
-            row
-        } else {
-            let schema = self.engine.program.objects[t.object as usize].table.as_ref().expect("table");
-            let op = match write {
-                crate::decimal_column::Write::Insert { .. } => RecordOp::Insert,
-                crate::decimal_column::Write::Modify { .. } => RecordOp::Modify,
-                crate::decimal_column::Write::Rename => RecordOp::Rename,
-            };
-            held = crate::decimal_column::column_row(t, schema, row, write, self.is_al_record_call(op, rec))?;
-            &held
-        };
+        let held = self.column_row_of(rec, t, row, write)?;
+        let row = held.as_deref().unwrap_or(row);
         let cx = self.cx_for(rec, t)?;
         if own.is_none() {
             let pk = Self::sql_key(rec, t, row);
@@ -2023,8 +2012,9 @@ impl Session {
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
+        self.refuse_cut_key_lookup(rec, t, &pk, what)?;
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
@@ -2073,7 +2063,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?
