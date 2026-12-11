@@ -4,7 +4,7 @@
 //! OnInit on a database source) left Rec on a stored row it is asked `=>` instead, in two shapes:
 //! - pinned: a List (no host) whose Rec is past the first row of its view (pages/list-order/AiListOrderTests.al:851, :871):
 //!   `onopenpage_left_rec_past_the_first_row`;
-//! - assumed until corpus PR 2044 (merged as 01525ff) and corpus PR 2072 are in the corpus pin
+//! - assumed until corpus PRs 2044 (merged as 01525ff), 2072 (merged as e5f2752) and 2141 are in the corpus pin
 //!   (`onopenpage-first-row-find-forward`): Rec on the first row of its view, in the cells those probes measured
 //!   (`onopenpage_left_rec_on_the_first_row`).
 //!
@@ -57,8 +57,9 @@ impl Session {
         ))
     }
 
-    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff) and
-    /// 2072 (merged as e5f2752) measured, neither in the corpus pin yet. Lines of
+    /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff), 2072
+    /// (merged as e5f2752) and 2141 measured, none in the corpus pin yet (2141's cells are cited where they are checked:
+    /// `rec_holds_its_stored_row`, `host_measured`, `later_part_measured`). Lines of
     /// pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752 on corpus master (2044's cells and 2072's), the same
     /// on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the
     /// first row and whatever the route:
@@ -110,7 +111,7 @@ impl Session {
             && self.rec_holds_its_stored_row(&rec)?
             && self.on_first_row_of_view(&rec)?;
         if served {
-            // Not pinned yet: corpus PRs 2044 and 2072 (`onopenpage-first-row-find-forward`).
+            // Not pinned yet: corpus PRs 2044, 2072 and 2141 (`onopenpage-first-row-find-forward`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         }
         Ok(served)
@@ -130,11 +131,12 @@ impl Session {
         others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
     }
 
-    /// Rec's buffer holds its row as stored, system fields aside (found again on a copy; `hostvalues::changed`): what every
-    /// source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer, false)` from another record whose
-    /// own row carries other system values (OpenFirstRowCopyAndMoves.al, corpus PR 2141, :718
-    /// List_OpenView_CopyNoShareFirstRow, :655 RealList_OpenView_CopyNoShareFirstRow). A buffer changed since, or a primary
-    /// key assigned with no read, is not measured.
+    /// Rec's buffer holds its row as stored (found again on a copy), every field equal, FlowFields, FlowFilters and
+    /// system fields too, but the SystemRowVersion: what every source of the cells leaves, a read, an Insert, a shared
+    /// `Copy`, or a `Copy(Buffer, false)` from another record, whose buffer carries the other row's SystemRowVersion and
+    /// nothing else of its own (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :778
+    /// List_OpenView_CopyNoShareFirstRow, :715 RealList_OpenView_CopyNoShareFirstRow). A buffer changed since (a field
+    /// assigned, a FlowField calculated), or a primary key assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -145,8 +147,11 @@ impl Session {
             return Ok(false);
         }
         let table = self.table(rec)?;
-        let changed = crate::hostvalues::changed(&table, &probe.borrow().fields, &rec.borrow().fields);
-        Ok(!changed)
+        let (stored, buffer) = (probe.borrow(), rec.borrow());
+        Ok(table.fields.iter().enumerate().all(|(i, f)| {
+            f.id == crate::hostvalues::SYSTEM_ROW_VERSION
+                || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
+        }))
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by a
@@ -182,13 +187,15 @@ impl Session {
     }
 
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
-    /// most an OnOpenPage and an OnAfterGetRecord with an empty body (:899 one OnOpenPage that inserts the host's row; :989
-    /// none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with no
-    /// trigger and no property given by an expression; the part, unlinked; after it, at most one other unlinked part
-    /// (`later_part_measured`; :1186 HostTwoParts_OpenView_PartFirstRow). Host code that runs before the part's
-    /// first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a
-    /// Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
-    /// expression, whose reads the runner does not give yet.
+    /// most an OnOpenPage and an OnAfterGetRecord with an empty body (:899 one OnOpenPage that inserts the host's row;
+    /// :989 none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with
+    /// no trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts
+    /// (`later_part_measured`), any number: none, one, two and three read the same (:899, :1186
+    /// HostTwoParts_OpenView_PartFirstRow; OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :900
+    /// HostThreeParts_OpenView_PartFirstRow, :919 HostFourParts_OpenView_PartFirstRow). Host code that runs before the
+    /// part's first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046
+    /// measure a Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update
+    /// from a field expression, whose reads the runner does not give yet.
     fn host_measured(&self, object: usize, control: usize) -> bool {
         let objects = &self.engine.program.objects;
         let o = &objects[object];
@@ -205,11 +212,6 @@ impl Session {
             .iter()
             .all(|(n, r)| n == "onopenpage" || (n == "onaftergetrecord" && empty(*r)));
         let unlinked = |c: &al_ir::Control| c.part_link.as_ref().is_none_or(|l| l.entries.is_empty());
-        let parts = page
-            .controls
-            .iter()
-            .filter(|c| c.kind == al_ir::ControlKind::Part)
-            .count();
         let controls_measured = page.controls.iter().enumerate().all(|(i, c)| {
             let plain = c.triggers.is_empty()
                 && c.ext_triggers.is_empty()
@@ -226,20 +228,59 @@ impl Session {
                     _ => false,
                 }
         });
-        // At most one later part: the cells have none and one (:899, :1186); two and more are being measured.
-        triggers_measured && controls_measured && parts <= 2
+        triggers_measured && controls_measured
     }
 
-    /// A later part's page (object `object`) as the cells' second part is: no subscriber, and no trigger but OnOpenPage, of
-    /// its own or of a page extension. Its OnOpenPage runs before the measured part's first fill (`open_parts`), and what
-    /// it writes the first part may read there; BC asks `=>` all the same (OpenFirstRowCopyAndMoves.al, corpus PR 2141,
-    /// :776 HostTwoParts_OpenView_PlainSecondPart, :797 _SecondPartWritesFlag and :818 _SecondPartExtensionWritesFlag,
-    /// `F:=>=Yes@B`). A subscriber runs code no cell has.
+    /// A later part's page (object `object`) is as the cells' second part: a ListPart over a temporary source whose table
+    /// runs no trigger, declaring no property but the plain ones and SourceTableTemporary; a repeater and fields of Rec,
+    /// with no trigger and no property given by an expression; no subscriber; no trigger but OnOpenPage, of its own or of
+    /// at most one page extension of its own app that adds no control and no procedure. Its OnOpenPage runs before the
+    /// measured part's first fill (`open_parts`), and what it writes the first part may read there; BC asks `=>` all the
+    /// same (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :836 HostTwoParts_OpenView_PlainSecondPart, :857
+    /// _SecondPartWritesFlag and :878 _SecondPartExtensionWritesFlag, `F:=>=Yes@B`).
     fn later_part_measured(&self, object: usize) -> bool {
+        let table_measured = self
+            .object_source_table(object)
+            .is_some_and(|t| self.table_runs_no_trigger(t));
         let engine = self.engine();
-        engine.program.objects[object].page.as_ref().is_some_and(|p| {
-            p.triggers.iter().all(|(n, _)| n == "onopenpage")
-                && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage")
-        }) && !engine.events.any_subscriber_of(object)
+        let objects = &engine.program.objects;
+        let o = &objects[object];
+        let Some(p) = o.page.as_ref() else { return false };
+        let listpart =
+            matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
+        let temporary = o
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("sourcetabletemporary") && v.trim().eq_ignore_ascii_case("true"));
+        let properties = o.properties.iter().all(|(k, _)| {
+            let k = k.to_ascii_lowercase();
+            crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
+        });
+        let controls = p.controls.iter().all(|c| {
+            c.owner.is_none()
+                && c.triggers.is_empty()
+                && c.ext_triggers.is_empty()
+                && c.props.iter().all(|(_, v)| matches!(v, al_ir::PropVal::Lit(_)))
+                && match c.kind {
+                    al_ir::ControlKind::Repeater | al_ir::ControlKind::Group => c.binding == al_ir::Binding::None,
+                    al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(_)),
+                    _ => false,
+                }
+        });
+        let extension = match p.extensions.as_slice() {
+            [] => true,
+            [e] => objects[*e].app == o.app && objects[*e].routines.iter().all(|r| r.is_trigger),
+            _ => false,
+        };
+        let triggers = p.triggers.iter().all(|(n, _)| n == "onopenpage")
+            && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
+        table_measured
+            && listpart
+            && temporary
+            && properties
+            && controls
+            && extension
+            && triggers
+            && !engine.events.any_subscriber_of(object)
     }
 }

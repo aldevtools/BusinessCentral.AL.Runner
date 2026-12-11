@@ -10,6 +10,12 @@ table 79600 "NB OFR Row"
     {
         field(1; "No."; Code[10]) { }
         field(2; Name; Text[30]) { }
+        field(3; RowCount; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB OFR Row");
+        }
+        field(4; NoFilter; Code[10]) { FieldClass = FlowFilter; }
     }
     keys
     {
@@ -26,9 +32,9 @@ codeunit 79601 "NB OFR Log"
         Entries: Text;
         FirstRowId: Guid;
         Flag: Boolean;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
     begin
         Mode := NewMode;
     end;
@@ -161,6 +167,22 @@ codeunit 79601 "NB OFR Log"
                 begin
                     Row.Init();
                     Row."No." := 'R1';
+                end;
+            // Review round 5 (H1): Rec read on R1, then a value that is not stored, or a system field, assigned in its buffer.
+            Mode::AssignFlowField:
+                begin
+                    Row.FindFirst();
+                    Row.RowCount := 5;
+                end;
+            Mode::AssignFlowFilter:
+                begin
+                    Row.FindFirst();
+                    Row.NoFilter := 'R2';
+                end;
+            Mode::AssignSystemId:
+                begin
+                    Row.FindFirst();
+                    Row.SystemId := CreateGuid();
                 end;
         end;
     end;
@@ -995,6 +1017,258 @@ page 79626 "NB OFR Three Parts Host"
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
             part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
             part(LinesB2; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (H2, H3): later parts that differ from the measured second part (79618, 79621 and its extension 79622) in
+// one fact each, all in the measured Card host. None is measured; each keeps main's `=><`.
+page 79627 "NB OFR Card Part"
+{
+    PageType = CardPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoCtl; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+page 79628 "NB OFR Card Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(Later; "NB OFR Card Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (H2, H3): later parts that differ from the measured second part (79618, 79621 and its extension 79622) in
+// one fact each, all in the measured Card host. None is measured; each keeps main's `=><`.
+page 79629 "NB OFR Db Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange("No.");
+    end;
+}
+
+page 79630 "NB OFR Db Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(Later; "NB OFR Db Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (H2, H3): later parts that differ from the measured second part (79618, 79621 and its extension 79622) in
+// one fact each, all in the measured Card host. None is measured; each keeps main's `=><`.
+page 79631 "NB OFR Part D"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+pageextension 79632 "NB OFR Part D Ext" extends "NB OFR Part D"
+{
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.SetFlag();
+    end;
+}
+
+pageextension 79633 "NB OFR Part D Ext 2" extends "NB OFR Part D"
+{
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.SetFlag();
+    end;
+}
+
+page 79634 "NB OFR Two Ext Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(Later; "NB OFR Part D") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (H2, H3): later parts that differ from the measured second part (79618, 79621 and its extension 79622) in
+// one fact each, all in the measured Card host. None is measured; each keeps main's `=><`.
+page 79635 "NB OFR Part E"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+pageextension 79636 "NB OFR Part E Ext" extends "NB OFR Part E"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.SetFlag();
+    end;
+}
+
+page 79637 "NB OFR Ctl Ext Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(Later; "NB OFR Part E") { ApplicationArea = All; }
         }
     }
 
