@@ -311,7 +311,7 @@ impl Session {
     fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         // The table's own OnInsert trigger runs at the failed Insert, before the version check: what it writes shows in the write counts
         // the shape reads, and the table of record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al F1_GuardedInsertThenModify has one
-        // (corpus:"LT BIU Row", BlobInsertUnloaded.al:58-76). Its OnModify trigger would run before the check and stays refused.
+        // (corpus:table:"LT BIU Row", BlobInsertUnloaded.al:58-76). Its OnModify trigger would run before the check and stays refused.
         if self.table_trigger(t, "OnModify").is_some() {
             return Ok(true);
         }
