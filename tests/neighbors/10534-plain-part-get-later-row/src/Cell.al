@@ -302,8 +302,10 @@ codeunit 70567 "NB534 Cell Tests"
     end;
 }
 
-// The shapes one fact away from the cell: not measured, so the head refuses them. What row BC opens on there is not known, so
-// the tests read the part and assert nothing about it. In a codeunit of their own, after the cell.
+// The shapes one fact away from the cell, as probe PR 2119 measured them (pages/parts/PartOpenOnGetRowShapes.al, codeunit
+// 71988 "LT OPF Shape Tests": OpenView_ListPlus_PlainPartGetDay2, OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2,
+// OpenEdit_ListPlus_NoAsk_PlainPartGetDay2, OpenEdit_Card_PlainPartGetDay2, OpenEdit_ListPlus_TwoHostRows_PlainPartGetDay2).
+// Main read each from day 1.
 codeunit 70568 "NB534 Cell Flip Tests"
 {
     Subtype = Test;
@@ -322,63 +324,117 @@ codeunit 70568 "NB534 Cell Flip Tests"
         Walker.Take();
     end;
 
-    [Test]
-    procedure OpenView_PlainGetHost_Refused()
+    local procedure Window() Result: Text
     var
+        Day: Integer;
+    begin
+        for Day := 2 to 21 do
+            Result += 'P' + Format(Day) + ';';
+        Result += 'P2;P1;';
+    end;
+
+    [Test]
+    procedure OpenView_PlainGetHost_ReadsAsBC()
+    var
+        Walker: Codeunit "NB534 Walker";
         Host: TestPage "NB534 Plain Get Host";
         Shown: Text;
     begin
         Seed(1);
         Host.OpenView();
-        Shown := Host.Lines."Day No.".Value();
         Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Shown := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        if Shown <> '2|O2;U(G);' + Window() + 'P2;' + Window() then
+            Error('open: %1', Shown);
+        Shown := Walker.Take();
+        if Shown <> 'P2;' then
+            Error('close: %1', Shown);
     end;
 
     [Test]
-    procedure OpenEdit_PlainGetTrueHost_Refused()
+    procedure OpenEdit_PlainGetTrueHost_ReadsAsBC()
     var
+        Walker: Codeunit "NB534 Walker";
         Host: TestPage "NB534 Plain Get True Host";
         Shown: Text;
     begin
         Seed(1);
         Host.OpenEdit();
-        Shown := Host.Lines."Day No.".Value();
         Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Shown := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        if Shown <> '2|O2;U(G);' + Window() + 'P2;' + Window() then
+            Error('open: %1', Shown);
+        Shown := Walker.Take();
+        if Shown <> 'P2;' then
+            Error('close: %1', Shown);
     end;
 
     [Test]
-    procedure OpenEdit_PlainGetQuietHost_Refused()
+    procedure OpenEdit_PlainGetQuietHost_ReadsAsBC()
     var
+        Walker: Codeunit "NB534 Walker";
         Host: TestPage "NB534 Plain Get Quiet Host";
         Shown: Text;
     begin
         Seed(1);
         Host.OpenEdit();
-        Shown := Host.Lines."Day No.".Value();
         Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Shown := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        if Shown <> '2|O2;' + Window() then
+            Error('open: %1', Shown);
+        Shown := Walker.Take();
+        if Shown <> 'P2;' then
+            Error('close: %1', Shown);
     end;
 
     [Test]
-    procedure OpenEdit_PlainGetCardHost_Refused()
+    procedure OpenEdit_PlainGetCardHost_ReadsAsBC()
     var
+        Walker: Codeunit "NB534 Walker";
         Host: TestPage "NB534 Plain Get Card Host";
         Shown: Text;
     begin
         Seed(1);
         Host.OpenEdit();
-        Shown := Host.Lines."Day No.".Value();
         Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Shown := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        if Shown <> '2|O2;U(G);' + Window() + 'P2;' + Window() then
+            Error('open: %1', Shown);
+        Shown := Walker.Take();
+        if Shown <> 'P2;' then
+            Error('close: %1', Shown);
     end;
 
     [Test]
-    procedure OpenEdit_PlainGetHost_TwoHostRows_Refused()
+    procedure OpenEdit_PlainGetHost_TwoHostRows_ReadsAsBC()
     var
+        Walker: Codeunit "NB534 Walker";
         Host: TestPage "NB534 Plain Get Host";
         Shown: Text;
     begin
         Seed(2);
         Host.OpenEdit();
-        Shown := Host.Lines."Day No.".Value();
         Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Shown := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        if Shown <> '2|O2;U(G);' + Window() + 'P2;' + Window() then
+            Error('open: %1', Shown);
+        Shown := Walker.Take();
+        if Shown <> 'P2;' then
+            Error('close: %1', Shown);
     end;
 }

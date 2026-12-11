@@ -1,22 +1,25 @@
 # key	entry
-# The cell of probe PR 2071 (OpenEdit_ListPlus_PlainPartGetDay2, merged, not yet in the pin), copied line for line: main read the
-# part once from day 1; the head opens it on day 2 and reads it twice, as BC does.
+# The cell of probe PR 2071 (OpenEdit_ListPlus_PlainPartGetDay2, merged, not yet in the pin), copied line for line, and the
+# shapes one fact away from it that probe PR 2119 measured (PartOpenOnGetRowShapes.al): main read the part once from day 1;
+# the head opens it on day 2 and reads it as BC does.
 NB534 Cell Tests::OpenEdit_PlainGetHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
-# Every other part without OnFindRecord whose OnOpenPage moved Rec to a row other than the first of its view: not measured,
-# refused at its open read (main read it from its first row). The tests assert no row.
-NB534 Cell Flip Tests::OpenView_PlainGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Cell Flip Tests::OpenEdit_PlainGetTrueHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Cell Flip Tests::OpenEdit_PlainGetQuietHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Cell Flip Tests::OpenEdit_PlainGetCardHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Cell Flip Tests::OpenEdit_PlainGetHost_TwoHostRows_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_AskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenView_AskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_AskTrueHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_QuietHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_CardAskHost_GetPart_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_CardPartHost_CardPartGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Cell Flip Tests::OpenView_PlainGetHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetTrueHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetQuietHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetCardHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetHost_TwoHostRows_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_TwoHostRows_PlainPartGetDay2)
+# The same states on objects of their own: main read each part from its first row; the head opens it on the row its OnOpenPage
+# left Rec on, as BC does in every state probe PRs 2071 and 2119 measured.
+NB534 Moved Rec Tests::OpenEdit_AskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenView_AskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_AskTrueHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_QuietHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_CardAskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_CardPartHost_CardPartGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_CardPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_ExtensionOnOpenPageGetDay2)
+NB534 Moved Rec Tests::OpenEdit_OneGetHost_ShowsRow1	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
+# States probe PR 2119 measures in its observe round (a Document host, a part with OnAfterGetCurrRecord, Rec on the blank key):
+# refused until then (main read each from its first row). The tests assert no row.
 NB534 Refused Tests::OpenEdit_StoredHost_LinkedPartGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
 NB534 Refused Tests::OpenView_TwoRowCardHost_OnARow_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
 NB534 Refused Tests::OpenEdit_ZeroGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_OneGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view

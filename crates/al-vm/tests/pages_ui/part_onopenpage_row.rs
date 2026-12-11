@@ -1,9 +1,9 @@
 //! A part without OnFindRecord whose OnOpenPage leaves Rec on a row other than the first of its view (al-runner issue 10534):
-//! which row it opens on is measured for one shape only (corpus probe PR 2071, `OpenEdit_ListPlus_PlainPartGetDay2`, the
-//! host's OnAfterGetRecord asking the part's `CurrPage.Update(false)`), so every other shape is refused at the part's open
-//! read instead of reading it from its first row (`pages::open::part_rec_row`). A part whose OnOpenPage leaves Rec on its
-//! first row keeps its first-row read. So do a part whose OnOpenPage left alone the row its host's code chose, a part of a host
-//! that shows no row, and a Rec on the blank key no trigger read (review of runner PR 10543, H2 to H4).
+//! it opens on that row in the states corpus probe PRs 2071 and 2119 measured (the corpus cases test those); in any other
+//! state it is refused at its open read instead of reading from its first row (`pages::open::part_rec_row`). A part whose
+//! OnOpenPage leaves Rec on its first row keeps its first-row read. So do a part whose OnOpenPage left alone the row its host's
+//! code chose, a part of a host that shows no row, and a Rec on the blank key no trigger read (review of runner PR 10543, H2
+//! to H4).
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, text};
@@ -101,8 +101,9 @@ codeunit 70514 T
 }
 
 #[test]
-fn a_part_whose_on_open_page_leaves_rec_on_a_later_row_is_refused_at_its_open_read() {
-    let mut b = Built::from_source(&src("Rec.Get(2);"));
+fn a_part_whose_on_open_page_leaves_rec_on_a_later_row_of_a_host_no_probe_measured_is_refused_at_its_open_read() {
+    // A Worksheet host: the probes measured ListPlus and Card hosts.
+    let mut b = Built::from_source(&src_with("Fill(1, 3); Rec.Get(2);", "Worksheet", ""));
     assert_refused(b.run_in("T", "OpenAndRead"));
 }
 

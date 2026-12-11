@@ -543,11 +543,17 @@ pub struct PageState {
     pub gone_row_settled: bool,
     /// A list part opens on the row the host's code left its Rec on (`part_rec_row.rs`): its open read reads the rows above.
     pub part_on_host_row: bool,
-    /// With `part_on_host_row`: the part reads again from the row it stands on at its host's open
-    /// (`part_refill_at_open.rs` `reread_part_from_its_row`): after the rows above, the client reads that row no more.
-    pub part_reads_again_on_row: bool,
+    /// With `part_on_host_row`: the part opens on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`): after the rows above, the client does not
+    /// read that row again; it reads it at the part's next read or its host's close.
+    pub part_row_read_deferred: bool,
     /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
     pub part_rec_moved_by_onopenpage: bool,
+    /// With `part_rec_moved_by_onopenpage`: the OnOpenPage changed Rec's key, order or filters too.
+    pub part_view_changed_by_onopenpage: bool,
+    /// The part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`): that row's
+    /// primary key and the rows of its view, the state its second read at the host's open is measured from.
+    pub part_opened_on_moved_rec: Option<(Vec<Value>, i32)>,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,

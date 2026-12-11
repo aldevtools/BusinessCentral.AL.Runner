@@ -24,6 +24,6 @@ NB10489 Tests::OpenEdit_HostOwnUpdateBeforePart_ReadsAsBC	ASSUMED openedit-part-
 NB10489 Refused Tests::OpenEdit_GoToKeyThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
 NB10489 Refused Tests::OpenEdit_HostNextThenGoToKey_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
 NB10489 Refused Tests::OpenEdit_PartNextTwice_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
-# Issue 10534 (runner PR 10543): the plain part whose OnOpenPage ends with Get on day 2 is not the probe's cell (60 rows, its
-# own Ask): the head refuses its open read; main read it from day 1.
-NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+# Issue 10534 (runner PR 10543): the plain part whose OnOpenPage ends with Get on day 2 (60 rows, its own Ask): main read it
+# from day 1; the head opens it on day 2, as BC does in every state probe PRs 2071 and 2119 measured.
+NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	ASSUMED openedit-part-second-read,plain-part-get-later-row (the test asserts main's read from day 1; the head opens the part on day 2 and reads it twice, as probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2 measured on BC, so it fails)

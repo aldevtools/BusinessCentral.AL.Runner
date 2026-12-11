@@ -343,6 +343,8 @@ impl Session {
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
             s.part_rec_moved_by_onopenpage = false;
+            s.part_view_changed_by_onopenpage = false;
+            s.part_opened_on_moved_rec = None;
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
@@ -1131,7 +1133,7 @@ impl Session {
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
         }
-        if self.open_part_on_rec_for_cell(st)? {
+        if self.open_part_on_moved_rec(st)? {
             return Ok(());
         }
         self.page_first_row(st)

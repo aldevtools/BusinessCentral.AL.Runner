@@ -36,6 +36,10 @@
 //! other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get is no cell: BC's first read asks `=>` there, main's `=><`.
 //!
+//! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner issue
+//! 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any host and
+//! part that rule opens (`moved_rec_part_asked_at_open`); no cell is needed there.
+//!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
 //! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
 
@@ -84,6 +88,9 @@ impl Session {
     /// asks and the part are a measured cell (`part_open_pins.rs`); `waiting`: the parts whose refresh was asked before the
     /// open read. Any other shape keeps main's path.
     pub(super) fn refill_part_asked_at_open(&mut self, st: &St, waiting: &[(usize, St)]) -> Result<(), Signal> {
+        if self.moved_rec_part_asked_at_open(st, waiting)? {
+            return Ok(());
+        }
         let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
             return Ok(());
         };
@@ -116,31 +123,71 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
-            OpenRead::PlainOnRec => self.reread_part_from_its_row(&part),
         }
     }
 
-    /// The plain part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
-    /// `open_part_on_row_left_by_onopenpage`) reads again from the row it stands on as it opened, without the read of that row
-    /// after the rows above; its host's close reads it (probe PR 2071 `OpenEdit_ListPlus_PlainPartGetDay2` `open`
-    /// `2|O2;U(G);P2;...;P21;P2;P1;P2;P2;...;P21;P2;P1;`, `close` `P2;`).
-    fn reread_part_from_its_row(&mut self, part: &St) -> Result<(), Signal> {
+    /// At the end of the open of `host`, when its part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`): with no `Update` asked, the part keeps its open read (probe PR 2119
+    /// `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2`). One `Update(false)` or `Update(true)` its host's first OnAfterGetRecord asked,
+    /// with the part still on that row over the rows it opened with, makes it read again from the row (`reread_moved_rec_part`;
+    /// probe PR 2071 `OpenEdit_ListPlus_PlainPartGetDay2`, probe PR 2119 `OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2` and the
+    /// other asking cells). Any other ask is not measured: refused. True when the host has such a part.
+    fn moved_rec_part_asked_at_open(&mut self, host: &St, waiting: &[(usize, St)]) -> Result<bool, Signal> {
+        let parts = host.borrow().parts.clone();
+        let Some((idx, part)) = parts
+            .into_iter()
+            .find(|(_, p)| p.borrow().part_opened_on_moved_rec.is_some())
+        else {
+            return Ok(false);
+        };
+        let asks = host.borrow_mut().open_read_asks.take_from_host_read();
+        let asked = part.borrow().refresh.asked();
+        if asks.is_none() && !asked && waiting.is_empty() {
+            return Ok(true);
+        }
+        let one_ask = matches!(&asks, Some((a, false)) if matches!(a[..], [(i, _)] if i == idx));
+        let opened_on = part.borrow().part_opened_on_moved_rec.clone();
+        let kept = {
+            let p = part.borrow();
+            p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
+        } && match opened_on {
+            Some((key, rows)) => {
+                let rec = self.page_rec(&part);
+                let filters = rec.borrow().filters.clone();
+                Self::same_key(&key, &self.row_key(&rec)?) && self.stored_rows_passing(&rec, filters)? == rows
+            }
+            None => false,
+        };
+        if !one_ask || !asked || !waiting.is_empty() || !kept {
+            return unsupported(
+                "an Update of a part that opened on the row its OnOpenPage left Rec on, other than one asked by its host's OnAfterGetRecord at the open with the part's rows and row kept (not pinned)",
+            );
+        }
+        assume(Assumption::OpenEditPartSecondRead);
+        self.reread_moved_rec_part(&part)?;
+        Ok(true)
+    }
+
+    /// The part that opened on the row its OnOpenPage left Rec on reads again: the row it stands on, when it read another row
+    /// last (the read its open left for later), then as it opened (`open_part_on_moved_row`). Its host's close reads the row
+    /// the same way (probe PR 2071 `OpenEdit_ListPlus_PlainPartGetDay2` `open` `2|O2;U(G);P2;...;P21;P2;P1;P2;P2;...;P21;P2;P1;`,
+    /// `close` `P2;`; probe PR 2119 `OpenEdit_ListPlus_CardPartGetDay2` `2|O2;U(G);P2;P2;`, `close` empty).
+    fn reread_moved_rec_part(&mut self, part: &St) -> Result<(), Signal> {
         assume(Assumption::PlainPartGetLaterRow);
         {
             let mut p = part.borrow_mut();
             p.refresh.cancel();
             p.window.clear();
-            p.part_reads_again_on_row = true;
+            p.host_refill = HostRefill::None;
         }
-        let r = self.open_part_on_host_row(part);
-        let mut p = part.borrow_mut();
-        p.part_reads_again_on_row = false;
-        p.host_refill = if r.is_ok() {
-            HostRefill::Done(RefillFrom::PlainOnRec)
-        } else {
-            HostRefill::None
-        };
-        r
+        let stands_on = self.row_key(&self.page_rec(part))?;
+        let read_last = part.borrow().agr_row.clone();
+        if read_last.is_some_and(|k| !Self::same_key(&k, &stands_on)) {
+            self.page_trigger(part, "onaftergetrecord", vec![])?;
+        }
+        self.open_part_on_moved_row(part)?;
+        part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::MovedRec);
+        Ok(())
     }
 
     /// The host asked its own `Update(false)` in the OnAfterGetRecord that asked the part's (probe PR 2071
@@ -190,8 +237,9 @@ impl Session {
         match from {
             RefillFrom::Open => matches!(moves[..], [] | [(true, TestCall::Page(First | Last | Next | Previous))]),
             RefillFrom::NextAfterOpen => matches!(moves[..], [(false, TestCall::Page(Next))]),
-            // After the plain part's second read on its row: no call (`OpenEdit_ListPlus_PlainPartGetDay2` `close` `P2;`).
-            RefillFrom::PlainOnRec => moves.is_empty(),
+            // After the open on the row the part's OnOpenPage left Rec on, read again or not: no call
+            // (`OpenEdit_ListPlus_PlainPartGetDay2`, `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `close` `P2;`).
+            RefillFrom::MovedRec => moves.is_empty(),
             RefillFrom::Validate => false,
         }
     }
