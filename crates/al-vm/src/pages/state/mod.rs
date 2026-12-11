@@ -1307,7 +1307,7 @@ impl PageState {
     /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenEdit or
     /// OpenView, of a card or a list, with a SourceTableView or without, the list moved by GoToKey, Next or Last
     /// (`A_Validate_HopPage_*_OpenEdit*` and `_OpenView*` :3897-4235); the test's own OpenNew of a card, its key typed or not
-    /// (`_OpenNew` :3941, `_OpenNewIdTyped` :3963 and :4030); the static `Page.Run(Id, Rec)` caught by `TestPage.Trap`
+    /// (`_OpenNew` :3941; the key typed only on a card with no SourceTableView, :4030: with one BC counts the typed row, :3963, which the runtime does not); the static `Page.Run(Id, Rec)` caught by `TestPage.Trap`
     /// (`_List_RunFilteredGoToKeyThirdRow` :4258, `A_Validate_Proc_PageAction_ListRunFiltered` :2421, `_CardRunFiltered` :2466);
     /// the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler, filtered, unfiltered and
     /// after a Get (`_Card_RunModalFiltered` :4285 to `_List_RunModalUnfilteredGoToKeyThirdRow` :4374). Not a part, a lookup,

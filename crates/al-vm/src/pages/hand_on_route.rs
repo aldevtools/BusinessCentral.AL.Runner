@@ -34,15 +34,18 @@ impl Session {
     }
 
     /// Whether a SetValue on `target` of `page` types the first field of the primary key of the card the test's own OpenNew
-    /// opened (`A_Validate_HopPage_Card_OpenNewIdTyped` :4030, `_CardSourceTableView_OpenNewIdTyped` :3963).
+    /// opened of a page with no SourceTableView (`A_Validate_HopPage_Card_OpenNewIdTyped` :4030).
     fn types_key_of_new_row(&self, page: &St, target: Option<&ControlTarget>) -> bool {
         let Some(&ControlTarget::Control(control)) = target else {
             return false;
         };
-        if !(page.borrow().opened_new_by_test() && self.has_source(page)) {
+        let engine = self.engine();
+        // With a SourceTableView BC counts the typed row (`_CardSourceTableView_OpenNewIdTyped` :3963: the page's Rec n=3, the
+        // copy n=5), which the runtime does not yet: that route keeps main.
+        let has_view = engine.object_facts[page.borrow().object as usize].has_source_table_view;
+        if has_view || !(page.borrow().opened_new_by_test() && self.has_source(page)) {
             return false;
         }
-        let engine = self.engine();
         let Binding::Field(field) = page_of(&engine, page).controls[control].binding else {
             return false;
         };

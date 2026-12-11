@@ -490,20 +490,6 @@ codeunit 51749 "BR3 Served Tests"
         Log.Check(0);
     end;
 
-    // A_Validate_HopPage_CardSourceTableView_OpenNewIdTyped :3963.
-    [Test]
-    procedure Route_CardView_OpenNew_IdTyped()
-    var
-        P: TestPage "BR3 Card View";
-    begin
-        Log.Seed();
-        P.OpenNew();
-        P.Id.SetValue(7);
-        P.ValidateCode.Invoke();
-        P.Close();
-        Log.Check(7);
-    end;
-
     // A_Validate_HopPage_ListSourceTableView_OpenEditGoToKeySecondRow :4076.
     [Test]
     procedure Route_ListView_OpenEdit_GoToKey()
@@ -776,6 +762,20 @@ codeunit 51750 "BR3 Kept Tests"
     end;
 
     // ---- Routes no cell has.
+
+    // A_Validate_HopPage_CardSourceTableView_OpenNewIdTyped :3963: BC counts the typed row (page Rec n=3, copy n=5), the runtime does not: main's answer.
+    [Test]
+    procedure Route_CardView_OpenNew_IdTyped()
+    var
+        P: TestPage "BR3 Card View";
+    begin
+        Log.Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+        P.Close();
+        Log.Check(7);
+    end;
 
     // A TestPage Previous after a Last.
     [Test]

@@ -28,7 +28,6 @@ BR3 Served Tests::Read_Temp_FindLastCalcFields_Group0Filter	ASSUMED by-value-val
 BR3 Served Tests::Route_CardView_OpenEdit	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_CardSourceTableView_OpenEdit :3897)
 BR3 Served Tests::Route_CardView_OpenView	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_CardSourceTableView_OpenView :3919)
 BR3 Served Tests::Route_CardView_OpenNew	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_CardSourceTableView_OpenNew :3941)
-BR3 Served Tests::Route_CardView_OpenNew_IdTyped	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_CardSourceTableView_OpenNewIdTyped :3963)
 BR3 Served Tests::Route_ListView_OpenEdit_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_ListSourceTableView_OpenEditGoToKeySecondRow :4076)
 BR3 Served Tests::Route_ListView_OpenEdit_FirstRow	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_ListSourceTableView_OpenEditFirstRow :4099)
 BR3 Served Tests::Route_ListView_OpenView_GoToKey	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_HopPage_ListSourceTableView_OpenViewGoToKeySecondRow :4121)

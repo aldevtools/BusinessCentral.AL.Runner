@@ -52,6 +52,29 @@ page 50311 "HR List"
     }
 }
 
+page 50313 "HR Card View"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HR Row";
+    SourceTableView = where(Status = const(0));
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+}
+
 codeunit 50312 "HR Test"
 {
     Subtype = Test;
@@ -128,6 +151,19 @@ codeunit 50312 "HR Test"
         R.Validate(Code, 'X');
     end;
 
+    // A_Validate_HopPage_CardSourceTableView_OpenNewIdTyped :3963: BC counts the typed row, the runtime does not yet (the page's
+    // Rec n=3 against 2, the copy n=5 against 4): the route keeps main.
+    [Test]
+    procedure PageOpenNew_KeyTyped_WithSourceTableView_Refused()
+    var
+        P: TestPage "HR Card View";
+    begin
+        Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
     [Test]
     procedure PageOpenEdit_Runs()
     var
@@ -172,6 +208,7 @@ fn by_value_validate_serves_only_the_measured_reads_and_page_routes() {
         ("FindEqual_Refused", VIEW_REFUSED, false),
         ("NextByTwo_Refused", VIEW_REFUSED, false),
         ("TransferFields_Refused", VIEW_REFUSED, false),
+        ("PageOpenNew_KeyTyped_WithSourceTableView_Refused", VIEW_REFUSED, false),
         ("PageOpenEdit_Runs", PASS, true),
         ("PageOpenEdit_FilterOnThePage_Refused", VIEW_REFUSED, false),
         ("PageOpenEdit_Previous_Refused", VIEW_REFUSED, false),
