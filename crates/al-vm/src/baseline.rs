@@ -589,7 +589,7 @@ impl Session {
         //
         // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
         // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
-        // have run ahead, `restore_install_left`; corpus:"LT DLW G1B"/DLW_G1B_AfterDisabledA, LgnDisabledLoginWrites.al:470-493).
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
         if b.codeunit_left {
             self.last_stamp = b.last_stamp;
             self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
@@ -1031,7 +1031,7 @@ mod tests {
     // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
     // than the last stamp that codeunit's session wrote, whose clock may have run ahead (an install's Sleep calls,
     // `restore_install_left`); a session that starts from install code is clamped as above.
-    // corpus:"LT DLW G1B"/DLW_G1B_AfterDisabledA (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
+    // the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
     // codeunit's session is not later than the end of the next codeunit.
     #[test]
     fn a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp() {

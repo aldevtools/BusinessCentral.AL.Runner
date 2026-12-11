@@ -189,5 +189,5 @@ every read, and by n milliseconds on `Sleep(n)`.
 Decided without owner review (orchestrator call of 2026-12-11, in `owner-review.md`; revert if you see it as a clock-semantics change).
 Stamps stay strictly increasing over the codeunits that carry data (item 4 above, "later than"): `Session::restore_baseline` of a
 baseline that a test codeunit left (`Baseline::codeunit_left`) keeps its last stamp and moves the clock up to it. A baseline of
-install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: corpus:"LT DLW G1B"/DLW_G1B_AfterDisabledA
+install code keeps the clamp (the install's Sleep calls moved its clock ahead). Pin: the case DLW_G1B_AfterDisabledA of the corpus bump 1210
 (LgnDisabledLoginWrites.al:470-493). Test: `a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp`.
