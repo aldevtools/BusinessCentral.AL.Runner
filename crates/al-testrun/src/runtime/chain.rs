@@ -214,7 +214,7 @@ pub(super) fn left_something(left: Option<&super::run::Carried>) -> bool {
     left.is_none_or(|l| {
         l.baseline.is_some()
             || !l.tables.is_empty()
-            || l.everything
+            || !l.storage.is_empty()
             || l.unfinished.is_some()
             || l.storage_why.is_some()
     })

@@ -28,9 +28,10 @@ pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
 /// A codeunit that comes after the chain member that left a carry (with what the members before it left): what of the
 /// carry its run looks at and why that can be refused.
 pub(super) struct After<'c> {
-    /// The carry changed isolated storage or a number sequence: a run that made a NumberSequence or IsolatedStorage call
-    /// counts as reading what the carry left ([`After::read_storage`]).
-    storage: bool,
+    /// The stores the carry changed, number sequences and isolated storage apart: a run that made a call of one of these
+    /// kinds counts as reading what the carry left ([`After::read_storage`]). The two stores are separate in the runner and
+    /// a call reads only its own, so a run of the other kind reads nothing of the carry (`al_vm::StorageKinds`).
+    storage: al_vm::StorageKinds,
     /// A discovery pass that did not run to its end left the carry, and the codeunit's static reach can touch number
     /// sequences or isolated storage (`Carried::storage_by_reach`): it counts as reading them whatever its run called.
     storage_by_reach: bool,
@@ -48,7 +49,7 @@ impl<'c> After<'c> {
     /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left.
     pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &'c Carried, oi: usize, leg: u8) -> Self {
         After {
-            storage: carry.everything,
+            storage: carry.storage,
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
             unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
             storage_why: carry.storage_why.clone(),
@@ -59,11 +60,15 @@ impl<'c> After<'c> {
     }
 
     /// Whether run `r` read the storage or numbers the carry changed: its OnRun, tests or their handlers made a
-    /// NumberSequence or IsolatedStorage call (`Scratch::storage_calls`), the only calls that read what a number sequence
+    /// NumberSequence or IsolatedStorage call of a kind the carry changed (`Scratch::storage_calls`), the only calls that read what a number sequence
     /// or isolated storage holds (al-vm `Session::storage_calls`). The other runner steps are left out, as main's static
     /// reach left them out.
     pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
-        self.storage && (self.storage_by_reach || r.result.as_ref().is_ok_and(|done| done.5.storage_calls))
+        !self.storage.is_empty()
+            && (self.storage_by_reach
+                || r.result
+                    .as_ref()
+                    .is_ok_and(|done| self.storage.intersects(done.5.storage_calls)))
     }
 
     /// Whether run `r` read what the carry left: a table it left rows in, or the storage it changed.
@@ -123,7 +128,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
-    left.everything |= before.everything;
+    left.storage |= before.storage;
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
@@ -176,6 +181,7 @@ pub(super) fn place_unpinned(lowered: &Lowered, oi: usize, writer: usize) -> Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use al_vm::{StorageKind, StorageKinds};
 
     const SRC: &str = r#"
         table 50100 T { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
@@ -201,9 +207,9 @@ mod tests {
         l.program.objects.heads().iter().position(|o| o.name == name).unwrap()
     }
 
-    /// A finished run of codeunit `oi` that made a storage call when `storage_calls` and read `read` among the tables
+    /// A finished run of codeunit `oi` that made a call of the kinds `storage_calls` and read `read` among the tables
     /// a carry left.
-    fn run(oi: usize, storage_calls: bool, read: Option<u32>) -> UnitResult {
+    fn run(oi: usize, storage_calls: StorageKinds, read: Option<u32>) -> UnitResult {
         let mut s = Scratch::new(crate::host::RunClock::At(0));
         s.storage_calls = storage_calls;
         s.leak_hits.extend(read);
@@ -225,10 +231,11 @@ mod tests {
         let (engine, l) = compiled();
         let carry = super::super::discovery::not_known("a panic");
         let table = oi(&l, "T") as u32;
-        let refused = |name: &str, storage_calls: bool, read: bool| {
+        let refused = |name: &str, called: bool, read: bool| {
             let o = oi(&l, name);
+            let calls = if called { StorageKinds::ALL } else { StorageKinds::NONE };
             After::new(&engine, &l, &carry, o, 1)
-                .refusal(&run(o, storage_calls, read.then_some(table)))
+                .refusal(&run(o, calls, read.then_some(table)))
                 .is_some()
         };
         // Main refused it (its reach names a sequence): refused also when its run made no call.
@@ -251,7 +258,62 @@ mod tests {
         follow(&mut left, &super::super::discovery::not_known("a panic"), true);
         let reader = oi(&l, "ReadsATable");
         let after = After::new(&engine, &l, &left, reader, 1);
-        assert!(after.refusal(&run(reader, false, Some(table))).is_some());
-        assert!(after.refusal(&run(reader, false, None)).is_none());
+        assert!(after.refusal(&run(reader, StorageKinds::NONE, Some(table))).is_some());
+        assert!(after.refusal(&run(reader, StorageKinds::NONE, None)).is_none());
+    }
+
+    /// The carry changed one store: a later codeunit is refused only for a call of that kind. A carry of number sequences
+    /// only (corpus SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P", which creates sequences and commits) does not
+    /// refuse a codeunit that only calls IsolatedStorage, and the other way round; a carry of both refuses either. Runner
+    /// bookkeeping of two separate stores (`al_vm::StorageKinds`), no AL semantic.
+    #[test]
+    fn a_carry_of_one_store_refuses_only_a_call_of_that_store() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        let refused = |changed: StorageKinds, called: StorageKinds| {
+            let mut carry = Carried::nothing();
+            carry.storage = changed;
+            carry.storage_why = Some("why".into());
+            After::new(&engine, &l, &carry, o, 1)
+                .refusal(&run(o, called, None))
+                .is_some()
+        };
+        let (only_seq, only_iso) = (StorageKinds::only(seq), StorageKinds::only(iso));
+        assert!(!refused(only_seq, only_iso), "sequence carry, IsolatedStorage-only run");
+        assert!(refused(only_seq, only_seq), "sequence carry, NumberSequence run");
+        assert!(
+            refused(only_seq, StorageKinds::ALL),
+            "sequence carry, run of both kinds"
+        );
+        assert!(
+            !refused(only_iso, only_seq),
+            "isolated storage carry, NumberSequence-only run"
+        );
+        assert!(
+            refused(only_iso, only_iso),
+            "isolated storage carry, IsolatedStorage run"
+        );
+        assert!(
+            refused(StorageKinds::ALL, only_iso),
+            "carry of both, IsolatedStorage run"
+        );
+        assert!(
+            refused(StorageKinds::ALL, only_seq),
+            "carry of both, NumberSequence run"
+        );
+        assert!(!refused(StorageKinds::ALL, StorageKinds::NONE), "no call at all");
+        assert!(!refused(StorageKinds::NONE, StorageKinds::ALL), "nothing changed");
+    }
+
+    /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.
+    #[test]
+    fn follow_unites_the_stores_of_the_links() {
+        let mut left = Carried::nothing();
+        left.storage = StorageKinds::only(StorageKind::Sequences);
+        let mut before = Carried::nothing();
+        before.storage = StorageKinds::only(StorageKind::IsolatedStorage);
+        follow(&mut left, &before, true);
+        assert_eq!(left.storage, StorageKinds::ALL);
     }
 }
