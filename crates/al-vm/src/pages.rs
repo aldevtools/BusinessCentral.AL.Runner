@@ -353,6 +353,7 @@ mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
+mod host_moved_part_rec;
 mod list_card_action;
 mod no_row_part_cells;
 mod no_row_part_served;

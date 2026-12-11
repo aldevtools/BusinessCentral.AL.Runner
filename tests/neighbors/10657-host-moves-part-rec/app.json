@@ -1,0 +1,11 @@
+{
+  "id": "3c7e2a41-9b58-4d06-a1f2-10657a0b0c01",
+  "name": "Neighbors host moves part Rec",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79750, "to": 79799 }],
+  "dependencies": []
+}

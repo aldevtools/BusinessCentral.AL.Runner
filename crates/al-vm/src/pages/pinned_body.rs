@@ -288,18 +288,26 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
         if routine.name.starts_with("__") || (routine.is_trigger && !codeunit) || o.table.is_some() {
             continue;
         }
-        let kind = match (routine.is_trigger, routine.local) {
-            (true, _) => "trigger",
-            (false, true) => "local procedure",
-            (false, false) => "procedure",
-        };
-        lines.push(format!(
-            "{kind} {}: {}",
-            signature_text(program, object, r)?,
-            routine_text(program, object, r, callees)?
-        ));
+        lines.push(procedure_line(program, object, r, callees)?);
     }
     Some(lines)
+}
+
+/// Routine `r` of `object` with its signature, as `object_code_lines` writes it: `local procedure Insert(var Row: Record
+/// "Row"; No: Code[10]): begin ... end`, `procedure Find(var Row: Record "Row"; Which: Text): Boolean: begin ... end`, or
+/// `trigger OnRun(): ...`. The procedures it calls are added to `callees`.
+pub(super) fn procedure_line(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+    let routine = program.objects[object].routines.get(r)?;
+    let kind = match (routine.is_trigger, routine.local) {
+        (true, _) => "trigger",
+        (false, true) => "local procedure",
+        (false, false) => "procedure",
+    };
+    Some(format!(
+        "{kind} {}: {}",
+        signature_text(program, object, r)?,
+        routine_text(program, object, r, callees)?
+    ))
 }
 
 /// The lines `object_code_lines` writes before the procedures of `object`: for a codeunit its properties
@@ -713,6 +721,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),

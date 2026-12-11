@@ -1,0 +1,8 @@
+# key	entry
+# The shapes of corpus PR 2072 (merged as e5f2752) HostMovesPartToSecond_OpenView_PartFirstRow and corpus PR 2141's host moves
+# (OpenFirstRowCopyAndMoves.al at fec092ea); main refuses them. Every other test flips one fact of a shape and keeps main's
+# result.
+NB HMP Tests::HostGet_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2072 HostMovesPartToSecond_OpenView_PartFirstRow)
+NB HMP Tests::OfcHostGetThird_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2141 HostMovesPartToThird_OpenView_PartFirstRow)
+NB HMP Tests::OfcHostGetSecond_FourRows_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2141 HostMovesPartToSecond_OpenView_PartFirstRow_FourRows)
+NB HMP Tests::OfcHostGetThird_FourRows_OpenView_Measured	ASSUMED host-moves-part-rec-before-first-read (corpus PR 2141 HostMovesPartToThird_OpenView_PartFirstRow_FourRows)
