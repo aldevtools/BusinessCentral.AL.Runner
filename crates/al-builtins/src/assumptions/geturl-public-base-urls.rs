@@ -5,8 +5,8 @@ GetUrlPublicBaseUrls => {
     probe: "Written: corpus PR 2113 (branch probe-geturl-https-public-base), tests/al-language-https-geturl, and PROBE_PR_PENDING (branch probe-6924-geturl-hosts), tests/al-language-https-geturl-hosts-a to -f, 33 tests each (Expect / Verify on each measured version). Needed beyond them: a leading zero in a port, an IPv6 host, a query or fragment in a setting, an instance `bc` in another case, a path-less setting, Win and OData settings with http, the cells above for the clients and objects they do not name (company other than `My Company` for Default, Windows, SOAP, OData, Current, Tablet, Phone and Desktop; Table, Query and XmlPort for the service clients; the Current, Tablet, Phone and Desktop forms of Query and XmlPort), a trailing blank for non-Api forms, a `+` or `/` in the second to fourth Base64 character of a bookmark.",
     awaiting: Awaiting {
         issues: &[6924],
-        // corpus-pr0 is PROBE_PR_PENDING: the number of the probe PR (branch probe-6924-geturl-hosts) replaces every 0 once it opens.
-        // ApiId_SessionCompany_RawAndCompanyTable is not awaited: it reads Company.Id, which the runner seeds apart from SystemId.
+        // The probe PR number is PROBE_PR_PENDING (the 0 in each case): the number of the probe PR (branch probe-6924-geturl-hosts) replaces every 0 once it opens.
+        // ApiId_SessionCompany_RawAndCompanyTable is not awaited: it reads Company.Id, which the runner seeds apart from SystemId (runner issue 10711).
         cases: &[
             r#"corpus-pr2113:"LT HGU Https GetUrl Tests""#,
             r#"corpus-pr0:"LT HGA Base""#,
