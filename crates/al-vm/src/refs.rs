@@ -1777,9 +1777,14 @@ impl Session {
                 ));
             }
         };
-        Self::by_value_ref_runs("FieldRef", method, &rec).and(self.appended_key_ref_op("FieldRef", method, &rec))?;
         let t = self.table(&rec)?;
         let field = &t.fields[pos];
+        Self::by_value_fieldref_runs(
+            method,
+            matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
+            &rec,
+        )?;
+        self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {
                 // An Option field reads with its OptionCaption, which Format shows (corpus:"LT RfT Write"/Init_ClearsFields
@@ -2480,6 +2485,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
+    s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
 }
 

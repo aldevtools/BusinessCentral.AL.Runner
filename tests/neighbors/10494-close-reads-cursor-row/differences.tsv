@@ -1,0 +1,20 @@
+# key	entry
+# The cells of corpus PR 2046 (the probe of al-runner issue 10494): main read nothing at Close; the head reads the cursor row.
+NB10494 Probe Tests::CR_DayList_OpensOnDayThirty_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayThirty_NoMove_Close)
+NB10494 Probe Tests::CR_DayList_OpensOnDayTwentyOne_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayTwentyOne_NoMove_Close)
+NB10494 Probe Tests::CR_DayList_OpensOnDayFifteen_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayFifteen_NoMove_Close)
+NB10494 Probe Tests::CR_DayList_OpensOnDayThirty_Next_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayThirty_Next_Close)
+NB10494 Probe Tests::CR_DayList_OpensOnDayThirty_Previous_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayThirty_Previous_Close)
+NB10494 Probe Tests::CR_DayList_OpensOnDayThirty_NextAndPrevious_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: CR_DayList_OpensOnDayThirty_NextAndPrevious_Close)
+# More Next and Previous over the rows held: hops of the measured moves, each reading nothing (CLAUDE.md rule 3).
+NB10494 Probe Tests::Hops_OpensOnDayThirty_TwoNext_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves)
+NB10494 Probe Tests::Hops_OpensOnDayThirty_ThreePrevious_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves)
+NB10494 Probe Tests::Hops_OpensOnDayFifteen_Next_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves)
+NB10494 Probe Tests::Hops_OpensOnDayTwentyOne_Previous_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves)
+NB10494 Probe Tests::Hops_OpensOnDayThirty_FifteenNextAndPrevious_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves, more calls than the page's call list keeps)
+NB10494 Probe Tests::Hops_OpensOnDayThirty_SixteenNextAndPrevious_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046, merged 29a28cb5: hops of its moves, more calls than the page's call list keeps)
+# Corpus PR 2070 (open): the day list made editable and the day list its OnOpenPage positions read the cursor row at Close.
+NB10494 Probe Tests::CR_EditableDayList_OpensOnDayThirty_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2070: CR_EditableDayList_OpensOnDayThirty_NoMove_Close)
+NB10494 Probe Tests::CR_OpenPageDayList_OpensOnDayThirty_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2070: CR_OpenPageDayList_OpensOnDayThirty_NoMove_Close)
+# Corpus PR 2038 (merged, not pinned): the list with both close triggers reads the cursor row before them (main: Q;C;).
+NB10494 Probe Tests::WD_DayCloseList_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2038: WD_DayCloseList_NoMove_Close, `R30;Q;C;`)
