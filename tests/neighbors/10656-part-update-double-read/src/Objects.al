@@ -35,6 +35,65 @@ table 70690 "NB10656 Other"
     }
 }
 
+// Tables of the test's writes of corpus PR 2157's round-5 cells (68774 AutoIncrement key, 68775 FlowField), and a table
+// whose OnInsert writes another table, a trigger no cell measures.
+table 70694 "NB10656 Other AutoInc"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+table 70695 "NB10656 Other Flow"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Others; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB10656 Other");
+        }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 70696 "NB10656 Other Trigger"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Other: Record "NB10656 Other";
+    begin
+        Other.Init();
+        Other."No." := 'T';
+        if Other.Insert() then;
+    end;
+}
+
 codeunit 70651 "NB10656 Log"
 {
     SingleInstance = true;

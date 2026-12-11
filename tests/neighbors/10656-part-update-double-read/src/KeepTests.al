@@ -210,17 +210,23 @@ codeunit 70688 "NB10656 Keep Get First"
         H.Close();
     end;
 
-    // The part's Last in the earlier open (no cell makes it): main's, the field does not run at the open.
+    // An Insert into a table whose OnInsert writes another table, in the earlier open (no cell measures that trigger):
+    // main's, the field does not run at the open.
     [Test]
-    procedure Field_FirstOpenPartLast_Reopen_ReadsOnce()
+    procedure Field_FirstOpenTriggerWrite_Reopen_ReadsOnce()
     var
         H: TestPage "NB10656 Host Field";
+        Trig: Record "NB10656 Other Trigger";
     begin
         Initialize(Mode::FirstRow);
+        Trig.DeleteAll();
         H.OpenView();
         H.Close();
         H.OpenView();
-        H.Lines.Last();
+        H.HostNo.Value();
+        Trig.Init();
+        Trig."No." := 'X';
+        Trig.Insert(true);
         H.Close();
         Log.Clear();
         H.OpenView();
@@ -344,7 +350,7 @@ codeunit 70664 "NB10656 Keep Filtered"
     end;
 }
 
-codeunit 70665 "NB10656 Keep Part Last"
+codeunit 70665 "NB10656 Keep Set Value"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -366,28 +372,10 @@ codeunit 70665 "NB10656 Keep Part Last"
         Checker.Open(Have, Want);
     end;
 
-    // The part's Last in the earlier open (no cell makes it): main's one read.
+    // The field cell's open, a SetValue of HostNo, then a read of the field: the cells measure SetValue only with the value
+    // the field holds, and the gate does not see the value, so the read is refused.
     [Test]
-    procedure Update_FirstOpenPartLast_Reopen_ReadsOnce()
-    var
-        H: TestPage "NB10656 Host Update";
-    begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        H.OpenView();
-        H.Lines.Last();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
-    end;
-
-    // The field cell's open, the part's Last, then a read of the field: no cell reads it after Last, and main's path
-    // would run its source a second time, so the read is refused.
-    [Test]
-    procedure Field_ReadAfterPartLast_Refused()
+    procedure Field_ReadAfterSetValue_Refused()
     var
         H: TestPage "NB10656 Host Field";
     begin
@@ -395,7 +383,7 @@ codeunit 70665 "NB10656 Keep Part Last"
         H.OpenView();
         H.Close();
         H.OpenView();
-        H.Lines.Last();
+        H.HostNo.SetValue('H');
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
         H.Close();
@@ -485,7 +473,7 @@ codeunit 70667 "NB10656 Keep Get First Open"
     end;
 }
 
-codeunit 70691 "NB10656 Keep Next No"
+codeunit 70691 "NB10656 Keep Edit Action"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -507,30 +495,11 @@ codeunit 70691 "NB10656 Keep Next No"
         Checker.Open(Have, Want);
     end;
 
-    // The part's Next answers No in the earlier open (filter No. Z, then Next; no cell makes it): main's one read.
+    // The field cell's open, the Edit action, then a read of the field: on BC the action runs the field's source again and
+    // reads the part (corpus PR 2157 HostFieldUpdatesPart_Reopen_EditAction_FieldRead), which the runner does not; refused, as
+    // on main.
     [Test]
-    procedure Update_FirstOpenPartNextNo_Reopen_ReadsOnce()
-    var
-        H: TestPage "NB10656 Host Update";
-    begin
-        Initialize(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'Z');
-        if H.Lines.Next() then
-            Error('moved');
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
-        H.Close();
-    end;
-
-    // The field cell's open, a part filter that leaves no row and a Next that answers No, then a read of the field: no
-    // cell makes that Next, so the read is refused.
-    [Test]
-    procedure Field_ReadAfterPartNextNo_Refused()
+    procedure Field_ReadAfterEditAction_Refused()
     var
         H: TestPage "NB10656 Host Field";
     begin
@@ -538,16 +507,14 @@ codeunit 70691 "NB10656 Keep Next No"
         H.OpenView();
         H.Close();
         H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'Z');
-        if H.Lines.Next() then
-            Error('moved');
+        H.Edit().Invoke();
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
         H.Close();
     end;
 }
 
-codeunit 70692 "NB10656 Keep Bulk Write"
+codeunit 70692 "NB10656 Keep Trigger Write"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -562,24 +529,53 @@ codeunit 70692 "NB10656 Keep Bulk Write"
         Log.SetMode(NewMode);
     end;
 
-    // The field cell's open, a read, a ModifyAll of the test (a bulk write: no cell makes one), then a read of the field:
-    // main's path would run its source a second time, so the read is refused.
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // An Insert into a table whose OnInsert writes another table, in the earlier open (no cell measures that trigger):
+    // main's one read.
     [Test]
-    procedure Field_ReadAfterModifyAll_Refused()
+    procedure Update_FirstOpenTriggerWrite_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+        Trig: Record "NB10656 Other Trigger";
+    begin
+        Initialize(Mode::FirstRow);
+        Trig.DeleteAll();
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.HostNo.Value();
+        Trig.Init();
+        Trig."No." := 'X';
+        Trig.Insert(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The field cell's open, a read, that Insert, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterTriggerWrite_Refused()
     var
         H: TestPage "NB10656 Host Field";
-        Other: Record "NB10656 Other";
+        Trig: Record "NB10656 Other Trigger";
     begin
         Initialize(Mode::FirstRow);
         H.OpenView();
         H.Close();
-        Other.DeleteAll();
-        Other.Init();
-        Other."No." := 'X';
-        Other.Insert();
+        Trig.DeleteAll();
         H.OpenView();
         H.HostNo.Value();
-        Other.ModifyAll(Name, 'Z');
+        Trig.Init();
+        Trig."No." := 'X';
+        Trig.Insert(true);
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
         H.Close();
