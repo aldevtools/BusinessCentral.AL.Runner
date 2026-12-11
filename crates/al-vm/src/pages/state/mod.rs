@@ -717,6 +717,10 @@ pub struct PageState {
     pub relation_cell: Option<&'static crate::pages::relation_lookup_cells::Cell>,
     /// The window position of the row the last `GoToKey` on a relation lookup page with a cell moved to.
     pub relation_goto: Option<usize>,
+    /// Whether the row the handler's last GoToKey moved to was in the store at that GoToKey (`relation_note_go_to_key`).
+    pub relation_goto_row_present: bool,
+    /// The handler read a control other than the field Code after its GoToKey (`relation_read_after_goto_raises`).
+    pub relation_read_other: bool,
     /// OnQueryClosePage refused the close, in a mode the cell measures with a veto.
     pub relation_vetoed: bool,
     /// The handler raised an error and left the page open (`close_modal_after_handler_error`).
@@ -1403,6 +1407,14 @@ impl PageState {
                             | TestCall::Other(PageMethod::Value)
                     ) || after_actions && *c == TestCall::Other(PageMethod::Invoke))
             })
+    }
+
+    /// A draft starts (`New()`, the landing on the new line of a list or of a part): the marks of a lookup belong to the draft
+    /// they ran from (`relation_lookup_draft.rs`), so the new draft has none. The one place every draft start goes through.
+    pub(crate) fn begin_draft(&mut self) {
+        self.draft = true;
+        self.relation_draft_looked_up = false;
+        self.relation_draft_extra = false;
     }
 
     /// The cursor leaves the line `New()` started: `after_new` is taken and its write marks are cleared with it.

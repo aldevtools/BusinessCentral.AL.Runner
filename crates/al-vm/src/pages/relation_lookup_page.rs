@@ -334,11 +334,26 @@ impl Session {
 
     /// GoToKey to `want` on a relation lookup page with a row of the table of cells: the window position of the row the handler
     /// moved to is part of its mode (`relation_lookup_cells::mode_of`); none when the row is not in the window.
-    pub(super) fn relation_note_go_to_key(st: &St, want: &[Value]) {
-        if st.borrow().relation_cell.is_some() {
-            let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
-            st.borrow_mut().relation_goto = at;
+    pub(super) fn relation_note_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<(), Signal> {
+        if st.borrow().relation_cell.is_none() {
+            return Ok(());
         }
+        let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
+        // Whether the row is in the store now: a delete before the GoToKey is the measured one (`relation_note_failed_pick`).
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        for (n, &f) in table.keys[0].iter().enumerate() {
+            if let Some(v) = want.get(n) {
+                probe.borrow_mut().fields[f] = v.clone();
+            }
+        }
+        let present = self.stored_row(&probe)?.is_some();
+        let mut s = st.borrow_mut();
+        s.relation_goto = at;
+        s.relation_goto_row_present = present;
+        s.relation_read_other = false;
+        Ok(())
     }
 
     /// The pick of page D (`GotoAfterChange::SnapshotOk`) whose row was in the store at the OK and is gone now: BC still writes it
@@ -353,16 +368,24 @@ impl Session {
     }
 
     /// A read of the field Code of the plain lookup page after the handler's GoToKey to the second row of its window, over a blank
-    /// field, raises TestFieldNotFound (`Cell::reads_code_after_goto`; the text is not read). Any other read keeps its path.
+    /// field, raises TestFieldNotFound (`Cell::reads_code_after_goto`; the text is not read). A read of another control is no
+    /// measured read: `relation_read_other` takes the handler out of the measured modes (`served_mode`).
     pub(super) fn relation_read_after_goto_raises(&self, c: &ControlRef, m: PageMethod) -> Result<(), Signal> {
         let ControlTarget::Control(i) = c.target else {
             return Ok(());
         };
-        let s = c.page.borrow();
-        let tuple = s.lookup_kind == LookupKind::Relation
-            && s.relation_cell
-                .is_some_and(|cell| cell.reads_code_after_goto(s.relation_goto));
-        if tuple && m == PageMethod::Value && page_of(&self.engine(), &c.page).controls[i].name == "Code" {
+        let tuple = {
+            let s = c.page.borrow();
+            s.lookup_kind == LookupKind::Relation
+                && s.relation_cell
+                    .is_some_and(|cell| cell.reads_code_after_goto(s.relation_goto))
+        };
+        let is_code = page_of(&self.engine(), &c.page).controls[i].name == "Code";
+        if tuple && m == PageMethod::Value && !is_code {
+            // Only the read of Code is the measured one: the mode of the handler is no longer the cells' (`mode_of`).
+            c.page.borrow_mut().relation_read_other = true;
+        }
+        if tuple && m == PageMethod::Value && is_code {
             return Err(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                 "TestFieldNotFound",
                 "the text of a field read after a GoToKey on a lookup page of a List",
@@ -475,12 +498,18 @@ impl Session {
         // The close consumes the row the page stands on (and the pick the buffered key): on a page that opens the cells' way and
         // whose GoToKey refuses a changed related table, the close refuses it too, whatever moved the page (a GoToKey that
         // returned at the first row, a change after the move).
-        let measured_change = match Self::served_mode(st).and_then(|(_, cell)| cell) {
+        let served = Self::served_mode(st).and_then(|(_, cell)| cell);
+        // A mode the cell measures only with the table unchanged (a Cancel after a GoToKey) refuses on a changed one, on every page
+        // that serves the cell (`Cell::main_open` or not).
+        let refused_change = served.is_some_and(|(c, mode)| c.refuses_changed_table(mode));
+        let measured_change = match served {
             Some((c, mode)) if c.refuses_changed_table(mode) => false,
             Some((c, _)) if c.goto == GotoAfterChange::SnapshotOk => self.relation_changes_first_two_only(st)?,
             _ => true,
         };
-        if Self::open_is_the_cells(st) && !measured_change && !self.relation_store_is_snapshot(st)? {
+        if (refused_change || Self::open_is_the_cells(st) && !measured_change)
+            && !self.relation_store_is_snapshot(st)?
+        {
             return unsupported(
                 "a TableRelation lookup from a List closed after the handler changed a related row (not measured)",
             );

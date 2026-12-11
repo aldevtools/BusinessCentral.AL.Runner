@@ -2127,7 +2127,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
-        Self::relation_note_go_to_key(st, &want);
+        self.relation_note_go_to_key(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
         }

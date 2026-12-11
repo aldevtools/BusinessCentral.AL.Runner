@@ -572,6 +572,113 @@ page 53115 "NB7 List Y T"
     end;
 }
 
+page 53116 "NB7 List Y T Expr"
+{
+    PageType = List;
+    SourceTable = "NB7 Row Y T";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; NameText) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        NameText: Text;
+        Cfg: Codeunit "NB7 Cfg";
+        Sw: Codeunit "CEM Draft Switch";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        case Sw.Kind() of
+            'lset':
+                Rec.Name := 'set-by-page-insert';
+            'false':
+                exit(false);
+        end;
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('listyT', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('listyT');
+    end;
+}
+
+page 53117 "NB7 List Y T Other"
+{
+    PageType = List;
+    SourceTable = "NB7 Row Y T";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec."Code") { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+        Sw: Codeunit "CEM Draft Switch";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        case Sw.Kind() of
+            'lset':
+                Rec.Name := 'set-by-page-insert';
+            'false':
+                exit(false);
+        end;
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('listyT', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('listyT');
+    end;
+}
+
 codeunit 53097 "CEM Draft Switch"
 {
     SingleInstance = true;
@@ -611,6 +718,17 @@ codeunit 53099 "NB7 Help"
         end;
     end;
 
+    local procedure FillDescriptions()
+    var
+        CodeP: Record "NB7 Code";
+    begin
+        if CodeP.FindSet() then
+            repeat
+                CodeP.Description := 'desc' + CodeP."Code";
+                CodeP.Modify();
+            until CodeP.Next() = 0;
+    end;
+
     local procedure Setup(Kind: Text; Rows: Integer; Held: Text; Mode: Integer; Source: Text; Scope: Text)
     var
         Row: Record "NB7 Row";
@@ -619,6 +737,8 @@ codeunit 53099 "NB7 Help"
         Sw: Codeunit "CEM Draft Switch";
     begin
         Fill(Rows);
+        if Mode in [25, 26] then
+            FillDescriptions();
         Row.DeleteAll();
         RowY.DeleteAll();
         RowT.DeleteAll();
@@ -847,6 +967,89 @@ codeunit 53099 "NB7 Help"
         exit(Result);
     end;
 
+    /// A lookup from the stored row R1 of the plain origin (three code rows) whose handler deletes C2 at the moment `Mode` says
+    /// (21: before the GoToKey, 27: between the GoToKey and the OK, 28: after the OK), then the value of the field and the Close()
+    /// of the List with the trigger log.
+    procedure RunDeleteTiming(Mode: Integer): Text
+    var
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Setup('pedit', 3, '', Mode, 'none', 'none');
+        L.OpenEdit();
+        L.First();
+        asserterror L.Ref.Lookup();
+        Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+        ClearLastError();
+        Result += 'value=' + L.Ref.Value() + ' ' + Cfg.Take() + '| ';
+        L.Close();
+        exit(Result + 'close ' + Cfg.Take() + '| ' + RowsText());
+    end;
+
+    /// Two drafts on one List, the second reached by moving to the new line: the first lookup raised in its handler, the first
+    /// draft is stored when the cursor leaves it, and the insert of the second draft raises when the List closes.
+    procedure RunTwoDraftsLanded(): Text
+    var
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Setup('pnew', 2, '', 4, 'none', 'none');
+        L.OpenEdit();
+        L.New();
+        L."Code".SetValue('R9');
+        asserterror L.Ref.Lookup();
+        Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+        ClearLastError();
+        L.First();
+        L.Last();
+        L.Next();
+        L."Code".SetValue('R8');
+        Cfg.Set('insrec', 'list', 0);
+        asserterror L.Close();
+        Result += 'close=' + GetLastErrorCode() + ' ' + GetLastErrorText() + '| ' + RowsText();
+        Cfg.Quiet();
+        exit(Result);
+    end;
+
+    /// A lookup from a new row of a switched bare List whose table insert raises (Cancel), then a read of the field Name. Page: plain
+    /// ("NB7 List Y T"), expr (its control Name is an expression), other (its control Name is bound to the field Code).
+    procedure RunNameAfter(Variant: Text): Text
+    var
+        LT: TestPage "NB7 List Y T";
+        LE: TestPage "NB7 List Y T Expr";
+        LO: TestPage "NB7 List Y T Other";
+        Result: Text;
+    begin
+        Setup('tnew', 3, '', 2, 'err', 'none');
+        case Variant of
+            'plain':
+                begin
+                    LT.OpenEdit();
+                    LT.New();
+                    LT."Code".SetValue('Y9');
+                    asserterror LT.Ref.Lookup();
+                    Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| name=' + LT.Name.Value();
+                end;
+            'expr':
+                begin
+                    LE.OpenEdit();
+                    LE.New();
+                    LE."Code".SetValue('Y9');
+                    asserterror LE.Ref.Lookup();
+                    Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| name=' + LE.Name.Value();
+                end;
+            'other':
+                begin
+                    LO.OpenEdit();
+                    LO.New();
+                    LO."Code".SetValue('Y9');
+                    asserterror LO.Ref.Lookup();
+                    Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| name=' + LO.Name.Value();
+                end;
+        end;
+        exit(Result + ' ' + Cfg.Take() + '| ' + RowsText());
+    end;
+
     /// A lookup from a new row that is expected to raise, then one more step on the origin List. Kind: pnew, pnew_failins (the
     /// plain origin; name FAILINS typed first), tnew (the switched bare origin). After: value, close, setvalue, next, end (the
     /// test ends with the List open).
@@ -1008,6 +1211,31 @@ codeunit 53099 "NB7 Help"
                     Rl.Delete();
                     P.GoToKey('C2');
                     P.OK().Invoke();
+                end;
+            25:
+                begin
+                    P.GoToKey('C2');
+                    Cfg.Add('desc=' + P.Description.Value());
+                    P.OK().Invoke();
+                end;
+            26:
+                begin
+                    P.GoToKey('C2');
+                    Cfg.Add('desc=' + P.Description.Value());
+                end;
+            27:
+                begin
+                    P.GoToKey('C2');
+                    Rl.Get('C2');
+                    Rl.Delete();
+                    P.OK().Invoke();
+                end;
+            28:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Rl.Get('C2');
+                    Rl.Delete();
                 end;
         end;
     end;

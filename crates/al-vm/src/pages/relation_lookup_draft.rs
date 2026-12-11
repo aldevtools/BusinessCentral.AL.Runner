@@ -309,10 +309,19 @@ impl Session {
         };
         let switched =
             self.relation_draft_origin_kind(st, rec_table.object as usize, cell) == Some(OriginInsert::Switch);
-        let name = page_of(&self.engine(), st)
-            .controls
-            .iter()
-            .position(|c| c.name == "Name");
+        // The second read the cells measure is the control bound to the table field `Name`, with no trigger of its own, of an
+        // extension or on the field (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
+        let engine = self.engine();
+        let name = page_of(&engine, st).controls.iter().enumerate().position(|(i, c)| {
+            c.triggers.is_empty()
+                && c.ext_triggers.is_empty()
+                && self.control_field(st, i).is_some_and(|f| {
+                    f.name.eq_ignore_ascii_case("Name")
+                        && f.on_validate.is_none()
+                        && f.ext_before_validate.is_empty()
+                        && f.ext_after_validate.is_empty()
+                })
+        });
         match cell.page {
             CodePage::Plain => FailedStore::Silent { field, also: None },
             CodePage::Bare if switched => FailedStore::Silent { field, also: name },
@@ -323,7 +332,8 @@ impl Session {
 
     /// The pick of a lookup from a List failed with TestValidation: the origin List then runs nothing at its `Close()` when it is
     /// the measured failure, the pick of C2 after a GoToKey to it from a blank field of the plain page, C2 deleted before the move
-    /// (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2DeletedBeforeGoToKey_Ok_Error` `logAfterClose`
+    /// (`relation_goto_row_present` false at the GoToKey; a delete between the GoToKey and the OK, or after the OK, is not measured
+    /// and keeps the path the runner had; corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListField*_Lookup_Rows*HandlerC2DeletedBeforeGoToKey_Ok_Error` `logAfterClose`
     /// empty); any other failed pick keeps the path the runner had.
     pub(super) fn relation_note_failed_pick(&mut self, st: &St, related: &St, idx: usize, e: &Signal) {
         let Signal::Error(x) = e else { return };
@@ -338,8 +348,12 @@ impl Session {
             let picked = self.page_rec(related);
             self.stored_row(&picked).is_ok_and(|r| r.is_none())
         };
-        let goto = related.borrow().relation_goto;
-        if cell.reads_code_after_goto(goto) && gone {
+        let (goto, deleted_before_goto) = {
+            let r = related.borrow();
+            (r.relation_goto, !r.relation_goto_row_present)
+        };
+        // Only the delete before the GoToKey is measured: a delete between the GoToKey and the OK, or after the OK, keeps the path.
+        if cell.reads_code_after_goto(goto) && gone && deleted_before_goto {
             st.borrow_mut().relation_failed_store = Some(FailedStore::Silent { field: idx, also: None });
         }
     }
@@ -353,9 +367,9 @@ impl Session {
             .filter(|_| related.borrow().relation_close == Some(RelationClose::Cancel));
         match owner {
             Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
-                // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup Matrix Change Tests"
-                // `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
-                // What the origin List does afterwards (close, test end) is not served: no cell is exact for it.
+                // OnInsertRecord exited false: the corpus measures the lookup ending with TestValidation
+                // (corpus-pr2114:"CEM Lookup Matrix Change Tests" `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`),
+                // but not what the origin List does afterwards (close, test end): the whole shape is refused.
                 Ok(()) if st.borrow().draft => unsupported(
                     "a Cancel of a lookup from a new row whose OnInsertRecord exits false (the List after it is not served)",
                 ),

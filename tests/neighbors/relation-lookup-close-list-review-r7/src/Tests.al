@@ -3794,3 +3794,233 @@ codeunit 53377 "NB7 T177"
         Handlers.ModalP(P);
     end;
 }
+
+codeunit 53378 "NB7 T178"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_GoToSecond_ReadDescriptionFilled_Ok()
+    begin
+        Error('OBS %1', Help.Run('pedit', 2, 25, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53379 "NB7 T179"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_View3_GoToSecond_ReadDescriptionFilled_Ok()
+    begin
+        Error('OBS %1', Help.Run('pview', 3, 25, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53380 "NB7 T180"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_GoToSecond_ReadDescriptionFilled_Returns()
+    begin
+        Error('OBS %1', Help.Run('pedit', 2, 26, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53381 "NB7 T181"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit3_GoToSecond_DeleteBetweenGoToKeyAndOk()
+    begin
+        Error('OBS %1', Help.RunDeleteTiming(27));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53382 "NB7 T182"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit3_GoToSecond_Ok_DeleteAfterOk()
+    begin
+        Error('OBS %1', Help.RunDeleteTiming(28));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53383 "NB7 T183"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure T_NewRow_TableInsertError_ReadName_Plain()
+    begin
+        Error('OBS %1', Help.RunNameAfter('plain'));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53384 "NB7 T184"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure T_NewRow_TableInsertError_ReadName_ExpressionControl()
+    begin
+        Error('OBS %1', Help.RunNameAfter('expr'));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53385 "NB7 T185"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure T_NewRow_TableInsertError_ReadName_OtherFieldControl()
+    begin
+        Error('OBS %1', Help.RunNameAfter('other'));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53386 "NB7 T186"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_TwoDrafts_SecondByNewLine_SecondInsertRaises()
+    begin
+        Error('OBS %1', Help.RunTwoDraftsLanded());
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
+
+codeunit 53387 "NB7 T187"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit3_DeleteBeforeGoToKey_Ok()
+    begin
+        Error('OBS %1', Help.RunDeleteTiming(21));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}

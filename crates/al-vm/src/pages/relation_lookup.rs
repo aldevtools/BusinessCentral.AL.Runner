@@ -291,9 +291,9 @@ impl Session {
                 self.page_call(st, object, routine, inst, vec![selected.clone()])?;
             }
         }
-        // A row the OK closed on that the handler deleted afterwards is still written, with no validation: the pick was decided at the
-        // OK (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListFieldPageD_Lookup_HandlerDeletedAfterOk_NoError` `value=D2`, stored at the
-        // List close; deleted before the OK it fails: `..._HandlerDeletedBeforeOk_Error`).
+        // A row the OK closed on that the handler deleted afterwards: BC writes it with no validation, stored at the List close
+        // (corpus-pr2114:"CEM Lookup Matrix Edge Tests" `ListFieldPageD_Lookup_HandlerDeletedAfterOk_NoError` `value=D2`; deleted before
+        // the OK it fails: `..._HandlerDeletedBeforeOk_Error`). Only that delete of that row alone is measured: the pick is refused.
         if self.relation_pick_deleted_after_ok(related, &picked)? {
             return unsupported(
                 "a pick of page D whose row the handler deleted after OK (only the delete of that row alone is measured, not served)",

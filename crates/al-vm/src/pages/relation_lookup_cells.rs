@@ -218,6 +218,7 @@ const CELLS: &[Cell] = &[
         confirm_error: R | OK | CLOSE | GO1,
         handler_error: R,
         goto: GotoAfterChange::Snapshot,
+        main_open: true,
         ..cell(Plain, List, 2, BLANK, BASIC | GOTO_SECOND | GX1)
     },
     // BM ListField_Lookup_HandlerPicksC2Ok_{RowChanged,RowDeleted,RowInserted,FirstRowDeleted}: three rows (C3 added), blank, the
@@ -255,6 +256,7 @@ const CELLS: &[Cell] = &[
         close_error: R | OK,
         confirm_error: R | OK,
         goto: GotoAfterChange::Snapshot,
+        main_open: true,
         ..cell(Plain, View, 3, BLANK, R | OK | GOTO_SECOND | GX1)
     },
     // LT ListFieldOpenViewHolds_Lookup_Handler{Returns,OkFirstRow,Cancel,Close}.
