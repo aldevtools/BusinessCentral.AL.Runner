@@ -7,14 +7,15 @@ codeunit 79620 "NB OFR Tests"
 
     var
         Log: Codeunit "NB OFR Log";
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     var
         Row: Record "NB OFR Row";
     begin
         Row.DeleteAll();
         Log.Clear();
+        Log.SetLater(0);
         Log.SetMode(NewMode);
     end;
 
@@ -35,13 +36,13 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
     end;
 
-    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    local procedure WarmListIn(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     begin
         WarmList();
         Log.SetMode(NewMode);
     end;
 
-    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    local procedure OpenListView(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     var
         P: TestPage "NB OFR List";
     begin
@@ -209,7 +210,7 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes');
     end;
 
-    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    local procedure OpenRealList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real List";
@@ -473,7 +474,7 @@ codeunit 79620 "NB OFR Tests"
             Error('log %1', Log.Dump());
     end;
 
-    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    local procedure OpenRealInitList(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     var
         Row: Record "NB OFR Row";
         P: TestPage "NB OFR Real Init List";
@@ -705,5 +706,102 @@ codeunit 79620 "NB OFR Tests"
         H.OpenView();
         H.Close();
         ExpectFirstFind('F:=><=Yes@B');
+    end;
+
+    // Review round 5 (H2; corpus PR 2156): the measured plain later part (corpus PR 2141 HostTwoParts_OpenView_PlainSecondPart),
+    // and the same part when its OnOpenPage then writes the database or calls CurrPage.Update(false): not measured, main's `=><`.
+    [Test]
+    procedure LaterPartHost_OpenView_PartFirstRow_Measured()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=>=Yes');
+    end;
+
+    [Test]
+    procedure LaterPartHost_OpenView_DbWrite()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(1);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure LaterPartHost_OpenView_Update()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(2);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // The first part over the database table (corpus PR 2156 RealPartHostTwoParts_OpenView_PlainLaterPart): not measured yet,
+    // main's `=><`.
+    [Test]
+    procedure RealPartHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR Real Part Host";
+        Row: Record "NB OFR Row";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.InsertRows(Row);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review round 6 (H1): Rec's buffer the stored row with an older SystemRowVersion (stale), or with that field assigned:
+    // not measured, main's `=><`. Only the newer one a non-sharing Copy from another store carries is measured.
+    [Test]
+    procedure List_OpenView_StaleRowVersion()
+    begin
+        Initialize(Mode::StaleRowVersion);
+        OpenListView(Mode::StaleRowVersion);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure List_OpenView_AssignRowVersion()
+    begin
+        Initialize(Mode::AssignRowVersion);
+        OpenListView(Mode::AssignRowVersion);
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    // Review round 6 (H3): a later part without a repeater: not measured, main's `=><`.
+    [Test]
+    procedure NoRepeaterHost_OpenView_PartFirstRow()
+    var
+        H: TestPage "NB OFR No Repeater Host";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
     end;
 }

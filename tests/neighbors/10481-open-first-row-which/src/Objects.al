@@ -32,9 +32,10 @@ codeunit 79601 "NB OFR Log"
         Entries: Text;
         FirstRowId: Guid;
         Flag: Boolean;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId;
+        Later: Option Plain,DbWrite,Update;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
     begin
         Mode := NewMode;
     end;
@@ -116,6 +117,7 @@ codeunit 79601 "NB OFR Log"
     procedure Position(var Row: Record "NB OFR Row")
     var
         DbBuffer: Record "NB OFR Row";
+        Shared: Record "NB OFR Row" temporary;
     begin
         case Mode of
             // Over the database table (79604): another record variable reads R1, then Rec is copied from it without sharing.
@@ -184,6 +186,20 @@ codeunit 79601 "NB OFR Log"
                     Row.FindFirst();
                     Row.SystemId := CreateGuid();
                 end;
+            // Review round 6 (H1), on the temporary List: Rec read on R1, then R1 modified through a record that shares Rec's
+            // store, so Rec's buffer is the stored row with an older SystemRowVersion; or that field assigned.
+            Mode::StaleRowVersion:
+                begin
+                    Row.FindFirst();
+                    Shared.Copy(Row, true);
+                    Shared.FindFirst();
+                    Shared.Modify();
+                end;
+            Mode::AssignRowVersion:
+                begin
+                    Row.FindFirst();
+                    Row.SystemRowVersion := Row.SystemRowVersion + 1000;
+                end;
         end;
     end;
 
@@ -196,6 +212,22 @@ codeunit 79601 "NB OFR Log"
     procedure GetFlag(): Boolean
     begin
         exit(Flag);
+    end;
+
+    // What the OnOpenPage of the later part 79638 does after inserting its own row; Clear keeps it.
+    procedure SetLater(NewLater: Option Plain,DbWrite,Update)
+    begin
+        Later := NewLater;
+    end;
+
+    procedure LaterWritesDb(): Boolean
+    begin
+        exit(Later = Later::DbWrite);
+    end;
+
+    procedure LaterUpdates(): Boolean
+    begin
+        exit(Later = Later::Update);
     end;
 
     // The OnOpenPage of 79615 finds again, except in mode InitOnly.
@@ -1269,6 +1301,199 @@ page 79637 "NB OFR Ctl Ext Part Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
             part(Later; "NB OFR Part E") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (H2, corpus PR 2156): the measured plain later part, whose OnOpenPage then, by the log's Later, does nothing
+// more (Plain, as corpus PR 2141 HostTwoParts_OpenView_PlainSecondPart), writes a row of the database table (DbWrite) or calls
+// CurrPage.Update(false) (Update). Only Plain is measured.
+page 79638 "NB OFR Part Later"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+        DbRow: Record "NB OFR Row";
+    begin
+        Rec.Init();
+        Rec."No." := 'L1';
+        Rec.Insert();
+        if Log.LaterWritesDb() then begin
+            DbRow.SetRange("No.", 'D1');
+            DbRow.DeleteAll();
+            DbRow.Init();
+            DbRow."No." := 'D1';
+            DbRow.Insert();
+        end;
+        if Log.LaterUpdates() then
+            CurrPage.Update(false);
+    end;
+}
+
+page 79639 "NB OFR Later Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesL; "NB OFR Part Later") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 5 (corpus PR 2156 RealPartHostTwoParts_OpenView_PlainLaterPart): the measured part over the database table
+// (the test inserts the rows; OnOpenPage positions Rec), in the measured Card host. Not measured yet.
+page 79640 "NB OFR Real Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Position(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79641 "NB OFR Real Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 6 (H3): the measured plain later part with its field and no repeater. Not measured: main's `=><`.
+page 79642 "NB OFR Part No Repeater"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoCtl; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+page 79643 "NB OFR No Repeater Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesN; "NB OFR Part No Repeater") { ApplicationArea = All; }
         }
     }
 

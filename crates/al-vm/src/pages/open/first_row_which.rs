@@ -132,11 +132,12 @@ impl Session {
     }
 
     /// Rec's buffer holds its row as stored (found again on a copy), every field equal, FlowFields, FlowFilters and
-    /// system fields too, but the SystemRowVersion: what every source of the cells leaves, a read, an Insert, a shared
-    /// `Copy`, or a `Copy(Buffer, false)` from another record, whose buffer carries the other row's SystemRowVersion and
-    /// nothing else of its own (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :778
-    /// List_OpenView_CopyNoShareFirstRow, :715 RealList_OpenView_CopyNoShareFirstRow). A buffer changed since (a field
-    /// assigned, a FlowField calculated), or a primary key assigned with no read, is not measured.
+    /// system fields too: what every source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer,
+    /// false)` (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715 RealList_OpenView_CopyNoShareFirstRow, :778
+    /// List_OpenView_CopyNoShareFirstRow). One difference is measured: on the temporary List (:778) the Copy brings in the
+    /// SystemRowVersion of the Buffer's own store, written after Rec's rows, so newer than Rec's stored row's
+    /// (`copied_in`). An older one (a buffer gone stale), one assigned, a buffer changed since (a field assigned, a
+    /// FlowField calculated), or a primary key assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -149,16 +150,19 @@ impl Session {
         let table = self.table(rec)?;
         let (stored, buffer) = (probe.borrow(), rec.borrow());
         Ok(table.fields.iter().enumerate().all(|(i, f)| {
-            f.id == crate::hostvalues::SYSTEM_ROW_VERSION
-                || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
+            let carried = f.id == crate::hostvalues::SYSTEM_ROW_VERSION
+                && buffer.copied_in
+                && al_builtins::ops::compare(&buffer.fields[i], &stored.fields[i]).is_ok_and(|o| o.is_gt());
+            carried || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
         }))
     }
 
-    /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by a
-    /// trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own read; or
-    /// a ListPart without a SubPageLink, at its first fill after its own OnOpenPage, in a plain Card over a temporary source
-    /// that the test opened with OpenView and that stands on a row (:899 Host_OpenView_PartFirstRow), with the host code
-    /// and controls of `host_measured`.
+    /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
+    /// a trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own
+    /// read; or a ListPart over a temporary source without a SubPageLink, at its first fill after its own OnOpenPage,
+    /// in a plain Card over a temporary source that the test opened with OpenView and that stands on a row (:899
+    /// Host_OpenView_PartFirstRow), with the host code and controls of `host_measured`, and no database write and no
+    /// CurrPage call of a later part since the host began to open its parts.
     fn first_row_route_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let host = st.borrow().host.clone();
@@ -171,7 +175,18 @@ impl Session {
         };
         let Some(host) = host.upgrade() else { return false };
         let h = host.borrow();
-        st.borrow().part_first_fill
+        // No database write since the host began to open its parts, and no CurrPage call by the code of a later part: the
+        // cells' later parts insert into their own temporary source and write shared state only (corpus PR 2156 measures
+        // a database write and `CurrPage.Update(false)` there, :1127, :1170).
+        let parts_quiet = st.borrow().part_first_fill == Some(self.tx.write_counts.all)
+            && h.parts
+                .iter()
+                .chain(&h.hidden_parts)
+                .all(|(i, p)| *i <= control || p.borrow().code_calls.is_empty());
+        parts_quiet
+            // The part over a temporary source, as in every host cell (corpus PR 2156 :1083 measures one over a database
+            // table).
+            && self.page_rec(st).borrow().temporary
             && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
             && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
             && h.host.is_none()
@@ -231,13 +246,15 @@ impl Session {
         triggers_measured && controls_measured
     }
 
-    /// A later part's page (object `object`) is as the cells' second part: a ListPart over a temporary source whose table
-    /// runs no trigger, declaring no property but the plain ones and SourceTableTemporary; a repeater and fields of Rec,
-    /// with no trigger and no property given by an expression; no subscriber; no trigger but OnOpenPage, of its own or of
-    /// at most one page extension of its own app that adds no control and no procedure. Its OnOpenPage runs before the
-    /// measured part's first fill (`open_parts`), and what it writes the first part may read there; BC asks `=>` all the
-    /// same (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :836 HostTwoParts_OpenView_PlainSecondPart, :857
-    /// _SecondPartWritesFlag and :878 _SecondPartExtensionWritesFlag, `F:=>=Yes@B`).
+    /// A later part's page (object `object`) is as the cells' second part: a ListPart over a temporary source whose
+    /// table runs no trigger, declaring no property but the plain ones and SourceTableTemporary; a repeater and fields
+    /// of Rec, with no trigger and no property given by an expression; no subscriber; no procedure, and no trigger but
+    /// OnOpenPage, of its own or of at most one page extension of its own app that adds no control and no procedure.
+    /// What that OnOpenPage does is checked as it runs (`first_row_route_measured`: no database write, no CurrPage
+    /// call). Its OnOpenPage runs before the measured part's first fill (`open_parts`), and what it writes the first
+    /// part may read there; BC asks `=>` all the same (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :836
+    /// HostTwoParts_OpenView_PlainSecondPart, :857 _SecondPartWritesFlag and :878 _SecondPartExtensionWritesFlag,
+    /// `F:=>=Yes@B`).
     fn later_part_measured(&self, object: usize) -> bool {
         let table_measured = self
             .object_source_table(object)
@@ -272,13 +289,16 @@ impl Session {
             [e] => objects[*e].app == o.app && objects[*e].routines.iter().all(|r| r.is_trigger),
             _ => false,
         };
-        let triggers = p.triggers.iter().all(|(n, _)| n == "onopenpage")
+        let repeater = p.controls.iter().any(|c| c.kind == al_ir::ControlKind::Repeater);
+        let triggers = o.routines.iter().all(|r| r.is_trigger)
+            && p.triggers.iter().all(|(n, _)| n == "onopenpage")
             && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
         table_measured
             && listpart
             && temporary
             && properties
             && controls
+            && repeater
             && extension
             && triggers
             && !engine.events.any_subscriber_of(object)
