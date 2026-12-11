@@ -125,7 +125,7 @@ pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         &h,
         Call {
             method: Method::Single,
-            manager: false,
+            manager: Manager::None,
             path: &path,
         },
         &a[1],
@@ -175,7 +175,7 @@ pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
         &h,
         Call {
             method: Method::Nodes,
-            manager: false,
+            manager: Manager::None,
             path: &path,
         },
         &a[1],
@@ -215,7 +215,7 @@ pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
         &h,
         Call {
             method: Method::Nodes,
-            manager: true,
+            manager: Manager::of_arg(a, 1),
             path: &path,
         },
         &a[2],
@@ -238,7 +238,7 @@ pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
         &h,
         Call {
             method: Method::Single,
-            manager: true,
+            manager: Manager::of_arg(a, 1),
             path: &path,
         },
         &a[2],

@@ -7,11 +7,12 @@
 //! no path.
 //!
 //! The clean pass is [`PINS`]: the cells of corpus:"LT P97 Attr Query" (method, manager form, attached or detached,
-//! path) for an XmlAttribute receiver, the result used and a fresh output. Every other shape (an XmlNode holding an
+//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. Every other shape (an XmlNode holding an
 //! attribute, another cell, the statement form, an output that holds nodes) runs through the assumption
 //! `xml-xpath-attribute-context` (al-runner issue 10153, corpus PR 1883). An unassigned XmlAttribute raises
 //! NotInitialized naming XmlNode in SelectNodes(Path, List) and SelectSingleNode(Path, Node); the three cells of
-//! Select_Uninitialised are pinned, a cleared or missed-Get variable, the statement form and the other paths are not.
+//! Select_Uninitialised are pinned, a cleared or missed-Get variable (`Clear` marks the cell, so it reads as flagged), the statement form and the other
+//! paths are not.
 
 use super::*;
 
@@ -21,10 +22,39 @@ pub(super) enum Method {
     Single,
 }
 
-/// What a SelectNodes or SelectSingleNode call asks: the method, whether it passes a namespace manager, the path.
+/// The namespace manager a call passes: none (the overload without one), a never-assigned variable, or one bound to
+/// exactly the prefix `m` for `urn:n`, the only two managers corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
+/// passes (`Empty` and `Mgr`). Any other binding is no pinned state.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Manager {
+    None,
+    Unassigned,
+    PinnedBinding,
+    Other,
+}
+
+impl Manager {
+    /// The state of the manager in argument `i` of a call that passes one.
+    pub(super) fn of_arg(a: &[Value], i: usize) -> Manager {
+        match a.get(i) {
+            Some(Value::Library(_, h)) => match &*h.borrow() {
+                LibraryValue::Empty => Manager::Unassigned,
+                LibraryValue::XmlNamespaces(v)
+                    if v.pairs().is_ok_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
+                {
+                    Manager::PinnedBinding
+                }
+                _ => Manager::Other,
+            },
+            _ => Manager::Other,
+        }
+    }
+}
+
+/// What a SelectNodes or SelectSingleNode call asks: the method, its namespace manager, the path.
 pub(super) struct Call<'a> {
     pub method: Method,
-    pub manager: bool,
+    pub manager: Manager,
     pub path: &'a str,
 }
 
@@ -32,16 +62,16 @@ pub(super) struct Call<'a> {
 /// and attached or detached attribute, with a fresh output.
 struct Pin {
     method: Method,
-    manager: bool,
+    manager: Manager,
     attached: bool,
     paths: &'static [&'static str],
 }
 
-const PINS: [Pin; 6] = [
+const PINS: [Pin; 8] = [
     // SelectNodes_Attached and Select_InvalidPaths (the `n_*` cells).
     Pin {
         method: Method::Nodes,
-        manager: false,
+        manager: Manager::None,
         attached: true,
         paths: &[
             ".",
@@ -70,7 +100,7 @@ const PINS: [Pin; 6] = [
     // SelectSingleNode_Attached and Select_InvalidPaths (the `s_*` cells), Select_WithNamespaceManager `single_noprefix_mgr`.
     Pin {
         method: Method::Single,
-        manager: false,
+        manager: Manager::None,
         attached: true,
         paths: &[
             ".",
@@ -94,42 +124,52 @@ const PINS: [Pin; 6] = [
     // Select_Detached `n_*`.
     Pin {
         method: Method::Nodes,
-        manager: false,
+        manager: Manager::None,
         attached: false,
         paths: &[".", "..", "/", "ancestor::*", "@*"],
     },
     // Select_Detached `s_*`.
     Pin {
         method: Method::Single,
-        manager: false,
+        manager: Manager::None,
         attached: false,
         paths: &[".", "..", "/", "zzz"],
     },
-    // Select_WithNamespaceManager `nodes_prefixed`, `nodes_unprefixed`, `nodes_attr_prefixed`, `nodes_uninit_mgr`.
+    // Select_WithNamespaceManager `nodes_prefixed`, `nodes_document_prefix`, `nodes_prefixed_attr` (the bound manager).
     Pin {
         method: Method::Nodes,
-        manager: true,
+        manager: Manager::PinnedBinding,
         attached: true,
         paths: &["../m:c", "../n:c", "../@m:q"],
     },
-    // Select_WithNamespaceManager `single_prefixed`, `single_unprefixed`, `single_unknown`, `single_uninit_mgr`.
+    // Select_WithNamespaceManager `single_prefixed`, `single_unprefixed`, `single_unknown` (the bound manager).
     Pin {
         method: Method::Single,
-        manager: true,
+        manager: Manager::PinnedBinding,
         attached: true,
         paths: &["../m:c", "../c", "../zz:c"],
     },
+    // Select_WithNamespaceManager `nodes_uninit_mgr` and `single_uninit_mgr` (the never-assigned manager).
+    Pin {
+        method: Method::Nodes,
+        manager: Manager::Unassigned,
+        attached: true,
+        paths: &["../m:c"],
+    },
+    Pin {
+        method: Method::Single,
+        manager: Manager::Unassigned,
+        attached: true,
+        paths: &["../m:c"],
+    },
 ];
 
-/// The output argument holds no node: a list with no items or an XmlNode nobody assigned (not cleared, not emptied by
-/// a miss). Every pinned cell passes a fresh local.
+/// The output argument is a variable nobody assigned: a list or an XmlNode that holds `LibraryValue::Empty`, and for a
+/// node not cleared and not emptied by a miss. Every pinned cell passes a fresh local; a list a query left empty or
+/// `Clear` emptied is another state.
 fn fresh_output(out: &Value) -> bool {
     match out {
-        Value::Library(_, h) => match &*h.borrow() {
-            LibraryValue::XmlList(items, _) => items.is_empty(),
-            LibraryValue::Empty => emptied::emptied_of(h).is_none(),
-            _ => false,
-        },
+        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Empty) && emptied::emptied_of(h).is_none(),
         _ => false,
     }
 }
@@ -213,7 +253,7 @@ mod tests {
         });
         let call = Call {
             method: Method::Nodes,
-            manager: false,
+            manager: Manager::None,
             path: "..",
         };
         let answer = select_from_attribute(&mut TestCtx::default(), "Variant", &at, call, &list_of(Vec::new()));
@@ -223,15 +263,21 @@ mod tests {
     #[test]
     fn a_pinned_cell_is_matched_by_every_fact() {
         let call = |method, manager, path| Call { method, manager, path };
-        assert!(pinned(&call(Method::Nodes, false, "text()"), true));
-        assert!(!pinned(&call(Method::Single, false, "text()"), true));
-        assert!(!pinned(&call(Method::Nodes, true, "."), true));
-        assert!(!pinned(&call(Method::Nodes, false, "../c"), false));
+        assert!(pinned(&call(Method::Nodes, Manager::None, "text()"), true));
+        assert!(!pinned(&call(Method::Single, Manager::None, "text()"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::PinnedBinding, "."), true));
+        assert!(pinned(&call(Method::Nodes, Manager::Unassigned, "../m:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::Unassigned, "../n:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::Other, "../m:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::None, "../c"), false));
     }
 
     #[test]
-    fn only_an_output_without_nodes_is_fresh() {
-        assert!(fresh_output(&list_of(Vec::new())));
+    fn only_an_unassigned_output_is_fresh() {
+        let unassigned = Value::Library("XmlNodeList".into(), Default::default());
+        assert!(fresh_output(&unassigned));
+        // A list a query left empty, or `Clear` emptied, is not the fresh local the pin measures.
+        assert!(!fresh_output(&list_of(Vec::new())));
         assert!(!fresh_output(&list_of(vec![new_node(XData::Text("v".into()))])));
     }
 
@@ -240,7 +286,7 @@ mod tests {
         let text = new_node(XData::Text("v".into()));
         let call = Call {
             method: Method::Nodes,
-            manager: false,
+            manager: Manager::None,
             path: "..",
         };
         assert!(select_from_attribute(&mut TestCtx::default(), "XmlNode", &text, call, &list_of(Vec::new())).is_none());

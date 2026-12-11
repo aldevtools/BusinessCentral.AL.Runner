@@ -29,3 +29,18 @@ NXA Attr Context::Node_Statement_Single	ASSUMED xml-xpath-attribute-context (cor
 NXA Attr Context::Node_Statement_Single_WithManager	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_WithManager_Nodes_Prefixed	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
 NXA Attr Context::Node_WithManager_Single_Parent	ASSUMED xml-xpath-attribute-context (corpus PR 1883, issue 10153)
+NXA Attr Matrix::Attr_Cleared_AfterMissedGet_Pinned_Path	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Attr_Cleared_NeverAssigned_Pinned_Path	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Attr_NeverAssigned_Pinned_Path	PINNED corpus:"LT P97 Attr Query"/Select_Uninitialised
+NXA Attr Matrix::List_Cleared_PinnedPath	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::List_Fresh_PinnedPath	PINNED corpus:"LT P97 Attr Query"/SelectNodes_Attached
+NXA Attr Matrix::List_QueriedEmpty_PinnedPath	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Manager_Other_Binding_Fresh_List	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Manager_Pinned_Binding_Fresh_List	PINNED corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
+NXA Attr Matrix::Manager_Two_Bindings_Fresh_Node	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Manager_Unassigned_Unpinned_Path	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::More_Paths_Every_Receiver_Method_Manager	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Node_Cleared_PinnedPath	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Node_NotFound_PinnedPath	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Output_Left_Empty_Stays_Empty	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
+NXA Attr Matrix::Unassigned_Attribute_Clear_States	ASSUMED xml-xpath-attribute-context (corpus PR 2121, issue 10153)
