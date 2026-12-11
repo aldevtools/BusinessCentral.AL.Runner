@@ -6,9 +6,14 @@
 //! the same change. Raising a cap needs the owner.
 //!
 //! The first test compares the table with the tree, so a change that adds a citation and raises its cap by one passes
-//! it. The second one compares the table with the one of the base branch (CI sets `OLD_CITATION_BASE_TABLE` to a
-//! file that holds it, on a pull request, once main has the table): a cap above the base cap, or a row the base
-//! has not, fails. The cases of that rule are unit-tested below.
+//! it. The second one compares the table with the one of the base commit (on a pull request CI sets
+//! `OLD_CITATION_BASE_TABLE` to a file that holds it, or to `absent` when the base has no table yet; a pull request
+//! run without it fails): a cap above the base cap, or a row the base has not, fails. The cases of that rule are
+//! unit-tested below.
+//!
+//! Only citations in prose are counted: the comments of a Rust file, a comment line of a data file, a Markdown
+//! file (`citation_old.rs`). A path in a string literal is code (`include_str!`, gate evidence) or a registry
+//! text, and stays; `awaiting.rs` parses the citations of the registry texts.
 
 mod rust_scan;
 
@@ -64,10 +69,36 @@ fn raises(base: &BTreeMap<String, usize>, head: &BTreeMap<String, usize>) -> Vec
     out
 }
 
+/// Where the table of the base comes from. CI sets `OLD_CITATION_BASE_TABLE` on a pull request to the file that holds
+/// the table at the base commit, or to `absent` once it has verified (HTTP 404) that the base has none yet.
+#[derive(Debug, PartialEq)]
+enum Base {
+    /// A local run: nothing to compare.
+    Local,
+    /// The base commit has no table (the pull request adds it).
+    Absent,
+    Table(String),
+}
+
+/// A pull request run without the variable is a CI step that failed: that must not pass the comparison.
+fn base_source(var: Option<&str>, event: Option<&str>) -> Result<Base, String> {
+    match (var, event) {
+        (Some("absent"), _) => Ok(Base::Absent),
+        (Some(path), _) => Ok(Base::Table(path.to_string())),
+        (None, Some("pull_request")) => Err(
+            "OLD_CITATION_BASE_TABLE is not set on a pull request: the CI step that reads the base table failed".into(),
+        ),
+        (None, _) => Ok(Base::Local),
+    }
+}
+
 #[test]
 fn no_cap_goes_up_against_the_base_branch() {
-    let Some(base) = std::env::var_os("OLD_CITATION_BASE_TABLE") else {
-        return; // Local run, or main has no table yet: the CI step sets the variable on a pull request.
+    let var = std::env::var("OLD_CITATION_BASE_TABLE").ok();
+    let event = std::env::var("GITHUB_EVENT_NAME").ok();
+    let base = match base_source(var.as_deref(), event.as_deref()).unwrap() {
+        Base::Local | Base::Absent => return,
+        Base::Table(path) => path,
     };
     let root = rust_scan::root();
     let base = rust_scan::parse_table(TABLE, &std::fs::read_to_string(base).unwrap());
@@ -89,6 +120,15 @@ mod tests {
         let out = raises(&table(&[("docs", 10)]), &table(&[("docs", 11)]));
         assert_eq!(out.len(), 1, "{out:?}");
         assert!(out[0].starts_with("docs: the cap goes from 10 up to 11"), "{out:?}");
+    }
+
+    #[test]
+    fn an_unset_variable_fails_on_a_pull_request_only() {
+        assert!(base_source(None, Some("pull_request")).is_err());
+        assert_eq!(base_source(None, Some("push")), Ok(Base::Local));
+        assert_eq!(base_source(None, None), Ok(Base::Local));
+        assert_eq!(base_source(Some("absent"), Some("pull_request")), Ok(Base::Absent));
+        assert_eq!(base_source(Some("/t/x.toml"), Some("pull_request")), Ok(Base::Table("/t/x.toml".into())));
     }
 
     #[test]

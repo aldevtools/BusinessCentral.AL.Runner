@@ -3,6 +3,7 @@
 # area without a row holds none. Cite the corpus by name (a citation token, ADR-065 amendment 2); convert old ones with
 # `al-test-cli --root . --convert-citations <path>`. When an area shrinks, lower its cap (the test fails on a cap above its
 # count); at 0, delete the row.
+# Only citations in comments and prose count; a path in a string literal is not counted (see old_citation_ratchet.rs).
 # Never raise a cap or add a row.
 "crates/al-builtins" = 1229
 "crates/al-ir" = 7
