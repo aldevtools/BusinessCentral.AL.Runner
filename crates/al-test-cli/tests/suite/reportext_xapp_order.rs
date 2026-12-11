@@ -2,8 +2,8 @@
 //! base report's triggers, then the extensions' in dependency order (corpus writer Y64, branch al-runtime-rs-staging-y64 85d86e7b,
 //! corpus:"LT Y64 Xapp Run Order" with the fixtures in al-language-xapp-a, -b and -c: apps A <- B <- C <- the
 //! test app, extension ids rising along the chain). Pinned only where the dependency order and the object id order agree. Two
-//! apps with no dependency path between them: by app id where the app name sorts the same way (al-runner issue 7358,
-//! corpus:"RPT Indep Ext Tests"), a flagged pass (assumption `report-ext-independent-app-order`); otherwise, and with ids against the dependency order, refused.
+//! apps with no dependency path between them: by app id, one extension per app, whatever the app names (al-runner issue 7358,
+//! corpus:"RPT Order Rule Tests", corpus:"RPT Indep Ext Tests"); with a path between two of them, or ids against the dependency order, refused.
 
 use al_builtins::assumptions::Assumption;
 use al_sema::workspace::{AppKind, AppSource};
@@ -143,33 +143,22 @@ codeunit 62990 T
 }"#;
 
 #[test]
-fn two_apps_without_a_path_run_in_app_id_order_when_the_names_agree() {
+fn apps_without_a_path_run_in_app_id_order_whatever_their_names() {
     let a = BASE.to_string();
     // B (app1) and M (app2) have no dependency path between them; B's extension has the higher object id.
     let b = ext(62940, "B");
     let m = format!("{}{TEST_TWO}", ext(62930, "M"));
-    let names: Vec<String> = (0..3).map(|i| format!("app{i}")).collect();
-    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
-    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
-    // One measured pair does not tell the rule: the pass is flagged until the corpus probe lands.
-    assert_eq!(
-        hits,
-        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
-    );
+    for names in [["app0", "app1", "app2"], ["base", "zulu", "alpha"]] {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+        assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{names:?}");
+        assert_eq!(hits, vec![("Run".to_string(), vec![])], "{names:?}");
+    }
 }
 
 #[test]
-fn apps_without_a_path_or_ids_against_it_stay_refused() {
+fn apps_with_a_path_and_ids_against_it_stay_refused() {
     let a = BASE.to_string();
-    // B and M have no dependency path between them, and their app names sort against their app ids.
-    let b = ext(62920, "B");
-    let m = format!("{}{TEST}", ext(62930, "M"));
-    let names = ["base".to_string(), "zulu".to_string(), "alpha".to_string()];
-    let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
-    );
     // The dependent app's extension has the lower id.
     let b = ext(62940, "B");
     let m = format!("{}{TEST}", ext(62930, "M"));
