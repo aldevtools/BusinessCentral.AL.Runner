@@ -498,7 +498,13 @@ impl Session {
                 continue;
             };
             // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5, and
-            // round 3: probe PR 2118).
+            // round 3: probe PR 2118). A part opened on the row its OnOpenPage left Rec on reads nothing more after any other
+            // call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no refusal main did
+            // not have).
+            let moved_rec = matches!(from, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove);
+            if moved_rec && !Self::after_open_calls_measured(host, from) {
+                continue;
+            }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
                 return unsupported(
                     "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",

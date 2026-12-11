@@ -409,6 +409,7 @@ impl Session {
             }
             other => other,
         };
+        self.note_part_order_before_view(st, has_source);
         // The part control's SubPageView comes first: its filters land in the link group, its
         // sorting and order set the key and direction. The part page's own SourceTableView then
         // sets only the halves it names (corpus the file header of corpus:"SPO Tests").

@@ -564,6 +564,10 @@ pub struct PageState {
     pub part_row_read_deferred: bool,
     /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
     pub part_rec_moved_by_onopenpage: bool,
+    /// Before the part's open applied its SubPageView and SourceTableView, its Rec was in an order other than the primary
+    /// key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
+    /// `own_order_before`).
+    pub part_order_set_before_view: bool,
     /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before
     /// it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
     /// (`note_part_rec_moved`); taken by its open read.

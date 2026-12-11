@@ -406,7 +406,6 @@ impl Session {
         self.coded_expressions_true(st, control, call)?;
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
-        self.refuse_code_call_on_moved_rec_tree(st, call, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
         self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args))

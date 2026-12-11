@@ -1742,9 +1742,12 @@ impl Session {
         // (`moved_rec_part_moves_measured`), read the row it stands on first when it read another row last, and not the row
         // they land on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose`
         // `last` `Yes|30|P2;P21;...;P30;`; probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose` `last`
-        // `Yes|30|P3;P21;...;P30;`, `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`). Any other
-        // part walks as a list's (review of runner PR 10543, round 5, HIGH 3).
-        let part = matches!(how, PageMethod::First | PageMethod::Last) && self.moved_rec_part_moves_measured(st);
+        // `Yes|30|P3;P21;...;P30;`, `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`), all in the
+        // primary key ascending over 30 rows. Any other part or order walks as a list's (review of runner PR 10543, round 5,
+        // HIGH 3, and round 6, HIGH 3).
+        let part = matches!(how, PageMethod::First | PageMethod::Last)
+            && Self::in_primary_key_ascending(&self.page_rec(st).borrow())
+            && self.moved_rec_part_moves_measured(st);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             let before = s.xrec_before_move(st);
             if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {

@@ -79,27 +79,36 @@ impl Session {
         let pk = self.row_key(&rec)?;
         let read = rec.borrow().position.as_ref().map(|p| p.to_vec());
         let on_row = rec.borrow().temporary && self.row_exists(&rec)?;
-        let own_order = self.own_order_before(st, &rec.borrow());
+        let state = rec.borrow().clone();
+        let own_order = self.own_order_before(st, &state)?;
         Ok(Some((pk, read, on_row, own_order)))
     }
 
     /// Rec of part `st` before its OnOpenPage is in the page's own order: the primary key ascending without marks, or the
     /// second key descending the part's SourceTableView sets (`sorting(...) order(descending)`, no `where`), with no filter,
-    /// mark, SubPageView or other sort. Probe PR 2167 pages/parts/PartOpenOnMovedRecOrderMoves.al, the same on each
-    /// supported major, Rec left on row 5 of rows 1 to 7: `OpenEdit_ViewListPart_SecondKeyDesc_GetRow5`
-    /// `5|O5;P5;P5;P4;P3;P2;P1;P5;P6;P7;`, `close` `P5;`, and `OpenEdit_ViewCardPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;`, the
-    /// reads of the same order set by the part's OnOpenPage. An order the host's code set on the part's Rec before its open
-    /// (`OpenEdit_CodeListPart_SecondKeyDesc_GetRow5`: BC reads the part in the primary key ascending,
-    /// `5|K;O5;P5;P6;P7;P5;P4;P3;P2;P1;`) is not the page's own: it keeps main's path.
-    fn own_order_before(&self, st: &St, r: &RecordState) -> bool {
+    /// mark, SubPageView or other sort, the key and direction the view itself gives (`view_order`), and no order the host's
+    /// code set on Rec before the part's open (`PageState::part_order_set_before_view`; review of runner PR 10543, round 6,
+    /// HIGH 1). Probe PR 2167 pages/parts/PartOpenOnMovedRecOrderMoves.al, the same on each supported major, Rec left on row 5
+    /// of rows 1 to 7: `OpenEdit_ViewListPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;P4;P3;P2;P1;P5;P6;P7;`, `close` `P5;`, and
+    /// `OpenEdit_ViewCardPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;`, the reads of the same order set by the part's OnOpenPage.
+    /// An order the host's code set on the part's Rec before its open (`OpenEdit_CodeListPart_SecondKeyDesc_GetRow5`: BC
+    /// reads the part in the primary key ascending, `5|K;O5;P5;P6;P7;P5;P4;P3;P2;P1;`) is not the page's own: it keeps
+    /// main's path, with or without a SourceTableView (the view over such an order was not measured).
+    fn own_order_before(&mut self, st: &St, r: &RecordState) -> Result<bool, Signal> {
+        if st.borrow().part_order_set_before_view {
+            return Ok(false);
+        }
         if Self::in_primary_key_ascending(r) {
-            return true;
+            return Ok(true);
         }
         let object = st.borrow().object as usize;
-        let view = self
-            .object_property(object, "SourceTableView")
-            .map(|v| v.to_ascii_lowercase().replace(char::is_whitespace, ""));
-        view.is_some_and(|v| v.contains("sorting(") && v.contains("order(descending)") && !v.contains("where("))
+        let Some(raw) = self.object_property(object, "SourceTableView") else {
+            return Ok(false);
+        };
+        let v = raw.to_ascii_lowercase().replace(char::is_whitespace, "");
+        let shape = v.contains("sorting(")
+            && v.contains("order(descending)")
+            && !v.contains("where(")
             && self.sub_page_view(st).is_none()
             && r.key != 0
             && !r.ascending
@@ -107,7 +116,40 @@ impl Session {
             && r.marks.is_empty()
             && !r.marked_only
             && r.adhoc.is_none()
-            && r.field_descending == 0
+            && r.field_descending == 0;
+        if !shape {
+            return Ok(false);
+        }
+        Ok(self.view_order(r, &raw)? == (r.key, r.ascending))
+    }
+
+    /// The key and direction view `raw` (a SourceTableView) gives a record like `r` that is in the primary key ascending,
+    /// read off a copy of it.
+    fn view_order(&mut self, r: &RecordState, raw: &str) -> Result<(usize, bool), Signal> {
+        let copy: Rec = Rc::new(RefCell::new(r.clone()));
+        {
+            let mut c = copy.borrow_mut();
+            c.key = 0;
+            c.ascending = true;
+            c.adhoc = None;
+            c.field_descending = 0;
+        }
+        let table = self.table(&copy)?;
+        let view = crate::views::property_view(raw.trim());
+        self.set_view_in(&copy, &table, &view, Some(2), false, false, false)?;
+        let c = copy.borrow();
+        Ok((c.key, c.ascending))
+    }
+
+    /// Before part `st` applies its SubPageView and SourceTableView at its open: whether its Rec is in an order other than
+    /// the primary key ascending, which only the host's code before the part's open can have set
+    /// (`PageState::part_order_set_before_view`).
+    pub(in crate::pages) fn note_part_order_before_view(&self, st: &St, has_source: bool) {
+        if !has_source || st.borrow().host.is_none() {
+            return;
+        }
+        let set = !Self::in_primary_key_ascending(&self.page_rec(st).borrow());
+        st.borrow_mut().part_order_set_before_view = set;
     }
 
     /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, a row
@@ -247,7 +289,7 @@ impl Session {
     }
 
     /// Rec is in the primary key ascending without marks.
-    fn in_primary_key_ascending(r: &RecordState) -> bool {
+    pub(in crate::pages) fn in_primary_key_ascending(r: &RecordState) -> bool {
         r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
     }
 

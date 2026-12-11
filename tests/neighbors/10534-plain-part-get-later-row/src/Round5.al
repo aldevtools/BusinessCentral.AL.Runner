@@ -5,7 +5,7 @@
 // - HIGH 3: a part whose Rec its host's code left on row 25 of 30 (no OnOpenPage of the part): its First and Last walk as
 //   on main; the round-4b head read them as the moved-Rec part's Last.
 // - HIGH 6: a value typed into a host field whose OnValidate runs, then the close: the round-4b head read the part's row at
-//   the close as after a plain write; the head refuses that close, as after any other call no probe measured.
+//   the close as after a plain write; the head reads nothing more there, as main (round 6, HIGH 4: no refusal).
 // - HIGH 5: a part in a second key whose page extension, not the page, declares OnAfterGetCurrRecord: main's path, as main.
 // Past the open of the linked part (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2 measured it), each test expects
 // main's values: none is BC's yet (probe PR 2173 measures HIGH 1 and 3).
@@ -426,9 +426,9 @@ codeunit 70651 "NB534R Review Tests"
         Observer.Finish();
     end;
 
-    // HIGH 6: a value typed into a host field whose OnValidate runs, then the close.
+    // HIGH 6: a value typed into a host field whose OnValidate runs, then the close: nothing more read, as on main.
     [Test]
-    procedure OpenEdit_ValidatedHostSetValue_ThenClose_Refused()
+    procedure OpenEdit_ValidatedHostSetValue_ThenClose_ReadsAsMain()
     var
         HostRow: Record "NB534C Host Row";
         Walker: Codeunit "NB534C Walker";

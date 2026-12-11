@@ -38,14 +38,13 @@
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner issue
 //! 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any host and
-//! part that rule opens (`moved_rec_part_asked_at_open`); no cell is needed there. A move of its host that lands reads it
+//! part that rule opens (`moved_rec_part_asked_at_open`); no cell is needed there, and any other ask takes main's refresh.
+//! A move of its host that lands reads it
 //! again the same way when the host's read asks it once, and leaves it alone otherwise (`moved_rec_part_after_host_read`,
-//! by `part_refill_from_host.rs` `refill_part_after_host_read`). An action of a control or a value whose code runs refuses
-//! when the test's call starts (`refuse_code_call_on_moved_rec_tree`, probe PR 2173).
+//! by `part_refill_from_host.rs` `refill_part_after_host_read`).
 //!
 //! Entry points: `note_part_update_in_host_open_read` (by `pageops.rs` `ask_update_refresh`), `refill_part_asked_at_open`
-//! (by `fn_controls.rs` `refresh_parts_then_fn_tail`), `refuse_code_call_on_moved_rec_tree` (by `dirty_step.rs`
-//! `test_control_op_held`).
+//! (by `fn_controls.rs` `refresh_parts_then_fn_tail`).
 
 use super::code_close_veto::TriggerKind;
 use super::part_open_pins::OpenRead;
@@ -143,8 +142,8 @@ impl Session {
     /// 2119 `OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2` and the other asking cells; two such parts: probe PR 2173
     /// `OpenEdit_TwoParts_UpdateFalse_HostNext_ThenClose` `open` `2|O2;R2;U(G);U(G);P2;...;P2;P1;Q2;...;Q2;Q1;P2;P2;...;P2;P1;Q2;Q2;...;Q2;Q1;`),
     /// under assumption `plain-part-get-later-row` alone: `openedit-part-second-read` describes the cells `open_cell` gates,
-    /// which this read does not go through (review of runner PR 10543, round 3, HIGH 5). Any other ask is not measured:
-    /// refused. True when the host has such a part.
+    /// which this read does not go through (review of runner PR 10543, round 3, HIGH 5). Any other ask is not measured: main's
+    /// refresh reads the parts asked, from the row each stands on. True when the host has such a part.
     fn moved_rec_part_asked_at_open(&mut self, host: &St, waiting: &[(usize, St)]) -> Result<bool, Signal> {
         let moved: Vec<(usize, St)> = (host.borrow().parts.iter())
             .filter(|(_, p)| p.borrow().part_opened_on_moved_rec.is_some())
@@ -164,10 +163,10 @@ impl Session {
         for (_, part) in &moved {
             kept = kept && self.moved_rec_part_kept(part)?;
         }
+        // Any other ask: main's refresh of the parts asked (`refresh_parts_asked_by_host`), from the row each stands on
+        // (review of runner PR 10543, round 6, HIGH 4: no refusal main did not have).
         if !one_each || asked != moved.len() || !waiting.is_empty() || !kept {
-            return unsupported(
-                "an Update of a part that opened on the row its OnOpenPage left Rec on, other than one asked by its host's OnAfterGetRecord at the open with the part's rows and row kept (not pinned)",
-            );
+            return Ok(true);
         }
         for (_, part) in &moved {
             self.reread_moved_rec_part(part)?;
@@ -245,10 +244,12 @@ impl Session {
     /// three times, probe PR 2173 `OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose`, reads the part after each ask, which the
     /// runner's one refill after the host's read does not do), or a part no longer as it opened takes main's path from here:
     /// the move's own reads of its parts read it as on main, and its host's close reads it as on main (`HostRefill::None`).
-    /// A linked part whose host's read asks its Update refuses: the host's GoToRecord asks it and reads it again on the
-    /// row its OnOpenPage left Rec on, then asks it and reads it for the new row, which the runner does not give (probe PR
-    /// 2173 `OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose` `gotorecord`
-    /// `Yes|B|21|U(G);P12;P12;...;P15;P12;P11;U(G);P21;...;P25;P21;`, the runner `Yes|B|21|U(G);U(G);P21;...`).
+    /// So do a linked part whose host's read asks its Update (probe PR 2173 measured the GoToRecord: BC asks it and reads it
+    /// again on the row its OnOpenPage left Rec on, then asks it and reads it for the new row,
+    /// `OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose` `Yes|B|21|U(G);P12;P12;...;P15;P12;P11;U(G);P21;...;P25;P21;`;
+    /// main's path reads the new row only), a part in any order but the primary key ascending (every host move was measured
+    /// there only), and a move after a call the moved-Rec close does not take (`after_open_calls_measured`; review of runner
+    /// PR 10543, round 6, HIGH 3).
     pub(super) fn moved_rec_part_after_host_read(&mut self, host: &St, asked: &[(usize, bool)]) -> Result<(), Signal> {
         let moved: Vec<(usize, St)> = (host.borrow().parts.iter())
             .filter(|(_, p)| {
@@ -268,7 +269,7 @@ impl Session {
                 }
                 _ => false,
             };
-            route && h.calls_after_open.last_is_host_move()
+            route && h.calls_after_open.last_is_host_move() && h.calls_after_open.moves().is_some()
         };
         for (idx, part) in &moved {
             let asks: Vec<bool> = (asked.iter())
@@ -278,14 +279,10 @@ impl Session {
             let asked_once = asks == [false] && part.borrow().refresh.asked();
             let unlinked = (page_of(&self.engine(), host).controls[*idx].part_link.as_ref())
                 .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
-            if !asks.is_empty() && !unlinked {
-                return unsupported(
-                    "a host move whose read asks the Update of a linked part that opened on the row its OnOpenPage left Rec on (its reads of the row the host left are not served)",
-                );
-            }
             let served = measured_host
                 && unlinked
                 && self.page_rec(part).borrow().temporary
+                && Self::in_primary_key_ascending(&self.page_rec(part).borrow())
                 && (asks.is_empty() || asked_once)
                 && self.moved_rec_part_kept(part)?;
             if !served {
@@ -393,68 +390,44 @@ impl Session {
     }
 
     /// A value typed into control `idx` of page `page` (a host or its part) runs no code but the write: the page is the page
-    /// alone (no page extension, no event subscriber), the control declares no OnValidate and is bound to a field of Rec that
-    /// declares none (nor do table extensions), and nothing subscribes to the page's table. The cells' host field `Note`
-    /// (probe PR 2164 `OpenEdit_ListPart_NoAsk_HostSetValue_ThenClose`) and the part's field (probe PR 2173
+    /// alone (no page extension, no event subscriber) and declares no OnModifyRecord, which runs when the row is left
+    /// (`draft.rs`); the control declares no OnValidate and is bound to a field of Rec; the page's table runs no trigger of
+    /// its own (no table or field trigger, no table extension, no subscriber: `table_runs_no_trigger`, so no OnModify and no
+    /// OnValidate of the field); and no part of the page is linked on that field, so the write changes no part's filter
+    /// (review of runner PR 10543, round 6, HIGH 2). The cells' host field `Note` (probe PR 2164
+    /// `OpenEdit_ListPart_NoAsk_HostSetValue_ThenClose`) and the part's field (probe PR 2173
     /// `OpenEdit_NoAsk_PartSetValue_ThenClose` `setvalue` `2|`, nothing read, `close` `P2;`). An OnValidate can move the
     /// part's Rec, ask its Update or the host's: probe PR 2173 `OpenEdit_NoAsk_HostValidate{MovesPart,AsksPart,UpdatesHost}_ThenClose`
-    /// measured those, and the runner's own reads in them do not give BC's yet: such a call refuses when it starts
-    /// (`refuse_code_call_on_moved_rec_tree`; review of runner PR 10543, round 5, HIGH 6).
+    /// measured those, and the runner's own reads in them do not give BC's yet: such a write is no plain write, and the part
+    /// takes main's path after it (`after_open_calls_measured`; review of runner PR 10543, round 5, HIGH 6).
     pub(super) fn plain_write(&self, page: &St, idx: usize) -> bool {
         let engine = self.engine();
-        let c = &page_of(&engine, page).controls[idx];
+        let controls = &page_of(&engine, page).controls;
+        let c = &controls[idx];
         let object = page.borrow().object as usize;
         // A page without a source table has no Rec to bind a field of, and a page that did not open has no Rec yet.
+        let ir::Binding::Field(pos) = c.binding else {
+            return false;
+        };
         if c.trigger("onvalidate").is_some()
             || !c.ext_triggers.is_empty()
-            || !matches!(c.binding, ir::Binding::Field(_))
             || engine.program.objects[object].rec_slot.is_none()
             || page.borrow().instance.is_none()
         {
             return false;
         }
+        let link_source = controls.iter().any(|p| {
+            (p.part_link.as_ref()).is_some_and(|l| {
+                l.entries
+                    .iter()
+                    .any(|e| matches!(e, ir::LinkEntry::Field(_, h) | ir::LinkEntry::FieldFilter(_, h) if *h == pos))
+            })
+        });
         let table = self.page_rec(page).borrow().table as usize;
         self.unextended_unsubscribed(page)
-            && !self.engine.events.any_subscriber_of(table)
-            && self.control_field(page, idx).is_some_and(|f| {
-                f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
-            })
-    }
-
-    /// The test's `call` on page `st` (a host, or one of its parts) runs code of the page tree after a part opened on the row
-    /// its OnOpenPage left Rec on (`HostRefill::Done(RefillFrom::MovedRec)`): an action of a control, or a value typed into a
-    /// control that runs more than the write (`plain_write`). BC reads such a part again during these calls, and the runner
-    /// does not give its reads (probe PR 2173 pages/parts/PartOpenOnMovedRecCalls.al, the same on each supported major:
-    /// `OpenEdit_NoAsk_HostAction_ThenClose` `action` `2|P2;A;P2;...;P21;P2;P1;`, the runner `1|A;P1;...`;
-    /// `OpenEdit_NoAsk_HostValidateUpdatesHost_ThenClose` `setvalue` `2|P2;P2;...;P21;P2;P1;`, the runner `1|P1;...`;
-    /// `OpenEdit_NoAsk_HostValidateAsksPart_ThenClose` `2|U(V);P2;P2;...;P21;P2;P1;`, the runner `2|U(V);`;
-    /// `OpenEdit_NoAsk_HostValidateMovesPart_ThenClose` `2|G4;`, the runner `4|G4;`), so the call refuses before it runs
-    /// (review of runner PR 10543, round 5, HIGH 6 and 7). A built-in action runs no code of the page here: its close refuses
-    /// (`after_open_calls_measured`).
-    pub(super) fn refuse_code_call_on_moved_rec_tree(
-        &self,
-        st: &St,
-        call: Option<TestCall>,
-        control: Option<usize>,
-    ) -> Result<(), Signal> {
-        let runs_code = match call {
-            Some(TestCall::Write(i)) => !self.plain_write(st, i),
-            Some(TestCall::Other(PageMethod::Invoke)) => control.is_some(),
-            _ => false,
-        };
-        let (root, _) = Self::tree_root(st);
-        let moved = (root.borrow().parts.iter()).any(|(_, p)| {
-            matches!(
-                p.borrow().host_refill,
-                HostRefill::Done(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)
-            )
-        });
-        if runs_code && moved {
-            return unsupported(
-                "an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on (the part's reads then are not served)",
-            );
-        }
-        Ok(())
+            && !self.declares(page, "onmodifyrecord")
+            && self.table_runs_no_trigger(table)
+            && !link_source
     }
 
     /// The test's `call`, on a part of the page when `part`, on `control` of the page it was made on when it names one (a
