@@ -1957,6 +1957,7 @@ impl Session {
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;
+            r.forget_copied_row_version();
         }
         self.note_replayed_load(rec);
         self.auto_calculate(rec)

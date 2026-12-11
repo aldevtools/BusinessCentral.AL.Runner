@@ -1874,7 +1874,9 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    rec.borrow_mut().fields[pos] = v;
+                    let mut r = rec.borrow_mut();
+                    r.forget_copied_row_version();
+                    r.fields[pos] = v;
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
@@ -2274,7 +2276,7 @@ impl Session {
         r.assigned = false;
         r.fields_from_other = false;
         r.copied_in = false;
-        r.copied_row_version = None;
+        r.forget_copied_row_version();
         r.inserted = false;
         r.filters.clear();
         r.filter_group = 0;

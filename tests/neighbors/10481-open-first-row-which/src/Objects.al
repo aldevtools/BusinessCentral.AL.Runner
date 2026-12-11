@@ -34,9 +34,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack)
     begin
         Mode := NewMode;
     end;
@@ -82,7 +82,8 @@ codeunit 79601 "NB OFR Log"
         end;
         // Rec's own store holds R1, R2, R3; a temporary Buffer with rows of its own is copied without sharing.
         if Mode in [Mode::CopyNoShare, Mode::CopyNoShareAssignVersion, Mode::CopyNoShareSourceAssigned,
-            Mode::CopyNoShareSourceStale, Mode::CopyNoShareOwnModified, Mode::CopyNoShareReassign]
+            Mode::CopyNoShareSourceStale, Mode::CopyNoShareOwnModified, Mode::CopyNoShareReassign,
+            Mode::CopyNoShareReadAssign, Mode::CopyNoShareAssignBack]
         then begin
             InsertRows(Row);
             InsertRows(Buffer);
@@ -108,6 +109,16 @@ codeunit 79601 "NB OFR Log"
             if Mode = Mode::CopyNoShareReassign then begin
                 Row.FindFirst();
                 Row := Buffer;
+            end;
+            // Review round 10: Rec read after the Copy, then the copied version assigned back (not measured); or the
+            // version assigned away and back with no read (not measured either).
+            if Mode = Mode::CopyNoShareReadAssign then begin
+                Row.FindFirst();
+                Row.SystemRowVersion := Buffer.SystemRowVersion;
+            end;
+            if Mode = Mode::CopyNoShareAssignBack then begin
+                Row.SystemRowVersion := Buffer.SystemRowVersion + 1000;
+                Row.SystemRowVersion := Buffer.SystemRowVersion;
             end;
             exit;
         end;
