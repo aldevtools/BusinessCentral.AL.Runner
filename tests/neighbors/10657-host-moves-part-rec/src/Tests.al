@@ -8,9 +8,9 @@ codeunit 79770 "NB HMP Tests"
 
     var
         Log: Codeunit "NB HMP Log";
-        Mode: Option FirstRow,SecondRow,FourRowsSecondRow,FourRowsFirstRow;
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
 
-    local procedure Initialize(NewMode: Option FirstRow,SecondRow,FourRowsSecondRow,FourRowsFirstRow)
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
     var
         Row: Record "NB HMP Row";
     begin
@@ -87,15 +87,14 @@ codeunit 79770 "NB HMP Tests"
         KeepsMainsRefusal(Got);
     end;
 
-    // R1 to R4, the part's OnOpenPage left Rec on R2, and the Get moves it to R3, between R2 and the last row: the row
-    // OnOpenPage left is not the first row of the view.
+    // The log in mode SecondRow: the part's OnOpenPage left Rec on R2 (by Get), and the Get moves it to R3.
     [Test]
     procedure HostGet_PartOpenedOnSecondRow()
     var
         H: TestPage "NB HMP Host Third";
         Got: Text;
     begin
-        Initialize(Mode::FourRowsSecondRow);
+        Initialize(Mode::SecondRow);
         H.OpenView();
         H.Close();
         Log.Clear();
@@ -241,36 +240,40 @@ codeunit 79770 "NB HMP Tests"
         KeepsMainsRefusal(Got);
     end;
 
-    // R1 to R4, the Get onto R2: a view of four rows is not measured.
+    // R1 to R4 (the log's Fill inserts R4 too), the Get onto R2: not measured.
     [Test]
     procedure HostGet_FourRows_SecondRow_OpenView()
     var
-        H: TestPage "NB HMP Host Get";
+        Log4: Codeunit "NB HMP Log4";
+        H: TestPage "NB HMP Host4 Second";
         Got: Text;
     begin
-        Initialize(Mode::FourRowsFirstRow);
+        Initialize(Mode::FirstRow);
+        Log4.SetMode(Mode::FirstRow);
         H.OpenView();
         H.Close();
-        Log.Clear();
+        Log4.Clear();
         H.OpenView();
-        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        Got := Log4.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         KeepsMainsRefusal(Got);
     end;
 
-    // R1 to R4, the Get onto R3: a view of four rows is not measured.
+    // R1 to R4, the Get onto R3: not measured.
     [Test]
     procedure HostGet_FourRows_ThirdRow_OpenView()
     var
-        H: TestPage "NB HMP Host Third";
+        Log4: Codeunit "NB HMP Log4";
+        H: TestPage "NB HMP Host4 Third";
         Got: Text;
     begin
-        Initialize(Mode::FourRowsFirstRow);
+        Initialize(Mode::FirstRow);
+        Log4.SetMode(Mode::FirstRow);
         H.OpenView();
         H.Close();
-        Log.Clear();
+        Log4.Clear();
         H.OpenView();
-        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        Got := Log4.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         KeepsMainsRefusal(Got);
     end;
@@ -290,5 +293,147 @@ codeunit 79770 "NB HMP Tests"
         Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
         H.Close();
         CheckAroundFirstFind(Got, 'P:R1=Yes;F:', '=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;|R1');
+    end;
+
+    // The log in mode GetFirst: the part's OnOpenPage left Rec on R1 by Get, not by FindFirst.
+    [Test]
+    procedure HostGet_LogModeGetFirst_OpenView()
+    var
+        H: TestPage "NB HMP Host Get";
+        Got: Text;
+    begin
+        Initialize(Mode::GetFirst);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The part's OnAfterGetRecord also writes a field of Rec.
+    [Test]
+    procedure HostGet_PartAfterGetRecordWrites_OpenView()
+    var
+        H: TestPage "NB HMP Host AGR Writes";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The part's OnFindRecord answers false.
+    [Test]
+    procedure HostGet_PartFindRecordFalse_OpenView()
+    var
+        H: TestPage "NB HMP Host Find False";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        // Main's answer: the part shows no row.
+        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;|');
+    end;
+
+    // The part's OnNextRecord answers 0.
+    [Test]
+    procedure HostGet_PartNextRecordStops_OpenView()
+    var
+        H: TestPage "NB HMP Host Next Stops";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        // Main's answer: the read starts at R2, where the procedure left Rec.
+        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;R:R2;N:1=1;N:-1=-1;|R2');
+    end;
+
+    // The part's OnOpenPage also modifies the row it left Rec on.
+    [Test]
+    procedure HostGet_PartOpenPageModifies_OpenView()
+    var
+        H: TestPage "NB HMP Host Open Modify";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The part control has Visible = false.
+    [Test]
+    procedure HostGet_HiddenPart_OpenView()
+    var
+        H: TestPage "NB HMP Host Hidden";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump();
+        H.Close();
+        // Main's answer: the hidden part has read no row when the host's procedure runs, and the Get finds nothing.
+        if Got <> 'P:R2=No;' then
+            Error('got %1', Got);
+    end;
+
+    // The host has Editable = false.
+    [Test]
+    procedure HostGet_HostNotEditable_OpenView()
+    var
+        H: TestPage "NB HMP Host Not Editable";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Got := Log.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
+    end;
+
+    // The table has an OnModify trigger; the rest is the cell's, over that table and its own log.
+    [Test]
+    procedure HostGet_TableWithTrigger_OpenView()
+    var
+        TrigLog: Codeunit "NB HMP Trig Log";
+        H: TestPage "NB HMP Host Trig";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        TrigLog.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        TrigLog.Clear();
+        H.OpenView();
+        Got := TrigLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        KeepsMainsRefusal(Got);
     end;
 }
