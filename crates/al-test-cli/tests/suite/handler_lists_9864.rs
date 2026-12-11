@@ -8,6 +8,7 @@ use al_test_cli::report::Outcome;
 
 const APP: &str = include_str!("../../../../tests/neighbors/9864-handler-lists/src/Lists.al");
 const HELPER: &str = include_str!("../../../../tests/neighbors/9864-handler-lists/src/Helper.al");
+const MAIN_KEPT: &str = include_str!("../../../../tests/neighbors/9864-handler-lists/src/MainKept.al");
 
 const NOT_EXECUTED: &str = "The following UI handlers were not executed: ";
 
@@ -57,9 +58,8 @@ fn of<'a>(o: &'a [(String, Outcome, Vec<Assumption>)], test: &str) -> &'a (Strin
         .unwrap_or_else(|| panic!("no outcome for {test}: {o:?}"))
 }
 
-
 fn run_listed(isolation: al_testrun::isolation::TestIsolation) -> Vec<(String, Outcome, Vec<Assumption>)> {
-    run(&format!("{APP}\n{HELPER}"), "NHL Lists", isolation)
+    run(&format!("{APP}\n{HELPER}\n{MAIN_KEPT}"), "NHL Lists", isolation)
 }
 
 /// Each reading is the probe's: the text, the names in list order joined by a comma, a comma after an unused name that a name
@@ -85,10 +85,18 @@ fn listed_texts_and_marks() {
         assert_eq!(*outcome, Outcome::Fail(format!("{NOT_EXECUTED}{text}")), "{test}");
         assert!(marks.contains(&ShadowedUiHandler), "{test}: {marks:?}");
     }
-    for (test, text) in [("L2_OwnErrorAfterOneMessage", "boom"), ("L2_ErrorInFirstHandler", "handler boom")] {
+    for (test, text) in [
+        ("L2_OwnErrorAfterOneMessage", "boom"),
+        ("L2_ErrorInFirstHandler", "handler boom"),
+    ] {
         assert_eq!(of(&o, test).1, Outcome::Fail(text.into()), "{test}");
     }
-    let (_, outcome, marks) = of(&o, "MC_BothRaised_Passes");
+    let kept = run(
+        &format!("{APP}\n{HELPER}\n{MAIN_KEPT}"),
+        "NHL Main Kept",
+        al_testrun::isolation::TestIsolation::Codeunit,
+    );
+    let (_, outcome, marks) = of(&kept, "MC_BothRaised_Passes");
     assert_eq!(*outcome, Outcome::Pass);
     assert!(!marks.contains(&ShadowedUiHandler), "{marks:?}");
 }
@@ -114,18 +122,18 @@ fn unmeasured_lists_are_refused() {
     }
 }
 
-/// Under TestIsolation = Function the Message lists are measured (rows C and H); a Confirm list is not.
+/// Under TestIsolation = Function (the probe runner 61331) every measured list is served, a Confirm list too.
 #[test]
-fn function_isolation_serves_message_lists_only() {
+fn function_isolation_serves_the_measured_lists() {
     let o = run_listed(al_testrun::isolation::TestIsolation::Function);
     assert_eq!(
         of(&o, "L3_TwoMessages").1,
         Outcome::Fail(format!("{NOT_EXECUTED}MsgH2,MsgH3"))
     );
-    match &of(&o, "C2_ThreeConfirms").1 {
-        Outcome::NotRun(r) => assert!(r.contains("are both Confirm handlers"), "{r}"),
-        other => panic!("{other:?}"),
-    }
+    assert_eq!(
+        of(&o, "C2_ThreeConfirms").1,
+        Outcome::Fail(format!("{NOT_EXECUTED}CfmNo"))
+    );
 }
 
 /// The cells as a suite on BC `bc` (None: no target), with or without a client.
@@ -136,7 +144,7 @@ fn suite(bc: Option<&str>, no_client: bool) -> al_testrun::runtime::CorpusRuntim
             id: "main".into(),
             name: "main".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), format!("{APP}\n{HELPER}"))],
+            files: vec![("main.al".into(), format!("{APP}\n{HELPER}\n{MAIN_KEPT}"))],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -172,7 +180,7 @@ fn every_major_is_served() {
 /// per kind keeps main's way.
 #[test]
 fn no_client_session() {
-    let rt = suite(None, true);
+    let rt = suite(Some("29.0"), true);
     match outcome_in(&rt, "L3_TwoMessages") {
         Outcome::NotRun(r) => assert!(r.contains("in a session without a client (--no-client)"), "{r}"),
         other => panic!("{other:?}"),

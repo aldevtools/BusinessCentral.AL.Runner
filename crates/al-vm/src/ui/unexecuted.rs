@@ -46,15 +46,19 @@ impl Unexecuted {
                 .map(|(n, more)| if *more { format!("{n},") } else { n.clone() })
                 .collect::<String>()
         } else {
-            self.names.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
+            self.names
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         format!("The following UI handlers were not executed: {names}")
     }
 
     /// The last error a runner codeunit's OnAfterTestRun reads after that failure, for a measured list: the failure text and
     /// the code `UnexecutedUIHandler`, with a call stack that is not empty and does not name the test
-    /// (RpP9HandlerLists.al `Read_F_L3_TwoMsg`: `code=[UnexecutedUIHandler] stack=[empty=No hasTest=No]`). The frames are not
-    /// measured: with none, `GetLastErrorCallStack` answers a marker that every text function refuses to read.
+    /// (RpP9HandlerLists.al `Read_F_L3_TwoMsg`: `code=[UnexecutedUIHandler] stack=[empty=No hasTest=No]`). The call stack
+    /// is the caller's: the runner's frames below a test, which name no test function.
     pub fn last_error(&self) -> Option<AlError> {
         self.listed.then(|| AlError {
             message: self.failure_text(),

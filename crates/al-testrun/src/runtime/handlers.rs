@@ -90,9 +90,8 @@ pub(crate) struct Resolved {
 /// list and declaration order); every name a `[MessageHandler]` or `[ConfirmHandler]` whose first parameter is a Text[1024]
 /// (the cells' handlers); the kinds two Messages, three Messages, two Confirms, one of each, or two Messages and one
 /// Confirm; no name part of another (with such names BC does not report the handler it did not run,
-/// pages/background-tasks/BjNoClientRecords.al:14); under TestIsolation = Codeunit with the default TransactionModel
-/// (every cell), and for a list of Messages also under Function isolation (the C and H rows), for a pair of Messages under
-/// every TransactionModel (row H). Anything else keeps main's refusal.
+/// pages/background-tasks/BjNoClientRecords.al:14); under TestIsolation = Codeunit or Function (the probe runners 61330 and 61331,
+/// every cell on both) with the default TransactionModel, and for a pair of Messages under every TransactionModel (row H). Anything else keeps main's refusal.
 fn measured_list(test: &al_ir::Routine, obj: &al_ir::Object, isolation: TestIsolation, model: al_vm::TxModel) -> bool {
     use al_vm::TxModel::AutoCommit;
     let mut lists = test
@@ -130,10 +129,8 @@ fn measured_list(test: &al_ir::Routine, obj: &al_ir::Object, isolation: TestIsol
         .all(|(i, a)| lower.iter().enumerate().all(|(j, b)| i == j || !a.contains(b.as_str())));
     let measured_kinds = matches!((messages, confirms), (2, 0) | (3, 0) | (0, 2) | (1, 1) | (2, 1));
     let messages_only = confirms == 0;
-    let environment = (isolation == TestIsolation::Codeunit && model == AutoCommit)
-        || (messages_only
-            && matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
-            && (model == AutoCommit || messages == 2));
+    let environment = matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
+        && (model == AutoCommit || (messages_only && messages == 2));
     list.args.as_slice() == [al_ir::Const::Text(declared.join(","))]
         && distinct
         && routines.iter().all(|&r| text_1024(r))
@@ -232,10 +229,7 @@ pub(crate) fn resolve_handlers(
             return Err(why);
         }
     }
-    Ok(Resolved {
-        handlers: out,
-        listed,
-    })
+    Ok(Resolved { handlers: out, listed })
 }
 
 /// Binds the resolved handlers to the test codeunit's instance for one test method.

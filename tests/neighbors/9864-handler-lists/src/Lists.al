@@ -168,17 +168,6 @@ codeunit 98640 "NHL Lists"
         Check('hits=1 seen=H1:m1;');
     end;
 
-    // F_MC_Both: both kinds raised, the test passes (main's answer).
-    [Test]
-    [HandlerFunctions('MsgH1,CfmYes')]
-    procedure MC_BothRaised_Passes()
-    begin
-        Start();
-        Message('m1');
-        Ask(1);
-        Check('hits=1 seen=H1:m1;Y:q1; r1=Yes');
-    end;
-
     // F_MCM_None. BC: "...not executed: MsgH2,CfmYes,MsgH1".
     [Test]
     [HandlerFunctions('MsgH2,CfmYes,MsgH1')]

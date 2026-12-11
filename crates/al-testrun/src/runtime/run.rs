@@ -1066,7 +1066,12 @@ fn run_codeunit_inner(
             let carried_before = session.carried_random_draws();
             let bound_before = session.bound_subscriptions();
             let routine = &obj.routines[r];
-            let handlers = resolve_handlers(lowered, object, r, (isolation, models.get(&r).copied().unwrap_or_default()));
+            let handlers = resolve_handlers(
+                lowered,
+                object,
+                r,
+                (isolation, models.get(&r).copied().unwrap_or_default()),
+            );
             let (mut failure, mut refused_in): (Option<AlError>, Option<(usize, usize)>) = (None, None);
             // Install code that did not run to its end wrote a table this test's record variables touch (ADR-083
             // decision 2: the test runs, flagged).
@@ -1286,8 +1291,11 @@ fn run_codeunit_inner(
                             Ok(_) => {
                                 session.rollback_transaction();
                                 // A measured list: the text and the last error the runner codeunit reads are the probe's.
-                                if let Some(e) = unexecuted.last_error() {
+                                if let Some(mut e) = unexecuted.last_error() {
                                     al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
+                                    // A listed test has a handler, so Microsoft's runner 130450 runs it: no frame of the test, the
+                                    // runner's six (`runner_frames`).
+                                    e.call_stack = runner_frames(&lowered.program, engine, scratch.hub_leg);
                                     failure = Some(e);
                                 }
                                 Outcome::Fail(unexecuted.failure_text())
