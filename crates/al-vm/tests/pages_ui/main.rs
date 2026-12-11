@@ -122,6 +122,7 @@ mod pageext_event_sender;
 mod pageext_leads;
 mod pages;
 mod part_both_later_row;
+mod part_field_gate;
 mod part_find_record_both_later_row;
 mod part_host_move;
 mod part_keeps_row_after_update;

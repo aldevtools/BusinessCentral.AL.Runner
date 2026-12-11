@@ -11,4 +11,18 @@ NPX Served::CardPart_False	ASSUMED part-field-under-part-control-property (corpu
 NPX Served::Pinned_FlagFalse	PINNED corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable'
 NPX Served::Pinned_FlagTrue	PINNED corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable'
 NPX Served::OpenView_False	ASSUMED part-field-under-part-control-property (corpus PR 2143 Card_OpenView `open` No/Yes/No/Yes)
-NPX Kept::OpenView_True	REFUSED Editable() of a field on a part of a page opened with OpenView whose control has an Editable expression that is true
+NPX Kept::OpenView_True	REFUSED Editable() of a field on a part of a page without a source table opened for view, whose control's Editable is true
+NPX Main Clean::EditableTrueLiteral_EditableIsOwn	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardNoSrcLP_Validate EdLitTrue YY..: main served the literal true unflagged)
+NPX Review::PinnedLayout_NotFlag	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardLnkLP_AfterGetRecord EdNot)
+NPX Review::PinnedLayout_RecField	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardLnkLP_Validate EdRec)
+NPX Review::PinnedLayout_LiteralBesideEnabled	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardLnkLP_AfterGetRecord EdLitEnVar)
+NPX Review::PinnedLayout_ActionSetter	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardLnkLP_Action EdVar)
+NPX Review::IntegerCompare_False	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardNoSrcLP_Validate EdInt)
+NPX Review::And_False	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardNoSrcLP_Validate EdAnd)
+NPX Review::PartAction_EnabledLiteral	ASSUMED part-field-under-part-control-property (corpus PR 2161: Mark Enabled() Yes in every read)
+NPX Review Refused::Group_EditableFalse	REFUSED Editable() of a field on a part whose control has Editable or Enabled, inside a group that says Editable or Enabled
+NPX Review::PinnedLayout_ViewThenEdit	ASSUMED part-field-under-part-control-property (corpus PR 2161 Pinned_OpenViewThenEdit)
+NPX Review::PinnedLayout_HostOnNoRow	ASSUMED part-field-under-part-control-property (corpus PR 2161 Pinned_HostOnNoRow)
+NPX Review::ExtensionPart_False	ASSUMED part-field-under-part-control-property (corpus PR 2161 Extension_Actions ExtEd)
+NPX Review::OpenView_True_OwnReadOnlyField	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardNoSrcLP_ViewOnOpen: "No." No)
+NPX Review::OpenView_True_SourceHost	ASSUMED part-field-under-part-control-property (corpus PR 2161 CardLnkLP_ViewOnOpen EdVar)

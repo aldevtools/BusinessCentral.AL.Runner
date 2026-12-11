@@ -1115,19 +1115,19 @@ fn a_field_of_a_part_with_a_literal_editable_false_reads_not_editable() {
 }
 
 // The part control's Editable decides Editable() of a field of the part and its Enabled decides Enabled(); neither changes the
-// other read. Pinned on this shape (a Card with a source table, a linked ListPart, OpenEdit, the variable false):
-// corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable' No, `H1-ed-enabled` Yes,
-// `H1-en-editable` Yes, `H1-en-enabled` No. The literal `Enabled = false` is a cell of corpus PR 2143 (EnabledLiteral_Sequence
-// `open` Yes/No): assumption part-field-under-part-control-property.
+// other read (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagFalse_ControlStates#'H1-ed-editable' No, `H1-ed-enabled`
+// Yes, `H1-en-editable` Yes, `H1-en-enabled` No). Here no code sets Flag and the parts show no row, which no pinned cell has
+// (the pinned host passes clean in part_field_gate.rs): the cells of corpus PRs 2143 and 2161, assumption
+// part-field-under-part-control-property, also for the literal `Enabled = false` (PartEditableMatrix.al `EnLit` `YN..`).
 #[test]
 fn a_part_controls_editable_and_enabled_decide_the_matching_read_of_its_fields() {
-    for (part, method, want, assumed) in [
-        ("EdExpr", "Editable", false, false),
-        ("EdExpr", "Enabled", true, false),
-        ("EnExpr", "Editable", true, false),
-        ("EnExpr", "Enabled", false, false),
-        ("EnOff", "Editable", true, true),
-        ("EnOff", "Enabled", false, true),
+    for (part, method, want) in [
+        ("EdExpr", "Editable", false),
+        ("EdExpr", "Enabled", true),
+        ("EnExpr", "Editable", true),
+        ("EnExpr", "Enabled", false),
+        ("EnOff", "Editable", true),
+        ("EnOff", "Enabled", false),
     ] {
         clear_hits();
         let r = run(
@@ -1145,7 +1145,7 @@ fn a_part_controls_editable_and_enabled_decide_the_matching_read_of_its_fields()
             "{part}.{method}: {r:?}"
         );
         let hit = take_hits().contains(&Assumption::PartFieldUnderPartControlProperty);
-        assert_eq!(hit, assumed, "{part}.{method}");
+        assert!(hit, "{part}.{method}");
     }
 }
 
@@ -1165,8 +1165,8 @@ fn enabled_of_a_field_behind_a_read_only_part_is_its_own_answer() {
 }
 
 // An Editable or Enabled expression on a part control that comes out true leaves the fields of the part answering by
-// themselves, pinned on this shape (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable'
-// Yes): no assumption.
+// themselves (corpus:"LT BE Part Editable Tests"/PartEditableExpr_FlagTrue_ControlStates#'H2-ed-editable' Yes). Set by
+// OnOpenPage it is a cell of corpus PR 2161 (PartEditableMatrix.al `CardLnkLP_OnOpen` `EdVar` `YY..`): assumed.
 #[test]
 fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
     clear_hits();
@@ -1179,47 +1179,50 @@ fn a_part_expression_that_is_true_leaves_its_fields_answering_by_themselves() {
         "F",
     );
     assert_eq!(text(r), "YesYesYesYes");
-    assert!(take_hits().is_empty());
+    assert!(take_hits().contains(&Assumption::PartFieldUnderPartControlProperty));
 }
 
-// OpenView of a Card without a source table, an unlinked ListPart whose control has an Editable expression and no Enabled
-// (corpus PR 2143): false reads No (Card_OpenView `open` No/Yes/No/Yes, assumption part-field-under-part-control-property);
-// true is refused, as BC answers Yes there (OnOpen_OpenView `open` Yes/Yes/No/Yes) and a field of a part of a page opened for
-// view answers No here.
+// OpenView (corpus PR 2161, assumption part-field-under-part-control-property): an Editable expression that is false reads No
+// on a Card without a source table (PartEditableMatrix.al `CardNoSrcLP_View` `EdVar` `N...`) and with one
+// (`CardLnkLP_View` `EdVar` `N...`). True on the Card without one is refused: BC answers the field's own Editable() Yes there
+// (`CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`), which a field of a part of a page opened for view answers No here.
 #[test]
 fn editable_of_a_field_behind_a_part_expression_on_open_view() {
-    clear_hits();
+    let row = "R.\"Header No.\" := 'H1'; R.\"Line No.\" := 1; R.Insert();";
+    for (page, part, head) in [
+        ("PT Flag Sourceless", "EdOff", ""),
+        ("PT Flag Card", "EdExpr", "H.\"No.\" := 'H1'; H.Insert();"),
+    ] {
+        clear_hits();
+        let go_to = if head.is_empty() { "" } else { "C.GoToKey('H1');" };
+        let r = run(
+            &format!(
+                "procedure F(): Boolean var H: Record \"PT Header\"; R: Record \"PT Link Row\"; C: TestPage \"{page}\"; begin
+                    {head} {row}
+                    C.OpenView(); {go_to}
+                    exit(C.{part}.Info.Editable());
+                end;"
+            ),
+            "F",
+        );
+        assert!(matches!(r, Ok(Value::Boolean(false))), "{page}: {r:?}");
+        assert!(
+            take_hits().contains(&Assumption::PartFieldUnderPartControlProperty),
+            "{page}"
+        );
+    }
     let r = run(
-        "procedure F(): Boolean var C: TestPage \"PT Flag Sourceless\"; begin
-            C.OpenView();
-            exit(C.EdOff.Info.Editable());
-        end;",
-        "F",
-    );
-    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(take_hits().contains(&Assumption::PartFieldUnderPartControlProperty));
-    let r = run(
-        "procedure F(): Boolean var C: TestPage \"PT Flag Sourceless\"; begin
-            C.OpenView();
-            exit(C.EdOn.Info.Editable());
-        end;",
+        &format!(
+            "procedure F(): Boolean var R: Record \"PT Link Row\"; C: TestPage \"PT Flag Sourceless\"; begin
+                {row}
+                C.OpenView();
+                exit(C.EdOn.Info.Editable());
+            end;"
+        ),
         "F",
     );
     assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("opened with OpenView")),
-        "{r:?}"
-    );
-    // A Card with a source table and a linked part is not measured on OpenView: the earlier answer (refused while false).
-    let r = run(
-        "procedure F(): Boolean var H: Record \"PT Header\"; C: TestPage \"PT Flag Card\"; begin
-            H.\"No.\" := 'H1'; H.Insert();
-            C.OpenView(); C.GoToKey('H1');
-            exit(C.EdExpr.Info.Editable());
-        end;",
-        "F",
-    );
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("Editable expression that is false")),
+        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("without a source table opened for view")),
         "{r:?}"
     );
 }
