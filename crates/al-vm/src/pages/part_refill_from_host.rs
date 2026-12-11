@@ -48,7 +48,8 @@
 //! `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
 //! `parts.rs` `refresh_parts_asked_by_host`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`),
-//! `read_refilled_parts_after_handler_error` (by `modal_handler_error.rs` `close_modal_after_handler_error`).
+//! `read_refilled_parts_after_handler_error` (by `modal_handler_error.rs` `close_modal_after_handler_error`),
+//! `refuse_action_after_extension_refill` (by `actions.rs` `action_invoke`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -536,7 +537,9 @@ impl Session {
     /// the host's Next (`..._ErrorOnce_AtHostNext_*`, the Next raises it). At the close read the close raises it wrapped in the
     /// close's error, and a second Close raises `The TestPage is not open.` (`..._ErrorOnce_AtClose_*` `One or more errors
     /// occurred while closing the page.\\WD effect error on day 30`, `afterClose`), whatever closes the host: Close, OK, the
-    /// host's own `CurrPage.Close()`, the modal handler's Close or return (`..._ErrorOnce_AtClose_By*`). Cancel, which the host
+    /// modal handler's Close or return (`..._ErrorOnce_AtClose_By*`; the host's own `CurrPage.Close()` action raises it as it is
+    /// and leaves the host open, which is not served: the action refuses first, `refuse_action_after_extension_refill`). Cancel,
+    /// which the host
     /// has no action for, raises its own error and leaves the error to the Close after it (`..._ByCancel`). After a modal
     /// handler's error RunModal raises the handler's error, not the read's: the read's error is dropped and the host closes as
     /// after the handler's error (`WD_DayEffectHost_RunModal_{TestField,FailedGet,FieldError}Once_AtClose_ByCancel`,
@@ -558,6 +561,27 @@ impl Session {
             ReadsAt::CloseRead => crate::pages::relation_lookup_close::closing_error(&e.message),
             ReadsAt::SetValue | ReadsAt::HostNext | ReadsAt::AfterHandlerError => Signal::Error(e),
         })
+    }
+
+    /// A test invokes an action of host `host` after a part with a page extension's OnAfterGetRecord refilled: BC's client
+    /// reads no row of the host before the action there (probe PR 2155 `WD_DayEffectHost_*_ErrorOnce_AtClose_ByCloseAction`
+    /// `R30;`, no `U(A):10;` of the host's OnAfterGetRecord), where a Card's client reads one (corpus PR 2168
+    /// `Card_OpenEdit_InvokeLogOnly` `G;A;G;G;`, green on every BC major it ran). There an error of the close read comes out of
+    /// the `CurrPage.Close()` action as it is and leaves the host open (`#close=WD effect error on day 30 #after=`). Which part
+    /// of the shape decides the read is measured by corpus PR 2168's ListPlus cells; until then the action refuses (`actions.rs`
+    /// `action_invoke`).
+    pub(super) fn refuse_action_after_extension_refill(&self, host: &St) -> Result<(), Signal> {
+        let engine = self.engine();
+        let refilled = host.borrow().parts.iter().any(|(_, part)| {
+            matches!(part.borrow().host_refill, HostRefill::Done(_)) && !page_of(&engine, part).extensions.is_empty()
+        });
+        if refilled {
+            return unsupported(
+                "an action of a page whose ListPart with a page extension's OnAfterGetRecord it refilled after CurrPage.Update \
+                 (BC reads no row of the page before the action there; not served, al-runner issue 10515)",
+            );
+        }
+        Ok(())
     }
 
     /// Host `host` closes: a part it refilled reads the row it stands on when its OnAfterGetRecord ran for another row last

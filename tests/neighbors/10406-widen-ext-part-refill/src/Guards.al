@@ -830,8 +830,8 @@ codeunit 51551 "NBX Effects"
         Error('%1 close=%2', Seen, GetLastErrorText());
     end;
 
-    // Review round 5, HIGH 1: the error at the close read when the host closes by OK, Cancel (no Cancel action on the page: then
-    // Close) or its own action's CurrPage.Close(), and when the modal handler returns with the host open.
+    // Review round 5, HIGH 1: the error at the close read when the host closes by OK or Cancel (no Cancel action on the page: then
+    // Close), and when the modal handler returns with the host open. Its own action's CurrPage.Close() is in "NBX Refused Effects".
     local procedure ErrorAtCloseBy(Kind: Text)
     var
         Host: TestPage "NBX Host";
@@ -847,8 +847,6 @@ codeunit 51551 "NBX Effects"
                 asserterror Host.OK().Invoke();
             'Cancel':
                 asserterror Host.Cancel().Invoke();
-            'Action':
-                asserterror Host.CloseHost.Invoke();
         end;
         Seen += ' by=' + GetLastErrorText();
         asserterror Host.Close();
@@ -866,12 +864,6 @@ codeunit 51551 "NBX Effects"
     procedure ExtError_AtClose_ByCancel()
     begin
         ErrorAtCloseBy('Cancel');
-    end;
-
-    [Test]
-    procedure ExtError_AtClose_ByCloseAction()
-    begin
-        ErrorAtCloseBy('Action');
     end;
 
     [Test]
@@ -1166,5 +1158,26 @@ codeunit 51553 "NBX Refused Effects"
     procedure ExtConfirmHandler(Question: Text[1024]; var Reply: Boolean)
     begin
         Reply := true;
+    end;
+
+    // Review round 5: the error at the close read when the host closes by its own action's CurrPage.Close(). BC runs no
+    // OnAfterGetRecord of the host before that action after the refill (probe PR 2155); the head refuses the action, main read
+    // nothing at the SetValue.
+    [Test]
+    procedure ExtError_AtClose_ByCloseAction_Refused()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(3);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.CloseHost.Invoke();
+        Seen += ' by=' + GetLastErrorText();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
     end;
 }
