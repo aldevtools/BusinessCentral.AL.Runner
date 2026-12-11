@@ -2059,6 +2059,27 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.OK().Invoke();
                 end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
         end;
     end;
 
@@ -2186,6 +2207,27 @@ codeunit 52099 "NB3 Help"
                         Rl.Delete();
                     P.OK().Invoke();
                 end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
         end;
     end;
 
@@ -2251,6 +2293,27 @@ codeunit 52099 "NB3 Help"
                         Rl.Delete();
                     P.GoToKey('C2');
                     P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
                 end;
         end;
     end;
@@ -2318,6 +2381,27 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.OK().Invoke();
                 end;
+            30:
+                begin
+                    P.GoToKey('E1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('E1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('E2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('E2');
+                    P.Cancel().Invoke();
+                end;
         end;
     end;
 
@@ -2384,6 +2468,27 @@ codeunit 52099 "NB3 Help"
                     P.GoToKey('C2');
                     P.OK().Invoke();
                 end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
+                end;
         end;
     end;
 
@@ -2449,6 +2554,27 @@ codeunit 52099 "NB3 Help"
                         Rl.Delete();
                     P.GoToKey('C2');
                     P.OK().Invoke();
+                end;
+            30:
+                begin
+                    P.GoToKey('C1');
+                    P.Cancel().Invoke();
+                end;
+            31:
+                begin
+                    P.GoToKey('C1');
+                    P.Close();
+                end;
+            32:
+                begin
+                    P.GoToKey('C2');
+                    P.OK().Invoke();
+                    Error('NB handler error');
+                end;
+            34:
+                begin
+                    P.GoToKey('C2');
+                    P.Cancel().Invoke();
                 end;
         end;
     end;

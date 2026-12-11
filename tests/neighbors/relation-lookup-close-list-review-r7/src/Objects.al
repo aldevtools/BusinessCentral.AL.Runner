@@ -487,6 +487,108 @@ page 53114 "NB7 List Y S"
     end;
 }
 
+table 53104 "NB7 Row Y T"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Ref; Code[10]) { TableRelation = "NB7 Code N"; }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Cfg: Codeunit "NB7 Cfg";
+        Sw: Codeunit "CEM Draft Switch";
+    begin
+        Cfg.Add('T-insyT ' + Rec."Code" + ' ' + Rec.Name + ' ' + Rec.Ref);
+        case Sw.Kind() of
+            'err':
+                Error('CEM table insert refused');
+            'set':
+                Rec.Name := 'set-by-table-insert';
+        end;
+    end;
+}
+
+page 53115 "NB7 List Y T"
+{
+    PageType = List;
+    SourceTable = "NB7 Row Y T";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Ref; Rec.Ref) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Cfg: Codeunit "NB7 Cfg";
+        Sw: Codeunit "CEM Draft Switch";
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Cfg.ModRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        exit(true);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Cfg.InsRec('listyT', Rec.Name + ' ' + Rec.Ref);
+        case Sw.Kind() of
+            'lset':
+                Rec.Name := 'set-by-page-insert';
+            'false':
+                exit(false);
+        end;
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        exit(Cfg.Query('listyT', CloseAction));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Cfg.Closed('listyT');
+    end;
+}
+
+codeunit 53097 "CEM Draft Switch"
+{
+    SingleInstance = true;
+
+    var
+        KindOf: Text;
+
+    procedure Set(NewKind: Text)
+    begin
+        KindOf := NewKind;
+    end;
+
+    procedure Kind(): Text
+    begin
+        exit(KindOf);
+    end;
+}
+
 codeunit 53099 "NB7 Help"
 {
     var
@@ -512,10 +614,23 @@ codeunit 53099 "NB7 Help"
     var
         Row: Record "NB7 Row";
         RowY: Record "NB7 Row Y";
+        RowT: Record "NB7 Row Y T";
+        Sw: Codeunit "CEM Draft Switch";
     begin
         Fill(Rows);
         Row.DeleteAll();
         RowY.DeleteAll();
+        RowT.DeleteAll();
+        Sw.Set('');
+        if Kind = 'tnew' then begin
+            RowT."Code" := 'Y1';
+            RowT.Name := 'start';
+            RowT.Insert();
+            if Source in ['lset', 'false', 'err', 'set'] then begin
+                Sw.Set(Source);
+                Source := 'none';
+            end;
+        end else
         if not (Kind in ['ynew_empty', 'ynew_opennew_empty']) then begin
             if Kind.StartsWith('y') then begin
                 RowY."Code" := 'Y1';
@@ -541,8 +656,13 @@ codeunit 53099 "NB7 Help"
     var
         Row: Record "NB7 Row";
         RowY: Record "NB7 Row Y";
+        RowT: Record "NB7 Row Y T";
         Result: Text;
     begin
+        if RowT.FindSet() then
+            repeat
+                Result += RowT."Code" + '=' + RowT.Name + '/' + RowT.Ref + ' ';
+            until RowT.Next() = 0;
         if Row.FindSet() then
             repeat
                 Result += Row."Code" + '=' + Row.Name + '/' + Row.Ref + ' ';
@@ -551,7 +671,7 @@ codeunit 53099 "NB7 Help"
             repeat
                 Result += RowY."Code" + '=' + RowY.Name + '/' + RowY.Ref + ' ';
             until RowY.Next() = 0;
-        exit(Result + '(' + Format(Row.Count() + RowY.Count()) + ')');
+        exit(Result + '(' + Format(Row.Count() + RowY.Count() + RowT.Count()) + ')');
     end;
 
     local procedure Observe(Value: Text; CloseList: Boolean; var Closed: Text): Text
@@ -570,6 +690,7 @@ codeunit 53099 "NB7 Help"
         LD: TestPage "NB7 List Diff";
         LY: TestPage "NB7 List Y";
         LS: TestPage "NB7 List Y S";
+        LT: TestPage "NB7 List Y T";
         Result: Text;
         Closed: Text;
     begin
@@ -658,6 +779,18 @@ codeunit 53099 "NB7 Help"
                     Result := Observe(LY.Ref.Value(), CloseList, Closed);
                     if CloseList then begin
                         LY.Close();
+                        Result += ' || ' + Cfg.Take() + '| ' + RowsText();
+                    end;
+                end;
+            'tnew':
+                begin
+                    LT.OpenEdit();
+                    LT.New();
+                    LT."Code".SetValue('Y9');
+                    LT.Ref.Lookup();
+                    Result := Observe(LT.Ref.Value(), CloseList, Closed);
+                    if CloseList then begin
+                        LT.Close();
                         Result += ' || ' + Cfg.Take() + '| ' + RowsText();
                     end;
                 end;

@@ -99,7 +99,8 @@ pub(super) enum GotoAfterChange {
     Snapshot,
     /// As `Snapshot`, measured for a GoToKey and then OK only (page D, corpus-pr2114:"CEM Lookup Matrix Change Tests"
     /// `ListFieldMxD_Lookup_D{First,Second}{Modifies,Deletes}{Before,After}GoTo{First,Second}Ok`): after a related row changed, a
-    /// close in another mode refuses (`Cell::refuses_changed_table`).
+    /// close in another mode, or after a change of the third row or an insert, refuses (`Cell::refuses_changed_table`,
+    /// `relation_changes_first_two_only`).
     SnapshotOk,
     /// No cell measures it: the move refuses when the table is no longer the window.
     Refuse,

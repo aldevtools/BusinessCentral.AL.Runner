@@ -410,6 +410,22 @@ impl Session {
         Ok(view.len() == s.window.len() && view.iter().zip(&s.window).all(|(v, w)| Self::same_values(v, &w.stored)))
     }
 
+    /// Whether the related table differs from the three rows the open took only in its first two (modified or deleted), with the
+    /// third row as it was and no row inserted: the changes the matrix measures (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    /// `ListFieldMxD_Lookup_D{First,Second}{Modifies,Deletes}{Before,After}GoTo{First,Second}Ok`).
+    fn relation_changes_first_two_only(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let view = self.view_rows(&rec, MAX_ROWS + 1)?;
+        let table = self.table(&rec)?;
+        let s = st.borrow();
+        let key_of = |row: &[Value]| -> Vec<Value> { table.keys[0].iter().map(|p| row[*p].clone()).collect() };
+        Ok(s.window.len() == 3
+            && view
+                .iter()
+                .all(|v| s.window.iter().any(|w| Self::same_key(&w.key, &key_of(v))))
+            && view.iter().any(|v| Self::same_values(v, &s.window[2].stored)))
+    }
+
     /// The close of a relation lookup page whose open deferred its reads: the row the page stands on is read once before
     /// OnQueryClosePage unless the last row read is that row (`R:D1;` after the window, none after GoToKey to the row read last);
     /// a Cancel reads it again with OnAfterGetCurrRecord (corpus-pr2059:"CEM Lookup Trigger Tests":227-483). A call the
@@ -426,10 +442,12 @@ impl Session {
         // The close consumes the row the page stands on (and the pick the buffered key): on a page that opens the cells' way and
         // whose GoToKey refuses a changed related table, the close refuses it too, whatever moved the page (a GoToKey that
         // returned at the first row, a change after the move).
-        let goto_refuses = Self::served_mode(st)
-            .and_then(|(_, cell)| cell)
-            .is_some_and(|(c, mode)| c.refuses_changed_table(mode));
-        if Self::open_is_the_cells(st) && goto_refuses && !self.relation_store_is_snapshot(st)? {
+        let measured_change = match Self::served_mode(st).and_then(|(_, cell)| cell) {
+            Some((c, mode)) if c.refuses_changed_table(mode) => false,
+            Some((c, _)) if c.goto == GotoAfterChange::SnapshotOk => self.relation_changes_first_two_only(st)?,
+            _ => true,
+        };
+        if Self::open_is_the_cells(st) && !measured_change && !self.relation_store_is_snapshot(st)? {
             return unsupported(
                 "a TableRelation lookup from a List closed after the handler changed a related row (not measured)",
             );

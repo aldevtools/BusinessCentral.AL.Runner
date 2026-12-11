@@ -133,17 +133,19 @@ impl Session {
         true
     }
 
+    /// The origin List of a lookup page `related` that has a cell of a new row (`Cell::draft`).
+    fn relation_draft_owner(related: &St) -> Option<St> {
+        let r = related.borrow();
+        r.relation_cell
+            .is_some_and(|c| c.draft)
+            .then(|| r.relation_draft_owner.clone())
+            .flatten()
+    }
+
     /// Notes on the origin List `st` that a lookup in a mode of its cell ran from its new row (every such mode: a return, OK and
     /// Close() too): the page stores the draft row when it closes.
     pub(super) fn relation_note_draft_lookup(related: &St) {
-        let owner = {
-            let r = related.borrow();
-            r.relation_cell
-                .is_some_and(|c| c.draft)
-                .then(|| r.relation_draft_owner.clone())
-                .flatten()
-        };
-        if let Some(st) = owner.filter(|_| Self::pinned_origin(related).is_some()) {
+        if let Some(st) = Self::relation_draft_owner(related).filter(|_| Self::pinned_origin(related).is_some()) {
             st.borrow_mut().relation_draft_looked_up = true;
         }
     }
@@ -173,12 +175,8 @@ impl Session {
     /// `ListFieldBareNewRow_Lookup_Rows3HandlerCancel_NoError` `value= | I-listy  ; | Y1=start Y9= (2 rows)`; "CEM Lookup Bare Draft
     /// Tests" `ListFieldNewRowEnd_Lookup_HandlerCancel_Closed` `I-list ; T-ins R9 ; Q-codes LookupOK; C-codes;`).
     pub(super) fn relation_cancel_stores_draft(&mut self, related: &St) -> Result<(), Signal> {
-        let owner = {
-            let r = related.borrow();
-            (r.relation_close == Some(RelationClose::Cancel) && r.relation_cell.is_some_and(|c| c.draft))
-                .then(|| r.relation_draft_owner.clone())
-                .flatten()
-        };
+        let owner = Self::relation_draft_owner(related)
+            .filter(|_| related.borrow().relation_close == Some(RelationClose::Cancel));
         match owner {
             Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
                 // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup

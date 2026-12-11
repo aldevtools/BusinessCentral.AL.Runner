@@ -1162,3 +1162,554 @@ codeunit 53248 "NB7 T48"
     end;
 }
 
+codeunit 53260 "NB7 T60"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_None_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'none', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53261 "NB7 T61"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_None_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'none', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53262 "NB7 T62"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_None_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'none', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53263 "NB7 T63"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_None_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'none', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53264 "NB7 T64"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertError_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'insrec', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53265 "NB7 T65"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertError_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'insrec', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53266 "NB7 T66"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertError_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'insrec', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53267 "NB7 T67"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertError_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'insrec', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53268 "NB7 T68"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertSetsName_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'lset', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53269 "NB7 T69"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertSetsName_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'lset', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53270 "NB7 T70"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertSetsName_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'lset', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53271 "NB7 T71"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertSetsName_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'lset', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53272 "NB7 T72"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertFalse_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'false', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53273 "NB7 T73"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertFalse_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'false', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53274 "NB7 T74"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertFalse_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'false', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53275 "NB7 T75"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_PageInsertFalse_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'false', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53276 "NB7 T76"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertError_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'err', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53277 "NB7 T77"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertError_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'err', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53278 "NB7 T78"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertError_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'err', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53279 "NB7 T79"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertError_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'err', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53280 "NB7 T80"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertSetsName_Returns()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 0, 'set', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53281 "NB7 T81"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertSetsName_OkFirstRow()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 1, 'set', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53282 "NB7 T82"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertSetsName_Cancel()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 2, 'set', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}
+
+codeunit 53283 "NB7 T83"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure Bare_NewRowT_TableInsertSetsName_Close()
+    begin
+        Error('OBS %1', Help.Run('tnew', 3, 3, 'set', 'listyT', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes N")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalN(P);
+    end;
+}

@@ -242,6 +242,7 @@ codeunit 50460 "L Tests"
             14: begin D.Get('C1'); D.Description := 'x'; D.Modify(); P.OK().Invoke(); end;
             15: begin D.Get('C1'); D.Description := 'x'; D.Modify(); P.GoToKey('C1'); P.OK().Invoke(); end;
             16: begin D.Get('C1'); D.Delete(); P.OK().Invoke(); end;
+            17: begin P.GoToKey('C2'); D.Get('C3'); D.Delete(); P.OK().Invoke(); end;
         end;
     end;
 }
@@ -423,7 +424,8 @@ fn a_veto_from_a_card_is_refused() {
 fn a_page_with_row_triggers_refuses_a_close_after_the_handler_changed_a_related_row() {
     // The page's buffer is not the store: a change or a delete through a Record variable with no GoToKey is seen at the close (the
     // cells measure it with a GoToKey then OK only).
-    for mode in [14, 16] {
+    // The third row changed, with the GoToKey and OK, is no change the matrix measures (it changes the first and the second row).
+    for mode in [14, 16, 17] {
         let got = outcome("OpenEdit", "RefD", mode, "none", 3, "", false);
         assert!(
             not_run_with(&got, "closed after the handler changed a related row"),
