@@ -1,0 +1,16 @@
+{
+  "id": "456a0000-0000-4000-8000-0000000000d2",
+  "name": "NB 4A Field App",
+  "publisher": "Neighbor 456",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "15.0",
+  "idRanges": [
+    {
+      "from": 52030,
+      "to": 52049
+    }
+  ],
+  "dependencies": []
+}
