@@ -81,10 +81,20 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod own_history;
 mod write_notes;
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
+
+/// Where the rows of a record's table are (`Session::store_slot`).
+enum StoreSlot {
+    /// The default table connection of a CRM table, by name.
+    Crm(String),
+    /// A temporary table: its id, and whether its rows are marked not measured (`TempId::rows_unmeasured`).
+    Temp(u64, bool),
+    Database,
+}
 
 /// The text of `UnpinnedLock::LockingRead`: a read other than FindFirst under a locking ReadIsolation.
 pub(crate) const UNPINNED_LOCKING_READ: &str = "a FindFirst, FindSet, FindLast or Find('-'/'+'/'>'/'<') under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction";
@@ -457,23 +467,35 @@ impl Session {
         }
     }
 
-    /// The change counter of `rec`'s store: it reads no row, so it is not refused where [`Self::store_for`] is.
-    pub(crate) fn store_changes(&mut self, rec: &Rec) -> u64 {
-        self.store_of(rec).0.change_counter()
+    /// The change counter of `rec`'s store: it reads no row, so it is not refused where [`Self::store_for`] is. A temporary
+    /// table nothing wrote to has no store yet: its counter is a new store's, 0.
+    pub(crate) fn store_changes(&self, rec: &Rec) -> u64 {
+        match self.store_slot(rec) {
+            StoreSlot::Crm(name) => self.crm_stores.get(&name).map_or(0, |s| s.store.change_counter()),
+            StoreSlot::Temp(id, _) => self.temps.get(&id).map_or(0, |s| s.change_counter()),
+            StoreSlot::Database => self.store.change_counter(),
+        }
+    }
+
+    /// Which store holds the rows of `rec`'s table. A CRM table's rows are its default table connection's (crm.rs).
+    fn store_slot(&self, rec: &Rec) -> StoreSlot {
+        if let Some(name) = self.crm_connection_of(rec)
+            && self.crm_stores.contains_key(&name)
+        {
+            return StoreSlot::Crm(name);
+        }
+        match rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured())) {
+            Some((id, unmeasured)) => StoreSlot::Temp(id, unmeasured),
+            None => StoreSlot::Database,
+        }
     }
 
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
-        // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
-            && let Some(s) = self.crm_stores.get_mut(&name)
-        {
-            return (&mut s.store, false);
-        }
-        let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured()));
-        match id {
-            Some((id, unmeasured)) => {
+        match self.store_slot(rec) {
+            StoreSlot::Crm(name) => (&mut self.crm_stores.get_mut(&name).expect("a connection with a store").store, false),
+            StoreSlot::Temp(id, unmeasured) => {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
@@ -482,7 +504,7 @@ impl Session {
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
             }
-            None => (&mut self.store, false),
+            StoreSlot::Database => (&mut self.store, false),
         }
     }
 

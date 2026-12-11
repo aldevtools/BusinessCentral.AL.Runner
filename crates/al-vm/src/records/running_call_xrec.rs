@@ -53,14 +53,8 @@ pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (a
 /// The buffers of the cells of the Validate whose subscriber calls a table procedure (`Session::measured_validate_state`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ValidateState {
-    /// After the record's own Insert.
+    /// After the record's own Insert (`own_history.rs`).
     OwnInsert,
-    /// After the record's own Insert and one plain Rename of its key (`VersionHow::OwnRename`).
-    OwnRename,
-    /// After the record's own Insert and two plain Renames of its key.
-    OwnRenameTwice,
-    /// After the record's own Insert and Modify.
-    OwnModify,
     /// After Get of the row the open transaction inserted.
     Get,
     /// After FindFirst of that row.
@@ -69,14 +63,8 @@ pub(super) enum ValidateState {
     PageRead,
     /// A record that read and wrote no row.
     Fresh,
-    /// A temporary record after its own Insert.
+    /// A temporary record after its own Insert (`own_history.rs`).
     Temporary,
-    /// A temporary record after its own Insert and one plain Rename of its key (`TemporaryWrites`).
-    TemporaryRenamed,
-    /// A temporary record after its own Insert and two plain Renames of its key.
-    TemporaryRenamedTwice,
-    /// A temporary record after its own Insert and Modify.
-    TemporaryModified,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -808,7 +796,7 @@ impl Session {
         let (pub_o, pub_frame) = (self.frames[n - 2], self.call_stack[n - 2]);
         let subscriber = &objects[cu].routines[sub_frame.routine];
         let publisher = &objects[pub_o].routines[pub_frame.routine];
-        let declared = Self::declared_params(subscriber, publisher);
+        let declared = self.declared_params(subscriber, publisher);
         let reads_first = subscriber.by_var.first() == Some(&true)
             && matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let handle = Rc::as_ptr(rc) as usize;
@@ -877,8 +865,9 @@ impl Session {
     /// (`Declared::All`, the pinned cells), or at least one and fewer, each with the name and the `var` mark of the publisher's
     /// parameter in its place (`Declared::Leading`: corpus PR 2020, record/validate/XRecEventFromTableProcHandOn.al:682 one
     /// trailing parameter left out, :698 two). `None` for any other declaration, such as one that leaves out a parameter in the
-    /// middle (parameters bind by name).
-    fn declared_params(sub: &Routine, publisher: &Routine) -> Option<Declared> {
+    /// middle (parameters bind by name). `Declared::Leading` only where its cells are measured (`al_version::
+    /// xrec_leading_params_measured`: BC 27 keeps main's refusal).
+    fn declared_params(&self, sub: &Routine, publisher: &Routine) -> Option<Declared> {
         let same_var = |i: usize| sub.by_var.get(i) == publisher.by_var.get(i);
         let same_name = |i: usize| {
             (sub.locals.get(i).zip(publisher.locals.get(i))).is_some_and(|(s, p)| s.name.eq_ignore_ascii_case(&p.name))
@@ -886,8 +875,10 @@ impl Session {
         if sub.params == publisher.params {
             return (0..publisher.params).all(same_var).then_some(Declared::All);
         }
-        ((1..publisher.params).contains(&sub.params) && (0..sub.params).all(|i| same_var(i) && same_name(i)))
-            .then_some(Declared::Leading)
+        ((1..publisher.params).contains(&sub.params)
+            && (0..sub.params).all(|i| same_var(i) && same_name(i))
+            && al_version::xrec_leading_params_measured(self.engine.target.as_ref()))
+        .then_some(Declared::Leading)
     }
 
     /// Whether every frame between frame `trigger` and frame `publisher` is a transfer of the record that corpus PR 1885's probe
@@ -1048,7 +1039,7 @@ impl Session {
             routine(s).params == publisher.params || self.only_the_record(s, publisher_o)
         };
         let leading = |s: &crate::events::Subscriber| {
-            !pinned_params(s) && Self::declared_params(routine(s), publisher) == Some(Declared::Leading)
+            !pinned_params(s) && self.declared_params(routine(s), publisher) == Some(Declared::Leading)
         };
         let measured = |s: &crate::events::Subscriber| {
             let r = routine(s);
@@ -1269,55 +1260,33 @@ impl Session {
     }
 
     /// Which of the buffers a cell of corpus PR 1870 (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`) or corpus
-    /// PR 2020 measured `r` (the buffer of the record variable at `handle`) is, by equality on its origin facts and, for the
-    /// states after a write, on the exact log of writes (`TemporaryWrites`: the temporary table's own, `own_write_log` of the
-    /// open transaction for a database record); `None` for any other buffer. Read by `validate_event_xrec`.
-    pub(super) fn measured_validate_state(&self, r: &RecordState, writer: Option<usize>) -> Option<ValidateState> {
+    /// PR 2020 measured the buffer of the record variable `rc` is, by equality on its origin facts and, for the states after
+    /// its own Insert, on the variable's history of its writes (`own_history.rs`); `None` for any other buffer. Read by
+    /// `validate_event_xrec`.
+    pub(super) fn measured_validate_state(&self, rc: &Rec) -> Option<ValidateState> {
+        use al_builtins::value::OwnStep::Insert;
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
-        use al_builtins::value::TemporaryWrites::{InsertOnly, Modified, Renamed, RenamedTwice};
+        let r = rc.borrow();
         // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
         // write shows on no fact of the origin.
         if r.fields_from_other {
             return None;
         }
+        let own_insert = self.own_step(rc) == Some(Insert);
         if r.temporary {
-            let table = r.temp_id.as_ref()?;
-            if Self::origin_facts(r) != Some((true, false, false, false, false, NoRead)) {
-                return None;
-            }
-            // Exactly one of the logs the cells measure, the table's (every record that shares it wrote it): every other sequence of writes keeps main's result.
-            return match table.writes() {
-                InsertOnly => Some(ValidateState::Temporary),
-                Renamed => Some(ValidateState::TemporaryRenamed),
-                RenamedTwice => Some(ValidateState::TemporaryRenamedTwice),
-                Modified => Some(ValidateState::TemporaryModified),
-                _ => None,
-            };
+            let inserted = Self::origin_facts(&r) == Some((true, false, false, false, false, NoRead));
+            return (inserted && own_insert).then_some(ValidateState::Temporary);
         }
-        // The database log: every write of the open transaction to the table, when all are noted.
-        let log = || {
-            let t = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref())?;
-            let pk = t.primary_key(&r.fields);
-            self.writes_noted_past_related_rows()
-                .then(|| super::write_notes::own_write_log(&self.tx.open.writes, t.object, &r.company, &pk, writer))
-        };
-        if Self::buffer_of_own_insert(r) {
-            use al_builtins::value::VersionHow::{OwnInsert, OwnRename};
-            match (r.version_entry.0.as_ref().map(|h| h.source.how), log()) {
-                (Some(OwnInsert), Some(InsertOnly)) => Some(ValidateState::OwnInsert),
-                (Some(OwnRename), Some(Renamed)) => Some(ValidateState::OwnRename),
-                (Some(OwnRename), Some(RenamedTwice)) => Some(ValidateState::OwnRenameTwice),
-                _ => None,
-            }
-        } else if Self::origin_facts(r) == Some((true, false, false, true, false, NoRead)) && r.position.is_none() {
-            (log() == Some(Modified)).then_some(ValidateState::OwnModify)
-        } else if self.buffer_after_get(r) {
+        if Self::buffer_of_own_insert(&r) {
+            let how = r.version_entry.0.as_ref().map(|h| h.source.how);
+            (own_insert && how == Some(al_builtins::value::VersionHow::OwnInsert)).then_some(ValidateState::OwnInsert)
+        } else if self.buffer_after_get(&r) {
             Some(ValidateState::Get)
-        } else if self.read_of_unwritten_insert(r, (true, true, false, false, false, AlFindFirst)) {
+        } else if self.read_of_unwritten_insert(&r, (true, true, false, false, false, AlFindFirst)) {
             Some(ValidateState::FindFirst)
-        } else if self.buffer_of_test_page(r) {
+        } else if self.buffer_of_test_page(&r) {
             Some(ValidateState::PageRead)
-        } else if self.never_read_record(r) {
+        } else if self.never_read_record(&r) {
             Some(ValidateState::Fresh)
         } else {
             None

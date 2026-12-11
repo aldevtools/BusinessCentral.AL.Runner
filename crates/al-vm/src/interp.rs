@@ -2073,6 +2073,7 @@ impl Session {
                         d.failed_insert_id = failed_insert_id;
                         d.own_read = Default::default();
                         d.rolled_read = Default::default();
+                        d.own_history = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
                         d.buffer_assumption = None;
                         d.is_dirty_base = dirty_base;

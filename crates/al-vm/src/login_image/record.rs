@@ -1,5 +1,5 @@
 //! A record buffer (al-builtins `RecordState`) in the arena, field by field. The state is read
-//! field by field, never cloned: `Clone` blanks `own_read`, `probed_source`, `by_value_ref_source`, `globals` and the dirty base.
+//! field by field, never cloned: `Clone` blanks `own_read`, `own_history`, `probed_source`, `by_value_ref_source`, `globals` and the dirty base.
 
 use super::NotImaged;
 use super::arena::{Frozen, NodeId};
@@ -232,6 +232,8 @@ impl Walker<'_> {
             run_page_link,
             page_view,
             rolled_read,
+            // Not imaged: a variable that thawed holds no history of its writes.
+            own_history: _,
             auto_calc_dropped,
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
@@ -598,6 +600,7 @@ impl Maker<'_> {
             page_view: Default::default(),
             codeunit_read: Default::default(),
             rolled_read: Default::default(),
+            own_history: Default::default(),
             failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

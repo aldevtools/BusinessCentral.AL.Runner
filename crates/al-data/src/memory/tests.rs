@@ -1021,3 +1021,20 @@ fn the_change_counter_moves_with_every_kind_of_mutation_and_is_never_reused() {
         "an Insert after a rollback gets a counter no earlier state had"
     );
 }
+
+// Own history of a record variable (al-vm `records/own_history.rs`): it starts only at an Insert into a table that holds no row.
+#[test]
+fn a_table_holds_no_row_until_a_row_is_inserted_and_after_the_last_one_is_deleted() {
+    use crate::contract::{cx, row, table};
+    let (c, t) = (cx("C"), table());
+    let mut s = MemStore::default();
+    assert!(s.holds_no_row(&c, &t));
+    s.insert(&c, &t, row("A", 1, 1)).unwrap();
+    assert!(!s.holds_no_row(&c, &t));
+    assert!(s.holds_no_row(&cx("D"), &t), "another company's table");
+    s.commit();
+    s.delete(&c, &t, &[Value::Code("A".into())]).unwrap();
+    assert!(s.holds_no_row(&c, &t), "the last row deleted");
+    s.rollback();
+    assert!(!s.holds_no_row(&c, &t), "a rollback gave it back");
+}

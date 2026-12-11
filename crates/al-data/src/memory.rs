@@ -1329,6 +1329,20 @@ impl MemStore {
         self.stamp_of(&slot(cx, t), &self.versions)
     }
 
+    /// Whether table `t` holds no row now in the company of `cx`: the rows the store holds, else the backing's. A decision of
+    /// the VM, not a read of AL code: no access is counted. A table the store computes (a virtual one) is not known to be
+    /// empty.
+    pub fn holds_no_row(&self, cx: &AccessContext, t: &TableDef) -> bool {
+        if self.virtual_of(t).is_some() {
+            return false;
+        }
+        let slot = slot(cx, t);
+        match self.tables.get(&slot) {
+            Some(table) => table.is_empty(),
+            None => self.backing_rows(&slot.0, slot.1).is_none_or(|rows| rows.0.is_empty()),
+        }
+    }
+
     /// A write of the table: a new version, and one more of [`MemStore::writes`].
     fn touch(&mut self, cx: &AccessContext, t: &TableDef) {
         self.counts.writes.set(self.counts.writes.get() + 1);

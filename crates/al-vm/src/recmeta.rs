@@ -2457,6 +2457,7 @@ impl Session {
                     version_entry: Default::default(),
                     own_read: Default::default(),
                     rolled_read: al_builtins::value::RolledRead(rolled_read),
+                    own_history: Default::default(),
                     probed_source: Default::default(),
                     by_value_ref_source: Default::default(),
                     globals: shared.share(),

@@ -66,10 +66,6 @@ enum ValidateCaller {
     TestRecordValidate,
     /// `Record.Validate` in the OnAction of a page action.
     PageAction,
-    /// `Record.Validate` in a subscriber of the OnAfterModifyEvent of the table.
-    AfterModifySubscriber,
-    /// `FieldRef.Validate` from a test codeunit's own procedures.
-    FieldRef,
     /// The write of a TestPage control.
     TestPageControl,
 }
@@ -128,49 +124,28 @@ macro_rules! s {
 const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:314
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:352
-    s!(ExtUntriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:388
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:424
     s!(ExtUntriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:457
-    s!(ExtUntriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:490
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // H:629
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:556
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:592
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:631
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:675, K:757
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:714
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:811
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:853
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventExtFieldNoTrigger), // K:898
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:326
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:364
-    s!(ExtTriggered, RecXRecCurrFieldNo, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:400
     s!(ExtTriggered, RecXRecCurrFieldNo, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:435
     s!(ExtTriggered, RecXRecCurrFieldNo, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:468
-    s!(ExtTriggered, RecXRecCurrFieldNo, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventFieldKinds), // K:502
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:528
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:568
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:605
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:645
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventFieldKinds), // K:688, K:774
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:728
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventFieldKinds), // K:825
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:868
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventFieldKinds), // K:913
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:338
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, false, true, Assumption::XrecValidateEventFieldKinds), // K:376
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, FieldRef, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // K:412
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestPageControl, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:446
     s!(BaseUntriggered, SingleInstanceRecAndXRec, PageAction, PageRead, true, true, Assumption::XrecValidateEventFieldKinds), // K:479
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, AfterModifySubscriber, OwnModify, true, true, Assumption::XrecValidateEventFieldKinds), // K:514
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Get, true, true, Assumption::XrecValidateEventFieldKinds), // K:542
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Fresh, true, true, Assumption::XrecValidateEventFieldKinds), // K:580
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, Temporary, true, true, Assumption::XrecValidateEventFieldKinds), // K:618
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:659
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRename, true, true, Assumption::XrecValidateEventFieldKinds), // K:701, K:791
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnRenameTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:742
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamed, true, true, Assumption::XrecValidateEventFieldKinds), // K:839
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryRenamedTwice, true, true, Assumption::XrecValidateEventFieldKinds), // K:883
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporaryModified, true, true, Assumption::XrecValidateEventFieldKinds), // K:928
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, Assumption::XrecValidateEventExtFieldNoTrigger), // H:695
     s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // V:856
     // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
@@ -331,7 +306,7 @@ impl Session {
         let holds_rec = matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let run = self.sole_validate_run(*handle)?;
         let untouched = self.untouched_since(run, rc);
-        let caller = self.validate_caller(*handle, *depth, table);
+        let caller = self.validate_caller(*handle, *depth);
         // The subscriber calls the procedure itself (`n == depth + 1`, frame `f` is the subscriber's), or, from an
         // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`, assumed).
         // `shape`: `Some(None)` for the pinned cells, the assumption of the row of `MEASURED_SHAPES` for the assumed kinds.
@@ -339,9 +314,7 @@ impl Session {
             Some(1) if !holds_rec => (None, false),
             Some(1) if pinned => (Some(None), false),
             Some(1) => {
-                // The record a RecordRef hands the event is a copy of the variable that wrote: the writer is any variable.
-                let writer = (caller != Some(ValidateCaller::FieldRef)).then_some(Rc::as_ptr(rc) as usize);
-                let state = self.measured_validate_state(&rc.borrow(), writer);
+                let state = self.measured_validate_state(rc);
                 let row = (|| {
                     let shape = MeasuredShape {
                         kind: (*field)?,
@@ -494,19 +467,18 @@ impl Session {
 
     /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
     /// called it runs in the frames below `depth`:
-    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument), from a
-    ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
-    /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
-    ///   card's `New()` started) from a test codeunit's own procedures.
-    fn validate_caller(&self, handle: usize, depth: usize, table: usize) -> Option<ValidateCaller> {
+    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument) or from a
+    ///   page action's OnAction (:1192);
+    /// - the write of a TestPage control (:1215 SetValue; not on the line a trapped static card's `New()` started) from a test
+    ///   codeunit's own procedures.
+    ///
+    /// Not served, as main: `FieldRef.Validate` and a Validate in a subscriber of the OnAfterModifyEvent (their cells hold a
+    /// record after more than its Insert, see `own_history.rs`).
+    fn validate_caller(&self, handle: usize, depth: usize) -> Option<ValidateCaller> {
         let test_code = || depth > 0 && self.xrec_test_codeunit_frames(0, self.frames.len() - depth);
         match self.sole_validate_site(handle) {
             Some(ValidateSite::AlRecordValidate) if test_code() => Some(ValidateCaller::TestRecordValidate),
             Some(ValidateSite::AlRecordValidate) if self.page_action_at(depth - 1) => Some(ValidateCaller::PageAction),
-            Some(ValidateSite::AlRecordValidate) if self.after_modify_subscriber_at(depth - 1, table) => {
-                Some(ValidateCaller::AfterModifySubscriber)
-            }
-            Some(ValidateSite::FieldRef) if test_code() => Some(ValidateCaller::FieldRef),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 ..
@@ -525,18 +497,6 @@ impl Session {
             && r.is_trigger
             && r.name.eq_ignore_ascii_case("OnAction")
             && r.container.as_ref().is_some_and(|(sec, _)| sec == "action")
-    }
-
-    /// Whether frame `i` runs a subscriber of the OnAfterModifyEvent of table `table`, and of nothing else, in a codeunit that is
-    /// neither bound manually nor SingleInstance.
-    fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
-        let (o, cf) = (self.frames[i], self.call_stack[i]);
-        let facts = &self.engine.object_facts[o];
-        self.engine.program.objects[o].kind == ObjKind::Codeunit
-            && !cf.event
-            && !facts.manual_subscriber
-            && !facts.single_instance
-            && self.engine.events.subscriptions_of(o, cf.routine) == [(table, "onaftermodifyevent")]
     }
 
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on
