@@ -5020,3 +5020,145 @@ codeunit 79768 "NB NUT TwoPartsProps"
         P.Close();
     end;
 }
+
+// Review round 6 of PR 10508 (Codex round 6 H1): a CardPart without a SourceTable, which has no Rec. No probe measures it;
+// main inserts nothing and answers the call, the head refuses (the round 8 head read the part's Rec and panicked).
+page 79770 "NB NU NoSource Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Info; InfoText) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        InfoText: Text[30];
+}
+
+page 79771 "NB NU NoSource Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79772 "NB NU NoSource FactBox Card"
+{
+    PageType = Card;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79773 "NB NU NoSource Route ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Route Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 79774 "NB NUT NoSourcePart"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure Card_NoSourcePart_PartVisible()
+    var
+        P: TestPage "NB NU NoSource Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_NoSourcePart_ControlValue()
+    var
+        P: TestPage "NB NU NoSource Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        if P.Lines.Info.Value() <> '' then
+            Error('info: %1', P.Lines.Info.Value());
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure CardFactBox_NoSourcePart_PartVisible()
+    var
+        P: TestPage "NB NU NoSource FactBox Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure OpenEditNew_NoSourcePart_PartVisible()
+    var
+        P: TestPage "NB NU NoSource Route ListPlus";
+    begin
+        Lib.Initialize();
+        Lib.AddRouteHost();
+        P.OpenEdit();
+        P.New();
+        P.Lines.Visible();
+        Lib.CheckRouteHosts(1);
+        P.Close();
+    end;
+}

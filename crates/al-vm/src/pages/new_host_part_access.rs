@@ -557,9 +557,13 @@ impl Session {
         Ok(UnlinkedFirstCall::Unmeasured)
     }
 
-    /// Whether part page `part` declares no control property but ApplicationArea and its table reads as the probes' line
-    /// table (`unlinked_controls_plain`, `unlinked_part_table_is`; al-runner PR 10508 review round 5 H1 and H2).
+    /// Whether part page `part` has a SourceTable, declares no control property but ApplicationArea and its table reads as
+    /// the probes' line table (`unlinked_controls_plain`, `unlinked_part_table_is`; al-runner PR 10508 review round 5 H1 and H2).
     fn unlinked_part_plain(&self, part: &St) -> Result<bool, Signal> {
+        // A part page without a SourceTable has no Rec to read: no probe measures one (al-runner PR 10508 review round 6).
+        if !self.has_source(part) {
+            return Ok(false);
+        }
         let table = self.table(&self.page_rec(part))?.object as usize;
         let engine = self.engine();
         Ok(unlinked_controls_plain(&engine, part.borrow().object as usize) && unlinked_part_table_is(&engine, table))

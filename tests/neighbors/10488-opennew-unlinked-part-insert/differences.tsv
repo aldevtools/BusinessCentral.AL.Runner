@@ -144,3 +144,10 @@ NB NUT PartTableFacts::OpenNew_ReadOnlyField_Editable	REFUSED Editable() of a pa
 NB NUT TwoPartsProps::SecondPartHiddenColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT TwoPartsProps::SecondPartReadOnlyColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT TwoPartsProps::SecondPartReadOnlyRepeater_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+
+# Review round 9 (Codex round 6): a part page without a SourceTable has no Rec to read, and the round 8 head panicked
+# reading one (page with a source table). No probe measures such a part: main inserts nothing, the head refuses at the call.
+NB NUT NoSourcePart::CardFactBox_NoSourcePart_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NoSourcePart::Card_NoSourcePart_ControlValue	REFUSED Value() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones
+NB NUT NoSourcePart::Card_NoSourcePart_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
+NB NUT NoSourcePart::OpenEditNew_NoSourcePart_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
