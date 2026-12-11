@@ -1,6 +1,6 @@
 //! A session whose test lowered its permissions keeps denying Execute on a plain report while another session is built on the
 //! same thread: the instance stamp (`Born`) is a thread-local, and building a session never changes it. Main's behavior; a
-//! plain report Run under a set without Execute raises the denial (corpus:"LT Y24 Perm Execute"/tdonly_report_run).
+//! plain report Run under a set without Execute raises the denial (corpus:"LT Y24 Perm Execute" tdonly_report_run).
 
 use al_testkit::{AppSource, Built};
 
