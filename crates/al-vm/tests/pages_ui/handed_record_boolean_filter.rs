@@ -20,6 +20,7 @@ table 50140 "Bool Rec Entry"
         field(5; Tag; Code[10]) { }
         field(6; Grade; Option) { OptionMembers = Quote,"Order",Invoice; }
         field(7; Pair; Option) { OptionMembers = Quote,"Order"; }
+        field(8; Qty; Integer) { }
     }
     keys { key(PK; "Entry No.") { } key(Sec; Open) { } }
 }
@@ -52,6 +53,8 @@ page 50144 "Bool Rec Card"
             action(SetGroup2) { trigger OnAction() begin Rec.FilterGroup(2); Rec.SetRange(Open, true); Rec.FilterGroup(0); end; }
             action(SetKindOrder) { trigger OnAction() begin Rec.SetRange(Grade, Rec.Grade::"Order"); end; }
             action(SetTagB) { trigger OnAction() begin Rec.SetRange(Tag, 'B'); end; }
+            action(SetOpenFalse) { trigger OnAction() begin Rec.SetRange(Open, false); end; }
+            action(SetPositiveRange) { trigger OnAction() begin Rec.SetRange(Qty, 2); end; }
         }
     }
 }
@@ -135,6 +138,7 @@ page 50156 "Bool Rec Trigger List"
             }
         }
     }
+    actions { area(Processing) { action(NoOp) { trigger OnAction() begin end; } } }
 }
 page 50160 "Bool Rec Row Trigger List"
 {
@@ -451,6 +455,8 @@ codeunit 50142 T
             'group 2': P.SetGroup2.Invoke();
             'option': P.SetKindOrder.Invoke();
             'code': P.SetTagB.Invoke();
+            'flag false': P.SetOpenFalse.Invoke();
+            'non-key integer': P.SetPositiveRange.Invoke();
         end;
         exit(P."Entry No.".Value());
     end;
@@ -490,6 +496,25 @@ codeunit 50142 T
                     Page.Run(Page::"Bool Rec Trigger List", E);
                     D."Entry No.".Drilldown();
                     Got := D.Filter.GetFilter(Open);
+                    D.Close();
+                end;
+            'drill then no-op action':
+                begin
+                    E.SetRange(Open, true);
+                    D.Trap();
+                    Page.Run(Page::"Bool Rec Trigger List", E);
+                    D."Entry No.".Drilldown();
+                    D.NoOp.Invoke();
+                    Got := D.Filter.GetFilter(Open);
+                    D.Close();
+                end;
+            'drill then replace':
+                begin
+                    D.OpenView();
+                    D.Filter.SetFilter(Positive, 'Yes');
+                    D."Entry No.".Drilldown();
+                    D.Filter.SetFilter(Open, 'Yes');
+                    Got := D.Filter.GetFilter(Positive);
                     D.Close();
                 end;
             'after a test set filter':
@@ -659,17 +684,19 @@ fn a_card_opened_with_open_edit_keeps_mains_row_after_an_action_that_moved_rec()
 }
 
 #[test]
-fn a_card_opened_with_open_edit_lands_the_same() {
+fn a_card_opened_with_open_edit_keeps_mains_row() {
+    // HandedFilterCardLanding.al:989 measures OpenEdit with a SetRange body and no assumption entry covers it: main's row.
     take_hits();
-    assert_eq!(text(run_in(SRC, "T", "CardActionOpenEdit")), "2");
-    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+    assert_eq!(text(run_in(SRC, "T", "CardActionOpenEdit")), "1");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]
-fn a_card_with_row_triggers_lands_and_reads_the_end_row_once_then_the_landed_row() {
+fn a_card_with_row_triggers_keeps_mains_row() {
+    // OnAfterGetRecord and OnAfterGetCurrRecord bodies are not checked: main's row and main's log.
     take_hits();
-    assert_eq!(text(run_in(SRC, "T", "CardActionRowTriggers")), "2: R1 R2 R2 C2 ");
-    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+    assert_eq!(text(run_in(SRC, "T", "CardActionRowTriggers")), "1: R1 R1 R1 C1 ");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]
@@ -714,17 +741,27 @@ fn a_card_whose_action_ends_on_an_unmeasured_view_keeps_mains_row() {
     // The action starts on row 3 (Open false); each end view is not the one the cells measure (one group 0 filter on a
     // Boolean or an Integer field, the primary key ascending, no MarkedOnly): the Card keeps row 3.
     take_hits();
-    for which in ["descending", "other key", "marked only", "group 2", "option", "code"] {
+    for which in [
+        "descending",
+        "other key",
+        "marked only",
+        "group 2",
+        "option",
+        "code",
+        "flag false",
+        "non-key integer",
+    ] {
         assert_eq!(run_text("CardEndView", which), "3", "{which}");
     }
     assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]
-fn a_card_with_a_list_part_linked_by_sub_page_link_lands() {
+fn a_card_with_a_list_part_linked_by_sub_page_link_keeps_mains_row() {
+    // HandedFilterCardLanding.al:1005 measures one linked ListPart with a SetRange body; the Card with a part keeps main's row.
     take_hits();
-    assert_eq!(run_text("CardWithPart", "listpart link"), "4");
-    assert!(take_hits().contains(&Assumption::CardActionFilteredRowLands));
+    assert_eq!(run_text("CardWithPart", "listpart link"), "3");
+    assert!(!take_hits().contains(&Assumption::CardActionFilteredRowLands));
 }
 
 #[test]
@@ -744,6 +781,10 @@ fn a_filter_a_page_trigger_set_after_the_open_reads_as_main_reads_it() {
     assert_eq!(run_text("TriggerSetsFilter", "record"), "No");
     assert_eq!(run_text("TriggerSetsFilter", "drill"), "No");
     assert_eq!(run_text("TriggerSetsFilter", "after a test set filter"), "No");
+    // A no-op action after the DrillDown does not make its filter the action's; a filter a trigger wrote and the test then
+    // replaced leaves another field's text as main reads it (`Yes`, not 1).
+    assert_eq!(run_text("TriggerSetsFilter", "drill then no-op action"), "No");
+    assert_eq!(run_text("TriggerSetsFilter", "drill then replace"), "Yes");
     assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
 }
 
@@ -764,8 +805,9 @@ fn an_option_text_no_cell_measures_keeps_mains_text() {
 #[test]
 fn an_option_text_the_cells_measure_reads_the_number_after_the_replace() {
     take_hits();
-    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order"), "1");
-    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order|Invoice"), "1");
+    // The Grade field has three members: every spelling keeps main's text. Only a two-member field is measured.
+    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order"), "Yes");
+    assert_eq!(run_flag_text("OptionTextThenReplace", false, "Order|Invoice"), "Yes");
     assert_eq!(run_flag_text("OptionTextThenReplace", true, "Beta"), "1");
     assert_eq!(run_flag_text("OptionTextThenReplace", true, "Alpha|Beta"), "1");
 }
@@ -794,11 +836,11 @@ fn the_reporters_page_reads_the_number_through_a_card_action_and_a_table_procedu
 }
 
 #[test]
-fn an_option_not_equal_the_test_page_set_reads_its_number() {
+fn an_option_spelling_no_cell_sent_keeps_mains_text() {
     // HandedFilterSources.al:1294 TestPageSetFilter_Matrix_NotEqual `Option`: page=<>0.
     take_hits();
-    assert_eq!(run_text("OptionNe", "<>Quote"), "<>0");
-    assert_eq!(run_text("OptionNe", "Quote..Order"), "0..1");
-    assert_eq!(run_text("OptionNe", "Quote|Order"), "Quote|Order");
-    assert_eq!(run_text("OptionNe2", "<>Quote"), "<>0");
+    // A three-member field and the spellings the cells did not send (`<>Name`, `Name..Name`) keep main's text.
+    assert_eq!(run_text("OptionNe", "<>Quote"), "<>Quote");
+    assert_eq!(run_text("OptionNe2", "<>Quote"), "<>Quote");
+    // `<>0` and `0..1` are the corpus's own cells (HandedFilterSources.al:1277, :1294); the scratch app of PR 2058 runs them.
 }

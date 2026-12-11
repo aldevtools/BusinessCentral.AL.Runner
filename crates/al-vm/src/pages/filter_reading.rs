@@ -13,9 +13,10 @@
 //!   `Order|Invoice`), an Enum (it reads as `Record.GetFilter` does, which already writes the number) and every other type
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
 //! - Only a filter the page held when its open ended, or after an action body or a TestPage SetFilter step the cells
-//!   measured, reads as the number: `held` keeps those filters, and a filter that is not identical to one of them (field,
-//!   group, filter) was set by another trigger (OnValidate, OnDrillDown, OnAfterGetRecord, OnAfterGetCurrRecord) and reads as
-//!   `Record.GetFilter` (no cell sets a filter from those triggers).
+//!   measured, reads as the number (`held`). Page code the cells do not run (a field trigger, a row trigger, any page trigger
+//!   but OnOpenPage and OnAction) that leaves different filters on Rec, an action with a subscriber or a page extension
+//!   trigger around it, put the page back to `Main` for good (`foreign_code`, called by `page_call` and `run_action_body`): no
+//!   cell sets a filter from those. A trigger that clears and recreates an identical filter is not told apart.
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
 //!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
 //!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
@@ -73,6 +74,12 @@ pub(super) enum OptionText {
 }
 
 impl FilterReading {
+    /// Page code the cells do not run ran on the page (a field trigger, a row trigger, an action's subscriber or extension
+    /// trigger): it may have written a filter of its own, so the page keeps main's text from here on.
+    pub(super) fn foreign_code(&mut self) {
+        *self = FilterReading::Main;
+    }
+
     /// An action ran on the page (HFS:1423, :1562, :1644): after a TestPage SetFilter that is not measured, and no SetFilter
     /// after it is.
     pub(super) fn action_ran(&mut self) {
@@ -366,15 +373,12 @@ impl Session {
             return unmeasured();
         }
         if !has("OptionCaption") {
-            // A field without captions: the texts of the matrix of HFS:1260-:1311 (`Format` of an Option value in a Variant
-            // writes its index: `0`, `0..1`, `<>0`, `0|1`; the cells of HFS:1932, :1955 write the name: `Order`, `Order|Quote`),
-            // that is a member name or an index, alone, as `a..b`, `<>a` or `a|b`.
-            let name = |t: &str| {
-                names.iter().any(|n| !t.is_empty() && n == t)
-                    || (t.bytes().all(|b| b.is_ascii_digit()) && t.parse::<usize>().is_ok_and(|i| i < names.len()))
-            };
-            let two = |sep: &str| text.split_once(sep).is_some_and(|(a, b)| name(a) && name(b));
-            let measured = name(text) || text.strip_prefix("<>").is_some_and(name) || two("..") || two("|");
+            // A field without captions, two members: exactly the spellings the cells sent: `0..1` (HFS:1277) and `<>0`
+            // (HFS:1294) of the matrix, a bare member name (HFS:1932) and two member names joined by `|` (HFS:1955). Every
+            // other spelling (`<>Name`, `Name..Name`, `0..Name`, an index, another member count) keeps main's text.
+            let name = |t: &str| !t.is_empty() && names.iter().any(|n| n == t);
+            let named_or = text.split_once('|').is_some_and(|(a, b)| name(a) && name(b));
+            let measured = names.len() == 2 && (text == "0..1" || text == "<>0" || name(text) || named_or);
             return if measured { None } else { unmeasured() };
         }
         let Some((captions, false)) = self.measured_option_captions(table, pos) else {

@@ -1157,10 +1157,23 @@ impl Session {
         inst: Rc<RefCell<al_builtins::value::Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        // Page code that is neither the OnOpenPage nor the OnAction of this open (a field trigger, a row trigger, any other
+        // page trigger) may write a filter no cell measured: when the filters Rec holds differ after it, every reading of the
+        // page keeps main's text from here on (`FilterReading::foreign_code`).
+        let measured_code = self.pages.trigger_kinds.last().is_some_and(|t| {
+            t.open_id == st.borrow().open_id && matches!(t.kind, TriggerKind::OpenPage | TriggerKind::Action)
+        });
+        let before = (!measured_code && self.has_source(st)).then(|| self.page_rec(st).borrow().filters.clone());
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
         let result = self.call(object, r, inst, args);
+        if let Some(before) = before {
+            let now = self.page_rec(st).borrow().filters.clone();
+            if now.len() != before.len() || !now.iter().zip(&before).all(|(a, b)| a.identical(b)) {
+                st.borrow_mut().filter_reading.foreign_code();
+            }
+        }
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

@@ -7,4 +7,3 @@ TF4 Temp Tests::Handed_NoStoredRow_Run	ASSUMED testfilter-view-filter-number (co
 TF4 Temp Tests::Handed_TemporaryRecord_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)
 TF4 Temp Tests::SetTableView_DatabaseRecord_Run	ASSUMED testfilter-view-filter-number (corpus PR 2058)
 # Card_A1_WithPart :1005 (HandedFilterCardLanding.al): the one part kind the cells measure
-TF4 Part Tests::ListPartWithSubPageLink_SetRange_FromRow3	ASSUMED card-action-filtered-row-lands (corpus PR 2058)

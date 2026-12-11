@@ -800,27 +800,30 @@ impl Session {
         Ok(hidden)
     }
 
-    /// The filter set of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`): in filter
-    /// group 0 one Option filter of a single value, and at most one other, a range or value on a Boolean, an Integer or a Code
-    /// field (HandedFilterCardLanding.al:1179 `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 `opt`). Two Option
-    /// filters, a filter group other than 0 and other fields keep main's rule.
+    /// The filter sets of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`), by equality:
+    /// in filter group 0 one Option filter of a single value alone (HandedFilterCardLanding.al:1179 `b1a`-`b1c`), or with
+    /// `Flag = true` or `Flag = false` as a single value (`b2a`, `b2b`), or with an Integer range of two different ends
+    /// (`b3`, Num 25..45), or with a Code range of two different ends (HandedFilterPageFacts.al:2309 P15_Reads `opt`, Tag B2..D4).
+    /// Two Option filters, another group, a two-value Boolean range, an Integer or Code single value and every other filter
+    /// keep main's rule.
     fn option_new_line_filter_set(t: &al_ir::Table, filters: &[al_builtins::filter::FieldFilter]) -> bool {
         use al_builtins::filter::FilterExpr;
-        let ranged = |f: &al_builtins::filter::FieldFilter| matches!(&f.expr, FilterExpr::Range(Some(_), Some(_)));
-        let options = filters
-            .iter()
-            .filter(|f| matches!(t.fields[f.field].ty, RtType::Option(_)))
-            .count();
-        filters.len() <= 2
-            && options == 1
-            && filters.iter().all(|f| {
-                f.group == 0
-                    && ranged(f)
-                    && matches!(
-                        t.fields[f.field].ty,
-                        RtType::Option(_) | RtType::Boolean | RtType::Integer | RtType::Code(_)
-                    )
-            })
+        let option_single = |f: &al_builtins::filter::FieldFilter| {
+            matches!(t.fields[f.field].ty, RtType::Option(_))
+                && matches!(&f.expr, FilterExpr::Range(Some(Value::Option(a, _)), Some(Value::Option(b, _))) if a == b)
+        };
+        let companion = |f: &al_builtins::filter::FieldFilter| match (&t.fields[f.field].ty, &f.expr) {
+            (RtType::Boolean, FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b)))) => a == b,
+            (RtType::Integer, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b)))) => a < b,
+            (RtType::Code(_), FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))) => a < b,
+            _ => false,
+        };
+        filters.iter().all(|f| f.group == 0)
+            && match filters {
+                [o] => option_single(o),
+                [a, b] => (option_single(a) && companion(b)) || (option_single(b) && companion(a)),
+                _ => false,
+            }
     }
 
     /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.

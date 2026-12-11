@@ -28,6 +28,11 @@ impl Session {
         no_edit: bool,
     ) -> Result<Value, Signal> {
         st.borrow_mut().filter_reading.action_ran();
+        // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.
+        let object = st.borrow().object as usize;
+        if !before_ext.is_empty() || !after.is_empty() || self.engine().events.any_subscriber_of(object) {
+            st.borrow_mut().filter_reading.foreign_code();
+        }
         let card_start = self.card_action_start(st);
         let hidden_before = self.before_action_body(st, no_edit)?;
         let v = match self
@@ -41,7 +46,7 @@ impl Session {
             Ok(v) => self.run_ext_after_action(st, after).map(|()| v),
             err => err,
         };
-        if v.is_ok() && before_ext.is_empty() && after.is_empty() {
+        if v.is_ok() {
             self.filter_reading_action_ended(st);
         }
         st.borrow_mut().action_shown_row = shown_outer;
