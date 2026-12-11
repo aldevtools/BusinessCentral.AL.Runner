@@ -6,11 +6,13 @@
 //! the pinned one. A pinned line may hold a name slot (`«T»`, see [`Names`]) where the pins measured the same answer under
 //! other object and variable names; every other character is compared as written.
 //!
-//! An object as a rule pinned for one outside reporter's repro compares it, line for line: a page's
+//! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
+//! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
 //! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
-//! the procedures it calls (`callees_are`). A pinned line may hold name slots (`Names`, read back
+//! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
+//! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
 //! with `bound`) where the pins measured the same answer under other names. Anything it cannot write
 //! gives `None`, so the object is not the pinned one.
 
@@ -260,7 +262,30 @@ pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Ca
 pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let codeunit = o.table.is_none() && o.page.is_none();
-    let mut lines: Vec<String> = if codeunit {
+    let mut lines = declaration_lines(program, object)?;
+    for (r, routine) in o.routines.iter().enumerate() {
+        if routine.name.starts_with("__") || (routine.is_trigger && !codeunit) || o.table.is_some() {
+            continue;
+        }
+        let kind = match (routine.is_trigger, routine.local) {
+            (true, _) => "trigger",
+            (false, true) => "local procedure",
+            (false, false) => "procedure",
+        };
+        lines.push(format!(
+            "{kind} {}: {}",
+            signature_text(program, object, r)?,
+            routine_text(program, object, r, callees)?
+        ));
+    }
+    Some(lines)
+}
+
+/// The lines `object_code_lines` writes before the procedures of `object`: for a codeunit its properties
+/// (`SingleInstance = true`), then each global variable but Rec, xRec and CurrPage (`var Entries: Text`).
+pub(super) fn declaration_lines(program: &ir::Program, object: usize) -> Option<Vec<String>> {
+    let o = &program.objects[object];
+    let mut lines: Vec<String> = if o.table.is_none() && o.page.is_none() {
         o.properties.iter().map(|(k, v)| format!("{k} = {v}")).collect()
     } else {
         Vec::new()
@@ -272,38 +297,28 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
         }
         lines.push(format!("var {}: {}", slot.name, type_text(program, &slot.ty)?));
     }
-    for (r, routine) in o.routines.iter().enumerate() {
-        if routine.name.starts_with("__") || (routine.is_trigger && !codeunit) || o.table.is_some() {
-            continue;
-        }
-        let kind = match (routine.is_trigger, routine.local) {
-            (true, _) => "trigger",
-            (false, true) => "local procedure",
-            (false, false) => "procedure",
-        };
-        let params: Option<Vec<String>> = (0..routine.params)
-            .map(|i| {
-                let p = routine.locals.get(i)?;
-                let var = if routine.by_var.get(i).copied().unwrap_or(false) {
-                    "var "
-                } else {
-                    ""
-                };
-                Some(format!("{var}{}: {}", p.name, type_text(program, &p.ty)?))
-            })
-            .collect();
-        let ret = match &routine.ret {
-            None => String::new(),
-            Some(t) => format!(": {}", type_text(program, t)?),
-        };
-        lines.push(format!(
-            "{kind} {}({}){ret}: {}",
-            routine.name,
-            params?.join("; "),
-            routine_text(program, object, r, callees)?
-        ));
-    }
     Some(lines)
+}
+
+/// The name, parameters and return type of routine `r` of `object`: `Add(Entry: Text)`, `DayNo(Day: Date): Integer`.
+fn signature_text(program: &ir::Program, object: usize, r: usize) -> Option<String> {
+    let routine = program.objects[object].routines.get(r)?;
+    let params: Option<Vec<String>> = (0..routine.params)
+        .map(|i| {
+            let p = routine.locals.get(i)?;
+            let var = if routine.by_var.get(i).copied().unwrap_or(false) {
+                "var "
+            } else {
+                ""
+            };
+            Some(format!("{var}{}: {}", p.name, type_text(program, &p.ty)?))
+        })
+        .collect();
+    let ret = match &routine.ret {
+        None => String::new(),
+        Some(t) => format!(": {}", type_text(program, t)?),
+    };
+    Some(format!("{}({}){ret}", routine.name, params?.join("; ")))
 }
 
 /// Whether table `object` reads, line for line, as `want` (`table_lines`); its subscribers are the caller's to check.
@@ -331,7 +346,7 @@ pub(super) fn object_code_reads_as(
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
 /// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
-pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
         program,
@@ -356,14 +371,15 @@ pub(super) fn routine_text(program: &ir::Program, object: usize, r: usize, calle
 }
 
 /// The names the name slots of pinned lines stand for, once bound: the same slot stands for the same name in every line of
-/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); any other letter (`«T»`, `«L»`, ...) an object
+/// one comparison. Slots: `«V»` a variable name (letters, digits, underscore); a lower-case letter (`«a»`, `«b»`, ...) the
+/// value of a text constant, inside its quotes (anything but a single quote); any other letter (`«T»`, `«L»`, ...) an object
 /// name or an object id (anything but a double quote).
 #[derive(Debug, Default)]
-pub(super) struct Names(Vec<(char, String)>);
+pub(crate) struct Names(Vec<(char, String)>);
 
 impl Names {
     /// Whether `have` reads as `want`, the name slots of `want` bound as `self` holds them or bound now.
-    pub(super) fn line_is(&mut self, have: &str, want: &str) -> bool {
+    pub(crate) fn line_is(&mut self, have: &str, want: &str) -> bool {
         let before = self.0.len();
         let ok = self.rest_is(have, want);
         if !ok {
@@ -391,6 +407,7 @@ impl Names {
         }
         let allowed = |c: char| match name {
             'V' => c.is_ascii_alphanumeric() || c == '_',
+            n if n.is_ascii_lowercase() => c != '\'',
             _ => c != '"',
         };
         for (end, c) in have.char_indices() {
@@ -413,7 +430,7 @@ impl Names {
     }
 
     /// Whether `have` reads, line for line, as `want`; when not, nothing is bound.
-    fn lines_are(&mut self, have: &[String], want: &[&str]) -> bool {
+    pub(super) fn lines_are(&mut self, have: &[String], want: &[&str]) -> bool {
         let before = self.0.len();
         let ok = have.len() == want.len() && have.iter().zip(want).all(|(h, w)| self.line_is(h, w));
         if !ok {
@@ -476,6 +493,36 @@ pub(super) fn table_is(
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
 }
 
+/// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
+/// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_with_calls_are`: the DR
+/// cell's table procedure calls the log): the T1D and DR cells of `records/insert_delete_xrec.rs`.
+pub(crate) fn extension_triggers_are(
+    engine: &crate::Engine,
+    ext: usize,
+    want: &[(&str, &str)],
+    callees: &[&str],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    let triggers: Vec<_> = (program.objects[ext].routines.iter().enumerate())
+        .filter(|(_, r)| r.is_trigger)
+        .collect();
+    if triggers.len() != want.len() {
+        return false;
+    }
+    let mut called = Vec::new();
+    for (name, body) in want {
+        let Some(&(r, _)) = (triggers.iter()).find(|(_, r)| r.field.is_none() && r.name.eq_ignore_ascii_case(name))
+        else {
+            return false;
+        };
+        if !routine_text(program, ext, r, &mut called).is_some_and(|b| names.line_is(&b, body)) {
+            return false;
+        }
+    }
+    callees_with_calls_are(engine, &called, callees, names)
+}
+
 /// Whether every procedure in `callees` reads as one of `want`, each written `"<object>".<procedure>: <body>`, calls
 /// nothing itself, and its object has no subscriber.
 pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
@@ -500,6 +547,78 @@ pub(super) fn callees_with_calls_are(
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
+    })
+}
+
+/// Whether every procedure in `callees`, and every one those call (as `callees_with_calls_are`: one level), is declared as
+/// one of `signatures`, each written `"<object>".<signature>` (`signature_text`), and its object declares, line for line,
+/// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
+/// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
+/// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
+/// procedures' objects and every object their declarations name (`one_object_per_name`).
+pub(super) fn callee_declarations_are(
+    engine: &crate::Engine,
+    caller: usize,
+    callees: &Callees,
+    signatures: &[&str],
+    objects: &[&[&str]],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    let mut named = vec![caller];
+    declared_objects(program, caller, None, &mut named);
+    let mut declared = |o: usize, r: usize, inner: &mut Callees, named: &mut Vec<usize>| {
+        let name = &program.objects[o].name;
+        named.push(o);
+        declared_objects(program, o, Some(r), named);
+        signature_text(program, o, r).is_some_and(|s| {
+            let have = format!("\"{name}\".{s}");
+            signatures.iter().any(|w| names.line_is(&have, w))
+        }) && declaration_lines(program, o).is_some_and(|have| objects.iter().any(|w| names.lines_are(&have, w)))
+            && routine_text(program, o, r, inner).is_some()
+    };
+    callees.iter().all(|&(o, r)| {
+        let mut inner = Vec::new();
+        declared(o, r, &mut inner, &mut named)
+            && inner.iter().all(|&(o, r)| {
+                let mut deeper = Vec::new();
+                declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
+            })
+    }) && one_object_per_name(program, &named)
+}
+
+/// The objects the globals of `object` name by type, and those the parameters of its routine `r` name: a record's table, a
+/// codeunit, inside an array or a dictionary too.
+fn declared_objects(program: &ir::Program, object: usize, r: Option<usize>, out: &mut Vec<usize>) {
+    fn of(ty: &RtType, out: &mut Vec<usize>) {
+        match ty {
+            RtType::Record(t, _) => out.push(*t as usize),
+            RtType::Codeunit(c) => out.push(*c as usize),
+            RtType::Array(_, t) => of(t, out),
+            RtType::Dictionary(k, v) => {
+                of(k, out);
+                of(v, out);
+            }
+            _ => {}
+        }
+    }
+    let o = &program.objects[object];
+    o.globals.iter().for_each(|g| of(&g.ty, out));
+    if let Some(routine) = r.and_then(|r| o.routines.get(r)) {
+        routine.locals.iter().take(routine.params).for_each(|p| of(&p.ty, out));
+    }
+}
+
+/// Whether no two of `objects` that are different objects share a name (case-insensitive): two SingleInstance codeunits of one
+/// name in two namespaces keep two states, so a pinned line that names one stands for one of them only (review of al-runner PR
+/// 10507, round 4: the page's log and the walker's must be the cells' one log).
+fn one_object_per_name(program: &ir::Program, objects: &[usize]) -> bool {
+    objects.iter().all(|&a| {
+        objects.iter().all(|&b| {
+            a == b
+                || program.objects[a].kind != program.objects[b].kind
+                || !program.objects[a].name.eq_ignore_ascii_case(&program.objects[b].name)
+        })
     })
 }
 
@@ -661,6 +780,8 @@ impl Writer<'_> {
                 ir::Const::Decimal(d) => d.clone(),
                 ir::Const::Text(t) => format!("'{}'", t.replace('\'', "''")),
                 ir::Const::FieldPos(f) => format!("field#{f}"),
+                // A date literal by its day number (`0D` is `date#0`).
+                ir::Const::Date(d) => format!("date#{d}"),
                 ir::Const::Option(i, members) => format!("option#{}", members.get(usize::try_from(*i).ok()?)?),
                 ir::Const::Enum(e, v) => format!("enum#\"{}\"#{v}", self.program.objects.get(*e as usize)?.name),
                 _ => return None,
@@ -766,6 +887,21 @@ mod tests {
         assert!(!Names::default().line_is("var A B: Integer", "var «V»: Integer"));
         assert!(Names::default().line_is("{applicationarea=All}", "{applicationarea=All}"));
         assert!(!Names::default().line_is("{applicationarea=All}", "{applicationarea=all}"));
+    }
+
+    #[test]
+    fn a_text_value_slot_stays_inside_its_quotes() {
+        let want = "begin if ((R.\"A\" = '«a»') and (R.\"B\" = '«b»')) then begin R.LockTable(); end; end";
+        assert!(Names::default().line_is(
+            "begin if ((R.\"A\" = 'X Y') and (R.\"B\" = 'Z')) then begin R.LockTable(); end; end",
+            want
+        ));
+        // The slot cannot absorb the end of its literal and a statement after it.
+        assert!(!Names::default().line_is(
+            "begin if ((R.\"A\" = 'X') and (R.\"B\" = 'Y')) then begin Message('m'); end; if (('a' = 'b') and \
+             ('c' = 'd')) then begin R.LockTable(); end; end",
+            want
+        ));
     }
 
     #[test]

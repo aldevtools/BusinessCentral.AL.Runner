@@ -9,12 +9,24 @@
 //!   or by value, an event and a manually bound subscriber ([`MEASURED_ACTS`]). Any other record method on Rec ends the
 //!   measured shape: from then on the call answers as main does ([`WriteCall::touched`]).
 //! - A procedure of the table called on Rec from a trigger of the call, from a procedure that trigger called unqualified, or
-//!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2279), gets a
+//!   from a procedure called on Rec from such a place (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619), gets a
 //!   copy of the call's xRec ([`Session::write_call_proc_xrec`]; acts `Proc`, `TableProc`, `ProcCuNoSub`,
 //!   `ProcCuSub`). A procedure called on Rec from a subscriber of an insert or delete event gets the fields at the call, as
-//!   main's chain gave them ([`Session::subscriber_of_call_at`]).
+//!   main's chain gave them ([`Session::subscriber_of_call_at`]). In a row of a `DeleteAll` the copy given in the table's
+//!   own trigger holds the caller's filters where a cell measures the table's layout ([`RowCopy::own_trigger`]); one
+//!   given to a procedure in a table extension's trigger follows Rec, as on main (no cell reads its view there). Where
+//!   the call handed the own trigger's xRec out to the Validate only (a Microsoft table's own OnInsert or OnDelete in a
+//!   cell of corpus PR 2010 at a4033236, [`XrecReaders::ValidateOnly`]), a procedure called on Rec there keeps main's
+//!   answer: the probe does not read it there.
 //! - The OnValidate of a Validate on Rec while the call runs gets a copy of the call's xRec, not Rec before the Validate
-//!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`).
+//!   ([`Session::write_call_validate_xrec`]; acts `ValW`, `AssignValW`); in a row of a `DeleteAll` on a normal record, in
+//!   the table's own trigger, directly or in a procedure it calls (XRecOwnValidateTests.al `TP_DeleteAll_Range_Direct`
+//!   :1158, `TP_DeleteAll_Range_Proc` :1144), and, on a table outside Microsoft's apps, in the triggers of its
+//!   extensions, the row as read with the caller's filters where a cell measures the table's layout ([`RowCopy`],
+//!   `insert_delete_xrec.rs` `Session::call_scope`). In a Microsoft table's own trigger of such a
+//!   cell, the record methods the cell lists that run on Rec before the Validate (`LockTable` and `FieldNo` by Microsoft's
+//!   code in `GLBudgetEntry_Insert` :433, `LockTable` in a subscriber of `OnInsertOnAfterUpdateDimSets` in
+//!   `GLBudgetEntry_Insert_SubscriberLocksRec` :988) do not end the measured shape for it ([`CellActs`]).
 //! - On a normal record xRec's view (its filters and current filter group) is Rec's at the moment of the read: after
 //!   `Rec.SetRange`, `xRec.GetFilters` shows the filter, in the same trigger and in later ones (act `SetRange`), and so after
 //!   every write of Rec's filters (`SetFilter`, `Reset`, `CopyFilters` into Rec), also after an act outside [`MEASURED_ACTS`]
@@ -22,15 +34,20 @@
 //!   in OnModify, `Flt_TabI_GetFilters_SetCurrentKey` :2139, `Flt_TabD_*` :2149, `Flt_TabR_*` :2159, `Flt_ExtBM_*` :2169).
 //!   After `Rec.FilterGroup(2)` and a SetRange there, `xRec.FilterGroup()` is 2 and xRec reads the filters of group 2
 //!   (`Flt_TabI_GetFilters_FilterGroup2`, `Flt_TabD_*`, `Flt_ExtBI_*`, `Flt_ExtBD_*`). Every reader of xRec's view takes it
-//!   from Rec at the read ([`Session::pull_xrec_view`]). On a temporary record xRec keeps its own filters (set M).
+//!   from Rec at the read ([`Session::pull_xrec_view`]). On a temporary record xRec keeps its own filters (set M), and so
+//!   does a trigger's xRec handed out to the Validate only, as on main.
 //! - A `Modify(true)` in a trigger opens a call of its own, with its own copy; the outer call keeps its xRec (act
 //!   `ModifyTrue`, the newest call of a record handle answers).
+//! - In a row of a `DeleteAll` the `OnBeforeDeleteEvent` subscribers act on Rec before every trigger: what the SB cells
+//!   of corpus PR 2010 at a4033236 measure there keeps the row as read in xRec, every other act keeps main's answer for
+//!   the row ([`RowSubscribers`]).
 //!
 //! Entry points: `Session::open_write_call`, `Session::write_call_miss`, `Session::write_call_proc_xrec`,
 //! `Session::write_call_validate_xrec`, `Session::pull_xrec_view`, `Session::note_write_call_touch`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, record_miss};
+use super::whole_write_cells::fields_as_measured;
 use crate::records::{Rec, same_filters};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -38,7 +55,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value, VersionHow, VersionVia};
-use al_data::TableDef;
+use al_data::{Store, TableDef};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -101,12 +118,262 @@ pub(crate) struct WriteCall {
     /// ([`Session::note_write_call_touch`]): the call answers as main does from then on, except for the view of its
     /// xRecs, which keeps following Rec ([`Session::pull_xrec_view`]).
     touched: Cell<bool>,
+    /// What code did to Rec's view since the call, and the view a row of a `DeleteAll` entered with ([`RowView`],
+    /// [`Session::note_write_call_touch`]): once it wrote it, the copy of a row follows Rec's view, not the caller's
+    /// filters ([`Self::give_copy`]), and so does a copy given before ([`Self::follow_rec_view`]).
+    row_view: Cell<RowView>,
     /// At the call Rec held the version of its own Insert (`RecordState::version_entry`: `VersionHow::OwnInsert`, held by
-    /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error.
+    /// the variable itself), as in the cells of [`Session::modify_before_insert_write`] that raise the SystemId error, and
+    /// no whole write went into it (`RecordState::fields_from_other`: no such cell has one).
     after_own_insert: bool,
     /// For an `Insert` or `Delete` statement, the call of `insert_delete_xrec.rs` it runs as: the subscriber chain reads
     /// its facts ([`Session::subscriber_of_call_at`]).
     insert_delete: Option<Rc<LiveCall>>,
+    scope: CallScope,
+    /// Which readers the xRec of the table's own `OnInsert` or `OnDelete` serves ([`Self::hand_out_own_trigger`]).
+    own_trigger: XrecReaders,
+    /// The table's own trigger runs with its xRec handed out to the Validate only ([`XrecReaders::ValidateOnly`]): one of
+    /// the cell's record methods ([`CellActs`]) run on Rec there sets `cell_touched`, not `touched`
+    /// ([`Session::note_write_call_touch`]).
+    own_trigger_running: Cell<bool>,
+    /// One of the cell's record methods outside [`MEASURED_ACTS`] ran on Rec in the table's own trigger, by the code the
+    /// cell lists, while `own_trigger_running`: the cell ran that code, so the Validate there still gets the copy; once the
+    /// trigger returns it ends the measured shape as `touched` does ([`Self::own_trigger_returned`]).
+    cell_touched: Cell<bool>,
+    /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
+    row_subscribers: Cell<RowSubscribers>,
+}
+
+/// The record methods on Rec of a row of a `DeleteAll(true)` that the `OnBeforeDeleteEvent` subscribers of the SB cells
+/// run (corpus PR 2010 at a4033236, XRecOwnValidateObjects.al:1732-1876 "LT XOV Del Subs"): `GetFilters` in their log,
+/// and `Validate` of a field while Rec still holds the row as read (the first and only write of `VALIDATE`), whose
+/// OnValidate reads Rec and xRec only. A field read and a field assignment are no record methods.
+const ROW_SUBSCRIBER_ACTS: [RecordOp; 2] = [RecordOp::Validate, RecordOp::GetFilters];
+
+/// What the `OnBeforeDeleteEvent` subscribers of a row of a `DeleteAll` did to Rec, from the call until they returned
+/// (`insert_delete_xrec.rs` `Session::before_delete_event`, [`WriteCall::subscribers_returned`]). Corpus PR 2010 at a4033236
+/// XRecOwnValidateTests.al:64-70, the SB cells: the one field the subscriber assigns, or validates with an OnValidate
+/// that only logs, a field outside the key, stays in Rec for the own `OnDelete`, and xRec there, in a procedure called unqualified (`P.D`) and in the OnValidate of the trigger's
+/// Validate, stays the row as read with the caller's filters, also when it only reads Rec
+/// (`T0_DeleteAll_Range_Subscriber{Assigns,Validates,Reads}` :2357, :2374, :2393, `T1_*` :2410-:2446 with one
+/// field-only extension, `TV_*` :2463-:2495, `TV1_*` :2510-:2542, `S0_*` :2611-:2647, `S1_*` :2664-:2700,
+/// `SalesHeader_DeleteAll_Subscriber{Assigns,Validates,Reads}` :2557, :2574, :2594). Record methods Microsoft's code
+/// runs there (every frame above the call in a Microsoft app: their own subscribers of Sales Header and Purchase Header
+/// ran in those cells and in `SalesHeader_DeleteAll` :336, `PurchaseHeader_DeleteAll` :395) are no act of theirs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowSubscribers {
+    /// The subscribers may run, and ran no record method on Rec but those of [`ROW_SUBSCRIBER_ACTS`].
+    Running,
+    /// They returned in the cells' shape; `wrote`: Rec's fields are no longer the row as read. A single statement starts
+    /// here, unwritten: its subscribers' acts are those of `insert_delete_xrec.rs`.
+    Returned { wrote: bool },
+    /// A subscriber outside Microsoft's apps runs on a row of a table or record no cell runs one on
+    /// ([`RowSubscriberFacts::layout`]); or such subscribers ran a record method on Rec, or wrote it, where the SB cells
+    /// do not measure their acts ([`RowSubscriberFacts::acts`]), ran another record method on Rec or a `Validate` after a
+    /// write, or left more than one field of Rec written, or a key field: no cell measures it, so the row keeps main's
+    /// answer ([`WriteCall::subscribers_unmeasured`]).
+    Unmeasured,
+}
+
+/// The fields and buffer mark of the xRec of the table's own trigger that main gave it, before
+/// [`WriteCall::row_as_read`] wrote the row as read into it: it gets them back when the call leaves its measured shape
+/// ([`WriteCall::end_measured_shape`]).
+struct MainXrec {
+    fields: Vec<Value>,
+    assumption: Option<Assumption>,
+}
+
+/// What code did to Rec's view since the call ([`WriteCall::row_view`]); in a row of a `DeleteAll` it decides who still
+/// reads the copy of the call ([`Session::row_view_serves`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowView {
+    /// Nothing, and a row entered with the caller's view.
+    Unwritten,
+    /// Nothing in this row, which entered with the caller's view but for its filters ([`RowCopy::inherited_view`]),
+    /// which no cell reads before the row writes its own (`TV_DeleteAll_SetFilterInTrigger` :1718 reads row 2 after its
+    /// own `SetFilter` only).
+    Inherited,
+    /// One `SetRange` on Rec in the table's own trigger of a row whose [`RowCopy::view_write_measured`] holds (the row
+    /// entered with the caller's view), and no other write of the view: the act of `TV_DeleteAll_SetRangeInTrigger` :1703
+    /// and `TV1_*` :1750 (corpus PR 2010 at a4033236 XRecOwnValidateTests.al).
+    OwnSetRange,
+    /// The same with one `SetFilter`, also in a row that inherited the view ([`Self::Inherited`]):
+    /// `TV_DeleteAll_SetFilterInTrigger` :1718, `TV1_*` :1765.
+    OwnSetFilter,
+    /// Any other write of Rec's view, a second one included (each TV cell writes it once), and in a row a write of the
+    /// view of an xRec of Rec or of the `DeleteAll`'s caller ([`Session::note_view_write`]).
+    Other,
+}
+
+/// Whether record method `method` on Rec (`None`: a whole record or another record's filters written into it) writes its
+/// view, the filters, the filter group, the key, the marks or the company a `DeleteAll` reads its next row through.
+fn writes_view(method: Option<RecordOp>) -> bool {
+    matches!(
+        method,
+        None | Some(
+            RecordOp::SetRange
+                | RecordOp::SetFilter
+                | RecordOp::SetRecFilter
+                | RecordOp::Copy
+                | RecordOp::ChangeCompany
+                | RecordOp::SecurityFiltering
+                | RecordOp::Reset
+                | RecordOp::Clear
+                | RecordOp::CopyFilter
+                | RecordOp::CopyFilters
+                | RecordOp::SetView
+                | RecordOp::FilterGroup
+                | RecordOp::SetCurrentKey
+                | RecordOp::SetAscending
+                | RecordOp::Ascending
+                | RecordOp::MarkedOnly
+                | RecordOp::Mark
+                | RecordOp::ClearMarks
+        )
+    )
+}
+
+/// The table of `rec`, when it can be read now: a record method may run with it borrowed.
+fn table_of(rec: &Rec) -> Option<u32> {
+    rec.try_borrow().ok().map(|r| r.table)
+}
+
+/// Whether two tables of [`table_of`] are one; one that cannot be read counts as the same.
+fn same_table(a: Option<u32>, b: Option<u32>) -> bool {
+    a.zip(b).is_none_or(|(a, b)| a == b)
+}
+
+/// Whether a call is one statement or a row of a `DeleteAll`, decided once at the call (`insert_delete_xrec.rs`
+/// `Session::call_scope`). In a row the trigger's xRec keeps its own view (XRecPartialDepTests.al `DepBI_DeleteAll_True`).
+pub(crate) enum CallScope {
+    /// One `Insert`, `Delete`, `Modify` or `Rename` statement: its xRecs follow Rec's view on a normal record.
+    Statement,
+    /// A row of a `DeleteAll`, with the places where the copy holds the caller's filters ([`RowCopy`]).
+    Row(RowCopy),
+}
+
+/// The caller's filters of a row of a `DeleteAll` and where the copy a procedure called on Rec or an OnValidate gets holds
+/// them on a normal record ([`WriteCall::give_copy`]), each as `insert_delete_xrec.rs` `Session::call_scope` decides it
+/// from the cells; everywhere else the copy follows Rec's view, as on main.
+pub(crate) struct RowCopy {
+    pub(crate) filters: Vec<FieldFilter>,
+    /// The caller's record handle: a write of its view in the row is another write ([`RowView::Other`]).
+    pub(crate) caller: usize,
+    /// The filters the row entered with where they are not the caller's, its view otherwise the caller's
+    /// (`insert_delete_xrec.rs` `EnteredView::OtherFilters`): the row starts as [`RowView::Inherited`].
+    pub(crate) inherited_view: Option<Vec<FieldFilter>>,
+    /// In the table's own trigger, directly or in a procedure it called.
+    pub(crate) own_trigger: bool,
+    /// A `SetRange` or `SetFilter` on Rec in the table's own trigger keeps the copy for a reader there in the views of the
+    /// TV cells ([`RowView::OwnSetRange`], [`RowView::OwnSetFilter`], [`Session::row_view_serves`]).
+    pub(crate) view_write_measured: bool,
+    /// For an OnValidate in a trigger of a table extension, or in a procedure such a trigger called.
+    pub(crate) ext_triggers: ExtRowCopy,
+    /// What the cells measure of the row's `OnBeforeDeleteEvent` subscribers outside Microsoft's apps.
+    pub(crate) subscribers: RowSubscriberFacts,
+}
+
+/// The facts of a row's `OnBeforeDeleteEvent` subscribers outside Microsoft's apps ([`RowSubscribers`]), as
+/// `insert_delete_xrec.rs` `Session::call_scope` decides them.
+pub(crate) struct RowSubscriberFacts {
+    /// Such a subscriber gets the row's event.
+    pub(crate) outside: bool,
+    /// The cells run such a subscriber, at least one that does nothing to Rec, on a row of this table, record and caller;
+    /// where it does not hold, the row keeps main's answer.
+    pub(crate) layout: bool,
+    /// The SB cells measure the acts of such a subscriber on this row (its record methods and its write): their table
+    /// and record, their caller's filter and no earlier row's view; where it does not hold, an act keeps main's answer.
+    pub(crate) acts: bool,
+    /// The positions of the table's primary key fields: a subscriber's write to one of them is not the cells'.
+    pub(crate) key: Vec<usize>,
+}
+
+impl RowCopy {
+    /// The filters, if the copy `reader` gets at `place` holds them.
+    fn filters_at(&self, place: CopyPlace, reader: Reader) -> Option<&Vec<FieldFilter>> {
+        let holds = match place {
+            CopyPlace::OwnTrigger => self.own_trigger,
+            CopyPlace::ExtTrigger => self.ext_triggers != ExtRowCopy::No && reader == Reader::Validate,
+            CopyPlace::ExtProcedure => {
+                self.ext_triggers == ExtRowCopy::TriggersAndProcedures && reader == Reader::Validate
+            }
+            CopyPlace::Subscriber => false,
+        };
+        holds.then_some(&self.filters)
+    }
+}
+
+/// Where the copy an OnValidate gets in a table extension's code of a row holds the caller's filters
+/// ([`RowCopy::ext_triggers`], decided by `insert_delete_xrec.rs` `Session::call_scope`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExtRowCopy {
+    /// Nowhere: the copy follows Rec's view, as on main.
+    No,
+    /// In the extensions' triggers only (corpus PR 2010 at a4033236 XRecOwnValidateTests.al `DR_DeleteAll_Range` :1974:
+    /// the Validate stands in OnBeforeDelete).
+    Triggers,
+    /// In their triggers and in the procedures those called (`EO_DeleteAll_Range_ExtProc` :1268, `E3_*` to `E5_*`).
+    TriggersAndProcedures,
+}
+
+/// Which readers read the copy of the call through an xRec the call handed out ([`XrecReaders::serves`]): every xRec of a
+/// trigger serves [`Self::Every`]; the xRec of the table's own `OnInsert` or `OnDelete` serves the readers
+/// `insert_delete_xrec.rs` `Session::own_trigger_readers` decides once at the call ([`WriteCall::hand_out_own_trigger`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum XrecReaders {
+    /// Every reader: a procedure called on Rec, a `Modify` of Rec and the OnValidate of a Validate.
+    Every,
+    /// The OnValidate of a Validate on Rec only: a Microsoft table's own trigger in a cell of `insert_delete_xrec.rs`
+    /// `OWN_VALIDATE_CELLS`, with the cell's record methods outside [`MEASURED_ACTS`]. A procedure called on Rec there and
+    /// a `Modify` of Rec there keep main's answer, which the probe does not read (principle: serve only what a cell
+    /// measures).
+    ValidateOnly(CellActs),
+    /// No reader: main's answer (a Microsoft table's own trigger outside the cells, and any table's own trigger after a
+    /// whole-record write, `CallPath::AfterWholeWrite`).
+    Kept,
+}
+
+impl XrecReaders {
+    /// Whether `reader` reads the copy through an xRec that serves these readers.
+    fn serves(self, reader: Reader) -> bool {
+        match self {
+            XrecReaders::Every => true,
+            XrecReaders::ValidateOnly(_) => reader == Reader::Validate,
+            XrecReaders::Kept => false,
+        }
+    }
+}
+
+/// The record methods outside [`MEASURED_ACTS`] that a Microsoft table's own trigger in a cell of `insert_delete_xrec.rs`
+/// `OWN_VALIDATE_CELLS` ran on Rec before its Validate: run there while the trigger runs, they do not end the measured
+/// shape for that Validate ([`WriteCall::cell_touched`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CellActs {
+    /// Run by Microsoft's code only (every frame from the call up runs an object of a Microsoft app): then the code that
+    /// runs is the body the cell ran.
+    pub(crate) microsoft: &'static [RecordOp],
+    /// Run by the cell's subscriber outside Microsoft's apps.
+    pub(crate) subscriber: Option<CellSubscriber>,
+}
+
+/// A subscriber outside Microsoft's apps that the cell ran, of an event of the table that Microsoft's code raises in the
+/// trigger (every frame from the call up to the subscriber runs an object of a Microsoft app).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CellSubscriber {
+    /// The event's name, lower case.
+    pub(crate) event: &'static str,
+    /// Its body as the cell wrote it (`pages/pinned_body.rs` `routine_text`, with name slots), calling no procedure: a
+    /// subscriber whose body reads otherwise is not the cell's (recurring finding 25). The record methods it runs on Rec
+    /// are the body's.
+    pub(crate) body: &'static str,
+}
+
+impl CellActs {
+    /// A cell whose trigger runs no record method outside [`MEASURED_ACTS`] on Rec before its Validate.
+    pub(crate) const NONE: CellActs = CellActs {
+        microsoft: &[],
+        subscriber: None,
+    };
 }
 
 /// The part of a record's view an xRec of a call takes from Rec: its filters and its current filter group (corpus PR 1938
@@ -140,9 +407,27 @@ struct HandedXrec {
     synced: FollowedView,
     /// Its view when it was handed out (main's answer): a read of its view is flagged once it differs from this.
     own: FollowedView,
-    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps the caller's (`insert_delete_xrec.rs`), and
+    /// It follows Rec's view; the trigger xRec of a row of a `DeleteAll` keeps its own ([`CallScope`]), and
     /// one whose code set its own view stops following ([`HandedXrec::pull`]).
     follows: bool,
+    /// A copy of a row given with the caller's filters ([`WriteCall::give_copy`]): it starts following Rec's view once code
+    /// writes Rec's view or ends the measured shape ([`WriteCall::follow_rec_view`]).
+    row_copy: bool,
+    /// The readers that read the copy through it.
+    readers: XrecReaders,
+    /// For the xRec of the table's own trigger that holds the row as read in place of main's fields
+    /// ([`WriteCall::row_as_read`]): main's.
+    main: Option<MainXrec>,
+}
+
+/// Who reads the copy of a call through an xRec the call handed out ([`XrecReaders::serves`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reader {
+    /// The OnValidate of a Validate on Rec ([`Session::write_call_validate_xrec`]).
+    Validate,
+    /// A procedure of the table called on Rec ([`Session::write_call_proc_xrec`]), or a `Modify` of Rec
+    /// ([`Session::modify_before_insert_write`]).
+    ProcedureOrModify,
 }
 
 impl HandedXrec {
@@ -168,14 +453,19 @@ impl HandedXrec {
     }
 }
 
-/// Where code that calls a procedure on Rec stands in a call (`ProcXrec::OfWriteCall`).
+/// Where code that calls a procedure on Rec, or validates on Rec, stands in a call (`ProcXrec::OfWriteCall`,
+/// [`Session::write_call_validate_xrec`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CopyPlace {
-    /// A trigger of the call, or a procedure it called unqualified ([`Session::trigger_of_call_at`]).
-    Trigger,
-    /// A procedure of a table extension that the extension's trigger of an insert or delete called unqualified: the chain
-    /// main measured (corpus XRecInsDelObjects.al:103-110, 312-319, 371-378 `LocalXRec` / `Rec.ReadXRec()`; merged, not
-    /// pinned), the same copy as from the trigger, read under `xrec-insert-delete-call`.
+    /// The table's own trigger of the call, or a procedure it called unqualified ([`Session::trigger_of_call_at`]).
+    OwnTrigger,
+    /// A table extension's trigger of the call, or a procedure it called unqualified outside the chain of
+    /// [`Self::ExtProcedure`].
+    ExtTrigger,
+    /// A procedure of a table extension that the extension's trigger of an insert or delete called unqualified: for a
+    /// procedure called on Rec there, the chain main measured (corpus XRecInsDelObjects.al:103-110, 312-319, 371-378
+    /// `LocalXRec` / `Rec.ReadXRec()`; merged, not pinned), the same copy as from the trigger, read under
+    /// `xrec-insert-delete-call`; for a Validate, the same copy as in [`Self::ExtTrigger`].
     ExtProcedure,
     /// A subscriber of the call's own insert or delete event, or a procedure of its codeunit it called
     /// ([`Session::subscriber_of_call_at`]).
@@ -190,24 +480,182 @@ impl WriteCall {
 
     /// Registers `x`, the xRec of a trigger of the call on `rec`: it takes Rec's view now and at every read of its view
     /// ([`Session::pull_xrec_view`]; a later trigger's xRec shows a filter an earlier trigger set,
-    /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`).
+    /// XRecRecMethodsSTests.al:2543 `S_Mod_TM_SetRange`). The xRec of a row of a `DeleteAll` keeps its own view.
     pub(crate) fn hand_out(&self, x: &Rec, rec: &Rec) {
-        self.register(x, Some(rec));
+        self.hand_out_holding(x, rec, None);
     }
 
-    /// Registers `x`, the xRec of a trigger of a row of a `DeleteAll`, which keeps the caller's filters.
-    pub(crate) fn hand_out_keeping_filters(&self, x: &Rec) {
-        self.register(x, None);
+    /// [`Self::hand_out`], `main` as [`HandedXrec::main`].
+    fn hand_out_holding(&self, x: &Rec, rec: &Rec, main: Option<MainXrec>) {
+        let rec = matches!(self.scope, CallScope::Statement).then_some(rec);
+        self.register_as(x, rec, XrecReaders::Every, false, main);
     }
 
-    /// Registers `x`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
-    fn register(&self, x: &Rec, rec: Option<&Rec>) {
+    /// Hands out `x`, the xRec of the table's own `OnInsert` or `OnDelete` on `rec`, to the readers of
+    /// [`Self::own_trigger`]. With [`XrecReaders::ValidateOnly`] the OnValidate of a Validate on Rec there gets the
+    /// copy of the call ([`Self::xrec`]; corpus PR 2010 at a4033236 XRecOwnValidateTests.al, runner issue 10402) while
+    /// `x` keeps main's view, unless `x`'s reads refuse (`unpinned_buffer`: `ext_trigger_xrec.rs`
+    /// `Session::xrec_after_ext_before` outside its measured shape), and the trigger runs as
+    /// [`Self::own_trigger_running`] until [`Self::own_trigger_returned`].
+    pub(crate) fn hand_out_own_trigger(&self, x: &Rec, rec: &Rec) {
+        let subscribers = self.row_subscribers.get();
+        match self.own_trigger {
+            XrecReaders::Every => {
+                let main = self.row_as_read(x, subscribers);
+                self.hand_out_holding(x, rec, main);
+            }
+            XrecReaders::ValidateOnly(_)
+                if x.borrow().unpinned_buffer.is_none() && subscribers != RowSubscribers::Unmeasured =>
+            {
+                self.register(x, None, self.own_trigger);
+                self.own_trigger_running.set(true);
+            }
+            XrecReaders::ValidateOnly(_) | XrecReaders::Kept => {}
+        }
+    }
+
+    /// Whether `r`'s fields are the fields at the call, for a row the row as read.
+    fn holds_call_fields(&self, r: &RecordState) -> bool {
+        self.written_fields(r).is_some_and(|w| w.is_empty())
+    }
+
+    /// The positions of `r`'s fields that differ from the fields at the call; `None` when they no longer line up.
+    fn written_fields(&self, r: &RecordState) -> Option<Vec<usize>> {
+        let differs = |(i, (a, b)): (usize, (&Value, &Value))| (!a.identical(b)).then_some(i);
+        (r.fields.len() == self.fields.len()).then(|| {
+            (r.fields.iter().zip(&self.fields))
+                .enumerate()
+                .filter_map(differs)
+                .collect()
+        })
+    }
+
+    /// The `OnBeforeDeleteEvent` subscribers of the delete returned, before its triggers (`insert_delete_xrec.rs`
+    /// `Session::before_delete_event`): for a row of a `DeleteAll`, whether they wrote Rec's fields and whether the cells
+    /// measure that ([`RowSubscribers`]); a single statement keeps [`RowSubscribers::Returned`] unwritten.
+    pub(crate) fn subscribers_returned(&self, rec: &Rec) {
+        if self.row_subscribers.get() != RowSubscribers::Running {
+            return;
+        }
+        let written = self.written_fields(&rec.borrow());
+        // Rec's fields no longer line up with the row's: no cell measures it.
+        let Some(written) = written else {
+            self.subscribers_unmeasured();
+            return;
+        };
+        // The cells' subscriber writes one field that is not a key field: Aux, Sub or Your Reference.
+        let measured = match &self.scope {
+            CallScope::Row(row) if row.subscribers.outside => match written.as_slice() {
+                [] => true,
+                [f] => row.subscribers.acts && !row.subscribers.key.contains(f),
+                _ => false,
+            },
+            _ => true,
+        };
+        if measured {
+            self.row_subscribers.set(RowSubscribers::Returned {
+                wrote: !written.is_empty(),
+            });
+        } else {
+            self.subscribers_unmeasured();
+        }
+    }
+
+    /// Record method `method` (`None`: a whole record written into Rec) ran on Rec while the subscribers of a row run,
+    /// by code outside Microsoft's apps: outside [`ROW_SUBSCRIBER_ACTS`], and a `Validate` once Rec no longer holds the
+    /// row as read, no cell measures.
+    fn note_subscriber_act(&self, method: Option<RecordOp>, rec: &Rec) {
+        if self.row_subscribers.get() != RowSubscribers::Running {
+            return;
+        }
+        let acts = matches!(&self.scope, CallScope::Row(row) if row.subscribers.acts);
+        let measured = acts
+            && match method {
+                Some(RecordOp::Validate) => rec.try_borrow().is_ok_and(|r| self.holds_call_fields(&r)),
+                m => m.is_some_and(|m| ROW_SUBSCRIBER_ACTS.contains(&m)),
+            };
+        if !measured {
+            self.subscribers_unmeasured();
+        }
+    }
+
+    /// The subscribers of a row did what no cell measures ([`RowSubscribers::Unmeasured`]): every reader keeps main's
+    /// answer. Main ran no call for a row of the `plain` call (no `insert_delete`), so that row leaves its measured shape;
+    /// main's measured call gave its copies Rec's view ([`Self::give_copy`]) and no Validate-only hand-out
+    /// ([`Self::hand_out_own_trigger`]).
+    fn subscribers_unmeasured(&self) {
+        self.row_subscribers.set(RowSubscribers::Unmeasured);
+        if self.insert_delete.is_none() {
+            self.end_measured_shape();
+        }
+    }
+
+    /// Returns main's fields and mark of `x`, the xRec of the table's own `OnDelete` of a row of the `plain` call (main's
+    /// Rec as the subscribers left it), after writing the row as read into it where they wrote a field of Rec in the
+    /// cells' shape ([`RowSubscribers`]; `P.D x=ROW1/2` of `T0_DeleteAll_Range_SubscriberAssigns` :2357 and
+    /// `T0_DeleteAll_Range_SubscriberValidates` :2374, `P.D r=SUBS x=ROW1/2/` of `S0_DeleteAll_Range_SubscriberAssigns`
+    /// :2611 and `S0_DeleteAll_Range_SubscriberValidates` :2628), the call still in its measured shape and Rec's view
+    /// unwritten; a read of it marks `xrec-copy-at-call`. A procedure called on Rec unqualified there shares it. Its view
+    /// stays main's. Once the call leaves its measured shape, `x` gets main's back ([`Self::end_measured_shape`]).
+    fn row_as_read(&self, x: &Rec, subscribers: RowSubscribers) -> Option<MainXrec> {
+        let fresh = self.row_view.get() == RowView::Unwritten && !self.touched.get();
+        if subscribers != (RowSubscribers::Returned { wrote: true }) || self.insert_delete.is_some() || !fresh {
+            return None;
+        }
+        let mut xs = x.borrow_mut();
+        let main = MainXrec {
+            fields: xs.fields.to_vec(),
+            assumption: xs.buffer_assumption,
+        };
+        xs.fields = self.fields.clone().into();
+        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        Some(main)
+    }
+
+    /// The call leaves its measured shape ([`Self::touched`]): from now on it answers as main does. A copy given with the
+    /// caller's filters follows Rec's view ([`Self::follow_rec_view`]), and an xRec of [`Self::row_as_read`] that still
+    /// holds the row as read gets main's fields and mark back.
+    fn end_measured_shape(&self) {
+        self.touched.set(true);
+        self.follow_rec_view();
+        for h in self.xrecs.borrow_mut().iter_mut() {
+            let (Some(main), Some(x)) = (h.main.take(), h.x.upgrade()) else {
+                continue;
+            };
+            let Ok(mut xs) = x.try_borrow_mut() else {
+                continue;
+            };
+            if self.holds_call_fields(&xs) {
+                xs.fields = main.fields.into();
+                xs.buffer_assumption = main.assumption;
+            }
+        }
+    }
+
+    /// The table's own `OnInsert` or `OnDelete` returned: a record method of the cell that ran on Rec there now ends the
+    /// measured shape ([`Self::cell_touched`]).
+    pub(crate) fn own_trigger_returned(&self) {
+        if self.own_trigger_running.replace(false) && self.cell_touched.get() {
+            self.end_measured_shape();
+        }
+    }
+
+    /// Registers `x` for `readers`; with `rec` it follows Rec's view (on a normal record, [`follows_filters`]).
+    fn register(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders) {
+        self.register_as(x, rec, readers, false, None);
+    }
+
+    /// [`Self::register`], `row_copy` as [`HandedXrec::row_copy`], `main` as [`HandedXrec::main`].
+    fn register_as(&self, x: &Rec, rec: Option<&Rec>, readers: XrecReaders, row_copy: bool, main: Option<MainXrec>) {
         let own = FollowedView::of(&x.borrow());
         let mut h = HandedXrec {
             x: Rc::downgrade(x),
             synced: own.clone(),
             own,
             follows: rec.is_some_and(follows_filters),
+            row_copy,
+            readers,
+            main,
         };
         if h.follows
             && let Some(rec) = rec
@@ -219,16 +667,87 @@ impl WriteCall {
         xrecs.push(h);
     }
 
-    /// Registers `x`, the xRec of a procedure called on `rec` or of an OnValidate, as an xRec of the call that holds the
-    /// copy of the call: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`); a test whose
-    /// code never reads it passes as on main.
-    fn hand_out_copy(&self, x: &Rec, rec: &Rec) {
+    /// Gives `x`, the xRec of `reader` at `place` on `rec`, which holds the fields of the call, the view of the call
+    /// and registers it: a read of its buffer marks `xrec-copy-at-call` (`RecordState::buffer_assumption`; every record
+    /// method on it reads the buffer too, `records.rs` `Session::record_op`); a test whose code never reads it passes
+    /// as on main. It follows Rec's view, as on main (XRecOwnValidateTests.al `ER_Insert_SetRange` :1070,
+    /// `ER_Delete_SetRange` :1092: `xf=Entry No.: 1`, Rec's filter), except where the [`RowCopy`] of a row on a normal
+    /// record holds the caller's filters: in the table's own trigger (`TP_DeleteAll_Range_Direct` :1158,
+    /// `TP_DeleteAll_Range_Proc` :1144) and, for an OnValidate, in a trigger of an extension, or a procedure it called
+    /// (`ER_DeleteAll_Range` :1116: `xf=Entry No.: 1..2`, under `SetFilter` `1|2` `xf=Entry No.: 1|2`,
+    /// `ER_DeleteAll_FilterAlternatives` :1404; a procedure called on Rec there keeps main's view, its fields pinned
+    /// only: `P.D x=ROW1/2`, `ER_DeleteAll_Range`), each in the layouts `insert_delete_xrec.rs` `Session::call_scope`
+    /// lists, while the row's subscribers did what the cells measure ([`RowSubscribers`]) and until code writes Rec's
+    /// filters in the row ([`Self::row_view`]): from then on the copy follows Rec's view
+    /// (`TV_DeleteAll_SetRangeInTrigger` :1703, `TV_DeleteAll_SetFilterInTrigger` :1718, `TV1_*` :1750-:1781: `x=ROW1/2
+    /// xf=Entry No.: 1`, `xf=Entry No.: 1..9`; in `TV_DeleteAll_ValidateSetRangeValidate` :1734 the Validate before the
+    /// `SetRange` `xf=Entry No.: 1..2`, the one after it `xf=Entry No.: 1`); on a temporary record a row's copy keeps
+    /// its own view, without filters (`T0_DeleteAll_Range_Temporary` :1012, `T1D_DeleteAll_Range_Temporary` :1040:
+    /// `xf=`). Once the caller set filters, a read of the copy's view marks:
+    /// - for the OnValidate, `xrec-copy-at-call`: corpus PR 2010 at a4033236 XRecOwnValidateTests.al `T0_DeleteAll_Range`
+    ///   :783, `T1D_DeleteAll_Range`, `T2_DeleteAll_SetRangeOneValue`, `T4_DeleteAll_FilterAlternatives`,
+    ///   `T1_DeleteAll_Range`, `SalesHeader_DeleteAll`, `PurchaseHeader_DeleteAll`, `ER_*`, `TP_*`, `EO_*`, `ES_*`, `EW_*`,
+    ///   `E3_*` to `E5_*`, `xf=` the caller's filters;
+    /// - for a procedure called on Rec, `xrec-insert-delete-call`: no cell reads its view there (`T0_DeleteAll_Range` :783
+    ///   `P.D x=ROW1/2` pins its fields), so it is a chain, whose two steps' ids its reads carry: the trigger's xRec in a
+    ///   row holds the caller's filters (XRecPartialDepTests.al:280 `DepBI_DeleteAll_True`, on the corpus master, not in
+    ///   the pinned corpus: `xrec-insert-delete-call`), and a procedure called on Rec from the trigger gets the trigger's
+    ///   xRec (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619: `xrec-copy-at-call`, which its buffer marks).
+    fn give_copy(&self, x: &Rec, rec: &Rec, place: CopyPlace, reader: Reader) {
         x.borrow_mut().buffer_assumption = Some(Assumption::XrecCopyAtCall);
-        self.register(x, Some(rec));
+        let caller_filters = match &self.scope {
+            CallScope::Row(row) => row.filters_at(place, reader),
+            CallScope::Statement => None,
+        };
+        let measured =
+            self.row_view.get() == RowView::Unwritten && self.row_subscribers.get() != RowSubscribers::Unmeasured;
+        let Some(filters) = caller_filters.filter(|_| measured) else {
+            self.register(x, Some(rec), XrecReaders::Every);
+            return;
+        };
+        // On a temporary record the row's copy holds no filters, while Rec carries the caller's
+        // (`T0_DeleteAll_Range_Temporary` :1012, `T1D_DeleteAll_Range_Temporary` :1040: `xf=`; corpus PR 2032
+        // DeleteAllRowViewTests.al `DeleteAllTrue_Temporary_NoAct_DeletesBoth`: Rec's `f=Entry No.: 1..2`).
+        let none = Vec::new();
+        let filters = if rec.borrow().temporary { &none } else { filters };
+        {
+            let mut xs = x.borrow_mut();
+            xs.filters = filters.clone();
+            if !filters.is_empty() {
+                xs.view_assumption = Some(match reader {
+                    Reader::Validate => Assumption::XrecCopyAtCall,
+                    Reader::ProcedureOrModify => Assumption::XRecInsertDeleteCall,
+                });
+            }
+        }
+        self.register_as(x, None, XrecReaders::Every, true, None);
+    }
+
+    /// Whether `x` is an xRec the call handed out.
+    fn handed_out(&self, x: &Rec) -> bool {
+        self.xrecs
+            .borrow()
+            .iter()
+            .any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+    }
+
+    /// Code wrote Rec's view or ended the measured shape: a copy given with the caller's filters follows Rec's view
+    /// from now on, main's answer, which no cell measures for a copy given before
+    /// (`TV_DeleteAll_ValidateSetRangeValidate` :1734 measures the copy given after: `xf=Entry No.: 1`).
+    fn follow_rec_view(&self) {
+        for h in self.xrecs.borrow_mut().iter_mut().filter(|h| h.row_copy) {
+            h.follows = true;
+        }
+    }
+
+    /// Whether code wrote Rec's view in this call, a row of a `DeleteAll`, or the row entered with filters other than the
+    /// caller's ([`Session::row_view_serves`]).
+    fn row_view_written(&self) -> bool {
+        matches!(self.scope, CallScope::Row(_)) && self.row_view.get() != RowView::Unwritten
     }
 
     /// Fills the blank xRec `x` of a procedure called on `rec` from `place` with the copy of the call.
-    /// - From a trigger: with Rec's filters, registered ([`Self::hand_out_copy`]); from an extension's procedure of the chain
+    /// - From a trigger: with the call's view, registered ([`Self::give_copy`]); from an extension's procedure of the chain
     ///   main measured, the same, read under `xrec-insert-delete-call`.
     /// - From a subscriber: the fields only, with main's own filters and unregistered, as main's chain gave it; a read of
     ///   its buffer marks `xrec-insert-delete-call` (corpus XRecInsDelObjects.al:504-562, XRecMsMultiAppsObjects.al `S4BI` ..
@@ -241,17 +760,17 @@ impl WriteCall {
             return;
         }
         drop(xs);
-        self.hand_out_copy(x, rec);
+        self.give_copy(x, rec, place, Reader::ProcedureOrModify);
         if place == CopyPlace::ExtProcedure {
             x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
         }
     }
 
-    /// A new xRec of the call for the OnValidate of a Validate on `rec`: the copy of the call, Rec's filters and its other
-    /// state; registered ([`Self::hand_out_copy`]).
-    pub(crate) fn xrec(&self, rec: &Rec) -> Rec {
+    /// A new xRec of the call for the OnValidate of a Validate on `rec` at `place` (the table's own trigger or an
+    /// extension's): the copy of the call with the call's view and Rec's other state ([`Self::give_copy`]).
+    pub(crate) fn xrec(&self, rec: &Rec, place: CopyPlace) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
-        self.hand_out_copy(&x, rec);
+        self.give_copy(&x, rec, place, Reader::Validate);
         x
     }
 }
@@ -306,10 +825,13 @@ impl Session {
     /// Which table, which apps and how many extensions are no fact of the xRec: the same in the app layouts of XRecRecMethodsSTests.al
     /// (sets S, O1-O3, M temporary, N nested), on a table without extensions and on one whose extensions declare no trigger
     /// (corpus PR 1938 XRecCallShapesLayoutTests.al `Plain_*`, `Quiet_*`).
+    ///
+    /// `run_trigger`: the statement's RunTrigger argument. After a whole write into the record, only the writes and the
+    /// statements of `whole_write_cells.rs` are admitted (`fields_as_measured`).
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
-        of_al: bool,
+        (of_al, run_trigger): (bool, bool),
         table: usize,
         caller: &Rec,
         delete_all: bool,
@@ -322,7 +844,9 @@ impl Session {
         }
         self.call_site_miss(kind, table)?;
         let r = caller.borrow();
-        match record_miss(&r, delete_all) {
+        let whole_writes = (r.fields_from_other, r.whole_write_unmeasured);
+        let fields_own = fields_as_measured(whole_writes, kind, run_trigger, delete_all);
+        match record_miss(&r, delete_all, fields_own) {
             Err(ExtXrecMiss::Filters) if kind == CallKind::Modify && caller_group_2_measured(&r) => Ok(()),
             other => other,
         }
@@ -338,8 +862,8 @@ impl Session {
         fields: Vec<Value>,
     ) -> Option<WriteCallGuard> {
         let table = rec.borrow().table as usize;
-        self.write_call_miss(kind, of_al, table, rec, false).ok()?;
-        Some(self.push_write_call(kind, rec, fields, None))
+        self.write_call_miss(kind, (of_al, true), table, rec, false).ok()?;
+        Some(self.push_write_call(kind, rec, fields, None, CallScope::Statement, XrecReaders::Every))
     }
 
     /// The xRec handle of a `Modify` or `Rename` of `rec` with fields `image` (the copy of Rec before a `Modify(true)`
@@ -369,14 +893,25 @@ impl Session {
     }
 
     /// Pushes a call on `rec` with xRec `fields` whose shape the caller checked; `insert_delete`: the call of an `Insert` or
-    /// `Delete` statement.
+    /// `Delete` statement; `scope`: one statement or a row of a `DeleteAll`; `own_trigger`: the readers of the xRec of the
+    /// table's own `OnInsert` or `OnDelete` ([`WriteCall::hand_out_own_trigger`]).
     pub(crate) fn push_write_call(
         &mut self,
         kind: CallKind,
         rec: &Rec,
         fields: Vec<Value>,
         insert_delete: Option<Rc<LiveCall>>,
+        scope: CallScope,
+        own_trigger: XrecReaders,
     ) -> WriteCallGuard {
+        let row_view = match &scope {
+            CallScope::Row(row) if row.inherited_view.is_some() => RowView::Inherited,
+            _ => RowView::Unwritten,
+        };
+        let row_subscribers = match &scope {
+            CallScope::Row(_) => RowSubscribers::Running,
+            CallScope::Statement => RowSubscribers::Returned { wrote: false },
+        };
         let call = Rc::new(WriteCall {
             handle: Rc::as_ptr(rec) as usize,
             rec: Rc::downgrade(rec),
@@ -386,19 +921,39 @@ impl Session {
             fields,
             xrecs: RefCell::new(Vec::new()),
             touched: Cell::new(false),
-            after_own_insert: rec
-                .borrow()
-                .version_entry
-                .0
-                .as_ref()
-                .is_some_and(|e| (e.source.how, e.via) == (VersionHow::OwnInsert, VersionVia::Own)),
+            row_view: Cell::new(row_view),
+            after_own_insert: {
+                let r = rec.borrow();
+                r.version_entry.0.as_ref().is_some_and(|e| {
+                    (e.source.how, e.via, r.fields_from_other) == (VersionHow::OwnInsert, VersionVia::Own, false)
+                })
+            },
             insert_delete,
+            scope,
+            own_trigger,
+            own_trigger_running: Cell::new(false),
+            cell_touched: Cell::new(false),
+            row_subscribers: Cell::new(row_subscribers),
         });
+        // A subscriber outside Microsoft's apps on a row the SB cells do not measure: the row keeps main's answer from
+        // its start, also in that subscriber's own Validate.
+        if let CallScope::Row(row) = &call.scope
+            && row.subscribers.outside
+            && !row.subscribers.layout
+        {
+            call.subscribers_unmeasured();
+        }
         self.write_calls.borrow_mut().push(call.clone());
         WriteCallGuard {
             call,
             calls: self.write_calls.clone(),
         }
+    }
+
+    /// How many calls run on `rec` (`whole_write_cells.rs`: a whole write into a record a call runs on is not measured).
+    pub(super) fn write_calls_on(&self, rec: &Rec) -> usize {
+        let handle = Rc::as_ptr(rec) as usize;
+        self.write_calls.borrow().iter().filter(|c| c.handle == handle).count()
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
@@ -409,17 +964,18 @@ impl Session {
         (!call.touched.get()).then(|| call.clone())
     }
 
-    /// The live call on `rc` when the code running in the newest frame is one of the call's triggers on `rc`, or a procedure
-    /// that trigger called unqualified ([`Self::trigger_of_call_at`]): the places the cells call a procedure on Rec or a
-    /// Validate from.
-    fn call_of_running_trigger(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+    /// The live call on `rc` and the frame of its trigger when the code running in the newest frame is one of the call's
+    /// triggers on `rc`, or a procedure that trigger called unqualified, whose xRec serves a Validate
+    /// ([`Self::trigger_of_call_at`]): the places the cells call a Validate from.
+    fn call_of_running_trigger(&self, rc: &Rec) -> Option<(Rc<WriteCall>, usize)> {
         let call = self.live_write_call(rc)?;
         let d = self.frames.len().checked_sub(1)?;
-        self.trigger_of_call_at(&call, rc, d).map(|_| call)
+        self.trigger_of_call_at(&call, rc, d, Reader::Validate)
+            .map(|t| (call, t))
     }
 
-    /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is the xRec the call
-    /// handed that trigger:
+    /// The frame of the trigger when frame `d` runs, on an instance whose Rec is `rc` and whose xRec is an xRec the call
+    /// handed that trigger for `reader` ([`XrecReaders::serves`]):
     /// - a table-level trigger of `call`'s kind (OnBefore, On and OnAfter of the operation) of the table of `rc` or of one of
     ///   its table extensions: the positions `T`, `E1B`, `E1` and `E1A` of corpus PR 1912 (XRecRecMethodsSObjects.al:35-70
     ///   `case Act` in the table's triggers, XRecRecMethodsSExt1.al:17-45 in the extension's);
@@ -429,8 +985,8 @@ impl Session {
     ///   `T x=10;R x=10;`, `OnInsert_RecProcValidates` :587);
     /// - or a procedure called on Rec from such a frame, which holds the copy the call handed it ([`WriteCall::fill`]): a
     ///   trigger calls ProcA on Rec, ProcA calls ProcB on Rec, both see the trigger's xRec, qualified or not (assumption
-    ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2279, not yet pinned).
-    fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize) -> Option<usize> {
+    ///   `xrec-copy-at-call`, corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619, not yet pinned).
+    fn trigger_of_call_at(&self, call: &WriteCall, rc: &Rec, d: usize, reader: Reader) -> Option<usize> {
         if d < call.depth {
             return None;
         }
@@ -454,7 +1010,9 @@ impl Session {
             return None;
         }
         let table = rc.borrow().table as usize;
-        let handed = |x: &Rec| (call.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)));
+        let handed = |x: &Rec| {
+            (call.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)) && h.readers.serves(reader))
+        };
         let running = self.running_xrecs(table, rc);
         let instances = rc.borrow().globals.instances();
         let holds = instances.iter().any(|(o, inst)| {
@@ -516,49 +1074,173 @@ impl Session {
     }
 
     /// The xRec of a procedure of the table (`object`) called on `rc` from frame `f` while a call runs on it: a copy of the
-    /// call's xRec, from a trigger of the call or a procedure it called unqualified ([`Self::call_of_running_trigger`]; acts
+    /// call's xRec, from a trigger of the call or a procedure it called unqualified, whose xRec the call handed out to every
+    /// reader ([`Self::trigger_of_call_at`]; acts
     /// `Proc`, `TableProc`, `ProcCuNoSub`, `ProcCuSub`, XRecRecMethodsSTests.al header "No act on Rec changes the fields of
     /// xRec, in the same trigger, in later triggers or in procedures called on Rec"), or from the subscriber chain of an
     /// insert or delete ([`Self::subscriber_of_call_at`]). From a procedure of an extension that the extension's trigger of an
     /// insert or delete called, the copy is read under main's `xrec-insert-delete-call` ([`CopyPlace::ExtProcedure`]). A
-    /// call from other code keeps main's answer.
+    /// call from other code keeps main's answer, and so does one after code wrote Rec's view in a row of a `DeleteAll`
+    /// outside the act and the views of the TV cells ([`Self::row_view_serves`]: the chain of those cells and the
+    /// procedure on Rec of `T0_DeleteAll_Range` :783 `P.D`).
     pub(super) fn write_call_proc_xrec(
-        &self,
+        &mut self,
         object: usize,
         rc: &Rec,
         f: &Frame,
     ) -> Option<(Rc<WriteCall>, CopyPlace)> {
         let call = self.live_write_call(rc)?;
         let d = self.frames.len().checked_sub(1)?;
-        if let Some(t) = self.trigger_of_call_at(&call, rc, d) {
-            let table = rc.borrow().table as usize;
-            let objects = &self.engine.program.objects;
-            let of_extension = objects[table]
-                .table
-                .as_ref()
-                .is_some_and(|s| s.extensions.contains(&self.frames[t]));
-            let place = if call.insert_delete.is_some() && of_extension && d > t {
-                CopyPlace::ExtProcedure
-            } else {
-                CopyPlace::Trigger
-            };
-            return Some((call, place));
+        if let Some(t) = self.trigger_of_call_at(&call, rc, d, Reader::ProcedureOrModify) {
+            let place = self.copy_place(&call, rc, t, d);
+            return self.row_view_serves(&call, rc, place).then_some((call, place));
+        }
+        if !self.row_view_serves(&call, rc, CopyPlace::Subscriber) {
+            return None;
         }
         self.subscriber_of_call_at(&call, object, rc, f)
             .then_some((call, CopyPlace::Subscriber))
     }
 
+    /// Where frame `d` stands in a call on `rc` whose trigger runs in frame `t` ([`Self::trigger_of_call_at`]): the table's
+    /// own trigger, or a table extension's trigger; below that, in an insert or delete, [`CopyPlace::ExtProcedure`].
+    fn copy_place(&self, call: &WriteCall, rc: &Rec, t: usize, d: usize) -> CopyPlace {
+        let table = rc.borrow().table as usize;
+        let in_extension = crate::table_facts::extensions_of(&self.engine.program, table).contains(&self.frames[t]);
+        if !in_extension {
+            CopyPlace::OwnTrigger
+        } else if call.insert_delete.is_some() && d > t {
+            CopyPlace::ExtProcedure
+        } else {
+            CopyPlace::ExtTrigger
+        }
+    }
+
     /// The xRec of the OnValidate of a Validate on `rec` in a trigger of a call running on it, or in a procedure it called
     /// unqualified ([`Self::call_of_running_trigger`]), newer than every Validate running on it (`Session::validate_sites`): a copy of the
     /// call's xRec (XRecRecMethodsSTests.al header "The OnValidate of a Validate inside these triggers sees the same outer
-    /// xRec"). A Validate in other code keeps main's answer.
-    pub(crate) fn write_call_validate_xrec(&self, rec: &Rec) -> Option<Rec> {
-        let call = self.call_of_running_trigger(rec)?;
+    /// xRec"). A Validate in other code keeps main's answer, and so does one after code wrote Rec's view in a row of a
+    /// `DeleteAll`, outside the act and the views of the TV cells ([`Self::row_view_serves`]).
+    pub(crate) fn write_call_validate_xrec(&mut self, rec: &Rec) -> Option<Rec> {
+        let (call, t) = self.call_of_running_trigger(rec)?;
         let handle = Rc::as_ptr(rec) as usize;
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {
             return None;
         }
-        Some(call.xrec(rec))
+        let d = self.frames.len().checked_sub(1)?;
+        let place = self.copy_place(&call, rec, t, d);
+        self.row_view_serves(&call, rec, place).then(|| call.xrec(rec, place))
+    }
+
+    /// Whether a reader at `place` still gets the copy of `call` on `rec`: always while no code wrote Rec's view in the
+    /// call's row and the row entered with the caller's view ([`WriteCall::row_view_written`]). After that, where main ran
+    /// the call (its measured insert or delete, `call.insert_delete`) for a reader main served (an extension's trigger
+    /// or a procedure it called, a subscriber, or a table's own trigger that hands its xRec to every reader,
+    /// [`XrecReaders::Every`]), main's answer: the copy, its view Rec's. Else only in the table's own trigger (directly
+    /// or in a procedure it called, a hop being no shape) after the row's own act of the TV cells, while Rec's view is
+    /// theirs: Rec has a filter besides the caller's (all in the standard filter group, `insert_delete_xrec.rs`
+    /// `filters_as_measured`), each such one in that group and on a primary key field (the cells at `on_key`), the row
+    /// in the view, and of the rows
+    /// of the caller's view still in the table, after a `SetRange` this row only (of two or more), after a `SetFilter`
+    /// every one, and in a row that inherited its view ([`RowView::Inherited`]) the view it inherited (corpus PR 2010
+    /// at a4033236 XRecOwnValidateTests.al, under the caller's `1..2`: `TV_DeleteAll_SetRangeInTrigger` :1703,
+    /// `TV_DeleteAll_ValidateSetRangeValidate` :1734 and `TV1_*` :1750, :1781, `SetRange("Entry No.", 1)`;
+    /// `TV_DeleteAll_SetFilterInTrigger` :1718 and `TV1_*` :1765, `SetFilter("Entry No.", '1..9')`, row 2 after row 1's
+    /// write as row 1). Every other reader keeps main's answer, no copy, which no cell reads; a filter the match cannot
+    /// read and a store that cannot count are other views.
+    fn row_view_serves(&mut self, call: &WriteCall, rec: &Rec, place: CopyPlace) -> bool {
+        if !call.row_view_written() {
+            return true;
+        }
+        let main_served = place != CopyPlace::OwnTrigger || call.own_trigger == XrecReaders::Every;
+        if call.insert_delete.is_some() && main_served {
+            return true;
+        }
+        let (CallScope::Row(row), true) = (&call.scope, place == CopyPlace::OwnTrigger) else {
+            return false;
+        };
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let filters = {
+            let r = rec.borrow();
+            // The cells' acts each leave a filter on the key, beside the caller's filters Rec carries (records/delete_all.rs
+            // `Session::delete_rows_through_cursor`): on the field the act writes (TV), on another key field
+            // (`TK_DeleteAll_OtherKeyField_*` :2207, :2222 `xf=Doc No.: 1, Line No.: 1`), outside the key
+            // (`TV_DeleteAll_CallerOffKey_*` :2238, :2253 `xf=Entry No.: 1, Mode: RANGE`) or none
+            // (`TV_DeleteAll_NoCallerFilter_*` :2269, :2284 `xf=Entry No.: 1`).
+            let callers = |f: &FieldFilter| {
+                (row.filters.iter()).any(|c| same_filters(std::slice::from_ref(c), std::slice::from_ref(f)))
+            };
+            let on_key = (r.filters.iter()).any(|f| !callers(f))
+                && (r.filters.iter()).all(|f| callers(f) || (f.group == 0 && t.keys[0].contains(&f.field)));
+            let in_view = al_builtins::filter::all_match_on(&r.filters, &r.fields, !r.temporary).unwrap_or(false);
+            if !(on_key && in_view) {
+                return false;
+            }
+            r.filters.clone()
+        };
+        let both: Vec<FieldFilter> = row.filters.iter().chain(&filters).cloned().collect();
+        let Ok(cx) = self.cx_for(rec, &t) else {
+            return false;
+        };
+        let Ok(store) = self.store_for(rec) else {
+            return false;
+        };
+        let (Ok(caller), Ok(kept)) = (store.count(&cx, &t, &row.filters), store.count(&cx, &t, &both)) else {
+            return false;
+        };
+        match call.row_view.get() {
+            RowView::OwnSetRange => kept == 1 && caller > 1,
+            RowView::OwnSetFilter => {
+                kept == caller && row.inherited_view.as_ref().is_none_or(|v| same_filters(v, &filters))
+            }
+            RowView::Unwritten | RowView::Inherited | RowView::Other => false,
+        }
+    }
+
+    /// A record method `method` on `rec` that writes its view ([`writes_view`]), to the calls running on it, on the Rec
+    /// of an xRec it is (BC shares one view both ways in a statement, corpus PR 1938 XRecCallShapesLayoutTests.al
+    /// `Plain_Xw_*`; in a row no cell measures it: there an xRec a trigger or table event of Rec's table was given
+    /// counts too, such as that of a `Modify` of Rec the row ran, `Session::live_xrecs`), or on the caller of a running
+    /// `DeleteAll`. A `SetRange` or `SetFilter` on Rec in the table's own trigger of a row whose
+    /// [`RowCopy::view_write_measured`] holds (`own`, [`Self::own_row_view_write`]) is the act of the TV cells
+    /// ([`RowView::OwnSetRange`], [`RowView::OwnSetFilter`]); every other `SetRange` or `SetFilter` on Rec, and in a
+    /// row every other of these writes, is another write ([`RowView::Other`]). The rows after it enter with the view
+    /// Rec has then (`insert_delete_xrec.rs` `entered_view`).
+    fn note_view_write(&self, method: Option<RecordOp>, rec: &Rec, own: Option<&Rc<WriteCall>>) {
+        if !writes_view(method) {
+            return;
+        }
+        let handle = Rc::as_ptr(rec) as usize;
+        let calls = self.write_calls.borrow();
+        let xrec_of: Vec<usize> = calls.iter().filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
+        let trigger_xrec = self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec));
+        let xrec_table = table_of(rec);
+        let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
+        for call in calls.iter() {
+            let on_rec = call.handle == handle;
+            let row = match &call.scope {
+                CallScope::Row(row) => Some(row),
+                CallScope::Statement => None,
+            };
+            let writes_rows_view = row.is_some_and(|r| {
+                on_rec
+                    || r.caller == handle
+                    || xrec_of.contains(&call.handle)
+                    || (trigger_xrec && same_table(xrec_table, call.rec.upgrade().and_then(|rc| table_of(&rc))))
+            });
+            if !writes_rows_view && !(on_rec && filter_act) {
+                continue;
+            }
+            let mine = on_rec && own.is_some_and(|o| Rc::ptr_eq(o, call));
+            call.row_view.set(match (call.row_view.get(), method) {
+                (RowView::Unwritten, Some(RecordOp::SetRange)) if mine => RowView::OwnSetRange,
+                (RowView::Unwritten | RowView::Inherited, Some(RecordOp::SetFilter)) if mine => RowView::OwnSetFilter,
+                _ => RowView::Other,
+            });
+            call.follow_rec_view();
+        }
     }
 
     /// Before a read of `x`'s view (`Session::record_op` on it or with it as an argument, `by_value_view.rs`
@@ -583,17 +1265,108 @@ impl Session {
         }
     }
 
-    /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to the calls
-    /// running on it: one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]); their xRecs' view
-    /// keeps following Rec.
+    /// Notes record method `method` on `rec` (`None`: a whole record or another record's filters written into it) to
+    /// the calls running on it and to the marks of a running `DeleteAll` on it: a write of a view goes to
+    /// [`Self::note_view_write`]; one outside [`MEASURED_ACTS`] ends their measured shape ([`WriteCall::touched`]),
+    /// except the act of the TV cells; their xRecs' view keeps following Rec. In the table's own trigger of a call that
+    /// handed its xRec out to the Validate only, one of the cell's record methods ([`CellActs`]: by Microsoft's code,
+    /// or by the cell's subscriber) waits for the trigger's return ([`WriteCall::cell_touched`]). While the subscribers
+    /// of a row run, code outside Microsoft's apps runs it as their act ([`WriteCall::note_subscriber_act`]).
     pub(crate) fn note_write_call_touch(&self, method: Option<RecordOp>, rec: &Rec) {
-        if self.write_calls.borrow().is_empty() || measured_act(method) {
+        if self.write_calls.borrow().is_empty() {
             return;
+        }
+        let own = match method {
+            Some(RecordOp::SetRange | RecordOp::SetFilter) => self.own_row_view_write(rec),
+            _ => None,
+        };
+        self.note_view_write(method, rec, own.as_ref());
+        if !measured_act(method) && own.is_none() {
+            self.touch_write_calls(method, rec);
         }
         let handle = Rc::as_ptr(rec) as usize;
         for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
-            call.touched.set(true);
+            if !self.microsoft_frames(call.depth..self.frames.len()) {
+                call.note_subscriber_act(method, rec);
+            }
         }
+    }
+
+    /// The newest call on `rec` when a `SetRange` or `SetFilter` on it runs in the table's own trigger of that call, a
+    /// row whose [`RowCopy::view_write_measured`] holds, directly or in a procedure the trigger called, as the Validate
+    /// after it (corpus PR 2010 at a4033236 XRecOwnValidateTests.al `TV_DeleteAll_SetRangeInTrigger` :1703,
+    /// `TV_DeleteAll_SetFilterInTrigger` :1718, `TV1_*` :1750-:1781, directly; with a procedure between the trigger and
+    /// the act, the chain of those cells and `TP_DeleteAll_Range_Proc` :1144: a hop is no shape).
+    fn own_row_view_write(&self, rec: &Rec) -> Option<Rc<WriteCall>> {
+        let call = self.live_write_call(rec)?;
+        let CallScope::Row(row) = &call.scope else {
+            return None;
+        };
+        let d = self.frames.len().checked_sub(1)?;
+        let own = row.view_write_measured
+            && (self.trigger_of_call_at(&call, rec, d, Reader::Validate))
+                .is_some_and(|t| self.copy_place(&call, rec, t, d) == CopyPlace::OwnTrigger);
+        own.then_some(call)
+    }
+
+    /// [`Self::note_write_call_touch`] for a method outside [`MEASURED_ACTS`].
+    fn touch_write_calls(&self, method: Option<RecordOp>, rec: &Rec) {
+        let handle = Rc::as_ptr(rec) as usize;
+        for call in self.write_calls.borrow().iter().filter(|c| c.handle == handle) {
+            let cell_act = match (call.own_trigger, method) {
+                (XrecReaders::ValidateOnly(acts), Some(m)) if call.own_trigger_running.get() => {
+                    self.cell_act(call.depth, acts, m, rec)
+                }
+                _ => false,
+            };
+            if cell_act {
+                call.cell_touched.set(true);
+            } else {
+                call.end_measured_shape();
+            }
+        }
+    }
+
+    /// Whether `m` on `rec` runs as the cell ran it ([`CellActs`]), in a call at `depth`: by Microsoft's code, every
+    /// frame from the call up running an object of a Microsoft app; or in the newest frame, a subscriber outside
+    /// Microsoft's apps that subscribes to the cell's event of `rec`'s table only, its body the cell's
+    /// ([`CellSubscriber`]; corpus PR 2010 at a4033236 XRecOwnValidateObjects.al:624-627), every frame between the call
+    /// and it Microsoft's.
+    fn cell_act(&self, depth: usize, acts: CellActs, m: RecordOp, rec: &Rec) -> bool {
+        let top = self.frames.len();
+        if acts.microsoft.contains(&m) && self.microsoft_frames(depth..top) {
+            return true;
+        }
+        let Some(s) = acts.subscriber else {
+            return false;
+        };
+        // The publisher's event frame stands right below its subscriber's (dispatch.rs `publish`).
+        let Some(d) = top.checked_sub(1).filter(|&d| d > depth + 1) else {
+            return false;
+        };
+        let (object, routine) = (self.frames[d], self.call_stack[d].routine);
+        let table = rec.borrow().table as usize;
+        let subscribes = matches!(
+            self.engine.events.subscriptions_of(object, routine).as_slice(),
+            [(p, e)] if *p == table && *e == s.event
+        );
+        let pinned = || {
+            let mut callees = Vec::new();
+            let body = crate::pages::pinned_body::routine_text(&self.engine.program, object, routine, &mut callees);
+            callees.is_empty() && body.is_some_and(|b| crate::pages::pinned_body::Names::default().line_is(&b, s.body))
+        };
+        self.microsoft_frames(depth..d)
+            && !self.of_microsoft_app(self.engine.program.objects[object].app)
+            && self.call_stack[d - 1].event
+            && subscribes
+            && pinned()
+    }
+
+    /// Whether the call stack holds frames `range`, at least one, and each runs an object of a Microsoft app.
+    fn microsoft_frames(&self, range: std::ops::Range<usize>) -> bool {
+        let objects = &self.engine.program.objects;
+        let frames = self.frames.get(range).unwrap_or_default();
+        !frames.is_empty() && frames.iter().all(|&o| self.of_microsoft_app(objects[o].app))
     }
 
     /// A `Modify` of `rec` (table `t`) in a trigger of a running `Insert` of it that runs before the insert's write, on a
@@ -615,7 +1388,7 @@ impl Session {
                 && !c.written.get()
                 && !c.touched.get()
                 && c.after_own_insert
-                && d.is_some_and(|d| self.trigger_of_call_at(c, rec, d) == Some(d))
+                && d.is_some_and(|d| self.trigger_of_call_at(c, rec, d, Reader::ProcedureOrModify) == Some(d))
         });
         if !raises || rec.borrow().temporary {
             return Ok(());
