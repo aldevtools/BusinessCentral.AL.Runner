@@ -35,9 +35,13 @@ pub(crate) struct CardInsert {
     xrec: Vec<Value>,
 }
 
-/// A field read or `Format` of an xRec marked [`XREC_OF_PAGE_INSERT`] runs and flags the test.
-pub(crate) fn served_page_xrec_read() {
-    assume(Assumption::XRecExtTriggersPageCaller);
+/// Whether `why` is the mark [`XREC_OF_PAGE_INSERT`]: a field read or `Format` of that xRec runs and flags the test.
+pub(crate) fn served_page_xrec_read(why: &str) -> bool {
+    let served = why == XREC_OF_PAGE_INSERT;
+    if served {
+        assume(Assumption::XRecExtTriggersPageCaller);
+    }
+    served
 }
 
 impl Session {

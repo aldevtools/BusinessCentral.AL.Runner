@@ -61,7 +61,7 @@ mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
-use page_insert_xrec::{XREC_OF_PAGE_INSERT, served_page_xrec_read};
+use page_insert_xrec::served_page_xrec_read;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
@@ -237,11 +237,9 @@ pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
         insert_delete_xrec::served_xrec_read();
         return None;
     }
-    if why == Some(XREC_OF_PAGE_INSERT) {
-        served_page_xrec_read();
-        return None;
-    }
-    why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))
+    why.filter(|w| {
+        !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w) && !served_page_xrec_read(w)
+    })
 }
 
 /// Whether field reads of a record whose buffer has the reason `why` run.
@@ -900,8 +898,7 @@ impl Session {
         // A temporary record raises the table events and runs the triggers like any other
         // (corpus:"Probe Table Events"/TemporaryRecord_RaisesTheEventsAndRunsTheTriggers).
         let (names, tail): (&[&str], Value) = match event {
-            // The insert events of the Company row `Database.CopyCompany` inserts get RunTrigger true, a plain Insert() of a
-            // Company row false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124 `rt=Yes` of the copy, :110 `rt=No` of the plain insert, BC 27-29).
+            // The Company row `Database.CopyCompany` inserts gets RunTrigger true, a plain Insert() false (corpus:"LT CS Combined Steps", LtCsCombinedTests.al:124, :110, BC 27-29).
             "onbeforeinsertevent" | "onafterinsertevent" if self.is_copy_company_row(rec) => {
                 (&["Rec", "RunTrigger"], Value::Boolean(true))
             }
@@ -1812,7 +1809,6 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        // The row a `FindFirst()` or `FindLast()` AL code called loads is checked as that read compares a Decimal filter value.
         let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();

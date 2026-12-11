@@ -3375,11 +3375,10 @@ impl Session {
         let engine = self.engine.clone();
         // The Labels block: the caption labels of the base report's IncludeCaption columns, data items in declaration order
         // (nested ones where they stand), then the labels it declares, then for an extension the caption labels of its columns in
-        // the order of its `add` blocks and then its labels (format-evaluate/
-        // corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order, corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_ExtensionLabels_Order: Head, nested
-        // Line, Tail; `add(Line)` before `add(Head)`; corpus:"LT SM RptMrg Labels" for one data
-        // item; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset). Two extensions that add captions or labels are not
-        // pinned (their order) and are refused when the dataset is written.
+        // the order of its `add` blocks and then its labels; independent apps' extensions that each declare one label and no caption
+        // label: corpus:"RPT Order Rule Tests"/OrderRule_Labels (corpus:"LT P144 Report Labels Caption"/Sq_TwoDataItems_Labels_Order,
+        // /Sq_TwoDataItems_ExtensionLabels_Order; corpus:"LT SM RptMrg Labels"; corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
+        // Two extensions adding captions or labels (order not pinned) are refused when the dataset is written.
         // (label, is a caption label): a caption label is written once, a declared one as often as it is declared.
         let mut labels: Vec<((String, String), bool)> = Vec::new();
         let push = |label: (String, String), labels: &mut Vec<((String, String), bool)>| {
@@ -3393,11 +3392,7 @@ impl Session {
             }
         }
         labels.extend(schema.report().labels.iter().cloned().map(|l| (l, false)));
-        let mut contributing = 0;
-        // Labels of independent apps' extensions that each declare exactly one label and add no caption label: the shape of
-        // corpus:"RPT Order Rule Tests"/OrderRule_Labels and /TwoApps_ReportOne_Labels (`BaseLabel,ELabel,BLabel,DLabel,FLabel,`:
-        // the report's, then each extension's in the app id order).
-        let mut one_label_each = schema.report().independent_extension_apps;
+        let (mut contributing, mut one_label_each) = (0, schema.report().independent_extension_apps);
         for &e in &schema.report().extensions {
             let Some(x) = engine.program.objects[e].report_ext.as_ref() else {
                 continue;
