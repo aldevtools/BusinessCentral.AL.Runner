@@ -10,3 +10,4 @@ HC Served Test::PageList_TrappedRun_GoToKeyNotFound_Runs	ASSUMED by-value-valida
 HC Served Test::Caller_HelperFromOnRun_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_CodeunitOnRun_ThroughHelper :1402)
 HC Served Test::Caller_HelperFromTableOnRename_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_TableOnRename_ThroughHelper :1494)
 HC Served Test::PageRowByValue_CardOpenEdit_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeByValuePage_CardOpenEdit :940)
+HC Served Test::PageList_ActionThroughPageProcedure_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_OpenEditFirstRow :696)

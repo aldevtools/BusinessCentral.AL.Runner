@@ -155,7 +155,7 @@ enum RowOrigin {
     CodeunitRead,
     /// The line of a TestPage list a control's write validates (`ValidateSite::TestPageControl::trapped_static_list_line`).
     ListLine,
-    /// A `Record.Validate(Field, Value)` statement of AL code started the field's OnValidate, from a moment, a page and a row
+    /// A `Record.Validate(Field)` or `Record.Validate(Field, Value)` statement of AL code started the field's OnValidate, from a moment, a page and a row
     /// the cells have (assumption `by-value-validate-hand-on`; `Session::validate_rec_measured`,
     /// `Session::validate_statement_has_cells`).
     ValidateStatement,

@@ -380,6 +380,124 @@ page 50336 "HC Insert Card"
     end;
 }
 
+
+codeunit 50337 "HC Sub Flag"
+{
+    SingleInstance = true;
+
+    var
+        Armed: Boolean;
+
+    procedure Arm()
+    begin
+        Armed := true;
+    end;
+
+    procedure Take(): Boolean
+    begin
+        if not Armed then
+            exit(false);
+        Armed := false;
+        exit(true);
+    end;
+}
+
+codeunit 50338 "HC Sub"
+{
+    [EventSubscriber(ObjectType::Page, Page::"HC Sub List", 'OnAfterGetRecordEvent', '', false, false)]
+    local procedure AfterGetRecord(var Rec: Record "HC Row")
+    var
+        F: Codeunit "HC Sub Flag";
+    begin
+        if F.Take() then
+            Rec.Validate(Code, 'X');
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"HC Sub Card", 'OnInsertRecordEvent', '', false, false)]
+    local procedure InsertRecord(var Rec: Record "HC Row"; BelowxRec: Boolean; var xRec: Record "HC Row"; var AllowInsert: Boolean)
+    begin
+        AllowInsert := true;
+    end;
+}
+
+page 50339 "HC Sub List"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 50340 "HC Sub Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 50341 "HC Proc List"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateViaProc)
+            {
+                trigger OnAction()
+                begin
+                    ValidateHere();
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+
+    local procedure ValidateHere()
+    begin
+        Rec.Validate(Code, 'X');
+    end;
+}
+
 codeunit 50329 "HC Test"
 {
     Subtype = Test;
@@ -610,6 +728,54 @@ codeunit 50329 "HC Test"
         P.ValidateCode.Invoke();
     end;
 
+    // ---- A subscriber to the page's row-load events that validates while the page moves, and at the open.
+    [Test]
+    procedure Sub_NextRunsTheRowLoadEvents_Refused()
+    var
+        P: TestPage "HC Sub List";
+        F: Codeunit "HC Sub Flag";
+    begin
+        Seed();
+        P.OpenEdit();
+        F.Arm();
+        if P.Next() then;
+    end;
+
+    [Test]
+    procedure Sub_GoToKeyRunsTheRowLoadEvents_Refused()
+    var
+        P: TestPage "HC Sub List";
+        F: Codeunit "HC Sub Flag";
+    begin
+        Seed();
+        P.OpenEdit();
+        F.Arm();
+        if P.GoToKey(2) then;
+    end;
+
+    [Test]
+    procedure Sub_OpenRunsTheRowLoadEvents_Refused()
+    var
+        P: TestPage "HC Sub List";
+        F: Codeunit "HC Sub Flag";
+    begin
+        Seed();
+        F.Arm();
+        P.OpenEdit();
+    end;
+
+    // ---- The typed key on a card whose OnInsertRecordEvent has a subscriber.
+    [Test]
+    procedure PageCard_OpenNew_KeyTyped_InsertSubscriber_Refused()
+    var
+        P: TestPage "HC Sub Card";
+    begin
+        Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
     // ---- Page types and routes no cell has.
     [Test]
     procedure PageWorksheet_OpenEdit_Refused()
@@ -717,6 +883,17 @@ codeunit 50329 "HC Test"
         R.Code := 'X';
         R.Validate(Code);
     end;
+
+    // The action calls a procedure of its page that validates: the answer of the action itself (:696).
+    [Test]
+    procedure PageList_ActionThroughPageProcedure_Runs()
+    var
+        P: TestPage "HC Proc List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateViaProc.Invoke();
+    end;
 }
 "##;
 
@@ -749,6 +926,15 @@ fn by_value_validate_keeps_main_where_no_cell_has_the_caller_page_or_row_operati
         ("PageCard_OpenNew_KeyTyped_OnNewRecord_Refused", VIEW_REFUSED, false),
         ("PageCard_OpenNew_KeyTyped_OnInsertRecord_Refused", VIEW_REFUSED, false),
         ("PageCard_OpenNew_KeyTypedOnce_Runs", PASS, true),
+        ("Sub_NextRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
+        ("Sub_GoToKeyRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
+        ("Sub_OpenRunsTheRowLoadEvents_Refused", VIEW_REFUSED, false),
+        (
+            "PageCard_OpenNew_KeyTyped_InsertSubscriber_Refused",
+            VIEW_REFUSED,
+            false,
+        ),
+        ("PageList_ActionThroughPageProcedure_Runs", PASS, true),
         ("OneArgumentValidate_FindFirst_Runs", PASS, true),
         ("OneArgumentValidate_Get_Runs", PASS, true),
     ];

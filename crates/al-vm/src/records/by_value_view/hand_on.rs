@@ -3,7 +3,7 @@
 //! asks [`Session::hand_on_routines_plain`] and [`Session::own_rec_hand_on`] (which asks [`Session::hand_on_view`]); the
 //! copy gets `primary_view` and holds the assumption of the [`RowOrigin`].
 //! - `by-value-validate-hand-on` (corpus PR 1604 and corpus PR 2060, record/filters/ByValueHandOnView.al): Rec or xRec handed
-//!   on from a field's OnValidate that a `Record.Validate` statement of AL code started, a Validate with both arguments run by a routine of the kinds the cells have (`Session::validate_statement_has_cells`).
+//!   on from a field's OnValidate that a `Record.Validate` statement of AL code started, a Validate with one or both arguments run by a routine of the kinds the cells have (`Session::validate_statement_has_cells`).
 //! - `by-value-hand-on-view`, groups A and E of corpus PR 1604 and PR 1729: Rec handed on from the table's OnInsert, OnModify
 //!   or a global procedure run from the test codeunit's own code on a row that code read (the mark `RecordState::codeunit_read`
 //!   is `codeunit_read.rs`'s), the line of a TestPage list a control's write validates, and a plain local of another table.
@@ -73,7 +73,7 @@ impl Session {
     /// names for it; `None` for every other hand-on.
     /// - [`RowOrigin::ValidateStatement`], assumption `by-value-validate-hand-on`: the caller is a field's OnValidate that a
     ///   `Record.Validate` statement of AL code started on Rec ([`Session::al_validates_at`]), run by a routine of the kinds
-    ///   [`Session::validate_statement_has_cells`] names, a Validate with both arguments, and a row and a page the cells have. Corpus PR 1604 (record/filters/ByValueHandOnView.al, merged, not pinned)
+    ///   [`Session::validate_statement_has_cells`] names, a Validate with one or both arguments, and a row and a page the cells have. Corpus PR 1604 (record/filters/ByValueHandOnView.al, merged, not pinned)
     ///   measures the statement in the test method (`A_Validate_*`, :699-1239); corpus PR 2060 (the same file, open) in a
     ///   codeunit that is not a test codeunit, a second codeunit level, a TryFunction, subscribers to OnAfterInsertEvent and
     ///   OnAfterModifyEvent, a ModalPageHandler (:1630-1832, :2225-2266), a page action on the page's Rec (:2421-2466), and
@@ -169,7 +169,9 @@ impl Session {
             let s = rec.borrow();
             (s.temporary, s.row_source)
         };
-        row.is_measured() && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
+        self.pages.hand_on_loading == 0
+            && row.is_measured()
+            && self.every_page_holding_rec(rec, |s| self.page_has_hand_on_cell(s, temporary))
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]

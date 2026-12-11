@@ -24,6 +24,9 @@ pub enum HandOnMove {
     First,
     /// The first field of the primary key of a card the test's OpenNew opened, typed once with a new key.
     KeyTyped,
+    /// A GoToKey, Next, Last or First is running: the row load raises the page's events, and no cell validates from a
+    /// subscriber to them. Set by `begin_hand_on_step`, replaced by `end_hand_on_step`.
+    Running,
     /// Any other call, or a second move: no cell has it.
     Off,
 }

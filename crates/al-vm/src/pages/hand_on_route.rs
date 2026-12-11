@@ -50,6 +50,7 @@ impl Session {
         );
         let first = page.borrow().hand_on_move == HandOnMove::None;
         if moves && first {
+            page.borrow_mut().hand_on_move = HandOnMove::Running;
             return Some(HandOnStep {
                 step,
                 before: self.page_key(page),
@@ -124,7 +125,15 @@ impl Session {
                     .iter()
                     .all(|(n, _)| n != "onnewrecord" && n != "oninsertrecord")
         };
-        if !(delayed_off && no_row_triggers) {
+        // A subscriber to the page's OnNewRecordEvent or OnInsertRecordEvent runs at the insert and may veto it or assign fields
+        // (`pages/draft.rs`); no cell has one.
+        let no_row_subscribers = !(engine
+            .events
+            .is_subscribed(page.borrow().object as usize, "onnewrecordevent")
+            || engine
+                .events
+                .is_subscribed(page.borrow().object as usize, "oninsertrecordevent"));
+        if !(delayed_off && no_row_triggers && no_row_subscribers) {
             return false;
         }
         let Binding::Field(field) = page_of(&engine, page).controls[control].binding else {

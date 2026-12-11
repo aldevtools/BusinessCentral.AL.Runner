@@ -306,7 +306,7 @@ impl Session {
     /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at 101426e01): every frame from the test method up is the
     /// frame of a codeunit (a procedure, a subscriber, a TryFunction, a ModalPageHandler, OnRun: :699-1832, :2225-2266,
     /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
-    /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466). The frames of the test runner below the test method
+    /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466) and the procedures of that page it calls. The frames of the test runner below the test method
     /// are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
     /// a report (the runtime does not serve the view of its data item, :1517-1535), a query, an XmlPort,
     /// and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is has no route to read while it opens, and its cells
@@ -323,13 +323,22 @@ impl Session {
             return false;
         };
         (first..depth).all(|i| {
-            let Some((&o, _)) = routine_at(i) else {
+            let Some((&o, f)) = routine_at(i) else {
                 return false;
             };
             let object = &self.engine.program.objects[o];
             match object.kind {
                 ObjKind::Codeunit | ObjKind::Table => true,
-                ObjKind::Page => self.page_action_at(i),
+                // A procedure of a page called from a measured action of the same page answers as the action does.
+                ObjKind::Page => {
+                    self.page_action_at(i)
+                        || (!object.routines[f.routine].is_trigger
+                            && (first..i).any(|j| {
+                                self.frames[j] == o
+                                    && std::ptr::eq(self.call_stack[j].instance, f.instance)
+                                    && self.page_action_at(j)
+                            }))
+                }
                 _ => false,
             }
         })
