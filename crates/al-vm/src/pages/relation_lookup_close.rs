@@ -248,7 +248,7 @@ impl Session {
     }
 
     /// `pinned_origin` and, for a page with a row of the table of cells, the handler's mode.
-    fn served_mode(st: &St) -> Option<(RelationOrigin, Option<(&'static Cell, Modes)>)> {
+    pub(super) fn served_mode(st: &St) -> Option<(RelationOrigin, Option<(&'static Cell, Modes)>)> {
         use PageMethod::{Cancel, Close, GoToKey, Invoke, OK};
         use TestCall::{Other, Page};
         let (origin, cell, goto) = {

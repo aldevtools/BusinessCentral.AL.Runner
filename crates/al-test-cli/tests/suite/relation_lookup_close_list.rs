@@ -393,9 +393,10 @@ fn a_page_with_row_triggers_closed_in_a_mode_no_cell_measures_is_refused() {
 
 #[test]
 fn an_error_out_of_the_close_of_a_kind_the_row_lacks_is_refused() {
-    // Page D measures an error of OnQueryClosePage after a return and OK (corpus-pr2114:"CEM Lookup Bare More Tests"
-    // `ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError`), not one of OnClosePage.
-    let got = outcome("OpenEdit", "RefD", 0, "close", 3, "", false);
+    // Page D measures an error of OnQueryClosePage and of OnClosePage after a return and OK with the field blank (corpus-pr2114:"CEM
+    // Lookup Bare More Tests" `ListFieldGetRecord_Lookup_Handler{Returns,OkFirstRow}_QueryCloseError`, "CEM Lookup Matrix Error Tests"
+    // `ListFieldMxD_Lookup_{Returns,OkCurrent}_ClosePageError`), none with the field holding a row.
+    let got = outcome("OpenEdit", "RefD", 0, "close", 3, "C2", false);
     assert!(not_run_with(&got, "no cell has (not measured)"), "{got:?}");
     // The measured kind is served: the call comes back without an error and OnClosePage does not run.
     let got = outcome("OpenEdit", "RefD", 0, "query", 3, "", false);
@@ -420,14 +421,20 @@ fn a_veto_from_a_card_is_refused() {
 
 #[test]
 fn a_page_with_row_triggers_refuses_a_close_after_the_handler_changed_a_related_row() {
-    // The page's buffer is not the store: a change or a delete through a Record variable, before or after the move, with the
-    // GoToKey that returned at the first row or none, is seen at the close (no cell measures it).
-    for mode in [13, 14, 15, 16] {
+    // The page's buffer is not the store: a change or a delete through a Record variable with no GoToKey is seen at the close (the
+    // cells measure it with a GoToKey then OK only).
+    for mode in [14, 16] {
         let got = outcome("OpenEdit", "RefD", mode, "none", 3, "", false);
         assert!(
             not_run_with(&got, "closed after the handler changed a related row"),
             "{mode}: {got:?}"
         );
+    }
+    // A GoToKey then OK after a change is measured (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    // `ListFieldMxD_Lookup_DSecondDeletesAfterGoToSecondOk_Error`, `ListFieldMxD_Lookup_DFirstModifiesAfterGoToFirstOk_NoError`).
+    for mode in [13, 15] {
+        let got = outcome("OpenEdit", "RefD", mode, "none", 3, "", false);
+        assert!(!not_run_with(&got, "closed after"), "{mode}: {got:?}");
     }
     // The control: the move to the second row with no change is measured (corpus-pr2059:"CEM Lookup Trigger Tests"
     // `ListFieldGetRecord_Lookup_HandlerPicksSecondOk_NoError`).

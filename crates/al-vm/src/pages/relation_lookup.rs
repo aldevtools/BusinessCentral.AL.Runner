@@ -218,7 +218,7 @@ impl Session {
                 let r = self.relation_lookup_error(&related, e);
                 // OK was invoked before the handler raised: the field holds the row (corpus-pr2114:"CEM Lookup Bare Tests"
                 // `ListFieldBare_Lookup_Rows3HandlerOkThenError_Error` `fieldAfter` N1).
-                if r.is_err() && !from_close && Self::relation_writes_before_error(&related) {
+                if matches!(r, Err(Signal::Error(_))) && !from_close && Self::relation_writes_before_error(&related) {
                     self.write_relation_pick(st, idx, &related, pos)?;
                 }
                 return r;
@@ -227,6 +227,7 @@ impl Session {
         if let Some(stored) = related.borrow_mut().relation_draft_error.take() {
             return Err(stored);
         }
+        Self::relation_note_draft_lookup(&related);
         let confirmed = self.relation_pick_written(&related, &outcome)?.unwrap_or_else(|| {
             matches!(&outcome, Value::Option(n, members)
                 if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))

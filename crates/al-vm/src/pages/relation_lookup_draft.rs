@@ -28,6 +28,10 @@ pub(crate) enum OriginInsert {
     LogRef,
     /// "CEM List Y S": logs name and Ref, then sets the field Name; its table has no trigger.
     SetsName,
+    /// "CEM List Y T": logs name and Ref, then by the kind a SingleInstance switch codeunit holds sets the field Name or exits false;
+    /// its table's OnInsert logs and by the same kind raises an error or sets Name (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+    /// `ListFieldBareNewRow{None,PageInsertError,PageInsertSetsName,PageInsertFalse,TableInsertError,TableInsertSetsName}_*`).
+    Switch,
 }
 
 impl OriginInsert {
@@ -46,6 +50,10 @@ impl OriginInsert {
                 ),
             ],
             OriginInsert::LogRef | OriginInsert::SetsName => &[],
+            OriginInsert::Switch => &[(
+                "oninsert",
+                "var «V»: Codeunit \"«L»\"; «S»: Codeunit \"CEM Draft Switch\"; begin «V».Add(((((('T-insyT ' + Rec.\"Code\") + ' ') + Rec.\"Name\") + ' ') + Rec.\"Ref\")); case «S».Kind() of 'err': begin Error('CEM table insert refused'); end; 'set': begin Rec.\"Name\" := 'set-by-table-insert'; end; end; end",
+            )],
         }
     }
 
@@ -54,6 +62,9 @@ impl OriginInsert {
         match self {
             OriginInsert::Log => "begin «V».InsRec('«a»', Rec.\"Name\"); exit(true); end",
             OriginInsert::LogRef => "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); exit(true); end",
+            OriginInsert::Switch => {
+                "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); case «S».Kind() of 'lset': begin Rec.\"Name\" := 'set-by-page-insert'; end; 'false': begin exit(false); end; end; exit(true); end"
+            }
             OriginInsert::SetsName => {
                 "begin «V».InsRec('«a»', ((Rec.\"Name\" + ' ') + Rec.\"Ref\")); Rec.\"Name\" := 'set-by-insert'; exit(true); end"
             }
@@ -119,21 +130,37 @@ impl Session {
             return false;
         }
         self.page_rec(st).borrow_mut().fields[pos] = value;
-        st.borrow_mut().relation_draft_picked = true;
         true
     }
 
-    /// Whether the close of List `st` stores a draft row a relation lookup put its value into (the mark is read once).
-    pub(super) fn relation_draft_picked_at_close(st: &St) -> bool {
-        let mut s = st.borrow_mut();
-        std::mem::take(&mut s.relation_draft_picked) && s.draft
+    /// Notes on the origin List `st` that a lookup in a mode of its cell ran from its new row (every such mode: a return, OK and
+    /// Close() too): the page stores the draft row when it closes.
+    pub(super) fn relation_note_draft_lookup(related: &St) {
+        let owner = {
+            let r = related.borrow();
+            r.relation_cell
+                .is_some_and(|c| c.draft)
+                .then(|| r.relation_draft_owner.clone())
+                .flatten()
+        };
+        if let Some(st) = owner.filter(|_| Self::pinned_origin(related).is_some()) {
+            st.borrow_mut().relation_draft_looked_up = true;
+        }
     }
 
-    /// An AL error out of the close that stores such a draft row (OnInsertRecord raised) comes out as TestWrapped
-    /// (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`).
-    pub(super) fn relation_draft_save_error(picked: bool, e: Signal) -> Signal {
+    /// Whether the close of List `st` stores a draft row a relation lookup ran from (the mark is read once).
+    pub(super) fn relation_draft_looked_up_at_close(st: &St) -> bool {
+        let mut s = st.borrow_mut();
+        std::mem::take(&mut s.relation_draft_looked_up) && s.draft
+    }
+
+    /// An AL error out of the close that stores such a draft row (OnInsertRecord or the table's OnInsert raised) comes out as
+    /// TestWrapped, after a return, OK and Close() (corpus-pr2114:"CEM Lookup Bare Draft Tests"
+    /// `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`; "CEM Lookup Matrix Change Tests"
+    /// `ListFieldBareNewRow{PageInsertError,TableInsertError}_Lookup_Rows3Handler{Returns,OkFirstRow,Close}_Error`).
+    pub(super) fn relation_draft_save_error(looked_up: bool, e: Signal) -> Signal {
         match e {
-            Signal::Error(mut x) if picked && x.code == "Dialog" => {
+            Signal::Error(mut x) if looked_up && x.code == "Dialog" => {
                 x.code = "TestWrapped".into();
                 Signal::Error(x)
             }
@@ -154,6 +181,16 @@ impl Session {
         };
         match owner {
             Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
+                // OnInsertRecord exited false: nothing is stored and the lookup ends with TestValidation (corpus-pr2114:"CEM Lookup
+                // Matrix Change Tests" `ListFieldBareNewRowPageInsertFalse_Lookup_Rows3HandlerCancel_Error`, its text not read).
+                Ok(()) if st.borrow().draft => {
+                    related.borrow_mut().relation_draft_error =
+                        Some(Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
+                            "TestValidation",
+                            "the text of the error at the Cancel of a new row whose OnInsertRecord exits false",
+                        ))));
+                    Ok(())
+                }
                 // An AL error of OnInsertRecord comes out of the lookup as TestValidation, the draft not stored
                 // (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
                 Err(Signal::Error(mut e)) if e.code == "Dialog" => {

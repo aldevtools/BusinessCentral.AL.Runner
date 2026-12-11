@@ -92,7 +92,8 @@ fn added_text(trigger: &str, slot: char, subscriber: bool) -> Option<String> {
 }
 
 /// The procedures of the log codeunit the cells' triggers call (CemFixtures.al codeunit "CEM Cfg": Add, Active, Query, InsRec, Closed).
-const LOG_PROCEDURES: [&str; 5] = [
+const LOG_PROCEDURES: [&str; 6] = [
+    "\"CEM Draft Switch\".Kind: begin exit(KindOf); end",
     "\"«L»\".Add: begin Lines := (Lines + (Line + '; ')); end",
     "\"«L»\".Active: begin exit(((Source = What) and (Scope = Where))); end",
     "\"«L»\".Query: begin Add(((('Q-' + Where) + ' ') + Format(CloseAction))); if Active(Where, 'query') then begin Error('CEM query close error'); end; if Active(Where, 'veto') then begin exit(false); end; if (Active(Where, 'vetoonce') and (not VetoUsed)) then begin VetoUsed := true; exit(false); end; exit(true); end",
@@ -425,10 +426,9 @@ impl Session {
         // The close consumes the row the page stands on (and the pick the buffered key): on a page that opens the cells' way and
         // whose GoToKey refuses a changed related table, the close refuses it too, whatever moved the page (a GoToKey that
         // returned at the first row, a change after the move).
-        let goto_refuses = st
-            .borrow()
-            .relation_cell
-            .is_some_and(|c| c.goto == GotoAfterChange::Refuse);
+        let goto_refuses = Self::served_mode(st)
+            .and_then(|(_, cell)| cell)
+            .is_some_and(|(c, mode)| c.refuses_changed_table(mode));
         if Self::open_is_the_cells(st) && goto_refuses && !self.relation_store_is_snapshot(st)? {
             return unsupported(
                 "a TableRelation lookup from a List closed after the handler changed a related row (not measured)",
@@ -445,7 +445,9 @@ impl Session {
             .agr_row
             .as_ref()
             .is_some_and(|read| Self::same_key(read, &key));
-        if !read_last {
+        // The picked row deleted by the handler is not read (corpus-pr2114:"CEM Lookup Matrix Change Tests"
+        // `ListFieldMxD_Lookup_D{First,Second}DeletesBeforeGoTo{First,Second}Ok`, `...After...`: `R:D1; R:D2; R:D3; Q-codesD LookupOK;`).
+        if !read_last && self.stored_row(&rec)?.is_some() {
             self.populate_current(st)?;
         }
         if how == Some(RelationClose::Cancel) {

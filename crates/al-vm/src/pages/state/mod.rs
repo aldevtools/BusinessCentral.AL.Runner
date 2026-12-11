@@ -714,7 +714,7 @@ pub struct PageState {
     pub relation_draft_error: Option<crate::Signal>,
     /// A lookup put its confirmed value into this List's draft row (`relation_pick_into_draft`): the close that stores the row
     /// raises an error of its OnInsertRecord as TestWrapped.
-    pub relation_draft_picked: bool,
+    pub relation_draft_looked_up: bool,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
     /// `TestPage.Trap()` was called on this variable and no page has been caught yet.

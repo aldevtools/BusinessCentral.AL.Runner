@@ -314,11 +314,11 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let picked_draft = Self::relation_draft_picked_at_close(st);
+        let draft_looked_up = Self::relation_draft_looked_up_at_close(st);
         let save = self
             .close_denied_modify(st)
             .and_then(|()| self.close_save_row(st))
-            .map_err(|e| Self::relation_draft_save_error(picked_draft, e));
+            .map_err(|e| Self::relation_draft_save_error(draft_looked_up, e));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }
