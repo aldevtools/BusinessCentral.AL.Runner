@@ -338,7 +338,7 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
     let Some(calls) = super::pinned_shape::test_moves(&st.borrow()) else {
         return HostBefore::Other;
     };
-    let served = st.borrow().quiet_moves_served;
+    let served = st.borrow().cells_calls_served;
     use PageMethod::{First, GoToKey, Invoke, Last, Next, Previous, SetFilter};
     use TestCall::{Other, Page, Write};
     match calls[..] {

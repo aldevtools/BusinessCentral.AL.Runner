@@ -798,8 +798,9 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
-    /// The host's GoToKey and SetFilter calls `host_moves_quiet_parts.rs` served as measured since it opened.
-    pub quiet_moves_served: u8,
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `open_new_parts.rs` served as their cells measure
+    /// them since it opened: a later call of a cell is served only after each one before it was.
+    pub cells_calls_served: u8,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -1434,7 +1435,7 @@ impl PageState {
         self.first_last_stay = false;
         self.stay_answered = false;
         self.next_answered_no = false;
-        self.quiet_moves_served = 0;
+        self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;

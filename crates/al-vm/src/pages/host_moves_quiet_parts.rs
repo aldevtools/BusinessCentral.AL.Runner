@@ -80,7 +80,7 @@ impl Session {
         let after_go_to_key_first = matches!(
             &calls,
             Some(c) if c[..] == [TestCall::Page(PageMethod::GoToKey), TestCall::Page(PageMethod::First)]
-        ) && st.borrow().quiet_moves_served == 1;
+        ) && st.borrow().cells_calls_served == 1;
         if !(first_call || after_go_to_key_first)
             || !key_is(before, 1)
             || !self.host_filters_are(st, None)
@@ -95,7 +95,7 @@ impl Session {
             _ => None,
         };
         if answer.is_some() {
-            self.quiet_move_served(st);
+            cells_call_served(st);
         }
         Ok(answer)
     }
@@ -113,7 +113,7 @@ impl Session {
         let backward = match Self::calls_before(st, PageMethod::SetFilter) {
             Some(c) if c.is_empty() => false,
             Some(c)
-                if c[..] == [set_filter, TestCall::Page(PageMethod::First)] && st.borrow().quiet_moves_served == 1 =>
+                if c[..] == [set_filter, TestCall::Page(PageMethod::First)] && st.borrow().cells_calls_served == 1 =>
             {
                 true
             }
@@ -131,7 +131,7 @@ impl Session {
         {
             return Ok(None);
         }
-        self.quiet_move_served(st);
+        cells_call_served(st);
         Ok(Some(QuietParts::Linked { backward }))
     }
 
@@ -149,14 +149,6 @@ impl Session {
         Ok(matches!(self.cells_host(st), Some(CellsHost::List | CellsHost::Card))
             && self.host_filters_are(st, filtered.then_some(2))
             && self.cells_rows(st, false)?)
-    }
-
-    /// The host's GoToKey or SetFilter was served as the cells measure it: `first_last_stays.rs` measures the First after it
-    /// only when each such call before it was (`PageState::quiet_moves_served`).
-    fn quiet_move_served(&mut self, st: &St) {
-        assume(Assumption::HostMoveUnlinkedPartsKeep);
-        let mut s = st.borrow_mut();
-        s.quiet_moves_served = s.quiet_moves_served.saturating_add(1);
     }
 
     /// The host's record has no filter but, with `entry`, the one `Filter.SetFilter("Entry No.", '<entry>')` sets on its
@@ -198,10 +190,7 @@ impl Session {
             super::pinned_shape::test_calls_but_reads(&st.borrow()).as_deref(),
             Some([TestCall::Page(PageMethod::GoToKey)])
         );
-        if !part_shape
-            || !first_call
-            || !matches!(self.cells_part(&host, st), Some(CellsPart::Linked | CellsPart::Free))
-        {
+        if !part_shape || !first_call || self.cells_part(&host, st).is_none() {
             return Ok(None);
         }
         let now = self.row_key(&self.page_rec(st))?;
@@ -215,7 +204,7 @@ impl Session {
         }
         self.read_client_row(st, 1)?;
         st.borrow_mut().cursor = Cursor::Row;
-        assume(Assumption::HostMoveUnlinkedPartsKeep);
+        cells_call_served(st);
         Ok(Some(true))
     }
 
@@ -297,7 +286,7 @@ impl Session {
     }
 
     /// `quiet_parts_shape` of `host` while its part `moving` makes the test's call: the host made no call since it opened, and
-    /// each part may have made one GoToKey, as in the cells.
+    /// the parts moved as in the cells, the linked part first and the free part after it (`parts_untouched`).
     fn quiet_parts_shape_but(&mut self, host: &St, moving: &St) -> Result<bool, Signal> {
         if !matches!(super::pinned_shape::test_moves(&host.borrow()).as_deref(), Some([])) {
             return Ok(false);
@@ -325,21 +314,29 @@ impl Session {
     }
 
     /// Each part of `st` is open, not changed, holding no part and no kept view of its own, and untouched by the test but for
-    /// reads; with `moving`, each part may have made one GoToKey (the cells move both sourced parts so).
+    /// reads. With `moving`, the part making the test's GoToKey: the cells move the linked part first, then the free part
+    /// (FSP_*_PartGoToKeyFirst), so the free part moves only after the linked part's GoToKey was served, and no other part
+    /// moved.
     fn parts_untouched(&self, st: &St, moving: Option<&St>) -> bool {
-        st.borrow().parts.iter().all(|(_, child)| {
-            let c = child.borrow();
-            c.open
-                && !c.dirty
-                && c.parts.is_empty()
-                && c.part_kept_view.kept().is_none()
-                && match moving {
-                    Some(_) => matches!(
-                        super::pinned_shape::test_calls_but_reads(&c).as_deref(),
-                        Some([] | [TestCall::Page(PageMethod::GoToKey)])
-                    ),
-                    None => super::pinned_shape::test_calls_only_reads(&c),
+        let moving = moving.map(|m| (m, self.cells_part(st, m)));
+        let parts = st.borrow().parts.clone();
+        parts.iter().all(|(_, child)| {
+            let moved_before = match moving {
+                Some((m, Some(CellsPart::Free))) if !Rc::ptr_eq(m, child) => {
+                    self.cells_part(st, child) == Some(CellsPart::Linked)
                 }
+                _ => false,
+            };
+            let c = child.borrow();
+            let calls = super::pinned_shape::test_calls_but_reads(&c);
+            let calls_ok = match moving {
+                Some((m, _)) if Rc::ptr_eq(m, child) => true,
+                _ if moved_before => {
+                    matches!(calls.as_deref(), Some([TestCall::Page(PageMethod::GoToKey)])) && c.cells_calls_served == 1
+                }
+                _ => matches!(calls.as_deref(), Some([])),
+            };
+            c.open && !c.dirty && c.parts.is_empty() && c.part_kept_view.kept().is_none() && calls_ok
         })
     }
 
@@ -351,6 +348,13 @@ impl Session {
         self.ret_used = used;
         r
     }
+}
+
+/// A call of the test on `st` was served as its cell measures it (`PageState::cells_calls_served`).
+pub(super) fn cells_call_served(st: &St) {
+    assume(Assumption::HostMoveUnlinkedPartsKeep);
+    let mut s = st.borrow_mut();
+    s.cells_calls_served = s.cells_calls_served.saturating_add(1);
 }
 
 /// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).

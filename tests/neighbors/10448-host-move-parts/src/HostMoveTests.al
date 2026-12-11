@@ -1394,30 +1394,6 @@ codeunit 62663 "NB HM Shape Tests"
     end;
 
     [Test]
-    procedure Card_BlankChildrenNewLast()
-    var
-        Parent: Record "NB HM Parent";
-        Child: Record "NB HM Child";
-        Host: TestPage "NB HM Card Host";
-        Seen: Text;
-    begin
-        // Cell 39 with a child row linked to the blank key.
-        Data.Seed(3, 2);
-        Child.Init();
-        Child."Entry No." := 1;
-        Child."Parent Entry No." := 0;
-        Child.Insert();
-        Host.OpenNew();
-        Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
-        Host.Close();
-        Seen += '|' + Format(Parent.Count());
-        Error('new %1', Seen);
-    end;
-
-    [Test]
     procedure Card_TwoRowsNewLast()
     var
         Parent: Record "NB HM Parent";
@@ -1434,6 +1410,59 @@ codeunit 62663 "NB HM Shape Tests"
         Host.Close();
         Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
+    end;
+    [Test]
+    procedure List_LinkedMissThenFreeGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 84 with the linked part's GoToKey onto a key it does not show.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Linked.GoToKey(99)) + '|' + Format(Host.Free.GoToKey(2)) + '|' + Log.Take();
+        Seen += '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure List_FreeThenLinkedGoToKey()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 84 with the free part moved before the linked part.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Free.GoToKey(2)) + '|' + Format(Host.Linked.GoToKey(12)) + '|' + Log.Take();
+        Seen += '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure List_NewWriteExtraRowFirstFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 51 with a fourth row stored before the first First and deleted before the second.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue('NEW');
+        Seen := Log.Take();
+        Parent.Init();
+        Parent."Entry No." := 4;
+        Parent.Insert();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Parent.Get(4);
+        Parent.Delete();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
     end;
 }
 
@@ -1582,5 +1611,40 @@ codeunit 62667 "NB HM Held Tests 3"
         Seen := Format(Host.Linked.GoToKey(12)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Error('gotokey %1', Seen);
+    end;
+}
+
+codeunit 62668 "NB HM Blank Child Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    // Main refuses this shape: a codeunit of its own, so no other test runs after the refusal.
+    [Test]
+    procedure Card_BlankChildrenNewLast()
+    var
+        Parent: Record "NB HM Parent";
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 with a child row linked to the blank key.
+        Data.Seed(3, 2);
+        Child.Init();
+        Child."Entry No." := 1;
+        Child."Parent Entry No." := 0;
+        Child.Insert();
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Error('new %1', Seen);
     end;
 }

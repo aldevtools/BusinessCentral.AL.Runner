@@ -72,6 +72,17 @@ impl Session {
         // The row states the cells have: the first Last on the new row nobody stored; on the Card and Document host the later
         // calls after the read of a part field stored it (`new_host_on_part_access`), on the ListPlus host still on the new row.
         let later = (card && stored_by_part) || (list_plus && new_row);
+        // Each First or Last before this one was served (`PageState::cells_calls_served`).
+        let served = st.borrow().cells_calls_served as usize;
+        let earlier = calls.as_deref().map_or(usize::MAX, |c| {
+            c[..c.len().saturating_sub(1)]
+                .iter()
+                .filter(|c| matches!(c, Page(First | Last)))
+                .count()
+        });
+        if served != earlier {
+            return Ok(None);
+        }
         let answer = match calls.as_deref() {
             // FSP_Card_NewLastStays, FSP_Doc_NewLastStays, FSP_ListPlus_NewLastStays `last ok` No, `last log` empty, `last row` 0
             // and `last2` the same: the host keeps its new row.
@@ -102,7 +113,7 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        assume(Assumption::HostMoveUnlinkedPartsKeep);
+        super::host_moves_quiet_parts::cells_call_served(st);
         Ok(Some(answer))
     }
 
