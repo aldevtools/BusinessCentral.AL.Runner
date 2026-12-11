@@ -1046,7 +1046,7 @@ impl Lowerer<'_> {
                 let dotnet =
                     matches!(self.ty_ref(&kids[0]), Ty::DotNet(_)) || matches!(self.ty_ref(&kids[1]), Ty::DotNet(_));
                 let typed = crate::check::div_mod_type::typed_route(&op, self.ty_ref(&kids[0]), self.ty_ref(&kids[1]));
-                if typed {
+                if typed && !self.div_pinned_by_format_text(n, &op, &kids) {
                     self.assume(al_builtins::assumptions::Assumption::DivModResultType);
                 }
                 let op = binary_ir_op(&op, dotnet, typed)?;
@@ -1534,8 +1534,6 @@ fn textconst_read(texts: &[(String, String)]) -> L<ir::Expr> {
     })
 }
 
-/// `Text[i]` read: a position outside a text literal raises the .NET error, where a variable reads the character 0 past its end
-/// (corpus:"LT TxA Index 1" Index_Read_Literal: `'hello'[6]`, `'hello'[0]`, `''[1]`).
 /// The IR operator of the binary operator `op`; `dotnet`: an operand is a DotNet value; `typed`: `div` or `mod` of a pair the typed
 /// operators carry (`check::div_mod_type::typed_route`).
 fn binary_ir_op(op: &str, dotnet: bool, typed: bool) -> L<ir::BinOp> {
@@ -1567,6 +1565,8 @@ fn binary_ir_op(op: &str, dotnet: bool, typed: bool) -> L<ir::BinOp> {
     })
 }
 
+/// `Text[i]` read: a position outside a text literal raises the .NET error, where a variable reads the character 0 past its end
+/// (corpus:"LT TxA Index 1" Index_Read_Literal: `'hello'[6]`, `'hello'[0]`, `''[1]`).
 fn char_at_expr(base: ir::Expr, index: ir::Expr) -> ir::Expr {
     if let (ir::Expr::Const(ir::Const::Text(t)), ir::Expr::Const(ir::Const::Integer(i))) = (&base, &index)
         && !(1..=t.encode_utf16().count() as i64).contains(&i64::from(*i))

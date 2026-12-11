@@ -123,7 +123,7 @@ codeunit 72999 "NB10643 Div Neighbors"
         V: Variant;
     begin
         a := 3000000000.0; V := a div 1;
-        Expect('Decimal,3000000000', Kind(V));
+        Expect('Decimal,3,000,000,000', Kind(V));
     end;
 
     [Test]

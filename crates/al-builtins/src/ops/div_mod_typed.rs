@@ -189,4 +189,11 @@ mod tests {
         };
         assert_eq!(e.code, "AL:Overflow");
     }
+
+    /// `mod` of the BigInteger minimum and -1 is refused, not answered (the one pair `checked_rem` cannot answer).
+    #[test]
+    fn mod_of_the_big_integer_minimum_and_minus_one_is_refused() {
+        let r = div_mod_typed(Arith::Mod, &Value::BigInteger(i64::MIN), &Value::BigInteger(-1));
+        assert!(matches!(r, Err(Signal::Unsupported(_))));
+    }
 }

@@ -696,13 +696,15 @@ impl Session {
             B::Le => Cmp::Le,
             B::Gt => Cmp::Gt,
             B::Ge => Cmp::Ge,
-            B::Add | B::Sub | B::Mul | B::Div | B::IntDiv | B::Mod => {
+            B::Add | B::Sub | B::Mul | B::Div | B::IntDiv | B::Mod | B::IntDivTyped | B::ModTyped => {
+                // The typed operators differ from the plain ones in the result type only; a counter difference is exact
+                // (al-runner issue 10643: main's `sqlcount::arith` answer stays).
                 let a = match op {
                     B::Add => ops::Arith::Add,
                     B::Sub => ops::Arith::Sub,
                     B::Mul => ops::Arith::Mul,
                     B::Div => ops::Arith::Div,
-                    B::IntDiv => ops::Arith::IntDiv,
+                    B::IntDiv | B::IntDivTyped => ops::Arith::IntDiv,
                     _ => ops::Arith::Mod,
                 };
                 return al_builtins::sqlcount::arith(a, l, r);
@@ -2829,5 +2831,29 @@ pub(crate) fn int(v: &Value) -> Result<i64, Signal> {
         Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
             .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
         other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
+    }
+}
+
+#[cfg(test)]
+mod div_mod_typed_tests {
+    use super::*;
+    use al_builtins::value::{SqlCount, SqlForm, SqlType};
+
+    /// A counter difference of the `Exact` form divided by a Decimal answers as it did through `IntDiv` and `Mod`
+    /// (review of pull request 10661, HIGH 4): the typed operators read it the same way.
+    #[test]
+    fn typed_div_and_mod_of_an_exact_counter_difference_read_the_number() {
+        let exact = Value::SqlCount(SqlCount {
+            n: 7,
+            form: SqlForm::Exact,
+            ty: SqlType::BigInteger,
+            assumed: Default::default(),
+        });
+        let two = Value::Decimal("2.0".parse().unwrap());
+        for (typed, plain) in [(ir::BinOp::IntDivTyped, ir::BinOp::IntDiv), (ir::BinOp::ModTyped, ir::BinOp::Mod)] {
+            let a = Session::sql_count_op(typed, &exact, &two).expect("typed operator reads the counter");
+            let b = Session::sql_count_op(plain, &exact, &two).expect("plain operator reads the counter");
+            assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        }
     }
 }

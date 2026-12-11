@@ -621,7 +621,7 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
     )
 }
 
-fn sig_tokens(n: &SyntaxNode) -> Vec<ast::GreenTok<'_>> {
+pub(crate) fn sig_tokens(n: &SyntaxNode) -> Vec<ast::GreenTok<'_>> {
     ast::significant_green_tokens(n).collect()
 }
 

@@ -3,7 +3,7 @@
 //!
 //! BC types `a div b` and `a mod b` from the two operand types (al-runner issue 10643). Measured over every pair of
 //! Integer, BigInteger, Decimal, Char, Byte, Option, Enum and Duration operands and the literals `7`, `7L` and `7.0`, on
-//! every measured major (corpus pull request `probe-10643-div-mod-type-matrix, pull request 2110`, tests/al-language/types/operators-expressions/
+//! every measured major (corpus pull request `probe-10643-div-mod-type-matrix`, pull request 2110, tests/al-language/types/operators-expressions/
 //! div-mod-result-type/Div*.al and Mod*.al, assumption `div-mod-result-type`); Char, Byte, Option and Enum act as Integer:
 //! - `div`: Decimal if an operand is Decimal; else BigInteger if both are Durations; else Decimal if one is a Duration; else
 //!   BigInteger if an operand is BigInteger; else Integer.
@@ -112,6 +112,55 @@ pub(crate) fn typed_route(op: &str, l: &Ty, r: &Ty) -> bool {
         || (one_duration && !duration_left_by_whole)
         || enum_and_char_or_byte(l, r)
         || enum_and_char_or_byte(r, l)
+}
+
+/// Whether the `div` expression `n` (`kids`: its two operands) is the shape two clean corpus cases pin by the `Format` text,
+/// so its lowering carries no mark: the only argument of `Format`, a Decimal local variable or Decimal literal (also negated)
+/// divided by an Integer or Decimal literal (corpus:"LT ScT Dec Arith"/Decimal_DivModTruncation `Format(D div 2)`,
+/// `Format(D div 0.5)`, ScT70058.al:197-203; corpus:"LT Binary Risky"/P195_Binary_DecimalDivMod, ExpressionBinaryRisky.al:20, `Format(D div 2)`,
+/// `Format(7.9 div 2)`, `Format(-7.9 div 2)`). The Variant, field, parameter and call result sinks keep the mark.
+impl crate::lower::Lowerer<'_> {
+    /// Whether the builtin argument `a` is `Dec div X` with a Decimal operand (parentheses looked through): the expression whose
+    /// value main kept an Integer and the typed operators make a Decimal. Its Integer parameter converts it as a checked cast,
+    /// the way BC takes a Decimal argument for an Integer parameter (corpus:"COL List Index Types"/List_DecimalExpressionAsIndex),
+    /// so a reader of Integer kinds (`Format` length, `RecordRef.Field`, `CopyStream` count, ...) sees the value main gave.
+    pub(crate) fn is_decimal_div(&self, a: &SyntaxNode) -> bool {
+        use al_syntax::SyntaxKind::{BinExpr, ParenExpr};
+        let mut n = a.clone();
+        while n.kind() == ParenExpr && n.children().count() == 1 {
+            n = n.children().next().expect("one child");
+        }
+        let kids: Vec<_> = n.children().collect();
+        n.kind() == BinExpr
+            && kids.len() == 2
+            && crate::lower::sig_tokens(&n)
+                .first()
+                .is_some_and(|t| t.text().eq_ignore_ascii_case("div"))
+            && (*self.ty_ref(&kids[0]) == Ty::Decimal || *self.ty_ref(&kids[1]) == Ty::Decimal)
+            && typed_route("div", self.ty_ref(&kids[0]), self.ty_ref(&kids[1]))
+    }
+
+    pub(crate) fn div_pinned_by_format_text(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
+        use al_syntax::SyntaxKind::{ArgList, CallExpr, Literal, NameRef, PrefixExpr};
+        let literal = |k: &SyntaxNode| match k.kind() {
+            Literal => true,
+            PrefixExpr => k.children().count() == 1 && k.children().all(|c| c.kind() == Literal),
+            _ => false,
+        };
+        let local_var = |k: &SyntaxNode| k.kind() == NameRef && matches!(self.res(k), Some(super::Res::Local(_)));
+        let call = n
+            .parent()
+            .filter(|a| a.kind() == ArgList && a.children().count() == 1)
+            .and_then(|a| a.parent())
+            .filter(|c| c.kind() == CallExpr);
+        op == "div"
+            && kids.len() == 2
+            && call.is_some_and(|c| matches!(self.res(&c), Some(super::Res::Builtin(id)) if id == "System.Format#1"))
+            && *self.ty_ref(&kids[0]) == Ty::Decimal
+            && (local_var(&kids[0]) || literal(&kids[0]))
+            && matches!(self.ty_ref(&kids[1]), Ty::Integer | Ty::Decimal)
+            && literal(&kids[1])
+    }
 }
 
 #[cfg(test)]

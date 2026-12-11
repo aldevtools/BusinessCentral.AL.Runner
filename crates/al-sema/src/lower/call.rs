@@ -264,6 +264,7 @@ impl Lowerer<'_> {
     ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression).
     fn builtin_arg_slot(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> Option<Ty> {
         match (param, receiver.map(|r| self.ty_of(r))) {
+            ("Integer", _) if self.is_decimal_div(a) => Some(Ty::Integer),
             ("T", Some(Ty::List(el))) => Some(*el),
             ("TKey", Some(Ty::Dictionary(k, _))) => Some(*k),
             ("TValue", Some(Ty::Dictionary(_, v))) => Some(*v),
