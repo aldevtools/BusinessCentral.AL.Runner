@@ -1,6 +1,6 @@
 // The tests whose open runs through the second read of al-runner issue 10668 (open item 2, from 10656), in a test codeunit of
-// their own. Every open here is one corpus PR 2157 measures (an OpenView of the host closed by Close, with at most a part Next,
-// a part filter or field reads in it, in log mode FirstRow or OneRow), so each open after the first of its page in the
+// their own. Every open here is one corpus PR 2157 measures (an OpenView of the host closed by Close, with only part Next calls,
+// part filters, field reads and one Insert of the test in it, in log mode FirstRow or OneRow), so each open after the first of its page in the
 // codeunit reads the part twice (al-vm part_find_again_at_open.rs). The log codeunit keeps the entries of that read
 // (SingleInstance) and carries the assumption for every later test of the codeunit.
 codeunit 70684 "NB10656 Served Tests"
@@ -178,6 +178,166 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
+    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartFilterNoRow_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'Z');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part filter on Name (corpus PR 2157 _FirstOpenPartFilterName_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartFilterName_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter(Name, 'bravo');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after two part Next (corpus PR 2157 _FirstOpenPartTwoNext_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartTwoNext_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Next();
+        H.Lines.Next();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part filter, then Next (corpus PR 2157 _FirstOpenPartFilterNext_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartFilterNext_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Lines.Next();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartNextFilter_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Next();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after two part filters (corpus PR 2157 _FirstOpenPartTwoFilters_Reopen) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenPartTwoFilters_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R1..R2');
+        H.Lines.Filter.SetFilter(Name, 'bravo');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after AssertEquals on HostNo and NoCtl (corpus PR 2157 HostUpdatesPart_FirstOpenAssertEquals_Reopen, and
+    // each field cell's again) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenAssertEquals_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.HostNo.AssertEquals('H');
+        H.Lines.NoCtl.AssertEquals('R1');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's again) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenFortyReads_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        I: Integer;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        for I := 1 to 20 do
+            if H.HostNo.Value() + H.Lines.NoCtl.Value() <> 'HR1' then
+                Error('reads');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after an Insert of the test into a table of its own between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the first open: two reads.
+    [Test]
+    procedure Update_FirstOpenTestInsert_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.Lines.NoCtl.Value();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
     // The first open in log mode OneRow reads its one row twice, and the reopen in mode FirstRow reads twice (corpus PR 2157
     // _FirstOpenOneRow_Reopen).
     [Test]
@@ -237,6 +397,166 @@ codeunit 70684 "NB10656 Served Tests"
         Initialize(Mode::FirstRow);
         H.OpenView();
         H.HostNo.Value();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartFilterNoRow_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'Z');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part filter on Name (corpus PR 2157 _FirstOpenPartFilterName_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartFilterName_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter(Name, 'bravo');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after two part Next (corpus PR 2157 _FirstOpenPartTwoNext_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartTwoNext_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Next();
+        H.Lines.Next();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part filter, then Next (corpus PR 2157 _FirstOpenPartFilterNext_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartFilterNext_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Lines.Next();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartNextFilter_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Next();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after two part filters (corpus PR 2157 _FirstOpenPartTwoFilters_Reopen) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenPartTwoFilters_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R1..R2');
+        H.Lines.Filter.SetFilter(Name, 'bravo');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after AssertEquals on HostNo and NoCtl (corpus PR 2157 HostUpdatesPart_FirstOpenAssertEquals_Reopen, and
+    // each field cell's again) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenAssertEquals_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.HostNo.AssertEquals('H');
+        H.Lines.NoCtl.AssertEquals('R1');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's again) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenFortyReads_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+        I: Integer;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        for I := 1 to 20 do
+            if H.HostNo.Value() + H.Lines.NoCtl.Value() <> 'HR1' then
+                Error('reads');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // The reopen after an Insert of the test into a table of its own between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the first open: two reads.
+    [Test]
+    procedure Field_FirstOpenTestInsert_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.Lines.NoCtl.Value();
         H.Close();
         Log.Clear();
         H.OpenView();
@@ -317,6 +637,96 @@ codeunit 70684 "NB10656 Served Tests"
         First := H.PartUpdate.Value();
         if (First <> 'U') or (H.PartUpdate.Value() <> 'U') then
             Error('field %1', First);
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The field cell's open, then AssertEquals on the field as the first call: U, with no new run of its source (corpus
+    // PR 2157 HostFieldUpdatesPart_Reopen_FieldAssertEquals).
+    [Test]
+    procedure Field_AssertEqualsPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.PartUpdate.AssertEquals('U');
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // AssertEquals on the part's field, then a read of the field (corpus PR 2157
+    // HostFieldUpdatesPart_Reopen_PartAssertEquals_FieldRead).
+    [Test]
+    procedure Field_PartAssertEquals_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        H.Lines.NoCtl.AssertEquals('R1');
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // Forty reads of the host's and the part's fields, then a read of the field: more calls than the page keeps in order
+    // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FortyReads_FieldRead).
+    [Test]
+    procedure Field_FortyReads_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        I: Integer;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Log.Clear();
+        for I := 1 to 20 do
+            if H.HostNo.Value() + H.Lines.NoCtl.Value() <> 'HR1' then
+                Error('reads');
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // An Insert of the test into a table of its own between two reads, then a read of the field (corpus PR 2157
+    // HostFieldUpdatesPart_Reopen_TestInsert_FieldRead).
+    [Test]
+    procedure Field_TestInsert_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        H.OpenView();
+        Log.Clear();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
         Check(Log.Dump(), '');
         if H.Lines.NoCtl.Value() <> 'R1' then
             Error('part row %1', H.Lines.NoCtl.Value());

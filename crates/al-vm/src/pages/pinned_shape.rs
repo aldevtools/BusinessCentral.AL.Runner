@@ -346,9 +346,6 @@ impl Session {
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
         }
-        if part.is_none() && !r.tree_call_kinds.contains(&call) {
-            r.tree_call_kinds.push(call);
-        }
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             let inserts_only = r
                 .tree_call_end
@@ -359,15 +356,19 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
+        let tree_call = TreeCall {
+            part,
+            call,
+            control,
+            no: false,
+            failed: false,
+        };
+        r.tree_call_running = Some(tree_call);
+        if !r.tree_call_set.contains(&tree_call) {
+            r.tree_call_set.push(tree_call);
+        }
         if r.tree_calls.len() < KEPT_TREE_CALLS {
-            r.tree_calls.push(TreeCall {
-                part,
-                call,
-                control,
-                no: false,
-                failed: false,
-            });
+            r.tree_calls.push(tree_call);
         }
     }
 
@@ -377,19 +378,20 @@ impl Session {
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
-        r.tree_call_running = false;
-        if result.is_err() || matches!(result, Ok(Value::Boolean(false))) {
-            r.tree_calls_eventful = true;
+        let running = r.tree_call_running.take();
+        let (failed, no) = (result.is_err(), matches!(result, Ok(Value::Boolean(false))));
+        if !failed && !no {
+            return;
         }
-        if result.is_err()
-            && let Some(last) = r.tree_calls.last_mut()
-        {
-            last.failed = true;
+        r.tree_calls_eventful = true;
+        if let Some(last) = r.tree_calls.last_mut() {
+            last.failed |= failed;
+            last.no |= no;
         }
-        if matches!(result, Ok(Value::Boolean(false)))
-            && let Some(last) = r.tree_calls.last_mut()
+        if let Some(ended) = running.map(|c| TreeCall { failed, no, ..c })
+            && !r.tree_call_set.contains(&ended)
         {
-            last.no = true;
+            r.tree_call_set.push(ended);
         }
     }
 
@@ -400,10 +402,10 @@ impl Session {
         let (host, idx) = Self::tree_root(part);
         idx?;
         let h = host.borrow();
-        if h.host.is_some() || h.tree_calls_unknown || !h.tree_call_running {
+        if h.host.is_some() || h.tree_calls_unknown {
             return None;
         }
-        h.tree_calls.last().filter(|c| c.part.is_none()).map(|c| c.call)
+        h.tree_call_running.filter(|c| c.part.is_none()).map(|c| c.call)
     }
 
     /// The calls the test made on the host of `part` and on its parts since the host opened, as `part` sees them, the running
@@ -581,7 +583,7 @@ impl Session {
     /// holds for any number of calls: a count of calls is no shape (CLAUDE.md rule 3).
     pub(super) fn test_calls_since_open_only(st: &St, kinds: &[TestCall]) -> bool {
         let s = st.borrow();
-        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_kinds.iter().all(|c| kinds.contains(c))
+        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_set.iter().all(|c| kinds.contains(&c.call))
     }
 
     /// The calls the test made on the top-level page `st` since it opened, the running one last, when every call before the

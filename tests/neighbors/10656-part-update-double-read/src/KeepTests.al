@@ -384,10 +384,10 @@ codeunit 70665 "NB10656 Keep Part Last"
         H.Close();
     end;
 
-    // The field cell's open, the part's Next, then a read of the field: no cell reads it after another step, so the read is
-    // refused. Main runs the source at the read.
+    // The field cell's open, the part's Next, then a read of the field: no cell reads it after another step, so the read
+    // takes main's path, which refuses it (shown.rs: an expression computed when it is read, after TestPart.Next).
     [Test]
-    procedure Field_ReadAfterPartNext_Refused()
+    procedure Field_ReadAfterPartNext_KeepsMain()
     var
         H: TestPage "NB10656 Host Field";
     begin
@@ -481,6 +481,76 @@ codeunit 70667 "NB10656 Keep Get First Open"
         Log.Clear();
         H.OpenView();
         Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+}
+
+codeunit 70691 "NB10656 Keep Next No"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The part's Next answers No in the earlier open (filter No. Z, then Next; no cell makes it): main's one read.
+    [Test]
+    procedure Update_FirstOpenPartNextNo_Reopen_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Update";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'Z');
+        if H.Lines.Next() then
+            Error('moved');
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // A Modify of the test between two reads (the cells insert only), then a read of the field: main's path runs its source
+    // again at the read.
+    [Test]
+    procedure Field_TestModify_ReadPartUpdate_KeepsMain()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Name := 'y';
+        Other.Modify();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        if CopyStr(Log.Dump(), 1, 9) <> 'P:Update;' then
+            Error('log %1', Log.Dump());
         H.Close();
     end;
 }

@@ -808,14 +808,17 @@ pub struct PageState {
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
     pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
-    /// The last of `tree_calls` runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`.
-    pub tree_call_running: bool,
+    /// The call on the page or its parts that runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`. Kept
+    /// for any number of calls (`tree_calls` keeps only the first ones).
+    pub tree_call_running: Option<crate::pages::pinned_shape::TreeCall>,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
-    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
-    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
-    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
-    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    /// Each distinct call the test client made on the page and on its direct parts since it opened, for any number of calls
+    /// (`tree_calls` keeps only the first ones, in order), the running one included; a call that answered No or raised joins
+    /// it as it ended too (`TreeCall::no`, `TreeCall::failed`; `pinned_shape.rs` `tree_call_set`).
+    pub tree_call_set: Vec<crate::pages::pinned_shape::TreeCall>,
+    /// Since the page opened a call answered No or raised, a call was made on a part, or the test wrote to the store between
+    /// two calls (`Session::test_calls_since_open_only`).
     pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
@@ -1448,9 +1451,9 @@ impl PageState {
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;
-        self.tree_call_running = false;
+        self.tree_call_running = None;
         self.tree_gap = Default::default();
-        self.tree_call_kinds = Vec::new();
+        self.tree_call_set = Vec::new();
         self.tree_calls_eventful = false;
         self.open_end = None;
         self.empty_list_landing = None;

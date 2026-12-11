@@ -18,6 +18,23 @@ table 70650 "NB10656 Row"
     }
 }
 
+// A table of its own with no code, for the test's Insert between two reads (corpus PR 2157 table 68771 "LT OFR Other"), and
+// for the Modify of a keep test.
+table 70690 "NB10656 Other"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
 codeunit 70651 "NB10656 Log"
 {
     SingleInstance = true;
