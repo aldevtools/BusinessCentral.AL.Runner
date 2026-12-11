@@ -165,7 +165,7 @@ impl Session {
     }
 
     /// Part `part`, opened on the row its OnOpenPage left Rec on, still stands there: open, on a row it has not changed, in the
-    /// view it opened with, with no write to its store since (review of runner PR 10543, round 3, HIGH 4: a count let a second
+    /// view it opened with, with no write to its table since (review of runner PR 10543, round 3, HIGH 4: a count let a second
     /// read run over other rows; round 4, MED 1: told without reading a row).
     pub(in crate::pages) fn moved_rec_part_kept(&mut self, part: &St) -> Result<bool, Signal> {
         let opened_on = part.borrow().part_opened_on_moved_rec.clone();
@@ -177,8 +177,15 @@ impl Session {
             return Ok(false);
         };
         let rec = self.page_rec(part);
+        // Only the part's own table: a stored source shares its store with every other table, and a write to another one
+        // (a log table a trigger writes) leaves the part's rows as they were (review of runner PR 10543, round 4b, HIGH 2).
+        let table = rec.borrow().table;
+        let written = match self.store_for(&rec) {
+            Ok(store) => store.tables_changed_since(opened.changes).contains(&table),
+            Err(_) => true,
+        };
         Ok(Self::same_key(&opened.key, &self.row_key(&rec)?)
-            && self.store_changes(&rec) == opened.changes
+            && !written
             && Self::same_view(&rec.borrow(), &opened.view))
     }
 
