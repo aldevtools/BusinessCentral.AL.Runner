@@ -713,7 +713,7 @@ impl Session {
             return Ok(None);
         }
         // A ConfirmationDialog and an API page save nothing of the row in the states of `no_save_action`.
-        if self.no_save_action(st).is_some() {
+        if st.borrow().client_close_save && self.no_save_action(st).is_some() {
             st.borrow_mut().dirty = false;
             return Ok(None);
         }

@@ -19,6 +19,10 @@ pub struct CloseOutcome {
     /// The page that failed to save is of a type only the open probe measured (assumption `close-save-error-page-types`): the
     /// steps after the failed Close, also in a later test method for a page that lives in the test codeunit, are flagged.
     save_failed_assumed: bool,
+    /// The control the failed Close wrote last, and how many corrections of it the page accepted since: the probe measured one
+    /// (`take_assumed_correction`).
+    assumed_edit: Option<usize>,
+    assumed_corrections: u8,
     /// A `TestPage.Close()` in the modal page's handler was refused by OnQueryClosePage and closed the TestPage all the same.
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).
@@ -53,6 +57,22 @@ impl CloseOutcome {
         self.query_answered(true);
     }
 
+    /// The failed save wrote control `idx` last (a page type only the open probe measured).
+    pub fn note_assumed_edit(&mut self, idx: Option<usize>) {
+        self.assumed_edit = idx;
+        self.assumed_corrections = 0;
+    }
+
+    /// A SetValue of control `idx` after the failed save: the one correction of the edited control the probe measured
+    /// (corpus PR 2066, `<Type>_TableModifyError_CorrectedThenClose`). `false` for a second correction or another control.
+    pub fn take_assumed_correction(&mut self, idx: usize) -> bool {
+        let allowed = self.assumed_edit == Some(idx) && self.assumed_corrections == 0;
+        if allowed {
+            self.assumed_corrections = 1;
+        }
+        allowed
+    }
+
     /// The save of the row failed at `TestPage.Close()`; `assumed` when only the open probe measured the page's type.
     pub fn save_failed_at_close(&mut self, assumed: bool) {
         self.save_failed = true;
@@ -72,6 +92,8 @@ impl CloseOutcome {
         self.save_failed = false;
         self.save_failed_at_set_value = false;
         self.save_failed_assumed = false;
+        self.assumed_edit = None;
+        self.assumed_corrections = 0;
     }
 
     /// Whether the failed save happened at a SetValue (`insert_failed_at_set_value`).
@@ -186,6 +208,16 @@ mod tests {
         assert!(c.save_failed() && c.save_failed_assumed() && !c.refused_or_handled());
         c.save_failure_cleared();
         assert!(!c.save_failed());
+    }
+
+    #[test]
+    fn one_correction_of_the_edited_control_is_measured() {
+        let mut c = CloseOutcome::default();
+        c.save_failed_at_close(true);
+        c.note_assumed_edit(Some(2));
+        assert!(!c.take_assumed_correction(1));
+        assert!(c.take_assumed_correction(2));
+        assert!(!c.take_assumed_correction(2));
     }
 
     #[test]

@@ -76,7 +76,9 @@ impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`.
     pub(super) fn close_save_row(&mut self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().client_close_save = true;
         let r = self.save_row(st);
+        st.borrow_mut().client_close_save = false;
         if let Err(Signal::Error(e)) = &r {
             self.pages.close_save_error = Some((**e).clone());
             self.pages.close_save_raised_in = self.error_raised_in;
@@ -101,6 +103,14 @@ impl Session {
             assume(Assumption::CloseSaveErrorPageTypes);
         }
         st.borrow_mut().close.save_failed_at_close(assumed);
+        if assumed {
+            // The control the failed Close wrote last: the one correction of it is the measured follow-up.
+            let edited = match Self::test_calls_all_succeeded(st).as_deref() {
+                Some([.., TestCall::Write(i), TestCall::Page(PageMethod::Close)]) => Some(*i),
+                _ => None,
+            };
+            st.borrow_mut().close.note_assumed_edit(edited);
+        }
         let mut wrapped = (**e).clone();
         wrapped.code = "TestWrapped".into();
         Some(Err(Signal::Error(Box::new(wrapped))))
@@ -121,6 +131,10 @@ impl Session {
         let cell = self.close_cell(st)?;
         let page_type = page_type.map(al_ir::PageType::lower);
         let saves = Measured::Assumed;
+        // The probe's environment (`probe_environment`): a page or table with other code keeps main's answer.
+        if !self.probe_environment(st) {
+            return None;
+        }
         // The probe's pages state no DelayedInsert in these cells and read a stored table, but the PromptDialog's.
         if self.states_delayed_insert(object) || self.source_temporary(object) != (page_type == Some("promptdialog")) {
             return None;
@@ -134,7 +148,9 @@ impl Session {
             (Some("document"), CloseCell::ViewEditModify) => Some(saves),
             // A page without a PageType, a HeadlinePart and a ConfigurationDialog: the Modify cell only.
             (None | Some("headlinepart" | "configurationdialog"), CloseCell::Modify) => Some(saves),
-            (Some("promptdialog"), CloseCell::InsertThenModify) if self.prompt_layout_measured(object) => Some(saves),
+            (Some("promptdialog"), CloseCell::InsertThenModify) if self.prompt_layout_measured(st, object) => {
+                Some(saves)
+            }
             _ => None,
         }
     }
@@ -251,6 +267,7 @@ impl Session {
         // The probe's pages read a stored table; its ConfirmationDialog states no DelayedInsert. A new row is served only where
         // the insert triggers are the probe's and no value of the row hits their Error: the probe measured a clean insert only.
         let page_measured = !self.source_temporary(object)
+            && self.probe_environment(st)
             && self.delayed_insert_measured(st, object, page_type, cell.map(|(c, _)| c))
             && (cell.is_none_or(|(c, _)| c != CloseCell::InsertThenModify)
                 || !(self.insert_could_fail(st, object)
@@ -277,10 +294,10 @@ impl Session {
         };
         let own_bodies = triggers(table, "oninsert")
             .iter()
-            .all(|r| self.probe_body(r, ProbeBody::TableInsert))
+            .all(|r| self.probe_body(r, ProbeBody::TableInsert, table, table))
             && triggers(object, "oninsertrecord")
                 .iter()
-                .all(|r| self.probe_body(r, ProbeBody::PageInsert));
+                .all(|r| self.probe_body(r, ProbeBody::PageInsert, table, object));
         let extended = program.objects[object]
             .page
             .as_ref()
@@ -302,21 +319,32 @@ impl Session {
         let pending = st.borrow().writing_value.clone();
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        rec.fields.iter().chain(pending.as_ref()).any(|v| {
+        // The measured failing insert holds FAILINS in Name, the first field outside the key, and nowhere else.
+        let name_pos = self.engine.program.objects[rec.table as usize]
+            .table
+            .as_ref()
+            .and_then(|t| {
+                let first_outside = (0..t.fields.len()).find(|p| !t.keys[0].contains(p));
+                first_outside
+            });
+        let hit = |v: &Value, is_name: bool| {
             matches!(v, Value::Text(t) | Value::Code(t)
-                if PROBE_ERRORS.iter().enumerate().any(|(i, (a, b))| {
-                    (!(table_name_measured && i == 0) && t.as_str().eq_ignore_ascii_case(a)) || t.as_str().eq_ignore_ascii_case(b)
-                }))
-        })
+            if PROBE_ERRORS.iter().enumerate().any(|(i, (a, b))| {
+                (!(table_name_measured && i == 0 && is_name) && t.as_str().eq_ignore_ascii_case(a))
+                    || t.as_str().eq_ignore_ascii_case(b)
+            }))
+        };
+        // The value being written belongs to the control the cell writes outside the key: Name.
+        rec.fields.iter().enumerate().any(|(i, v)| hit(v, Some(i) == name_pos))
+            || pending.as_ref().is_some_and(|v| hit(v, true))
     }
 
     /// `r` is the insert trigger of the probe's fixtures, by body (as `cem_trigger_call` matches its fixtures): a call of a
     /// text log procedure with `'<table|page> insert ' + Rec.Code + ' name=' + Rec.Name`, then
     /// `if (Rec.Name = 'FAIL…') or (Rec.Code = 'BAD…') then Error('… insert refused for %1.', Rec.Code)`, and on the page
     /// `exit(true)`. Y67CloseSaveError.al:7669 and the page 93735 (the NoMod pages carry the same bodies).
-    fn probe_body(&self, r: &ir::Routine, which: ProbeBody) -> bool {
+    fn probe_body(&self, r: &ir::Routine, which: ProbeBody, table: usize, owner: usize) -> bool {
         use ir::{BinOp, Const, Expr, Place, Stmt};
-        let program = &self.engine.program;
         let page = which != ProbeBody::TableInsert;
         let (log, (by_name, by_key), text) = match which {
             ProbeBody::PageInsert => ("page insert ", PROBE_ERRORS[1], "Page insert refused for %1."),
@@ -339,13 +367,21 @@ impl Session {
         if rest.len() != usize::from(page) || (page && !exits) {
             return false;
         }
+        // `Rec.<field>`: a field of the record global of the source table (`rec_field`).
         let field = |e: &Expr| match e {
-            Expr::Load(Place::Field(b, f)) => match **b {
-                Place::Global(g) => Some((g, *f)),
-                _ => None,
-            },
+            Expr::Load(p @ Place::Field(..)) => self.rec_field(table, owner, p),
             _ => None,
         };
+        // The probe's fields: the key `Code` (the primary key) and `Name` (the first field outside it).
+        let (pk, name_pos) = self.engine.program.objects[table]
+            .table
+            .as_ref()
+            .map_or((None, None), |t| {
+                (
+                    t.keys[0].first().copied(),
+                    (0..t.fields.len()).find(|p| !t.keys[0].contains(p)),
+                )
+            });
         let text_is = |e: &Expr, want: &str| matches!(e, Expr::Const(Const::Text(t)) if t == want);
         // The log line: log + Code + ' name=' + Name.
         let Stmt::Expr(Expr::Call {
@@ -374,11 +410,11 @@ impl Session {
             return false;
         };
         let log_ok = matches!(**instance, Expr::Load(Place::Local(_)))
-            && super::pinned_shape::text_log_routine(program, *callee, *routine)
+            && self.probe_logger(*callee, *routine)
             && text_is(head, log)
             && text_is(sep, " name=")
-            && key.0 == name_field.0
-            && key.1 != name_field.1;
+            && Some(key) == pk
+            && Some(name_field) == name_pos;
         // The guard: (Name = by_name) or (Code = by_key), raising Error(text, Code).
         let Stmt::If(cond, then, otherwise) = guard else {
             return false;
@@ -415,6 +451,7 @@ impl Session {
             && s.opened_in == PageMode::Edit
             && s.mode == PageMode::Edit
             && !s.tree_calls_unknown
+            && s.new_denied_by_rule
             && matches!(s.tree_calls.as_slice(), [n, c]
                 if n.call == TestCall::Page(PageMethod::New) && n.failed && c.call == TestCall::Page(PageMethod::Close))
     }
@@ -437,7 +474,9 @@ impl Session {
             Self::test_calls_all_succeeded(st).as_deref(),
             Some([TestCall::Page(PageMethod::New)])
         );
-        (api && first_new && self.top_level(st)).then(|| {
+        (api && first_new && self.top_level(st) && !self.source_temporary(object) && self.probe_environment(st)).then(|| {
+            // The failure of this New() is this rule's (`new_denied_then_close`), not an error of main's own checks.
+            st.borrow_mut().new_denied_by_rule = true;
             assume(Assumption::CloseSaveErrorPageTypes);
             Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                 "DB:ClientInsertDenied",
@@ -480,7 +519,14 @@ impl Session {
                     .routines
                     .iter()
                     .filter(|r| r.is_trigger && r.name.eq_ignore_ascii_case("onmodifyrecord"))
-                    .all(|r| self.probe_body(r, ProbeBody::PageModify));
+                    .all(|r| {
+                        self.probe_body(
+                            r,
+                            ProbeBody::PageModify,
+                            self.page_rec(st).borrow().table as usize,
+                            object,
+                        )
+                    });
                 let extended = program.objects[object]
                     .page
                     .as_ref()
@@ -513,14 +559,22 @@ impl Session {
 
     /// The page is the PromptDialog the probe measured (Y67CloseSaveError.al:9117 page "LT Y67 CS R2 Prompt"): a temporary
     /// source table and one field in `area(Prompt)`, no page extension. Another layout fails in BC with an exception of the client.
-    fn prompt_layout_measured(&self, object: usize) -> bool {
+    fn prompt_layout_measured(&self, st: &St, object: usize) -> bool {
         let engine = self.engine();
         let page = engine.program.objects[object].page.as_ref();
+        // The prompt control shows the field the cell writes: the first field of the source table outside its primary key.
+        let table = self.page_rec(st).borrow().table as usize;
+        let first_outside = engine.program.objects[table]
+            .table
+            .as_ref()
+            .and_then(|t| (0..t.fields.len()).find(|p| !t.keys[0].contains(p)));
         self.source_temporary(object)
             && page.is_some_and(|p| {
                 p.extensions.is_empty()
                     && matches!(p.prompt_controls.as_slice(), [n]
-                        if p.controls.iter().any(|c| c.name == *n && c.kind == ir::ControlKind::Field))
+                        if p.controls.iter().any(|c| c.name == *n
+                            && c.kind == ir::ControlKind::Field
+                            && matches!(c.binding, ir::Binding::Field(pos) if first_outside == Some(pos))))
             })
     }
 
@@ -583,8 +637,18 @@ impl Session {
     /// SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
     pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_swallowed_part_insert(&c.page, None)?;
-        let measured_call = matches!(method.method(), PageMethod::Value | PageMethod::SetValue)
-            && matches!(c.target, ControlTarget::Control(idx) if self.control_runs_no_validate(&c.page, idx));
+        // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
+        // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
+        let measured_call = match (method.method(), &c.target) {
+            (PageMethod::Value, ControlTarget::Control(idx)) => self.control_runs_no_validate(&c.page, *idx),
+            (PageMethod::Editable, _) => true,
+            (PageMethod::SetValue, ControlTarget::Control(idx)) => {
+                self.control_runs_no_validate(&c.page, *idx)
+                    && (!c.page.borrow().close.save_failed_assumed()
+                        || c.page.borrow_mut().close.take_assumed_correction(*idx))
+            }
+            _ => false,
+        };
         if !measured_call {
             self.forget_assumed_failed_save(&c.page);
         }
@@ -594,7 +658,11 @@ impl Session {
             };
             let set_value_pinned =
                 self.control_runs_no_validate(&c.page, idx) && !c.page.borrow().close.save_failed_at_set_value();
-            if !(method.method() == PageMethod::Value || method.method() == PageMethod::SetValue && set_value_pinned) {
+            let assumed_read = method.method() == PageMethod::Editable && c.page.borrow().close.save_failed_assumed();
+            if !(method.method() == PageMethod::Value
+                || method.method() == PageMethod::SetValue && set_value_pinned
+                || assumed_read)
+            {
                 return unsupported(format!(
                     "TestField.{} on a page whose save failed at TestPage.Close() (not pinned)",
                     method.method()

@@ -1621,6 +1621,7 @@ impl Session {
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         s.opened_in = now.1;
+        s.new_denied_by_rule = false;
         if s.close.save_failed_assumed() {
             s.close.save_failure_cleared();
         }
