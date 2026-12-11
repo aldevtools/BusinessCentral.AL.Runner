@@ -824,6 +824,29 @@ codeunit 53099 "NB7 Help"
         exit(Result);
     end;
 
+    /// Two drafts on one List: the first lookup raised in its handler (the mark of that lookup belongs to the first draft), New()
+    /// stores the first draft, and the insert of the second draft raises when the List closes.
+    procedure RunTwoDrafts(): Text
+    var
+        L: TestPage "NB7 List";
+        Result: Text;
+    begin
+        Setup('pnew', 2, '', 4, 'none', 'none');
+        L.OpenEdit();
+        L.New();
+        L."Code".SetValue('R9');
+        asserterror L.Ref.Lookup();
+        Result := 'lookup=' + GetLastErrorCode() + ' ' + Cfg.Take() + '| ';
+        ClearLastError();
+        L.New();
+        L."Code".SetValue('R8');
+        Cfg.Set('insrec', 'list', 0);
+        asserterror L.Close();
+        Result += 'close=' + GetLastErrorCode() + ' ' + GetLastErrorText() + '| ' + RowsText();
+        Cfg.Quiet();
+        exit(Result);
+    end;
+
     /// A lookup from a new row that is expected to raise, then one more step on the origin List. Kind: pnew, pnew_failins (the
     /// plain origin; name FAILINS typed first), tnew (the switched bare origin). After: value, close, setvalue, next, end (the
     /// test ends with the List open).

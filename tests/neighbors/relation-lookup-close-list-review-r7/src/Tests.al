@@ -3771,3 +3771,26 @@ codeunit 53376 "NB7 T176"
         Handlers.ModalP(P);
     end;
 }
+
+codeunit 53377 "NB7 T177"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_TwoDrafts_FirstLookupRaised_SecondInsertRaises()
+    begin
+        Error('OBS %1', Help.RunTwoDrafts());
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}

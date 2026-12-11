@@ -155,3 +155,4 @@ NB7 T173::P_View2_GoToSecond_ReadCode_Returns	REFUSED The test result of an erro
 NB7 T174::P_Edit2_ModifiedThenGoToSecondCancel	REFUSED a TableRelation lookup from a List closed after the handler changed a related row
 NB7 T175::P_Edit2_OkThenFirstDeleted	ASSUMED relation-lookup-close-list (keeps the earlier path result: OK writes C1, which the handler then deleted)
 NB7 T176::P_Edit2_GoToFirst_ReadCode_Ok	REFUSED a TableRelation lookup from a List, closed after a call the cells do not make
+NB7 T177::P_TwoDrafts_FirstLookupRaised_SecondInsertRaises	ASSUMED relation-lookup-close-list (a second draft whose insert raises at the Close, after a first lookup whose handler raised: the marks of the first lookup are cleared by New())
