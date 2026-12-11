@@ -173,14 +173,83 @@ codeunit 62990 T
     end;
 }"#;
 
-/// Several extensions in one of two apps without a path: the corpus pin measures one extension per app only, so main's
-/// answer stays, flagged (assumption `report-ext-independent-app-order`), where the app names sort as the app ids.
+const TEST_SEVERAL_THREE: &str = r#"
+codeunit 62991 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'B1:beforepredataitem;B2:beforepredataitem;D:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;B1:afteraftergetrecord;B2:afteraftergetrecord;D:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+const TEST_HOLDER: &str = r#"
+codeunit 62992 T
+{
+    Subtype = Test;
+    [Test] procedure Run()
+    var R: Record "XO Row"; Log: Codeunit "XO Log"; Rep: Report "XO Report"; Got: Text;
+    begin
+        R.Id := 1; R.Insert();
+        Log.Take();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Got := Log.Take();
+        if Got <> 'A1:beforepredataitem;B1:beforepredataitem;M:beforepredataitem;base:predataitem;base:aftergetrecord;A1:afteraftergetrecord;B1:afteraftergetrecord;M:afteraftergetrecord;' then
+            Error('order: %1', Got);
+    end;
+}"#;
+
+/// Several extensions in one of two apps without a path: the open probe (SeveralExtensionsOrder.al TwoApps_*) measures the
+/// app id order whatever the names; a flagged pass (assumption `report-ext-independent-app-order`).
 #[test]
-fn several_extensions_in_one_of_two_apps_without_a_path_stay_a_flagged_pass() {
+fn several_extensions_in_one_of_two_apps_without_a_path_are_a_flagged_pass() {
     let a = BASE.to_string();
     // B (app1) holds two extensions, M (app2) one with the lowest object id.
     let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
     let m = format!("{}{TEST_SEVERAL}", ext(62930, "M"));
+    for names in [["app0", "app1", "app2"], ["base", "zulu", "alpha"]] {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
+        assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)], "{names:?}");
+        assert_eq!(
+            hits,
+            vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])],
+            "{names:?}"
+        );
+    }
+}
+
+/// Three apps without a path where one holds several extensions: the same app id order (SeveralExtensionsOrder.al ThreeApps_*).
+#[test]
+fn several_extensions_in_one_of_three_apps_without_a_path_are_a_flagged_pass() {
+    let a = BASE.to_string();
+    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
+    let d = ext(62950, "D");
+    let m = format!("{}{TEST_SEVERAL_THREE}", ext(62930, "M"));
+    let names: Vec<String> = ["app0", "app1", "app2", "app3"].iter().map(|n| n.to_string()).collect();
+    let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&d, &[0]), (&m, &[0])], &names);
+    assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
+    assert_eq!(
+        hits,
+        vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
+    );
+}
+
+/// The app that holds the report's extensions applies first, the apps that depend on it and not on each other follow by app id
+/// (SeveralExtensionsOrder.al DependencyPath_A2B2D1_*); a dependent app's extension with a lower object id than the holder's stays refused.
+#[test]
+fn a_holder_app_applies_first_then_the_independent_dependents() {
+    let a = format!("{BASE}{}", ext(62925, "A1"));
+    let b = ext(62940, "B1");
+    let m = format!("{}{TEST_HOLDER}", ext(62945, "M"));
     let names: Vec<String> = ["app0", "app1", "app2"].iter().map(|n| n.to_string()).collect();
     let (o, hits) = run_marked(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
     assert_eq!(o, vec![("Run".to_string(), Outcome::Pass)]);
@@ -188,24 +257,8 @@ fn several_extensions_in_one_of_two_apps_without_a_path_stay_a_flagged_pass() {
         hits,
         vec![("Run".to_string(), vec![Assumption::ReportExtIndependentAppOrder])]
     );
-    // App names against the app ids: refused, as before the pin.
-    let names: Vec<String> = ["base", "zulu", "alpha"].iter().map(|n| n.to_string()).collect();
+    let b = ext(62920, "B1");
     let o = run_named(&[(&a, &[]), (&b, &[0]), (&m, &[0])], &names);
-    assert!(
-        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
-        "{o:?}"
-    );
-}
-
-/// Three apps without a path where one holds several extensions: refused, as before the pin.
-#[test]
-fn several_extensions_in_one_of_three_apps_without_a_path_stay_refused() {
-    let a = BASE.to_string();
-    let b = format!("{}{}", ext(62940, "B2"), ext(62935, "B1"));
-    let d = ext(62950, "D");
-    let m = format!("{}{TEST_SEVERAL}", ext(62930, "M"));
-    let names: Vec<String> = ["app0", "app1", "app2", "app3"].iter().map(|n| n.to_string()).collect();
-    let o = run_named(&[(&a, &[]), (&b, &[0]), (&d, &[0]), (&m, &[0])], &names);
     assert!(
         matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("not pinned")),
         "{o:?}"
