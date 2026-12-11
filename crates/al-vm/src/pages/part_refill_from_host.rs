@@ -26,8 +26,9 @@
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
 //! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
 //! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cell
-//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the
-//! host's OnAfterGetRecord, before the move reads its parts (`refill_part_after_host_read`).
+//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the host's OnAfterGetRecord,
+//! before the move reads its parts, as the read's asks and its write to the part's rows decide (probe PRs 2126 and 2146;
+//! `refill_part_after_host_read`).
 //!
 //! Entry points: `note_part_update_in_host_validate` (by `pageops.rs` `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
@@ -298,9 +299,9 @@ impl Session {
                 .map(|(_, save)| *save)
                 .collect();
             // The asks of the move's own read, on the part as the cells left it: one `Update(false)`
-            // (`OpenEdit_HostNextTwice_ThenClose`); one, two or three `Update(false)` or `Update(true)`, with the part's
-            // rows emptied or kept and the part on its open row or moved by its Next, refill once per host read on each
-            // move the cells made (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al
+            // (`OpenEdit_HostNextTwice_ThenClose`); one, two or three `Update(false)` or `Update(true)`, with the
+            // part's rows emptied or kept and the part on its open row or moved by its Next, refill once per host read
+            // on each move the cells made (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al
             // `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`, `..KeepsRows` `Next`
             // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`; probe PR 2146
             // pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported major,
@@ -308,14 +309,15 @@ impl Session {
             // `OpenEdit_HostGoToRecordSecondRow_AsksThreeUpdateTrue_ThenClose` `GoToRecord(B)`
             // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`,
             // `OpenEdit_PartNextThenHostNext_AsksTwoUpdateTrue_KeepsRows_ThenClose` `Next`
-            // `Yes|B|31|U(G);R31;F(=>)=Y:31;W31;`, `close` `R31;`). How many asks is no shape. Asks that mix `Update(true)`
-            // and `Update(false)` were not measured: main's path runs (the move's reads of its parts read the part as on
-            // main). With no ask, a read that kept the part's rows reads nothing of the part on each supported major, and
-            // the move's reads of its parts leave it alone too (probe PR 2146
-            // `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)` `Yes|B|30|U(G);U(G);`,
-            // `close` `R30;`); one that emptied them refills it or reads nothing as the major decides
-            // (`al_version::host_move_refills_emptied_part`, probe PR 2126 `..AsksNoUpdate`, probe PR 2146
-            // `OpenEdit_<move>_AsksNoUpdate_ThenClose`). Any other write to the part's rows was not measured.
+            // `Yes|B|31|U(G);R31;F(=>)=Y:31;W31;`, `close` `R31;`). How many asks is no shape. Asks that mix
+            // `Update(true)` and `Update(false)` were not measured (no cell's procedure makes them): main's path runs,
+            // and the move's reads of its parts read the part as on main. With no ask, a read that kept the part's rows
+            // reads nothing of the part on each supported major, and the move's reads of its parts leave it alone too
+            // (probe PR 2146 `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)`
+            // `Yes|B|30|U(G);U(G);`, `close` `R30;`); one that emptied them refills it or reads nothing as the major
+            // decides (`al_version::host_move_refills_emptied_part`, probe PR 2126 `..AsksNoUpdate`, probe PR 2146
+            // `OpenEdit_<move>_AsksNoUpdate_ThenClose`). Any other write to the part's rows (no cell's procedure makes
+            // one) was not measured either.
             let rows = self.part_rows_since(part, before.iter().find(|(i, _)| i == idx).map(|(_, mark)| *mark));
             let refills = match (&asks[..], rows) {
                 (_, PartRows::Written) => None,
