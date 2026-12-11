@@ -171,8 +171,8 @@ fn a_removed_extension_field_leaves_the_other_tables_extension_field() {
     assert!(take_hits().contains(&Assumption::TransferFieldsRemovedTextCode));
 }
 
-/// An Integer or Date target, a removed field of another app than the target's, a Code[10] source into a Code[20] target (the
-/// shape of al-runner issue 10194) and a temporary source with other than the default arguments: cells the probe did not
+/// An Integer or Date target, a removed field of another app than the target's, a Code[10] source into a Code[20] target between
+/// own tables (not the Customer and Contact extension pair, which is the shape of al-runner issue 10194 and is served) and a temporary source with other than the default arguments: cells the probe did not
 /// measure, refused as on main (Integer and Date by main's type check, before the removed-field one).
 #[test]
 fn an_unmeasured_cell_is_refused() {
