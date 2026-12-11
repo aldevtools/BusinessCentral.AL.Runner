@@ -1464,6 +1464,41 @@ codeunit 62663 "NB HM Shape Tests"
         Host.Close();
         Error('new %1|%2', Seen, Parent.Count());
     end;
+    [Test]
+    procedure List_NewBlankWriteFirstFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 51 with a SetValue that writes the blank value the new row already held.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue('');
+        Seen := Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
+
+    [Test]
+    procedure List_NewBlankWriteClose()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 51's SetValue writing the blank value the new row already held, then Close.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Host.ParentCode.SetValue('');
+        Seen := Log.Take();
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
+    end;
 }
 
 codeunit 62664 "NB HM Sub Tests"

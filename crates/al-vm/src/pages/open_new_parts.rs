@@ -101,13 +101,13 @@ impl Session {
             // FSP_List_NewDirtyFirst `first ok` Yes, `first log` empty, `first row` 0, `first code` NEW, `rows` 4: the First
             // stores the changed new row, which sorts first, and nothing runs; `first2` the same.
             Some([Write(c), Page(First)])
-                if list && dirty && from_open && self.non_key_write(st, *c)? && self.cells_rows(st, !new_row)? =>
+                if list && dirty && from_open && self.measured_write(st, *c)? && self.cells_rows(st, !new_row)? =>
             {
                 self.store_new_row(st)?;
                 OpenNewAnswer::Yes
             }
             Some([Write(c), Page(First), Page(First)])
-                if list && !dirty && from_open && self.non_key_write(st, *c)? && self.cells_rows(st, true)? =>
+                if list && !dirty && from_open && self.measured_write(st, *c)? && self.cells_rows(st, true)? =>
             {
                 OpenNewAnswer::Yes
             }
@@ -117,14 +117,25 @@ impl Session {
         Ok(Some(answer))
     }
 
-    /// The control at `control` of `st` is bound to a field outside the primary key (on the cells' List host, ParentCode:
-    /// FSP_List_NewDirtyFirst).
-    fn non_key_write(&mut self, st: &St, control: usize) -> Result<bool, Signal> {
+    /// The test's SetValue on the control at `control` of `st` is the write cell 51 measures: on a field outside the primary
+    /// key, from the blank value the new row held to a value that is not blank (FSP_List_NewDirtyFirst writes 'NEW' to the
+    /// blank ParentCode). The value before is the fresh row's: the cells' pages and table set no field of the new row, and
+    /// this SetValue is the only change the test made (`test_calls_but_reads`). Any other write keeps main's answer.
+    fn measured_write(&mut self, st: &St, control: usize) -> Result<bool, Signal> {
         let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[control].binding else {
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        Ok(!self.table(&rec)?.keys[0].contains(&pos))
+        let table = rec.borrow().table as usize;
+        if self.table(&rec)?.keys[0].contains(&pos) {
+            return Ok(false);
+        }
+        let blank = self.initial_fields(table)[pos].clone();
+        let written = rec.borrow().fields[pos].clone();
+        Ok(!Self::same_values(
+            std::slice::from_ref(&written),
+            std::slice::from_ref(&blank),
+        ))
     }
 
     /// The test made no call on a part of `st` but reads: on the Card and Document host a read of a part field is what stores
@@ -169,7 +180,7 @@ impl Session {
     /// the cells store it: only its linked parts read again, the parts without a link keep their rows and run nothing. On the
     /// Card and Document host by a read of a part field after one Last (FSP_Card_NewLastStays, FSP_Doc_NewLastStays `last2
     /// log` empty), on the ListPlus host by the First after two Lasts (FSP_ListPlus_NewLastStays `first log`
-    /// `H.AGR0;H.AGCR0;`), on the List host by a SetValue on a field outside the key or the First after it
+    /// `H.AGR0;H.AGCR0;`), on the List host by the SetValue cell 51 measures (`measured_write`) or the First after it
     /// (FSP_List_NewDirtyFirst `setvalue log`, `first log` empty).
     pub(super) fn open_new_store_reads_linked_only(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.open_new_host(st) || !st.borrow().draft_from_open || !self.parts_only_read(st) {
@@ -181,7 +192,7 @@ impl Session {
         let measured = match (self.cells_host(st), calls.as_deref()) {
             (Some(CellsHost::Card | CellsHost::Document), Some([Page(Last)]))
             | (Some(CellsHost::ListPlus), Some([Page(Last), Page(Last), Page(First)])) => true,
-            (Some(CellsHost::List), Some([Write(c)] | [Write(c), Page(First)])) => self.non_key_write(st, *c)?,
+            (Some(CellsHost::List), Some([Write(c)] | [Write(c), Page(First)])) => self.measured_write(st, *c)?,
             _ => false,
         } && self.cells_rows(st, true)?;
         if measured {
