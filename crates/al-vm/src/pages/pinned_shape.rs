@@ -467,7 +467,7 @@ impl Session {
     /// - the host: a top-level page of `pin.host_type` that declares no property but the plain ones and no trigger outside
     ///   `pin.host_triggers`; its controls are fields of Rec without a trigger, groups and this one part (other parts with
     ///   `pin.sibling_parts`);
-    /// - the part: a ListPart (with `pin.card_part` also a CardPart) that declares no property outside `pin.part_properties` and no trigger outside
+    /// - the part: a ListPart (with `pin.card_part` also a CardPart) with a SourceTable that declares no property outside `pin.part_properties` and no trigger outside
     ///   `pin.part_triggers`; its controls are a repeater and fields of Rec without a trigger (with
     ///   `pin.part_variable_controls` also page variables, with `pin.part_variable_validate` an OnValidate trigger on them,
     ///   with `pin.part_expression_controls` also expressions);
@@ -502,7 +502,9 @@ impl Session {
             });
         let part_page = page_of(&engine, part);
         let part_type_ok = |t: &str| t == "listpart" || (pin.card_part && t == "cardpart");
-        let part_ok = matches!(page_type(part), Some(ir::PageType::Other(t)) if part_type_ok(&t))
+        // A part page without a SourceTable has no Rec to read below (al-runner PR 10508 review round 7 H1).
+        let part_ok = self.has_source(part)
+            && matches!(page_type(part), Some(ir::PageType::Other(t)) if part_type_ok(&t))
             && declares_within(part, pin.part_triggers, pin.part_properties)
             && part_page.controls.iter().all(|c| match c.kind {
                 ir::ControlKind::Repeater => true,
