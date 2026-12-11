@@ -754,7 +754,7 @@ impl SqlCounters {
             // `sql-setup-ask-read-permission`).
             if counter == SqlCounter::RowsRead
                 && e.assume.contains(&Assumption::SqlSetupAskReadPermission)
-                && !ask_pinned(e, counter)
+                && !ask_pinned(seg, e, counter)
             {
                 return None;
             }
@@ -770,7 +770,7 @@ impl SqlCounters {
         }
         let mut on_value = SqlAssumed::default();
         let marks = seg.iter().flat_map(|e| {
-            let pinned = ask_pinned(e, counter);
+            let pinned = ask_pinned(seg, e, counter);
             e.assume.iter().copied().filter(move |&a| !(pinned && a == Assumption::SqlSetupAskReadPermission))
         });
         for a in marks.chain(assumed) {
@@ -1127,25 +1127,36 @@ fn step_len(evs: &[Event], want: Kind) -> Option<usize> {
 /// SkSqlBudget.al:742-762 (TX: 1 and 3) and :547-571 (TW: 10).
 const LOOP_ROWS: [usize; 6] = [1, 2, 3, 5, 10, 20];
 
-/// Whether the cost of `e` for `counter` is pinned although XApp A's setup ask subscribers ran `ReadPermission` in the ask
-/// it raised (the part of assumption `sql-setup-ask-read-permission` that corpus PR 1571 pinned, merged into the pin). Both
-/// shapes ran in a test codeunit with `TestPermissions = Disabled` (SkSqlBudget.al:366) of tests/al-language, which depends
-/// on tests/al-language-xapp-a (app.json):
+/// Whether the cost of `e` of segment `seg` for `counter` is pinned although XApp A's setup ask subscribers ran
+/// `ReadPermission` in the ask it raised (the part of assumption `sql-setup-ask-read-permission` that corpus PR 1571 pinned,
+/// merged into the pin). Both shapes ran in a test codeunit with `TestPermissions = Disabled` (SkSqlBudget.al:366) of
+/// tests/al-language, which depends on tests/al-language-xapp-a (app.json):
 /// - the statements of the first Insert into a table after a Commit: 1 ("plain first"), and at least 2 with OnDatabaseInsert
 ///   enabled ("gt first >= 2"), corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, SkSqlBudget.al:439;
-/// - both counters of the first Insert(true) into a table with an AutoIncrement field, one statement more than a later
-///   one (2/1): only the sum of five FindFirst and Inserts, 11/5, is measured, corpus:"LT SZ Sql Budget"/TW_FindFirstOrInsert_Counts,
-///   SkSqlBudget.al:600-625; the split stays assumption `sql-autoincrement-insert-cost`.
+/// - both counters of the first Insert(true) into an AutoIncrement table, in the loop whose sum is measured ([`tw_loop`]).
 ///
-/// The rows read of any other method, other methods and other permission states keep the assumption.
-fn ask_pinned(e: &Event, counter: SqlCounter) -> bool {
+/// The rows read of any other method, other segments and other permission states keep the assumption.
+fn ask_pinned(seg: &[Event], e: &Event, counter: SqlCounter) -> bool {
     e.ask_pinned
         && e.kind == Kind::Insert
         && match e.cost {
             Cost::Statements(1) | Cost::StatementsAtLeast(2) => counter == SqlCounter::Statements,
-            Cost::Exact(2, 1) => e.assume.contains(&Assumption::SqlAutoincrementInsertCost),
+            Cost::Exact(2, 1) => tw_loop(seg),
             _ => false,
         }
+}
+
+/// The segment of corpus:"LT SZ Sql Budget"/TW_FindFirstOrInsert_Counts, SkSqlBudget.al:600-625 (BuildPath :939-947): five times
+/// a FindFirst that finds nothing and an Insert(true) into the AutoIncrement table, 11 statements and 5 rows read together
+/// with the setup ask of the first Insert. Only the sum is measured; the split stays assumption `sql-autoincrement-insert-cost`.
+fn tw_loop(seg: &[Event]) -> bool {
+    let costed: Vec<&Event> = seg.iter().filter(|e| e.cost != Cost::Exact(0, 0)).collect();
+    costed.len() == 10
+        && costed.iter().enumerate().all(|(i, e)| match (i % 2, e.kind, e.cost) {
+            (0, Kind::FindFirst, Cost::Exact(1, 0)) => !e.ok,
+            (1, Kind::Insert, Cost::Exact(s, 1)) => s == if i == 1 { 2 } else { 1 },
+            _ => false,
+        })
 }
 
 /// Checks the FindSet loops over database tables in a segment sized by the buffer rule, whose methods `read_cost` costs one by

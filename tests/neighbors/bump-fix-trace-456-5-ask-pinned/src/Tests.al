@@ -41,7 +41,7 @@ codeunit 52057 "NB5 Ask Tests"
             Error('at least two');
     end;
 
-    // The first Insert(true) into an AutoIncrement table, both counters (the sum of SkSqlBudget.al:600 is 11/5).
+    // Neighbor: one first Insert(true) into an AutoIncrement table, both counters: only the sum of the loop below is measured (refused on main and head).
     [Test]
     procedure FirstAutoIncrementInsertBothCounters()
     var
@@ -51,6 +51,26 @@ codeunit 52057 "NB5 Ask Tests"
         R.Insert(true);
         if Format(SessionInformation.SqlStatementsExecuted() - Stmts) + '/' + Format(SessionInformation.SqlRowsRead() - Rows) <> '2/1' then
             Error('both counters');
+    end;
+
+    // The loop of SkSqlBudget.al:600-625: five times a FindFirst that finds nothing and an Insert(true), 11/5 together.
+    [Test]
+    procedure AutoIncrementLoopSum()
+    var
+        R: Record "NB5 Auto Loop";
+        i: Integer;
+    begin
+        Mark();
+        for i := 1 to 5 do begin
+            R.SetRange(Name, 'n' + Format(i));
+            if not R.FindFirst() then begin
+                R.Init();
+                R.Name := 'n' + Format(i);
+                R.Insert(true);
+            end;
+        end;
+        if Format(SessionInformation.SqlStatementsExecuted() - Stmts) + '/' + Format(SessionInformation.SqlRowsRead() - Rows) <> '11/5' then
+            Error('loop');
     end;
 
     // Neighbor: the rows read across a plain first Insert keep the assumption (refused on main and head).
