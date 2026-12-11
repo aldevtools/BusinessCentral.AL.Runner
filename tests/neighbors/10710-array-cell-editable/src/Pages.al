@@ -254,3 +254,48 @@ page 51265 "NAE Shown Host"
     PageType = Card;
     layout { area(Content) { part(Cells; "NAE Cells") { Visible = true; } } }
 }
+
+// Review round 2: shapes the head refuses. A part whose OnInit sets CurrPage.Editable, a Card that says Editable = false
+// opened with OpenNew, and parts on a host with a SourceTable, with a SubPageLink, and inside a group.
+page 51266 "NAE Init Cells"
+{
+    PageType = ListPart;
+    SourceTable = "NAE Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    trigger OnInit()
+    begin
+        CurrPage.Editable(false);
+    end;
+    var DecData: array[3] of Decimal;
+}
+
+page 51267 "NAE Init Cells Host"
+{
+    PageType = Card;
+    layout { area(Content) { part(Cells; "NAE Init Cells") { } } }
+}
+
+page 51268 "NAE RO Insert Card"
+{
+    PageType = Card;
+    SourceTable = "NAE Row";
+    Editable = false;
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    var DecData: array[3] of Decimal;
+}
+
+page 51269 "NAE Other Hosts"
+{
+    PageType = Card;
+    SourceTable = "NAE Row";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            part(Cells; "NAE Cells") { }
+            part(Linked; "NAE Cells") { SubPageLink = "No." = field("No."); }
+            group(G) { part(Grouped; "NAE Cells") { } }
+        }
+    }
+}

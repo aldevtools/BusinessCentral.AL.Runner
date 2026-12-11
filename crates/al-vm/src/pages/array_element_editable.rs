@@ -8,23 +8,26 @@
 //! it measured, each by equality:
 //! - the element's type: Decimal, Integer, Text, Code, Boolean, Date or Option (`OpenEdit_CardHost_ListPartCells`,
 //!   `OpenView_CardHost_ListPartCells`);
-//! - the page, by OpenEdit and by OpenView: a ListPart or a CardPart shown by a Card that is no part and does not say
-//!   `Editable = false` (`*_CardHost_ListPartCells`, `*_CardHost_ListPartSecondRow`, `*_CardHost_CardPartCells`,
+//! - the page, by OpenEdit and by OpenView: a ListPart or a CardPart shown by a Card that is no part, has no source table and
+//!   does not say `Editable = false` (`*_CardHost_ListPartCells`, `*_CardHost_ListPartSecondRow`, `*_CardHost_CardPartCells`,
 //!   `*_CardHost_PartControlEditableFalse`, `*_CardHost_PartControlEditableVariableTrue`, `*_CardHost_ReadOnlyRepeaterCells`),
 //!   or a Card or a List that is no part (`*_CardOwnCells`, `*_SourceCardOwnCells`, `*_ReadOnlyCardHost_OwnCells`,
 //!   `*_ListPageCells`, `*_ReadOnlyListPageCells`);
 //! - the row: a stored row, none (an empty table: `*_CardHost_ListPartEmpty`, `*_CardHost_CardPartEmpty`, `*_ListPageEmpty`,
 //!   `*_SourceCardEmpty`, `*_InsertListEmpty`, `*_CardHost_InsertListPartEmpty`, `*_InsertCardEmpty`), or a row not stored
-//!   yet: the new line of a List and of a ListPart after New() by OpenEdit (`OpenEdit_InsertList_NewLine`,
-//!   `OpenEdit_CardHost_InsertListPartNewLine`), a Card's new record after New() by OpenEdit and by OpenNew
-//!   (`OpenEdit_InsertCard_New`, `OpenNew_InsertCard`);
+//!   yet: the line a New() call started on a List and on a ListPart by OpenEdit (`OpenEdit_InsertList_NewLine`,
+//!   `OpenEdit_CardHost_InsertListPartNewLine`), a Card's new record after New() by OpenEdit (`OpenEdit_InsertCard_New`) and
+//!   the unsaved record of OpenNew of a Card over a table (`OpenNew_InsertCard`); not the new line reached by Next() or left
+//!   by a filter, not in a page that says `Editable = false`;
 //! - the route: the test's own OpenEdit or OpenView of that Card or List, or its OpenNew of a Card, its mode not switched
 //!   since, not in lookup mode;
-//! - the part control: no Visible or an expression for it, false or true (`*_PartControlHiddenVar`, `*_PartControlShownVar`;
-//!   `Visible = false` hides the part from the TestPage, `*_PartControlHiddenLit`); its Enabled is `part_field_gate`'s
-//!   (`*_PartControlEnabledLit`, `*_PartControlEnabledVar`);
-//! - page code: no `CurrPage.Editable` assignment, except `CurrPage.Editable(false)` in OnOpenPage of a Card that is no part
-//!   (`*_CurrPageEditableFalseCard`); no page extension of the page or its host.
+//! - the part control: directly in the host's area (no group around it), no property but ApplicationArea, Editable, Enabled
+//!   (`part_field_gate`'s: `*_PartControlEnabledLit`, `*_PartControlEnabledVar`) and a Visible expression, false or true
+//!   (`*_PartControlHiddenVar`, `*_PartControlShownVar`; `Visible = false` hides the part from the TestPage,
+//!   `*_PartControlHiddenLit`); no SubPageLink, SubPageView or Provider;
+//! - page code: no `CurrPage.Editable` assignment (in OnInit, a part's included, in OnOpenPage, after the open), except
+//!   `CurrPage.Editable(false)` in OnOpenPage of a Card that is no part (`*_CurrPageEditableFalseCard`); no page extension of
+//!   the page or its host.
 //!
 //! Measured and refused: a part of a Card that says `Editable = false` reads No for both cells
 //! (`*_ReadOnlyCardHost_PartCells`), where the plain-variable path answers Yes (al-runner issue 10726); the element refuses
@@ -77,8 +80,9 @@ impl Session {
         }
     }
 
-    /// The page, row and route facts of the module header: a ListPart or CardPart shown by a Card the test opened, neither of
-    /// them read-only by its own property or page code, or a Card or List the test opened; no page extension on either page.
+    /// The page, row and route facts of the module header: a ListPart or CardPart shown by a Card without a source table the
+    /// test opened, neither of them read-only by its own property or page code, or a Card or List the test opened; no page
+    /// extension on either page.
     fn array_element_state_measured(&self, st: &St) -> bool {
         let facts = &self.engine.object_facts;
         let page_type = facts[st.borrow().object as usize].page_type_lower();
@@ -87,49 +91,85 @@ impl Session {
             return false;
         }
         let draft = st.borrow().draft;
+        // A row not stored yet is measured as the line a `New()` call started (`*_NewLine`, `OpenEdit_InsertCard_New`), as the
+        // new line of a page over an empty table (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`) and as
+        // OpenNew's record (`OpenNew_InsertCard`); `Next()` onto the new line, a filter that leaves no row and a saved OpenNew
+        // record are not.
+        let new_line_measured = !draft || st.borrow().new_by_call || self.source_table_empty(st);
         match host {
             Some((Some(host), part)) => {
                 let host_type = facts[host.borrow().object as usize].page_type_lower();
                 matches!(page_type, "listpart" | "cardpart")
                     && host_type == "card"
+                    && self.page_source_table(&host).is_none()
                     && Self::opened_by_test_for_edit_or_view(&host.borrow())
-                    && (!draft || (page_type == "listpart" && host.borrow().test_open_edit()))
+                    && (!draft || (page_type == "listpart" && new_line_measured && host.borrow().test_open_edit()))
                     && Self::editable_code_measured(&st.borrow(), false)
                     && !st.borrow().lookup
                     && Self::editable_code_measured(&host.borrow(), false)
                     && !self.says_editable_false(&host)
                     && !self.page_extended(host.borrow().object as usize)
-                    && self.part_visible_measured(&host, part)
+                    && self.part_control_measured(&host, part)
             }
             Some((None, _)) => false,
             None => {
                 let s = st.borrow();
                 let card = page_type == "card";
+                let open_new = card && Self::opened_by_test_for_new(&s);
+                let row = if open_new {
+                    draft && s.draft_from_open && self.page_source_table(st).is_some()
+                } else {
+                    !draft || (new_line_measured && s.mode == PageMode::Edit)
+                };
                 matches!(page_type, "card" | "list")
-                    && (Self::opened_by_test_for_edit_or_view(&s) || (card && Self::opened_by_test_for_new(&s)))
-                    && (!draft || s.mode != PageMode::View)
+                    && (Self::opened_by_test_for_edit_or_view(&s) || open_new)
+                    && row
+                    && !(draft && self.says_editable_false(st))
                     && Self::editable_code_measured(&s, card)
                     && !self.is_request_page(st)
             }
         }
     }
 
+    /// The page's source table, not temporary, holds no row at all, whatever the page's filters (the `*Empty` cells empty the
+    /// table); a filter that leaves no row of a table that has some is not measured.
+    fn source_table_empty(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        if rec.borrow().temporary {
+            return false;
+        }
+        let (Ok(t), Some(_)) = (self.table(&rec), self.page_source_table(st)) else {
+            return false;
+        };
+        let Ok(cx) = self.cx_for(&rec, &t) else {
+            return false;
+        };
+        self.store.count(&cx, &t, &[]).ok() == Some(0)
+    }
+
     /// Page code assigned `CurrPage.Editable` only as the probe measured: never, or (`open_page_false`, a Card that is no part)
-    /// once, to false, in OnOpenPage (`*_CurrPageEditableFalseCard`). An assignment in OnInit, after the open or to true is
-    /// not measured.
+    /// once, to false, in OnOpenPage (`*_CurrPageEditableFalseCard`). An assignment in OnInit (a part's OnInit runs before the
+    /// part opens and leaves `editable_preset`), after the open or to true is not measured.
     fn editable_code_measured(s: &PageState, open_page_false: bool) -> bool {
-        !s.editable_set_after_open
+        s.editable_preset.is_none()
+            && !s.editable_set_after_open
             && (s.open_editable == OpenEditable::Unset
                 || (open_page_false && s.open_editable == OpenEditable::InOpenPage(false)))
     }
 
-    /// The host's part control `part` says nothing about Visible or has an expression for it (measured false and true); a
-    /// literal is not measured (`Visible = false` hides the part from the TestPage).
-    fn part_visible_measured(&self, host: &St, part: usize) -> bool {
-        !matches!(
-            page_of(&self.engine(), host).controls[part].prop("visible"),
-            Some(ir::PropVal::Lit(_))
-        )
+    /// The host's part control `part` is as the cells have it: directly in the host's area, no group around it, and no property
+    /// but ApplicationArea, Editable, Enabled (both `part_field_gate`'s) and a Visible expression (measured false and true,
+    /// `*_PartControlHiddenVar`, `*_PartControlShownVar`). A SubPageLink, SubPageView or Provider, a group around the part and a
+    /// literal Visible are not measured (`Visible = false` hides the part from the TestPage, `*_PartControlHiddenLit`).
+    fn part_control_measured(&self, host: &St, part: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, host).controls[part];
+        control.parent.is_none()
+            && control.props.iter().all(|(name, value)| match name.as_str() {
+                "applicationarea" | "editable" | "enabled" => true,
+                "visible" => !matches!(value, ir::PropVal::Lit(_)),
+                _ => false,
+            })
     }
 
     /// The test's own OpenEdit or OpenView of a page that is no part, its mode not switched since, not in lookup mode.

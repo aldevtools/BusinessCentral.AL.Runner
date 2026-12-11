@@ -511,6 +511,80 @@ codeunit 51261 "NAE Refused Tests"
         P.Close();
     end;
 
+    [Test]
+    procedure InitPart_ListPart_Dec()
+    var
+        P: TestPage "NAE Init Cells Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('InitPart_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_NextOntoNewLine()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_NextOntoNewLine: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ReadOnlyCard_Dec_OpenNew()
+    var
+        P: TestPage "NAE RO Insert Card";
+    begin
+        DeleteRows();
+        P.OpenNew();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('ReadOnlyCard_Dec_OpenNew: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure SourceHost_ListPart_Dec()
+    var
+        P: TestPage "NAE Other Hosts";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('SourceHost_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure LinkedPart_ListPart_Dec()
+    var
+        P: TestPage "NAE Other Hosts";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Linked.Dec.Editable()) <> 'Yes' then
+            Error('LinkedPart_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Linked.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure GroupedPart_ListPart_Dec()
+    var
+        P: TestPage "NAE Other Hosts";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Grouped.Dec.Editable()) <> 'Yes' then
+            Error('GroupedPart_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Grouped.Dec.Editable()));
+        P.Close();
+    end;
+
     local procedure InsertRow()
     var
         Row: Record "NAE Row";
@@ -518,5 +592,12 @@ codeunit 51261 "NAE Refused Tests"
         Row.DeleteAll();
         Row."No." := 'C1';
         Row.Insert();
+    end;
+
+    local procedure DeleteRows()
+    var
+        Row: Record "NAE Row";
+    begin
+        Row.DeleteAll();
     end;
 }

@@ -1,9 +1,11 @@
 //! Editable() of a control bound to an element of a page array refuses in a state probe corpus PR 2144 did not measure
 //! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, a part of a
 //! Card that says `Editable = false` (measured there, but the plain-variable path answers otherwise), a page whose code set
-//! `CurrPage.Editable` other than in OnOpenPage (OnInit, OnAfterGetCurrRecord, an action), a page or a part's host that a
-//! page extension extends, and a part whose part control says `Visible = true` (only a Visible expression is measured). The
-//! measured Card answers Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`).
+//! `CurrPage.Editable` other than in OnOpenPage (OnInit, a part's OnInit, OnAfterGetCurrRecord, an action), a page or a
+//! part's host that a page extension extends, a part whose part control says `Visible = true` (only a Visible expression
+//! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, OpenNew of a Card that
+//! says `Editable = false`, and a part on a host with a SourceTable, with a SubPageLink or inside a group. The measured
+//! Card answers Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -87,8 +89,98 @@ page 69974 "AE Shown Host"
     PageType = Card; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { part(Cells; "AE Cells") { Visible = true; } } }
 }
+page 69975 "AE Init Cells"
+{
+    PageType = ListPart; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Cell; CellData[1]) { } } } }
+    trigger OnInit() begin CurrPage.Editable(false); end;
+    var CellData: array[3] of Decimal;
+}
+page 69976 "AE Init Cells Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Init Cells") { } } }
+}
+page 69977 "AE Insert List"
+{
+    PageType = List; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } field(Cell; CellData[1]) { } } } }
+    var CellData: array[3] of Decimal;
+}
+page 69978 "AE RO Insert Card"
+{
+    PageType = Card; SourceTable = "AE Row"; Editable = false; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(G) { field(Code; Rec.Code) { } field(Cell; CellData[1]) { } } } }
+    var CellData: array[3] of Decimal;
+}
+page 69979 "AE Source Host"
+{
+    PageType = Card; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Code; Rec.Code) { } part(Cells; "AE Cells") { } } }
+}
+page 69980 "AE Linked Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Cells") { SubPageLink = Code = const('A'); } } }
+}
+page 69981 "AE Grouped Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(G) { part(Cells; "AE Cells") { } } } }
+}
 codeunit 69965 C
 {
+    procedure InitPart(): Text
+    var R: Record "AE Row"; P: TestPage "AE Init Cells Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure FilterLeavesNoRow(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.Filter.SetFilter(Code, 'Z');
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure NextOntoNewLine(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure ReadOnlyOpenNew(): Text
+    var P: TestPage "AE RO Insert Card";
+    begin
+        P.OpenNew();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure SourceHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE Source Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure LinkedHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE Linked Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure GroupedHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE Grouped Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
     procedure ShownHost(): Text
     var R: Record "AE Row"; P: TestPage "AE Shown Host";
     begin
@@ -214,4 +306,39 @@ fn an_element_on_a_part_whose_host_a_page_extension_extends_is_refused() {
 #[test]
 fn an_element_on_a_part_whose_control_says_visible_true_is_refused() {
     assert!(refusal("ShownHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_whose_on_init_set_editable_is_refused() {
+    assert!(refusal("InitPart").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_new_line_reached_by_next_is_refused() {
+    assert!(refusal("NextOntoNewLine").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_open_new_of_a_read_only_card_is_refused() {
+    assert!(refusal("ReadOnlyOpenNew").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_of_a_host_with_a_source_table_is_refused() {
+    assert!(refusal("SourceHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_linked_part_is_refused() {
+    assert!(refusal("LinkedHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_inside_a_group_is_refused() {
+    assert!(refusal("GroupedHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_new_line_a_filter_left_is_refused() {
+    assert!(refusal("FilterLeavesNoRow").contains("element of a page array"));
 }
