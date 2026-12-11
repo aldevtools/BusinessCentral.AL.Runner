@@ -564,7 +564,7 @@ codeunit 50000 "T" { Subtype = Test;
 // filter, on a table with a key over SystemRowVersion and on one without (corpus:"LT AJ Misc"/QT_FieldTable_NoKeyOnRowVersion_Control, helper
 // QtFieldTableAnswers corpus:"LT AJ Misc"/QtFieldTableAnswers). Get(table, 0), a No. = 0 filter, a Type filter, a FieldName filter on another name and a
 // TableNo-only scan do not see it (same helper; RaFieldScan corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_OwnKeyOnRowVersion, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_KeyOnRowVersionFromTableExtension, corpus:"LT AJ Misc"/RA_FieldTable_ScanByTableNo_NoKeyOnRowVersion_Control; corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Only the shape
-// TableNo plus FieldName = 'timestamp' (:405-406) is pinned: another filter next to them, or a pattern, is refused.
+// TableNo plus FieldName = 'timestamp' (helper corpus:"LT AJ Misc"/QtRowVersionRows) is pinned: another filter next to them, or a pattern, is refused.
 #[test]
 fn the_rowversion_row_of_the_field_table_answers_only_a_fieldname_filter() {
     let o = outcomes(
@@ -1901,8 +1901,11 @@ fn tenant_report_layout_selection_holds_the_rows_of_a_fresh_tenant() {
     passes(&o, "AppId");
 }
 
-// OData Edm Type on a fresh tenant: six keys (corpus:"LT PT Cloud Tables"/QX_ODataEdmType_RowsAndEdmXml, QX_ODataEdmType_RowsAndEdmXml) with their Description
-// and Edm Xml (:533-606). An own row inserts, reads back and deletes as in any table.
+// OData Edm Type on a fresh tenant: six keys (corpus:"LT PT Cloud Tables"/QX_ODataEdmType_RowsAndEdmXml) with their Description
+// and Edm Xml (corpus:"LT PT Cloud Tables"/RE_ODataEdmType_FreshDescriptions, corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_BookingsDate,
+// corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_Dimension, corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_DocumentLineObjectDetails,
+// corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_ItemUom, corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_ItemUomConversion,
+// corpus:"LT PT Cloud Tables"/RE_ODataEdmType_EdmXml_PostalAddress). An own row inserts, reads back and deletes as in any table.
 #[test]
 fn odata_edm_type_holds_the_keys_of_a_fresh_tenant() {
     let o = outcomes(
@@ -2102,7 +2105,7 @@ codeunit 50000 "T" { Subtype = Test;
 }
 
 /// Field.OptimizeForTextSearch (62) is the declared property of a Text or Code field (corpus:"LT AK Fts Test"/FieldTableReportsOptimizeForTextSearch,
-/// corpus:"LT AK Fts Test"/FieldTableReportsOptimizeForTextSearch, :167); the property on another type is pinned by no test, so a read of it is refused.
+/// corpus:"LT AK Fts Test"/PX_OptimizeForTextSearch_OnACodeField); the property on another type is pinned by no test, so a read of it is refused.
 #[test]
 fn field_optimize_for_text_search_reads_the_declared_property_of_a_text_field() {
     let o = outcomes(
@@ -2354,7 +2357,7 @@ codeunit 50000 "T" {{ Subtype = Test;
 /// BC 29 adds four FlowFields to every table, listed in the Field table after SystemModifiedBy: 2000000005
 /// SystemCreatedByUserName and 2000000007 SystemModifiedByUserName (Text 50), 2000000006 SystemCreatedByFullName and
 /// 2000000008 SystemModifiedByFullName (Text 80) (corpus:"W6 System Field Stamps"/UserNameSystemFields_NormalAndTemporaryRecord;
-/// 167-168, :267-268). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
+/// corpus:"W6 Field Key Rows"/Field_Type_ComparedWithMembers, corpus:"W6 Field Key Rows"/Field_And_Key_Rows_OfATableNothingReaches). Their other columns: Enabled, Type Name Text50/Text80, Field Caption 'Created By (User Name)' and so on,
 /// DataClassification SystemMetadata, all others blank or zero (Access and IsAllowedInCustomizations count as pinned once the
 /// corpus bump regenerates `pinned_columns.rs`) (corpus master
 /// corpus:"LT Y35 UN Field Rows" C305_UserNameFieldRows_OwnTable). Their package ids differ
@@ -3736,9 +3739,9 @@ codeunit 50000 "T" { Subtype = Test;
 ///   50000, 70000123, 2000000000 and Table 70000123 every permission `Yes`, Codeunit 0 every permission blank.
 /// - corpus:"LT SS License Permission", corpus:"LT SS License Permission Top" (corpus branch al-runtime-rs-staging-ss1030 at c36d14ea, not yet on master):
 ///   TableData, Table, Report, Codeunit, XMLport, Page and Query at 50123, 99999 and 70000456 every permission `Yes` and
-///   Limited Usage blank (:22-33); at 100000 `Yes`, at 1999999999 and 2147483647 blank, at 2000000001 `Yes` but Table
-///   Delete blank (:94-117); Limited Usage is not read there and stays unknown. Page at 2000000000 and 2000000001 differs
-///   by major (:103-115) and is refused.
+///   Limited Usage blank (corpus:"LT SS License Permission"); at 100000 `Yes`, at 1999999999 and 2147483647 blank, at 2000000001 `Yes` but Table
+///   Delete blank (corpus:"LT SS License Permission Top"); Limited Usage is not read there and stays unknown. Page at 2000000000 and 2000000001 differs
+///   by major (corpus:"LT SS License Permission Top"/LicensePermission_PageReportCodeunit_Top) and is refused.
 ///
 /// TableData and Table at eight numbers of the ISV and customer ranges are pinned (permissions/permission-sets/SsLicensePermissionObjects.al:56-87,
 /// corpus PR 852). When the run has loaded no license file (ADR-060), no other number is served: other numbers, other types and a negative number
@@ -3884,7 +3887,7 @@ fn issue_6214_license_permission_of_any_object_number() {
         "PinnedUnusedNumbers",
         "TopOfTheRange",
         "IsvTableDataNumbers",
-        // Page 2000000000 is all Yes before BC 28 (corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers); this run is 27.5.
+        // Page 2000000000 is all Yes before BC 28 (corpus:"LT SS License Permission Top"/LicensePermission_PageReportCodeunit_Top); this run is 27.5.
         "PageAtTheTop",
     ] {
         passes(&o, t);
@@ -4250,8 +4253,8 @@ codeunit 50000 \"T\" {
 
 /// ADR-060: with a license loaded, License Permission answers every number below the system range from the license
 /// (a range's mask, every permission blank outside every range), Table from TableDescription, Execute alone from bit 16;
-/// the system range only where the corpus pins it (Table 2000000001 Delete blank, corpus:"LT SS License Permission Top";
-/// Page 2000000000 Execute only from BC 28, corpus:"LT SS License Permission"/LicensePermission_PageReportCodeunit_UnusedNumbers; 2147483647 blank, :99-103), narrowed by the license (Query 2000000001
+/// the system range only where the corpus pins it (Table 2000000001 Delete blank, corpus:"LT SS License Permission Top"/LicensePermission_Table_Top;
+/// Page 2000000000 Execute only from BC 28, corpus:"LT SS License Permission Top"/LicensePermission_PageReportCodeunit_Top; 2147483647 blank, corpus:"LT SS License Permission Top"), narrowed by the license (Query 2000000001
 /// is outside every Query range of this license). Range reads and counts within one object type are served.
 #[test]
 fn license_permission_answers_from_the_loaded_license() {
@@ -4286,7 +4289,7 @@ fn license_permission_answers_from_the_loaded_license() {
 
 /// License Permission in the shapes corpus PR 900 pins (corpus:"LT Y4 LicPerm Rows", corpus:"LT Y4 LicPerm System"), served from a
 /// synthetic license: negative numbers have no row and a range skips them (corpus:"LT Y4 LicPerm Rows"/LicensePermission_NegativeNumbers); a filter on a permission column is
-/// answered from the license ranges (corpus:"LT Y4 LicPerm Rows"/LicensePermission_IndirectRows_Filter, :195-262); the system range is served at the pinned numbers (:280-290) with
+/// answered from the license ranges (corpus:"LT Y4 LicPerm Rows"/LicensePermission_IndirectRows_Filter, corpus:"LT Y4 LicPerm Rows"/LicensePermission_PartialRows_System, corpus:"LT Y4 LicPerm Rows"/LicensePermission_PartialRows_ByType); the system range is served at the pinned numbers (corpus:"LT Y4 LicPerm System") with
 /// BC's narrowings (Table Delete blank, corpus:"LT Y4 LicPerm System"/SystemRange_Table; Page 2000000002/2000000004/2000000100 Execute only, corpus:"LT Y4 LicPerm System"/SystemRange_Page) and, between
 /// them, the Execute column alone (SystemRange_Bounds, corpus:"LT Y4 LicPerm System"/SystemRange_Bounds: TableData 2000000110 without Execute). Anything else in the
 /// system range, a filter on another column and a cross-column OR stay refused.
@@ -4911,9 +4914,9 @@ codeunit 50111 "EE Plain Sub" {
     );
 }
 
-/// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (corpus:"LT EER Rows"
-/// :14-24), a Card page (:26-29), a ProcessingOnly report (:41-44), local event procedures (:52-94), subscriber codeunits without
-/// Subtype or SingleInstance (:96-150), and the event's name as declared. A Temporary table, a Worksheet page, a report that is not
+/// al-runner #8060, object facts corpus PR 1412 holds by one value each: a table of no TableType (corpus:"LT EER Rows"),
+/// a Card page, a ProcessingOnly report, local event procedures, subscriber codeunits without
+/// Subtype or SingleInstance, and the event's name as declared. A Temporary table, a Worksheet page, a report that is not
 /// ProcessingOnly, an event procedure that is not local, a SingleInstance or Test subscriber codeunit and a subscriber that
 /// writes the name in other case keep main's refusal.
 #[test]
@@ -5395,8 +5398,8 @@ fn a_user_whose_authentication_email_has_a_formatted_guid_local_part_is_inserted
     }
 }
 
-// corpus:"LT Y86 Layout Streams"/Y86_RdlcLayout_StreamIsTheFile and :230
-// Y86_RdlcLayout_FieldsSectionFollowsTheDataset: the Report.RdlcLayout stream is the layout file with its Fields list replaced by
+// corpus:"LT Y86 Layout Streams"/Y86_RdlcLayout_StreamIsTheFile and
+// corpus:"LT Y86 Layout Streams"/Y86_RdlcLayout_FieldsSectionFollowsTheDataset: the Report.RdlcLayout stream is the layout file with its Fields list replaced by
 // the report's columns (`<Fields />` for none), in the file's indent and CRLF line ends.
 #[test]
 fn the_rdlc_layout_stream_carries_the_report_columns_in_its_fields_list() {
@@ -5498,8 +5501,8 @@ codeunit 50000 "T" { Subtype = Test;
 
 // The Field table's Class column is an Option field, not a FieldClass value: it shows the member name in formats 0 and 1 and
 // the number in 2 and 9; Evaluate reads `3` into it and shows 3, rejects the name KeyFieldReference, and its error lists the
-// members joined by `,` (corpus:"LT SO Eval FieldClass"/FormatOfFieldTableClassColumn, :3843
-// FieldTableClassColumn_Evaluate; BC 27.5, 28.5 and 29.0).
+// members joined by `,` (corpus:"LT SO Eval FieldClass"/FormatOfFieldTableClassColumn,
+// corpus:"LT SO Eval FieldClass"/FieldTableClassColumn_Evaluate; BC 27.5, 28.5 and 29.0).
 #[test]
 fn the_class_column_of_the_field_table_formats_and_evaluates_as_an_option_field() {
     let o = outcomes(

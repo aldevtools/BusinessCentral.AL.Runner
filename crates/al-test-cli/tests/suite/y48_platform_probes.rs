@@ -347,7 +347,7 @@ fn field_no_of_an_unpinned_column_is_not_a_read() {
 
 // G5-04: the Tenant Media row of a two-argument import of content that is no picture has Mime Type application/octet-stream,
 // in a Media field and in a MediaSet (corpus:"LT Y48 Tenant Media Rows"/TM_DeleteRowOfHeldMedia, corpus:"LT Y48 Tenant Media Rows"/TMS_RowsOfMediaSetImport
-// `item 1 tm row`); a three-argument import keeps its type (corpus:"LT Y48 Tenant Media Rows"/TM_DeleteRowOfHeldMedia).
+// `item 1 tm row`); a three-argument import keeps its type (corpus:"LT Y48 Tenant Media Rows"/TM_ModifyClearContent).
 #[test]
 fn tenant_media_mime_type_of_a_two_argument_import_is_octet_stream() {
     passes(
@@ -382,8 +382,7 @@ fn published_application_columns_of_an_app_row_the_runtime_does_not_fill_are_ref
 
 // Writer Y57: a four-argument import (Document Attachment's) takes the Mime Type from the file name's extension: .json
 // application/json, .TXT text/plain, .csv text/csv, .xml text/xml; an .xlsx or .docx name on text content raises
-// MediaUnsupportedFormat and writes no row (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames
-// TM_RowOfFourArgImport_MoreNames).
+// MediaUnsupportedFormat and writes no row (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames).
 #[test]
 fn tenant_media_row_of_a_four_argument_import_takes_more_extensions() {
     passes(

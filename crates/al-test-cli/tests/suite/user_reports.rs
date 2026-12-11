@@ -1073,7 +1073,7 @@ fn issue_6173_filter_element_read_without_a_row_raises() {
 
 /// Issue 6174: a query column over a Sum or Count FlowField of a LeftOuterJoin dataitem is calculated per joined
 /// row, and is 0 for a parent row without a matching child. Pins:
-/// corpus:"LT P130 Query Outer Flow"/P130_Query_FlowFieldOfOuterJoinedItem (P130_Query_FlowFieldOfOuterJoinedItem) and :210-229.
+/// corpus:"LT P130 Query Outer Flow"/P130_Query_FlowFieldOfOuterJoinedItem and corpus:"LT P130 Query Outer Flow"/P130_Query_FlowFieldOfOuterJoinedItem_WithFilterOnParent.
 #[test]
 fn issue_6174_flowfield_column_of_outer_joined_item() {
     let objects = "

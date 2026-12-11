@@ -570,7 +570,7 @@ fn a_handler_status_whose_reason_phrase_is_not_pinned_is_refused() {
     assert_eq!(got[1].1, Outcome::Pass, "{got:?}");
 }
 
-// corpus:"LT AY Http Handler"/PY_ReasonPhrase_1 to _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (BC 29; Windows BC 27.5 and 28.5 give the BC 29 values): a handler that sets
 // only a status gives the status's reason phrase.
 #[test]
 fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_major() {
@@ -606,7 +606,7 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
     }
 }
 
-// corpus:"LT AY Http Handler"/PY_ReasonPhrase_2 and _3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
+// corpus:"LT AY Http Handler"/PY_ReasonPhrase_2 and corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
 // one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). 301, 302 and 304 raise InvalidValue
 // with a text pinned only for 60 characters (PY_ReasonPhrase_1): the code is readable, the text is refused.
 #[test]

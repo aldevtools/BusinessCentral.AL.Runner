@@ -514,8 +514,8 @@ fn lookup_runs_the_controls_trigger_else_the_table_fields() {
     ));
 }
 
-// corpus:"TRL Tests"/Lookup_TableRelationOnly_OpensTheRelatedTablesLookupPage ...OpensTheRelatedTablesLookupPage, corpus:"TRL Tests"/Lookup_TableRelationOnly_WritesTheSelectedRowBack ...WritesTheSelectedRowBack,
-// corpus:"TRL Tests"/Lookup_TableRelationOnly_CancelLeavesTheFieldUnchanged ...CancelLeavesTheFieldUnchanged, corpus:"TRL Tests"/Lookup_NoTriggerAndNoTableRelation_DoesNothing
+// corpus:"TRL Tests"/Lookup_TableRelationOnly_OpensTheRelatedTablesLookupPage, corpus:"TRL Tests"/Lookup_TableRelationOnly_WritesTheSelectedRowBack,
+// corpus:"TRL Tests"/Lookup_TableRelationOnly_CancelLeavesTheFieldUnchanged, corpus:"TRL Tests"/Lookup_NoTriggerAndNoTableRelation_DoesNothing
 #[test]
 fn lookup_over_a_table_relation_opens_the_related_lookup_page_and_writes_the_pick_back() {
     passes(&format!(

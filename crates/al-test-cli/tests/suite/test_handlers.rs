@@ -2,8 +2,8 @@
 //! codeunit, then the handlers its `TestHandlers` property names, around the codeunit, each procedure and each case of a
 //! data-driven procedure.
 //!
-//! Pins: corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (header items
-//! 1-6 at :12-20, codeunits 81624, 81644 and 81645), corpus:"LT BI TF Handler"/OnBeforeTestProcedureRun (Skip in OnBeforeTestProcedureRun) and
+//! Pins: corpus:"LT BI DD Only", corpus:"LT BI DH Default Only", corpus:"LT BI DH Combo" (header items 1-6;
+//! codeunits 81624, 81644 and 81645), corpus:"LT BI TF Tests" (Skip in OnBeforeTestProcedureRun) and
 //! BiTestHandlerBehavior.al:382-420 (an error in a callback of a TestHandlers handler, two handlers).
 
 use al_test_cli::report::Outcome;
@@ -242,7 +242,7 @@ codeunit 50121 "TH DD Default"
     assert_all_pass(&got, &["Rows1[alpha]", "Rows1[beta]", "Rows2[alpha]", "Rows2[beta]"]);
 }
 
-// corpus:"LT BI DH Default Only"/OnRun, corpus:"LT BI DH Combo"/OnRun (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
+// corpus:codeunit:"LT BI DH Default Only" (codeunit 81644): the default handler reaches a codeunit without TestHandlers; OnRun runs
 // after bCU and before the first bP.
 #[test]
 fn the_default_handler_runs_for_a_codeunit_without_test_handlers_and_onrun_follows_bcu() {

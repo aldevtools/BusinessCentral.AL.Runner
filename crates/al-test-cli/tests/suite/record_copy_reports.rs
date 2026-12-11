@@ -664,7 +664,7 @@ fn issue_8189_neighbors_refuse_a_read_of_xrec_or_keep_main() {
         // A record never inserted, or temporary: the trigger's xRec, pinned
         // (corpus:"XTC XRec Through Cu Tests"/Way3_FreshRecord, corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord, each
         // `T x=10;C x=10;`). FindFirst after an Insert with no DeleteAll before it is not the write sequence of
-        // `Way3_FindFirst` (:337-345, corpus:"XTC XRec Through Cu Tests"/Way3_FindFirst): main's refusal.
+        // `Way3_FindFirst` (corpus:"XTC XRec Through Cu Tests"/Way3_FindFirst, whose row is the one of the AfterInsert helper): main's refusal.
         ("MeasuredChain_FreshRecord_Runs", PASS, false),
         ("MeasuredChain_FieldRefValidate_Refused", XREC_REFUSED, false),
         ("MeasuredChain_ReadByFindFirst_Refused", XREC_REFUSED, false),

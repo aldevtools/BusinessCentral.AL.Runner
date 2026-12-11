@@ -194,9 +194,10 @@ fn a_page_variable_takes_the_marks_through_set_table_view_and_not_through_set_re
 // G4-01: after a Page-typed ModalPageHandler closed a Page variable, SetSelectionFilter hands the key filter on the row the
 // handler gave SetRecord (also after LookupCancel; Sel's filters, group 2 too, are replaced), `Id: 0` with count 0 without
 // SetRecord; a TestPage handler that moved with GoToKey(3) gives `Id: 3`. OpenNew on a list that is not editable opens on its first
-// row without OnNewRecord; on an editable list it runs OnNewRecord and the selection is `Id: 0` (Y41SelectionAfterClose.al:198
-// _HandlerSetRecord_LookupOK, :221 _FilterGroup2View, :251 _NoSetRecord, :272 _Cancel, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerOk_NoSetRecord OpenNew_List_SourceTableView, :309
-// _NoView, :323 _TestPageHandler_GoToKeyOk).
+// row without OnNewRecord; on an editable list it runs OnNewRecord and the selection is `Id: 0` (corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_LookupOK,
+// corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_FilterGroup2View, corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerOk_NoSetRecord,
+// corpus:"LT Y41 Sel After Close"/G401_PageVar_HandlerSetRecord_Cancel, corpus:"LT Y41 Sel After Close"/G401_OpenNew_List_SourceTableView,
+// corpus:"LT Y41 Sel After Close"/G401_OpenNew_List_NoView, corpus:"LT Y41 Sel After Close"/G401_PageVar_TestPageHandler_GoToKeyOk).
 const SEL: &str = r#"
 table 69430 "SL Row" { fields { field(1; Id; Integer) { } field(2; Grp; Code[10]) { } } keys { key(PK; Id) { Clustered = true; } } }
 codeunit 69431 "SL Log" { SingleInstance = true; var Buf: Text;
@@ -264,8 +265,8 @@ fn selection_filter_of_a_page_closed_by_a_typed_handler_and_of_open_new() {
 
 // G4-04: Rec in the OnOpenPage of a page an action opens through RunPageLink, for a ListPlus, Document and Worksheet target, an
 // Option, Date and filter('P1') link, a FlowFilter link (no field filled, CalcFields uses it) and a temporary List that inserts in
-// OnOpenPage (Y41RunPageLinkOnOpen.al:440 RPL_ListPlus_FieldLinks, corpus:"LT Y41 RunPageLink Open"/RPL_List_FlowFilterLink, corpus:"LT Y41 RunPageLink Open"/RPL_TempList_InsertInOpen, corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink
-// _Card_OptionLink, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink, corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry, corpus:"LT Y41 RunPageLink Open"/RPL_Document_FieldLink, corpus:"LT Y41 RunPageLink Open"/RPL_Worksheet_FieldLink).
+// OnOpenPage (corpus:"LT Y41 RunPageLink Open"/RPL_ListPlus_FieldLinks, corpus:"LT Y41 RunPageLink Open"/RPL_List_FlowFilterLink, corpus:"LT Y41 RunPageLink Open"/RPL_TempList_InsertInOpen, corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink,
+// corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink, corpus:"LT Y41 RunPageLink Open"/RPL_Card_FilterEntry, corpus:"LT Y41 RunPageLink Open"/RPL_Document_FieldLink, corpus:"LT Y41 RunPageLink Open"/RPL_Worksheet_FieldLink).
 fn rpl_target(id: u32, name: &str, page_type: &str, tag: &str, extra: &str) -> String {
     format!(
         r#"page {id} "{name}" {{ PageType = {page_type}; SourceTable = "RL Target"; {extra}
