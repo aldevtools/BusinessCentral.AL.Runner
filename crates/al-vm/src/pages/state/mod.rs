@@ -798,6 +798,10 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `first_last_stays.rs` (the
+    /// First between two served host moves) served as their cells measure them since it opened: a later call of a cell is
+    /// served only after each one before it was.
+    pub cells_calls_served: u8,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -928,11 +932,13 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// How many times the variable opened, this open included (`forget_flags_at_reopen`).
     pub opens: u32,
-    /// This open of the variable is its second, and the one before it was the test's own `OpenView`, as it opened (no Edit
-    /// or View action), with no call of the test on it or its parts before the test's `Close`, in the same test method
-    /// (`forget_flags_at_reopen`). The measured cells of `pages/open/unlinked_part.rs` open their host so before the
-    /// open they observe (OpenFirstRowWhich.al:995-998).
-    pub reopened_after_test_view: bool,
+    /// `Some(c)`: this open of the variable is its second, the one before it was the test's own `OpenView`, as it opened (no
+    /// Edit or View action), with no call of the test on it or its parts before the test's `Close`, in the same test
+    /// method, and the test method's own statements right before this open are `H.OpenView(); H.Close(); X.Clear();` on
+    /// the variable, `X` a variable of codeunit `c` (`forget_flags_at_reopen`, `Session::reopen_clears`). `None` for every
+    /// other open. The measured cells of `pages/open/unlinked_part.rs` open their host so, `c` their log, before the open
+    /// they observe (OpenFirstRowWhich.al:995-998).
+    pub test_reopen_cleared: Option<usize>,
     /// This open is the first of the page's object in the session, as a page or as a part
     /// (`PageClients::opened_page_objects`). The first-open cells of `pages/open/unlinked_part.rs` read so.
     pub first_open_of_object: bool,
@@ -1452,6 +1458,7 @@ impl PageState {
         self.first_last_stay = false;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;

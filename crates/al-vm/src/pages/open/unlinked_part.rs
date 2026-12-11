@@ -384,8 +384,10 @@ impl TestFilter {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opens {
     /// The host's second open: the test opened it with OpenView once before and closed it with no other call, in the same
-    /// test method (`PageState::reopened_after_test_view`; OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406). A
-    /// third open, or a reopen after another call or after an OpenEdit switched to view, is not measured (review of PR 10669).
+    /// test method, its statements right before the open being `H.OpenView(); H.Close(); Log.Clear();` on the cell's log
+    /// (`PageState::test_reopen_cleared`, read as the host opens; OpenFirstRowWhich.al:995-998,
+    /// NoRowHostNeighbors.al:405-408). A third open, or a reopen after another call or statement, without the Clear, or after
+    /// an OpenEdit switched to view, is not measured (reviews of PR 10669).
     Again,
     /// The first open of the host's object and of the part's in the session (`PageState::first_open_of_object`;
     /// NoRowHostNeighborsMore.al:1580), where no object but the running test codeunit can open either
@@ -393,6 +395,17 @@ enum Opens {
     First,
     /// Either of them.
     Either,
+}
+
+impl Opens {
+    /// Whether an open that is the cell's reopen (`again`) or the first in the session (`first`) is the one the cell observes.
+    fn holds(self, again: bool, first: bool) -> bool {
+        match self {
+            Opens::Again => again,
+            Opens::First => first,
+            Opens::Either => again || first,
+        }
+    }
 }
 
 /// The page type of a cell's host.
@@ -860,7 +873,8 @@ impl Session {
 
     /// Whether part `st` is a cell of `CELLS` at `landing`, every fact of the cell required, and marks its assumption:
     /// - the host is the test's own OpenView (`test_open_view`), on its row or on no row as the cell's, opened as the cell's
-    ///   (`Opens`): again after the test's OpenView and Close in the same test method, or first of its object and the part's
+    ///   (`Opens`): again right after the test method's own OpenView, Close and Clear of the cell's log
+    ///   (`PageState::test_reopen_cleared`), or first of its object and the part's
     ///   in the session where only the running test codeunit can open them (`only_test_codeunit_opens`);
     /// - the pages have the structure of `Cell::pinned`, and the host and the part (layout and triggers, and globals
     ///   and procedures), the part's table and the whole log codeunit the part's triggers call read line for line as the
@@ -878,7 +892,7 @@ impl Session {
                 return Ok(false);
             }
             (
-                h.reopened_after_test_view,
+                h.test_reopen_cleared,
                 h.first_open_of_object && st.borrow().first_open_of_object,
             )
         };
@@ -886,12 +900,7 @@ impl Session {
         // (`only_test_codeunit_opens`); asked once, after every other fact of a cell holds.
         let mut first_in_bc: Option<bool> = None;
         for cell in CELLS.iter().filter(|c| c.landing == landing) {
-            let opens_ok = match cell.opens {
-                Opens::Again => again,
-                Opens::First => first,
-                Opens::Either => again || first,
-            };
-            let host_ok = opens_ok && {
+            let host_ok = cell.opens.holds(again.is_some(), first) && {
                 let h = host.borrow();
                 if cell.host_row {
                     h.cursor == Cursor::Row && !h.draft
@@ -899,7 +908,15 @@ impl Session {
                     h.cursor == Cursor::None
                 }
             };
-            if !host_ok || !self.part_pages_are(st, &cell.pinned())? || !self.cell_code_is(&host, st, cell)? {
+            if !host_ok || !self.part_pages_are(st, &cell.pinned())? {
+                continue;
+            }
+            let Some(log) = self.cell_log(&host, st, cell)? else {
+                continue;
+            };
+            // The reopen is the cell's only after its own statements, which clear the cell's log (`test_reopen_cleared`).
+            let again = again == Some(log);
+            if !cell.opens.holds(again, first) {
                 continue;
             }
             if !self.part_rec_is(st, cell)? || !self.host_filter_is(&host, cell) {
@@ -1002,9 +1019,10 @@ impl Session {
         Ok(Some(keys))
     }
 
-    /// Whether the host and the part (with their globals and procedures), the part's table and the log codeunit are the
-    /// cell's, line for line, and the OFR log is in the cell's mode (see `served_cell`).
-    fn cell_code_is(&self, host: &St, part: &St, cell: &Cell) -> Result<bool, Signal> {
+    /// The log codeunit the part's triggers call, when the host and the part (with their globals and procedures), the part's
+    /// table and that log are the cell's, line for line, and the OFR log is in the cell's mode (see `served_cell`); `None`
+    /// otherwise.
+    fn cell_log(&self, host: &St, part: &St, cell: &Cell) -> Result<Option<usize>, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
         let engine = self.engine();
@@ -1018,7 +1036,7 @@ impl Session {
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());
         let Some(&(log, _)) = callees.first() else {
-            return Ok(false);
+            return Ok(None);
         };
         if !lines
             || names.bound('L') != Some(engine.program.objects[log].name.as_str())
@@ -1026,10 +1044,10 @@ impl Session {
             || !object_code_reads_as(&engine.program, log, cell.log, &mut callees, &mut names)
             || callees.iter().any(|&(o, _)| o != log)
         {
-            return Ok(false);
+            return Ok(None);
         }
         if !cell.mode_first_row {
-            return Ok(true);
+            return Ok(Some(log));
         }
         // `Mode`'s members are the cell's (`OFR_LOG`), so ordinal 0 is FirstRow. `None` is a log not used yet, whose `Mode`
         // holds ordinal 0 too: that holds only because `OFR_LOG` pins SingleInstance = true (`single_global` reads only a
@@ -1038,10 +1056,11 @@ impl Session {
             .globals
             .iter()
             .position(|g| g.name.eq_ignore_ascii_case("Mode"));
-        Ok(mode.is_some_and(|g| match self.single_global(log, g) {
+        let first_row = mode.is_some_and(|g| match self.single_global(log, g) {
             None => true,
             Some(Value::Option(ordinal, _)) => ordinal == 0,
             Some(_) => false,
-        }))
+        });
+        Ok(first_row.then_some(log))
     }
 }
