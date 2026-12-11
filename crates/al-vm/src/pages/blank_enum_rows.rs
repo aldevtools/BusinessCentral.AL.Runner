@@ -86,9 +86,7 @@ fn new_cell_pinned(members: usize, open: HostOpen, line: LinePosition) -> bool {
     use LinePosition::{Existing, NewClean, NewTyped};
     matches!(
         (members, open, line),
-        (3, Edit, NewClean | Existing)
-            | (3, NewHeader, NewClean | NewTyped)
-            | (2, NewHeader, NewClean | NewTyped)
+        (3, Edit, NewClean | Existing) | (3, NewHeader, NewClean | NewTyped) | (2, NewHeader, NewClean | NewTyped)
     )
 }
 
@@ -129,10 +127,7 @@ impl Session {
         let Some(members) = self.blank_enum_members(enum_id) else {
             return Ok(false);
         };
-        if !(text_or_member || integer_zero)
-            || !self.has_source(st)
-            || !self.blank_enum_control_pinned(st, idx)
-        {
+        if !(text_or_member || integer_zero) || !self.has_source(st) || !self.blank_enum_control_pinned(st, idx) {
             return Ok(false);
         }
         let ir::Binding::Field(field) = page_of(&self.engine(), st).controls[idx].binding else {
