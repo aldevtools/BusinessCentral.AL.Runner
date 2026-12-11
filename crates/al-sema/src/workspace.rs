@@ -911,7 +911,7 @@ impl Workspace {
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
     /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
-    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
+    /// and a diamond are corpus pull request 1786 (IxMultiExtends*.al) (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         let mut next = 0;

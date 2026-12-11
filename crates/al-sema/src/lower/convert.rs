@@ -712,13 +712,13 @@ impl<'a> Lowerer<'a> {
         };
         let iface = iface as usize;
         let iname = &self.ws.objects[iface].name;
-        self.mark_multi_extends(iface)?;
+        self.gate_multi_extends(iface)?;
         match src {
             // The same interface, or one it extends: the value is the same instance
             // (corpus:"Probe Interface Contracts"/Interface_ExtendedInterface_IsAndAs).
             Ty::Object(ObjKind::Interface, n) => {
                 let from = self.resolve_obj(ObjKind::Interface, n)?;
-                self.mark_multi_extends(from)?;
+                self.gate_multi_extends(from)?;
                 if from != iface && !self.ws.interface_bases(from).contains(&iface) {
                     return Err(format!(
                         "interface \"{}\" into interface \"{iname}\", which it does not extend",
@@ -755,12 +755,12 @@ impl<'a> Lowerer<'a> {
         let iname = &self.ws.objects[iface].name;
         // An enum that implements an interface that extends `iface` and not `iface` itself, assigned to `iface`: the app
         // compiles but BC cannot publish it, with one or many bases ("Failure while emitting method ... This program
-        // location is thought to be unreachable" on every major; header of IxMultiExtends.al, assumption
-        // `interface-multi-extends`). An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
+        // location is thought to be unreachable" on every major; header of IxMultiExtends.al).
+        // An enum whose list also names `iface` follows the rule of `lower/enum_lists_both.rs`.
         let rule = self.enum_family_cast(e, iface)?;
         if matches!(rule, super::enum_lists_both::FamilyCast::Main) && self.enum_implements_derived_only(e, iface) {
             return Err(format!(
-                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al, assumption interface-multi-extends)"
+                "enum \"{enum_name}\" implements an interface that extends \"{iname}\": BC cannot publish an app that assigns it to \"{iname}\" (\"This program location is thought to be unreachable\", header of IxMultiExtends.al)"
             ));
         }
         let find = |slot: &ImplSlot| -> L<Option<usize>> {
@@ -818,8 +818,8 @@ impl<'a> Lowerer<'a> {
         }
         let name = crate::check::type_name_text(&kids[1]);
         let iface = self.resolve_obj(ObjKind::Interface, &name)?;
-        self.mark_multi_extends(iface)?;
-        self.mark_multi_extends_of(&kids[0])?;
+        self.gate_multi_extends(iface)?;
+        self.gate_multi_extends_of(&kids[0])?;
         let objects: Vec<u32> = self.implementers(iface).iter().map(|&cu| cu as u32).collect();
         let value = Box::new(self.expr(&kids[0])?);
         let at = self.expansion(super::localize::Expanded::InterfaceTest {
@@ -865,7 +865,7 @@ impl<'a> Lowerer<'a> {
         // A bare call of a member in a default body of the same interface runs that member of the
         // implementing instance the body runs on (codeunits/CwDefaultInterfaceMethods.al:30-33, `Chain`
         // calls `Req`; :138, 'default chain of inherit req').
-        self.mark_multi_extends(iface)?;
+        self.gate_multi_extends(iface)?;
         let in_default_body = receiver.is_none() && self.this_call_reaches(iface);
         // `this.Member(..)` there (the `this` receiver is dropped by `call`) does the same: it calls the implementing
         // codeunit's member, its override of another default member, and picks an overload by its arguments
@@ -874,7 +874,7 @@ impl<'a> Lowerer<'a> {
             if !matches!(self.ty_ref(receiver), Ty::Object(ObjKind::Interface, _)) {
                 return Err("an interface procedure called on something that is not an interface variable".into());
             }
-            self.mark_multi_extends_of(receiver)?;
+            self.gate_multi_extends_of(receiver)?;
         } else if !in_default_body {
             return Err("an interface procedure called without a receiver is not lowered yet".into());
         }

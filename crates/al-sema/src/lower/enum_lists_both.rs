@@ -86,7 +86,7 @@ impl<'a> Lowerer<'a> {
             .any(|d| self.entry_names(im, d))
     }
 
-    /// Main's gate (header of IxMultiExtends.al, assumption `interface-multi-extends`): an implementation entry of enum `e`
+    /// Main's gate (header of IxMultiExtends.al, corpus pull request 1786 (IxMultiExtends*.al)): an implementation entry of enum `e`
     /// names an interface that extends `iface`, and no entry names `iface`.
     pub(crate) fn enum_implements_derived_only(&self, e: usize, iface: usize) -> bool {
         let impls = &self.members[e].enum_impls;

@@ -1,4 +1,4 @@
-//! The flagged-pass mark of assumption `interface-multi-extends` (al-runner issue 9865).
+//! A family with a list of bases runs clean: the corpus pins it (corpus pull request 1786; al-runner issue 9865).
 use super::*;
 
 const IFACES: &str = "interface IFirst { procedure First(); } interface ISecond { procedure Second(); } \
@@ -16,11 +16,11 @@ fn assumes(l: &Lowered) -> bool {
 }
 
 #[test]
-fn a_call_a_conversion_and_a_test_through_a_multi_base_interface_are_flagged() {
+fn a_call_a_conversion_and_a_test_through_a_multi_base_interface_are_not_flagged() {
     for body in ["B.Second();", "F := B;", "F := B; if F is IBoth then;"] {
         let (_, l) = lower_files(&[("i.al", IFACES), ("u.al", &user(body))], false);
         assert!(l.al_diagnostics.is_empty(), "{body}: {:?}", l.al_diagnostics);
-        assert!(assumes(&l), "{body}");
+        assert!(!assumes(&l), "{body}");
     }
 }
 
@@ -87,7 +87,7 @@ fn lower_one(src: &str) -> Lowered {
     l
 }
 
-/// Probe header of IxMultiExtendsDefaults.al (assumption `interface-multi-extends`): a default member the codeunit omits,
+/// Probe header of IxMultiExtendsDefaults.al (corpus pull request 1786): a default member the codeunit omits,
 /// called through a variable of the DERIVED interface, raises an uncatchable CLR exception on BC 29 when a base has a default
 /// member; through a base variable it works. The omitting codeunit is left off the targets, so only a call on its instance
 /// refuses when it runs; the call is not refused as a whole.
@@ -192,18 +192,18 @@ fn the_measured_list_methods_of_a_list_family_are_served() {
          begin L.Add(B); L.Get(1, I); I.First(); LB.Add(B); LB.Get(1, B); B.Second(); if LB.Count() = 1 then; end; }}"
     ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
-    assert!(assumes(&l));
+    assert!(!assumes(&l));
 }
 
-/// A codeunit added to a List of the family runs through the assumption too: it is flagged, not a clean pass.
+/// A codeunit added to a List of the family runs clean too: the pin measures it.
 #[test]
-fn a_codeunit_added_to_a_list_of_a_list_family_is_flagged() {
+fn a_codeunit_added_to_a_list_of_a_list_family_is_not_flagged() {
     let l = lower_one(&format!(
         "{IFACES} codeunit 50101 Impl implements IBoth {{ procedure First() begin end; procedure Second() begin end; }} \
          codeunit 50102 User {{ procedure Run() var I: Codeunit Impl; LB: List of [Interface IBoth]; begin LB.Add(I); end; }}"
     ));
     assert!(reasons(&l).is_empty(), "{:?}", reasons(&l));
-    assert!(assumes(&l));
+    assert!(!assumes(&l));
 }
 
 /// IxMultiExtendsDefaults.al header: a List holding the derived interface of a family with default members is not measured.

@@ -586,7 +586,7 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// AL0122 (assumption `interface-multi-extends`; alc 18 on BC 27, 28 and 29): an interface variable is assigned to an
+    /// AL0122 (corpus pull request 1786 (IxMultiExtends*.al); alc 18 on BC 27, 28 and 29): an interface variable is assigned to an
     /// interface variable of an interface that is neither it nor one of its bases, where one of the two has a family with a
     /// base list of two or more (the interface assigned to a base, also a base of a base or a diamond's top, compiles).
     /// The compile matrix does not judge two interfaces, so `check/object.rs` calls this for every `:=` of two.
@@ -622,7 +622,7 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// AL0132 (assumption `interface-multi-extends`): `V.Name(...)` on an interface variable whose interface and the interfaces
+    /// AL0132 (corpus pull request 1786 (IxMultiExtends*.al)): `V.Name(...)` on an interface variable whose interface and the interfaces
     /// it extends declare no procedure `Name`, where its family has a base list of two or more (a procedure of a sibling base
     /// is not a member of it). An interface of a dependency app is not judged.
     pub(crate) fn al_unknown_interface_member(&mut self, sc: &Scope, node: &SyntaxNode, base: &Ty, name: &str) {
