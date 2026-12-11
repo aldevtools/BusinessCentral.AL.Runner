@@ -67,4 +67,4 @@ NB10489 Tests::OpenView_PartPrevious21Times_ThenClose	ASSUMED openedit-part-seco
 NB10489 Tests::OpenEdit_PartPrevious22Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2146 OpenEdit_PartPrevious22Times_ThenClose)
 # Issue 10534 (runner PR 10543): the plain part whose OnOpenPage ends with Get on day 2 (60 rows, its own Ask): main read it
 # from day 1; the head opens it on day 2, as BC does in every state probe PRs 2071 and 2119 measured.
-NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	ASSUMED openedit-part-second-read,plain-part-get-later-row (the test asserts main's read from day 1; the head opens the part on day 2 and reads it twice, as probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2 measured on BC, so it fails)
+NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	ASSUMED plain-part-get-later-row (the test asserts main's read from day 1; the head opens the part on day 2 and reads it twice, as probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2 measured on BC, so it fails)

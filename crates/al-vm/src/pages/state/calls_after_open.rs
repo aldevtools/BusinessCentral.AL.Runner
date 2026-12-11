@@ -33,6 +33,8 @@ pub struct Moves {
     pub part_keys: u32,
     /// The page's own moves: landed, or answered No.
     pub host: u32,
+    /// The page's own moves that landed (`host` without the ones that answered No).
+    pub host_landed: u32,
 }
 
 /// The calls since the page opened, counted as they end.
@@ -85,7 +87,12 @@ impl CallsAfterOpen {
             _ if failed => self.unmeasured = true,
             PartMove if no && stepped_up && !self.running_stepped_up => Self::count(&mut self.moves, call),
             PartMove | PartGoToKey | HostGoToKey if no => self.unmeasured = true,
-            PartMove | PartGoToKey | HostMove | HostGoToKey => Self::count(&mut self.moves, call),
+            PartMove | PartGoToKey | HostMove | HostGoToKey => {
+                Self::count(&mut self.moves, call);
+                if !no && matches!(call, HostMove | HostGoToKey) {
+                    self.moves.host_landed += 1;
+                }
+            }
             Close => self.closed = true,
             Other => self.unmeasured = true,
         }
@@ -110,6 +117,9 @@ impl CallsAfterOpen {
         let mut moves = self.moves;
         if let Some(call) = self.running {
             Self::count(&mut moves, call);
+            if matches!(call, AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey) {
+                moves.host_landed += 1;
+            }
         }
         Some(moves)
     }
@@ -145,11 +155,23 @@ mod tests {
             part: 1,
             part_keys: 0,
             host: 0,
+            host_landed: 0,
         });
         assert_eq!(c.moves(), one_part_move);
         c.ended(false, false, false);
         c.started(AfterOpenCall::Close, false);
         assert_eq!(c.moves(), one_part_move);
+    }
+
+    #[test]
+    fn a_page_move_counts_as_landed_only_when_it_answers_yes() {
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::HostMove, false);
+        assert_eq!(c.moves().map(|m| (m.host, m.host_landed)), Some((1, 1)));
+        c.ended(false, false, false);
+        c.started(AfterOpenCall::HostMove, false);
+        c.ended(true, false, false);
+        assert_eq!(c.moves().map(|m| (m.host, m.host_landed)), Some((2, 1)));
     }
 
     #[test]
@@ -162,7 +184,8 @@ mod tests {
             Some(Moves {
                 part: 0,
                 part_keys: 0,
-                host: 1
+                host: 1,
+                host_landed: 0
             })
         );
         assert!(c.last_is_host_move());
@@ -184,6 +207,7 @@ mod tests {
             part: 1,
             part_keys: 0,
             host: 0,
+            host_landed: 0,
         });
         assert_eq!(c.moves(), one_part_move);
         let mut c = CallsAfterOpen::default();
@@ -226,7 +250,8 @@ mod tests {
             Some(Moves {
                 part: 2,
                 part_keys: 1,
-                host: 0
+                host: 0,
+                host_landed: 0
             })
         );
         c.ended(false, false, false);
@@ -235,7 +260,8 @@ mod tests {
             Some(Moves {
                 part: 2,
                 part_keys: 1,
-                host: 0
+                host: 0,
+                host_landed: 0
             })
         );
     }

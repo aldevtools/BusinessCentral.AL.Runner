@@ -249,8 +249,15 @@ impl Session {
     ///   `OpenEdit_HostNextPastLastRow_ThenClose`, `OpenEdit_HostGoToRecordMissingRow_ThenClose`), and its GoToKey that landed
     ///   (`OpenEdit_HostGoToKey_ThenClose`).
     ///
-    /// - After the open on the row the part's OnOpenPage left Rec on (`RefillFrom::MovedRec`), read again or not: no call but
-    ///   the Close (`OpenEdit_ListPlus_PlainPartGetDay2`, `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `close` `P2;`).
+    /// - After the open on the row the part's OnOpenPage left Rec on (`RefillFrom::MovedRec`), read again or not: the part's
+    ///   First, Last, Next and Previous that landed, and the host's moves that answered No. The part's moves are its own code,
+    ///   and the close reads the row it stands on when it read another row last, as on the cells above (probe PR 2150
+    ///   pages/parts/PartOpenOnMovedRecLimits.al, the same on each supported major: `OpenEdit_ListPlus_NoAsk_PartFirst_ThenClose`
+    ///   `first` `Yes|1|`, `close` empty; `..._NoAsk_PartNext_ThenClose` `Yes|3|`, `close` `P3;`;
+    ///   `..._UpdateFalse_PartNext_ThenClose` the same; `..._NoAsk_HostNextNo_ThenClose` and `..._UpdateFalse_HostNextNo_ThenClose`
+    ///   `No|2|`, `close` `P2;`; `OpenView_Card_CurrRecord_PartFirst_ThenClose` `Yes|1|P1;P1;C1;`, `close` empty;
+    ///   `..._CurrRecord_HostNextNo_ThenClose` `No|2|`, `close` empty; review of runner PR 10543, round 3, HIGH 7). A host move
+    ///   that landed runs the host's read again, and the part's GoToKey: no moved-Rec cell measured them.
     ///
     /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
@@ -262,7 +269,7 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => true,
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0,
-            RefillFrom::MovedRec => moves.host == 0 && moves.part == 0,
+            RefillFrom::MovedRec => moves.host_landed == 0 && moves.part_keys == 0,
             RefillFrom::Validate => false,
         }
     }

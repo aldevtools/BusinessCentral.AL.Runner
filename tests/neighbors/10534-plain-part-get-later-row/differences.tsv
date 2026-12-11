@@ -2,19 +2,19 @@
 # The cell of probe PR 2071 (OpenEdit_ListPlus_PlainPartGetDay2, merged, not yet in the pin), copied line for line, and the
 # shapes one fact away from it that probe PR 2119 measured (PartOpenOnGetRowShapes.al): main read the part once from day 1;
 # the head opens it on day 2 and reads it as BC does.
-NB534 Cell Tests::OpenEdit_PlainGetHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
-NB534 Cell Flip Tests::OpenView_PlainGetHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
-NB534 Cell Flip Tests::OpenEdit_PlainGetTrueHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
+NB534 Cell Tests::OpenEdit_PlainGetHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenView_PlainGetHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetTrueHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
 NB534 Cell Flip Tests::OpenEdit_PlainGetQuietHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
-NB534 Cell Flip Tests::OpenEdit_PlainGetCardHost_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
-NB534 Cell Flip Tests::OpenEdit_PlainGetHost_TwoHostRows_ReadsAsBC	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_TwoHostRows_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetCardHost_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
+NB534 Cell Flip Tests::OpenEdit_PlainGetHost_TwoHostRows_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_TwoHostRows_PlainPartGetDay2)
 # The same states on objects of their own: main read each part from its first row; the head opens it on the row its OnOpenPage
 # left Rec on, as BC does in every state probe PRs 2071 and 2119 measured.
-NB534 Moved Rec Tests::OpenEdit_AskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
-NB534 Moved Rec Tests::OpenView_AskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
-NB534 Moved Rec Tests::OpenEdit_AskTrueHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_AskHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenView_AskHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenView_ListPlus_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_AskTrueHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2)
 NB534 Moved Rec Tests::OpenEdit_QuietHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
-NB534 Moved Rec Tests::OpenEdit_CardAskHost_GetPart_OpensOnRow2	ASSUMED openedit-part-second-read,plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
+NB534 Moved Rec Tests::OpenEdit_CardAskHost_GetPart_OpensOnRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Card_PlainPartGetDay2)
 NB534 Moved Rec Tests::OpenEdit_CardPartHost_CardPartGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_CardPartGetDay2)
 NB534 Moved Rec Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_ExtensionOnOpenPageGetDay2)
 NB534 Moved Rec Tests::OpenEdit_OneGetHost_ShowsRow1	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
@@ -22,3 +22,55 @@ NB534 Moved Rec Tests::OpenEdit_StoredHost_LinkedPartGet_ShowsRow2	ASSUMED plain
 NB534 Moved Rec Tests::OpenView_TwoRowCardHost_OnARow_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenView_Card_NoAsk_TwoDaysGetDay2_CurrRecord)
 NB534 Moved Rec Tests::OpenEdit_ZeroGetHost_ShowsRow0	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0)
 NB534 Moved Rec Tests::OpenEdit_ZeroKeptHost_ShowsRow0	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert)
+# Probe PR 2150 (PartOpenOnMovedRecLimits.al, codeunit "LT OPL Limit Tests") copied in Limits.al, each test expecting BC's
+# values: main read each part from its first row; the head opens it on the row its OnOpenPage left Rec on, as BC does.
+NB534L Limit Tests::OpenEdit_Document_StoredCardPart_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_Document_StoredCardPart_UpdateFalse)
+NB534L Limit Tests::OpenEdit_Document_StoredListPart_UpdateTrue	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_Document_StoredListPart_UpdateTrue)
+NB534L Limit Tests::OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse)
+NB534L Limit Tests::OpenEdit_ListPlus_GlobalShown_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_GlobalShown_UpdateFalse)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above10_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above10_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above19_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above19_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above1_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above1_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above20_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above20_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above21_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below0	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below0)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below1	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below1)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below10	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below10)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below19	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below19)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below2	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below2)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below20	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below20)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below21)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_Above2_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_Above2_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_HostNextNo_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_HostNextNo_ThenClose)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_PartFirst_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_PartFirst_ThenClose)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_PartNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_PartNext_ThenClose)
+NB534L Limit Tests::OpenEdit_ListPlus_NoAsk_SubscriberGetDay2	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_NoAsk_SubscriberGetDay2)
+NB534L Limit Tests::OpenEdit_ListPlus_TwoParts_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_TwoParts_UpdateFalse)
+NB534L Limit Tests::OpenEdit_ListPlus_UpdateFalse_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_UpdateFalse_Above21_Below5)
+NB534L Limit Tests::OpenEdit_ListPlus_UpdateFalse_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_UpdateFalse_Above2_Below21)
+NB534L Limit Tests::OpenEdit_ListPlus_UpdateFalse_HostNextNo_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_UpdateFalse_HostNextNo_ThenClose)
+NB534L Limit Tests::OpenEdit_ListPlus_UpdateFalse_PartNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_ListPlus_UpdateFalse_PartNext_ThenClose)
+NB534L Limit Tests::OpenEdit_Worksheet_NoAsk_Rows3GetDay2	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_Worksheet_NoAsk_Rows3GetDay2)
+NB534L Limit Tests::OpenEdit_Worksheet_UpdateFalse_GetDay2	ASSUMED plain-part-get-later-row (probe PR 2150 OpenEdit_Worksheet_UpdateFalse_GetDay2)
+NB534L Limit Tests::OpenView_Card_CurrRecord_HostNextNo_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenView_Card_CurrRecord_HostNextNo_ThenClose)
+NB534L Limit Tests::OpenView_Card_CurrRecord_PartFirst_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2150 OpenView_Card_CurrRecord_PartFirst_ThenClose)
+NB534L Limit Tests::OpenView_Document_StoredCardPart_UpdateTrue	ASSUMED plain-part-get-later-row (probe PR 2150 OpenView_Document_StoredCardPart_UpdateTrue)
+NB534L Limit Tests::OpenView_Document_StoredListPart_UpdateFalse	ASSUMED plain-part-get-later-row (probe PR 2150 OpenView_Document_StoredListPart_UpdateFalse)
+# Review round 3, HIGH 4: the ask changes the part's rows before its open read; both reads read them as the ask left them.
+NB534L Limit Tests::OpenEdit_ChangeHost_PayloadChanged	ASSUMED plain-part-get-later-row (the open read and the second read read the rows the ask left, as probe PR 2150 OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse measured for a modified row)
+NB534L Limit Tests::OpenEdit_ChangeHost_SameCountReplaced	ASSUMED plain-part-get-later-row (the open read and the second read read the rows the ask left, as probe PR 2150 OpenEdit_ListPlus_EditablePart_ModifyThenUpdateFalse measured for a modified row)
+# A temporary part over a key read descending: BC reads it otherwise (probe PR 2150 Desc cells); main read it from its first
+# row, the head keeps main's refusal of a temporary list in another key.
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above10_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above19_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above1_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above20_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above21_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below0	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below1	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below10	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below19	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below2	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below20	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below21	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
+NB534L Desc Tests::OpenEdit_ListPlus_Desc_Above2_Below5	REFUSED a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view
