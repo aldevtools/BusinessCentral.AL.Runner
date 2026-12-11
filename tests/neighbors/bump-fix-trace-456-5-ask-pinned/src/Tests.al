@@ -1,5 +1,5 @@
 // Counter values across the setup ask of a table's first Insert, where a dependency app's ask subscriber calls ReadPermission.
-codeunit 52040 "NB5 Ask Tests"
+codeunit 52057 "NB5 Ask Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -83,7 +83,7 @@ codeunit 52040 "NB5 Ask Tests"
 }
 
 // Neighbor: the same first Insert in a test codeunit that does not disable permissions keeps the assumption.
-codeunit 52041 "NB5 Ask Restrictive Tests"
+codeunit 52058 "NB5 Ask Restrictive Tests"
 {
     Subtype = Test;
     TestPermissions = Restrictive;
