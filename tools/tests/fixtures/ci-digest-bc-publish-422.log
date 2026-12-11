@@ -1,0 +1,24 @@
+BC 29.0 / test	UNKNOWN STEP	﻿2026-12-10T10:00:00.1234567Z ##[group]Run ./.github/actions/run-tests
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:01.1234567Z with:
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:02.1234567Z   publish_timeout: 2700
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:03.1234567Z   timeout_minutes: 100
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:04.1234567Z   test_timeout_minutes: 90
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:05.1234567Z ##[endgroup]
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:06.1234567Z ##[group]Run set -e
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:07.1234567Z [36;1mecho "timeout is $T and expected HTTP 500 handling"[0m
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:08.1234567Z shell: /usr/bin/bash -e {0}
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:09.1234567Z env:
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:10.1234567Z   continue_on_error: false
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:11.1234567Z ##[endgroup]
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:12.1234567Z project/tests/a/B.al(14,63): warning AL0640: XML comment has badly formed XML -- 'Expected an end tag'
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:13.1234567Z project/tests/a/C.al(9,1): warning AL0603: An implicit conversion is being performed
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:14.1234567Z Publishing al-language.app...   publish al-language.app: HTTP 422 after 0s (limit 2700s)
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:15.1234567Z   [verify attempt 1] function_rows=30 distinct_codeunits=2 expected=2 matched=2
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:16.1234567Z 30 total, 20 passed, 10 failed, 0 skipped
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:17.1234567Z 30 total, 20 passed, 10 failed, 0 skipped, 0 codeunit error(s) in 16s
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:18.1234567Z 30 total, 20 passed, 10 failed, 0 skipped, 0 codeunit error(s) in 17s
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:19.1234567Z ERROR: test runner (hybrid) exited with code 1 for al-language.app
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:20.1234567Z ##[error]Process completed with exit code 1.
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:21.1234567Z bc-1  | [entrypoint] Microsoft_Any.app: HTTP 422 (already deployed - skip)
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:22.1234567Z 399716-bc-1  | Message Failed request -- Method:GET; StatusCode:401; ReasonPhrase:;
+BC 29.0 / test	UNKNOWN STEP	2026-12-10T10:00:23.1234567Z Post job cleanup.

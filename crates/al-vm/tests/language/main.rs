@@ -111,6 +111,7 @@ mod field_named_like_method;
 mod fieldref_blob_compare;
 mod fieldref_blob_compare_reopen;
 mod fieldref_enum_into_text;
+mod fieldref_integer_into_date_field;
 mod fieldref_length_more_kinds;
 mod fieldref_number_into_text_variable;
 mod fieldref_option_ordinal_arg;
