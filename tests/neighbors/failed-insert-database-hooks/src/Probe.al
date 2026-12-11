@@ -574,3 +574,110 @@ codeunit 69582 "FI Probe Tests"
         Commit();
     end;
 }
+
+codeunit 69583 "FI Probe Key Order Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Events: Codeunit "FI Probe Events";
+
+    [Test]
+    procedure Record_Modify_FailedInsertWithSecondTargetBetweenFirstTargetAndInsert_WritesBothTargets()
+    // CLAIM: Both saves complete with the second target between the first target and the inserted row.
+    begin
+        Initialize();
+        CheckSuccessiveSaves(25);
+    end;
+
+    [Test]
+    procedure Record_Modify_FailedInsertWithSecondTargetBeforeFirstTarget_WritesBothTargets()
+    // CLAIM: Both saves complete with the second target before the first target.
+    begin
+        Initialize();
+        CheckSuccessiveSaves(12);
+    end;
+
+    [Test]
+    procedure Record_Modify_FailedInsertWithSecondTargetAfterInsert_WritesBothTargets()
+    // CLAIM: Both saves complete with the second target after the inserted row.
+    begin
+        Initialize();
+        CheckSuccessiveSaves(40);
+    end;
+
+    local procedure CheckSuccessiveSaves(SecondTargetKey: Integer)
+    var
+        Seed: Record "FI Probe Row";
+        Source: Record "FI Probe Row";
+        Target: Record "FI Probe Row";
+    begin
+        Seed.Id := 11;
+        Seed.Qty := 11;
+        Seed.Insert(false);
+        Seed.Id := SecondTargetKey;
+        Seed.Qty := SecondTargetKey;
+        Seed.Insert(false);
+        Commit();
+        Seed.Id := 30;
+        Seed.Qty := 30;
+        Seed.Insert(false);
+        Seed.Qty += 1;
+        Seed.Modify(false);
+        Events.Reset();
+        Source.FindSet();
+        Source.TestField(Id, 10);
+        Target := Source;
+        Target.Id := 20;
+        Target.Qty := 99;
+        if Target.Insert(false) then
+            Error('The target key already exists.');
+        Target.Modify(false);
+        Target.Get(20);
+        Target.TestField(Qty, 99);
+        if Events.InsertCount() <> 1 then
+            Error('Database Insert callbacks for the duplicate attempt.');
+        if Events.ModifyCount() <> 1 then
+            Error('Database Modify callbacks for the save.');
+        if Source.Next() <> 1 then
+            Error('Scan reached the second source row.');
+        Source.TestField(Id, 11);
+        Target := Source;
+        Target.Id := SecondTargetKey;
+        Target.Qty := 100;
+        if Target.Insert(false) then
+            Error('The target key already exists.');
+        Target.Modify(false);
+        Target.Get(SecondTargetKey);
+        Target.TestField(Qty, 100);
+        if Events.InsertCount() <> 2 then
+            Error('Database Insert callbacks for the duplicate attempt.');
+        if Events.ModifyCount() <> 2 then
+            Error('Database Modify callbacks for the save.');
+        CleanUp();
+    end;
+
+    local procedure Initialize()
+    var
+        Row: Record "FI Probe Row";
+    begin
+        Row.DeleteAll();
+        Row.Id := 10;
+        Row.Qty := 10;
+        Row.Insert(false);
+        Row.Id := 20;
+        Row.Qty := 20;
+        Row.Insert(false);
+        Commit();
+        Events.Reset();
+    end;
+
+    local procedure CleanUp()
+    var
+        Row: Record "FI Probe Row";
+    begin
+        Row.DeleteAll();
+        Commit();
+    end;
+}

@@ -1056,9 +1056,11 @@ impl Session {
         self.set_xrec_fields(st, first.stored);
         before.extend(forward);
         let mut s = st.borrow_mut();
+        let triggers_at_open = s.triggers_run;
         s.window_held_above = full.then_some(HeldAbove {
             rows: before.len(),
             stopped,
+            triggers_at_open,
             stepped_up: false,
             at_end: false,
             top_read_last: true,

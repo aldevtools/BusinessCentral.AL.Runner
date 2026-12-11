@@ -2119,6 +2119,11 @@ impl Session {
             return unsupported("GetBySystemId on a table without SystemId");
         };
         if !rec.borrow().temporary {
+            // Record methods are counted in record_op_inner. RecordRef reaches this lookup directly.
+            if caller == RecordCaller::RecordRef && self.tx.open.locks.failed_insert_hook_get.is_some() {
+                self.tx.open.locks.db_reads += 1;
+                self.tx.open.locks.failed_insert_hook_get = Some(crate::stale_own_modify::HookGet::Unmeasured);
+            }
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
         }
@@ -2458,6 +2463,7 @@ impl Session {
                     own_read: Default::default(),
                     rolled_read: al_builtins::value::RolledRead(rolled_read),
                     probed_source: Default::default(),
+                    by_value_ref_source: Default::default(),
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),

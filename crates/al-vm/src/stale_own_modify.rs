@@ -28,14 +28,41 @@ pub(crate) enum HookGet {
 }
 
 struct DatabaseHookBuffer {
-    fields: al_builtins::record_fields::Fields,
-    filters: Vec<al_builtins::filter::FieldFilter>,
-    filter_group: i32,
+    before: RecordState,
     db_reads: u32,
     filtered: bool,
 }
 
 impl DatabaseHookBuffer {
+    /// The equality-range cell changes only its filter. Everything else that selects or orders rows must stay put.
+    fn kept_view_except_filters(&self, rec: &RecordState) -> bool {
+        let before = &self.before;
+        before.table == rec.table
+            && before.temporary == rec.temporary
+            && before.company == rec.company
+            && before.change_company_called == rec.change_company_called
+            && before.filter_group == rec.filter_group
+            && crate::records::same_filters(&before.decimal_cut_filters, &rec.decimal_cut_filters)
+            && before.key == rec.key
+            && before.adhoc == rec.adhoc
+            && before.ascending == rec.ascending
+            && before.field_descending == rec.field_descending
+            && before.marked_only == rec.marked_only
+            && before.marks.len() == rec.marks.len()
+            && before
+                .marks
+                .iter()
+                .zip(&rec.marks)
+                .all(|(a, b)| crate::records::same_key(a, b))
+            && before.security_filtering == rec.security_filtering
+            && before.security_filtering_unpinned == rec.security_filtering_unpinned
+            && before.security_filtering_array == rec.security_filtering_array
+            && before.read_isolation == rec.read_isolation
+            && before.auto_calc == rec.auto_calc
+            && before.load.list == rec.load.list
+            && before.load.partial == rec.load.partial
+    }
+
     fn effect(
         &self,
         session: &Session,
@@ -44,11 +71,11 @@ impl DatabaseHookBuffer {
         get: Option<HookGet>,
     ) -> DatabaseHookEffect {
         use DatabaseHookEffect::{OneReadOrFilter, Unchanged, Unmeasured};
-        if self.filter_group != rec.filter_group || !Session::same_values(&self.fields, &rec.fields) {
+        if !self.kept_view_except_filters(rec) || !Session::same_values(&self.before.fields, &rec.fields) {
             return Unmeasured;
         }
         let reads = session.tx.open.locks.db_reads.checked_sub(self.db_reads);
-        if crate::records::same_filters(&self.filters, &rec.filters) {
+        if crate::records::same_filters(&self.before.filters, &rec.filters) {
             if reads == Some(0) {
                 return Unchanged;
             }
@@ -61,7 +88,7 @@ impl DatabaseHookBuffer {
                 let read = [Value::Integer(id)];
                 let same_table_row = rec.version_entry.0.as_ref().is_some_and(|held| {
                     crate::records::same_key(&held.source.key, &read)
-                        || crate::records::same_key(&table.primary_key(&self.fields), &read)
+                        || crate::records::same_key(&table.primary_key(&self.before.fields), &read)
                 });
                 let objects = &session.engine.program.objects;
                 if if get_table == table.object {
@@ -73,7 +100,7 @@ impl DatabaseHookBuffer {
                 }
             }
         } else if reads == Some(0)
-            && self.filters.is_empty()
+            && self.before.filters.is_empty()
             && let [filter] = rec.filters.as_slice()
             && let [key] = table.keys[0].as_slice()
             && filter.group == 0
@@ -326,9 +353,7 @@ impl Session {
                     && held.via == VersionVia::Assigned
             })
             .map(|held| DatabaseHookBuffer {
-                fields: buffer.fields.clone(),
-                filters: buffer.filters.clone(),
-                filter_group: buffer.filter_group,
+                before: buffer.clone(),
                 db_reads: self.tx.open.locks.db_reads,
                 filtered: held.source.how == VersionHow::FilteredBatchFindSet,
             })

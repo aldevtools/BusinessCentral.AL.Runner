@@ -1,10 +1,11 @@
 // BC Documentation: https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/methods-auto/record/record-modify-method
-// Scope: Cloud-compatible
+// Scope: in-scope
 // BC versions: 27, 28, 29
 // Facts: A duplicate Insert and a following Modify can observe callback reads or changes to the RecordRef filter.
-// Test isolation removes the committed fixture rows.
+// Initialize clears both fixture tables and resets the observer.
 // local object: the key order and scoped database observers define the measured behavior.
 
+// local object: the Integer primary key and quantities distinguish the copied source from its target.
 table 59490 "REC Hook Effect Row"
 {
     DataClassification = SystemMetadata;
@@ -18,6 +19,7 @@ table 59490 "REC Hook Effect Row"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+// local object: a separate table supplies the callback read control.
 table 59491 "REC Hook Effect Other Row"
 {
     DataClassification = SystemMetadata;
@@ -31,6 +33,7 @@ table 59491 "REC Hook Effect Other Row"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+// local object: the observer selects and records one callback effect for this test codeunit.
 codeunit 59492 "REC Hook Effect Observer"
 {
     SingleInstance = true;
@@ -82,6 +85,7 @@ codeunit 59492 "REC Hook Effect Observer"
     var
         Row: Record "REC Hook Effect Row";
         Other: Record "REC Hook Effect Other Row";
+        OtherRef: RecordRef;
         KeyField: FieldRef;
         RowId: Integer;
     begin
@@ -112,6 +116,31 @@ codeunit 59492 "REC Hook Effect Observer"
                     if KeyField.GetFilter() = '999' then
                         Observed := 999;
                 end;
+            5, 6:
+                begin
+                    if Mode = 6 then begin
+                        Row.Get(10);
+                        Observed := Row.Qty;
+                    end;
+                    OtherRef.Open(Database::"REC Hook Effect Other Row");
+                    if not OtherRef.GetBySystemId('{34a3951a-f8c0-4ba2-9519-a69a2184ac10}') then
+                        Error('The seed row must be found by SystemId.');
+                    RowId := OtherRef.Field(2).Value;
+                    Observed += RowId;
+                    OtherRef.Close();
+                end;
+            7:
+                begin
+                    RecRef.Ascending(false);
+                    if not RecRef.Ascending() then
+                        Observed := 1;
+                end;
+            8:
+                begin
+                    RecRef.MarkedOnly(true);
+                    if RecRef.MarkedOnly() then
+                        Observed := 1;
+                end;
         end;
     end;
 }
@@ -123,91 +152,73 @@ codeunit 59493 "REC Hook Effect Tests"
 
     [Test]
     procedure Record_Modify_DuplicateInsertCallbackReadsTarget_Saves()
+    // CLAIM: The target saves and the Insert callback reads the stored target quantity.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Insert callback reads the existing target.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(false, 1, 20);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateInsertCallbackReadsSource_Saves()
+    // CLAIM: The target saves and the Insert callback reads the stored source quantity.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Insert callback reads the source row.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(false, 2, 10);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateInsertCallbackReadsAnotherTable_Saves()
+    // CLAIM: The target saves and the Insert callback reads the stored quantity from another table.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Insert callback reads a row from another table.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(false, 3, 123);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateInsertCallbackChangesRefFilter_Saves()
+    // CLAIM: The target saves after the Insert callback applies an equality range to the shared record.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Insert callback applies an equality range to its RecordRef.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(false, 4, 999);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateModifyCallbackReadsTarget_Saves()
+    // CLAIM: The target saves and the Modify callback reads the stored target quantity.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Modify callback reads the existing target.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(true, 1, 20);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateModifyCallbackReadsSource_Saves()
+    // CLAIM: The target saves and the Modify callback reads the stored source quantity.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Modify callback reads the source row.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(true, 2, 10);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateModifyCallbackReadsAnotherTable_Saves()
+    // CLAIM: The target saves and the Modify callback reads the stored quantity from another table.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Modify callback reads a row from another table.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(true, 3, 123);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateModifyCallbackChangesRefFilter_Saves()
+    // CLAIM: The target saves after the Modify callback applies an equality range to the shared record.
     begin
         Initialize();
-        // [GIVEN] A measured Insert then FindSet/Next copy with a selected callback effect.
-        // [WHEN] The Modify callback applies an equality range to its RecordRef.
-        // [THEN] The callback observed the expected value and the target stores the copied quantity.
         CheckCallback(true, 4, 999);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateCopyTargetBeforeSource_Saves()
+    // CLAIM: The duplicate copy saves with the target before the source in primary-key order.
     begin
         Initialize();
-        // [GIVEN] The target has a newer version and sorts before the source.
-        // [WHEN] FindSet/Next reaches the source after a new last row is written.
-        // [THEN] The duplicate copy stores the source quantity in that target.
         SeedPair(20, 10);
         InsertRow(30);
         CopyFromScan(20, 10, true, false);
@@ -216,28 +227,88 @@ codeunit 59493 "REC Hook Effect Tests"
 
     [Test]
     procedure Record_Modify_DuplicateCopyInsertBetweenKeys_Saves()
+    // CLAIM: The duplicate copy saves with the inserted row between the source and target.
     begin
         Initialize();
-        // [GIVEN] The inserted key sorts between the source and the newer target.
         SeedPair(10, 20);
         InsertRow(15);
-        // [WHEN] The duplicate copy takes the first FindSet row.
         CopyFromScan(10, 20, false, false);
-        // [THEN] The existing target stores the copied quantity.
         AssertSaved(20);
     end;
 
     [Test]
     procedure Record_Modify_DuplicateCopySourceKeyAssignedBeforeNext_Saves()
+    // CLAIM: The duplicate copy saves after assigning the source key before Next.
     begin
         Initialize();
-        // [GIVEN] The source primary key is assigned after FindSet.
         SeedPair(10, 20);
         InsertRow(5);
-        // [WHEN] The loop advances and the duplicate copy writes the target.
         CopyFromScan(10, 20, true, true);
-        // [THEN] The target stores the copied quantity.
         AssertSaved(20);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackReadsBySystemId_Saves()
+    // CLAIM: The target saves when one RecordRef.GetBySystemId reads the other table.
+    begin
+        Initialize();
+        CheckCallback(false, 5, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackReadsBySystemIdAndGet_Saves()
+    // CLAIM: The target saves when one Record.Get and one RecordRef.GetBySystemId each read an existing row.
+    begin
+        Initialize();
+        CheckCallback(false, 6, 133);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackReversesOrder_Saves()
+    // CLAIM: The target saves when the callback changes the shared RecordRef to descending order.
+    begin
+        Initialize();
+        CheckCallback(false, 7, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackSetsMarkedOnly_Saves()
+    // CLAIM: The target saves when the callback enables MarkedOnly on the shared RecordRef.
+    begin
+        Initialize();
+        CheckCallback(false, 8, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackReadsBySystemId_Saves()
+    // CLAIM: The target saves when one RecordRef.GetBySystemId reads the other table.
+    begin
+        Initialize();
+        CheckCallback(true, 5, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackReadsBySystemIdAndGet_Saves()
+    // CLAIM: The target saves when one Record.Get and one RecordRef.GetBySystemId each read an existing row.
+    begin
+        Initialize();
+        CheckCallback(true, 6, 133);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackReversesOrder_Saves()
+    // CLAIM: The target saves when the callback changes the shared RecordRef to descending order.
+    begin
+        Initialize();
+        CheckCallback(true, 7, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackSetsMarkedOnly_Saves()
+    // CLAIM: The target saves when the callback enables MarkedOnly on the shared RecordRef.
+    begin
+        Initialize();
+        CheckCallback(true, 8, 1);
     end;
 
     local procedure Initialize()
@@ -251,7 +322,8 @@ codeunit 59493 "REC Hook Effect Tests"
         Other.DeleteAll();
         Other.Id := 1;
         Other.Qty := 123;
-        Other.Insert(false);
+        Other.SystemId := '{34a3951a-f8c0-4ba2-9519-a69a2184ac10}';
+        Other.Insert(false, true);
         Commit();
     end;
 
@@ -309,5 +381,18 @@ codeunit 59493 "REC Hook Effect Tests"
     begin
         Row.Get(Id);
         Row.TestField(Qty, 99);
+        CleanUp();
+    end;
+
+    local procedure CleanUp()
+    var
+        Row: Record "REC Hook Effect Row";
+        Other: Record "REC Hook Effect Other Row";
+        Observer: Codeunit "REC Hook Effect Observer";
+    begin
+        Observer.Observe(false, 0);
+        Row.DeleteAll();
+        Other.DeleteAll();
+        Commit();
     end;
 }
