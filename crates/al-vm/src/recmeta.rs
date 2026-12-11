@@ -547,7 +547,7 @@ impl Session {
             None => {
                 let r = rec.borrow();
                 let i = if is_iso {
-                    r.read_isolation
+                    r.read_isolation_read()?
                 } else {
                     r.security_filtering_read()?
                 };
@@ -557,7 +557,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 if is_iso {
                     let before = r.read_isolation;
-                    r.read_isolation = *i;
+                    r.set_read_isolation(*i);
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
                     // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
                     // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
@@ -787,7 +787,7 @@ impl Session {
                 let temporary = rec.borrow().temporary;
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                rec.borrow_mut().read_isolation = 0;
+                rec.borrow_mut().set_read_isolation(0);
                 // On a database table it starts the write transaction, on a temporary one not
                 // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
                 if !rec.borrow().temporary {
@@ -951,6 +951,18 @@ impl Session {
             // corpus:"Test BC Metadata Contracts"/Record_GetPosition_SetPosition_CrossVariable contains the names).
             RecordOp::CurrentKey => {
                 let key = rec.borrow().key;
+                // The key on SystemRowVersion alone reads `timestamp` (assumption `row-version-current-key-timestamp`, probe
+                // `JobShape_RowVersionKey_*Run` of corpus PR PROBE_PR_PENDING, `Row.SetCurrentKey(SystemRowVersion)` then
+                // `Row.CurrentKey()` is `timestamp`): the one field of the key, by id.
+                if let [p] = t.keys[key][..]
+                    && !self.through_recordref
+                    && t.fields[p].id == crate::refs::SYSTEM_ROW_VERSION_ID
+                {
+                    al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::RowVersionCurrentKeyTimestamp,
+                    );
+                    return Ok(Value::Text("timestamp".into()));
+                }
                 Ok(Value::Text(
                     t.keys[key]
                         .iter()
@@ -1154,7 +1166,7 @@ impl Session {
         d.position = s.position;
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
-        d.read_isolation = s.read_isolation;
+        d.take_read_isolation(s.read_isolation, s.read_isolation_unpinned);
         // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
         // Mark_Separate_Variables_Do_Not_Share `copied`).
         d.marks = s.marks;
@@ -2835,6 +2847,7 @@ impl Session {
 
 /// Member indexes of the IsolationLevel option (`al_builtins::sysenum`, "isolationlevel").
 pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
+pub(crate) const ISOLATION_READ_COMMITTED: i32 = 2;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;
 

@@ -12,6 +12,7 @@
 //! the same way (group B, `EventArg::ItemRow` in `by_value_view.rs`).
 
 use super::*;
+use al_builtins::value::ReadStep;
 impl Session {
     /// Whether the frame `back` frames below the running one and every frame below it run the test codeunit's own code, the
     /// stack of every group A cell (corpus PR 1604, open: the `[Test]` method `A_Validate_Proc_Group0FindFirst` and its local
@@ -118,8 +119,32 @@ impl Session {
             return Some(RowOrigin::ListLine);
         }
         // The row is the one the instance's Rec holds (`source` may be its xRec).
-        let read = matches!(call.instance.borrow().globals.get(callee.rec_slot?), Some(Value::Record(rec)) if rec.borrow().codeunit_read.0);
-        read.then_some(RowOrigin::CodeunitRead)
+        let Some(Value::Record(rec)) = call.instance.borrow().globals.get(callee.rec_slot?).cloned() else {
+            return None;
+        };
+        let step = rec.borrow().codeunit_read.0;
+        match step {
+            ReadStep::Get | ReadStep::FindFirst => Some(RowOrigin::CodeunitRead),
+            // `Proc(Rec)` and `Rec.Proc(Rec)` from the field's OnValidate (`OwnTrigger_TableProcedure_Filters1` and `_Filters3`,
+            // assumption `by-value-next-after-find-first`): Rec itself, not xRec, and no other routine.
+            ReadStep::FindFirstNext if on_validate && Rc::ptr_eq(&rec, source) => Some(RowOrigin::FindFirstNext),
+            _ => None,
+        }
+    }
+
+    /// The evidence for Rec handed on to a procedure of its own table ([`Session::own_rec_hand_on`]) with the view facts
+    /// [`Session::hand_on_view`] names: `by-value-hand-on-view`, or `by-value-next-after-find-first` for a row a `FindFirst`
+    /// and one `Next` read ([`RowOrigin::FindFirstNext`]).
+    pub(super) fn own_rec_evidence(&self, call: &ByValueCall, source: &Rec) -> Option<Evidence> {
+        if !self.hand_on_routines_plain(call) {
+            return None;
+        }
+        let origin = self.own_rec_hand_on(call, source)?;
+        self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))
+            .then_some(Evidence::Assumed(match origin {
+                RowOrigin::FindFirstNext => Assumption::ByValueNextAfterFindFirst,
+                RowOrigin::CodeunitRead | RowOrigin::ListLine => Assumption::ByValueHandOnView,
+            }))
     }
 
     /// Whether corpus PRs 1604 and 1729 measure the view facts of `s` for a hand-on of `shape` [`Session::measured_callee`]
@@ -144,17 +169,19 @@ impl Session {
         let table = self.engine.program.objects[s.table as usize].table.as_ref();
         let unmarked = s.marks.is_empty() && !s.marked_only;
         let key = match shape {
-            HandOn::OtherRec(ObjKind::TableExtension) | HandOn::OwnRec(RowOrigin::ListLine) => {
-                (s.key, s.ascending) == (0, true)
-            }
+            HandOn::OtherRec(ObjKind::TableExtension)
+            | HandOn::OwnRec(RowOrigin::ListLine | RowOrigin::FindFirstNext) => (s.key, s.ascending) == (0, true),
             _ => matches!((s.key, s.ascending), (0, true) | (1.., false)),
         };
         let groups = match shape {
             HandOn::OwnRec(RowOrigin::CodeunitRead) => {
                 s.filters.iter().all(|f| matches!(f.group, -1 | 0 | 2 | 4)) && matches!(s.filter_group, 0 | 2)
             }
+            HandOn::OwnRec(RowOrigin::FindFirstNext) => s.filters.iter().all(|f| f.group == 0) && s.filter_group == 0,
             HandOn::OwnRec(RowOrigin::ListLine) => {
-                s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0 && !s.codeunit_read.0
+                s.filters.iter().all(|f| matches!(f.group, 0 | 2))
+                    && s.filter_group == 0
+                    && s.codeunit_read.0 == ReadStep::None
             }
             HandOn::OtherRec(ObjKind::Table) => {
                 s.filters.iter().all(|f| matches!(f.group, 0 | 2)) && s.filter_group == 0

@@ -343,6 +343,7 @@ pub(crate) mod tests {
             buffer_assumption: None,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            read_isolation_unpinned: false,
             run_page_link: None,
         })))
     }

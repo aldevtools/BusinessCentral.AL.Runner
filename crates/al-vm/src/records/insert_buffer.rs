@@ -187,8 +187,9 @@ impl Session {
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);
+        let read_before = rec.borrow().codeunit_read.0;
         let r = self.record_op(method, rec, args);
-        self.note_codeunit_read(method, rec, &r);
+        self.note_codeunit_read(method, rec, &r, read_before);
         self.unmark_al_record_read(al_read);
         self.tx.write_of_al = None;
         self.tx.get_from_al = false;
