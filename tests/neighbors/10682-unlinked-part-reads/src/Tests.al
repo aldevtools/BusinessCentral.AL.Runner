@@ -781,4 +781,91 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[C:;] cur=[] call=[] calllog=[] after=[]');
     end;
 
+    // The cell :436 and its First (:594), with a read of the host's own control before each part read: a read takes no
+    // step (review of PR 10724, HIGH 2). Served.
+    [Test]
+    procedure Card_NoRow_HostReadThenPartRead()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+        HostNo: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        HostNo := H.HostNo.Value();
+        Cur := H.Lines.NoCtl.Value();
+        HostNo += H.HostNo.Value();
+        CallText += Format(H.Lines.First());
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
+        if HostNo <> '' then
+            Error('host shows [%1]', HostNo);
+    end;
+
+    // The cell :436, then calls on the host that only read it and its OK: they do not touch the part, so they run as on
+    // main (review of PR 10724, HIGH 1). Served.
+    [Test]
+    procedure Card_NoRow_HostOnlyCalls()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        CallText := Format(H.Editable()) + Format(H.HostNo.Visible()) + Format(H.HostNo.Enabled()) + H.Filter.GetFilter("No.");
+        if H.Caption() = '' then
+            Error('no caption');
+        H.HostNo.AssertEquals('');
+        After := H.Lines.NoCtl.Value();
+        H.OK().Invoke();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[NoYesYes] calllog=[] after=[R1]');
+    end;
+
+    // The cell :436, then a write to the store and calls on the host that only read it, and Close (review of PR 10724,
+    // HIGH 1). Served.
+    [Test]
+    procedure Card_NoRow_WriteThenHostCalls()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+        Row: Record "NB NRH Row";
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        Row."No." := 'W1';
+        Row.Insert();
+        if H.Caption() = '' then
+            Error('no caption');
+        CallText := H.HostNo.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
 }

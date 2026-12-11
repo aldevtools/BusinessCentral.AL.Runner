@@ -79,4 +79,58 @@ codeunit 79679 "NB OFR Refused Tests"
         H.Close();
         Error('not refused');
     end;
+
+    // The host's filter on Name (measured: on No.): refused (review of PR 10724, HIGH 3).
+    [Test]
+    procedure Cell_ThenHostFilterName()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter(Name, 'H');
+        H.Lines.First();
+        H.Close();
+        Error('not refused');
+    end;
+
+    // The host's filter on No. with another text (measured: 'H'): refused (HIGH 3).
+    [Test]
+    procedure Cell_ThenHostFilterOtherText()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'X');
+        H.Lines.First();
+        H.Close();
+        Error('not refused');
+    end;
+
+    // The host's filter on No. cleared (measured: 'H'): refused (HIGH 3).
+    [Test]
+    procedure Cell_ThenHostFilterCleared()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", '');
+        H.Lines.First();
+        H.Close();
+        Error('not refused');
+    end;
 }

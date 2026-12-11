@@ -11,3 +11,6 @@ NB OFR Refused Tests::Cell_ThenSetFilterOther	REFUSED a test call after an unlin
 NB OFR Refused Tests::Cell_ThenAscendingTrue	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenSetFilterThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenHostFilterThenPartFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenHostFilterName	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenHostFilterOtherText	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenHostFilterCleared	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

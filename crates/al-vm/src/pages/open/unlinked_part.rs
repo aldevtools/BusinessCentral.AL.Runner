@@ -37,8 +37,11 @@
 //!
 //! Only the cells themselves are served (`CELLS`): their pages (with their globals and procedures), table and whole log
 //! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's filter as it typed
-//! it, the test's calls. After a served open on no row the host takes `AFTER_SERVED_OPEN`: the part's calls no cell makes
-//! after that open, and a landing of the part no cell measures, are refused (review of al-runner PR 10724). Every other
+//! it, the test's filter on the host, the test's calls. A first open is served only where no object but the running test
+//! codeunit can open the host or the part (`first_in_session.rs`). After a served open on no row the host takes
+//! `AFTER_SERVED_OPEN`: the calls that only read the host or the part run as on main, and so do the host's OK, Close and
+//! the next open; the part's calls no cell makes after that open, every other call on the host, and a sync or landing of
+//! the part no cell measures, are refused (review of al-runner PR 10724). Every other
 //! part of a Document, Card or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a
 //! stored table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored
@@ -344,6 +347,8 @@ enum TestFilter {
     NoRange,
     /// `SetFilter("No.", 'R2')` (OpenFirstRowWhich.al:1326 of corpus PR 2151).
     NoOne,
+    /// The host's `SetFilter("No.", 'H')` (OpenFirstRowWhich.al:1425 of corpus PR 2151).
+    NoH,
     /// `SetFilter(Name, 'bravo|charlie')` (NoRowHostNeighborsMore.al:1917).
     NameOr,
 }
@@ -352,7 +357,7 @@ impl TestFilter {
     /// The position of the filtered field in `TABLE`.
     fn field(self) -> usize {
         match self {
-            TestFilter::NoRange | TestFilter::NoOne => 0,
+            TestFilter::NoRange | TestFilter::NoOne | TestFilter::NoH => 0,
             TestFilter::NameOr => 1,
         }
     }
@@ -365,6 +370,7 @@ impl TestFilter {
                 from.as_str() == "R2" && to.as_str() == "R3"
             }
             (TestFilter::NoOne, Eq(Value::Code(v))) => v.as_str() == "R2",
+            (TestFilter::NoH, Eq(Value::Code(v))) => v.as_str() == "H",
             (TestFilter::NameOr, Or(alternatives)) => matches!(
                 alternatives.as_slice(),
                 [Eq(Value::Text(a)), Eq(Value::Text(b))] if a.as_str() == "bravo" && b.as_str() == "charlie"
@@ -382,7 +388,8 @@ enum Opens {
     /// third open, or a reopen after another call or after an OpenEdit switched to view, is not measured (review of PR 10669).
     Again,
     /// The first open of the host's object and of the part's in the session (`PageState::first_open_of_object`;
-    /// NoRowHostNeighborsMore.al:1580).
+    /// NoRowHostNeighborsMore.al:1580), where no object but the running test codeunit can open either
+    /// (`only_test_codeunit_opens`), so that it is the first in BC's test session too (review of PR 10724).
     First,
     /// Either of them.
     Either,
@@ -422,6 +429,8 @@ struct Cell {
     mode_first_row: bool,
     /// The one filter of the part's Rec is the test's, in filter group 0; `None`: no filter.
     test_filter: Option<TestFilter>,
+    /// The one filter of the host's Rec is the test's, in filter group 0; `None`: no filter.
+    host_filter: Option<TestFilter>,
     /// The part's Rec reads descending (the test's `Filter.Ascending(false)`); else ascending.
     descending: bool,
     /// The test's calls on the part a cell of `CELLS` makes after this open, on a host with no row opened again
@@ -436,8 +445,7 @@ const SET_FILTER: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetFilter
 const FIRST: PartStep = PartStep::Own(TestCall::Page(PageMethod::First));
 const SET_CURRENT_KEY: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetCurrentKey));
 const ASCENDING: PartStep = PartStep::Own(TestCall::Other(PageMethod::Ascending));
-/// The test's `Filter` of the host, and its `SetFilter` (the part's own `Filter` is a read, `part_steps`).
-const HOST_FILTER: PartStep = PartStep::Host(TestCall::Page(PageMethod::Filter));
+/// The test's `SetFilter` on the host's filter (its `Filter` only reads, `part_steps_past_reads`).
 const HOST_SET_FILTER: PartStep = PartStep::Host(TestCall::Other(PageMethod::SetFilter));
 const NEXT: PartStep = PartStep::Own(TestCall::Page(PageMethod::Next));
 const LAST: PartStep = PartStep::Own(TestCall::Page(PageMethod::Last));
@@ -447,23 +455,28 @@ const LAST: PartStep = PartStep::Own(TestCall::Page(PageMethod::Last));
 const NOT_MEASURED_AFTER: &str =
     "a test call after an unlinked part read on a host that shows no row is not measured (al-runner issue 10682)";
 
-/// What the host lets through after a served open on no row (`served_cell`): reads, Close and an open after it, and the
-/// part's calls of the cell's `then`, while the test writes nothing to the store.
+/// No call on a part after a served open but those that only read it (`PinnedEnd::part_steps`).
+const NO_STEPS: &[&[PartStep]] = &[&[]];
+
+/// What the host lets through after a served open on no row (`served_cell`): the calls on the host that only read it
+/// (`call_only_reads`), its OK, Close and an open after them, and the part's calls of the cell's `then` (`NO_STEPS` when it has
+/// none) while the calls tell what the part shows (a write to the store between two calls ends that). Every other call
+/// on the host, and on the part, is refused (review of al-runner PR 10724).
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     reason: NOT_MEASURED_AFTER,
     reads: Reads::Any,
     caption: false,
-    part_reads: true,
+    part_reads: false,
     one_action: false,
     first_ends: false,
     part_visible: false,
     part_moves: false,
-    no_writes: true,
+    no_writes: false,
     next: NextEnd::Refused,
     close: true,
-    ok: false,
+    ok: true,
     walk: false,
-    part_steps: &[],
+    part_steps: NO_STEPS,
     reopen: true,
     steps_assumption: None,
 };
@@ -496,6 +509,7 @@ const NRH_CARD: Cell = Cell {
     rec_on_first_row: true,
     mode_first_row: false,
     test_filter: None,
+    host_filter: None,
     descending: false,
     then: &[],
     then_assumption: None,
@@ -562,7 +576,7 @@ const CELLS: &[Cell] = &[
             &[SET_FILTER, FIRST],
             &[SET_CURRENT_KEY, FIRST],
             &[ASCENDING, FIRST],
-            &[HOST_FILTER, HOST_SET_FILTER, FIRST],
+            &[HOST_SET_FILTER, FIRST],
             &[FIRST],
         ],
         then_assumption: Some(Assumption::HostNoRowSelfFilledPartCalls),
@@ -589,6 +603,7 @@ const CELLS: &[Cell] = &[
     // :1425 OfrHostNoRow_OpenView_ThenHostFilter: the part stays on R1.
     Cell {
         landing: Landing::HostFilter,
+        host_filter: Some(TestFilter::NoH),
         assumption: Assumption::HostNoRowSelfFilledPartCalls,
         ..OFR_CARD
     },
@@ -809,7 +824,8 @@ impl Session {
 
     /// Whether part `child`, served at its host's open on no row (`AFTER_SERVED_OPEN`), keeps what it shows and reads nothing
     /// as its host syncs it after the test's filter on the host, as a measured cell does (OpenFirstRowWhich.al:1425 of corpus
-    /// PR 2151: `call_log` empty, the part on R1). When it does, the cell's assumption is marked (by `sync_part`).
+    /// PR 2151: `call_log` empty, the part on R1). When it does, the cell's assumption is marked (by `sync_part`). Every other
+    /// sync of such a part is refused: no cell measures it.
     pub(in crate::pages) fn unlinked_part_keeps_at_host_filter(
         &mut self,
         host: &St,
@@ -818,22 +834,26 @@ impl Session {
         if !host.borrow().pinned_end.is_some_and(|e| e.reason == NOT_MEASURED_AFTER) {
             return Ok(false);
         }
-        match Self::cell_landing(child) {
-            Some(Landing::HostFilter) => self.served_cell(child, Landing::HostFilter),
-            _ => Ok(false),
+        // Any other sync of the part after the served open moves it from what it shows: not measured.
+        let served = matches!(Self::cell_landing(child), Some(Landing::HostFilter))
+            && self.served_cell(child, Landing::HostFilter)?;
+        if served {
+            Ok(true)
+        } else {
+            unsupported(NOT_MEASURED_AFTER)
         }
     }
 
     /// The landing of a cell the test's calls since the open make (`part_steps`): none, the part's `Filter.SetFilter`, a
     /// First on the part and then its `Filter.SetFilter`, or the part's `Filter.SetCurrentKey` or `Filter.Ascending`.
     fn cell_landing(st: &St) -> Option<Landing> {
-        match Self::part_steps(st).as_deref()? {
+        match Self::part_steps_past_reads(st).as_deref()? {
             [] => Some(Landing::Open),
             [SET_FILTER] => Some(Landing::Filter { after_first: false }),
             [FIRST, SET_FILTER] => Some(Landing::Filter { after_first: true }),
             [SET_CURRENT_KEY] => Some(Landing::Key),
             [ASCENDING] => Some(Landing::Descending),
-            [HOST_FILTER, HOST_SET_FILTER] => Some(Landing::HostFilter),
+            [HOST_SET_FILTER] => Some(Landing::HostFilter),
             _ => None,
         }
     }
@@ -841,7 +861,7 @@ impl Session {
     /// Whether part `st` is a cell of `CELLS` at `landing`, every fact of the cell required, and marks its assumption:
     /// - the host is the test's own OpenView (`test_open_view`), on its row or on no row as the cell's, opened as the cell's
     ///   (`Opens`): again after the test's OpenView and Close in the same test method, or first of its object and the part's
-    ///   in the session;
+    ///   in the session where only the running test codeunit can open them (`only_test_codeunit_opens`);
     /// - the pages have the structure of `Cell::pinned`, and the host and the part (layout and triggers, and globals
     ///   and procedures), the part's table and the whole log codeunit the part's triggers call read line for line as the
     ///   cell's (under any object names), nothing subscribing to the table or the log;
@@ -862,6 +882,9 @@ impl Session {
                 h.first_open_of_object && st.borrow().first_open_of_object,
             )
         };
+        // The first open in the runner's session is the first in BC's only when no other object can open the pages
+        // (`only_test_codeunit_opens`); asked once, after every other fact of a cell holds.
+        let mut first_in_bc: Option<bool> = None;
         for cell in CELLS.iter().filter(|c| c.landing == landing) {
             let opens_ok = match cell.opens {
                 Opens::Again => again,
@@ -879,12 +902,22 @@ impl Session {
             if !host_ok || !self.part_pages_are(st, &cell.pinned())? || !self.cell_code_is(&host, st, cell)? {
                 continue;
             }
-            if !self.part_rec_is(st, cell)? {
+            if !self.part_rec_is(st, cell)? || !self.host_filter_is(&host, cell) {
                 continue;
+            }
+            if !(cell.opens == Opens::Again || again) {
+                let pages = [host.borrow().object as usize, st.borrow().object as usize];
+                if !*first_in_bc.get_or_insert_with(|| self.only_test_codeunit_opens(&pages)) {
+                    continue;
+                }
             }
             assume(cell.assumption);
             if landing == Landing::Open && !cell.host_row {
-                let then = if again { cell.then } else { &[] };
+                let then = if again && !cell.then.is_empty() {
+                    cell.then
+                } else {
+                    NO_STEPS
+                };
                 let mut h = host.borrow_mut();
                 if h.pinned_end.is_none() {
                     h.pinned_end = Some(PinnedEnd {
@@ -897,6 +930,18 @@ impl Session {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Whether the host's Rec has the cell's filter (`Cell::host_filter`): none, or the test's one in filter group 0.
+    fn host_filter_is(&self, host: &St, cell: &Cell) -> bool {
+        let rec = self.page_rec(host);
+        let r = rec.borrow();
+        match cell.host_filter {
+            Some(filter) => {
+                matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == filter.field() && filter.is(&f.expr))
+            }
+            None => r.filters.is_empty(),
+        }
     }
 
     /// Whether the part's Rec reads as the cell's (see `served_cell`).

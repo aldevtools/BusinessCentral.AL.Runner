@@ -103,8 +103,9 @@ pub struct PinnedEnd {
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
     pub walk: bool,
-    /// The test's calls on a part of the page (`part_steps`, reads left out) are let through while those since the page
-    /// opened are the start of one of these lists; empty: none is.
+    /// The test's calls on a part of the page are let through while those since the page opened, past the calls that only
+    /// read (`part_steps_past_reads`), are the start of one of these lists; a call on the page itself that only reads
+    /// (`call_only_reads`) is let through. Empty: none is, and the other fields decide.
     pub part_steps: &'static [&'static [PartStep]],
     /// After the page's `Close`, the test's next `OpenView`, `OpenEdit` or `OpenNew` of it is let through; the open drops
     /// the end (`PageState::forget_pinned_scenario`).
@@ -252,14 +253,19 @@ impl Session {
             // Not a call of the test client (`note_test_call`).
             None => true,
             Some(_) if part.is_some() && !end.part_steps.is_empty() => Self::steps_measured(st, &end),
-            // A call on the page itself, as its parts see it (`PartStep::Host`).
+            // A call on the page itself, as its parts see it (`PartStep::Host`); one that only reads the page takes no step,
+            // also once the calls no longer tell what the parts show.
+            Some(c) if part.is_none() && !end.part_steps.is_empty() && Self::call_only_reads(c) => true,
             Some(_) if part.is_none() && !end.part_steps.is_empty() && Self::host_call_measured(&root, &end) => true,
             Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
             Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
                 end.reopen && part.is_none() && !root.borrow().open
             }
             Some(TestCall::Page(PageMethod::OK)) if end.ok && part.is_none() => {
-                root.borrow_mut().pinned_end = Some(PinnedEnd::after_ok(end.reason));
+                root.borrow_mut().pinned_end = Some(PinnedEnd {
+                    reopen: end.reopen,
+                    ..PinnedEnd::after_ok(end.reason)
+                });
                 true
             }
             Some(TestCall::Page(PageMethod::First)) if end.first_ends && part.is_none() => {
@@ -301,9 +307,9 @@ impl Session {
     }
 
     /// Whether the test's calls on the host of part `st` and its parts since the host opened, as `st` sees them, are the
-    /// start of one of `end.part_steps`.
+    /// start of one of `end.part_steps` (`part_steps_past_reads`).
     fn steps_measured(st: &St, end: &PinnedEnd) -> bool {
-        let Some(steps) = Self::part_steps(st) else {
+        let Some(steps) = Self::part_steps_past_reads(st) else {
             return false;
         };
         let measured = end.part_steps.iter().any(|measured| measured.starts_with(&steps));
@@ -321,6 +327,43 @@ impl Session {
     fn host_call_measured(host: &St, end: &PinnedEnd) -> bool {
         let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
         parts.iter().any(|p| Self::steps_measured(p, end))
+    }
+
+    /// `part_steps` without the calls on the host or on the part that only read them (`call_only_reads`), whatever they
+    /// answered: what `PinnedEnd::part_steps` compares (review of al-runner PR 10724: a read of the host's own control is no
+    /// step).
+    pub(super) fn part_steps_past_reads(part: &St) -> Option<Vec<PartStep>> {
+        let mut steps = Self::part_steps(part)?;
+        steps.retain(|s| {
+            !matches!(s, PartStep::Host(c) | PartStep::HostNo(c) | PartStep::Own(c) | PartStep::OwnNo(c)
+                if Self::call_only_reads(*c))
+        });
+        Some(steps)
+    }
+
+    /// Whether test call `call` only reads the page or a control: a value read or `AssertEquals`, the page's `Caption` or
+    /// `Editable`, a control's `Caption`, `Visible`, `Enabled` or `Editable`, the filter and its `GetFilter`.
+    fn call_only_reads(call: TestCall) -> bool {
+        match call {
+            TestCall::Read => true,
+            TestCall::Page(m) => matches!(
+                m,
+                PageMethod::Caption | PageMethod::Editable | PageMethod::Visible | PageMethod::Filter
+            ),
+            TestCall::Other(m) => {
+                Self::field_read(m)
+                    || matches!(
+                        m,
+                        PageMethod::AssertEquals
+                            | PageMethod::Caption
+                            | PageMethod::Visible
+                            | PageMethod::Enabled
+                            | PageMethod::Editable
+                            | PageMethod::GetFilter
+                    )
+            }
+            TestCall::Write(_) => false,
+        }
     }
 
     /// Whether `reads` lets the `Value()` read of `control` on `st` through.

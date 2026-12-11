@@ -199,4 +199,31 @@ codeunit 80644 "NB NRH Refused Tests"
         H.Close();
         Error('not refused');
     end;
+
+    // A read of the part after a write to the store (the calls no longer tell what the part shows): refused (review of
+    // PR 10724, HIGH 1).
+    [Test]
+    procedure Card_NoRow_WriteThenPartRead()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+        Row: Record "NB NRH Row";
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        Row."No." := 'W1';
+        Row.Insert();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Error('not refused');
+    end;
 }
