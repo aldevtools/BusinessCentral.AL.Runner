@@ -60,6 +60,10 @@ const EIGHT: [&str; 8] = [
     "standarddialog",
 ];
 
+/// The values the probe's insert triggers raise their Error for, as (Name, Code): the table's, then the page's
+/// (Y67CloseSaveError.al:7669 and the OnInsertRecord of page 93735).
+const PROBE_ERRORS: [(&str, &str); 2] = [("FAILINS", "BADINS"), ("FAILPAGE", "BADPAGE")];
+
 impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`.
@@ -216,7 +220,7 @@ impl Session {
     /// key, or after New(), a SetValue of a field of the key and one outside it; on an API page that states DelayedInsert = true after OpenEdit, GoToRecord and
     /// a SetValue of a field outside the key. The writes are the measured ones (`measured_write`, `cell_of`); the page states no
     /// DelayedInsert (an API page states it) and reads no temporary table; a new row is served only where neither the table
-    /// nor the page has an insert trigger but the probe's (`insert_could_fail`; any other body keeps the earlier behavior). In these states the SetValue that
+    /// nor the page has an insert trigger but the probe's (`insert_could_fail`) and no value of the row hits their Error (`hits_probe_error_value`); anything else keeps the earlier behavior. In these states the SetValue that
     /// would insert the new row and the Close save nothing; an API page whose `New()` failed asks OnQueryClosePage with OK at
     /// the Close that follows (E_Api_CleanInsert_Close, `queryclose OK R1;close R1;`). Any other state of these page types
     /// keeps the earlier behavior. The answer is flagged.
@@ -237,10 +241,11 @@ impl Session {
             _ => return None,
         };
         // The probe's pages read a stored table; its ConfirmationDialog states no DelayedInsert. A new row is served only where
-        // no trigger of the table or the page could fail the insert: the probe measured a clean insert only.
+        // the insert triggers are the probe's and no value of the row hits their Error: the probe measured a clean insert only.
         let page_measured = !self.source_temporary(object)
             && (page_type == Some("api") || !self.states_delayed_insert(object))
-            && (cell.is_none_or(|(c, _)| c != CloseCell::InsertThenModify) || !self.insert_could_fail(st, object));
+            && (cell.is_none_or(|(c, _)| c != CloseCell::InsertThenModify)
+                || !(self.insert_could_fail(st, object) || self.hits_probe_error_value(st)));
         page_measured.then(|| {
             assume(Assumption::CloseSaveErrorPageTypes);
             action
@@ -279,6 +284,19 @@ impl Session {
         !own_bodies || extended || self.engine.events.is_subscribed(object, "oninsertrecordevent")
     }
 
+    /// A value of the new row, or the one being written, is one the probe's insert triggers raise their Error for
+    /// (`PROBE_ERRORS`, compared as AL compares text: without case). The probe measured the clean insert only.
+    fn hits_probe_error_value(&self, st: &St) -> bool {
+        use al_builtins::value::Value;
+        let pending = st.borrow().writing_value.clone();
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        rec.fields.iter().chain(pending.as_ref()).any(|v| {
+            matches!(v, Value::Text(t) | Value::Code(t)
+                if PROBE_ERRORS.iter().any(|(a, b)| t.as_str().eq_ignore_ascii_case(a) || t.as_str().eq_ignore_ascii_case(b)))
+        })
+    }
+
     /// `r` is the insert trigger of the probe's fixtures, by body (as `cem_trigger_call` matches its fixtures): a call of a
     /// text log procedure with `'<table|page> insert ' + Rec.Code + ' name=' + Rec.Name`, then
     /// `if (Rec.Name = 'FAIL…') or (Rec.Code = 'BAD…') then Error('… insert refused for %1.', Rec.Code)`, and on the page
@@ -286,10 +304,10 @@ impl Session {
     fn probe_insert_body(&self, r: &ir::Routine, page: bool) -> bool {
         use ir::{BinOp, Const, Expr, Place, Stmt};
         let program = &self.engine.program;
-        let (log, by_name, by_key, text) = if page {
-            ("page insert ", "FAILPAGE", "BADPAGE", "Page insert refused for %1.")
+        let (log, (by_name, by_key), text) = if page {
+            ("page insert ", PROBE_ERRORS[1], "Page insert refused for %1.")
         } else {
-            ("table insert ", "FAILINS", "BADINS", "Table insert refused for %1.")
+            ("table insert ", PROBE_ERRORS[0], "Table insert refused for %1.")
         };
         let code = |stmts: &[Stmt]| {
             stmts

@@ -2101,7 +2101,7 @@ codeunit 51973 "NLC Kept Tests"
     end;
 
     [Test]
-    procedure Confirm_FailingKey_ProbeBodies_SavesNothing()
+    procedure Confirm_FailingKey_ProbeBodies()
     var
         Steps: Codeunit "NLC Steps";
         P: TestPage "NLC ConfirmF";
@@ -2112,9 +2112,25 @@ codeunit 51973 "NLC Kept Tests"
         P.OpenEdit();
         P.New();
         P."Code".SetValue('BADINS');
-        P.Name.SetValue('x');
+        asserterror P.Name.SetValue('x');
+        Steps.Check('set error', Steps.LastError(), 'Table insert refused for BADINS.|Dialog');
+    end;
+
+    [Test]
+    procedure Confirm_FailingName_ProbeBodies()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmF";
+        Row: Record "NLC RowF";
+    begin
+        Row.DeleteAll();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N2');
+        P.Name.SetValue('FAILINS');
         P.Close();
-        Steps.Check('stored', Format(Row.Count()), '0');
+        Steps.Check('stored', Format(Row.Count()), '1');
     end;
 }
 

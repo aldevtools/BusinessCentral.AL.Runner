@@ -334,7 +334,10 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        self.activate_for_set_value(st, idx)?;
+        st.borrow_mut().writing_value = args.first().cloned();
+        let activated = self.activate_for_set_value(st, idx);
+        st.borrow_mut().writing_value = None;
+        activated?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();

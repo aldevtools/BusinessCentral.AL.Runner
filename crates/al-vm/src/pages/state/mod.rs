@@ -926,6 +926,9 @@ pub struct PageState {
     /// The mode the page opened in (`mode` follows the Edit and View actions): tells an OpenView page the Edit action turned
     /// into an Edit page from one that opened for Edit (`pages/close_save_failed.rs`).
     pub opened_in: PageMode,
+    /// The value of the SetValue that activates its control (set around `activate_for_set_value`, then `None`): the insert
+    /// of a new row that the activation would run reads it (`pages/close_save_failed.rs` `hits_probe_error_value`).
+    pub writing_value: Option<al_builtins::value::Value>,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
