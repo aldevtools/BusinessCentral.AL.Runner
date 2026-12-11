@@ -167,7 +167,7 @@ page 51722 "BVR2 Passed Card"
 }
 
 // A card whose source table is temporary; OnOpenPage fills it and filters Kind (the page of
-// `A_Validate_Proc_TempPageAction_CardGroup0Filter`, corpus PR 2060 at e73aaaed3 :3868).
+// `A_Validate_Proc_TempPageAction_CardGroup0Filter`, corpus PR 2060 at 101426e01 :3868).
 page 51723 "BVR2 Filled Card"
 {
     PageType = Card;

@@ -1,5 +1,5 @@
 // Review round 5 of PR 10505 (a self-review of 2c0db415ac): callers, page types, page moves and row operations that no cell of corpus
-// PR 2060 at e73aaaed3 has. Head answers as main does: no row differs, no entry.
+// PR 2060 at 101426e01 has. Head answers as main does: no row differs, no entry.
 table 51760 "HC Row"
 {
     fields
@@ -19,6 +19,13 @@ table 51760 "HC Row"
     trigger OnDelete()
     begin
         Validate(Code, 'X');
+    end;
+
+    trigger OnRename()
+    var
+        H: Codeunit "HC Helper";
+    begin
+        H.DoValidate(Rec);
     end;
 
     local procedure Check(Row: Record "HC Row")
@@ -55,6 +62,15 @@ page 51762 "HC List"
                 trigger OnAction()
                 begin
                     Rec.Validate(Code, 'X');
+                end;
+            }
+            action(ValidateByValue)
+            {
+                trigger OnAction()
+                var
+                    H: Codeunit "HC Helper";
+                begin
+                    H.ByValue(Rec);
                 end;
             }
             action(ValidateCopy)
@@ -104,6 +120,15 @@ page 51764 "HC Card"
     {
         area(Processing)
         {
+            action(ValidateByValue)
+            {
+                trigger OnAction()
+                var
+                    H: Codeunit "HC Helper";
+                begin
+                    H.ByValue(Rec);
+                end;
+            }
             action(ValidateCode)
             {
                 trigger OnAction()
@@ -208,6 +233,148 @@ page 51768 "HC Temp Card"
     end;
 }
 
+
+codeunit 51771 "HC Helper"
+{
+    procedure DoValidate(var R: Record "HC Row")
+    begin
+        R.Validate(Code, 'X');
+    end;
+
+    procedure ByValue(Row: Record "HC Row")
+    begin
+        Row.SetRange(Status, 0);
+        Row.Validate(Code, 'X');
+    end;
+}
+
+codeunit 51772 "HC Runner Helper"
+{
+    TableNo = "HC Row";
+
+    trigger OnRun()
+    var
+        H: Codeunit "HC Helper";
+    begin
+        H.DoValidate(Rec);
+    end;
+}
+
+page 51773 "HC Filtered List"
+{
+    PageType = List;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 51774 "HC Delayed Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    DelayedInsert = true;
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+}
+
+page 51775 "HC New Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Status := 0;
+    end;
+}
+
+page 51776 "HC Insert Card"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTable = "HC Row";
+    layout { area(Content) { group(General) { field(Id; Rec.Id) { } field(Status; Rec.Status) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(ValidateCode)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Validate(Code, 'X');
+                end;
+            }
+        }
+    }
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Status, 0);
+    end;
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        exit(false);
+    end;
+}
+
 codeunit 51769 "HC Test"
 {
     Subtype = Test;
@@ -234,26 +401,6 @@ codeunit 51769 "HC Test"
 
     // ---- The statement runs in code no cell has (a table's OnDelete, a codeunit's OnRun, a page's OnAfterGetRecord).
     [Test]
-    procedure Caller_TableOnDelete_Refused()
-    var
-        R: Record "HC Row";
-    begin
-        Filtered(R);
-        R.FindFirst();
-        R.Delete(true);
-    end;
-
-    [Test]
-    procedure Caller_CodeunitOnRun_Refused()
-    var
-        R: Record "HC Row";
-    begin
-        Filtered(R);
-        R.FindFirst();
-        Codeunit.Run(Codeunit::"HC Runner", R);
-    end;
-
-    [Test]
     procedure Caller_PageOnAfterGetRecord_Refused()
     var
         P: TestPage "HC List On Get";
@@ -263,17 +410,7 @@ codeunit 51769 "HC Test"
     end;
 
     // ---- The statement is the one-argument Validate, with the field assigned first.
-    [Test]
-    procedure OneArgumentValidate_Refused()
-    var
-        R: Record "HC Row";
-    begin
-        Filtered(R);
-        R.FindLast();
-        R.Code := 'X';
-        R.Validate(Code);
-    end;
-
+    // The one-argument Validate after a FindFirst or a Get: main serves it from the test method (the codeunit-read hand-on), so head does.
     // ---- Row operations no cell has: a Next that moves after Get, after Find('<'); a Find without an argument.
     [Test]
     procedure GetThenNext_Refused()
@@ -319,6 +456,67 @@ codeunit 51769 "HC Test"
         P.OpenEdit();
         P.Last();
         P.ValidateCopy.Invoke();
+    end;
+
+    // ---- A page's row passed by value to a codeunit that validates it (the cells validate the page's own Rec).
+    [Test]
+    procedure PageRowByValue_Refused()
+    var
+        P: TestPage "HC List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateByValue.Invoke();
+    end;
+
+    // ---- A move that did not land: a GoToKey that finds no row, a Next on the only row.
+    [Test]
+    procedure PageList_OpenEdit_NextOnOnlyRow_Refused()
+    var
+        P: TestPage "HC Filtered List";
+        R: Record "HC Row";
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        P.OpenEdit();
+        if P.Next() then;
+        P.ValidateCode.Invoke();
+    end;
+
+    // ---- The statement in a helper that a trigger no cell has calls (a codeunit's OnRun, a table's OnRename).
+    // ---- The key typed on a new card with DelayedInsert, with an OnNewRecord, with an OnInsertRecord.
+    [Test]
+    procedure PageCard_OpenNew_KeyTyped_DelayedInsert_Refused()
+    var
+        P: TestPage "HC Delayed Card";
+    begin
+        Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure PageCard_OpenNew_KeyTyped_OnNewRecord_Refused()
+    var
+        P: TestPage "HC New Card";
+    begin
+        Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure PageCard_OpenNew_KeyTyped_OnInsertRecord_Refused()
+    var
+        P: TestPage "HC Insert Card";
+    begin
+        Seed();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
     end;
 
     // ---- Page types and routes no cell has.
@@ -409,15 +607,136 @@ codeunit 51770 "HC Served Test"
         R.Validate(Code, 'X');
     end;
 
-    local procedure Filtered(var R: Record "HC Row")
+    // The key typed once on the card of its cell (no DelayedInsert, no OnNewRecord, no OnInsertRecord): served.
+    [Test]
+    procedure PageCard_OpenNew_KeyTypedOnce_Runs()
     var
+        P: TestPage "HC Card";
         D: Record "HC Row";
     begin
         D.DeleteAll();
         D.Id := 1;
         D.Insert();
-        D.Id := 2;
-        D.Insert();
+        P.OpenNew();
+        P.Id.SetValue(7);
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Caller_TableOnDelete_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindFirst();
+        R.Delete(true);
+    end;
+
+    [Test]
+    procedure Caller_CodeunitOnRun_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindFirst();
+        Codeunit.Run(Codeunit::"HC Runner", R);
+    end;
+
+    [Test]
+    procedure OneArgumentValidate_FindLast_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindLast();
+        R.Code := 'X';
+        R.Validate(Code);
+    end;
+
+    [Test]
+    procedure OneArgumentValidate_FindFirst_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindFirst();
+        R.Code := 'X';
+        R.Validate(Code);
+    end;
+
+    [Test]
+    procedure OneArgumentValidate_Get_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.Get(1);
+        R.Code := 'X';
+        R.Validate(Code);
+    end;
+
+    [Test]
+    procedure PageList_TrappedRun_GoToKeyNotFound_Runs()
+    var
+        P: TestPage "HC Plain List";
+        R: Record "HC Row";
+    begin
+        Seed();
+        R.SetRange(Status, 0);
+        P.Trap();
+        Page.Run(Page::"HC Plain List", R);
+        if P.GoToKey(99) then;
+        P.ValidateCode.Invoke();
+    end;
+
+    [Test]
+    procedure Caller_HelperFromOnRun_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindFirst();
+        Codeunit.Run(Codeunit::"HC Runner Helper", R);
+    end;
+
+    [Test]
+    procedure Caller_HelperFromTableOnRename_Runs()
+    var
+        R: Record "HC Row";
+    begin
+        Filtered(R);
+        R.FindFirst();
+        R.Rename(7);
+    end;
+
+    // A page's row passed by value from a card opened by OpenEdit (no SourceTableView): the copy keeps the source of its row.
+    [Test]
+    procedure PageRowByValue_CardOpenEdit_Runs()
+    var
+        P: TestPage "HC Card";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.ValidateByValue.Invoke();
+    end;
+
+    local procedure Seed()
+    var
+        R: Record "HC Row";
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        R.Id := 2;
+        R.Insert();
+        R.Id := 3;
+        R.Status := 1;
+        R.Insert();
+    end;
+
+    local procedure Filtered(var R: Record "HC Row")
+    begin
+        Seed();
         R.SetRange(Status, 0);
     end;
 }

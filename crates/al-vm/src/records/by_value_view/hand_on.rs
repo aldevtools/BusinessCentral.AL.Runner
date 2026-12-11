@@ -129,14 +129,25 @@ impl Session {
         let on_validate = r.is_trigger && r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate");
         if on_validate {
             // xRec of a Validate nested in another Validate of the record: no cell has it.
-            return match self.al_validates_at(handle, depth) {
+            let by_statement = match self.al_validates_at(handle, depth) {
                 Some(1) => validated(),
                 Some(_) if handed(callee.rec_slot) => validated(),
-                _ if self.test_codeunit_code_at(1) && self.sole_validate_list_line_at(handle, depth) => {
-                    view(RowOrigin::ListLine)
-                }
                 _ => None,
             };
+            // What main serves keeps serving where the statement path above does not: the list line of a TestPage control and
+            // the row the test codeunit's own read left, whatever the Validate's arguments (`by-value-hand-on-view`).
+            let by_main = || {
+                if !self.test_codeunit_code_at(1) {
+                    return None;
+                }
+                if self.sole_validate_list_line_at(handle, depth) {
+                    return view(RowOrigin::ListLine);
+                }
+                (self.sole_validate_from_al_at(handle, depth) && rec.borrow().codeunit_read.0)
+                    .then(|| view(RowOrigin::CodeunitRead))
+                    .flatten()
+            };
+            return by_statement.or_else(by_main);
         }
         let measured_routine = match (r.is_trigger, r.field) {
             (false, _) => !r.local,
@@ -151,7 +162,7 @@ impl Session {
     /// Whether the Rec `rec` of the instance a `Record.Validate` statement runs on is one the cells of assumption
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
     /// ([`RowSource::is_measured`], `records/row_source.rs`: `A_Validate_TabRead_*` and `A_Validate_HopRead_*` of corpus PR 2060
-    /// at e73aaaed3 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
+    /// at 101426e01 and the cells :1630-3868), and every page whose Rec it is is one of the cells of `pages/hand_on_cells.rs`
     /// (`Session::page_has_hand_on_cell`); the Rec of no page is the codeunit cells' (:1630-3780).
     fn validate_rec_measured(&self, rec: &Rec) -> bool {
         let (temporary, row) = {

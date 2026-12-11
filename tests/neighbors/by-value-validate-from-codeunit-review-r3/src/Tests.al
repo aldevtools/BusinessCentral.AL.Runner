@@ -1,5 +1,5 @@
 // Review round 3 of PR 10505. Shapes whose caller holds no filter: main's copy is a fresh record's already, so main and head
-// give the same answer, clean. The reads of `A_Validate_TabRead_*` of corpus PR 2060 at e73aaaed3 (record/filters/
+// give the same answer, clean. The reads of `A_Validate_TabRead_*` of corpus PR 2060 at 101426e01 (record/filters/
 // ByValueHandOnTableProcedure.al, open) without a group-0 filter, on a stored and on a temporary record, and the routes without a
 // SourceTableView.
 codeunit 51748 "BR3 Same Tests"
@@ -202,7 +202,7 @@ codeunit 51748 "BR3 Same Tests"
     end;
 }
 
-// Review round 3 of PR 10505. The shapes the cells of corpus PR 2060 at e73aaaed3 (record/filters/ByValueHandOnTableProcedure.al, open)
+// Review round 3 of PR 10505. The shapes the cells of corpus PR 2060 at 101426e01 (record/filters/ByValueHandOnTableProcedure.al, open)
 // measure with a caller that holds a filter: the field's OnValidate hands Rec to a procedure of its own table, which gets a fresh
 // record's view (no filter in any group, key Id ascending, the whole table). Main keeps the caller's view there; a stored caller
 // refuses at the first read of the view.
@@ -620,7 +620,7 @@ codeunit 51749 "BR3 Served Tests"
     end;
 }
 
-// Review round 3 of PR 10505. Reads and routes no cell of corpus PR 2060 at e73aaaed3 (record/filters/ByValueHandOnView.al,
+// Review round 3 of PR 10505. Reads and routes no cell of corpus PR 2060 at 101426e01 (record/filters/ByValueHandOnView.al,
 // open) measures, each with a caller that holds a filter: head keeps main's answer. A stored caller refuses at the first read of
 // the copy's view; a temporary caller's copy keeps the caller's filters, so the expected fresh view fails on both binaries.
 codeunit 51750 "BR3 Kept Tests"

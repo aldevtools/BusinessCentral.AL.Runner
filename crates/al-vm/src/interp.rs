@@ -2051,7 +2051,7 @@ impl Session {
                         // The row version comes over with the fields, and where it came from (record/crud/
                         // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
-                        let row_source = self.row_source_carried(src);
+                        let row_source = self.row_source_carried(src, false);
                         let failed_insert_id = src.borrow().failed_insert_id;
                         let entry = src
                             .borrow()

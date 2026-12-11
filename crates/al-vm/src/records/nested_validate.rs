@@ -294,10 +294,7 @@ impl Session {
     pub(super) fn al_validates_at(&self, handle: usize, depth: usize) -> Option<usize> {
         let (mut count, mut last) = (0, None);
         for v in self.validate_sites.iter().filter(|v| v.handle == handle) {
-            if v.site != Some(ValidateSite::AlRecordValidate)
-                || !v.with_value
-                || !self.validate_statement_has_cells(v.depth)
-            {
+            if v.site != Some(ValidateSite::AlRecordValidate) || !self.validate_statement_has_cells(v.depth) {
                 return None;
             }
             (count, last) = (count + 1, Some(v.depth));
@@ -305,33 +302,37 @@ impl Session {
         (last? == depth).then_some(count)
     }
 
-    /// Whether the routine that runs the `Record.Validate` statement whose trigger runs in frame `depth` (the frame below it)
-    /// is a kind the cells of assumption `by-value-validate-hand-on` have (corpus PR 2060, ByValueHandOnView.al, open): a
-    /// procedure of a codeunit (the test method, a helper, a second helper, a TryFunction, a subscriber of OnAfterInsertEvent
-    /// or OnAfterModifyEvent, a ModalPageHandler: :699-1832, :2225-2266), the action trigger of a page (:2421-2466), a
-    /// procedure, OnInsert, OnModify or a field's OnValidate of a table (:2489-2564). A report, a query, an XmlPort, a
-    /// codeunit's OnRun, a table's OnDelete or OnRename and the other triggers of a page have no cell.
+    /// Whether the moment the `Record.Validate` statement whose trigger runs in frame `depth` runs in is one the cells of
+    /// assumption `by-value-validate-hand-on` have (corpus PR 2060 at 101426e01): every frame from the test method up is the
+    /// frame of a codeunit (a procedure, a subscriber, a TryFunction, a ModalPageHandler, OnRun: :699-1832, :2225-2266,
+    /// ByValueHandOnEdgeCells.al :1379-1402), a table (a procedure, OnInsert, OnModify, OnDelete, OnRename, a field's
+    /// OnValidate: :2489-2564, :1425-1494), or the OnAction of a page action (:2421-2466). The frames of the test runner below the test method
+    /// are not read. The answer does not depend on how many calls lie between a trigger and the statement. Kept as main answers:
+    /// a report (the runtime does not serve the view of its data item, :1517-1535), a query, an XmlPort,
+    /// and a page's OnAfterGetRecord (:1553-1573: the page whose Rec it is has no route to read while it opens, and its cells
+    /// have no filter a copy could lose).
     fn validate_statement_has_cells(&self, depth: usize) -> bool {
-        let Some(i) = depth.checked_sub(1) else {
+        let routine_at = |i: usize| self.frames.get(i).zip(self.call_stack.get(i));
+        let is_test_method = |i: usize| {
+            routine_at(i).is_some_and(|(&o, f)| {
+                (self.engine.program.objects[o].routines[f.routine].attributes.iter())
+                    .any(|a| a.name.eq_ignore_ascii_case("Test"))
+            })
+        };
+        let Some(first) = (0..depth).find(|&i| is_test_method(i)) else {
             return false;
         };
-        let (Some(&o), Some(f)) = (self.frames.get(i), self.call_stack.get(i)) else {
-            return false;
-        };
-        let object = &self.engine.program.objects[o];
-        let r = &object.routines[f.routine];
-        let named = |n: &str| r.is_trigger && r.field.is_none() && r.name.eq_ignore_ascii_case(n);
-        match object.kind {
-            ObjKind::Codeunit => !r.is_trigger,
-            ObjKind::Table => {
-                !r.is_trigger
-                    || named("OnInsert")
-                    || named("OnModify")
-                    || (r.field.is_some() && r.name.eq_ignore_ascii_case("OnValidate"))
+        (first..depth).all(|i| {
+            let Some((&o, _)) = routine_at(i) else {
+                return false;
+            };
+            let object = &self.engine.program.objects[o];
+            match object.kind {
+                ObjKind::Codeunit | ObjKind::Table => true,
+                ObjKind::Page => self.page_action_at(i),
+                _ => false,
             }
-            ObjKind::Page => self.page_action_at(i),
-            _ => false,
-        }
+        })
     }
 
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list

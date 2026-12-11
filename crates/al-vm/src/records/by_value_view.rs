@@ -155,8 +155,9 @@ enum RowOrigin {
     CodeunitRead,
     /// The line of a TestPage list a control's write validates (`ValidateSite::TestPageControl::trapped_static_list_line`).
     ListLine,
-    /// A `Record.Validate` statement of AL code started the field's OnValidate, whatever code runs it and whatever row Rec
-    /// holds (assumption `by-value-validate-hand-on`).
+    /// A `Record.Validate(Field, Value)` statement of AL code started the field's OnValidate, from a moment, a page and a row
+    /// the cells have (assumption `by-value-validate-hand-on`; `Session::validate_rec_measured`,
+    /// `Session::validate_statement_has_cells`).
     ValidateStatement,
 }
 
@@ -1567,7 +1568,7 @@ impl Session {
         }
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
         // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
-        // (corpus PR 2060 at e73aaaed3, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
+        // (corpus PR 2060 at 101426e01, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
         // :1954, `_TempFailedFindInit` :1972, the 47 cells `A_Validate_Proc_Temp*` :2990-3868 and `A_Validate_HopRead_Temp_*`
         // :4790-5168, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count). The page route and the row's
         // source are read in `Session::own_rec_hand_on`. A caller whose view is a fresh record's already gets that copy from main

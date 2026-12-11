@@ -1,5 +1,5 @@
 //! The source of the row a record variable holds (`RecordState::row_source`, [`RowSource`]) for the hand-on of assumption
-//! `by-value-validate-hand-on` (corpus PR 2060 at e73aaaed3: `A_Validate_TabRead_*` :923-1697, `A_Validate_HopRead_*`
+//! `by-value-validate-hand-on` (corpus PR 2060 at 101426e01: `A_Validate_TabRead_*` :923-1697, `A_Validate_HopRead_*`
 //! :4394-5168 and the cells :1630-3868). [`after_method`] sets it after every record method AL code calls (from
 //! `insert_buffer.rs` `record_op_of_al`; the platform's own loads of a page's rows are not counted), the whole-record writers
 //! set it (`nested_validate.rs` `replace_record_fields`, the assignment in `interp.rs`) and `Record.Copy` carries it
@@ -21,7 +21,7 @@ fn found(r: &Result<Value, Signal>) -> bool {
 /// The source of the row after `method` called with `args` found a row, `prev` the source before. A read the cells have
 /// loads every field of its row, so the row is the read's whatever came before: Get, FindLast, Find with one of the four
 /// directions of `A_Validate_HopRead_*` ('+', '-', '>', '<') are [`RowSource::Measured`]; FindFirst and FindSet (no argument
-/// or the ForUpdate flag, `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop` :2762) are [`RowSource::Forward`], the reads
+/// or the ForUpdate flag, `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop` :2780) are [`RowSource::Forward`], the reads
 /// the cells move with Next (`_FindFirstThenNext`, the FindSet loops). A Next with no count keeps `Forward`; after any other
 /// read no cell has a Next that moves (a Get or Find('<') then Next), so it is `Unmeasured`.
 // Called for the seven reads of [`after_method`] only: GetBySystemId is the one read left for the last arm.
@@ -147,10 +147,13 @@ pub(crate) fn after_whole_write(s: &mut RecordState, assignment: bool) {
 
 impl Session {
     /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
-    /// the Rec of a page, whose row a page load or move left. No cell copies a page's row, so that copy is
+    /// the Rec of a page, whose row a page load or move left. A parameter passed by value (`by_value_param`) from the page's
+    /// action keeps it on the pages of `BY_VALUE_CELLS` (pages/hand_on_cells.rs); every other copy of a page's row is
     /// [`RowSource::Unmeasured`].
-    pub(crate) fn row_source_carried(&self, src: &Rec) -> RowSource {
-        match self.every_page_holding_rec(src, |_| false) {
+    pub(crate) fn row_source_carried(&self, src: &Rec, by_value_param: bool) -> RowSource {
+        let temporary = src.borrow().temporary;
+        let measured_page = |s: &_| by_value_param && self.page_has_by_value_cell(s, temporary);
+        match self.every_page_holding_rec(src, measured_page) {
             true => src.borrow().row_source,
             false => RowSource::Unmeasured,
         }

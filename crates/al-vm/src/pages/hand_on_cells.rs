@@ -1,4 +1,4 @@
-//! The pages a hand-on of assumption `by-value-validate-hand-on` serves, one row per cell (corpus PR 2060 at e73aaaed3,
+//! The pages a hand-on of assumption `by-value-validate-hand-on` serves, one row per cell (corpus PR 2060 at 101426e01,
 //! record/filters/ByValueHandOnTableProcedure.al `A_Validate_TabPage_*` and ByValueHandOnView.al `A_Validate_Proc_PageAction_*`,
 //! `A_Validate_Proc_TempPageAction_*`, open). The action of the page validates a field of its Rec; the field's OnValidate
 //! hands Rec on by value. A page is served when its page type, whether its Rec is temporary, whether it has a SourceTableView,
@@ -15,9 +15,13 @@ use al_ir::PageType;
 pub enum HandOnMove {
     #[default]
     None,
+    /// A GoToKey that returned true on a stored row.
     GoToKey,
+    /// A GoToKey that returned false: the page stays on the row it held.
+    GoToKeyMissed,
     Next,
     Last,
+    First,
     /// The first field of the primary key of a card the test's OpenNew opened, typed once with a new key.
     KeyTyped,
     /// Any other call, or a second move: no cell has it.
@@ -39,6 +43,7 @@ enum Route {
 enum Kind {
     Card,
     List,
+    Worksheet,
 }
 
 /// One cell: the facts of the page (the cell that has them is the comment of its row).
@@ -61,7 +66,7 @@ const fn cell(kind: Kind, temporary: bool, view: bool, route: Route, after: Hand
 }
 
 use HandOnMove as M;
-use Kind::{Card, List};
+use Kind::{Card, List, Worksheet};
 use Route::{OpenEdit, OpenNew, OpenView, RunModalWithRecord, TrappedRunWithRecord, TrappedRunWithoutRecord};
 
 /// The cells. `view`: the page has a SourceTableView (`sorting(Name) where(Status = const(Open))`). The card opened by OpenNew
@@ -104,6 +109,11 @@ const CELLS: &[Cell] = &[
     cell(List, false, false, RunModalWithRecord, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_PageAction_ListFilteredInOnOpenPage :2445
     cell(List, false, false, OpenView, M::GoToKey),
+    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014, _TrappedRunUnfilteredGoToKeyMissing :1046 and
+    // _TrappedRunFilteredGoToKeyOutsideFilter :1077
+    cell(List, false, false, TrappedRunWithRecord, M::GoToKeyMissed),
+    // ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_OpenEditGoToKeyMissing :1109
+    cell(List, false, false, OpenEdit, M::GoToKeyMissed),
     // ByValueHandOnView.al A_Validate_Proc_TempPageAction_ListGroup0Filter :3805
     cell(List, true, false, OpenView, M::GoToKey),
     // ByValueHandOnView.al A_Validate_Proc_TempPageAction_CardGroup0Filter :3868
@@ -131,19 +141,41 @@ impl PageState {
     }
 }
 
+/// The pages whose Rec a by-value parameter keeps the source of (`Session::row_source_carried`): the Rec passed as `Helper.Pass(Rec)`
+/// from the page's action, the parameter validated (corpus PR 2060 at 101426e01, ByValueHandOnEdgeCells.al). Stored Rec, no
+/// SourceTableView.
+const BY_VALUE_CELLS: &[Cell] = &[
+    // A_Validate_EdgeByValuePage_CardOpenEdit :940
+    cell(Card, false, false, OpenEdit, M::None),
+    // A_Validate_EdgeByValuePage_ListFirst :964
+    cell(List, false, false, OpenEdit, M::First),
+    // A_Validate_EdgeByValuePage_WorksheetOpenEdit :990
+    cell(Worksheet, false, false, OpenEdit, M::None),
+];
+
 impl Session {
     /// Whether the page `s`, whose Rec is temporary or not as `temporary` says, is one of [`CELLS`].
     pub(crate) fn page_has_hand_on_cell(&self, s: &PageState, temporary: bool) -> bool {
+        self.page_is_one_of(s, temporary, CELLS)
+    }
+
+    /// Whether the page `s` is one of [`BY_VALUE_CELLS`]: a by-value copy of its stored Rec keeps the source of its row.
+    pub(crate) fn page_has_by_value_cell(&self, s: &PageState, temporary: bool) -> bool {
+        self.page_is_one_of(s, temporary, BY_VALUE_CELLS)
+    }
+
+    fn page_is_one_of(&self, s: &PageState, temporary: bool, cells: &[Cell]) -> bool {
         let facts = &self.engine.object_facts[s.object as usize];
         let kind = match facts.page_type {
             Some(PageType::Card) => Card,
             Some(PageType::List) => List,
+            Some(PageType::Worksheet) => Worksheet,
             _ => return false,
         };
         let Some(route) = s.hand_on_route() else {
             return false;
         };
-        CELLS.iter().any(|c| {
+        cells.iter().any(|c| {
             c.kind == kind
                 && c.temporary == temporary
                 && c.view == facts.has_source_table_view
