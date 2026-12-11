@@ -188,3 +188,4 @@ NB7 T206::P_Edit2_GoToFirst_ReadCodeUncaught_Ok	ASSUMED relation-lookup-close-li
 NB7 T207::P_View2_GoToSecond_ReadDescriptionUncaught_Ok	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixReadTests.al ListFieldOpenView_Lookup_Rows2HandlerGoToC2ReadDescriptionUncaught_Ok_Error)
 NB7 T208::P_Edit3_GoTo_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey
 NB7 T209::P_Edit2_GoToFirst_ReadDesc_Returns	REFUSED a read of a field of a TableRelation lookup page after a GoToKey
+NB7 T210::P_Edit2_GoTo_ReadCode_Close	ASSUMED relation-lookup-close-list (corpus PR 2114, CemLookupMatrixEdgeTests.al ListField_Lookup_Rows2HandlerC2UnchangedBeforeGoToKey_Close_NoError)

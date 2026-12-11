@@ -1329,6 +1329,12 @@ codeunit 53099 "NB7 Help"
                     P.GoToKey('C2');
                     ReadCaught(P, 'Description');
                 end;
+            43:
+                begin
+                    P.GoToKey('C2');
+                    ReadCaught(P, 'Code');
+                    P.Close();
+                end;
             42:
                 begin
                     P.GoToKey('C1');

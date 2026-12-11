@@ -411,7 +411,7 @@ pub(super) fn cell_for(
 /// The mode of the handler's calls `calls` on the lookup page, `goto` the window position of the row its last GoToKey moved to.
 /// `reads`: the cell's reads after GoToKey raise TestFieldNotFound (`Cell::reads_raise_after_goto`), so the calls may hold
 /// them; `repeats`: a second GoToKey to the same row is a measured step (`Cell::repeats_goto`). `None` for every sequence no cell
-/// makes (a Cancel or Close() after a read, calls after a GoToKey to a missing key).
+/// makes (a Cancel after a read, calls after a GoToKey to a missing key).
 pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, reads: bool, repeats: bool) -> Option<Modes> {
     use PageMethod::{Cancel, Close, GoToKey, Invoke, OK as Ok};
     use TestCall::{Other, Page, Read};
@@ -449,7 +449,7 @@ pub(super) fn mode_of(calls: &[TestCall], goto: Option<usize>, reads: bool, repe
         // The action of the page without Invoke is a handler that returns.
         [Page(Ok)] | [Page(Cancel)] => Some(by_row(R, GR0, GR1)),
         [Page(Ok), Other(Invoke)] => Some(by_row(OK, GO0, GO1)),
-        [Page(Close)] if !read => Some(by_row(CLOSE, GC0, GC1)),
+        [Page(Close)] => Some(by_row(CLOSE, GC0, GC1)),
         [Page(Cancel), Other(Invoke)] if !read => Some(by_row(CANCEL, GX0, GX1)),
         _ => None,
     }
@@ -577,7 +577,19 @@ mod tests {
         assert_eq!(mode_of(&read, Some(1), true, false), Some(GO1));
         assert_eq!(mode_of(&read, Some(1), false, false), None);
         assert_eq!(mode_of(&read, Some(0), true, false), Some(RO0));
-        assert_eq!(mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false), None);
+        assert_eq!(
+            mode_of(&[Page(GoToKey), Read, Page(Close)], Some(1), true, false),
+            Some(GC1)
+        );
+        assert_eq!(
+            mode_of(
+                &[Page(GoToKey), Read, Page(Cancel), Other(Invoke)],
+                Some(1),
+                true,
+                false
+            ),
+            None
+        );
         let again = [Page(GoToKey), Read, Page(GoToKey)];
         assert_eq!(mode_of(&again, Some(1), true, true), Some(GR1));
         assert_eq!(mode_of(&again, Some(1), true, false), None);

@@ -4530,3 +4530,26 @@ codeunit 53409 "NB7 T209"
         Handlers.ModalP(P);
     end;
 }
+
+codeunit 53410 "NB7 T210"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "NB7 Help";
+
+    [Test]
+    [HandlerFunctions('H')]
+    procedure P_Edit2_GoTo_ReadCode_Close()
+    begin
+        Error('OBS %1', Help.Run('pedit', 2, 43, 'none', 'none', true));
+    end;
+
+    [ModalPageHandler]
+    procedure H(var P: TestPage "NB7 Codes")
+    var
+        Handlers: Codeunit "NB7 Help";
+    begin
+        Handlers.ModalP(P);
+    end;
+}
