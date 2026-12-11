@@ -141,9 +141,9 @@ impl Session {
             ids::REPORT_SETTABLEVIEW_1 => {
                 // Without a receiver (`SetTableView(R)` bare in a procedure of the report) it is the report whose code runs: the
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
-                let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
+                let (own, receiver) = permission_gates::own_or_running(receiver, report_of_running);
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_schema_not_started(&inst, own)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -414,9 +414,9 @@ impl Session {
             ids::REPORT_OBJECTID_1 => {
                 // `CurrReport.ObjectId` has no receiver value: it is the running report
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
-                let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
+                let (own, receiver) = permission_gates::own_or_running(receiver, report_of_running);
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_schema_not_started(&inst, own)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -467,9 +467,9 @@ impl Session {
                 // The report's own code, not a reportextension's, read without a receiver (`use_request_page_getter`).
                 let own_code = receiver.is_none() && running.borrow().base.is_none();
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
-                let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
+                let (own, receiver) = permission_gates::own_or_running(receiver, report_of_running);
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_schema_not_started(&inst)?;
+                let schema = self.report_schema_not_started(&inst, own)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -650,9 +650,9 @@ impl Session {
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema_not_started(&inst)?
+                    self.report_schema_not_started(&inst, false)?
                 } else {
-                    self.report_by_number(id, args.first())?.1
+                    self.report_by_number_not_started(id, args.first())?.1
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).

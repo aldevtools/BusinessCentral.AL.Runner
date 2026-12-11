@@ -655,3 +655,36 @@ report 50858 "RIP IT"
     end;
 }
 
+report 50859 "RIP Curr"
+{
+    // InherentPermissions = X; the trigger reads CurrReport.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Record "RIP Log";
+    begin
+        Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50);
+        Log.Insert();
+    end;
+}

@@ -257,10 +257,12 @@ codeunit 50851 "RIP Cells X"
         Seeded.Insert();
         Commit();
         Row.Data.CreateOutStream(OutS);
-        if Other = '' then
-            Lower.SetExact(Role)
-        else
-            Lower.SetTwo(Role, Other);
+        // Role '-': unrestricted, no permission set is lowered.
+        if Role <> '-' then
+            if Other = '' then
+                Lower.SetExact(Role)
+            else
+                Lower.SetTwo(Role, Other);
         asserterror Op(Which);
         ErrorText := GetLastErrorText();
         ErrorCode := GetLastErrorCode();
@@ -286,6 +288,20 @@ codeunit 50851 "RIP Cells X"
                 Answer := Report.RunRequestPage(Report::"RIP AE");
             63:
                 Answer := RunReport.ObjectId(false);
+            70:
+                RunReport.SetTableView(Row);
+            71:
+                Result := RunReport.UseRequestPage();
+            72:
+                RunReport.Print('');
+            73:
+                Answer := RunReport.WordXmlPart(false);
+            74:
+                Answer := Report.WordXmlPart(Report::"RIP AP");
+            75:
+                Report.Print(Report::"RIP AP", '');
+            76:
+                Report.Run(Report::"RIP Curr");
             64:
                 Result := Report.RdlcLayout(Report::"RIP AP", OutS);
             1:
@@ -1144,5 +1160,110 @@ codeunit 50817 "RIP NC 53"
         Cells: Codeunit "RIP Cells X";
     begin
         Error(Cells.Observe('RIP C', '', 64));
+    end;
+}
+
+codeunit 50818 "RIP NC 54"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: SetTableView of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure SetTableView_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Cells.Observe('-', '', 70);
+    end;
+}
+
+codeunit 50819 "RIP NC 55"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: UseRequestPageGetter of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure UseRequestPageGetter_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Cells.Observe('-', '', 71);
+    end;
+}
+
+codeunit 50820 "RIP NC 56"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: PrintVariable of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure PrintVariable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 72));
+    end;
+}
+
+codeunit 50821 "RIP NC 57"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: WordXmlPartVariable of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure WordXmlPartVariable_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Cells.Observe('-', '', 73);
+    end;
+}
+
+codeunit 50822 "RIP NC 58"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: WordXmlPartStatic of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure WordXmlPartStatic_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Cells.Observe('-', '', 74);
+    end;
+}
+
+codeunit 50823 "RIP NC 59"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: PrintStatic of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure PrintStatic_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 75));
+    end;
+}
+
+codeunit 50824 "RIP NC 60"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // Round 17: CurrReportObjectId_Running of a declaring report is refused for the property only in a restricted session, and never for the report that runs.
+    [Test]
+    procedure CurrReportObjectId_Running()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Cells.Observe('RIP C', '', 76);
     end;
 }

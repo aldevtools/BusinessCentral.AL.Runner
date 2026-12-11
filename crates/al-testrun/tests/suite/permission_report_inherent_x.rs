@@ -59,6 +59,16 @@ report 51612 "RX Entitlements"
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'e'; Log.Insert(); end;
 }
 
+report 51630 "RX Curr X"
+{
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := CopyStr(CurrReport.ObjectId(false), 1, 50); Log.Insert(); end;
+}
+
 report 51613 "RX Processing Only X"
 {
     ProcessingOnly = true;
@@ -260,6 +270,18 @@ codeunit 51620 "RX Cell"
         Op(Which);
     end;
 
+    procedure Unrestricted(Which: Integer)
+    var
+        Seeded: Record "RX Row";
+    begin
+        Seeded.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Row.Data.CreateOutStream(OutS);
+        Op(Which);
+    end;
+
     procedure Rows(): Integer
     var
         Log: Record "RX Log";
@@ -286,6 +308,20 @@ codeunit 51620 "RX Cell"
                 Answer := Report.RunRequestPage(Report::"RX Request Page Ent");
             53:
                 Answer := PageVar.ObjectId(false);
+            70:
+                PageVar.SetTableView(Row);
+            71:
+                Result := PageVar.UseRequestPage();
+            72:
+                PageVar.Print('');
+            73:
+                Answer := PageVar.WordXmlPart(false);
+            74:
+                Answer := Report.WordXmlPart(Report::"RX Request Page X");
+            75:
+                Report.Print(Report::"RX Request Page X", '');
+            76:
+                Report.Run(Report::"RX Curr X");
             54:
                 Result := Report.RdlcLayout(Report::"RX Request Page X", OutS);
             1:
@@ -415,6 +451,19 @@ codeunit 51793 "RX T93a" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 51794 "RX T94a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 51); end; }
 codeunit 51795 "RX T95a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_XVariable_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 51); end; }
 codeunit 51796 "RX T96a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 52); end; }
+codeunit 51810 "RX R70" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SetTableView_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 70); end; }
+codeunit 51811 "RX U70" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SetTableView_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(70); end; }
+codeunit 51812 "RX R71" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseRequestPageGetter_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 71); end; }
+codeunit 51813 "RX U71" { Subtype = Test; TestPermissions = Disabled; [Test] procedure UseRequestPageGetter_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(71); end; }
+codeunit 51814 "RX R72" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 72); end; }
+codeunit 51815 "RX U72" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintVariable_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(72); end; }
+codeunit 51816 "RX R73" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartVariable_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 73); end; }
+codeunit 51817 "RX U73" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartVariable_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(73); end; }
+codeunit 51818 "RX R74" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 74); end; }
+codeunit 51819 "RX U74" { Subtype = Test; TestPermissions = Disabled; [Test] procedure WordXmlPartStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(74); end; }
+codeunit 51820 "RX R75" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintStatic_Restricted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 75); end; }
+codeunit 51821 "RX U75" { Subtype = Test; TestPermissions = Disabled; [Test] procedure PrintStatic_Unrestricted() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(75); end; }
+codeunit 51822 "RX R76" { Subtype = Test; TestPermissions = Disabled; [Test] procedure CurrReportObjectId_Running() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 76); end; }
 codeunit 51798 "RX T98a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure ObjectId_XVariable_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 53); end; }
 codeunit 51799 "RX T99a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RdlcLayout_X_Granted() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX C', '', 54); end; }
 codeunit 51797 "RX T97a" { Subtype = Test; TestPermissions = Disabled; [Test] procedure RunRequestPage_Ent_Denied() var Cell: Codeunit "RX Cell"; begin Cell.Lowered('RX A', '', 52); end; }
@@ -551,9 +600,36 @@ fn a_use_that_is_no_start_of_a_declaring_report_is_refused_as_on_main() {
         ),
         o => panic!("{o:?}"),
     }
-    if let Outcome::NotRun(why) = &result("RdlcLayout_X_Granted").outcome {
-        assert!(!why.contains("report property"), "{why}");
+    // The layout getters read no schema, on main as here: the property decides nothing for them.
+    let r = result("RdlcLayout_X_Granted");
+    match &r.outcome {
+        Outcome::NotRun(why) => assert!(!why.contains("report property"), "{why}"),
+        o => assert_eq!(*o, Outcome::Pass, "RdlcLayout_X_Granted"),
     }
+}
+
+/// Every other schema consumer of a declaring report: refused with main's text in a restricted session, never in an unrestricted one,
+/// and never for the report that already runs (`CurrReport`).
+#[test]
+fn a_declaring_report_is_refused_for_no_start_only_in_a_restricted_session() {
+    let text = "Report \"RX Request Page X\": report property inherentpermissions is not supported yet";
+    for w in [
+        "SetTableView",
+        "UseRequestPageGetter",
+        "PrintVariable",
+        "WordXmlPartVariable",
+        "WordXmlPartStatic",
+        "PrintStatic",
+    ] {
+        match &result(&format!("{w}_Restricted")).outcome {
+            Outcome::NotRun(why) => assert_eq!(why, text, "{w}"),
+            o => panic!("{w}: {o:?}"),
+        }
+        if let Outcome::NotRun(why) = &result(&format!("{w}_Unrestricted")).outcome {
+            assert!(!why.contains("report property"), "{w} unrestricted: {why}");
+        }
+    }
+    served("CurrReportObjectId_Running");
 }
 
 #[test]

@@ -217,12 +217,12 @@ impl Session {
             if let Some(refused) = self.word_xml_part_missing(args.first())? {
                 return Err(refused);
             }
-            (1, self.report_by_number(id, args.first())?.1)
+            (1, self.report_by_number_not_started(id, args.first())?.1)
         } else {
             let inst = self
                 .report_instance(receiver, super::quit_in_init::InitQuit::Refuses)?
                 .0;
-            (0, self.report_schema_not_started(&inst)?)
+            (0, self.report_schema_not_started(&inst, false)?)
         };
         let extended = match args.get(flag_at) {
             None => false,

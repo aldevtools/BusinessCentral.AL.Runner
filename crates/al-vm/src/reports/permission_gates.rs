@@ -172,23 +172,54 @@ impl Session {
         )))
     }
 
-    /// The schema of a report for a use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart` of a
-    /// variable): a report that declares either property is refused as on main, before anything of it is noted or assumed. The
-    /// starts the gate serves use `report_schema`. The layout getters and `DefaultLayout` read no schema, as on main.
-    pub(super) fn report_schema_not_started(&self, inst: &Inst) -> Result<Schema, Signal> {
-        self.declaring_refused(inst.borrow().object as usize)?;
+    /// Whether the permissions of `inst` are lowered: a session with a permission set, and an instance born under it. The start gate and
+    /// the non-start refusals read this one fact; an unrestricted session runs a declaring report as before, the properties only add
+    /// permissions there.
+    fn report_restricted(&self, inst: &Inst) -> bool {
+        self.permissions.is_some() && inst.borrow().born.0
+    }
+
+    /// A use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`) of a report that
+    /// declares either property: refused with main's text when the session is restricted, before anything of it is noted or assumed.
+    /// `running`: the receiver is the report that already runs (`CurrReport`, a bare call in its triggers), whose start was decided.
+    fn not_started_refused(&self, inst: &Inst, running: bool) -> Result<(), Signal> {
+        if running || !self.report_restricted(inst) {
+            return Ok(());
+        }
+        self.declaring_refused(inst.borrow().object as usize)
+    }
+
+    /// The schema of `inst`'s report for a use that is no start (`not_started_refused`). The starts the gate serves use `report_schema`.
+    pub(super) fn report_schema_not_started(&self, inst: &Inst, running: bool) -> Result<Schema, Signal> {
+        self.not_started_refused(inst, running)?;
         self.report_schema(inst)
     }
 
-    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares
-    /// either property is refused at the lookup (`declaring_refused`), so a step main takes before it (the SetupPrinters) comes first.
+    /// The report of a static call that is no start (`Print`, `WordXmlPart`, `RunRequestPage`): found as `report_by_number` finds it,
+    /// then refused as `not_started_refused` says, so a step main takes before it (SubstituteReport, SetupPrinters) comes first.
+    pub(super) fn report_by_number_not_started(
+        &mut self,
+        id: al_ir::BuiltinId,
+        arg: Option<&Value>,
+    ) -> Result<(Inst, Schema), Signal> {
+        let found = self.report_by_number(id, arg)?;
+        self.not_started_refused(&found.0, false)?;
+        Ok(found)
+    }
+
+    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set). A replacement that declares
+    /// either property is refused at the lookup in any session (`declaring_refused`: main's answer, no probe measured it); the report the
+    /// call named is refused as `not_started_refused` says. A step main takes before it (the SetupPrinters) comes first.
     pub(super) fn request_page_lookup(
         &mut self,
         id: al_ir::BuiltinId,
         number: Option<&Value>,
         arg: Option<&Value>,
     ) -> Result<(Inst, Schema), Signal> {
-        let found = self.report_by_number(id, number.or(arg))?;
+        if number.is_none() {
+            return self.report_by_number_not_started(id, arg);
+        }
+        let found = self.report_by_number(id, number)?;
         self.declaring_refused(found.1.object)?;
         Ok(found)
     }
@@ -218,7 +249,7 @@ impl Session {
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a start after a SubstituteReport that selected another report is refused for a declaring report (`substituted_start_refused`).
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
-        if self.permissions.is_none() || !inst.borrow().born.0 {
+        if !self.report_restricted(inst) {
             return Ok(());
         }
         let object = schema.object;
@@ -320,4 +351,13 @@ impl Session {
     ) -> bool {
         format == "Xml" && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_))
     }
+}
+
+/// The receiver of a getter or setter that may be written without one: `(true, the running report)` for `CurrReport` and a bare call in
+/// the report's own triggers, `(false, the receiver)` otherwise (`not_started_refused` never refuses the first).
+pub(super) fn own_or_running(receiver: Option<Value>, running: impl FnOnce() -> Inst) -> (bool, Option<Value>) {
+    (
+        receiver.is_none(),
+        receiver.or_else(|| Some(Value::Codeunit(running()))),
+    )
 }
