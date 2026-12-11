@@ -45,7 +45,7 @@ impl Session {
                 Err(other) => return Err(other),
             };
             // With a subscriber's error pending, an error of the lookup is not reached: the subscriber's comes out.
-            let (inst, schema) = match self.report_by_number(id, number.as_ref().or(args.first())) {
+            let (inst, schema) = match self.substituted_lookup(id, number.as_ref(), args.first()) {
                 Ok(found) => found,
                 Err(e) => return Err(raised.map_or(e, Signal::Error)),
             };

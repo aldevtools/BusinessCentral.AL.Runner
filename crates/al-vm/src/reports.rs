@@ -2689,7 +2689,9 @@ impl Session {
         if new == -1 || new == *n {
             return Ok(None);
         }
-        self.substituted_start_refused((run_mode == 4).then_some(*n), new)?;
+        if run_mode != 1 {
+            self.substituted_start_refused((run_mode == 4).then_some(*n), new)?;
+        }
         Ok(Some(Value::Integer(new)))
     }
 

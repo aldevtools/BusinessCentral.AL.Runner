@@ -154,16 +154,27 @@ impl Session {
             };
             if self.report_inherent(object) != ReportInherent::Absent {
                 let name = &self.engine.program.objects.heads()[object].name;
-                let property = match crate::platform::inherent_text(&self.engine, object, "InherentPermissions") {
-                    Some(_) => "inherentpermissions",
-                    None => "inherententitlements",
-                };
+                let property = crate::platform::first_inherent_property(&self.engine, object).unwrap_or_default();
                 return Err(Signal::unsupported(format!(
                     "Report \"{name}\": report property {property} is not supported yet"
                 )));
             }
         }
         Ok(())
+    }
+
+    /// The report lookup of a static start after SubstituteReport (`number`: the report a subscriber set): refused as
+    /// `substituted_start_refused` at the lookup, so a step main takes before it (the SetupPrinters of RunRequestPage) comes first.
+    pub(super) fn substituted_lookup(
+        &mut self,
+        id: al_ir::BuiltinId,
+        number: Option<&Value>,
+        arg: Option<&Value>,
+    ) -> Result<(Inst, Schema), Signal> {
+        if let Some(Value::Integer(n)) = number {
+            self.substituted_start_refused(None, *n)?;
+        }
+        self.report_by_number(id, number.or(arg))
     }
 
     /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.

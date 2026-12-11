@@ -592,6 +592,26 @@ report 51667 "RX S ReplNoInit"
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
 }
+report 51670 "RX S OrigF"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+report 51671 "RX S ReplBoth"
+{
+    UseRequestPage = false; DefaultRenderingLayout = L; InherentEntitlements = X; InherentPermissions = X;
+    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
+    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
+}
+codeunit 51672 "RX S Printers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
+    local procedure OnSetup(var Printers: Dictionary of [Text[250], JsonObject])
+    begin
+        Error('printers boom');
+    end;
+}
 report 51668 "RX S ReplPlain"
 {
     UseRequestPage = false; DefaultRenderingLayout = L;
@@ -608,6 +628,7 @@ codeunit 51669 "RX S Sub"
             51662: NewReportId := 51666;
             51663: NewReportId := 51667;
             51664: NewReportId := 51668;
+            51670: NewReportId := 51671;
         end;
     end;
 }
@@ -646,7 +667,6 @@ const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
     ("A", 51661, 2, "RX S ReplX", "inherentpermissions"),
     ("A", 51661, 3, "RX S ReplX", "inherentpermissions"),
     ("A", 51661, 4, "RX S ReplX", "inherentpermissions"),
-    ("A", 51661, 5, "RX S ReplX", "inherentpermissions"),
     ("B", 51662, 1, "RX S ReplEnt", "inherententitlements"),
     ("B", 51662, 3, "RX S ReplEnt", "inherententitlements"),
     ("B", 51662, 4, "RX S ReplEnt", "inherententitlements"),
@@ -654,9 +674,13 @@ const SUBSTITUTED_CELLS: &[(&str, u32, u32, &str, &str)] = &[
     ("C", 51663, 2, "RX S ReplNoInit", "inherentpermissions"),
     ("C", 51663, 3, "RX S ReplNoInit", "inherentpermissions"),
     ("C", 51663, 4, "RX S ReplNoInit", "inherentpermissions"),
-    ("C", 51663, 5, "RX S ReplNoInit", "inherentpermissions"),
     ("X", 51664, 4, "RX S OrigX", "inherentpermissions"),
+    ("F", 51670, 1, "RX S ReplBoth", "inherententitlements"),
+    ("F", 51670, 4, "RX S ReplBoth", "inherententitlements"),
 ];
+
+/// RunRequestPage raises SetupPrinters before the replacement is looked up, and an error of a subscriber there comes out first, as on main.
+const PRINTERS_CELLS: &[(&str, u32)] = &[("A", 51661), ("B", 51662), ("C", 51663), ("F", 51670)];
 
 #[test]
 fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
@@ -667,7 +691,25 @@ fn a_start_after_a_substitution_keeps_main_s_answer_for_a_declaring_report() {
             51700 + n
         );
     }
+    for (n, (cell, id)) in PRINTERS_CELLS.iter().enumerate() {
+        app += &format!(
+            "codeunit {} \"RX P{n}\" {{ Subtype = Test; TestPermissions = Disabled; [Test] procedure Printers_{cell}() var Cell: Codeunit \"RX Cell\"; begin Cell.Start({id}, 5); end; }}\n",
+            51800 + n
+        );
+    }
     let rt = run_app(&app);
+    for (n, (cell, _)) in PRINTERS_CELLS.iter().enumerate() {
+        let test = format!("Printers_{cell}");
+        let r = rt
+            .results()
+            .iter()
+            .find(|r| r.test == test && r.codeunit == 51800 + n as u32)
+            .expect("ran");
+        match &r.outcome {
+            Outcome::Fail(msg) => assert!(msg.contains("printers boom"), "{test}: {msg}"),
+            o => panic!("{test}: {o:?}"),
+        }
+    }
     for (n, (cell, _, mode, name, property)) in SUBSTITUTED_CELLS.iter().enumerate() {
         let test = format!("Cell_{cell}_{mode}");
         let r = rt

@@ -42,10 +42,22 @@ codeunit 50903 "RSU Obs"
 
     var
         Seen: Text;
+        Boom: Boolean;
 
     procedure Reset()
     begin
         Seen := '';
+        Boom := false;
+    end;
+
+    procedure SetBoom(Value: Boolean)
+    begin
+        Boom := Value;
+    end;
+
+    procedure BoomOn(): Boolean
+    begin
+        exit(Boom);
     end;
 
     procedure Add(What: Text)
@@ -358,12 +370,82 @@ report 50915 "RSU ReplPlain"
     end;
 }
 
+report 50916 "RSU OrigF"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('OrigF init');
+    end;
+}
+
+report 50917 "RSU ReplBoth"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentEntitlements = X;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('ReplBoth init');
+        CurrReport.Quit();
+    end;
+}
+
 codeunit 50905 "RSU Subscriber"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
     local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    var
+        Obs: Codeunit "RSU Obs";
     begin
+        Obs.Add('SubstituteReport');
         case ReportId of
+            Report::"RSU OrigF":
+                NewReportId := Report::"RSU ReplBoth";
             Report::"RSU OrigA":
                 NewReportId := Report::"RSU ReplX";
             Report::"RSU OrigB":
@@ -378,12 +460,25 @@ codeunit 50905 "RSU Subscriber"
     end;
 }
 
+codeunit 50918 "RSU Printers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
+    local procedure OnSetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('SetupPrinters');
+        if Obs.BoomOn() then
+            Error('printers boom');
+    end;
+}
+
 codeunit 50906 "RSU Cells"
 {
     var
         Lower: Codeunit "RSU Lower";
 
-    // Pair: 1 A, 2 B, 3 C, 4 D, 5 E. Start: 0 GetSubstituteReportId, 1 Run, 2 RunModal, 3 Execute, 4 SaveAs, 5 RunRequestPage.
+    // Pair: 1 A, 2 B, 3 C, 4 D, 5 E, 6 F (both properties, InherentEntitlements first). Start: 0 GetSubstituteReportId, 1 Run, 2 RunModal, 3 Execute, 4 SaveAs, 5 RunRequestPage, 6 RunRequestPage with a SetupPrinters subscriber that calls Error.
     procedure Observe(Role: Code[20]; Pair: Integer; Start: Integer): Text
     var
         Seeded: Record "RSU Row";
@@ -408,7 +503,10 @@ codeunit 50906 "RSU Cells"
                 Id := Report::"RSU OrigD";
             5:
                 Id := Report::"RSU OrigE";
+            6:
+                Id := Report::"RSU OrigF";
         end;
+        Obs.SetBoom(Start = 6);
         if Role <> '' then
             Lower.SetExact(Role);
         asserterror Op(Start, Id);
@@ -443,7 +541,7 @@ codeunit 50906 "RSU Cells"
                 Report.Execute(Id, '');
             4:
                 Result := Report.SaveAs(Id, '', ReportFormat::Xml, OutS);
-            5:
+            5, 6:
                 Answer := Report.RunRequestPage(Id);
         end;
         Commit();
@@ -451,7 +549,7 @@ codeunit 50906 "RSU Cells"
     end;
 }
 
-codeunit 50916 "RSU Baseline"
+codeunit 50919 "RSU Baseline"
 {
     Subtype = Test;
 
@@ -461,7 +559,7 @@ codeunit 50916 "RSU Baseline"
     end;
 }
 
-codeunit 50917 "RSU Tests 50917"
+codeunit 50920 "RSU Tests 50920"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -513,9 +611,17 @@ codeunit 50917 "RSU Tests 50917"
     begin
         Error(Cells.Observe('', 1, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplX_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 1, 6));
+    end;
 }
 
-codeunit 50918 "RSU Tests 50918"
+codeunit 50921 "RSU Tests 50921"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -567,9 +673,17 @@ codeunit 50918 "RSU Tests 50918"
     begin
         Error(Cells.Observe('', 2, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplEnt_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 2, 6));
+    end;
 }
 
-codeunit 50919 "RSU Tests 50919"
+codeunit 50922 "RSU Tests 50922"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -621,9 +735,17 @@ codeunit 50919 "RSU Tests 50919"
     begin
         Error(Cells.Observe('', 3, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplNoInit_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 3, 6));
+    end;
 }
 
-codeunit 50920 "RSU Tests 50920"
+codeunit 50923 "RSU Tests 50923"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -675,9 +797,17 @@ codeunit 50920 "RSU Tests 50920"
     begin
         Error(Cells.Observe('', 4, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_OrigXToPlain_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 4, 6));
+    end;
 }
 
-codeunit 50921 "RSU Tests 50921"
+codeunit 50924 "RSU Tests 50924"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -729,9 +859,79 @@ codeunit 50921 "RSU Tests 50921"
     begin
         Error(Cells.Observe('', 5, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_PlainToPlain_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 5, 6));
+    end;
 }
 
-codeunit 50922 "RSU Tests 50922"
+codeunit 50925 "RSU Tests 50925"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetSubstituteId_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 0));
+    end;
+
+    [Test]
+    procedure Run_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 1));
+    end;
+
+    [Test]
+    procedure RunModal_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 2));
+    end;
+
+    [Test]
+    procedure Execute_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 3));
+    end;
+
+    [Test]
+    procedure SaveAs_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 4));
+    end;
+
+    [Test]
+    procedure RunRequestPage_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 5));
+    end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplBoth_Unlowered()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('', 6, 6));
+    end;
+}
+
+codeunit 50926 "RSU Tests 50926"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -783,9 +983,17 @@ codeunit 50922 "RSU Tests 50922"
     begin
         Error(Cells.Observe('RSU D', 1, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplX_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 1, 6));
+    end;
 }
 
-codeunit 50923 "RSU Tests 50923"
+codeunit 50927 "RSU Tests 50927"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -837,9 +1045,17 @@ codeunit 50923 "RSU Tests 50923"
     begin
         Error(Cells.Observe('RSU D', 2, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplEnt_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 2, 6));
+    end;
 }
 
-codeunit 50924 "RSU Tests 50924"
+codeunit 50928 "RSU Tests 50928"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -891,9 +1107,17 @@ codeunit 50924 "RSU Tests 50924"
     begin
         Error(Cells.Observe('RSU D', 3, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplNoInit_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 3, 6));
+    end;
 }
 
-codeunit 50925 "RSU Tests 50925"
+codeunit 50929 "RSU Tests 50929"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -945,9 +1169,17 @@ codeunit 50925 "RSU Tests 50925"
     begin
         Error(Cells.Observe('RSU D', 4, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_OrigXToPlain_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 4, 6));
+    end;
 }
 
-codeunit 50926 "RSU Tests 50926"
+codeunit 50930 "RSU Tests 50930"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -999,9 +1231,79 @@ codeunit 50926 "RSU Tests 50926"
     begin
         Error(Cells.Observe('RSU D', 5, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_PlainToPlain_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 5, 6));
+    end;
 }
 
-codeunit 50927 "RSU Tests 50927"
+codeunit 50931 "RSU Tests 50931"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetSubstituteId_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 0));
+    end;
+
+    [Test]
+    procedure Run_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 1));
+    end;
+
+    [Test]
+    procedure RunModal_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 2));
+    end;
+
+    [Test]
+    procedure Execute_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 3));
+    end;
+
+    [Test]
+    procedure SaveAs_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 4));
+    end;
+
+    [Test]
+    procedure RunRequestPage_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 5));
+    end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplBoth_NoReportExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU D', 6, 6));
+    end;
+}
+
+codeunit 50932 "RSU Tests 50932"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1053,9 +1355,17 @@ codeunit 50927 "RSU Tests 50927"
     begin
         Error(Cells.Observe('RSU J', 1, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplX_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 1, 6));
+    end;
 }
 
-codeunit 50928 "RSU Tests 50928"
+codeunit 50933 "RSU Tests 50933"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1107,9 +1417,17 @@ codeunit 50928 "RSU Tests 50928"
     begin
         Error(Cells.Observe('RSU J', 2, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplEnt_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 2, 6));
+    end;
 }
 
-codeunit 50929 "RSU Tests 50929"
+codeunit 50934 "RSU Tests 50934"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1161,9 +1479,17 @@ codeunit 50929 "RSU Tests 50929"
     begin
         Error(Cells.Observe('RSU J', 3, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplNoInit_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 3, 6));
+    end;
 }
 
-codeunit 50930 "RSU Tests 50930"
+codeunit 50935 "RSU Tests 50935"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1215,9 +1541,17 @@ codeunit 50930 "RSU Tests 50930"
     begin
         Error(Cells.Observe('RSU J', 4, 5));
     end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_OrigXToPlain_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 4, 6));
+    end;
 }
 
-codeunit 50931 "RSU Tests 50931"
+codeunit 50936 "RSU Tests 50936"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1268,5 +1602,75 @@ codeunit 50931 "RSU Tests 50931"
         Cells: Codeunit "RSU Cells";
     begin
         Error(Cells.Observe('RSU J', 5, 5));
+    end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_PlainToPlain_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 5, 6));
+    end;
+}
+
+codeunit 50937 "RSU Tests 50937"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetSubstituteId_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 0));
+    end;
+
+    [Test]
+    procedure Run_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 1));
+    end;
+
+    [Test]
+    procedure RunModal_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 2));
+    end;
+
+    [Test]
+    procedure Execute_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 3));
+    end;
+
+    [Test]
+    procedure SaveAs_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 4));
+    end;
+
+    [Test]
+    procedure RunRequestPage_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 5));
+    end;
+
+    [Test]
+    procedure RunRequestPagePrintersError_ReplBoth_AllReportsExecute()
+    var
+        Cells: Codeunit "RSU Cells";
+    begin
+        Error(Cells.Observe('RSU J', 6, 6));
     end;
 }
