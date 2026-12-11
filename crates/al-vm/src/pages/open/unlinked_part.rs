@@ -17,12 +17,12 @@
 //!   the Card host with no row (:569) and on the Document host with a row (:666): the new view is read from `-` with no step
 //!   back (`call_log` `F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;`, `after` `R2`). Assumption::UnlinkedPartFilterLandsAtStart.
 //!
-//! Only the cells themselves are served (`CELLS`): their pages, table and whole log codeunit line for line (`pinned_body.rs`),
-//! the host's open, the rows of the part's view, the test's calls. Every other part of a Document, Card or ListPlus host
-//! opened for view on no row keeps the pinned "no row" (`page_first_row_from`; pages/parts/PartLineBeforeHostKey.al:1797
-//! QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored table whose rows have the blank key;
-//! :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table), and every other filter landing of a
-//! list part keeps `=><` and the step back (`filter_changed`). Entry points: `Session::unlinked_part_reads` (by
+//! Only the cells themselves are served (`CELLS`): their pages (with their globals and procedures), table and whole log
+//! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's calls. Every other
+//! part of a Document, Card or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
+//! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a
+//! stored table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored
+//! table), and every other filter landing of a list part keeps `=><` and the step back (`filter_changed`). Entry points: `Session::unlinked_part_reads` (by
 //! `page_first_row_from`), `Session::unlinked_part_filter_lands_at_start` (by `filter_changed`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
@@ -148,6 +148,13 @@ const OFR_PART: &[&str] = &[
     "trigger onaftergetrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('R:' + Rec.\"No.\")); end",
 ];
 
+/// The globals and procedures of the part 68773 (OpenFirstRowWhich.al:289-:302), line for line as `object_code_lines`
+/// writes them: two procedures the cell does not call, and no global. The NRH parts and every host have neither.
+const OFR_PART_CODE: &[&str] = &[
+    "procedure MoveToSecond(): var Log: Codeunit \"«L»\"; begin Log.Add(('P:R2=' + Format(Rec.Get('R2')))); end",
+    "procedure UpdateNoSave(): var Log: Codeunit \"«L»\"; begin Log.Add('P:Update'); CurrPage.Update(false); end",
+];
+
 /// The table of both probes, line for line: no trigger (68770 "LT OFR Row", OpenFirstRowWhich.al:52; 68787 "LT NRH Row",
 /// NoRowHostNeighbors.al:31).
 const TABLE: &[&str] = &[
@@ -260,6 +267,8 @@ struct Cell {
     pages: PinnedPart<'static>,
     host: &'static [&'static str],
     part: &'static [&'static str],
+    /// The part's globals and procedures (`object_code_lines`); the host has none in every cell.
+    part_code: &'static [&'static str],
     log: &'static [&'static str],
     /// The host stands on its row (it inserted one in its OnOpenPage); else on no row.
     host_row: bool,
@@ -284,6 +293,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Card, &[], false),
         host: CARD_HOST,
         part: OFR_PART,
+        part_code: OFR_PART_CODE,
         log: OFR_LOG,
         host_row: false,
         views: &[R1_R3],
@@ -298,6 +308,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Card, &[], false),
         host: CARD_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[R1_R3],
@@ -312,6 +323,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Document, &[], false),
         host: DOC_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[R1_R3],
@@ -326,6 +338,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::ListPlus, &[], false),
         host: LIST_PLUS_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[R1_R3],
@@ -340,6 +353,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Card, &["onopenpage"], false),
         host: CARD_OPEN_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[R1_R3],
@@ -354,6 +368,7 @@ const CELLS: &[Cell] = &[
         pages: STORED,
         host: CARD_HOST,
         part: NRH_STORED_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[R1_R3, &[]],
@@ -368,6 +383,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Card, &[], true),
         host: CARD_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: false,
         views: &[&["R2", "R3"]],
@@ -382,6 +398,7 @@ const CELLS: &[Cell] = &[
         pages: self_filled(ir::PageType::Document, &["onopenpage"], true),
         host: DOC_ROW_HOST,
         part: NRH_PART,
+        part_code: &[],
         log: NRH_LOG,
         host_row: true,
         views: &[&["R2", "R3"]],
@@ -424,9 +441,9 @@ impl Session {
     /// - the host is the test's own OpenView (`test_open_view`), on its row or on no row as the cell's, and the test opened
     ///   it with OpenView and closed it once before in the same test method (`reopened_after_test_view`; every cell does,
     ///   OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406);
-    /// - the pages have the structure of the cell's `pages`, and the host, the part, the part's table and the whole log
-    ///   codeunit the part's triggers call read line for line as the cell's (under any object names), nothing subscribing to
-    ///   the table or the log;
+    /// - the pages have the structure of the cell's `pages`, and the host and the part (layout and triggers, and globals
+    ///   and procedures), the part's table and the whole log codeunit the part's triggers call read line for line as the
+    ///   cell's (under any object names), nothing subscribing to the table or the log;
     /// - the part's Rec reads in its primary key, ascending, with the cell's filter (none, or the test's one on the key
     ///   field), its view holds the cell's rows, and Rec stands on the first of them where the cell's OnOpenPage left it;
     /// - the OFR log is in the cell's mode FirstRow.
@@ -515,8 +532,8 @@ impl Session {
         Ok(Some(keys))
     }
 
-    /// Whether the host, the part, the part's table and the log codeunit are the cell's, line for line, and the OFR log is in
-    /// the cell's mode (see `served_cell`).
+    /// Whether the host and the part (with their globals and procedures), the part's table and the log codeunit are the
+    /// cell's, line for line, and the OFR log is in the cell's mode (see `served_cell`).
     fn cell_code_is(&self, host: &St, part: &St, cell: &Cell) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
@@ -525,6 +542,8 @@ impl Session {
         let mut names = Names::default();
         let lines = page_is(&engine, host_object, cell.host, &mut callees, &mut names)
             && page_is(&engine, part_object, cell.part, &mut callees, &mut names)
+            && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
+            && object_code_reads_as(&engine.program, part_object, cell.part_code, &mut callees, &mut names)
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());

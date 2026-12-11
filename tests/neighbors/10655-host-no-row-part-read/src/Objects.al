@@ -1214,3 +1214,91 @@ page 79676 "NB OFR Host TempParam"
         }
     }
 }
+
+// The cell's part with one more procedure, which no trigger calls.
+page 79677 "NB OFR Part Extra"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    procedure MoveToSecond()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('P:R2=' + Format(Rec.Get('R2')));
+    end;
+
+    procedure UpdateNoSave()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('P:Update');
+        CurrPage.Update(false);
+    end;
+
+    procedure Extra(): Integer
+    begin
+        exit(1);
+    end;
+}
+
+page 79678 "NB OFR Host Extra"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part Extra") { ApplicationArea = All; }
+        }
+    }
+}
