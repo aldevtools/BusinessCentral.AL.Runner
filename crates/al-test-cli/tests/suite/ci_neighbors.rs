@@ -112,3 +112,18 @@ fn the_neighbor_job_uploads_the_head_binary_it_builds() {
     };
     assert_eq!(args(line), args(build), "{line}");
 }
+
+/// Issue 10692: the first run of a neighbor app on a binary that depends on the Base Application builds the compile cache
+/// of the dependency layers cold, and that build peaked at 2.9 to 3.3 GB resident (measured on 4 CPUs and on 32, builds of
+/// 2026-12-09 and 2026-12-10), over the 7/8 stop line of a 3 GB scope (`al_testrun::runtime::memory::compile_stop`).
+/// Every later run reads the cache and holds about 0.45 GB. The cap of an app run is the room for that cold build, so it
+/// stays at 6 GB. It is a ceiling on one run, not a ratchet; the other `cap` calls of the script keep their sizes.
+#[test]
+fn a_neighbor_app_run_has_room_for_the_cold_dependency_compile() {
+    let script = read("tools/neighbor-diff.sh");
+    assert!(script.contains("app_run_cap=6G"), "tools/neighbor-diff.sh");
+    assert!(
+        script.contains("cap \"$app_run_cap\" env \"${side_env[@]}\""),
+        "tools/neighbor-diff.sh"
+    );
+}
