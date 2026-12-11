@@ -213,9 +213,10 @@ impl Session {
         match inherent {
             ReportInherent::X if served && self.grant_execute_by_inherent_x(inst, object) => Ok(()),
             ReportInherent::Entitlements if served && self.entitlements_start_measured(object) => {
+                assume(Assumption::ReportInherentPermissionsExecute);
                 self.plain_start(start.kind, object)
             }
-            _ => self.permission_gate_execute_refusing(object),
+            _ => self.execute_declaring(object),
         }
     }
 
@@ -259,7 +260,18 @@ impl Session {
         if measured_report(&self.engine, object) {
             return Ok(());
         }
-        self.permission_gate_execute_refusing(object)
+        self.execute_declaring(object)
+    }
+
+    /// The Execute check of a report that declares either property, refusing where the verdict is not BC's. A start it lets through
+    /// (the set grants Execute: group C of corpus PR 2075) runs a report that main refuses, so it carries the entry (not under the
+    /// runner's shadow set, where a refusal is a note and the run is the unrestricted one).
+    fn execute_declaring(&mut self, object: usize) -> Result<(), Signal> {
+        self.permission_gate_execute_refusing(object)?;
+        if !self.shadow_active {
+            assume(Assumption::ReportInherentPermissionsExecute);
+        }
+        Ok(())
     }
 
     /// The measured calls of an `InherentEntitlements = X` start whose verdict is known: one assigned set where the set grants no

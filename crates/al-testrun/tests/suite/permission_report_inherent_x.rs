@@ -457,11 +457,11 @@ fn run_runmodal_and_saveas_of_the_measured_shape_run_under_the_assumption() {
 }
 
 #[test]
-fn a_set_that_grants_execute_needs_no_assumption() {
+fn a_set_that_grants_execute_runs_the_report_under_the_assumption() {
     let r = result("Run_X_ExecuteGranted");
     assert_eq!(r.outcome, Outcome::Pass);
     assert!(
-        !r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+        r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
         "{:?}",
         r.assumptions
     );
@@ -481,9 +481,12 @@ fn a_report_without_the_property_or_with_entitlements_alone_raises_the_denial() 
             ),
             o => panic!("{test}: {o:?}"),
         }
-        assert!(
-            !r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
-            "{test}"
+        // A report without the property is main's; with entitlements alone the denial is served under the entry (ae_ cells).
+        assert_eq!(
+            r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute),
+            test == "Run_Entitlements_Denied",
+            "{test}: {:?}",
+            r.assumptions
         );
     }
 }
@@ -530,12 +533,12 @@ fn every_other_start_of_a_report_with_the_property_is_refused() {
 }
 
 #[test]
-fn both_properties_with_x_are_served_and_entitlements_alone_keeps_the_denial_and_the_false() {
+fn both_properties_with_x_are_served_and_entitlements_alone_keeps_the_denial_and_the_false_under_the_assumption() {
     served("Run_X_EntX");
     served("SaveAs_X_EntX");
     let r = result("SaveAs_Entitlements_False");
     assert_eq!(r.outcome, Outcome::Pass);
-    assert!(!r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
+    assert!(r.assumptions.contains(&Assumption::ReportInherentPermissionsExecute));
     match &result("RunModal_Entitlements_Denied").outcome {
         Outcome::Fail(m) => assert!(m.ends_with("|DB:ExecuteObjDenied"), "{m}"),
         o => panic!("{o:?}"),
