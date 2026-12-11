@@ -1287,6 +1287,11 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
     /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
     pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
