@@ -57,6 +57,9 @@ pub(crate) struct TxState {
     pub(crate) rollback_kind: Option<crate::records::TrappedRollback>,
     /// The last `Commit` made writes durable (the transaction it ended had written): `MinimumActiveRowVersion` is then not pinned.
     pub(crate) last_commit_wrote: bool,
+    /// The Record writes the last Commit made durable, and what committed (`Session::commit_logged`); read only by the SaveAs
+    /// gate that tells a Commit inside a report trigger from none (`save_trigger_error.rs`). Valid while `ended` is its `ended`.
+    pub(crate) last_commit: Option<LastCommit>,
     /// What ends with the open transaction: a Commit and a rollback put it back to its default (`Session::end_open_transaction`).
     pub(crate) open: OpenTx,
     /// The record of the last Rename that raised the SQL range error of its new key (`records/sql_range.rs`): what it holds
@@ -106,7 +109,7 @@ pub(crate) struct TxState {
     /// For each guarded `Codeunit.Run` running: how far its body got along the pinned steps (`records/guarded_run_body.rs`).
     pub(crate) guarded_bodies: Vec<crate::records::GuardedBody>,
     /// The transaction world of an XmlPort export started inside a TryFunction whose result is used: its triggers' Insert and
-    /// Modify are not writes of the try (xmlports/shapes-properties/YXmlPortProps.al:861); other writes there are refused.
+    /// Modify are not writes of the try (corpus:"LT Y XmlPort Tests"/RS_XmlPortRequestPageRec_Export); other writes there are refused.
     pub(crate) xp_export_try_world: Option<usize>,
 }
 
@@ -116,7 +119,7 @@ pub(crate) struct TxState {
 pub(crate) struct OpenTx {
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
-    /// written (record/TestRecordStaleBufferWrite.al:495-584, `Session::stale_verdict`).
+    /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).
     pub(crate) rows_touched: Vec<(u32, Option<String>, Vec<Value>)>,
     /// The tables (table object, company) a Record Insert wrote a row of since the last Commit or rollback (`Session::stale_verdict`).
     pub(crate) tables_inserted: Vec<(u32, Option<String>)>,
@@ -135,7 +138,7 @@ pub(crate) struct OpenTx {
     pub(crate) reads_after_rollback: Vec<(u32, Option<String>, Option<Vec<Value>>)>,
     /// A duplicate-key Insert into a table without a Blob field does not fail where it is
     /// called: the table (object index) and the error come out at the next access to the table
-    /// or at Commit (corpus record/TestRecordRuntimeTextsAndViews.al:
+    /// or at Commit (corpus:"Probe Record Texts":
     /// Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). An Insert of a Date or DateTime its
     /// SQL column cannot hold is deferred the same way (`records/sql_range.rs`).
     pub(crate) deferred_insert: Option<crate::records::DeferredInsert>,
@@ -168,14 +171,14 @@ pub(crate) struct OpenTx {
 #[derive(Default)]
 pub(crate) struct TxLocks {
     /// A lock started the open write transaction: `LockTable` on a database table, `ReadIsolation := UpdLock`, or a FindFirst
-    /// under RepeatableRead or UpdLock (codeunits/TestCodeunitRunWriteTransaction.al:211-278). A Commit ends it.
+    /// under RepeatableRead or UpdLock (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState). A Commit ends it.
     pub(crate) lock_tx: bool,
     /// A lock whose effect on the write transaction is not pinned ran since the last Commit (a RecordRef.LockTable, a
     /// RepeatableRead set without a read, another read than FindFirst under a locking ReadIsolation): while no pinned write
     /// or lock opened the transaction, what depends on it is refused (`Session::in_write_transaction`).
     pub(crate) lock_unpinned: Option<UnpinnedLock>,
     /// A `RecordRef.LockTable` on a database table ran since the last Commit: the write transaction is open
-    /// (recordref-fieldref/WcRecordRefLockTable.al:28-51), while what else it changes stays refused through `lock_unpinned`.
+    /// (corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction), while what else it changes stays refused through `lock_unpinned`.
     pub(crate) recref_lock_tx: bool,
     /// A locking ReadIsolation (a FindFirst under RepeatableRead or UpdLock) set `lock_tx` in the open transaction.
     pub(crate) isolation_lock: bool,
@@ -445,6 +448,16 @@ impl TxState {
     }
 }
 
+/// The transaction the last Commit ended ([`TxState::last_commit`]).
+#[derive(Debug, Default)]
+pub(crate) struct LastCommit {
+    /// `TxState::ended` after that Commit: the record is stale once another transaction ended.
+    pub(crate) ended: u64,
+    /// An AL `Commit()` statement committed it (`CommitBy::Statement`), not an isolated event or a guarded run.
+    pub(crate) statement: bool,
+    pub(crate) writes: Vec<TxWrite>,
+}
+
 /// One Record write to the database store: the store's change counter before and after it.
 #[derive(Clone, Debug)]
 pub(crate) struct TxWrite {
@@ -515,6 +528,7 @@ impl TxState {
             rollback_unpinned: None,
             rollback_kind: None,
             last_commit_wrote: false,
+            last_commit: None,
             open: OpenTx::default(),
             failed_sql_rename: None,
             insert_from_al: false,
@@ -566,6 +580,8 @@ pub(crate) struct PageClients {
     pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
     pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
+    pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those
     /// values stand in a row this runtime wrote (`pages/open/saved_row.rs`). A rollback keeps it: a row is written only just
     /// before its run commits.
@@ -598,7 +614,7 @@ pub(crate) struct PageClients {
     pub(crate) bg_drain_after_call: Option<Rc<RefCell<crate::pages::PageState>>>,
     /// The xRec fields the next `Modify` hands the table's triggers instead of the stored row: a
     /// page saving a row passes its own xRec (corpus
-    /// testpage/TestPageActionRunObjectPageRec_Tests.al:HostSaveAfterTheTargetEditedTheRowCarriesXRec).
+    /// corpus:"TPARPR Tests"/HostSaveAfterTheTargetEditedTheRowCarriesXRec).
     pub(crate) page_xrec: Option<Vec<Value>>,
     /// The page whose OnModifyRecord runs now, innermost last: a `Rec.Validate` of its Rec in its own code takes its xRec
     /// (`pages/modify_record_xrec.rs`).
@@ -639,6 +655,9 @@ pub(crate) struct PageClients {
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
+    /// The error a SetValue raises once it has written its value, after its insert of the new row failed
+    /// (`Session::set_value_insert_hits_onopenpage_row`).
+    pub(crate) set_value_insert_error: Option<Signal>,
     /// The object whose routine raised `close_save_error` (`Session::error_raised_in` when the save failed).
     pub(crate) close_save_raised_in: Option<usize>,
     /// The TestPage calls running now, innermost last: the root page of the call's page tree and what the pages' own code
@@ -670,6 +689,10 @@ pub(crate) struct EventState {
     pub(crate) bindings: Vec<dispatch::Binding>,
     /// Successful binding and language changes invalidate literal field caption reuse.
     pub(crate) caption_context_revision: u64,
+    /// The bound instances of the live manual bindings when the test session's login ended (`Session::note_login_end`), as
+    /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
+    /// opens no company.
+    pub(crate) login_bindings: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// Manual bindings whose bound instance the globals of a page reached when they were made (`page_held_bindings.rs`,
     /// al-runner issue 6924).
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,
@@ -852,10 +875,10 @@ pub(crate) struct ReportState {
     /// A `CurrReport.Skip`, `Break` or `Quit` is leaving the procedures down to the report trigger at this depth.
     pub(crate) flow_unwind: Option<usize>,
     /// The request page of a `RunRequestPage` is open: a table write in its handler finds no transaction
-    /// (reports/TestProbeReportContracts.al:RequestPage_TableWriteInsideHandler).
+    /// (corpus:"PA Report Contracts"/RequestPage_TableWriteInsideHandler).
     pub(crate) request_only_page: bool,
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
-    /// as the last error (streams/CjDataset.al:190-211).
+    /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
     pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
@@ -889,7 +912,7 @@ pub(crate) struct ReportState {
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
-    /// does not run it again (reports/reporthandler/AeReportHandlerCalls.al:83 Handler_RunsReport).
+    /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
@@ -907,7 +930,7 @@ pub(crate) struct ReportState {
     /// The filters each data item record got from a `SetTableView`: the request page shows those and not the filters a procedure
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
-    /// RptFilters.al:510 RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
+    /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
     pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).

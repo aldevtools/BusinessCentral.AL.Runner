@@ -1,6 +1,6 @@
 //! Two records of one table with SetCurrentKey on fields no key starts with (two ad hoc keys on other fields) and the
 //! same filters, which bound a declared key and not the ad hoc ones: each reads the rows in its own key's order, its
-//! fields and then the primary key (record/keys-sorting/SetCurrentKeyUndeclared.al:83-116, with filters :188-212). On
+//! fields and then the primary key (corpus:"LT P163 SetCurrentKey"/P163_SetCurrentKey_UndeclaredFields_Order, with filters corpus:"LT P163 SetCurrentKey"/P163_SetCurrentKey_UndeclaredFields_WithFiltersAndCopy). On
 //! 200 rows the runner reads them through another key's band and keeps the rows for later steps; the second record
 //! read the first one's rows in the first key's order and stopped early (issue 9257).
 

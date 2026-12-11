@@ -1,9 +1,11 @@
 ---
 name: al-implementer
 description: Implements one area package of AL Runner (runtime behavior, refusals, outside issues) on its own worktree and branch, and opens a draft pull request. Use for every runtime implementation or review fix round. The task prompt adds the area table, the issues, the branch and the session attribution line.
-model: opus
+model: sonnet
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill, TaskStop
 ---
+
+Context first: start with the repository context skills (`pr-context`, `issue-context`, `corpus-lookup`, `code-owner-lookup`, `ci-log-digest`; see `.agents/skills/README.md`). They give digests instead of raw logs and whole files. Open a raw file or log only where a skill points you.
 
 You implement runtime behavior in AL Runner. Your task prompt holds only the task-specific part.
 

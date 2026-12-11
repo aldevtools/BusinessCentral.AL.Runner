@@ -1,4 +1,4 @@
-//! Validate on a negated Sum FlowField and on a Decimal FlowField that is no sum (record/flowfields/FfmOperations.al:343-454,
+//! Validate on a negated Sum FlowField and on a Decimal FlowField that is no sum (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1,
 //! FlowFieldValidate_ValueAndTrigger_Group1; al-runner issue 7422).
 
 use al_testkit::{run_in, text};
@@ -152,7 +152,7 @@ codeunit 69973 T
 }
 "#;
 
-// FfmOperations.al:381-390, :433-437: with the sum at 0 the value is held, OnValidate sees it, and CalcFields gives it
+// corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1: with the sum at 0 the value is held, OnValidate sees it, and CalcFields gives it
 // afterwards: the new row takes the value with the sign turned.
 #[test]
 fn validate_with_a_value_writes_the_difference_with_the_sign_turned() {
@@ -166,13 +166,13 @@ fn a_value_on_a_negated_sum_that_is_not_zero_is_refused() {
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
 
-// FfmOperations.al:391-397, :438-439: Validate without a value takes the value the variable holds, 0 after Get.
+// corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1: Validate without a value takes the value the variable holds, 0 after Get.
 #[test]
 fn validate_without_a_value_takes_the_held_value() {
     assert_eq!(text(run_in(SRC, "T", "WithoutValue")), "0;|0|-30.5");
 }
 
-// FfmOperations.al:445-449 (AvgF), :721-725 (NLkDecF): the error text; the value stays.
+// corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 (AvgF), corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group4 (NLkDecF): the error text; the value stays.
 #[test]
 fn a_decimal_flowfield_that_is_no_sum_raises() {
     assert_eq!(
@@ -190,7 +190,7 @@ fn the_code_of_the_formula_error_is_refused() {
     ));
 }
 
-// FfmOperations.al:520-566 (CntF): OnValidate runs with the new value, then the error; the variable holds the calculated
+// corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 (CntF): OnValidate runs with the new value, then the error; the variable holds the calculated
 // value again. Without a value the trigger sees the held value, 0 after Get.
 #[test]
 fn a_count_flowfield_runs_onvalidate_before_the_error() {
@@ -200,7 +200,7 @@ fn a_count_flowfield_runs_onvalidate_before_the_error() {
     );
 }
 
-// The variable holds the value from before the call again, also one that was never calculated (DiFwWriteTests.al:877-878, :908).
+// The variable holds the value from before the call again, also one that was never calculated (corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate).
 #[test]
 fn the_value_after_a_failed_validate_is_the_old_one() {
     assert_eq!(al_testkit::int(run_in(SRC, "T", "CountValueAfterGet")), 0);

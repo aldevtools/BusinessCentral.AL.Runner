@@ -234,11 +234,19 @@ fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResul
     let major = u32::from(bc_major);
     // The case's app comes first (file 0 is the case); the corpus apps of `@depends` follow, from source. It depends
     // on the named ones only: an app sees what it declares (`al_sema::workspace`).
-    let corpus_apps: Vec<AppSource> = case
+    // Each is an app folder: its app.json says `propagateDependencies` (al-sema `Workspace::set_propagate_dependencies`).
+    let (corpus_apps, propagate): (Vec<AppSource>, Vec<Option<(String, bool)>>) = case
         .corpus_deps
         .iter()
-        .filter_map(|d| crate::runtime::load_app(d).ok())
-        .collect();
+        .filter_map(|d| {
+            let app = crate::runtime::load_app(d).ok()?;
+            let manifest = crate::runtime::load_manifest(d).ok();
+            let propagate = manifest.and_then(|m| Some((app.id.clone(), m.propagate_dependencies?)));
+            Some((app, propagate))
+        })
+        .unzip();
+    let mut propagate: Vec<(String, bool)> = propagate.into_iter().flatten().collect();
+    propagate.push(("mnc".into(), false));
     let dependencies = corpus_apps
         .iter()
         .filter(|a| case.depends.iter().any(|n| n.trim().eq_ignore_ascii_case(&a.name)))
@@ -251,7 +259,8 @@ fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResul
         files: vec![("src/case.al".into(), case.source.clone())],
     }];
     apps.extend(corpus_apps);
-    let ws = Workspace::load(apps, &case_symbols(bc_major));
+    let mut ws = Workspace::load(apps, &case_symbols(bc_major));
+    ws.set_propagate_dependencies(propagate);
     let members = al_sema::members::build(&ws);
     // The corpus apps' runtime on this leg (`oracle.toml` app_runtime): 16.1, 17.1, 18.0, unless `@appjson` names one.
     let runtime = case.appjson_runtime.or_else(|| {

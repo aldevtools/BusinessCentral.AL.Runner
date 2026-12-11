@@ -1,0 +1,25 @@
+{
+  "version": "0.2",
+  "toolInfo": {
+    "toolName": "Microsoft (R) AL Compiler",
+    "productVersion": "18.1.43",
+    "fileVersion": "18.1.43"
+  },
+  "issues": [
+    {
+      "ruleId": "AL1018",
+      "locations": [
+      ],
+      "fullMessage": "Directory '/home/stefan/Documents/Repos/community/al-runtime-rs/.worktrees/fix-bump4623-pages/tests/neighbors/fix-bump4623-pages-review-r3/.alpackages' could not be found",
+      "properties": {
+        "severity": "Error",
+        "defaultSeverity": "Error",
+        "category": "Compiler",
+        "helpLink": "https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/diagnostics/diagnostic-al1018?wt.mc_id=d365bc_inproduct_alextension",
+        "isEnabledByDefault": "True",
+        "isSuppressedInSource": "False",
+        "customTags": "Compiler;Telemetry;NotConfigurable"
+      }
+    }
+  ]
+}

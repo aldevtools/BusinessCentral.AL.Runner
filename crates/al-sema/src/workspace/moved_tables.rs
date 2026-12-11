@@ -1,11 +1,18 @@
 //! A table an app keeps as a stub after it moved the table to one of its dependencies (`ObsoleteState = Moved`).
 //!
 //! a workspace table kept as the `ObsoleteState = Moved` stub of a direct dependency's table (al-
-//! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `pick_real` resolves to the
-//! dependency's table, `lower/assemble.rs` puts the assumption on `ir::Program::assumes` (marked for
-//! every test). Entry points: `moved_table_of_dependency`.
+//! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
+//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
+//! assumption on `ir::Program::assumes` (marked for every test). Entry points: `moved_table_of_dependency`.
 
-use super::{AppKind, ObjKind, Workspace};
+use super::{AppKind, Diagnostic, ObjKind, Workspace};
+
+/// An AR0001 clash of `object` with the earlier objects `with` (`Workspace::add_object`), reported as `diagnostic`.
+pub(super) struct Duplicate {
+    pub object: usize,
+    pub with: Vec<usize>,
+    pub diagnostic: Diagnostic,
+}
 
 impl Workspace {
     /// The value of the object-level property `name` of object `i`, as written (a text keeps its quotes). An object of a
@@ -30,12 +37,13 @@ impl Workspace {
     /// `moved-table-stub-of-dependency`, probe corpus PR 1363):
     /// - `i` is a table of a workspace app with `ObsoleteState = Moved`;
     /// - its `MovedTo` is the id of an app that `i`'s app names as a dependency, and that app is loaded as a dependency
-    ///   package (`AppKind::Dependency`); a `MovedTo` app that is itself a workspace app is not the measured pair;
+    ///   package or compiled from source in the same run (the stub's app compiles against it either way: corpus commit
+    ///   00450b0a, tests/al-language-xapp-b/app.json and MvXbMovedStub.al:6-12, both fixture apps compiled from source);
     /// - that app declares a table with the same id and the same name, without an `ObsoleteState` property.
     ///
     /// Microsoft's Base Application 28.4 and Business Foundation are such pairs (tables 231, 308, 309, 310, 1263).
-    /// Every other shape (another obsolete state, no `MovedTo`, a transitive dependency, a `MovedTo` app compiled from
-    /// source in the same run, a different name, a dependency table that is itself obsolete) is `None`.
+    /// Every other shape (another obsolete state, no `MovedTo`, a transitive dependency, a different name, a dependency
+    /// table that is itself obsolete) is `None`.
     pub fn moved_table_of_dependency(&self, i: usize) -> Option<usize> {
         let o = &self.objects[i];
         if !(o.kind == ObjKind::Table && self.kinds[o.app] == AppKind::Workspace) {
@@ -56,17 +64,108 @@ impl Workspace {
         if !self.declares_dependency(o.app, moved_to) {
             return None;
         }
-        if self.kinds[app] != AppKind::Dependency {
-            return None;
-        }
         same_id.iter().copied().find(|&j| {
             let t = &self.objects[j];
             t.app == app && t.name.eq_ignore_ascii_case(&o.name) && self.object_property(j, "ObsoleteState").is_none()
         })
     }
 
+    /// AL0797 for a reference to table `found` written in `file`, when the reference finds the Moved stub of a pair
+    /// ([`Self::moved_table_of_dependency`]) from an app that BC lets see the stub's app and not the live table's app
+    /// ([`Self::sees_on_bc`]; assumption `moved-table-stub-of-dependency`, probe corpus PR 1939, measured on BC 27, 28
+    /// and 29). Must-not-compile 4120 to 4122 and 4124 to 4132: an app on the stub's app only; 4144 and 4145: an app on
+    /// an app that propagates the stub's app; 4140 to 4143: no AL0797 for an app that sees the live app through an app
+    /// with `propagateDependencies`. `None` when the answer depends on an app whose manifest was not read: main's result.
+    ///
+    /// The text is `Table 'X' is moved. ` and then `Reason: R.` and `Tag: T.` for the stub's `ObsoleteReason` and
+    /// `ObsoleteTag`, each when the stub sets it, joined by a space (4120 both, 4136 no reason, 4137 no tag, 4138
+    /// neither: the text ends in the space).
+    pub(crate) fn moved_stub_named_alone(&self, file: usize, found: usize) -> Option<String> {
+        let id = self.objects[found].id?;
+        let stub = self.by_id.get(&(ObjKind::Table, id))?.iter().copied().find(|&i| {
+            self.moved_table_of_dependency(i)
+                .is_some_and(|live| found == i || found == live)
+        })?;
+        if !self.binds_moved_stub(self.files[file].app, stub) {
+            return None;
+        }
+        let text = |name: &str| Some(self.object_property(stub, name)?.trim_matches('\'').replace("''", "'"));
+        let parts: Vec<String> = [("Reason", "ObsoleteReason"), ("Tag", "ObsoleteTag")]
+            .into_iter()
+            .filter_map(|(label, property)| Some(format!("{label}: {}.", text(property)?)))
+            .collect();
+        Some(format!(
+            "Table '{}' is moved. {}",
+            self.objects[stub].name,
+            parts.join(" ")
+        ))
+    }
+
+    /// Whether a name written in app `from` that finds table `stub` binds it: `stub` is the Moved stub of a pair
+    /// ([`Self::moved_table_of_dependency`]) and BC lets `from` see the stub's app and not the live table's app
+    /// ([`Self::sees_on_bc`]; corpus PR 1939: AL0797 for a plain name, must-not-compile 4120 and 4144; the stub's own
+    /// field compiles for a namespace-qualified name, 4133). `false` when the answer is not known: main's result, the
+    /// live table.
+    pub(crate) fn binds_moved_stub(&self, from: usize, stub: usize) -> bool {
+        let Some(live) = self.moved_table_of_dependency(stub) else {
+            return false;
+        };
+        self.sees_on_bc(from, self.objects[stub].app) == Some(true)
+            && self.sees_on_bc(from, self.objects[live].app) == Some(false)
+    }
+
+    /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).
+    pub fn set_propagate_dependencies(&mut self, apps: Vec<(String, bool)>) {
+        self.propagate_dependencies = apps;
+    }
+
+    /// Whether BC lets app `from` see app `target`: `from` itself, an app it names as a dependency, or an app named by
+    /// an app it sees through a dependency with `propagateDependencies: true` (corpus PR 1939: must-not-compile 4140
+    /// and 4141 an app on fixture U, which propagates fixture A; 4142 and 4143 an app on fixtures B and U; 4120 an app
+    /// on fixture B, which does not propagate, does not see A). The runner's own visibility (`sees`) follows every
+    /// dependency. `None` when an app on the way whose manifest was not read sees `target`.
+    fn sees_on_bc(&self, from: usize, target: usize) -> Option<bool> {
+        let target_id = &self.apps[target].id;
+        if from == target || self.declares_dependency(from, target_id) {
+            return Some(true);
+        }
+        let index = |id: &String| self.apps.iter().position(|a| a.id.eq_ignore_ascii_case(id));
+        let mut stack: Vec<usize> = self.apps[from].dependencies.iter().filter_map(index).collect();
+        let (mut seen, mut unknown) = (Vec::new(), false);
+        while let Some(d) = stack.pop() {
+            if seen.contains(&d) {
+                continue;
+            }
+            seen.push(d);
+            let propagates = self
+                .propagate_dependencies
+                .iter()
+                .find(|(id, _)| id.eq_ignore_ascii_case(&self.apps[d].id))
+                .map(|&(_, p)| p);
+            match propagates {
+                Some(true) if self.declares_dependency(d, target_id) => return Some(true),
+                Some(true) => stack.extend(self.apps[d].dependencies.iter().filter_map(index)),
+                Some(false) => {}
+                None => unknown |= self.visible[d].contains(&target),
+            }
+        }
+        (!unknown).then_some(false)
+    }
+
     /// Whether any workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]).
     pub fn has_moved_table_stub(&self) -> bool {
         (0..self.objects.len()).any(|i| self.moved_table_of_dependency(i).is_some())
+    }
+
+    /// Pushes the AR0001 clashes `add_object` found, but not one whose every earlier object forms a moved stub pair
+    /// with its object ([`Self::moved_table_of_dependency`], either way round: the load order of the two apps is free).
+    pub(super) fn report_duplicates(&mut self, duplicates: Vec<Duplicate>) {
+        for d in duplicates {
+            let stub_of = self.moved_table_of_dependency(d.object);
+            let pair = |j: usize| stub_of == Some(j) || self.moved_table_of_dependency(j) == Some(d.object);
+            if !d.with.iter().all(|&j| pair(j)) {
+                self.diagnostics.push(d.diagnostic);
+            }
+        }
     }
 }

@@ -137,13 +137,13 @@ const ROW: &str = "<QxSetup>|  <StartingYear>2008</StartingYear>|  <CompanyType>
 const UTF8: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>|";
 const UTF16: &str = "<?xml version=\"1.0\" encoding=\"UTF-16\" standalone=\"no\"?>|";
 
-// AgXmlPortImport.al:539-540: one element is one row, its fields validated (Working Date comes from OnValidate).
+// corpus:"LT AG XP Import"/QX_RootTableElement_Import: one element is one row, its fields validated (Working Date comes from OnValidate).
 #[test]
 fn an_import_of_one_element_stores_one_row() {
     assert_eq!(text(run("ImportOne")), "[|2008|2008-01-01|VAT|No|GBP||Extended]");
 }
 
-// AgXmlPortImport.al:541-544: the same element again inserts the row a second time (the insert error comes at the latest
+// corpus:"LT AG XP Import"/QX_RootTableElement_Import: the same element again inserts the row a second time (the insert error comes at the latest
 // with the next read).
 #[test]
 fn an_import_of_a_row_that_is_there_fails_on_insert() {
@@ -153,7 +153,7 @@ fn an_import_of_a_row_that_is_there_fails_on_insert() {
     );
 }
 
-// AgXmlPortImport.al:547-554: another root name, two root elements, an empty root element.
+// corpus:"LT AG XP Import"/QX_RootTableElement_Import: another root name, two root elements, an empty root element.
 #[test]
 fn an_import_checks_the_root_element() {
     assert_eq!(

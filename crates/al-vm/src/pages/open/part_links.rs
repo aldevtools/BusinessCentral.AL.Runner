@@ -42,7 +42,7 @@ impl Session {
 
     /// [`Self::land_on_part_open_line`] with `runs` of the three runs (the first one or two for a part turning visible, see
     /// `provider_hidden.rs`). A part linked through a Provider whose page shows no row reads its blank line once, not three times
-    /// (testpage/parts/ProviderLinkedPartsMatrix.al Provider_PageRun_OnRowWithoutLines `lines-row(0) | lines-row(0) | detail-row() |
+    /// (corpus:"LT PV Provider Matrix" Provider_PageRun_OnRowWithoutLines `lines-row(0) | lines-row(0) | detail-row() |
     /// ...`, one `detail-row()`).
     pub(in crate::pages) fn land_on_part_open_line_runs(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let runs = if self.provider_shows_no_row(st) || self.chain_part_in_factbox(st) {
@@ -63,15 +63,16 @@ impl Session {
             s.draft = true;
             s.typed_before_key = false;
         }
+        self.failed_step_arrives_on_new_line(st)?;
         let object = st.borrow().object as usize;
         let observes_curr = self.declares(st, "onaftergetcurrrecord")
             || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");
         if let Some(from_row) = self.host_new_running {
             // Whether and how often the part's OnAfterGetCurrRecord runs then is not pinned (the PYB pages declare none).
             if observes_curr {
-                // pages/parts/TestCardNewEmptyPartRead.al:12-28: an empty linked ListPart skips OnAfterGetCurrRecord when
+                // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
                 // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
-                // TestCardNewEmptyPartRead1Fixture51750.al:7-36, one field link).
+                // corpus:page:"Document Repro With Part", one field link).
                 let host = st
                     .borrow()
                     .host
@@ -126,7 +127,7 @@ impl Session {
         let held = self.page_xrec_fields(st);
         st.borrow_mut().empty_part_xrec = Some(held.clone());
         // A value typed on this blank line without New() is stored with the first AutoSplitKey number, 10000
-        // (pages/triggers/NewLineStampsFilters.al QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
+        // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,
         // PartLineBeforeHostKey.al:1119 PartLine_EnteredAfterHostKey_Baseline). `auto_split_key` reads it on the placeholder line only.
         st.borrow_mut().split_starts_low = true;
@@ -149,13 +150,13 @@ impl Session {
             if validate {
                 self.set_xrec_fields(st, held.clone());
             } else {
-                // The second run sees the table's blank record as xRec, not the line as stamped (QjPartPropagation.al:3501
+                // The second run sees the table's blank record as xRec, not the line as stamped (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last
                 // QT_ValPartSplit_Empty_Last `log-openedit`: the second `V.NEW(H1 0 x= 0 below=Yes)`).
                 self.set_xrec_fields(st, table_blank.to_vec());
             }
             if validate {
                 // Each run starts from a fresh record: an OnValidate of a link field that appends to another field leaves
-                // one entry, not two (pages/triggers/NewLineStampsFilters.al QP_TwoKeyLink_TypeFirst_BlankLine
+                // one entry, not two (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine
                 // `draft = Order|H1|type:no=[H1];no:type=[Order];` after the host's GoToKey).
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
@@ -286,29 +287,37 @@ impl Session {
     /// What the client's NewRecord copies onto a fresh buffer of a part: a field whose combined
     /// filter is a single value, when the field is part of the primary key or the page sets
     /// PopulateAllFields; then the table's OnValidate runs for each (corpus
-    /// testpage/TestPageSubpagePartFieldLink.al, TestPageSubpagePartConstFilter.al,
-    /// TestPageSubpagePartNewRecordInit.al:New_StampsTheLinkedFieldAndValidatesIt).
+    /// corpus:"PKFL Tests", corpus:"TSPL Tests",
+    /// corpus:"NRB Tests"/New_StampsTheLinkedFieldAndValidatesIt).
     pub(in crate::pages) fn stamp_from_filters(&mut self, st: &St, validate: bool) -> Result<(), Signal> {
+        self.stamp_from_filters_in(st, validate, StampOrder::FieldNo)
+    }
+
+    /// `stamp_from_filters`, the values validated in `order`.
+    fn stamp_from_filters_in(&mut self, st: &St, validate: bool, order: StampOrder) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
         let engine = self.engine();
-        let (populate_all, stamped) = self.filter_stamps(st)?;
+        let (populate_all, mut stamped) = match order {
+            StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
+            StampOrder::FieldNo => self.filter_stamps(st)?,
+        };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         // One validated value is pinned: the link field's OnValidate and table relation see the rest of the line as it
         // was, a SourceTableView value of a field outside the key is not stamped (pages/triggers/
-        // NewLineStampsFilters.al:235-256, :260-281). With two or more validated values, whether the later ones are on
+        // corpus:"LT New Line Stamps Filters"/PartB_ExistingHeaderTypeA_NewLine, corpus:"LT New Line Stamps Filters"/PartPlain_ExistingHeaderTypeA_NewLine). With two or more validated values, whether the later ones are on
         // the record while the first validates is not pinned. Every value goes on first; when code can see the order (an
         // OnValidate, a table relation, a table extension's validate trigger or a subscriber to the validate events of a
         // stamped field) that runs under Assumption::NewLineStampsAllBeforeValidating (kept, not pinned: refusing it costs
-        // 7 baseline cases, testpage/TestPageActionRunPageView.al and testpage/PnGRefresh.al).
+        // 7 baseline cases, testpage/TestPageActionRunPageView.al and corpus:"LT PnG Refresh").
         //
         // Pinned since: two primary key fields linked by a part, each with an OnValidate (one with a TableRelation whose
         // where() names the other): both are on the record before either validates, and they validate in field order,
-        // which is the key order there, whatever order the SubPageLink names them in (NewLineStampsFilters.al:
+        // which is the key order there, whatever order the SubPageLink names them in (corpus:"LT New Line Stamps Filters":
         // QP_TwoKeyLink_TypeFirst_NewLine, _TypeFirst_BlankLine, _NoFirst_NewLine, _WithRelation_NewLine, tables 87149 and
-        // 87150). A key field from SourceTableView next to one from the link is pinned too (NewLineStampsFilters.al SF_TwoKeyValues_HeaderTypeB_BlankLine,
+        // 87150). A key field from SourceTableView next to one from the link is pinned too (corpus:"LT New Line Stamps Filters" SF_TwoKeyValues_HeaderTypeB_BlankLine,
         // SF_TwoKeyValues_Relation_HeaderTypeB_NewLine). More values, PopulateAllFields, a key order that differs from the field
         // order, a table extension's validate trigger or a validate event subscriber keep the mark.
         if validate && stamped.len() > 1 {
@@ -338,6 +347,10 @@ impl Session {
                 );
             }
         }
+        if order == StampOrder::PrimaryKey {
+            let key = &table.keys[0];
+            stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
+        }
         for (pos, v) in &stamped {
             rec.borrow_mut().fields[*pos] = v.clone();
         }
@@ -346,7 +359,7 @@ impl Session {
             for (pos, v) in stamped {
                 // A list that opens on its new line with a filter value its table relation does not find raises nothing on BC (a
                 // where(field()) relation to a two-field key whose row is there for another template only: pages/lt-y72-page-probes/
-                // Y72CaptionRelationWhere.al Caption_WhereField_BatchNotInTemplate, `line` blank); whether the relation is checked
+                // corpus:"LT Y72 Caption Relation Where" Caption_WhereField_BatchNotInTemplate, `line` blank); whether the relation is checked
                 // without its where() or not at all is not pinned.
                 if top_level
                     && matches!(
@@ -367,8 +380,8 @@ impl Session {
 
     /// The first validation of a part's link value raised an error as the host opened: the error is swallowed, OnNewRecord and
     /// OnAfterGetCurrRecord run once on the line as stamped and the part runs nothing more; the open goes on (pages/
-    /// lt-qj-part-propagation/QjPartPropagation.al:3766 QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
-    /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; :3825 QT_ValPartPlain_). The part then answers
+    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
+    /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_). The part then answers
     /// Last() with No and runs nothing, and a write raises TestRowNotFound (`last = ok No`, `log-last` empty, `type|code =
     /// TestRowNotFound`). Pinned for a part with AutoSplitKey and DelayedInsert and for one with neither, on the first validation
     /// of a host's open; an error elsewhere, or on another part shape, is raised as before.
@@ -416,18 +429,28 @@ impl Session {
 
     /// `stamp_from_filters` with validation, the validate triggers seeing `before` as xRec: a part's blank line that held no row
     /// validates its link value with a blank xRec, not with the line as stamped (pages/parts/
-    /// QjPartPropagation.al:3501 QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, :3583
-    /// QT_ValPartDelayed_, :3665 QT_ValPartPlain_; :3937 QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
+    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, corpus:"LT QJ Part Propagation Tests"/QT_ValPartDelayed_Empty_Last
+    /// QT_ValPartDelayed_, corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last QT_ValPartPlain_; corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
     /// `before` is the table's blank record; with another held row the xRec is not pinned and the line as stamped stays.
     pub(in crate::pages) fn stamp_from_filters_seen_as(&mut self, st: &St, before: Vec<Value>) -> Result<(), Signal> {
+        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo)
+    }
+
+    /// `stamp_from_filters_seen_as`, the values validated in `order`.
+    pub(in crate::pages) fn stamp_from_filters_seen_as_in(
+        &mut self,
+        st: &St,
+        before: Vec<Value>,
+        order: StampOrder,
+    ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let handle = Rc::as_ptr(&rec) as usize;
         if self.validating.iter().any(|(h, _)| *h == handle) {
-            return self.stamp_from_filters(st, true);
+            return self.stamp_from_filters_in(st, true, order);
         }
         self.validating.push((handle, (before, None)));
         self.stamp_validating.push(handle);
-        let r = self.stamp_from_filters(st, true);
+        let r = self.stamp_from_filters_in(st, true, order);
         self.stamp_validating.retain(|h| *h != handle);
         self.validating.retain(|(h, _)| *h != handle);
         r
@@ -442,8 +465,8 @@ impl Session {
     }
 
     /// AutoSplitKey: the last field of the primary key of a new line is numbered from its
-    /// neighbours when it is saved (corpus testpage/TestPageAutoSplitKey_Tests.al,
-    /// TestPageAutoSplitKeyRanges_Tests.al). Only the shapes the corpus pins are numbered; any
+    /// neighbours when it is saved (corpus:"ASK Tests",
+    /// corpus:"ASK Range Tests"). Only the shapes the corpus pins are numbered; any
     /// other raises Signal::Unsupported.
     pub(in crate::pages) fn auto_split_key(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
@@ -501,6 +524,7 @@ impl Session {
                     let mut p = probe.borrow_mut();
                     for &k in &table.keys[0][..table.keys[0].len() - 1] {
                         p.filters.push(al_builtins::filter::FieldFilter {
+                            typed_equal_ends: false,
                             lang: al_builtins::filter::filter_language(),
                             field: k,
                             expr: al_builtins::filter::FilterExpr::Range(
@@ -512,6 +536,7 @@ impl Session {
                     }
                     let lv = ops::convert(Value::Decimal(l), &ty)?;
                     p.filters.push(al_builtins::filter::FieldFilter {
+                        typed_equal_ends: false,
                         lang: al_builtins::filter::filter_language(),
                         field: last,
                         expr: al_builtins::filter::FilterExpr::Gt(lv),
@@ -541,14 +566,14 @@ impl Session {
         }
         let number = match (lower, upper) {
             // The blank line of a top-level list that took key filter values, typed without New(), starts at 10000
-            // (testpage/PnGRefresh.al:672 QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, :792 QL_Jnl_SheetFG2_OpenOnNoRow),
-            // and so does the placeholder line of an empty part (NewLineStampsFilters.al QP_TwoKeyLink_TypeFirst_BlankLine).
+            // (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow),
+            // and so does the placeholder line of an empty part (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine).
             (None, _) if starts_low && !burned => step,
             // An empty grid burns one interval on the blank placeholder row.
             (None, _) => D::from(20000),
             // Appended after the last line
             // (corpus:"Probe ASK More Shapes"/TestPage_New_AppendAfterASingleLine_NegativeZeroAndPositive,
-            // corpus testpage/TestPageAutoSplitKeyRanges_Tests.al): last + 10000. After a negative
+            // corpus:"ASK Range Tests"): last + 10000. After a negative
             // line the corpus pins exactly these values; the rule behind them is not known, so
             // any other negative last line is refused.
             (Some(l), None) if l >= D::ZERO && burned => l + step + step,
@@ -570,7 +595,7 @@ impl Session {
                 })
             }
             // Between two lines (testpage/TestPageAutoSplitKeyMoreShapes.al:119-166 and
-            // :186-205 for Decimal; testpage/TestPageAutoSplitKeyRanges_Tests.al for the cap): the
+            // :186-205 for Decimal; corpus:"ASK Range Tests" for the cap): the
             // lower line plus half the gap, at most 10000. A gap that crosses zero gives one less
             // (the number zero is reserved: -10000 and 10000 give -1, -1 and 1 give -0.5), and a
             // result that lands on zero by the cap goes to 1. No whole number between two adjacent
@@ -605,4 +630,15 @@ impl Session {
         rec.borrow_mut().fields[last] = ops::convert(Value::Decimal(number), &ty)?;
         Ok(())
     }
+}
+
+/// The order the stamped filter values are validated in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) enum StampOrder {
+    /// Field number order: a part's link values (`stamp_from_filters`).
+    FieldNo,
+    /// Primary key order: the open of a top-level page over an empty view (`empty_view_open.rs`; corpus PR 1873,
+    /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
+    /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
+    PrimaryKey,
 }

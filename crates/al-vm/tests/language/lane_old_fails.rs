@@ -20,7 +20,7 @@ fn text(vars: &str, body: &str) -> String {
     out(al_testkit::run_in(&src, "C", "F"))
 }
 
-/// `Clear` of an array of JsonObject leaves every element as it was (json/DbJsonLeads.al:150-164).
+/// `Clear` of an array of JsonObject leaves every element as it was (corpus:"LT DB Json Leads"/ArrayOfJsonObject_ElementsAreSeparate).
 #[test]
 fn clear_of_an_array_of_json_object_leaves_the_elements() {
     let r = text(
@@ -38,7 +38,7 @@ fn clear_of_an_array_of_json_array_is_refused() {
 }
 
 /// `ReadAs(var Text)` after the body was handed out as a stream: a copy of a response's content reads an empty text (network/
-/// lt-db-http-leads/DbHttpContentLeads.al:146), the response's own content the body (:113).
+/// corpus:"LT DB Http Content Leads"/ResponseContent_ReadAsStreamTwice_Assigned), the response's own content the body (corpus:"LT DB Http Content Leads"/ResponseContent_ReadAsStreamTwice_Chained).
 #[test]
 fn http_content_read_as_text_after_a_stream_was_taken() {
     let r = text(
@@ -51,7 +51,7 @@ fn http_content_read_as_text_after_a_stream_was_taken() {
         "R.Content().WriteFrom('body'); R.Content().ReadAs(S); S.ReadText(Line); R.Content().ReadAs(T); exit(Line + '|' + T);",
     );
     assert_eq!(r, "body|body");
-    // A variable written from a text reads the body again (xml/xml/P97ContentRead.al:89).
+    // A variable written from a text reads the body again (corpus:"LT P97 Content Read"/WriteFrom_Text_Repeated).
     let r = text(
         "C: HttpContent; S: InStream; T: Text; Line: Text;",
         "C.WriteFrom('body'); C.ReadAs(S); S.ReadText(Line); C.ReadAs(T); exit(Line + '|' + T);",
@@ -60,10 +60,10 @@ fn http_content_read_as_text_after_a_stream_was_taken() {
 }
 
 /// `WriteFrom(InStream)` leaves the source stream where it was: it is not at its end
-/// (http/content/DbHttpContentLeads.al:310). Any other use of the source afterwards is not pinned.
+/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). Any other use of the source afterwards is not pinned.
 /// `ReadAs(var Text)` after a stream of the body that was read only in part, or not at all: the response's own content and a
 /// content written from a text still read the whole body; a copy of a content reads an empty text
-/// (http/content/DbHttpContentLeads.al:384-480 QG_RespContent_*, QG_RespContentCopy_*, :506-550 QG_TextContent_*).
+/// (corpus:"LT DB Http Content Leads"/QG_RespContent_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_RespContent_StreamNotRead_ThenText, corpus:"LT DB Http Content Leads"/QG_RespContentCopy_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_RespContentCopy_StreamNotRead_ThenText QG_RespContent_*, QG_RespContentCopy_*, corpus:"LT DB Http Content Leads"/QG_TextContent_StreamPartlyRead_ThenText, corpus:"LT DB Http Content Leads"/QG_TextContent_StreamNotRead_ThenText QG_TextContent_*).
 #[test]
 fn http_content_read_as_text_after_a_partly_read_or_unread_stream() {
     for (vars, body, want) in [
@@ -100,7 +100,7 @@ codeunit 50100 C {
 }
 
 /// `Clear` on the content of a request that has none gives it a body and content headers: `GetHeaders` then hands out the
-/// content's headers with `text/plain; charset=utf-8` (http/content/DbHttpContentLeads.al:176-219).
+/// content's headers with `text/plain; charset=utf-8` (corpus:"LT DB Http Content Leads"/RequestContent_ClearOnFreshRequest_ThenContentType).
 #[test]
 fn http_request_content_clear_then_get_headers() {
     let src = r#"codeunit 50100 C {
@@ -126,7 +126,7 @@ fn http_request_content_clear_then_get_headers() {
 }
 
 /// An InStream handed back from a routine whose local temporary record owns its bytes reads as empty on BC once the local
-/// is out of scope: Length 0, EOS Yes, ReadText gives '' (streams/DcInStreamScope.al:107-112, :125-126).
+/// is out of scope: Length 0, EOS Yes, ReadText gives '' (corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempBlob, corpus:"LT DC InStream Scope"/Item60_InStreamFromLocalTempRecord).
 /// A stream of a global keeps its bytes.
 #[test]
 fn an_instream_of_a_local_handed_back_reads_empty() {
@@ -180,7 +180,7 @@ codeunit 50100 C {{
 }
 
 /// A stream whose owner went out of scope is an empty stream for the other uses too: Position is 1
-/// (streams/instream-outstream/Y62GoneInStream.al:GoneStream_ReadAndPosition `step3`).
+/// (corpus:"LT Y62 Gone InStream"/GoneStream_ReadAndPosition `step3`).
 #[test]
 fn an_instream_of_a_local_out_of_scope_is_an_empty_stream() {
     let src = r#"table 50101 B { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }

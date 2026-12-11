@@ -1,0 +1,7 @@
+# key	entry
+# Event Subscription rows of page extension events (al-runner issue 9625, corpus PR 1947 ExtensionEventSubscriptionList.al).
+# Mixed Skip flags, IntegrationEvent(true, false), BusinessEvent, a Manual subscriber, a ListPart with Skip flags true and a
+# Worksheet keep main's result: no row.
+NB EEL Tests::List_SkipFalse	ASSUMED extension-event-subscriber-active (corpus PR 1947 :115)
+NB EEL Tests::List_SkipTrue	ASSUMED extension-event-subscriber-active (corpus PR 1947 :116)
+NB EEL Tests::ListPart_SkipFalse	ASSUMED extension-event-subscriber-active,ran-after-refused-step (corpus PR 1947 :117)

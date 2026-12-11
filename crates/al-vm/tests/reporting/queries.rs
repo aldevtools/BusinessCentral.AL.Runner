@@ -653,7 +653,7 @@ fn unsupported(r: Result<Value, Signal>) -> String {
     }
 }
 
-/// Entries 1 and 2 of the ALT Universal table, as TestQueryObject.al:InsertQueryRows.
+/// Entries 1 and 2 of the ALT Universal table, as corpus:"Test Query Object"/InsertQueryRows.
 const SEED_UNIVERSAL: &str = "
     procedure SeedU()
     var R: Record \"ALT Universal\";
@@ -664,7 +664,7 @@ const SEED_UNIVERSAL: &str = "
 ";
 
 /// Customers C1 Alice, C2 Bob, C3 Carol; orders 1 C1 100, 2 C1 200, 3 C2 300
-/// (queries/TestQueryJoin.al:44-53).
+/// (corpus:"QJ Query Join Tests"/Initialize).
 const SEED_JOIN: &str = "
     procedure SeedJ()
     var C: Record \"QJ Customer\"; O: Record \"QJ Order\";
@@ -682,7 +682,7 @@ fn with(seed: &str, body: &str) -> String {
     format!("{SEED_UNIVERSAL}{SEED_JOIN}{seed}{body}")
 }
 
-// queries/TestQueryObject.al:15-40 Query_Open_Read_ReturnsInsertedRows.
+// corpus:"Test Query Object"/Query_Open_Read_ReturnsInsertedRows Query_Open_Read_ReturnsInsertedRows.
 #[test]
 fn open_read_returns_the_rows_in_order_by_order() {
     let r = run(&with(
@@ -701,7 +701,7 @@ fn open_read_returns_the_rows_in_order_by_order() {
     assert_eq!(text(r), "1/10/First;2/20/Second;");
 }
 
-// queries/TestQueryObject.al:42-60 Query_Close_Reopen_RestartsDatasetFromFirstRow.
+// corpus:"Test Query Object"/Query_Open_Read_ReturnsInsertedRows, corpus:"Test Query Object"/Query_Close_Reopen_RestartsDatasetFromFirstRow Query_Close_Reopen_RestartsDatasetFromFirstRow.
 #[test]
 fn close_and_reopen_restarts_from_the_first_row() {
     let r = run(&with(
@@ -722,7 +722,7 @@ fn close_and_reopen_restarts_from_the_first_row() {
     assert_eq!(text(r), "11");
 }
 
-// queries/TestQueryObject.al:62-80 SetRange, :82-100 SetFilter with a placeholder, :102-120 wildcard.
+// corpus:"Test Query Object"/Query_Close_Reopen_RestartsDatasetFromFirstRow, corpus:"Test Query Object"/Query_SetRange_FiltersToMatchingRow SetRange, corpus:"Test Query Object"/Query_SetRange_FiltersToMatchingRow, corpus:"Test Query Object"/Query_SetFilter_WithPlaceholder_FiltersToMatchingRow SetFilter with a placeholder, corpus:"Test Query Object"/Query_SetFilter_WithWildcard_FiltersToMatchingRow, corpus:"Test Query Object"/Query_SetFilter_WithWildcard_NoMatch_ReturnsNoRows wildcard.
 #[test]
 fn runtime_filters_on_columns() {
     let r = run(&with(
@@ -747,7 +747,7 @@ fn runtime_filters_on_columns() {
     assert_eq!(text(r), "R2P2W2");
 }
 
-// queries/TestQueryObject.al:200-225 inclusive ranges and :270-300 alternated ranges.
+// corpus:"Test Query Object"/Query_SetFilter_WithOpenEndedFromRange_KeepsRowsAtOrAboveLowValue, corpus:"Test Query Object"/Query_SetFilter_WithOpenEndedToRange_KeepsRowsAtOrBelowHighValue inclusive ranges and corpus:"Test Query Object"/Query_SetFilter_WithAlternatedRanges_KeepsRowsInEitherRange, corpus:"Test Query Object"/Query_SetFilter_WithAlternatedRanges_ExcludesRowBetweenTheRanges alternated ranges.
 #[test]
 fn range_filters_include_both_ends() {
     let r = run(&with(
@@ -766,7 +766,7 @@ fn range_filters_include_both_ends() {
     assert_eq!(text(r), "12/1");
 }
 
-// queries/TestQueryObject.al:313-335 GetFilter after SetRange; :337-345 GetFilters.
+// corpus:"Test Query Object"/Query_GetFilter_AfterSetRange_ReturnsFilterText, corpus:"Test Query Object"/Query_GetFilters_AfterMultipleFilters_ReturnsCombinedText GetFilter after SetRange; corpus:"Test Query Object"/Query_GetFilters_AfterMultipleFilters_ReturnsCombinedText, corpus:"Test Query Object"/Query_ColumnMetadata_ReturnsConfiguredNamesCaptionsAndNumbers GetFilters.
 #[test]
 fn get_filter_reads_back_the_filter() {
     let r = run(&with(
@@ -781,7 +781,7 @@ fn get_filter_reads_back_the_filter() {
     assert_eq!(text(r), "2");
 }
 
-// queries/TestQueryObject.al:347-365 ColumnName, ColumnCaption, ColumnNo.
+// corpus:"Test Query Object"/Query_ColumnMetadata_ReturnsConfiguredNamesCaptionsAndNumbers, corpus:"Test Query Object"/Query_TopNumberOfRows_LimitsResultSet ColumnName, ColumnCaption, ColumnNo.
 #[test]
 fn column_metadata() {
     let r = run(&with(
@@ -797,7 +797,7 @@ fn column_metadata() {
 }
 
 // ColumnNo is |FNV-1a 32 of the column name in UTF-16LE| read as a signed 32-bit number
-// (record/PnAQueryFiltersColumnNo.al:143-150, :168-175: twelve names checked).
+// (corpus:"LT PnA Q Filters"/ColumnNo_Plain, corpus:"LT PnA Q Filters"/ColumnNo_Aggregated: twelve names checked).
 #[test]
 fn column_no_is_the_absolute_fnv1a_hash_of_the_column_name() {
     let r = run(&with(
@@ -824,13 +824,13 @@ fn fnv(name: &str) -> i32 {
 
 #[test]
 fn column_no_reference_hash_matches_the_corpus_values() {
-    // PnAQueryFiltersColumnNo.al:143-146.
+    // corpus:"LT PnA Q Filters"/ColumnNo_Plain.
     assert_eq!(fnv("Entry"), 1327805081);
     assert_eq!(fnv("Qty"), 352015135);
     assert_eq!(fnv("Amt"), 84079987);
 }
 
-// queries/TestQueryJoin.al:79-115 InnerJoin drops the unmatched parent.
+// corpus:"QJ Query Join Tests"/InnerJoin_PairsParentWithChild_DropsUnmatchedParent InnerJoin drops the unmatched parent.
 #[test]
 fn inner_join_pairs_parent_with_child_and_drops_the_unmatched_parent() {
     let r = run(&with(
@@ -849,8 +849,8 @@ fn inner_join_pairs_parent_with_child_and_drops_the_unmatched_parent() {
     assert_eq!(text(r), "C1/Alice/1/100;C1/Alice/2/200;C2/Bob/3/300;");
 }
 
-// queries/TestQueryJoin.al:117-145 LeftOuterJoin keeps the unmatched parent with default child columns;
-// queries/TestQueryJoinDefaultType.al:69-95 an omitted SqlJoinType joins as LeftOuterJoin.
+// corpus:"QJ Query Join Tests"/LeftOuterJoin_KeepsUnmatchedParent_WithDefaultChildColumns LeftOuterJoin keeps the unmatched parent with default child columns;
+// corpus:"QJ Query Join Default Tests"/OmittedSqlJoinType_DefaultsToLeftOuterJoin_KeepsUnmatchedParent, corpus:"QJ Query Join Default Tests"/DeclaredInnerJoin_OverTheSameData_DropsTheUnmatchedParent an omitted SqlJoinType joins as LeftOuterJoin.
 #[test]
 fn left_outer_join_keeps_the_unmatched_parent_and_is_the_default() {
     let body = |q: &str| {
@@ -874,7 +874,7 @@ fn left_outer_join_keeps_the_unmatched_parent_and_is_the_default() {
     assert_eq!(text(run(&body("QJ Cust Orders Implicit"))), "C1/1;C1/2;C2/3;C3/0;");
 }
 
-// queries/TestQueryJoin.al:147-175 runtime filter on a parent column, :177-205 on a child column.
+// corpus:"QJ Query Join Tests"/InnerJoin_RuntimeSetRangeOnParentColumn_FiltersJoinedRows, corpus:"QJ Query Join Tests"/InnerJoin_RuntimeSetFilterOnChildColumn_FiltersJoinedRows runtime filter on a parent column, corpus:"QJ Query Join Tests"/InnerJoin_RuntimeSetFilterOnChildColumn_FiltersJoinedRows, corpus:"QJ Query Join Tests"/InnerJoin_RuntimeSetRange_ExcludingValue_ClosesResultSet on a child column.
 #[test]
 fn runtime_filters_reach_parent_and_child_columns_of_a_join() {
     let r = run(&with(
@@ -894,7 +894,7 @@ fn runtime_filters_reach_parent_and_child_columns_of_a_join() {
     assert_eq!(text(r), "3/2/3");
 }
 
-// queries/TestQueryAggregation.al:36-80 each Method per group; :82-100 one row per group.
+// corpus:"QJ Query Aggregation Tests"/GroupedAggregation_ComputesEachMethodPerGroup each Method per group; corpus:"QJ Query Aggregation Tests"/GroupedAggregation_ComputesEachMethodPerGroup, corpus:"QJ Query Aggregation Tests"/GroupedAggregation_SingleCustomerMultipleOrders_ProducesOneRow one row per group.
 #[test]
 fn aggregates_group_by_the_other_columns() {
     let r = run(&with(
@@ -919,8 +919,8 @@ fn aggregates_group_by_the_other_columns() {
     assert_eq!(text(r), "C1:300,2,150,100,200;C2:50,1,50,50,50;");
 }
 
-// queries/TestQueryAggregation.al:102-135 a scalar aggregate is one row; :137-160 even over an empty
-// table; :162-180 a grouped query over an empty table is empty.
+// corpus:"QJ Query Aggregation Tests"/GroupedAggregation_SingleCustomerMultipleOrders_ProducesOneRow, corpus:"QJ Query Aggregation Tests"/ScalarAggregation_NonEmptyTable_ReturnsOneRowOverTheWholeTable, corpus:"QJ Query Aggregation Tests"/ScalarAggregation_EmptyTable_StillReturnsOneDefaultedRow a scalar aggregate is one row; corpus:"QJ Query Aggregation Tests"/ScalarAggregation_EmptyTable_StillReturnsOneDefaultedRow, corpus:"QJ Query Aggregation Tests"/GroupedAggregation_EmptyTable_ReturnsNoRows even over an empty
+// table; corpus:"QJ Query Aggregation Tests"/GroupedAggregation_EmptyTable_ReturnsNoRows, corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_EvaluatesAgainstGroupResult_NotRawRow a grouped query over an empty table is empty.
 #[test]
 fn scalar_aggregate_is_always_one_row() {
     let r = run(&with(
@@ -940,7 +940,7 @@ fn scalar_aggregate_is_always_one_row() {
     assert_eq!(text(r), "0,0;");
 }
 
-// queries/TestQueryAggregation.al:182-215 a filter on an aggregated column is evaluated per group.
+// corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_EvaluatesAgainstGroupResult_NotRawRow, corpus:"QJ Query Aggregation Tests"/FilterOnAggregatedColumn_ExcludingEveryGroup_ReturnsNoRows a filter on an aggregated column is evaluated per group.
 #[test]
 fn filter_on_an_aggregated_column_is_a_having_filter() {
     let r = run(&with(
@@ -965,8 +965,8 @@ fn filter_on_an_aggregated_column_is_a_having_filter() {
     assert_eq!(text(r), "C1120");
 }
 
-// queries/TestQueryColumnFilter.al:36-60 a static ColumnFilter on a Sum column drops groups;
-// :62-100 a runtime filter on the same column replaces it; :102-148 on a plain column it drops rows.
+// corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_ExcludesZeroOrNegativeGroup_KeepsOnlyPositiveGroups a static ColumnFilter on a Sum column drops groups;
+// corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_EveryGroupFails_ReturnsNoRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter a runtime filter on the same column replaces it; corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnSum_RuntimeFilterOnSameColumn_ReplacesStaticFilter, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnPlainColumn_FiltersRawRows, corpus:"QJ Query ColumnFilter Tests"/ColumnFilterOnPlainColumn_NoRowMatches_ReturnsNoRows on a plain column it drops rows.
 #[test]
 fn static_column_filters() {
     let r = run(&with(
@@ -991,7 +991,7 @@ fn static_column_filters() {
     assert_eq!(text(r), "C2:50;C1:0;1C1;2C1;");
 }
 
-// queries/TestQueryReverseSign.al:36-125.
+// corpus:"QJ Query Reverse Sign Tests".
 #[test]
 fn reverse_sign_negates_one_column_only() {
     let r = run(&with(
@@ -1007,7 +1007,7 @@ fn reverse_sign_negates_one_column_only() {
     assert_eq!(text(r), "100/-100");
 }
 
-// queries/TestQueryOrderAfterWrite.al:60-110 descending and non-key OrderBy, ties by the primary key.
+// corpus:"QRO Query Order After Write"/Descending_NoWrite_ReadsInOrderByOrder, corpus:"QRO Query Order After Write"/Descending_ModifyInLoop_ResumesInOrderByOrder, corpus:"QRO Query Order After Write"/ByAmount_NoWrite_ReadsInOrderByOrder, corpus:"QRO Query Order After Write"/ByAmount_ModifyInLoop_ResumesInOrderByOrder descending and non-key OrderBy, ties by the primary key.
 #[test]
 fn order_by_descending_and_by_a_non_key_column() {
     let seed = "procedure SeedO()
@@ -1033,7 +1033,7 @@ fn order_by_descending_and_by_a_non_key_column() {
     assert_eq!(text(r), "4;3;2;1;|1;2;4;3;");
 }
 
-// queries/TestQueryTopProperty.al:56-181 the property is the initial cap, the method replaces it.
+// corpus:"QTP Query Top Property" the property is the initial cap, the method replaces it.
 #[test]
 fn top_number_of_rows_property_and_method() {
     let seed = "procedure SeedO()
@@ -1063,7 +1063,7 @@ fn top_number_of_rows_property_and_method() {
     assert_eq!(text(r), "2:4;3;4;3;2;4;3;2;1;uu");
 }
 
-// queries/TestQueryTopProperty.al:173-181 a negative cap is an error and leaves the property in place.
+// corpus:"QTP Query Top Property"/MethodNegative_Errors a negative cap is an error and leaves the property in place.
 #[test]
 fn negative_top_number_of_rows_is_an_error() {
     let r = run(&with(
@@ -1078,8 +1078,8 @@ fn negative_top_number_of_rows_is_an_error() {
     assert_eq!(text(r), "Top number of rows cannot be negative|2");
 }
 
-// queries/TestQueryReadAfterWrite.al:102-118 a Modify in the loop resumes after the last row,
-// :120-141 an insert after the position is read and one before it is not, :143-162 a deleted row is skipped.
+// corpus:"QRW Query Read After Write"/OrderedQuery_ModifyEachRowInLoop_ResumesAfterLastRow a Modify in the loop resumes after the last row,
+// corpus:"QRW Query Read After Write"/OrderedQuery_InsertInLoop_ReturnsOnlyRowsAfterThePosition an insert after the position is read and one before it is not, corpus:"QRW Query Read After Write"/OrderedQuery_DeleteInLoop_SkipsTheDeletedRow a deleted row is skipped.
 #[test]
 fn read_resumes_after_the_last_row_when_the_table_changes() {
     let r = run(&with(
@@ -1105,7 +1105,7 @@ fn read_resumes_after_the_last_row_when_the_table_changes() {
     assert_eq!(text(r), "2,4,");
 }
 
-// queries/TestQueryOrderAfterWrite.al:115-135 a write in the loop must not extend a TopNumberOfRows cap.
+// corpus:"QRO Query Order After Write"/ByAmount_ModifyInLoop_ResumesInOrderByOrder, corpus:"QRO Query Order After Write"/Top2_NoWrite_ReadsTwoRows, corpus:"QRO Query Order After Write"/Top2_ModifyInLoop_StillReadsTwoRows a write in the loop must not extend a TopNumberOfRows cap.
 #[test]
 fn a_write_in_the_loop_keeps_the_cap_for_the_whole_read() {
     let seed = "procedure SeedO()
@@ -1134,7 +1134,7 @@ fn a_write_in_the_loop_keeps_the_cap_for_the_whole_read() {
     assert_eq!(text(r), "4;3;");
 }
 
-// queries/TestQueryReadAfterWrite.al:181-200 a write to a temporary record is not a write to the table.
+// corpus:"QRW Query Read After Write"/UnorderedQuery_WriteToTemporaryRecord_ReadsEveryRow a write to a temporary record is not a write to the table.
 #[test]
 fn a_temporary_record_write_does_not_invalidate_the_result() {
     let r = run(&with(
@@ -1156,7 +1156,7 @@ fn a_temporary_record_write_does_not_invalidate_the_result() {
     assert_eq!(text(r), "2");
 }
 
-// queries/TestQueryRuntimeContracts.al:Query_StateMisuse_DoesNotThrow: a Read before Open is false.
+// corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow: a Read before Open is false.
 #[test]
 fn read_before_open_is_false() {
     let r = run(&with(
@@ -1181,7 +1181,7 @@ const SEED_ROWS: &str = "
     end;
 ";
 
-// queries/TestQueryDataItemTableFilter.al:69-135 DataItemTableFilter selects rows on a field the query
+// corpus:"QDTF Table Filter Tests"/DataItemTableFilterConstSelectsOnlyMatchingRows, corpus:"QDTF Table Filter Tests"/DataItemTableFilterDoesNotSuppressOtherColumns, corpus:"QDTF Table Filter Tests"/DataItemTableFilterCombinesTwoConditionsOnDifferentFields DataItemTableFilter selects rows on a field the query
 // does not project; two conditions on different fields both apply.
 #[test]
 fn data_item_table_filter_selects_rows_and_combines_conditions() {
@@ -1199,8 +1199,8 @@ fn data_item_table_filter_selects_rows_and_combines_conditions() {
     assert_eq!(text(r), "B-OPEN;D-OPEN;/B-OPEN200");
 }
 
-// queries/TestQueryDataItemTableFilter.al:137-179 a runtime filter on a column narrows the table filter;
-// :202-251 a filter() element over the very field the table filter names combines with it.
+// corpus:"QDTF Table Filter Tests"/DataItemTableFilterStillExcludesARowARuntimeFilterSelects, corpus:"QDTF Table Filter Tests"/DataItemTableFilterAdmitsARowBothFiltersSelect a runtime filter on a column narrows the table filter;
+// corpus:"QDTF Table Filter Tests"/RuntimeFilterAgreeingWithTheTableFilterOnOneFieldAdmitsTheRows, corpus:"QDTF Table Filter Tests"/RuntimeFilterContradictingTheTableFilterOnOneFieldAdmitsNothing a filter() element over the very field the table filter names combines with it.
 #[test]
 fn runtime_filters_combine_with_the_table_filter() {
     let r = run(&with(
@@ -1223,7 +1223,7 @@ fn runtime_filters_combine_with_the_table_filter() {
     assert_eq!(text(r), "B-OPEN/B-OPEN/D-OPEN");
 }
 
-// queries/TestQueryDataItemTableFilterDatabaseConst.al:158-190: Database::"T" in a table filter is T's id.
+// corpus:"QDB Table Filter Tests"/SourceCompiledQuery_DatabaseConstSelectsRowsOfItsOwnTableId: Database::"T" in a table filter is T's id.
 #[test]
 fn database_const_in_a_table_filter_is_the_object_id() {
     let r = run(&with(
@@ -1239,7 +1239,7 @@ fn database_const_in_a_table_filter_is_the_object_id() {
     assert_eq!(text(r), "D-OPEN;");
 }
 
-// queries/TestQueryFilterElementGroupBy.al:67-107 a filter() element is not a grouping column, and a
+// corpus:"QFG Filter Element GroupBy"/JoinFilterElement_NoFilterSet_OneGroupPerHeader, corpus:"QFG Filter Element GroupBy"/JoinFilterElement_FilterSet_AggregatesOnlyRowsInRange a filter() element is not a grouping column, and a
 // filter set on it restricts the rows before they are aggregated.
 #[test]
 fn filter_element_is_a_where_condition_and_not_a_group_key() {
@@ -1271,7 +1271,7 @@ fn filter_element_is_a_where_condition_and_not_a_group_key() {
     assert_eq!(text(r), "A:1150:3;B:9:1;A:150:2;");
 }
 
-// queries/TestQueryDataItemLinkMultiField.al:58-90 both equalities of a DataItemLink constrain the join.
+// corpus:"QDTF Multi Link Tests"/MultiFieldDataItemLinkConstrainsOnEveryEquality, corpus:"QDTF Multi Link Tests"/MultiFieldDataItemLinkDropsARowMatchingOnlyTheFirstField both equalities of a DataItemLink constrain the join.
 #[test]
 fn every_equality_of_a_data_item_link_constrains_the_join() {
     let r = run(&with(
@@ -1289,7 +1289,7 @@ fn every_equality_of_a_data_item_link_constrains_the_join() {
     assert_eq!(text(r), "H1-RED/RED-LINE;");
 }
 
-// queries/TestQueryFlowFieldColumn.al:125-175 a FlowField column is calculated per row; an unset flow
+// corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_NoFilterSet_ReadsWholeAggregate, corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate a FlowField column is calculated per row; an unset flow
 // filter constrains nothing and one set through a filter() element narrows the aggregate.
 #[test]
 fn flow_field_column_is_calculated_with_the_flow_filter_of_the_query() {
@@ -1332,7 +1332,7 @@ fn sum_over_a_flow_field_adds_the_value_calculated_per_row() {
     assert_eq!(text(r), "15;");
 }
 
-// queries/TestQueryOuterJoinDescendingSaveAsContracts.al: rows that tie under a descending OrderBy
+// corpus:"Probe Query Outer Desc SaveAs": rows that tie under a descending OrderBy
 // are read (their order, ascending by primary key, is pinned by the corpus test).
 #[test]
 fn ties_under_a_descending_order_by_are_read() {
@@ -1363,7 +1363,7 @@ const SEED_NUM: &str = "
     end;
 ";
 
-// queries/TestQueryReverseSign.al:36-77 pins the sign flip for Decimal; Integer and BigInteger
+// corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnPlainColumn_NegatesTheValue, corpus:"QJ Query Reverse Sign Tests"/PlainColumnWithoutReverseSign_KeepsTheOriginalSign, corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_SameSignRows_NegatesTheTotal pins the sign flip for Decimal; Integer and BigInteger
 // columns flip the same way (they share the code path, and a BigInteger past Int32 keeps its size).
 #[test]
 fn reverse_sign_negates_integer_and_big_integer_columns_too() {
@@ -1382,7 +1382,7 @@ fn reverse_sign_negates_integer_and_big_integer_columns_too() {
     assert_eq!(text(r), "1/-1/-4294967294/-7.5;2/-2/3/-2.5;3/-3/-4/-9;");
 }
 
-// queries/TestQueryReverseSign.al:79-125: the group total is negated.
+// corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_SameSignRows_NegatesTheTotal, corpus:"QJ Query Reverse Sign Tests"/ReverseSignOnSumColumn_MixedSignRows_NegatesTheTotal: the group total is negated.
 #[test]
 fn reverse_sign_negates_a_group_total() {
     let r = run(&with(
@@ -1400,7 +1400,7 @@ fn reverse_sign_negates_a_group_total() {
     assert_eq!(text(r), "A-19");
 }
 
-// queries/TestQueryAggregation.al:36-80: Min and Max pick the smallest and the largest value
+// corpus:"QJ Query Aggregation Tests"/GroupedAggregation_ComputesEachMethodPerGroup: Min and Max pick the smallest and the largest value
 // wherever it sits in the group (the corpus rows come in ascending order, so the first row is
 // already the Min).
 #[test]
@@ -1444,7 +1444,7 @@ fn get_filter_of_a_statically_filtered_column_is_refused_and_of_a_plain_one_is_e
     assert!(unsupported(r).contains("static ColumnFilter"));
 }
 
-// queries/TestQueryReadAfterWrite.al:102-179 for a join: a write to the *second* table the query
+// corpus:"QRW Query Read After Write"/OrderedQuery_ModifyEachRowInLoop_ResumesAfterLastRow, corpus:"QRW Query Read After Write"/OrderedQuery_InsertInLoop_ReturnsOnlyRowsAfterThePosition, corpus:"QRW Query Read After Write"/OrderedQuery_DeleteInLoop_SkipsTheDeletedRow, corpus:"QRW Query Read After Write"/OrderedQuery_ModifyInLoop_NextRowCarriesItsOwnValues for a join: a write to the *second* table the query
 // reads also invalidates the result set, so a child row inserted after the position is read.
 #[test]
 fn a_write_to_the_child_table_of_a_join_is_noticed_between_reads() {
@@ -1469,8 +1469,8 @@ fn a_write_to_the_child_table_of_a_join_is_noticed_between_reads() {
     assert_eq!(text(r), "1,2,9,");
 }
 
-// queries/TestQueryDataItemTableFilterDatabaseConst.al:96-107 (a query's own procedure sets its
-// filter without raising) and :109-136 (the filter applies when the query is opened).
+// corpus:"QDB Table Filter Tests"/PrecompiledQuery_SetSourceFilter_NoThrow (a query's own procedure sets its
+// filter without raising) and corpus:"QDB Table Filter Tests"/PrecompiledQuery_AppliesEveryConditionOfItsTableFilter, corpus:"QDB Table Filter Tests"/PrecompiledQuery_NoQualifyingRow_ReadsOneRowSummingZero (the filter applies when the query is opened).
 #[test]
 fn a_query_procedure_sets_the_queries_own_filters_and_the_query_reads_them() {
     let r = run(&with(
@@ -1492,7 +1492,7 @@ fn a_query_procedure_sets_the_queries_own_filters_and_the_query_reads_them() {
     assert_eq!(text(r), "16,");
 }
 
-// record/TestManualObjectIntegrationEvent.al:69-89: a query's procedure runs and raises an
+// corpus:"Test Manual ObjectEvent"/QueryEvent_ManualIntegrationEvent_Subscriber_Fires: a query's procedure runs and raises an
 // IntegrationEvent it declares; the subscriber fires.
 #[test]
 fn a_query_procedure_raises_the_integration_event_the_query_declares() {
@@ -1510,7 +1510,7 @@ fn a_query_procedure_raises_the_integration_event_the_query_declares() {
     assert_eq!(text(r), "fired13,ran13,");
 }
 
-// queries/TestQueryObject.al reads queries without code; with an OnBeforeOpen whose body is empty
+// corpus:"Test Query Object" reads queries without code; with an OnBeforeOpen whose body is empty
 // (Base App's query 1302 has one) Open and Read behave the same.
 #[test]
 fn an_empty_on_before_open_changes_nothing() {
@@ -1567,8 +1567,8 @@ fn on_before_open_sees_the_filters_and_the_variables_live_with_the_query() {
 }
 
 // Base App's query 1302 groups with no OrderBy. Several groups come sorted by their grouping columns
-// (corpus queries/PWQueryContracts.al:165-178); one group (or none) has no order to get wrong
-// (record/TestSalesQuoteVatRounding.al:67-79 reads a single VAT % group).
+// (corpus:"PW Query Probe"/Groups_NoOrderBy_GroupColumnsDoNotStartWithKey); one group (or none) has no order to get wrong
+// (corpus:"Test Quote Vat Rounding"/CustomerMgt_CalcAmountsOnQuotes_BacksVatOutOfTheSummedGrossAmount, corpus:"Test Quote Vat Rounding"/SalesLine_ValidateUnitPrice_At10PercentVat_RoundsTheGrossAmountPerLine reads a single VAT % group).
 #[test]
 fn groups_without_an_order_by_come_sorted_by_their_grouping_columns() {
     let r = run(&with(
@@ -1597,7 +1597,7 @@ fn groups_without_an_order_by_come_sorted_by_their_grouping_columns() {
     assert_eq!(text(r), "Yes");
 }
 
-// queries/TestQueryCrossJoinContracts.al:162-226: SqlJoinType = CrossJoin without a DataItemLink gives the
+// corpus:"Probe Query Cross Join": SqlJoinType = CrossJoin without a DataItemLink gives the
 // product (outer key order, then inner), the table filter of each item applies, a Sum of the inner
 // item is the same for every outer row, and an empty inner table gives no rows.
 #[test]
@@ -1687,9 +1687,9 @@ fn run_pna(body: &str) -> Result<Value, Signal> {
     al_testkit::run_in(&src, "C", "F")
 }
 
-// GetFilters with a filter element: record/PnAQueryFiltersColumnNo.al:59-118 (the
+// GetFilters with a filter element: corpus:"LT PnA Q Filters"/FilterElement_And_OtherColumns (the
 // filter element lands by its field number among the filters set before it; a column lands by
-// column order among the columns only) and queries/TestQueryRuntimeContracts.al:219-268.
+// column order among the columns only) and corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder.
 #[test]
 fn get_filters_with_a_filter_element_follows_the_order_of_setting() {
     let r = run_pna(
@@ -1874,7 +1874,7 @@ const P133_SEED: &str = "
 
 // A Count column on the outer-joined child with ColumnFilter = const(0) keeps the parents that have
 // no child, with the default join type and with LeftOuterJoin spelled out
-// (queries/P133QueryOuterFilters.al:321-323, :361-362).
+// (corpus:"LT P133 Query Outer Filters"/P133_Query_CountColumnFilterZero_OverTheOuterItem, corpus:"LT P133 Query Outer Filters"/P133_Query_CountZero_NoChildrenAtAll).
 #[test]
 fn count_zero_column_filter_on_the_outer_child_keeps_the_parents_without_children() {
     let r = run_p133(&format!(
@@ -1986,7 +1986,7 @@ codeunit 50100 C
 }
 "#;
 
-// queries/read-lifecycle/PnAQueryOpenRead.al:247-290 PX_TopNumberOfRows_AroundOpen: TopNumberOfRows after Open (before or
+// corpus:"LT PnA Q OpenRead"/PX_TopNumberOfRows_AroundOpen PX_TopNumberOfRows_AroundOpen: TopNumberOfRows after Open (before or
 // after a Read) raises nothing, the next Read raises the metadata-changed error (code Query), and Open again takes the new top.
 #[test]
 fn top_number_of_rows_on_an_open_query_applies_to_the_next_open() {
@@ -1996,7 +1996,7 @@ fn top_number_of_rows_on_an_open_query_applies_to_the_next_open() {
     assert_eq!(al_builtins::assumptions::take_hits(), vec![]);
 }
 
-// Writer TH (al-runner issue 6039): the same on a query read to its end (PnAQueryOpenRead.al TH_*).
+// Writer TH (al-runner issue 6039): the same on a query read to its end (corpus:"LT PnA Q OpenRead" TH_*).
 #[test]
 fn top_number_of_rows_on_a_query_read_to_the_end_applies_to_the_next_open() {
     al_builtins::assumptions::clear_hits();

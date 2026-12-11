@@ -168,7 +168,7 @@ fn only_the_dependency_routines_the_workspace_calls_are_compiled() {
 
 #[test]
 fn a_dependency_report_request_page_expression_is_reached_by_a_test_request_page() {
-    // reports/TestReqPageBoundVisibility.al:172-188: the handler reads `.Visible()` of a control
+    // corpus:"Req Page Bound Visibility"/BaseAppReport91_GroupBoundToFalseGlobal_HidesItsField, corpus:"Req Page Bound Visibility"/ExportConsolidationHandler: the handler reads `.Visible()` of a control
     // whose `Visible = FlagVisible;` is a synthetic `__visible_N` routine of Base App's report.
     let (_, l) = compile(
         "codeunit 1 Main { procedure Go() var R: TestRequestPage \"Lib Rep\"; begin end; }",
@@ -322,7 +322,7 @@ fn a_catalog_table_variable_used_only_through_its_fields_compiles_no_other_table
 
 /// A trigger of a page in a dependency app calls a procedure of the page its part shows
 /// (`CurrPage.PurchLines.Page.ForceTotalsCalculation()` in Base Application's Purchase Invoice): the part's
-/// page is reached with the page that names it. Pinned in the workspace by testpage/TestPageTempPart_Host.al
+/// page is reached with the page that names it. Pinned in the workspace by corpus:page:"TP SrcTemp Host"
 /// (`CurrPage.Lines.Page.SetRows`). The part's page has a group named `Page` (Base Application's Purch.
 /// Invoice Subform does): `.Page` is still the part's page, not that control.
 #[test]
@@ -834,7 +834,7 @@ fn running_a_report_or_xmlport_reaches_its_triggers_by_variable_or_by_constant()
     );
     assert!(!compiled(&named, "Rep", "OnPreReport"));
     // Handed to a procedure as an argument, workspace code may run it there
-    // (corpus xml/TestReportDatasetHelpLink.al: `RenderDataset(Report::"G/L Register")`).
+    // (corpus:"Test Report Dataset HelpLink": `RenderDataset(Report::"G/L Register")`).
     let (_, passed) = compile(
         "codeunit 1 Main { procedure Go() begin Show(Report::Rep); end; procedure Show(Id: Integer) begin end; }",
         &dep,

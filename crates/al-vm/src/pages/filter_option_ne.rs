@@ -4,7 +4,7 @@
 //! path; every other Option filter keeps the text `filter.rs` gives it.
 //!
 //! `TestFilter.GetFilter` of an Option filtered `<>` its first member reads `<>0` when the test typed
-//! that filter (testpage/filters/WorksheetEnumEqFilter.al:442, :598). Entry points:
+//! that filter (corpus:"WEQ Tests"/TempWorksheet_Option_Texts, corpus:"WEQ Tests"/TempList_Option_OtherValues). Entry points:
 //! `option_ne_reads_number` (by `filter.rs`).
 
 use super::*;
@@ -12,11 +12,11 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_data::TableDef;
 
 impl Session {
-    /// Whether `f`, the field's first filter, reads as `<>0`. Every fact is required as WorksheetEnumEqFilter.al has it: the test
-    /// typed `<>` and the first member's name (:450, :606) and that filter is still the field's one filter of group 0
+    /// Whether `f`, the field's first filter, reads as `<>0`. Every fact is required as corpus:"WEQ Tests" has it: the test
+    /// typed `<>` and the first member's name (corpus:"WEQ Tests"/TempWorksheet_Option_Texts, corpus:"WEQ Tests"/TempList_Option_OtherValues) and that filter is still the field's one filter of group 0
     /// (`PageState::test_typed_filter`; a filter page code wrote reads its member's name); an Option without OptionCaption or
-    /// OptionCaptionML (:45); a top-level List or Worksheet over a temporary source (:83, :131) the test opened with OpenView
-    /// (:319, :260).
+    /// OptionCaptionML (corpus:table:"WEQ Row"); a top-level List or Worksheet over a temporary source (corpus:page:"WEQ Temp Worksheet", corpus:page:"WEQ Temp List") the test opened with OpenView
+    /// (corpus:"WEQ Tests"/ListCase, corpus:"WEQ Tests"/WsCase).
     pub(super) fn option_ne_reads_number(&self, st: &St, rec: &Rec, table: &TableDef, f: Option<&FieldFilter>) -> bool {
         let Some(f) = f else { return false };
         let RtType::Option(members) = &table.fields[f.field].ty else {
@@ -32,12 +32,5 @@ impl Session {
             && rec.borrow().temporary
             && st.borrow().test_open_view()
             && matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet))
-    }
-
-    /// Whether the Option field at `pos` shows its member names: it declares neither OptionCaption nor OptionCaptionML (the
-    /// Option of WorksheetEnumEqFilter.al:45 and TempListOffPageBooleanFilter.al:35).
-    pub(super) fn option_without_captions(&self, table: &TableDef, pos: usize) -> bool {
-        self.field_property(table, pos, "OptionCaption").is_none()
-            && self.field_property(table, pos, "OptionCaptionML").is_none()
     }
 }

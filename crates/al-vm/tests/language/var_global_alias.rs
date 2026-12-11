@@ -1,7 +1,7 @@
 //! A global passed by `var` to a procedure while code reaches the same global by its own name. BC passes a `var` argument
 //! by reference: when the procedure is the codeunit's own (same instance), the parameter and the global are ONE variable, and
-//! a change through either shows in the other (codeunits/procedures/VarGlobalAlias.al:12-118, tests :120-170).
-//! The event form is pinned in events/binding-senders/EventVarThroughSender.al. A global passed by var to a
+//! a change through either shows in the other (corpus:"LT QP Alias Host"/GlobalChangedByName, corpus:"LT QP Alias Host"/ParamChanged, corpus:"LT QP Alias Host"/BothChanged, corpus:"LT QP Alias Host"/IntegerOnly, corpus:"LT QP Alias Host"/TextOnly, corpus:"LT QP Alias Host"/P_ReadAfterQ, corpus:"LT QP Alias Host"/P_ChangeThenQ, corpus:"LT QP Alias Host"/P_Both, corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Alias Host"/Q_ReadGlobals, tests corpus:"LT QP Var Global Alias").
+//! The event form is pinned in corpus:"LT EvVar Tests". A global passed by var to a
 //! procedure of another codeunit instance, reached by name while that call runs, is still refused (not pinned).
 //! Found by Microsoft's Tests-ERM (Reminder Header.InsertTextLines passes its global NextLineNo by var and
 //! InsertBlankLine adds to the global: "Reminder Line already exists" in 134997 and 134012).
@@ -83,33 +83,33 @@ codeunit 50100 Alias
 }
 "#;
 
-/// The nested call changes the global by name; the parameter shows it (VarGlobalAlias.al:66-71, :124-131).
+/// The nested call changes the global by name; the parameter shows it (corpus:"LT QP Alias Host"/P_ReadAfterQ, corpus:"LT QP Var Global Alias"/VarGlobal_QChangesGlobal_PReadsParam).
 #[test]
 fn global_by_var_changed_by_a_nested_call_shows_in_the_parameter() {
     assert_eq!(int(run(SRC, "ViaNestedWrite")), 111);
 }
 
-/// The callee changes its parameter and reads the global by name in its own body (VarGlobalAlias.al:88-94, :160-169).
+/// The callee changes its parameter and reads the global by name in its own body (corpus:"LT QP Alias Host"/P_Both, corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Var Global Alias"/VarGlobal_IntegerAndTextInsideP).
 #[test]
 fn global_by_var_read_by_its_name_in_the_callee_sees_the_parameter() {
     assert_eq!(int(run(SRC, "ViaDirectRead")), 20);
 }
 
 /// A local passed by var cannot be reached by another name: nothing to refuse
-/// (codeunits/TestScopeIsolationContracts.al:176 pins the write-back).
+/// (corpus:"Test Scope Isolation Contracts"/Test10VarParamModifiedBeforeReturnVisibleToCaller pins the write-back).
 #[test]
 fn local_by_var_runs() {
     assert_eq!(int(run(SRC, "LocalByVar")), 2 + 110);
 }
 
 /// A global passed by var that nothing else touches while the callee runs: the copy and the reference agree
-/// (codeunits/TestCodeunitRunContracts.al:149 pins that the change reaches the caller).
+/// (corpus:"Test Codeunit Run Contracts"/Codeunit_ProcedureWithVarParam_ModifiesCaller pins that the change reaches the caller).
 #[test]
 fn global_by_var_not_touched_otherwise_runs() {
     assert_eq!(int(run(SRC, "GlobalByVarUntouched")), 20);
 }
 
-/// The corpus host of codeunits/procedures/VarGlobalAlias.al:12-118, with the traces its tests assert (:120-170).
+/// The corpus host of corpus:"LT QP Alias Host"/GlobalChangedByName, corpus:"LT QP Alias Host"/ParamChanged, corpus:"LT QP Alias Host"/BothChanged, corpus:"LT QP Alias Host"/IntegerOnly, corpus:"LT QP Alias Host"/TextOnly, corpus:"LT QP Alias Host"/P_ReadAfterQ, corpus:"LT QP Alias Host"/P_ChangeThenQ, corpus:"LT QP Alias Host"/P_Both, corpus:"LT QP Alias Host"/P_Int, corpus:"LT QP Alias Host"/P_Txt, corpus:"LT QP Alias Host"/Q_SetGlobals, corpus:"LT QP Alias Host"/Q_ReadGlobals, with the traces its tests assert (corpus:"LT QP Var Global Alias").
 const CORPUS: &str = r#"
 codeunit 87140 "LT QP Alias Host"
 {

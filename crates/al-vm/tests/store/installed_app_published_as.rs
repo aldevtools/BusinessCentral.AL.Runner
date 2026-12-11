@@ -1,5 +1,5 @@
 //! "Published As" (column 16) of NAV App Installed App: Dev (2) for an app under test, Global (0) for a Microsoft dependency
-//! (record/table-properties/Y12PublishedAs.al:31-80, al-runner issue 6438), and
+//! (corpus:"LT Y12 Published As"/Y12_PublishedAs_PerApp, corpus:"LT Y12 Published As"/Y12_PublishedAs_Filters, al-runner issue 6438), and
 //! unknown for another publisher's dependency; against a fixture table with the platform's id and field ids.
 
 const SRC: &str = r#"
@@ -135,7 +135,7 @@ fn another_publishers_dependency_is_global_under_the_option() {
 }
 
 /// During an app's install its own row does not exist and the apps its install has not reached are not listed
-/// (R7169DepInstallPublishedAs.al:36-45: `install_own` = `no row`; the filter counts of the install time).
+/// (corpus:"LT R7169 Dep Published As"/R7169_DependencyInstall_ReadsPublishedAs, corpus:"LT R7169 Dep Published As"/R7169_Test_ReadsPublishedAsOfDependency: `install_own` = `no row`; the filter counts of the install time).
 #[test]
 fn during_an_install_the_own_app_and_the_apps_after_it_have_no_row() {
     let mut b = built(false);
@@ -150,7 +150,7 @@ fn during_an_install_the_own_app_and_the_apps_after_it_have_no_row() {
     assert_eq!(al_testkit::int(b.run_in("C", "Total")), 3);
 }
 
-/// The platform's System app (8874ed3a-...) has no NAV App Installed App row (Y12PublishedAs.al:41, :46 `no row`).
+/// The platform's System app (8874ed3a-...) has no NAV App Installed App row (corpus:"LT Y12 Published As"/Y12_PublishedAs_PerApp `no row`).
 #[test]
 fn the_platform_system_app_has_no_row() {
     assert_eq!(al_testkit::text(run("PlatformRow")), "No");

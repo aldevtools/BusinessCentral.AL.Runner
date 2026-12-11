@@ -1,6 +1,6 @@
 //! `'<=' + Format(Date)` where a DateFormula reads it (al-runner issue 6998): SetFilter on a DateFormula field and Evaluate into a
 //! DateFormula raise the time-unit error, Evaluate with its result used answers false; a formula without brackets is a DateFormula
-//! filter value (record/filters/DateFormulaOperatorFilterText.al, staging r6980).
+//! filter value (corpus:"LT R6 Date Formula Filter", staging r6980).
 
 use al_testkit::{error_message, text};
 

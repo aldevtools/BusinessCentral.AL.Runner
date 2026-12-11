@@ -1,6 +1,7 @@
 //! Opening, closing, tree repeaters, landing on a row and part links of a page (`Session` methods).
 //!
-//! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `report_preview`, `close`, `landing`,
+//! Opening and closing a page, rows loaded on open. Submodules: `page_open`, `report_preview`, `close`, `empty_view_open`,
+//! `landing`,
 //! `or_group`, `part_links`, `record_refusals`, `saved_row`, `temp_list_key`, `tree`, `values`. Entry
 //! points: `page_open`, `open_page_as` (page_open.rs), `page_close`, `close_with` (close.rs).
 
@@ -9,6 +10,7 @@ use super::*;
 mod caller_slots;
 pub(crate) use caller_slots::written_by_routine;
 mod close;
+mod empty_view_open;
 mod handed_moved;
 mod landing;
 mod modal_card_find;
@@ -31,6 +33,9 @@ pub(in crate::pages) use temp_ws_preloaded::TempWsEdit;
 mod tree;
 mod tree_var;
 mod values;
+mod values_test_end;
+pub(crate) use values_test_end::TestEndValues;
+pub use values_test_end::{FunctionRunner, PageValuesCheckpoint};
 
 /// The filter group of the cut that hides the rows below indentation 0 of a tree repeater.
 pub(super) const TREE_GROUP: i32 = 6;
