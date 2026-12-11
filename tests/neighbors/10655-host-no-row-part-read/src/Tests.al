@@ -103,23 +103,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The served part lands again after a filter of the test: main's no row. Not measured for this cell (probe requested);
-    // corpus PR 2107's own no-row cell (NoRowHostNeighbors.al:569) lands such a filter at the view's start.
-    [Test]
-    procedure Cell_OpenView_FilterLandsAgain_NoRow()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'R2');
-        Expect(H.Lines.NoCtl.Value(), '', true);
-        H.Close();
-    end;
-
     [Test]
     procedure Cell_OpenEdit()
     var
@@ -362,5 +345,29 @@ codeunit 79670 "NB OFR Tests"
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();
+    end;
+
+    // The cell, then calls that only read the host and the part, a write to the store and a part read after it, and the
+    // host's OK: they run as on main and the part keeps R1 (Claude sanity check of PR 10669, HIGH 1). Served.
+    [Test]
+    procedure Cell_ThenReadOnly_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Row: Record "NB OFR Row";
+        Calls: Text;
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Calls := Format(H.Editable()) + Format(H.HostNo.Visible()) + H.HostNo.Value() + H.Filter.GetFilter("No.")
+            + Format(H.Lines.NoCtl.Visible()) + H.Lines.Filter.GetFilter("No.");
+        Row."No." := 'W1';
+        Row.Insert();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        if Calls <> 'NoYesYes' then
+            Error('calls [%1]', Calls);
+        H.OK().Invoke();
     end;
 }

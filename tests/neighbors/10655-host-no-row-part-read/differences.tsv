@@ -1,4 +1,9 @@
 # key	entry
 NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB OFR Tests::Cell_OpenView_FilterLandsAgain_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
 NB OFR Tests::Cell_ThirdOpen_NoRow	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the second open is the cell, the third keeps main)
+NB OFR Tests::Cell_ThenReadOnly_Keeps	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; calls that only read run as on main)
+NB OFR Refused Tests::Cell_ThenSetFilterOne	REFUSED a test call after the read of a self-filled part on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenSetCurrentKey	REFUSED a test call after the read of a self-filled part on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenFirst	REFUSED a test call after the read of a self-filled part on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenNext	REFUSED a test call after the read of a self-filled part on a host that shows no row is not measured
+NB OFR Refused Tests::Cell_ThenHostFilter	REFUSED a test call after the read of a self-filled part on a host that shows no row is not measured

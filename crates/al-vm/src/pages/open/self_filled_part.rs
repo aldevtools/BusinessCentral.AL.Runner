@@ -11,13 +11,43 @@
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table),
-//! and so does a later landing of the served part. Entry point: `Session::self_filled_part_reads` (by
-//! `page_first_row_from`).
+//! After the served open the host takes `AFTER_SERVED_OPEN`: the test's calls that only read the host or the part run as on
+//! main, and so do the host's OK, Close and the next open; every other call on the host or the part is refused, since main's
+//! answers there rest on the no row it no longer shows (Claude sanity check of al-runner PR 10669, HIGH 1). Entry point:
+//! `Session::self_filled_part_reads` (by `page_first_row_from`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
-use super::super::pinned_shape::PinnedPart;
+use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+
+/// The refusal of a call after the served open that no cell measures.
+const NOT_MEASURED_AFTER: &str = "a test call after the read of a self-filled part on a host that shows no row is not measured (al-runner issue 10668)";
+
+/// No call on the part after the served open but those that only read it (`PinnedEnd::part_steps`).
+const NO_STEPS: &[&[PartStep]] = &[&[]];
+
+/// What the host lets through after the served open: the calls on the host or the part that only read them
+/// (`call_only_reads`; a part's value read also after a write to the store, its table being temporary), the host's OK,
+/// Close and the next open. Every other call is refused.
+const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
+    reason: NOT_MEASURED_AFTER,
+    reads: Reads::Any,
+    caption: false,
+    part_reads: false,
+    one_action: false,
+    first_ends: false,
+    part_visible: false,
+    part_moves: false,
+    no_writes: false,
+    next: NextEnd::Refused,
+    close: true,
+    ok: true,
+    walk: false,
+    part_steps: NO_STEPS,
+    reopen: true,
+    steps_assumption: None,
+};
 
 /// The structure `part_pages_are` checks next to the lines below: both pages over temporary tables, the part unlinked,
 /// no filter or mark on the part's Rec, no extension or subscriber of the pages or the part's table.
@@ -130,8 +160,8 @@ impl Session {
     /// - The log's `Mode` is the cell's FirstRow (`Log.SetMode(Mode::FirstRow)`, :994): Fill inserted R1, R2, R3 and left Rec
     ///   on R1 by FindFirst. Rec stands on the first row of its view, in the primary key ascending, as that leaves it.
     ///
-    /// When they hold, the shape is marked under Assumption::HostNoRowSelfFilledPartReads. Every other part keeps the no-row
-    /// landing, and so does the same part landing again after a call of the test (not measured).
+    /// When they hold, the shape is marked under Assumption::HostNoRowSelfFilledPartReads and the host takes
+    /// `AFTER_SERVED_OPEN`. Every other part keeps the no-row landing.
     pub(in crate::pages) fn self_filled_part_reads(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
@@ -152,6 +182,10 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::HostNoRowSelfFilledPartReads);
+        let mut h = host.borrow_mut();
+        if h.pinned_end.is_none() {
+            h.pinned_end = Some(AFTER_SERVED_OPEN);
+        }
         Ok(true)
     }
 

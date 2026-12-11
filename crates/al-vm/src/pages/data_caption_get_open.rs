@@ -40,6 +40,9 @@ const GET_OPENED_END: PinnedEnd = PinnedEnd {
     close: true,
     ok: false,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The start of a refusal of a page in this family's cells whose expression did what no cell measured.

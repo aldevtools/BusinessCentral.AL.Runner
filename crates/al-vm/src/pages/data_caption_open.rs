@@ -40,6 +40,9 @@ const OPENED_END: PinnedEnd = PinnedEnd {
     close: true,
     ok: false,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The page of a measured cell (`corpus:"DCW Tests"`).
