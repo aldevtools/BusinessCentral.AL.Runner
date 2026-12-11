@@ -53,7 +53,8 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // A third open: main's no row. Not measured (the second open is the cell's and is served).
+    // A third open, after the same statements as the cell's second: main's no row. Not measured (the second open is the
+    // cell's and is served).
     [Test]
     procedure Cell_ThirdOpen_NoRow()
     var
@@ -62,9 +63,42 @@ codeunit 79670 "NB OFR Tests"
         Start(Mode::FirstRow);
         H.OpenView();
         H.Close();
+        Log.Clear();
         H.OpenView();
         H.Close();
         Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The cell without its Log.Clear() between the Close and the second open: the log the test reads holds the first open's
+    // entries too. Main's no row. Not measured (Claude sanity check of PR 10669 after READY, HIGH 1; probe requested).
+    [Test]
+    procedure Cell_NoClearBetween()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The first open in another mode (OneRow), the cell's FirstRow set between the Close and the second open: the first
+    // open's Fill differs from the cell's. Main's no row. Not measured (same review, HIGH 1; probe requested).
+    [Test]
+    procedure Cell_ModeChangedBetween()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
         H.OpenView();
         Expect(H.Lines.NoCtl.Value(), '', false);
         H.Close();

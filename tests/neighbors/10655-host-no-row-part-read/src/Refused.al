@@ -95,4 +95,24 @@ codeunit 79679 "NB OFR Refused Tests"
         H.Close();
         Error('not refused');
     end;
+
+    // The host's filter after the served open, then reads of the host only: it passes on main (the host shows no row), and
+    // is refused here at the filter, since BC's host filter may refresh the part and write the log the test can read next,
+    // and no cell measures that (Claude sanity check of al-runner PR 10669 after READY, MED 1; probe requested).
+    [Test]
+    procedure Cell_ThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
 }

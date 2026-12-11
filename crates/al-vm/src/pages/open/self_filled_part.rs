@@ -7,7 +7,8 @@
 //!
 //! Only the cell itself is served: its host and part (with their globals and procedures), table and whole log codeunit
 //! line for line (`pinned_body.rs`), the log
-//! in the cell's mode, the test's own second OpenView after a bare OpenView and Close, the part landing as the host opens. Every other part of a Document, Card
+//! in the cell's mode, the test's own second OpenView right after its statements OpenView, Close and Log.Clear
+//! (`test_reopens_as_cell`), the part landing as the host opens. Every other part of a Document, Card
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table),
@@ -153,6 +154,8 @@ impl Session {
     ///   closed with no other call (`reopened_after_test_view`, :995-998), and the test made no call on it or its parts yet
     ///   (`part_steps`): the part lands as the host opens. The first open, a third, and a reopen after other calls or after
     ///   an OpenEdit switched to view are not measured (review of al-runner PR 10669).
+    /// - The test method's statements before that open are the cell's `H.OpenView(); H.Close(); Log.Clear();`
+    ///   (`test_reopens_as_cell`): a reopen without the Clear or after another statement is not measured.
     /// - The host and the part (layout and triggers, and globals and procedures), the part's table and the whole log
     ///   codeunit the part's triggers call read line for line as the cell's (`HOST`, `PART`, `PART_CODE`, `TABLE`, `LOG`,
     ///   under any object names), with the structure of `PAGES`, and nothing
@@ -213,6 +216,7 @@ impl Session {
             || engine.events.any_subscriber_of(log)
             || !object_code_reads_as(&engine.program, log, LOG, &mut callees, &mut names)
             || callees.iter().any(|&(o, _)| o != log)
+            || !self.test_reopens_as_cell(log)
         {
             return Ok(false);
         }
@@ -228,5 +232,74 @@ impl Session {
             Some(Value::Option(ordinal, _)) => ordinal == 0,
             Some(_) => false,
         }))
+    }
+
+    /// Whether the open that runs now is the test method's own statement `H.OpenView()` right after the cell's statements
+    /// `H.OpenView(); H.Close(); Log.Clear();` (OpenFirstRowWhich.al:995-998): each a statement of the test method itself,
+    /// in the same statement list, on the same TestPage variable, `Log.Clear` a call of the log codeunit `log`, and no other
+    /// statement between them. So the log the test reads holds only the second open's entries, and the first open ran in
+    /// the mode the second checks (`cell_code_is`): nothing between the two opens sets it, as the host has no trigger and
+    /// the part's triggers call only Fill, Find, Next and Add. A test without the Clear, with another statement between, or
+    /// that sets another mode before the first open is not measured (Claude sanity check of al-runner PR 10669 after READY,
+    /// HIGH 1; probe requested).
+    fn test_reopens_as_cell(&self, log: usize) -> bool {
+        use al_builtins::builtin_id::ids::{TESTPAGE_CLOSE_1, TESTPAGE_OPENVIEW_1};
+        use ir::{Expr, Stmt};
+        let base = self.test_frame_base();
+        let (Some(f), Some(&object)) = (self.call_stack.get(base), self.frames.get(base)) else {
+            return false;
+        };
+        let engine = self.engine();
+        let o = &engine.program.objects[object];
+        let Some(r) = o
+            .routines
+            .get(f.routine)
+            .filter(|_| !f.event && Self::is_test_codeunit(o))
+        else {
+            return false;
+        };
+        let page_call = |s: &Stmt, call| match s {
+            Stmt::Expr(Expr::Builtin {
+                id,
+                receiver: Some(h),
+                args,
+                ..
+            }) if *id == call && args.is_empty() => Some(h.clone()),
+            _ => None,
+        };
+        let clears_log = |s: &Stmt| match s {
+            Stmt::Expr(Expr::Call {
+                object,
+                routine,
+                args,
+                try_call: false,
+                ..
+            }) => {
+                *object == log
+                    && args.is_empty()
+                    && engine.program.objects[log].routines[*routine]
+                        .name
+                        .eq_ignore_ascii_case("Clear")
+            }
+            _ => false,
+        };
+        r.body.read(|stmts| {
+            let Some(at) = stmts.iter().position(|s| *s == Stmt::Pos(f.pos)) else {
+                return false;
+            };
+            let code = |s: &&Stmt| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_));
+            let before: Vec<&Stmt> = stmts[..at].iter().filter(code).collect();
+            let Some(h) = stmts[at..]
+                .iter()
+                .find(code)
+                .and_then(|s| page_call(s, TESTPAGE_OPENVIEW_1))
+            else {
+                return false;
+            };
+            matches!(before.as_slice(), [.., open, close, clear]
+                if page_call(open, TESTPAGE_OPENVIEW_1).as_ref() == Some(&h)
+                    && page_call(close, TESTPAGE_CLOSE_1).as_ref() == Some(&h)
+                    && clears_log(clear))
+        })
     }
 }
