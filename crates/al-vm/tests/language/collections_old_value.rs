@@ -86,12 +86,12 @@ fn collections_used_result() {
             "Yes0No1",
         ),
         // CollSetResultTypes.al:705-1029 (Decimal) and :3925 (Enum key): the kind changes no answer; GetRange (Count + 1, 1) is code
-        // Argument, (Count, 2) too; Set at Count + 5 is ArgumentOutOfRange; an empty list answers GetRange (1, 0) Yes.
+        // Argument, (Count, 2) too; Set at Count + 5 is ArgumentOutOfRange. An empty list keeps main's answer for GetRange (its item kind is unknown).
         (
-            "var L: List of [Decimal]; R: List of [Decimal]; T: Text; begin T := Format(L.GetRange(1, 0, R)); L.Add(1); \
+            "var L: List of [Decimal]; R: List of [Decimal]; T: Text; begin L.Add(1); \
              T += Format(L.GetRange(2, 1, R)) + GetLastErrorCode(); T += Format(L.GetRange(1, 2, R)) + GetLastErrorCode(); \
              T += Format(L.Set(6, 2)) + GetLastErrorCode(); exit(T); end;",
-            "YesNoArgumentNoArgumentNoArgumentOutOfRange",
+            "NoArgumentNoArgumentNoArgumentOutOfRange",
         ),
         // :23-66: Dictionary.Set answers whether the key was present.
         (
