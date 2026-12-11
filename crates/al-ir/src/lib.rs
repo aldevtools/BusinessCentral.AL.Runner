@@ -161,6 +161,9 @@ pub fn names_login_event(text: &str) -> bool {
 /// Base Application's app id.
 pub const BASE_APPLICATION_APP_ID: &str = "437dbf0e-84ff-417a-965d-ed2bb9650972";
 
+/// Business Foundation's app id.
+pub const BUSINESS_FOUNDATION_APP_ID: &str = "f3552374-a1f2-4356-848e-196002525837";
+
 /// Base Application's codeunit ReportManagement: its id and name.
 pub const REPORT_MANAGEMENT: (u32, &str) = (44, "ReportManagement");
 
