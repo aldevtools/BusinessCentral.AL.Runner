@@ -9,9 +9,9 @@ use super::*;
 
 impl Session {
     /// The text `Value()` of control `idx` returns for `v` when its shown text is `text`.
-    pub(super) fn value_line_breaks(&self, st: &St, idx: usize, v: &Value, text: String) -> Result<String, Signal> {
+    pub(super) fn value_line_breaks(&self, st: &St, idx: usize, v: &Value, text: String) -> String {
         if !text.contains(['\r', '\n']) {
-            return Ok(text);
+            return text;
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
@@ -26,7 +26,7 @@ impl Session {
         );
         if measured_source && no_multi && no_ext && matches!(ctl.binding, ir::Binding::Field(_) | ir::Binding::Var(_)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestpageValueLineBreaks);
-            return Ok(collapse_line_breaks(&text));
+            return collapse_line_breaks(&text);
         }
         if measured_source
             && matches!(ctl.binding, ir::Binding::Var(_))
@@ -37,11 +37,10 @@ impl Session {
                     .is_some_and(|e| e.eq_ignore_ascii_case("RichContent")))
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestpageValueLineBreaks);
-            return Ok(text);
+            return text;
         }
-        unsupported(
-            "Value() of a control that shows a line break, other than a plain Text field or Text variable, or a MultiLine Text variable, on a Card or List page (not pinned)",
-        )
+        // Any other source keeps main's answer: the text unchanged, unmarked (no interim refusal; probe issue below).
+        text
     }
 }
 

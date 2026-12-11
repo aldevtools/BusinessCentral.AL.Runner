@@ -27,7 +27,7 @@ impl Session {
             Some(shown) => shown?,
             None => self.control_text_for(st, idx, v, super::auto_format_writer_cell::ControlRead::Value)?,
         };
-        self.value_line_breaks(st, idx, v, text)
+        Ok(self.value_line_breaks(st, idx, v, text))
     }
 
     /// What `TestField.Value()` of control `idx` gives for `v` when `v` holds rendered content; `None` for any other value.
