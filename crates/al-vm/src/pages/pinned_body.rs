@@ -9,7 +9,8 @@
 //! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
 //! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
-//! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
+//! (`table_lines`, `table_is`; `stored_table_is` without the fields that are not stored), a page's subscribers
+//! (`subscribers_are`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
 //! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
 //! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
@@ -34,10 +35,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     if !page.extensions.is_empty() || !page.ext_triggers.is_empty() || !page.unsupported.is_empty() {
         return None;
     }
-    let table_object = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
-        RtType::Record(t, _) => program.objects.get(t as usize),
-        _ => None,
-    });
+    let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
     let mut lines: Vec<String> = o
@@ -182,11 +180,31 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     Some(lines)
 }
 
+/// The table page `object` shows (the type of its Rec), if any.
+pub(super) fn page_table(program: &ir::Program, object: usize) -> Option<usize> {
+    let o = &program.objects[object];
+    match o.globals.get(o.rec_slot?)?.ty {
+        RtType::Record(t, _) => Some(t as usize),
+        _ => None,
+    }
+}
+
 /// The lines of table `object`: its properties, each field (`field 2 "Line No.": Integer`), each key (`key "Batch Name",
 /// "Line No."`) and each routine (`trigger OnModify: ...`, `trigger "Name".OnValidate: ...`, `procedure X: ...`); an
 /// AutoIncrement field ends in ` AutoIncrement`, a field with a TableRelation in its properties (`{NotBlank=true; ...}`).
 /// `None` for a table with an extension or a refusal, or a field with an initial value.
 pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
+    table_lines_of(program, object, callees, false)
+}
+
+/// `table_lines`; with `skip_flow_fields`, a field that is not stored (a FlowField or FlowFilter) is left out instead of giving
+/// `None`: for a pin whose pages show none of them and call no CalcFields, so their formulas run nowhere.
+fn table_lines_of(
+    program: &ir::Program,
+    object: usize,
+    callees: &mut Callees,
+    skip_flow_fields: bool,
+) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let t = o.table.as_ref()?;
     if !t.extensions.is_empty() || !t.unsupported.is_empty() {
@@ -196,6 +214,9 @@ pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Ca
     for f in &t.fields {
         // The platform's own fields (SystemId and the audit fields) every table has.
         if f.id >= 2_000_000_000 {
+            continue;
+        }
+        if !f.stored && skip_flow_fields && f.init.is_none() {
             continue;
         }
         if f.init.is_some() || !f.stored {
@@ -499,6 +520,55 @@ pub(super) fn table_is(
 ) -> bool {
     !engine.events.any_subscriber_of(object)
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
+}
+
+/// As `table_is`, the fields that are not stored left out (`table_lines_of`).
+pub(super) fn stored_table_is(
+    engine: &crate::Engine,
+    object: usize,
+    want: &[&str],
+    callees: &mut Callees,
+    names: &mut Names,
+) -> bool {
+    !engine.events.any_subscriber_of(object)
+        && table_lines_of(&engine.program, object, callees, true).is_some_and(|have| names.lines_are(&have, want))
+}
+
+/// Whether the subscribers of page `object` are `want`'s: none, or one compiled subscriber of its OnAfterGetCurrRecordEvent,
+/// not manual, without ElementName or parameters, whose body reads as `want` (what it calls goes to `callees`); and no
+/// subscriber declared but not compiled.
+pub(super) fn subscribers_are(
+    engine: &crate::Engine,
+    object: usize,
+    want: Option<&str>,
+    callees: &mut Callees,
+    names: &mut Names,
+) -> bool {
+    let reg = &engine.events;
+    let Some(want) = want else {
+        return !reg.any_subscriber_of(object);
+    };
+    if reg.missing.keys().any(|(o, _)| *o == object) {
+        return false;
+    }
+    let mut events = reg
+        .subscribers
+        .iter()
+        .filter(|((o, _), v)| *o == object && !v.is_empty());
+    let (Some(((_, event), subs)), None) = (events.next(), events.next()) else {
+        return false;
+    };
+    let [sub] = subs.as_slice() else {
+        return false;
+    };
+    let mut inner = Callees::new();
+    let ok = event == "onaftergetcurrrecordevent"
+        && !sub.manual
+        && sub.element.is_empty()
+        && engine.program.objects[sub.object].routines[sub.routine].params == 0
+        && routine_text(&engine.program, sub.object, sub.routine, &mut inner).is_some_and(|b| names.line_is(&b, want));
+    callees.extend(inner);
+    ok
 }
 
 /// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
