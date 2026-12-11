@@ -195,7 +195,8 @@ impl Session {
     /// (`note_write_after_consistent`).
     pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
         match write {
-            BufferWrite::FieldAssign => self.note_other_use(rec, true, false, true),
+            // A buffer write that reaches no database row: no cell of the Post arm runs it after the first mark.
+            BufferWrite::FieldAssign => self.note_other_use(rec, true, false, false),
             // Write kinds the text of `guarded-run-consistent-preview-purchase` does not name: no cell measures them.
             BufferWrite::RecordAssign | BufferWrite::Other => {
                 self.note_use_in_window(Some(rec), OtherUse::Unnamed, false, false)
@@ -215,6 +216,18 @@ impl Session {
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
             self.note_use_in_window(None, OtherUse::Unnamed, false, false);
+        }
+    }
+
+    /// An IsolatedStorage write (`Set`, `SetEncrypted`, `Delete`) runs inside a guarded run: a database write that no cell of
+    /// corpus PR 2125 runs. It only marks `unprobed` in the runs whose window is open, so the Post entry of
+    /// `guarded-run-consistent-write-db` refuses it; every other entry keeps main's answer.
+    pub(crate) fn note_storage_write(&mut self) {
+        let marked = !self.tx.open.inconsistent.is_empty();
+        for body in &mut self.tx.guarded_bodies {
+            if marked || !body.lifted.is_empty() {
+                body.other_uses.unprobed = true;
+            }
         }
     }
 
