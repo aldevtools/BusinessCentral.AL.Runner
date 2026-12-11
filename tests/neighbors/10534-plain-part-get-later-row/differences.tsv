@@ -238,3 +238,7 @@ NB534S Round7 Tests::OpenEdit_TableOnModifyHost_SetValue_ThenClose	ASSUMED plain
 NB534S Round7 Tests::OpenEdit_ListPart_SecondKeyAsc_Row25_PartLastThenFirst_ThenClose	ASSUMED plain-part-get-later-row (the part opens as probe PR 2164 OpenEdit_ListPart_NoAsk_SecondKeyAsc_GetRow5 measured; its moves as main's list)
 NB534S Round7 Tests::OpenEdit_ListPart_UpdateFalse_SecondKeyAsc_HostNext_ThenClose	ASSUMED plain-part-get-later-row (the part opens as probe PR 2164 OpenEdit_CardPart_UpdateFalse_SecondKeyAsc_GetRow5 and PR 2071 measured; the host's Next as main)
 NB534S Round7 Tests::OpenEdit_TwiceAskHost_ThenClose	ASSUMED plain-part-get-later-row (the part opens as probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2 measured; the second ask as main's refresh)
+# Round 7 of the review, HIGH 5: three moved parts on a ListPlus host, and two on a Card host. Probe PR 2173 measured two
+# such parts on a ListPlus host only; each part opens as probe PR 2119 measured, and main's path runs past the open.
+NB534S Round7 Tests::OpenEdit_ThreeParts_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (each part opens as probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2 measured; the host's Next and the close as main)
+NB534S Round7 Tests::OpenEdit_CardHost_TwoParts_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (each part opens as probe PR 2119 OpenEdit_Card_PlainPartGetDay2 measured; the host's Next and the close as main)

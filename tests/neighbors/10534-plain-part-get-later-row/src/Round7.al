@@ -8,6 +8,8 @@
 //   asks the part's Update(false), the part over Seq ascending.
 // - HIGH 4: a host whose OnAfterGetRecord asks the part's Update(false) twice: the round-6 head refused it at the open; the
 //   head runs main's refresh of the part from the row it opened on.
+// Round 7 of the review (HIGH 5): three parts that opened on their moved Rec on a ListPlus host, and two on a Card host:
+//   probe PR 2173 measured two such parts on a ListPlus host only; the head reads both as main past the open.
 // Each test expects the head's values. Where the part opens on the row its OnOpenPage left Rec on (HIGH 2 on the hosts
 // without a link, HIGH 3), the open is the one probe PRs 2071, 2150 and 2167 measured, under the assumption
 // plain-part-get-later-row; every other value is main's: the same reads main gives from that open (main's path), none
@@ -197,6 +199,82 @@ page 70695 "NB534S Twice Ask Host"
     end;
 }
 
+// Part 70663 with a log of its own: its OnOpenPage logs T, its OnAfterGetRecord S.
+page 70696 "NB534S Third Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB534A Seq Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Walker.Fill(Rec, 'T');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('S' + Format(Rec."No."));
+    end;
+
+    var
+        Walker: Codeunit "NB534A Walker";
+}
+
+// A ListPlus host of parts 70660, 70663 and 70696 that asks nothing.
+page 70697 "NB534S Three Part Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB534A Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB534A List Part") { ApplicationArea = All; }
+            part(Lines2; "NB534A Second Part") { ApplicationArea = All; }
+            part(Lines3; "NB534S Third Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+// A Card host of parts 70660 and 70663 that asks nothing.
+page 70698 "NB534S Two Part Card Host"
+{
+    PageType = Card;
+    SourceTable = "NB534A Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB534A List Part") { ApplicationArea = All; }
+            part(Lines2; "NB534A Second Part") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 70690 "NB534S Round7 Tests"
 {
     Subtype = Test;
@@ -231,6 +309,23 @@ codeunit 70690 "NB534S Round7 Tests"
         TrigRow.Code := 'A';
         TrigRow.Insert();
         Walker.Setup(30, 2, AskKind);
+        Walker.Take();
+    end;
+
+    // Round 7, HIGH 5: host rows A, B and C; row 2 of rows 1 to 30, asking nothing; an empty log.
+    local procedure InitializeHostRows()
+    var
+        HostRow: Record "NB534A Host Row";
+        Walker: Codeunit "NB534A Walker";
+    begin
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.Code := 'B';
+        HostRow.Insert();
+        HostRow.Code := 'C';
+        HostRow.Insert();
+        Walker.Setup(30, 2, 0);
         Walker.Take();
     end;
 
@@ -471,6 +566,54 @@ codeunit 70690 "NB534S Round7 Tests"
         Walker.Take();
         Host.OpenEdit();
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Finish();
+    end;
+
+    // Round 7, HIGH 5: three parts on a ListPlus host, each on row 2: the host's Next, then Close.
+    [Test]
+    procedure OpenEdit_ThreeParts_NoAsk_HostNext_ThenClose()
+    var
+        Walker: Codeunit "NB534A Walker";
+        Host: TestPage "NB534S Three Part Host";
+    begin
+        Observer.Start();
+        Observer.Expect('open', '2/2/2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
+        Observer.Expect('next', 'Yes|B|2|');
+        Observer.Expect('close', '');
+        InitializeHostRows();
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '/' + Host.Lines2."No.".Value() + '/' + Host.Lines3."No.".Value() + '|' + Walker.Take());
+        Observer.Observe('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Finish();
+    end;
+
+    // Round 7, HIGH 5: two parts on a Card host, each on row 2: the host's Next, then Close.
+    [Test]
+    procedure OpenEdit_CardHost_TwoParts_NoAsk_HostNext_ThenClose()
+    var
+        Walker: Codeunit "NB534A Walker";
+        Host: TestPage "NB534S Two Part Card Host";
+    begin
+        Observer.Start();
+        Observer.Expect('open', '2/2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
+        Observer.Expect('next', 'Yes|B|2|');
+        Observer.Expect('close', '');
+        InitializeHostRows();
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '/' + Host.Lines2."No.".Value() + '|' + Walker.Take());
+        Observer.Observe('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();

@@ -153,6 +153,14 @@ impl Session {
             return Ok(false);
         }
         let asks = host.borrow_mut().open_read_asks.take_from_host_read();
+        // A count of such parts no cell measured on this host: each keeps its open read, and main's path runs from there
+        // (its refresh if asked; no served move, write or close: `host_refill` gates them all).
+        if !self.moved_rec_part_count_measured(host, moved.len()) {
+            for (_, part) in &moved {
+                part.borrow_mut().host_refill = HostRefill::None;
+            }
+            return Ok(true);
+        }
         let asked = moved.iter().filter(|(_, p)| p.borrow().refresh.asked()).count();
         if asks.is_none() && asked == 0 && waiting.is_empty() {
             return Ok(true);
@@ -172,6 +180,20 @@ impl Session {
             self.reread_moved_rec_part(part)?;
         }
         Ok(true)
+    }
+
+    /// The number of parts of `host` that opened on the row their OnOpenPage left Rec on is one a cell measured on such a
+    /// host: one part on each host the moved-Rec rule opens (probe PRs 2071, 2119, 2150, 2164 and 2173), two on a ListPlus
+    /// host the test's OpenEdit opened (probe PR 2173 `OpenEdit_TwoParts_{NoAsk,UpdateFalse}_HostNext_ThenClose`, the same on
+    /// each supported major). Any other count or host takes main's path past the open (review of runner PR 10543, round 7,
+    /// HIGH 5).
+    fn moved_rec_part_count_measured(&self, host: &St, count: usize) -> bool {
+        let h = host.borrow();
+        let list_plus = matches!(
+            self.engine.object_facts[h.object as usize].page_type,
+            Some(al_ir::PageType::ListPlus)
+        );
+        count == 1 || (count == 2 && list_plus && h.test_open_edit())
     }
 
     /// Part `part`, opened on the row its OnOpenPage left Rec on, still stands there: open, on a row it has not changed, in the
