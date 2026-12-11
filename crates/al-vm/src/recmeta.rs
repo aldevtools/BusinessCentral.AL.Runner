@@ -2458,6 +2458,7 @@ impl Session {
                     own_read: Default::default(),
                     rolled_read: al_builtins::value::RolledRead(rolled_read),
                     probed_source: Default::default(),
+                    by_value_ref_source: Default::default(),
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),
