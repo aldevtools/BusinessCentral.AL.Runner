@@ -5241,3 +5241,101 @@ codeunit 79777 "NB NUT NoSourceTwoParts"
         P.Close();
     end;
 }
+
+page 79778 "NB NU NoSource Decimal Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Amount; AmountValue) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        AmountValue: Decimal;
+}
+
+page 79779 "NB NU NoSource Dec ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Amount; "NB NU NoSource Decimal Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79780 "NB NU NoSource FB ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB NU NoSource Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+// Review round 11 (Codex round 8): the line part's first Visible() next to a part without a SourceTable that corpus PR 2162
+// does not measure there: a CardPart whose field is a Decimal page variable (its cells measure Text, Integer, Boolean and
+// Date), and the CardPart in the FactBoxes (its line-part cells have it in the content).
+codeunit 79781 "NB NUT NoSourceSiblingEdges"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure DecimalSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Dec ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure FactBoxSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource FB ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+}

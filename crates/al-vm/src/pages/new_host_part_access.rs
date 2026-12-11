@@ -14,9 +14,9 @@
 //!   the OnInsert inserted is shown (`show_seeded_part_row`); the insert writes what the cells write and nothing else
 //!   (`unlinked_insert_wrote_measured`), and every page trigger the gate admits runs a measured body
 //!   (`new_host_part_bodies.rs`). On a row New() started the plain pages are measured, with a blank key, and after
-//!   OpenView no call inserts (`new_row_route`). A part page without a SourceTable inserts nothing at Visible() of the
-//!   part or Value() of a field, and does not keep a plain part next to it from inserting (corpus PR 2162,
-//!   pages/parts/NewHostNoSourcePart.al; `no_source_part_measured`). The same calls on other pages refuse; any other first call keeps main's
+//!   OpenView no call inserts (`new_row_route`). A part page without a SourceTable inserts nothing at any first call, as
+//!   on main, and does not keep a plain part next to it from inserting (corpus PR 2162, pages/parts/NewHostNoSourcePart*.al;
+//!   `no_source_sibling_is`). The same calls on other pages refuse; any other first call keeps main's
 //!   behavior (no insert). The inserts run through assumption `new-host-unlinked-part-read` until a corpus bump pins the
 //!   probes; where BC inserts nothing the call runs as on main, outside it.
 //!
@@ -241,6 +241,14 @@ impl Session {
         m: PageMethod,
         on_part: bool,
     ) -> Result<bool, Signal> {
+        // A part page without a SourceTable: no first call on it inserts the host, and Close stores nothing, so the call goes
+        // on as on main, outside the assumption (corpus PR 2162: NewHostNoSourcePart.al Content_*, FactBox_*; round 3
+        // NewHostNoSourcePartCalls.al, NewHostNoSourcePartFields.al, NewHostNoSourcePartSiblings.al LinesInfo_*,
+        // LinesEmpty_*: every call this path knows, on the three hosts, in the content and the FactBoxes, on every route,
+        // `read_log` and `close_log` `[]`).
+        if !self.has_source(child) {
+            return Ok(false);
+        }
         let part_visible = on_part && m == PageMethod::Visible;
         let Some(route) = Self::new_row_route(&host.borrow()) else {
             return unsupported(format!(
@@ -249,15 +257,6 @@ impl Session {
         };
         // On a row New() started, only the plain pages are measured (`unlinked_first_call_measured`, `only_plain`).
         let new_route = route != NewRowRoute::OpenNew;
-        // A part page without a SourceTable: BC inserts nothing where corpus PR 2162 measures it; the call goes on as on main.
-        if !self.has_source(child) {
-            if self.no_source_part_measured(host, child, m, on_part, new_route)? {
-                return Ok(false);
-            }
-            return unsupported(format!(
-                "{m}() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)"
-            ));
-        }
         let measured = self.unlinked_first_call_measured(host, child, part_visible, new_route)?;
         if measured == UnlinkedFirstCall::Unmeasured {
             return unsupported(format!(
@@ -577,8 +576,7 @@ impl Session {
     }
 
     /// Whether every other part `host` shows is a page as `pin` lists them (`part_pages_are`), as `child` is, or a part page
-    /// without a SourceTable as corpus PR 2162 measures one next to a plain part (`no_source_part_is`; NewHostNoSourcePart.al
-    /// TwoParts_Info_ListPlus_LinesFirst_PartVisible, TwoParts_Empty_ListPlus_LinesFirst_PartVisible: the line part's
+    /// without a SourceTable as corpus PR 2162 measures one next to a plain part (`no_source_sibling_is`: the line part's
     /// Visible() inserts the host, `[H.OnInsert:/;]`, and the other part's Visible() then runs nothing).
     fn sibling_parts_are(&self, host: &St, child: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let h = host.borrow();
@@ -602,7 +600,7 @@ impl Session {
         }
         for p in &others {
             if !self.has_source(p) {
-                if !self.no_source_part_is(p, true) {
+                if !self.no_source_sibling_is(p) {
                     return Ok(false);
                 }
                 continue;
@@ -620,82 +618,14 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the first call `m` on part `child`, whose page has no SourceTable, is one corpus PR 2162 measures
-    /// (pages/parts/NewHostNoSourcePart.al): BC inserts nothing, at the call or at Close (`read_log` and `close_log` `[]`,
-    /// the host rows as before), on the row OpenNew opened and on a row New() started after OpenNew, OpenEdit or OpenView:
-    /// - `Visible()` of the part or `Value()` of one of its fields (`*_PartVisible`, `*_ControlValue`), on a CardPart
-    ///   (`no_source_part_is`);
-    /// - on a ListPlus, a Card or a Document host whose page declares no trigger and whose controls are groups, plain
-    ///   fields of Rec and parts, every control with no property but ApplicationArea;
-    /// - the part control has no link, no SubPageView, and stands in the content (Content_*) or the FactBoxes (FactBox_*);
-    /// - it is the host's only part, or, at `Visible()` of the part on the row OpenNew opened of a ListPlus host, a content
-    ///   part next to plain probe parts or other such parts (TwoParts_Info_ListPlus_InfoFirst_PartVisible,
-    ///   TwoParts_Empty_ListPlus_EmptyFirst_PartVisible: `read1_log` `[]`, 0 host rows; there a ListPart with no control
-    ///   is measured too).
-    fn no_source_part_measured(
-        &self,
-        host: &St,
-        child: &St,
-        m: PageMethod,
-        on_part: bool,
-        new_route: bool,
-    ) -> Result<bool, Signal> {
-        let call_measured = if on_part {
-            m == PageMethod::Visible
-        } else {
-            m == PageMethod::Value
-        };
-        if !call_measured || !self.no_source_part_is(child, true) {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let h = host.borrow().object as usize;
-        let host_type = engine.object_facts[h].page_type.clone();
-        let list_plus = host_type == Some(al_ir::PageType::ListPlus);
-        let host_type_ok = matches!(
-            host_type,
-            Some(al_ir::PageType::ListPlus | al_ir::PageType::Card | al_ir::PageType::Document)
-        );
-        if !host_type_ok || !unlinked_controls_plain(&engine, h) || !self.page_declares_within(host, &[], &[]) {
-            return Ok(false);
-        }
-        let controls = &page_of(&engine, host).controls;
-        let plain_controls = controls.iter().all(|c| match c.kind {
-            ir::ControlKind::Group | ir::ControlKind::Part => true,
-            ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
-            _ => false,
-        });
-        let idx = child.borrow().host.as_ref().map(|(_, i)| *i);
-        let Some((factbox, false)) = idx.and_then(|i| plain_unlinked_part(&controls[i])) else {
-            return Ok(false);
-        };
-        let siblings: Vec<&ir::Control> = controls
-            .iter()
-            .enumerate()
-            .filter(|(i, c)| Some(*i) != idx && c.kind == ir::ControlKind::Part)
-            .map(|(_, c)| c)
-            .collect();
-        if !plain_controls {
-            return Ok(false);
-        }
-        if siblings.is_empty() {
-            // One part: the CardPart alone is measured (Content_*, FactBox_*).
-            return Ok(self.no_source_part_is(child, false));
-        }
-        let two_parts_shape = list_plus
-            && !new_route
-            && on_part
-            && !factbox
-            && siblings.iter().all(|c| plain_unlinked_part(c) == Some((false, false)));
-        drop(engine);
-        Ok(two_parts_shape && self.sibling_parts_are(host, child, &TWO_PARTS_PIN)?)
-    }
-
-    /// Whether part page `part` has no SourceTable and is one corpus PR 2162 measures: a CardPart whose controls are fields
-    /// bound to page variables without a trigger ("LT NNS Info"), or, with `empty_list_part` (next to another part), also a
-    /// ListPart with no control ("LT NNS Empty"); the page declares no trigger and no property but the plain ones, and its
-    /// controls none but ApplicationArea.
-    fn no_source_part_is(&self, part: &St, empty_list_part: bool) -> bool {
+    /// Whether part page `part` has no SourceTable and is one corpus PR 2162 measures next to the line part, whose first
+    /// Visible() then inserts the host as it does alone: a CardPart whose controls are fields bound to page variables of
+    /// type Text, Integer, Boolean or Date, without a trigger ("LT NNS Info", one Text field; round 3 "LT NNC Info Two",
+    /// "LT NNC Info Ten", "LT NNC Info Typed"), or a ListPart with no control ("LT NNS Empty"); the page declares no trigger
+    /// and no property but the plain ones, and its controls none but ApplicationArea (NewHostNoSourcePart.al TwoParts_*;
+    /// NewHostNoSourcePartSiblings.al Multi_*: one, two and three such parts, `[H.OnInsert:/;]` at the line part's first
+    /// Visible()).
+    fn no_source_sibling_is(&self, part: &St) -> bool {
         if self.has_source(part) || !self.page_declares_within(part, &[], &[]) {
             return false;
         }
@@ -703,34 +633,25 @@ impl Session {
         let o = part.borrow().object as usize;
         let controls = &page_of(&engine, part).controls;
         let page_type = |t: &str| matches!(&engine.object_facts[o].page_type, Some(ir::PageType::Other(x)) if x == t);
-        if empty_list_part && page_type("listpart") && controls.is_empty() {
+        if page_type("listpart") && controls.is_empty() {
             return true;
         }
+        let measured_type = |g: usize| {
+            engine.program.objects[o]
+                .globals
+                .get(g)
+                .is_some_and(|s| matches!(s.ty, RtType::Text(_) | RtType::Integer | RtType::Boolean | RtType::Date))
+        };
         page_type("cardpart")
             && !controls.is_empty()
             && unlinked_controls_plain(&engine, o)
             && controls.iter().all(|c| {
-                c.kind == ir::ControlKind::Field && matches!(c.binding, ir::Binding::Var(_)) && c.triggers.is_empty()
+                c.kind == ir::ControlKind::Field
+                    && matches!(c.binding, ir::Binding::Var(g) if measured_type(g))
+                    && c.triggers.is_empty()
             })
     }
 }
-
-/// The pages of the TwoParts_* cells of corpus PR 2162: a ListPlus host with no trigger and plain parts without a link.
-const TWO_PARTS_PIN: PinnedPart = PinnedPart {
-    host_type: al_ir::PageType::ListPlus,
-    host_triggers: &[],
-    part_triggers: &[],
-    part_properties: &[],
-    part_variable_controls: false,
-    part_variable_validate: false,
-    part_field_validate_update: false,
-    part_expression_controls: false,
-    unlinked: true,
-    card_part: false,
-    view_filter: false,
-    sibling_parts: true,
-    user_filter: false,
-};
 
 /// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property
 /// but ApplicationArea and a SubPageView; `factbox`: it stands in the FactBoxes, `view`: it declares a SubPageView.

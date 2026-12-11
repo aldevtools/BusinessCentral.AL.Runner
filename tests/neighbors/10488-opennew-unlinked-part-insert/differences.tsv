@@ -145,10 +145,11 @@ NB NUT TwoPartsProps::SecondPartHiddenColumn_PartVisible	REFUSED Visible() of a 
 NB NUT TwoPartsProps::SecondPartReadOnlyColumn_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 NB NUT TwoPartsProps::SecondPartReadOnlyRepeater_PartVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured one
 
-# Review round 9 and 10 (Codex rounds 6 and 7): corpus PR 2162 measures a part page without a SourceTable. Its first
-# Visible() or Value() of a field inserts nothing on the three hosts, in the content or the FactBoxes, on every route, as
-# on main (NB NUT NoSourcePart: no difference). Next to the line part, the line part's Visible() inserts the host
-# (TwoParts_Empty_ListPlus_LinesFirst_PartVisible), which main does not. Its other first calls are not measured: refused.
+# Review rounds 9 to 11 (Codex rounds 6 to 8): corpus PR 2162 measures a part page without a SourceTable. No first call on
+# it inserts the host, on the three hosts, in the content or the FactBoxes, on every route, so the head runs it as main
+# does (NB NUT NoSourcePart, NoSourceTwoParts Card_*: no difference). Next to the line part on a ListPlus on the row
+# OpenNew opened, the line part's first Visible() inserts the host (TwoParts_*, Multi_*), which main does not. Next to a
+# sibling the cells do not measure there (a Decimal field, the FactBoxes), the line part's call refuses.
 NB NUT NoSourceTwoParts::TwoParts_EmptySibling_LinesVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2162: TwoParts_Empty_ListPlus_LinesFirst_PartVisible)
-NB NUT NoSourceTwoParts::Card_NoSourcePart_PartEditable	REFUSED Editable() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
-NB NUT NoSourceTwoParts::Card_NoSourcePart_ControlVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingEdges::DecimalSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingEdges::FactBoxSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
