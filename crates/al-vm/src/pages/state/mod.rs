@@ -1291,7 +1291,7 @@ impl PageState {
         self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
     }
 
-    /// Whether this page opened on a route the temporary-Rec page cells of corpus PR 2060 have (65a023b96e,
+    /// Whether this page opened on a route the temporary-Rec page cells of corpus PR 2060 have (e73aaaed3,
     /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenView
     /// (`A_Validate_Proc_TempPageAction_ListGroup0Filter` :3805, `_ListNoFilter` :3826, `_ListGroup2FilterInOnOpenPage`
     /// :3847), or the static `Page.Run(Id)` without a record caught by `TestPage.Trap` (`_CardGroup0Filter` :3868). A page
@@ -1303,7 +1303,7 @@ impl PageState {
         self.still_as_opened() && !self.off_hand_on_cells && (test_open || trapped)
     }
 
-    /// Whether this page opened on a route the stored-Rec page cells of corpus PR 2060 have (65a023b96e,
+    /// Whether this page opened on a route the stored-Rec page cells of corpus PR 2060 have (e73aaaed3,
     /// record/filters/ByValueHandOnView.al, open) and is still as it opened, each fact by equality: the test's own OpenEdit or
     /// OpenView, of a card or a list, with a SourceTableView or without, the list moved by GoToKey, Next or Last
     /// (`A_Validate_HopPage_*_OpenEdit*` and `_OpenView*` :3897-4235); the test's own OpenNew of a card, its key typed or not

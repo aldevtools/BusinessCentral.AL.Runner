@@ -150,7 +150,7 @@ impl Session {
 
     /// Whether the Rec `rec` of the instance a `Record.Validate` statement runs on is one the cells of assumption
     /// `by-value-validate-hand-on` measure, each fact by equality: the row it holds came from a source the cells have
-    /// ([`RowSource::Measured`], `records/row_source.rs`: `A_Validate_HopRead_*` of corpus PR 2060 at 65a023b96e :4394-5168 and the
+    /// ([`RowSource::Measured`], `records/row_source.rs`: `A_Validate_HopRead_*` of corpus PR 2060 at e73aaaed3 :4394-5168 and the
     /// cells :1630-3868), and every page whose Rec it is opened on a route the cells have: for a temporary Rec the routes of
     /// `PageState::opened_by_a_temporary_hand_on_cell_route`, for a stored one those of
     /// `PageState::opened_by_a_stored_hand_on_cell_route`; the Rec of no page is the codeunit cells' (:1630-3780).

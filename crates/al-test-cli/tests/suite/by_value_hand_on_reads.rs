@@ -1,5 +1,5 @@
 //! The row and the page route a record held when its field's OnValidate hands Rec on by value (al-runner issue 10500),
-//! assumption `by-value-validate-hand-on` (corpus PR 2060 at 65a023b96e, record/filters/ByValueHandOnView.al, open:
+//! assumption `by-value-validate-hand-on` (corpus PR 2060 at e73aaaed3, record/filters/ByValueHandOnView.al, open:
 //! `A_Validate_HopRead_*` :4394-5168 and `A_Validate_HopPage_*` :3897-4374). A read or a page route no cell measures keeps
 //! main's refusal.
 

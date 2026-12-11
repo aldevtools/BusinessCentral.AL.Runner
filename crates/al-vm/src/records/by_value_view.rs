@@ -1567,7 +1567,7 @@ impl Session {
         }
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
         // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
-        // (corpus PR 2060 at 65a023b96e, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
+        // (corpus PR 2060 at e73aaaed3, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
         // :1954, `_TempFailedFindInit` :1972, the 47 cells `A_Validate_Proc_Temp*` :2990-3868 and `A_Validate_HopRead_Temp_*`
         // :4790-5168, every one `copy ... temp=No ... gs={} grp=0 key=Id asc=Yes`, the stored Count). The page route and the row's
         // source are read in `Session::own_rec_hand_on`. A caller whose view is a fresh record's already gets that copy from main

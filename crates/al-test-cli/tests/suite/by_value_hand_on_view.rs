@@ -649,7 +649,7 @@ codeunit 50184 "HV Test"
         ExpectLogged('f={} n=3 key=Id asc=Yes');
     end;
 
-    // TestField on the record before the Validate: corpus PR 2060 at 65a023b96e,
+    // TestField on the record before the Validate: corpus PR 2060 at e73aaaed3,
     // `A_Validate_Proc_HelperCodeunit_TestFieldBeforeFailedFindInit` :2858 and `_TestFieldBeforeGroup0FindFirst` :2876.
     [Test]
     procedure A_TestFieldFromTestCodeunit_Flagged()

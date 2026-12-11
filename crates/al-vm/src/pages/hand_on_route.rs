@@ -1,5 +1,5 @@
 //! Whether the test moved a page off the routes of the hand-on cells of assumption `by-value-validate-hand-on` (corpus PR 2060 at
-//! 65a023b96e, record/filters/ByValueHandOnView.al, open): `A_Validate_HopPage_*` :3897-4374 open a card or a list by OpenEdit,
+//! e73aaaed3, record/filters/ByValueHandOnView.al, open): `A_Validate_HopPage_*` :3897-4374 open a card or a list by OpenEdit,
 //! OpenView or OpenNew, move a list by GoToKey, Next or Last, type the key of a new card, invoke the action that validates and
 //! close; `A_Validate_Proc_PageAction_*` :2421-2466 and `A_Validate_Proc_TempPageAction_*` :3805-3868 do the same with GoToKey,
 //! Invoke and Close. Every other call of the test on the page (a First, Previous, GoToRecord, New, a filter, a write of

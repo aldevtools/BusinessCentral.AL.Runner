@@ -1,5 +1,5 @@
-// Review round 3 of PR 10505: the routes of a page and the reads of a record that the cells of corpus PR 2060 at 65a023b96e
-// (record/filters/ByValueHandOnView.al, open, `A_Validate_HopPage_*` :3897-4374 and `A_Validate_HopRead_*` :4394-5168) measure for
+// Review round 3 of PR 10505: the routes of a page and the reads of a record that the cells of corpus PR 2060 at e73aaaed3
+// (record/filters/ByValueHandOnTableProcedure.al, open, `A_Validate_TabPage_*` :426-903 and `A_Validate_TabRead_*` :923-1697) measure for
 // the Validate statement, here with the field's OnValidate handing Rec on to a procedure of its own table. The copy is logged:
 // temporary or not, its filters, filter group, Count, key, order and the Id it holds. Rows 1 (C-NAME, Open), 2 (B-NAME,
 // Posted), 3 (A-NAME, Open), 4 (D-NAME, Posted); a temporary record holds rows 11 to 15.
