@@ -683,3 +683,21 @@ page 70663 "NB10656 Host Wide"
         CurrPage.Lines.Page.UpdateNoSave();
     end;
 }
+
+// The check of an open's log for every test codeunit of the app. The runner asks the part's first find with `=><` where BC
+// asks `=>` (al-runner issue 10481, served by runner PR 10506, not by this change): the first find of the log, found by its
+// position (the first `F:`), is read as `=>` when it is `=><`. Every later find is compared as logged.
+codeunit 70683 "NB10656 Check"
+{
+    procedure Open(Have: Text; Want: Text)
+    var
+        At: Integer;
+    begin
+        At := StrPos(Have, 'F:');
+        if At > 0 then
+            if CopyStr(Have, At, 6) = 'F:=><=' then
+                Have := CopyStr(Have, 1, At - 1) + 'F:=>=' + CopyStr(Have, At + 6);
+        if Have <> Want then
+            Error('open log %1, want %2', Have, Want);
+    end;
+}

@@ -23,21 +23,24 @@
 //! 10481), not this module's.
 //!
 //! Served for those two cells only, under assumption `host-open-read-part-finds-again` until the probe is pinned: the host
-//! page, the part page and the whole log codeunit (its globals and signatures too: a `Text[5]` log or a by-value `Row`
-//! would run otherwise) read line for line as the probe's (`pinned_body`), they call no other object, and none has an
-//! extension or subscriber; the test's own OpenView of the host, still as opened, on its one row, after an OpenView of the
-//! same variable in the same test method that the test closed (the cells observe that second open); the part its only part,
-//! open on a row, its view plain and holding three rows, Rec on the first, which its first read showed (the log codeunit in
-//! mode FirstRow); its refresh asked by `Update(false)` from the host's read and none waiting before it. Every other shape
+//! page, the part page, their one table (the same object) and the whole log codeunit (its globals, signatures and attributes
+//! too: a `Text[5]` log, a by-value `Row` or an `[EventSubscriber]` on `Add` would run otherwise) read line for line as the
+//! probe's (`pinned_body`), they call no other object, and none has an extension or subscriber; the test's own OpenView of
+//! the host, still as opened, on its one row, after the variable's first open, an OpenView in the same test method with no
+//! built-in View or Edit taken, that the test closed (the cells observe that second open); the part its only part, open on
+//! a row, its view plain and holding three rows, Rec on the first, which its first read showed (the log codeunit in mode
+//! FirstRow); its refresh asked by `Update(false)` from the host's read and none waiting before it. Every other shape
 //! keeps main's path: the part is not read again, and a host field is computed when the test reads it. A host of the field
-//! cell whose field this module computed and whose part then is not in the measured state is refused.
+//! cell whose field this module computed and whose part then is not in the measured state is refused, and so is a read of
+//! that field after the open. The log keeps the second read's entries after the test, so its instance carries the entry
+//! (`mark_single_assumed`): every later read of it is flagged, until the session drops it.
 //!
 //! Entry points: `compute_host_field_asking_part` (by `list_factbox_new_line.rs` `sync_parts_at_list_open`, before the
 //! parts read at the open), `find_part_again_at_open` (by `fn_controls.rs` `refresh_parts_then_fn_tail`, at the end of the
 //! open).
 
 use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
-use super::state::EarlierOpen;
+use super::state::{EarlierOpen, PriorOpen};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -140,7 +143,8 @@ enum ProbeHost {
 impl Session {
     /// Before the parts of host `st` read at its open: on the field cell's host, the field whose source asks the part's
     /// `Update` is computed, as BC computes it there (the module; `HostFieldUpdatesPart_OpenView_PartFirstRow` `P:Update`
-    /// before the part's first find). Its value is not kept: a later read computes it again, as on main.
+    /// before the part's first find). Its value is not kept, and a later read of the field at this open is refused
+    /// (`refuse_read_of_field_run_at_open`): the cells never read it.
     pub(super) fn compute_host_field_asking_part(&mut self, st: &St) -> Result<(), Signal> {
         if self.probe_host(st) != Some(ProbeHost::Field) || !self.probe_state(st, false)? {
             return Ok(());
@@ -160,6 +164,20 @@ impl Session {
         };
         assume(ENTRY);
         self.control_routine(st, idx, r)?;
+        st.borrow_mut().field_run_at_open = Some(idx);
+        Ok(())
+    }
+
+    /// A read of control `idx` of `st` (`format.rs` `control_value`): refused when it is the field this module computed at
+    /// the open. No case measures whether BC shows the value it computed then or runs the source again (the field cell
+    /// reads `H.Lines.NoCtl.Value()` only, OpenFirstRowWhich.al:1178).
+    pub(super) fn refuse_read_of_field_run_at_open(&self, st: &St, idx: usize) -> Result<(), Signal> {
+        if st.borrow().field_run_at_open == Some(idx) {
+            return unsupported(
+                "reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open (corpus PR 2072 \
+                 measures that run, not a later read; al-runner issue 10668)",
+            );
+        }
         Ok(())
     }
 
@@ -186,6 +204,10 @@ impl Session {
         }
         let part = st.borrow().parts[0].1.clone();
         assume(ENTRY);
+        // The log keeps what the second read adds after this test (SingleInstance): a later read of it carries the entry.
+        if let Some(log) = self.part_log(&part) {
+            self.mark_single_assumed(log, ENTRY);
+        }
         part.borrow_mut().refresh.cancel();
         // Three rows and a plain view: `=>` finds R1, which Rec stands on.
         if !self.nav_find(&part, "=>")? {
@@ -220,6 +242,10 @@ impl Session {
                 _ => return None,
             }
         };
+        // The host shows the part's table, the same object (a table of the same name in another namespace is another).
+        if self.page_source_table(st)? != table {
+            return None;
+        }
         let program = &engine.program;
         if !triggers_are(
             program,
@@ -270,14 +296,20 @@ impl Session {
             let h = st.borrow();
             // The cells open, close and open again the same variable in one test method, and observe the second open
             // (OpenFirstRowWhich.al:1052-1056): the first open of a page in the session can read otherwise (the file's
-            // header), and its log here is not observed.
-            let earlier = EarlierOpen {
-                mode: PageMode::View,
-                test_close: true,
-                test_method: h.opened_in_test_method,
+            // header), and its log here is not observed. That first open was the variable's first, the test's own OpenView,
+            // with no built-in View or Edit taken, closed by TestPage.Close(); a third open is not measured.
+            let prior = PriorOpen {
+                closed: EarlierOpen {
+                    mode: PageMode::View,
+                    test_close: true,
+                    test_method: h.opened_in_test_method,
+                },
+                opened_by_test: Some(PageMode::View),
+                mode_action_taken: false,
+                first: true,
             };
             h.test_open_view()
-                && h.earlier_open == Some((earlier, true))
+                && h.prior_open == Some(prior)
                 && h.still_as_opened()
                 && h.cursor == Cursor::Row
                 && !h.draft
@@ -320,16 +352,7 @@ impl Session {
     fn log_in_first_row_mode(&self, part: &St) -> bool {
         let engine = self.engine();
         let program = &engine.program;
-        let object = part.borrow().object as usize;
-        let Some(log) = program.objects[object]
-            .routines
-            .iter()
-            .flat_map(|r| r.locals.iter())
-            .find_map(|l| match l.ty {
-                al_builtins::value::RtType::Codeunit(c) if l.name == "Log" => Some(c as usize),
-                _ => None,
-            })
-        else {
+        let Some(log) = self.part_log(part) else {
             return false;
         };
         let Some(slot) = program.objects[log].globals.iter().position(|g| g.name == "Mode") else {
@@ -338,6 +361,20 @@ impl Session {
         self.singletons.get(&log).is_some_and(|i| {
             matches!(i.borrow().globals.get(slot), Some(Value::Option(0, members)) if members.first().is_some_and(|m| m == "FirstRow"))
         })
+    }
+
+    /// The log codeunit the triggers of `part` call: the type of their local `Log`.
+    fn part_log(&self, part: &St) -> Option<usize> {
+        let engine = self.engine();
+        let object = part.borrow().object as usize;
+        engine.program.objects[object]
+            .routines
+            .iter()
+            .flat_map(|r| r.locals.iter())
+            .find_map(|l| match l.ty {
+                al_builtins::value::RtType::Codeunit(c) if l.name == "Log" => Some(c as usize),
+                _ => None,
+            })
     }
 }
 

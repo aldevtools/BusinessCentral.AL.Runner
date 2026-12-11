@@ -20,6 +20,19 @@ pub struct EarlierOpen {
     pub test_method: u32,
 }
 
+/// How the open of the variable before this one went (`PageState::prior_open`, recorded at the reopen by `forget_flags_at_reopen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PriorOpen {
+    /// The mode its page closed in, its close and the test method it opened in.
+    pub closed: EarlierOpen,
+    /// The mode it opened in when the test's own OpenEdit, OpenView or OpenNew opened it; `None` when AL code ran it.
+    pub opened_by_test: Option<PageMode>,
+    /// The test took the variable's built-in View or Edit action while it was open (that changes the mode in place).
+    pub mode_action_taken: bool,
+    /// It was the variable's first open.
+    pub first: bool,
+}
+
 /// One built-in action of the variable.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ModeAction {
@@ -60,6 +73,11 @@ impl ModeActions {
                 *a = ModeAction::Bound(earlier);
             }
         }
+    }
+
+    /// Whether the test took the built-in View or Edit action on the page that is open now (or was, until its Close).
+    pub fn taken_on_open_page(&self) -> bool {
+        self.view == ModeAction::Live || self.edit == ModeAction::Live
     }
 
     /// The earlier open the built-in Edit (`edit`) or View action is bound to. `None`: the action is free or taken on the open
@@ -111,6 +129,16 @@ mod tests {
         a.taken(true);
         a.page_reopens(closed(PageMode::New, false, 2));
         assert_eq!(a.bound(true), Some(closed(PageMode::View, true, 1)));
+    }
+
+    #[test]
+    fn only_an_action_taken_on_the_open_page_counts_as_taken_on_it() {
+        let mut a = ModeActions::default();
+        assert!(!a.taken_on_open_page());
+        a.taken(false);
+        assert!(a.taken_on_open_page());
+        a.page_reopens(closed(PageMode::Edit, true, 1));
+        assert!(!a.taken_on_open_page());
     }
 
     #[test]

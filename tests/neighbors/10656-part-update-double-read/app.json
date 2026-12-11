@@ -9,8 +9,10 @@
   "idRanges": [
     {
       "from": 70650,
-      "to": 70669
+      "to": 70699
     }
   ],
-  "features": ["NoImplicitWith"]
+  "features": [
+    "NoImplicitWith"
+  ]
 }

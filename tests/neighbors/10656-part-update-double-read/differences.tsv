@@ -1,4 +1,10 @@
 # key	entry
-NB10656 Tests::Update_OpenView_Reopen_ReadsTwice	ASSUMED host-open-read-part-finds-again (corpus PR 2072 HostUpdatesPart_OpenView_PartFirstRow: BC reads the part twice; main read it once)
-NB10656 Tests::Field_OpenView_Reopen_ReadsTwice	ASSUMED host-open-read-part-finds-again (corpus PR 2072 HostFieldUpdatesPart_OpenView_PartFirstRow: BC runs the field at the open and reads the part twice; main did neither)
-NB10656 Tests::Update_PartNextAfterSecondRead	ASSUMED host-open-read-part-finds-again (the open of the cell runs through the entry; the part Next after it gives main's R2)
+NB10656 Served Tests::Update_OpenView_Reopen_ReadsTwice	ASSUMED host-open-read-part-finds-again (corpus PR 2072 HostUpdatesPart_OpenView_PartFirstRow: BC reads the part twice; main read it once)
+NB10656 Served Tests::Field_OpenView_Reopen_ReadsTwice	ASSUMED host-open-read-part-finds-again (corpus PR 2072 HostFieldUpdatesPart_OpenView_PartFirstRow: BC runs the field at the open and reads the part twice; main did neither)
+NB10656 Served Tests::Update_PartNextAfterSecondRead	ASSUMED host-open-read-part-finds-again (the open of the cell runs through the entry; the part Next after it gives main's R2)
+NB10656 Served Tests::Update_ThirdOpen_ReadsOnce	ASSUMED host-open-read-part-finds-again (its second open runs through the entry; the third gives main's one read)
+NB10656 Served Tests::Field_ThirdOpen_ReadsOnce	ASSUMED host-open-read-part-finds-again (its second open runs through the entry; the third gives main's one read, no field run)
+NB10656 Served Tests::Update_RetainedLog_Open	ASSUMED host-open-read-part-finds-again (the cell's open)
+NB10656 Served Tests::Update_RetainedLog_ReadBeforeAndAfterClear	ASSUMED host-open-read-part-finds-again (reads the log the cell's open left: the log instance carries the entry)
+NB10656 Served Tests::Field_ReadPartUpdateOnce	REFUSED reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open
+NB10656 Served Tests::Field_ReadPartUpdateTwice	REFUSED reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open
