@@ -29,7 +29,8 @@ The owner decided on 2026-11-30 (`owner-review.md`, 09:10 entry):
 
 1. **What blocks a bump.** Only two things:
    - (a) a pinned test that ends with another value than real BC's (BLOCK, "the pin contradicts the assumption:
-     fix the code"; a must-not-compile case with other codes is the same);
+     fix the code"; a must-not-compile case with other codes is the same). A failure flagged
+     `ran-after-refused-step` (ADR-083) is not one: it is listed per area like a test not run, naming the step;
    - (b) a case that passed before the bump and is failed or not run after it, unless it is a false pass (below).
      Results move only between failed and not run. Three checks enforce it:
      - `--baseline-diff --pass-loss-before FILE --pass-loss-awaiting AWAITING` exits 1 when its table counts a
