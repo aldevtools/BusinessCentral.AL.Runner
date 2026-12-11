@@ -30,3 +30,15 @@ NB10489 Tests::OpenEdit_PartNextTwice_ThenClose	ASSUMED openedit-part-second-rea
 NB10489 Tests::OpenEdit_TwoHostRows_GoToKeyThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToKey_ThenClose)
 NB10489 Tests::OpenEdit_HostNextOnLastRow_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextOnLastRow_ThenClose)
 NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenPrevious	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextThenPrevious_ThenClose)
+NB10489 Tests::OpenEdit_ManyValueReads_ThenPartNextThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartNext_ReadsNothing; value reads read nothing, probe PR 2118)
+# Review of runner PR 10509, third pass, round 2, HIGH 3: the OpenView twins of the part's Next and Next twice; probe PR 2126
+# measured the part's First, Last, Next, Next twice and Previous on every open cell.
+NB10489 Tests::OpenView_PartNext_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenView_ListPlus_PartNext_ThenClose)
+NB10489 Tests::OpenView_PartNextTwice_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenView_ListPlus_PartNextTwice_ThenClose)
+# HIGH 2: the host's Next after the test changed what the part's procedure asks, measured by probe PR 2126; an ask no cell
+# measured refuses the host's close (main read as after its single read).
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksUpdateTrue)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksTwoUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksTwoUpdates)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextKeepsRows)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksNoUpdate	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksNoUpdate, #if BC29PLUS)
+NB10489 Refused Tests::OpenEdit_HostNextAsksTwoUpdateTrue_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made

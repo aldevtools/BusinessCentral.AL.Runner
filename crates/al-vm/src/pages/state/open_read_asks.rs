@@ -1,6 +1,7 @@
-//! The `CurrPage.Update` calls of a host's parts that its OnAfterGetRecord made while the host read its row at the open
-//! (`OpenReadAsks`, field `PageState::open_read_asks` of the host). Read by `pages/part_refill_at_open.rs`, which takes
-//! them at the end of the open (al-runner issue 10489).
+//! The `CurrPage.Update` calls of a host's parts that its OnAfterGetRecord made while the host read its row at the open, and
+//! while it read the row a move of the test landed on (`OpenReadAsks`, field `PageState::open_read_asks` of the host). Read
+//! by `pages/part_refill_at_open.rs`, which takes the first at the end of the open, and by `pages/part_refill_from_host.rs`
+//! `refill_part_after_host_read`, which takes the second after each such read (al-runner issue 10489).
 
 /// The asks one open of a host collected: noted from the first OnAfterGetRecord of the open read on, taken once at the end
 /// of the open, and dropped when the page closes.
@@ -12,6 +13,9 @@ pub struct OpenReadAsks {
     other: bool,
     /// The host asked its own `CurrPage.Update` during the open.
     own: bool,
+    /// The `CurrPage.Update(save)` calls of the host's OnAfterGetRecord that runs for a move of the test, in order: the part's
+    /// control index and `save`.
+    from_host_move_read: Vec<(usize, bool)>,
 }
 
 impl OpenReadAsks {
@@ -37,6 +41,17 @@ impl OpenReadAsks {
     pub fn take_from_host_read(&mut self) -> Option<(Vec<(usize, bool)>, bool)> {
         let taken = std::mem::take(self);
         (!taken.from_host_read.is_empty() && !taken.other).then_some((taken.from_host_read, taken.own))
+    }
+
+    /// Part `part` asked for `CurrPage.Update(save)` from the host's OnAfterGetRecord run by a move of the test.
+    pub fn host_move_read_asked(&mut self, part: usize, save: bool) {
+        self.from_host_move_read.push((part, save));
+    }
+
+    /// The asks of the host's OnAfterGetRecord run by a move of the test, in order: the part's control index and `save`;
+    /// the record of them is left empty.
+    pub fn take_from_host_move_read(&mut self) -> Vec<(usize, bool)> {
+        std::mem::take(&mut self.from_host_move_read)
     }
 
     /// The page closed: nothing it noted carries over to a later open.
@@ -77,6 +92,15 @@ mod tests {
         a.host_asked_its_own();
         assert_eq!(a.take_from_host_read(), Some((vec![(3, false)], true)));
         assert_eq!(a, OpenReadAsks::default());
+    }
+
+    #[test]
+    fn a_moves_asks_are_taken_once() {
+        let mut a = OpenReadAsks::default();
+        a.host_move_read_asked(3, false);
+        a.host_move_read_asked(4, true);
+        assert_eq!(a.take_from_host_move_read(), vec![(3, false), (4, true)]);
+        assert_eq!(a.take_from_host_move_read(), vec![]);
     }
 
     #[test]

@@ -16,6 +16,7 @@
 //! `register_closed_page` (called by `Engine::with_config`).
 
 mod after_go_to_key;
+mod calls_after_open;
 mod close;
 mod control_onvalidate;
 mod list_view;
@@ -27,6 +28,7 @@ mod refresh;
 mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
+pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::CloseOutcome;
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
@@ -763,6 +765,9 @@ pub struct PageState {
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,
+    /// The test's calls on the page and its parts since it opened, counted for the close after a part's second read at the
+    /// open (`state/calls_after_open.rs`, `part_refill_at_open.rs`).
+    pub calls_after_open: CallsAfterOpen,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -1450,6 +1455,7 @@ impl PageState {
         self.tree_gap = Default::default();
         self.tree_call_kinds = Vec::new();
         self.tree_calls_eventful = false;
+        self.calls_after_open = CallsAfterOpen::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();

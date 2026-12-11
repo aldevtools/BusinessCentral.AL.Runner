@@ -273,43 +273,62 @@ impl Session {
     /// Only on the cell the moves were measured on and after the calls they made (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); otherwise main's path runs and the host's close refuses.
     pub(super) fn refill_part_after_host_read(&mut self, host: &St) -> Result<(), Signal> {
-        use PageMethod::{First, GoToKey, GoToRecord, Last, Next, Previous};
         let parts: Vec<(usize, St)> = {
             let h = host.borrow();
             if h.host.is_some() {
                 return Ok(());
             }
-            h.parts
-                .iter()
+            (h.parts.iter())
                 .filter(|(_, p)| {
-                    let p = p.borrow();
                     matches!(
-                        p.host_refill,
+                        p.borrow().host_refill,
                         HostRefill::Done(RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning)
-                    ) && p.refresh.asked()
+                    )
                 })
                 .cloned()
                 .collect()
         };
-        if parts.is_empty() {
+        let asked = host.borrow_mut().open_read_asks.take_from_host_move_read();
+        let moving = host.borrow().calls_after_open.last_is_host_move();
+        if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
             return Ok(());
         }
-        let landed = host.borrow().tree_calls.last().is_some_and(|c| {
-            c.part.is_none()
-                && matches!(
-                    c.call,
-                    TestCall::Page(First | Last | Next | Previous | GoToKey | GoToRecord)
-                )
-        });
-        if !landed || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
-            return Ok(());
-        }
-        for (idx, part) in parts {
-            if self.refill_part_shape(host, idx, &part) {
-                self.refill_part(&part, RefillFrom::HostMoveRunning)?;
+        for (idx, part) in &parts {
+            let asks: Vec<bool> = (asked.iter())
+                .filter(|(p, _)| p == idx)
+                .map(|(_, save)| *save)
+                .collect();
+            // The asks of the move's own read (review of runner PR 10509, third pass, round 2, HIGH 2), on the part as the
+            // cells left it: one `Update(false)` (`OpenEdit_HostNextTwice_ThenClose`); `Update(true)`, two `Update(false)`, and
+            // one of a part whose rows the test kept refill the same (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al,
+            // the same on each supported major: `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`,
+            // `..KeepsRows` `Next` `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`). With no ask, the major decides
+            // (`al_version::host_move_refills_unasked_part`, `..AsksNoUpdate`). Any other asks: main's path runs and the
+            // close refuses.
+            let refills = match asks[..] {
+                [_] | [false, false] if part.borrow().refresh.asked() => Some(true),
+                [] => Some(self.unasked_part_refills()),
+                _ => None,
+            };
+            match refills {
+                Some(refills) if self.refill_part_shape(host, *idx, part) => {
+                    if refills {
+                        self.refill_part(part, RefillFrom::HostMoveRunning)?;
+                    }
+                }
+                _ => host.borrow_mut().calls_after_open.mark_unmeasured(),
             }
         }
         Ok(())
+    }
+
+    /// Whether a host move refills its part when the host's read asked no `Update` of it, on this target's major
+    /// (`al_version::host_move_refills_unasked_part`); a major no run measured takes the nearest measured one's answer, as a
+    /// flagged pass.
+    fn unasked_part_refills(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        let major = target.map_or(29, |t| t.bc.major);
+        al_builtins::assumptions::inherited_in(target, al_version::host_move_refills_unasked_part(major))
     }
 
     /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.

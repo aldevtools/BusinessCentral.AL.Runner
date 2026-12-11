@@ -43,14 +43,16 @@ use super::code_close_veto::TriggerKind;
 use super::part_open_pins::OpenRead;
 use super::part_refill_from_host::RefillFrom;
 use super::pinned_shape::TestCall;
+use super::state::AfterOpenCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Part `st` asked for `CurrPage.Update(save)`. When its host is a top-level page reading its first row at the open and
-    /// the innermost page trigger running is that host's OnAfterGetRecord, the host notes the ask; any other ask of one of its
-    /// parts after such an ask, before the open ends, is noted as other code (`state/open_read_asks.rs`).
+    /// Part `st` asked for `CurrPage.Update(save)`. When its host is a top-level page and the innermost page trigger running
+    /// is that host's OnAfterGetRecord, the host notes the ask: as an ask of its open read when it reads its first row at the
+    /// open, else as an ask of the read of a row a move landed on. Any other ask of one of its parts after an ask of the open
+    /// read, before the open ends, is noted as other code (`state/open_read_asks.rs`).
     pub(super) fn note_part_update_in_host_open_read(&self, st: &St, save: bool) {
         let Some((host, idx)) = st
             .borrow()
@@ -63,19 +65,21 @@ impl Session {
             st.borrow_mut().open_read_asks.host_asked_its_own();
             return;
         };
-        let from_host_read = {
+        let (in_host_read, open_read) = {
             let h = host.borrow();
-            h.host.is_none()
-                && h.before_first_open_row
+            let in_host_read = h.host.is_none()
                 && self.pages.trigger_kinds.last().is_some_and(|t| {
                     t.page == Rc::as_ptr(&host) && t.kind == TriggerKind::AfterGetRecord && t.open_id == h.open_id
-                })
+                });
+            (in_host_read, h.before_first_open_row)
         };
         let mut h = host.borrow_mut();
-        if from_host_read {
-            h.open_read_asks.host_read_asked(idx, save);
-        } else {
-            h.open_read_asks.other_asked();
+        match (in_host_read, open_read) {
+            (true, true) => h.open_read_asks.host_read_asked(idx, save),
+            // The host's read of a row a move of the test landed on (`part_refill_from_host.rs`
+            // `refill_part_after_host_read` takes it).
+            (true, false) => h.open_read_asks.host_move_read_asked(idx, save),
+            _ => h.open_read_asks.other_asked(),
         }
     }
 
@@ -140,13 +144,23 @@ impl Session {
 
     /// Whether the test's calls on `host` and its part since the host opened, but for value reads and a Close of the host
     /// last, are calls the cells made after the second read at the open (review of runner PR 10509, round 2, H5: the refill's
-    /// state granted the close read and the host's Next after any call; round 3: measure the calls instead of refusing them).
+    /// state granted the close read and the host's Next after any call; round 3: measure the calls instead of refusing them;
+    /// third pass, round 2, HIGH 1: counted as they happen, for any number of calls, `state/calls_after_open.rs`).
     /// `from`: the refill the part stands after (`RefillFrom`).
-    /// - Any First, Last, Next, Previous or GoToKey of the part that moved it: the part's own code runs them as main does,
-    ///   and they read as the cells did (probe PR 2050 `OpenEdit_PartNext_ReadsNothing`, `OpenEdit_PartPrevious_ReadsNothing`,
-    ///   `OpenEdit_PartFirst_ReadsBackToDayOne`, `OpenEdit_PartLast_ReadsOnToDaySixty`; probe PR 2118
-    ///   `OpenEdit_PartNextTwice_ThenClose`, `OpenEdit_PartPreviousTwice_ThenClose`, `OpenEdit_PartNextThenPrevious_ThenClose`,
-    ///   `OpenEdit_PartFirstThenNext_ThenClose`, `OpenEdit_PartGoToKey_ThenClose`).
+    /// - Any First, Last, Next or Previous of the part that moved it, on every cell: the part's own code runs them as main
+    ///   does, and they read as the cells did (probe PR 2050 `OpenEdit_PartNext_ReadsNothing`,
+    ///   `OpenEdit_PartPrevious_ReadsNothing`, `OpenEdit_PartFirst_ReadsBackToDayOne`, `OpenEdit_PartLast_ReadsOnToDaySixty`;
+    ///   probe PR 2118 `OpenEdit_PartNextTwice_ThenClose`, `OpenEdit_PartPreviousTwice_ThenClose`,
+    ///   `OpenEdit_PartNextThenPrevious_ThenClose`, `OpenEdit_PartFirstThenNext_ThenClose`; on each other cell probe PR 2126,
+    ///   the same on each supported major: `<cell>_PartNext_ThenClose` `Yes|31|` and `close` `R31;`, `_PartNextTwice_ThenClose`
+    ///   `Yes|32|` and `R32;`, `_PartPrevious_ThenClose` `Yes|29|` and `R29;`, `_PartFirst_ThenClose` and `_PartLast_ThenClose`
+    ///   whose own reads end on the row they land on and an empty `close`, for the cells `OpenView_ListPlus`, `OpenEdit_UpdateTrue`,
+    ///   `OpenEdit_TwoUpdates`, `OpenEdit_CardHost`, `OpenView_CardHost` (pages/parts/PartOpenReadsTwiceShapes.al),
+    ///   `OpenEdit_EmptyPart`, `OpenEdit_HostOwnUpdateAfterPart`, `OpenEdit_HostOwnUpdateBeforePart`
+    ///   (PartOpenReadsTwiceOpenPage.al) and `OpenEdit_Open` (PartRefillFromHostVariable.al); review of runner PR 10509, third
+    ///   pass, round 2, HIGH 3).
+    /// - The part's GoToKey that landed, on the cell whose host's moves were measured (`OpenEdit_PartGoToKey_ThenClose`): no
+    ///   other cell measured it.
     /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`), anywhere: the host's First, Last, Next,
     ///   Previous and GoToRecord that did not fail, landed or answered No (`OpenEdit_HostNextTwice_ThenClose`,
     ///   `OpenEdit_HostNextThenGoToRecord_ThenClose`, `OpenEdit_HostGoToRecordThenNext_ThenClose`,
@@ -158,28 +172,32 @@ impl Session {
     ///
     /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
-    /// write, an action, a move that failed, the host's GoToKey that answered No, and a part move that answered No.
+    /// write, an action, a move that failed, a GoToKey that answered No, and a part move that answered No.
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
-        use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
-        let h = host.borrow();
-        if !super::pinned_shape::tree_calls_all_kept(&h) || h.tree_calls_unknown {
+        let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
+        };
+        match from {
+            RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => true,
+            RefillFrom::Open => moves.host == 0 && moves.part_keys == 0,
+            RefillFrom::Validate => false,
         }
-        let host_moves = matches!(from, RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning);
-        let calls: Vec<_> = (h.tree_calls.iter())
-            .filter(|c| {
-                !matches!(c.call, TestCall::Read) && !matches!(c.call, TestCall::Other(m) if Self::field_read(m))
-            })
-            .collect();
-        calls.iter().enumerate().all(|(i, c)| {
-            let landed = !c.no && !c.failed;
-            match (c.part.is_some(), c.call) {
-                (false, TestCall::Page(Close)) => i + 1 == calls.len() && !c.failed,
-                (true, TestCall::Page(First | Last | Next | Previous | GoToKey)) => landed,
-                (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) if host_moves => !c.failed,
-                (false, TestCall::Page(GoToKey)) if host_moves => landed,
-                _ => false,
-            }
-        })
+    }
+
+    /// The test's `call`, on a part of the page when `part`, as `after_open_calls_measured` counts it
+    /// (`state/calls_after_open.rs`, kept by `pinned_shape.rs` as the calls happen): value reads read nothing (probe PR 2118:
+    /// each step reads the host's and the part's field, and the logs show no read for them).
+    pub(super) fn after_open_call(part: bool, call: TestCall) -> AfterOpenCall {
+        use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
+        match (part, call) {
+            (_, TestCall::Read) => AfterOpenCall::Read,
+            (_, TestCall::Other(m)) if Self::field_read(m) => AfterOpenCall::Read,
+            (true, TestCall::Page(First | Last | Next | Previous)) => AfterOpenCall::PartMove,
+            (true, TestCall::Page(GoToKey)) => AfterOpenCall::PartGoToKey,
+            (false, TestCall::Page(First | Last | Next | Previous | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
+            (false, TestCall::Page(Close)) => AfterOpenCall::Close,
+            _ => AfterOpenCall::Other,
+        }
     }
 }
