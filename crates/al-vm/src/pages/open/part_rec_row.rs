@@ -1,8 +1,8 @@
 //! Which row a part opens on when its Rec stands on a row other than the first of its view as its host opens: the host's
 //! code left it there (`part_rec_left_by_host`, pinned for one shape), or the part's OnOpenPage moved it there
-//! (`note_part_rec_moved`; opened there in the states probe PRs 2071, 2119 and 2150 measured by `open_part_on_moved_rec`,
-//! al-runner issue 10534; any other state keeps main's read from the first row, review of runner PR 10543, round 3, HIGH 6).
-//! Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
+//! (`note_part_rec_moved`; opened there in the states probe PRs 2071, 2119, 2150, 2164 and 2167 measured by
+//! `open_part_on_moved_rec`, al-runner issue 10534; any other state keeps main's read from the first row, review of runner
+//! PR 10543, round 3, HIGH 6). Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
 
 use super::super::part_refill_from_host::{HostRefill, RefillFrom};
 use super::*;
@@ -10,7 +10,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 /// Rec of a part before its OnOpenPage: the primary key, the primary key of the row it last read, whether a row of its
-/// temporary source has that primary key, and whether Rec is in the primary key ascending without marks.
+/// temporary source has that primary key, and whether Rec's order is the page's own (`own_order_before`).
 pub(super) type PartRecMark = (Vec<Value>, Option<Vec<Value>>, bool, bool);
 
 impl Session {
@@ -68,8 +68,9 @@ impl Session {
     }
 
     /// Rec of part `st` with a source table: its primary key, the row it last read, over a temporary source whether a row has
-    /// its primary key (asked of the store, no read), and whether it is in the primary key ascending without marks. `note_part_rec_moved` compares the mark from before the part's
-    /// OnOpenPage with Rec after it and its event. `None` for any other page.
+    /// its primary key (asked of the store, no read), and whether its order is the page's own (`own_order_before`).
+    /// `note_part_rec_moved` compares the mark from before the part's OnOpenPage with Rec after it and its event. `None` for
+    /// any other page.
     pub(super) fn part_rec_mark(&mut self, st: &St, has_source: bool) -> Result<Option<PartRecMark>, Signal> {
         if !has_source || st.borrow().host.is_none() {
             return Ok(None);
@@ -78,23 +79,51 @@ impl Session {
         let pk = self.row_key(&rec)?;
         let read = rec.borrow().position.as_ref().map(|p| p.to_vec());
         let on_row = rec.borrow().temporary && self.row_exists(&rec)?;
-        Ok(Some((pk, read, on_row, Self::in_primary_key_ascending(&rec.borrow()))))
+        let own_order = self.own_order_before(st, &rec.borrow());
+        Ok(Some((pk, read, on_row, own_order)))
+    }
+
+    /// Rec of part `st` before its OnOpenPage is in the page's own order: the primary key ascending without marks, or the
+    /// second key descending the part's SourceTableView sets (`sorting(...) order(descending)`, no `where`), with no filter,
+    /// mark, SubPageView or other sort. Probe PR 2167 pages/parts/PartOpenOnMovedRecOrderMoves.al, the same on each
+    /// supported major, Rec left on row 5 of rows 1 to 7: `OpenEdit_ViewListPart_SecondKeyDesc_GetRow5`
+    /// `5|O5;P5;P5;P4;P3;P2;P1;P5;P6;P7;`, `close` `P5;`, and `OpenEdit_ViewCardPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;`, the
+    /// reads of the same order set by the part's OnOpenPage. An order the host's code set on the part's Rec before its open
+    /// (`OpenEdit_CodeListPart_SecondKeyDesc_GetRow5`: BC reads the part in the primary key ascending,
+    /// `5|K;O5;P5;P6;P7;P5;P4;P3;P2;P1;`) is not the page's own: it keeps main's path.
+    fn own_order_before(&self, st: &St, r: &RecordState) -> bool {
+        if Self::in_primary_key_ascending(r) {
+            return true;
+        }
+        let object = st.borrow().object as usize;
+        let view = self
+            .object_property(object, "SourceTableView")
+            .map(|v| v.to_ascii_lowercase().replace(char::is_whitespace, ""));
+        view.is_some_and(|v| v.contains("sorting(") && v.contains("order(descending)") && !v.contains("where("))
+            && self.sub_page_view(st).is_none()
+            && r.key != 0
+            && !r.ascending
+            && r.filters.is_empty()
+            && r.marks.is_empty()
+            && !r.marked_only
+            && r.adhoc.is_none()
+            && r.field_descending == 0
     }
 
     /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, a row
     /// read that Rec did not stand on before (a Get of the blank key's row moves it too), or a row of its temporary source
     /// inserted at the primary key Rec kept (probe PR 2119 OpenEdit_ListPlus_NoAsk_ZeroKeptInsert: rows 1, 2, -2, -1 and 0
     /// inserted, Rec on the blank key it had, `open` `0|O0;P0;P1;P2;P0;P-1;P-2;`, `close` `P0;`). Rec as the host's code left
-    /// it before is no move (review of runner PR 10543, H3 and H4). When Rec was in the primary key ascending without marks
-    /// before, the order it has now is the OnOpenPage's (`PageState::part_view_set_by_onopenpage`).
+    /// it before is no move (review of runner PR 10543, H3 and H4). When Rec's order was the page's own before
+    /// (`own_order_before`), the order it has now is the page's or its OnOpenPage's (`PageState::part_view_set_by_onopenpage`).
     pub(super) fn note_part_rec_moved(&mut self, st: &St, before: Option<PartRecMark>) -> Result<(), Signal> {
-        let Some((pk, read, on_row, plain_before)) = before else {
+        let Some((pk, read, on_row, own_order_before)) = before else {
             return Ok(());
         };
         let Some((now_pk, now_read, now_on_row, _)) = self.part_rec_mark(st, true)? else {
             return Ok(());
         };
-        st.borrow_mut().part_view_set_by_onopenpage = plain_before.then(|| self.page_rec(st).borrow().clone());
+        st.borrow_mut().part_view_set_by_onopenpage = own_order_before.then(|| self.page_rec(st).borrow().clone());
         let same_read = match (&read, &now_read) {
             (None, None) => true,
             (Some(a), Some(b)) => Self::same_key(a, b),
@@ -152,7 +181,7 @@ impl Session {
     /// OnNextRecord, over a temporary source without a link or a stored one linked by fields alone, on a ListPlus, Card,
     /// Document or Worksheet host the test's own OpenEdit or OpenView opened, on a row; its OnOpenPage (its own, an extension's
     /// or a subscriber's) left Rec on a row of its view other than the first, the view read on the primary key ascending
-    /// without marks, or another order probe PRs 2150 and 2164 measured (`other_order_measured`).
+    /// without marks, or another order probe PRs 2150, 2164 and 2167 measured (`other_order_measured`).
     /// Any other order keeps main's path (review of runner PR 10543, round 4, HIGH 2 and 3).
     /// `set_view`: Rec as its OnOpenPage left it, when the order is the OnOpenPage's (`PageState::part_view_set_by_onopenpage`).
     fn moved_rec_open_measured(&mut self, st: &St, set_view: Option<&RecordState>) -> Result<bool, Signal> {
@@ -231,7 +260,7 @@ impl Session {
     }
 
     /// A part over a temporary source without a link, on a ListPlus host the test's OpenEdit opened, in an order other than the
-    /// primary key ascending without marks that probe PRs 2150 and 2164 measured: it opens on the row its OnOpenPage left Rec
+    /// primary key ascending without marks that probe PRs 2150, 2164 and 2167 measured: it opens on the row its OnOpenPage left Rec
     /// on as in the primary key ascending, and in a second key it reads that row once before its open read (the read is
     /// `open_on_rec_moved_by_onopenpage`'s for a temporary source in another key). Measured, the same on each supported major:
     /// - a ListPart in a second key read descending, probe PR 2150 codeunit 76768 "LT OPL Limit Tests"
@@ -246,13 +275,18 @@ impl Session {
     /// - with one `Update(false)` the host's OnAfterGetRecord asked, the part reads the same again
     ///   (`part_refill_at_open.rs` `reread_moved_rec_part`): `OpenEdit_ListPart_UpdateFalse_SecondKeyAsc_GetRow5` and
     ///   `..._SecondKeyDesc_GetRow5` the block twice after `U(G)`, `OpenEdit_CardPart_UpdateFalse_<order>_GetRow5` too. The ask
-    ///   repeats the open read in each order measured with it, so it is served in every order here.
+    ///   repeats the open read in each order measured with it, so it is served in every order here;
+    /// - probe PR 2167 pages/parts/PartOpenOnMovedRecOrderMoves.al, the same rows: each order on a part with
+    ///   OnAfterGetCurrRecord, which reads the row once more in a second key before that trigger (`rows.rs`)
+    ///   (`OpenEdit_CurrListPart_SecondKeyAsc_GetRow5` `...;P1;P5;P5;P5;C5;`, `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`,
+    ///   `OpenEdit_CurrCardPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;C5;`, `close` empty); the second key descending set by the
+    ///   part's SourceTableView (`own_order_before`); and the part's First, Last, Next and Previous in each order before the
+    ///   host's close (`OpenEdit_ListPart_SecondKeyDesc_PartNext_ThenClose` `next` `Yes|4|`, `close` `P4;`).
     ///
-    /// Every cell's part sets the order in its OnOpenPage and declares no OnAfterGetCurrRecord. The order as the OnOpenPage left
-    /// it (`set_view`: Rec in the primary key ascending without marks before it, and the same view still), and no
-    /// OnAfterGetCurrRecord, are part of the gate (review of runner PR 10543, round 4b, HIGH 3: probe PR 2167 measures the
-    /// others). Another order (a CardPart in the primary key descending, marks in another key or order, an ad hoc key or a
-    /// field read descending), an order set before the OnOpenPage or after it, host or route keeps main's path.
+    /// The order as the page or its OnOpenPage left it (`set_view`: Rec in the page's own order before the OnOpenPage, and the
+    /// same view still) is part of the gate (review of runner PR 10543, round 4b, HIGH 3). Another order (a CardPart in the
+    /// primary key descending, marks in another key or order, an ad hoc key or a field read descending), an order the host's
+    /// code set before the open or one set after the OnOpenPage, another host or route keeps main's path.
     fn other_order_measured(&self, st: &St, host: &St, set_view: Option<&RecordState>) -> bool {
         let part_type = match &self.engine.object_facts[st.borrow().object as usize].page_type {
             Some(al_ir::PageType::Other(t)) => t.clone(),
@@ -276,7 +310,6 @@ impl Session {
         (part_type == "listpart" || part_type == "cardpart")
             && list_plus
             && host.borrow().test_open_edit()
-            && !self.declares(st, "onaftergetcurrrecord")
             && set_view.is_some_and(|v| Self::same_view(v, &r))
             && r.temporary
             && r.adhoc.is_none()

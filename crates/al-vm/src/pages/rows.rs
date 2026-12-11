@@ -733,7 +733,10 @@ impl Session {
         // A part with OnAfterGetCurrRecord whose view ends inside the window reads its first row twice more, as a list does
         // (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_FiveRows, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_FiveRows An02_Part_ConstLink_FiveRows, _FieldLink_FiveRows:
         // `P.R10;...;P.R50;P.R10;P.R10;P.C10`); with one row once (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_OneRow, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_OneRow `P.R10;P.R10;P.C10`).
-        if st.borrow().host.is_some() && agcr && end_reached && walked > 0 {
+        // On the row its OnOpenPage left Rec on, only in a second key (probe PR 2167 `OpenEdit_CurrListPart_SecondKeyAsc_GetRow5`
+        // `...;P1;P5;P5;P5;C5;`, `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`, `..._MarkedOnly_GetRow5` `...;P2;P5;P5;C5;`).
+        let once_more = !moved_open || self.page_rec(st).borrow().key != 0;
+        if st.borrow().host.is_some() && agcr && end_reached && walked > 0 && once_more {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         // A list that declares OnAfterGetCurrRecord reads its first row once more before that trigger, whatever its length, and so

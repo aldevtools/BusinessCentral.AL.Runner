@@ -564,9 +564,9 @@ pub struct PageState {
     pub part_row_read_deferred: bool,
     /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
     pub part_rec_moved_by_onopenpage: bool,
-    /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the primary key ascending
-    /// without marks before it, so the key, order and marks Rec has are the ones the OnOpenPage set (`note_part_rec_moved`);
-    /// taken by its open read.
+    /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before
+    /// it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
+    /// (`note_part_rec_moved`); taken by its open read.
     pub part_view_set_by_onopenpage: Option<RecordState>,
     /// The part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`): the state its
     /// second read at the host's open is measured from.
