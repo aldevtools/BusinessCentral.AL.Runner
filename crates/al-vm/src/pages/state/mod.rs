@@ -561,6 +561,9 @@ pub struct PageState {
     pub static_run_record_only: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
+    /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
+    /// called). Set again at each open.
+    pub editable_set_after_open: bool,
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
@@ -1461,6 +1464,7 @@ impl PageState {
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
         self.open_editable = OpenEditable::Unset;
+        self.editable_set_after_open = false;
         self.provider_no_row_landed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;

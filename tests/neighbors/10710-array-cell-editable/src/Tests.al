@@ -245,6 +245,67 @@ codeunit 51260 "NAE Tests"
         P.Close();
     end;
 
+    [Test]
+    procedure ReadOnlyList_Dec_OpenView()
+    var
+        P: TestPage "NAE RO List";
+    begin
+        InsertRow();
+        P.OpenView();
+        if Format(P.Dec.Editable()) <> 'No' then
+            Error('ReadOnlyList_Dec_OpenView: Editable() is %1, expected No', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_Empty()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        DeleteRows();
+        P.OpenEdit();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_Empty: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_NewLine()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.New();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_NewLine: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertCard_Dec_OpenNew()
+    var
+        P: TestPage "NAE Insert Card";
+    begin
+        InsertRow();
+        P.OpenNew();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertCard_Dec_OpenNew: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure VisibleVarHost_ListPart_Dec()
+    var
+        P: TestPage "NAE Visible Var Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('VisibleVarHost_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
     local procedure InsertRow()
     var
         Row: Record "NAE Row";
@@ -253,10 +314,18 @@ codeunit 51260 "NAE Tests"
         Row."No." := 'C1';
         Row.Insert();
     end;
+
+    local procedure DeleteRows()
+    var
+        Row: Record "NAE Row";
+    begin
+        Row.DeleteAll();
+    end;
 }
 
-// The shapes the head refuses, as main does: an element type, page type, host or binding probe corpus PR 2144 did not
-// measure, and the part of a read-only Card (measured, but the plain-variable path answers otherwise).
+// The shapes the head refuses, as main does: an element type, page type, host, binding, CurrPage.Editable call or page
+// extension probe corpus PR 2144 did not measure, and the part of a read-only Card (measured, but the plain-variable path
+// answers otherwise).
 codeunit 51261 "NAE Refused Tests"
 {
     Subtype = Test;
@@ -378,6 +447,67 @@ codeunit 51261 "NAE Refused Tests"
         P.OpenEdit();
         if Format(P.Dec.Editable()) <> 'Yes' then
             Error('Worksheet_Dec: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InitCard_Dec()
+    var
+        P: TestPage "NAE Init Card";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InitCard_Dec: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure CurrentRecordCard_Dec()
+    var
+        P: TestPage "NAE Current Card";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Dec.Editable()) <> 'No' then
+            Error('CurrentRecordCard_Dec: Editable() is %1, expected No', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ActionCard_Dec()
+    var
+        P: TestPage "NAE Action Card";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.Lock.Invoke();
+        if Format(P.Dec.Editable()) <> 'No' then
+            Error('ActionCard_Dec: Editable() is %1, expected No', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ExtendedPart_Dec()
+    var
+        P: TestPage "NAE Ext Cells Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'No' then
+            Error('ExtendedPart_Dec: Editable() is %1, expected No', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ShownHost_ListPart_Dec()
+    var
+        P: TestPage "NAE Shown Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('ShownHost_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
         P.Close();
     end;
 

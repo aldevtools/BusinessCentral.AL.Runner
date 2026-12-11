@@ -1550,6 +1550,14 @@ impl Session {
             && !self.says_editable_false(st)
     }
 
+    /// Whether page `st`'s own property says `Editable = false`.
+    pub(super) fn says_editable_false(&self, st: &St) -> bool {
+        self.engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
+    }
+
     /// The open mode, when the page is read-only only because its OnOpenPage called `CurrPage.Editable(false)`. What that
     /// does depends on the mode: OpenEdit locks every control (corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit); OpenView
     /// leaves a page-variable control editable (corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenView, Item49_LockCard_OpenView);

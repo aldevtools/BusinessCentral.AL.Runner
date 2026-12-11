@@ -157,3 +157,100 @@ page 51253 "NAE Sheet"
     layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
     var DecData: array[3] of Decimal;
 }
+
+// Page code that sets CurrPage.Editable where the probe did not measure it, and page extensions: the head refuses these.
+page 51254 "NAE Init Card"
+{
+    PageType = Card;
+    layout { area(Content) { group(G) { field(Dec; DecData[1]) { } } } }
+    trigger OnInit()
+    begin
+        CurrPage.Editable(false);
+    end;
+    var DecData: array[3] of Decimal;
+}
+
+page 51255 "NAE Current Card"
+{
+    PageType = Card;
+    SourceTable = "NAE Row";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Editable(false);
+    end;
+    var DecData: array[3] of Decimal;
+}
+
+page 51256 "NAE Action Card"
+{
+    PageType = Card;
+    layout { area(Content) { group(G) { field(Dec; DecData[1]) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Lock)
+            {
+                trigger OnAction()
+                begin
+                    CurrPage.Editable(false);
+                end;
+            }
+        }
+    }
+    var DecData: array[3] of Decimal;
+}
+
+page 51257 "NAE Ext Cells"
+{
+    PageType = ListPart;
+    SourceTable = "NAE Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    var DecData: array[3] of Decimal;
+}
+
+pageextension 51258 "NAE Ext Cells Ext" extends "NAE Ext Cells"
+{
+    layout { modify(Dec) { Editable = false; } }
+}
+
+page 51259 "NAE Ext Cells Host"
+{
+    PageType = Card;
+    layout { area(Content) { part(Cells; "NAE Ext Cells") { } } }
+}
+
+// Round 2 of probe corpus PR 2144: a List and a Card over the table that allow insert, and part controls with a Visible.
+page 51262 "NAE Insert List"
+{
+    PageType = List;
+    SourceTable = "NAE Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    var DecData: array[3] of Decimal;
+}
+
+page 51263 "NAE Insert Card"
+{
+    PageType = Card;
+    SourceTable = "NAE Row";
+    layout { area(Content) { group(G) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    var DecData: array[3] of Decimal;
+}
+
+page 51264 "NAE Visible Var Host"
+{
+    PageType = Card;
+    layout { area(Content) { part(Cells; "NAE Cells") { Visible = ShowCells; } } }
+    trigger OnOpenPage()
+    begin
+        ShowCells := true;
+    end;
+    var ShowCells: Boolean;
+}
+
+page 51265 "NAE Shown Host"
+{
+    PageType = Card;
+    layout { area(Content) { part(Cells; "NAE Cells") { Visible = true; } } }
+}

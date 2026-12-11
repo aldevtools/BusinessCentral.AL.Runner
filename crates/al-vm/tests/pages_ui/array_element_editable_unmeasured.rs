@@ -1,7 +1,9 @@
 //! Editable() of a control bound to an element of a page array refuses in a state probe corpus PR 2144 did not measure
-//! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, and a part of a
-//! Card that says `Editable = false` (measured there, but the plain-variable path answers otherwise). The measured Card
-//! answers Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`).
+//! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, a part of a
+//! Card that says `Editable = false` (measured there, but the plain-variable path answers otherwise), a page whose code set
+//! `CurrPage.Editable` other than in OnOpenPage (OnInit, OnAfterGetCurrRecord, an action), a page or a part's host that a
+//! page extension extends, and a part whose part control says `Visible = true` (only a Visible expression is measured). The
+//! measured Card answers Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -35,8 +37,99 @@ page 69964 "AE RO Host"
     PageType = Card; Editable = false; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { part(Cells; "AE Cells") { } } }
 }
+page 69966 "AE Init Card"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(G) { field(Cell; CellData[1]) { } } } }
+    trigger OnInit() begin CurrPage.Editable(false); end;
+    var CellData: array[3] of Decimal;
+}
+page 69967 "AE Current Card"
+{
+    PageType = Card; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(G) { field(Cell; CellData[1]) { } } } }
+    trigger OnAfterGetCurrRecord() begin CurrPage.Editable(false); end;
+    var CellData: array[3] of Decimal;
+}
+page 69968 "AE Action Card"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { group(G) { field(Cell; CellData[1]) { } } } }
+    actions { area(Processing) { action(Lock) { trigger OnAction() begin CurrPage.Editable(false); end; } } }
+    var CellData: array[3] of Decimal;
+}
+page 69969 "AE Ext Cells"
+{
+    PageType = ListPart; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Cell; CellData[1]) { } } } }
+    var CellData: array[3] of Decimal;
+}
+pageextension 69970 "AE Ext Cells Ext" extends "AE Ext Cells"
+{
+    layout { modify(Cell) { Editable = false; } }
+}
+page 69971 "AE Ext Cells Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Ext Cells") { } } }
+}
+page 69972 "AE Ext Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Cells") { } } }
+}
+pageextension 69973 "AE Ext Host Ext" extends "AE Ext Host"
+{
+    trigger OnOpenPage() begin end;
+}
+page 69974 "AE Shown Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Cells") { Visible = true; } } }
+}
 codeunit 69965 C
 {
+    procedure ShownHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE Shown Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure InitCard(): Text
+    var P: TestPage "AE Init Card";
+    begin
+        P.OpenEdit();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure CurrentCard(): Text
+    var R: Record "AE Row"; P: TestPage "AE Current Card";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure ActionCard(): Text
+    var P: TestPage "AE Action Card";
+    begin
+        P.OpenEdit();
+        P.Lock.Invoke();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure ExtendedPart(): Text
+    var R: Record "AE Row"; P: TestPage "AE Ext Cells Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure ExtendedHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE Ext Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenView();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
     procedure CardCells(): Text
     var P: TestPage "AE Card";
     begin
@@ -91,4 +184,34 @@ fn an_element_on_a_worksheet_is_refused() {
 #[test]
 fn an_element_in_a_part_of_a_read_only_card_is_refused() {
     assert!(refusal("ReadOnlyHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_page_whose_on_init_set_editable_is_refused() {
+    assert!(refusal("InitCard").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_page_whose_on_after_get_curr_record_set_editable_is_refused() {
+    assert!(refusal("CurrentCard").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_page_whose_action_set_editable_is_refused() {
+    assert!(refusal("ActionCard").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_a_page_extension_extends_is_refused() {
+    assert!(refusal("ExtendedPart").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_whose_host_a_page_extension_extends_is_refused() {
+    assert!(refusal("ExtendedHost").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_whose_control_says_visible_true_is_refused() {
+    assert!(refusal("ShownHost").contains("element of a page array"));
 }
