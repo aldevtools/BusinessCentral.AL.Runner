@@ -210,18 +210,16 @@ impl Session {
         })
     }
 
-    pub(crate) fn note_failed_insert_hook_get(
-        &mut self,
-        t: &TableDef,
-        rec: &RecordState,
-        method: RecordOp,
-        args: &[Value],
-    ) {
+    pub(crate) fn note_failed_insert_hook_get(&mut self, t: &TableDef, rec: &Rec, method: RecordOp, args: &[Value]) {
         let observed = &mut self.tx.open.locks.failed_insert_hook_get;
+        if observed.is_none() {
+            return;
+        }
         let [Value::Integer(id)] = args else {
             *observed = Some(HookGet::Unmeasured);
             return;
         };
+        let rec = rec.borrow();
         *observed = Some(
             if matches!(observed, Some(HookGet::None))
                 && method == RecordOp::Get
