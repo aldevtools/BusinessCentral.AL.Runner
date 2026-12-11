@@ -222,7 +222,7 @@ impl Session {
             let inst = self
                 .report_instance(receiver, super::quit_in_init::InitQuit::Refuses)?
                 .0;
-            (0, self.report_schema_not_started(&inst, false)?)
+            (0, self.report_schema_not_started(&inst)?)
         };
         let extended = match args.get(flag_at) {
             None => false,

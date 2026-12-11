@@ -9,8 +9,10 @@
 //! (`corpus-pr2075:"LT RI Report Execute"`, three BC versions) under `SetExactPermissionSet`; every served start carries the
 //! assumption `report-inherent-permissions-execute`. Everything else refuses, before any routine of the report runs: any other start
 //! form (`report_start_gate` on every Run and every SaveAs start; `execute_declaring` under a set that grants Execute, whose reason
-//! names the start; `report_denial_refused` where a denial would be raised), a request page alone and a start after a
-//! SubstituteReport (`declaring_refused`, main's reason, under any session).
+//! names the start; `report_denial_refused` where a denial would be raised), a start of a report that reads its own schema in its
+//! code (`reads_schema_itself`), every use that is no start (a request page alone, `SetTableView`, `ObjectId`, `UseRequestPage`,
+//! `Print`, `WordXmlPart`: `not_started_refused`) and a start after a SubstituteReport, all with `declaring_refused`, main's
+//! reason, under any session and for any receiver.
 //! The checks no start form changes (a subscriber on the stack, an unknown verdict) and the shape check run in `report_admission`
 //! before OnInitReport, so a CurrReport.Quit there cannot skip them.
 //! A report without either property keeps the denial.
@@ -49,6 +51,30 @@ fn measured_report(engine: &crate::Engine, object: usize) -> bool {
             .iter()
             .all(|i| i.on_pre.is_none() && i.on_after_get.is_none() && i.on_post.is_none())
         && o.routines.len() == 1 + column_routines
+}
+
+/// Whether a routine of the report calls a use that is no start on its own report (`CurrReport.ObjectId`, a bare `SetTableView`,
+/// `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`): the body is read, so a start never reaches `not_started_refused`
+/// in the middle of its run. The measured shape has no procedure, so the routines of the object are its triggers.
+fn reads_schema_itself(engine: &crate::Engine, object: usize) -> bool {
+    use al_builtins::builtin_id::ids;
+    let mut found = false;
+    for r in &engine.program.objects[object].routines {
+        al_ir::types::for_each_expr_post(r.body.stmts(), &mut |e| {
+            found |= matches!(e, ir::Expr::Builtin { id, .. } if [
+                ids::REPORT_OBJECTID_1,
+                ids::REPORT_SETTABLEVIEW_1,
+                ids::REPORT_USEREQUESTPAGE_1,
+                ids::REPORT_PRINT_1,
+                ids::REPORT_PRINT_2,
+                ids::REPORT_WORDXMLPART_1,
+                ids::REPORT_WORDXMLPART_2,
+                ids::REPORT_RUNREQUESTPAGE_1,
+                ids::REPORT_RUNREQUESTPAGE_2,
+            ].contains(id));
+        });
+    }
+    found
 }
 
 /// What a report's two properties decide for its Execute: this is the one owner of the rule. Only the texts `X` are measured
@@ -159,8 +185,8 @@ impl Session {
     }
 
     /// Main's refusal of the schema of a report that declares either property (`Report "X": report property ... is not supported yet`):
-    /// the answer of every start of it that this PR does not serve (a request page alone, a start after a SubstituteReport), under
-    /// any session. When both properties are declared the reason names the first in source order, as on main.
+    /// the answer of every use of it that this PR does not serve (a use that is no start, a start after a SubstituteReport, a start
+    /// of a report that reads its own schema), under any session. When both properties are declared the reason names the first in source order, as on main.
     pub(super) fn declaring_refused(&self, object: usize) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
             return Ok(());
@@ -180,18 +206,16 @@ impl Session {
     }
 
     /// A use that is no start (a getter, `SetTableView`, `UseRequestPage`, `Print`, `WordXmlPart`, `RunRequestPage`) of a report that
-    /// declares either property: refused with main's text when the session is restricted, before anything of it is noted or assumed.
-    /// `running`: the receiver is the report that already runs (`CurrReport`, a bare call in its triggers), whose start was decided.
-    fn not_started_refused(&self, inst: &Inst, running: bool) -> Result<(), Signal> {
-        if running || !self.report_restricted(inst) {
-            return Ok(());
-        }
+    /// declares either property is refused with main's text, in any session and for any receiver, before anything of it is noted or
+    /// assumed: no probe measured one. The start gate refuses a start whose report reads its own schema this way (`reads_schema_itself`),
+    /// so a served start never reaches this refusal in the middle of its run.
+    fn not_started_refused(&self, inst: &Inst) -> Result<(), Signal> {
         self.declaring_refused(inst.borrow().object as usize)
     }
 
     /// The schema of `inst`'s report for a use that is no start (`not_started_refused`). The starts the gate serves use `report_schema`.
-    pub(super) fn report_schema_not_started(&self, inst: &Inst, running: bool) -> Result<Schema, Signal> {
-        self.not_started_refused(inst, running)?;
+    pub(super) fn report_schema_not_started(&self, inst: &Inst) -> Result<Schema, Signal> {
+        self.not_started_refused(inst)?;
         self.report_schema(inst)
     }
 
@@ -203,25 +227,19 @@ impl Session {
         arg: Option<&Value>,
     ) -> Result<(Inst, Schema), Signal> {
         let found = self.report_by_number(id, arg)?;
-        self.not_started_refused(&found.0, false)?;
+        self.not_started_refused(&found.0)?;
         Ok(found)
     }
 
-    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set). A replacement that declares
-    /// either property is refused at the lookup in any session (`declaring_refused`: main's answer, no probe measured it); the report the
-    /// call named is refused as `not_started_refused` says. A step main takes before it (the SetupPrinters) comes first.
+    /// The report lookup of a static `RunRequestPage` (`number`: the report a SubstituteReport subscriber set): a report that declares
+    /// either property is refused at the lookup (`not_started_refused`), so a step main takes before it (the SetupPrinters) comes first.
     pub(super) fn request_page_lookup(
         &mut self,
         id: al_ir::BuiltinId,
         number: Option<&Value>,
         arg: Option<&Value>,
     ) -> Result<(Inst, Schema), Signal> {
-        if number.is_none() {
-            return self.report_by_number_not_started(id, arg);
-        }
-        let found = self.report_by_number(id, number)?;
-        self.declaring_refused(found.1.object)?;
-        Ok(found)
+        self.report_by_number_not_started(id, number.or(arg))
     }
 
     /// `raise_substitute_report` of an Xml SaveAs that goes on with the report a subscriber set: refused as `substituted_start_refused`.
@@ -249,11 +267,16 @@ impl Session {
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
     ///   shape, and a start after a SubstituteReport that selected another report is refused for a declaring report (`substituted_start_refused`).
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
+        let object = schema.object;
+        let inherent = self.report_inherent(object);
+        // A report that reads its own schema in its code (`ObjectId`, `SetTableView`, ...) is refused here, as main refuses it, before
+        // anything of it runs or is noted: its start is no shape the probe measured.
+        if inherent != ReportInherent::Absent && reads_schema_itself(&self.engine, object) {
+            return self.declaring_refused(object);
+        }
         if !self.report_restricted(inst) {
             return Ok(());
         }
-        let object = schema.object;
-        let inherent = self.report_inherent(object);
         if inherent == ReportInherent::Absent {
             return self.plain_start(start.kind, object);
         }
@@ -351,13 +374,4 @@ impl Session {
     ) -> bool {
         format == "Xml" && parameters.is_empty() && record_ref.is_none() && matches!(target, SaveTarget::Stream(_))
     }
-}
-
-/// The receiver of a getter or setter that may be written without one: `(true, the running report)` for `CurrReport` and a bare call in
-/// the report's own triggers, `(false, the receiver)` otherwise (`not_started_refused` never refuses the first).
-pub(super) fn own_or_running(receiver: Option<Value>, running: impl FnOnce() -> Inst) -> (bool, Option<Value>) {
-    (
-        receiver.is_none(),
-        receiver.or_else(|| Some(Value::Codeunit(running()))),
-    )
 }

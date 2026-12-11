@@ -23,10 +23,16 @@ RIP NC 50::RunRequestPage_Static_Entitlements_SetGrantsExecute	REFUSED the test 
 RIP NC 51::RunRequestPage_Static_Entitlements_SetWithoutExecute	REFUSED the test runner codeunit 130450
 RIP NC 52::ObjectId_Variable_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
 RIP NC 53::RdlcLayout_Static_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
-RIP NC 54::SetTableView_Unrestricted	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
-RIP NC 55::UseRequestPageGetter_Unrestricted	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
-RIP NC 56::PrintVariable_Unrestricted	REFUSED Report.Print of
-RIP NC 57::WordXmlPartVariable_Unrestricted	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
-RIP NC 58::WordXmlPartStatic_Unrestricted	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
-RIP NC 59::PrintStatic_Unrestricted	REFUSED Report.Print of
-RIP NC 60::CurrReportObjectId_Running	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Run_ExactSetWithExecute: the report that runs reads its own ObjectId; served under the entry)
+RIP NC 54::SetTableView_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 55::UseRequestPageGetter_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 56::PrintVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 57::WordXmlPartVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 58::WordXmlPartStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 59::PrintStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 60::CurrReportObjectId_Running	REFUSED the test runner codeunit 130450
+RIP NC 61::ProcObjectId_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 62::ProcObjectId_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet
+RIP NC 63::ProcSetTableView_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 64::ProcSetTableView_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet
+RIP NC 65::ProcUseRequestPage_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 66::ProcUseRequestPage_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet

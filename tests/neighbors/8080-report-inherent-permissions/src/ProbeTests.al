@@ -275,6 +275,7 @@ codeunit 50851 "RIP Cells X"
     var
         Result: Boolean;
         RunReport: Report "RIP AP";
+        ProcVar: Report "RIP Proc";
         Answer: Text;
         BareReport: Report "RIP BX";
         EntVar: Report "RIP EN";
@@ -302,6 +303,12 @@ codeunit 50851 "RIP Cells X"
                 Report.Print(Report::"RIP AP", '');
             76:
                 Report.Run(Report::"RIP Curr");
+            82:
+                Answer := ProcVar.ObjId();
+            83:
+                ProcVar.View(Row);
+            84:
+                Result := ProcVar.UseRp();
             64:
                 Result := Report.RdlcLayout(Report::"RIP AP", OutS);
             1:
@@ -1174,7 +1181,7 @@ codeunit 50818 "RIP NC 54"
     var
         Cells: Codeunit "RIP Cells X";
     begin
-        Cells.Observe('-', '', 70);
+        Error(Cells.Observe('-', '', 70));
     end;
 }
 
@@ -1189,7 +1196,7 @@ codeunit 50819 "RIP NC 55"
     var
         Cells: Codeunit "RIP Cells X";
     begin
-        Cells.Observe('-', '', 71);
+        Error(Cells.Observe('-', '', 71));
     end;
 }
 
@@ -1219,7 +1226,7 @@ codeunit 50821 "RIP NC 57"
     var
         Cells: Codeunit "RIP Cells X";
     begin
-        Cells.Observe('-', '', 73);
+        Error(Cells.Observe('-', '', 73));
     end;
 }
 
@@ -1234,7 +1241,7 @@ codeunit 50822 "RIP NC 58"
     var
         Cells: Codeunit "RIP Cells X";
     begin
-        Cells.Observe('-', '', 74);
+        Error(Cells.Observe('-', '', 74));
     end;
 }
 
@@ -1264,6 +1271,96 @@ codeunit 50824 "RIP NC 60"
     var
         Cells: Codeunit "RIP Cells X";
     begin
-        Cells.Observe('RIP C', '', 76);
+        Error(Cells.Observe('RIP C', '', 76));
+    end;
+}
+
+codeunit 50825 "RIP NC 61"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcObjectId_Restricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 82));
+    end;
+}
+
+codeunit 50826 "RIP NC 62"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcObjectId_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 82));
+    end;
+}
+
+codeunit 50827 "RIP NC 63"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcSetTableView_Restricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 83));
+    end;
+}
+
+codeunit 50828 "RIP NC 64"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcSetTableView_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 83));
+    end;
+}
+
+codeunit 50829 "RIP NC 65"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcUseRequestPage_Restricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('RIP C', '', 84));
+    end;
+}
+
+codeunit 50830 "RIP NC 66"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A procedure of a declaring report called on a variable is a use that is no start: main refuses the report, so does the head.
+    [Test]
+    procedure ProcUseRequestPage_Unrestricted()
+    var
+        Cells: Codeunit "RIP Cells X";
+    begin
+        Error(Cells.Observe('-', '', 84));
     end;
 }

@@ -688,3 +688,44 @@ report 50859 "RIP Curr"
         Log.Insert();
     end;
 }
+
+report 50861 "RIP Proc"
+{
+    // InherentPermissions = X; procedures that read CurrReport.
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RIP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RipLayout.rdlc';
+        }
+    }
+
+    procedure ObjId(): Text
+    begin
+        exit(CurrReport.ObjectId(false));
+    end;
+
+    procedure View(var R: Record "RIP Row")
+    begin
+        SetTableView(R);
+    end;
+
+    procedure UseRp(): Boolean
+    begin
+        exit(CurrReport.UseRequestPage());
+    end;
+}
