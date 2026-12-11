@@ -270,3 +270,37 @@ mod tests {
         assert!(t.s.store_changes(&b) >= counter, "the counter does not go back");
     }
 }
+
+/// Where the rows of a record's table are (`Session::store_slot`).
+pub(super) enum StoreSlot {
+    /// The default table connection of a CRM table, by name.
+    Crm(String),
+    /// A temporary table: its id, and whether its rows are marked not measured (`TempId::rows_unmeasured`).
+    Temp(u64, bool),
+    Database,
+}
+
+impl Session {
+    /// The change counter of `rec`'s store: it reads no row, so it is not refused where [`Self::store_for`] is. A temporary
+    /// table nothing wrote to has no store yet: its counter is a new store's, 0.
+    pub(crate) fn store_changes(&self, rec: &Rec) -> u64 {
+        match self.store_slot(rec) {
+            StoreSlot::Crm(name) => self.crm_stores.get(&name).map_or(0, |s| s.store.change_counter()),
+            StoreSlot::Temp(id, _) => self.temps.get(&id).map_or(0, |s| s.change_counter()),
+            StoreSlot::Database => self.store.change_counter(),
+        }
+    }
+
+    /// Which store holds the rows of `rec`'s table. A CRM table's rows are its default table connection's (crm.rs).
+    pub(super) fn store_slot(&self, rec: &Rec) -> StoreSlot {
+        if let Some(name) = self.crm_connection_of(rec)
+            && self.crm_stores.contains_key(&name)
+        {
+            return StoreSlot::Crm(name);
+        }
+        match rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured())) {
+            Some((id, unmeasured)) => StoreSlot::Temp(id, unmeasured),
+            None => StoreSlot::Database,
+        }
+    }
+}

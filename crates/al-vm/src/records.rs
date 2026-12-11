@@ -60,6 +60,7 @@ mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use own_history::StoreSlot;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
@@ -86,15 +87,6 @@ mod write_notes;
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
-
-/// Where the rows of a record's table are (`Session::store_slot`).
-enum StoreSlot {
-    /// The default table connection of a CRM table, by name.
-    Crm(String),
-    /// A temporary table: its id, and whether its rows are marked not measured (`TempId::rows_unmeasured`).
-    Temp(u64, bool),
-    Database,
-}
 
 /// The text of `UnpinnedLock::LockingRead`: a read other than FindFirst under a locking ReadIsolation.
 pub(crate) const UNPINNED_LOCKING_READ: &str = "a FindFirst, FindSet, FindLast or Find('-'/'+'/'>'/'<') under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction";
@@ -464,29 +456,6 @@ impl Session {
         match self.store_of(rec) {
             (_, true) => Err(crate::variant_copy::RowsUnmeasured),
             (store, false) => Ok(store),
-        }
-    }
-
-    /// The change counter of `rec`'s store: it reads no row, so it is not refused where [`Self::store_for`] is. A temporary
-    /// table nothing wrote to has no store yet: its counter is a new store's, 0.
-    pub(crate) fn store_changes(&self, rec: &Rec) -> u64 {
-        match self.store_slot(rec) {
-            StoreSlot::Crm(name) => self.crm_stores.get(&name).map_or(0, |s| s.store.change_counter()),
-            StoreSlot::Temp(id, _) => self.temps.get(&id).map_or(0, |s| s.change_counter()),
-            StoreSlot::Database => self.store.change_counter(),
-        }
-    }
-
-    /// Which store holds the rows of `rec`'s table. A CRM table's rows are its default table connection's (crm.rs).
-    fn store_slot(&self, rec: &Rec) -> StoreSlot {
-        if let Some(name) = self.crm_connection_of(rec)
-            && self.crm_stores.contains_key(&name)
-        {
-            return StoreSlot::Crm(name);
-        }
-        match rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured())) {
-            Some((id, unmeasured)) => StoreSlot::Temp(id, unmeasured),
-            None => StoreSlot::Database,
         }
     }
 
