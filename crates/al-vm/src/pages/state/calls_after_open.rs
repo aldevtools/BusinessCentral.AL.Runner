@@ -22,6 +22,8 @@ pub enum AfterOpenCall {
     Close,
     /// A value typed into a control of the page itself.
     HostWrite,
+    /// A value typed into a control of a part.
+    PartWrite,
     /// `OK()` of the page itself: it gives the OK action and reads nothing.
     HostOkAction,
     /// `Invoke` of a built-in action of the page itself (OK, Cancel, Yes, No, Edit, View): the OK when the call before it was
@@ -49,15 +51,19 @@ pub struct Moves {
     pub part_no: u32,
     /// The values typed into the page's own controls that did not raise.
     pub host_writes: u32,
+    /// The values typed into a part's controls that did not raise.
+    pub part_writes: u32,
+    /// The page's own GoToKey calls that answered No.
+    pub host_key_no: u32,
     /// The page's OK ran, or runs now.
     pub host_ok: bool,
 }
 
 impl Moves {
-    /// No part move that answered No, no value typed into the page and no OK: only calls the cells of the second read at the
-    /// open made (`part_refill_at_open.rs` `after_open_calls_measured`).
+    /// No part move or GoToKey of the page that answered No, no value typed into the page or a part and no OK: only calls the
+    /// cells of the second read at the open made (`part_refill_at_open.rs` `after_open_calls_measured`).
     pub fn without_no_writes_or_ok(&self) -> bool {
-        self.part_no == 0 && self.host_writes == 0 && !self.host_ok
+        self.part_no == 0 && self.host_writes == 0 && self.part_writes == 0 && self.host_key_no == 0 && !self.host_ok
     }
 }
 
@@ -74,13 +80,11 @@ pub struct CallsAfterOpen {
     last: Option<AfterOpenCall>,
     /// The moves that did not fail: a part's that landed, the page's own that landed or answered No.
     moves: Moves,
-    /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey or the page's GoToKey that
-    /// answered No, a call after the page's Close or OK; or `mark_unmeasured`.
+    /// A call ended that no cell measured: an `Other` call, a call that raised, a part's GoToKey that answered No, a call
+    /// after the page's Close or OK; or `mark_unmeasured`.
     unmeasured: bool,
     /// The page's Close ended.
     closed: bool,
-    /// The method of the last call that started, when it is a move of the page itself (`note_host_method`).
-    last_host_method: Option<al_builtins::page_op::PageMethod>,
 }
 
 impl CallsAfterOpen {
@@ -108,7 +112,9 @@ impl CallsAfterOpen {
     /// `OpenView_ListPlus_PartPrevious21Times_ThenClose` `Lines.Previous x21` `20|10|` and its log up to day 1, `close`
     /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move that
     /// answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage left Rec on takes
-    /// (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`).
+    /// (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`); the page's GoToKey that answered No counts in
+    /// `Moves::host_key_no`, which only that close takes too (probe PR 2173 `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose`
+    /// `No|A|2|`, nothing read, `close` `P2;`).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {
         use AfterOpenCall::*;
         let Some(call) = self.running.take() else {
@@ -119,7 +125,11 @@ impl CallsAfterOpen {
             _ if failed => self.unmeasured = true,
             PartMove if no && stepped_up && !self.running_stepped_up => Self::count(&mut self.moves, call),
             PartMove if no => self.moves.part_no += 1,
-            PartGoToKey | HostGoToKey if no => self.unmeasured = true,
+            PartGoToKey if no => self.unmeasured = true,
+            HostGoToKey if no => {
+                Self::count(&mut self.moves, call);
+                self.moves.host_key_no += 1;
+            }
             PartMove | PartGoToKey | HostMove | HostGoToKey => {
                 Self::count(&mut self.moves, call);
                 if !no && matches!(call, HostMove | HostGoToKey) {
@@ -132,6 +142,7 @@ impl CallsAfterOpen {
                 self.closed = true;
             }
             HostWrite => self.moves.host_writes += 1,
+            PartWrite => self.moves.part_writes += 1,
             BuiltInInvoke | Other => self.unmeasured = true,
         }
     }
@@ -147,16 +158,6 @@ impl CallsAfterOpen {
         matches!(self.last, Some(AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey))
     }
 
-    /// The call that just started is `method` of the page itself (`None`: any other call), told after `started`.
-    pub fn note_host_method(&mut self, method: Option<al_builtins::page_op::PageMethod>) {
-        self.last_host_method = method;
-    }
-
-    /// The method of the last call the test started, when that call is a move of the page itself.
-    pub fn last_host_move(&self) -> Option<al_builtins::page_op::PageMethod> {
-        self.last_host_method.filter(|_| self.last_is_host_move())
-    }
-
     /// The moves so far, the running call counted as landing; `None` once a call no cell measured ran, or runs now.
     pub fn moves(&self) -> Option<Moves> {
         if self.unmeasured || self.running == Some(AfterOpenCall::Other) {
@@ -168,6 +169,7 @@ impl CallsAfterOpen {
             match call {
                 AfterOpenCall::HostMove | AfterOpenCall::HostGoToKey => moves.host_landed += 1,
                 AfterOpenCall::HostWrite => moves.host_writes += 1,
+                AfterOpenCall::PartWrite => moves.part_writes += 1,
                 AfterOpenCall::HostOk => moves.host_ok = true,
                 _ => {}
             }
@@ -185,7 +187,7 @@ impl CallsAfterOpen {
                 moves.part_keys += 1;
             }
             HostMove | HostGoToKey => moves.host += 1,
-            Read | Close | HostWrite | HostOkAction | BuiltInInvoke | HostOk | Other => {}
+            Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | Other => {}
         }
     }
 }
@@ -224,28 +226,6 @@ mod tests {
         c.started(AfterOpenCall::HostMove, false);
         c.ended(true, false, false);
         assert_eq!(c.moves().map(|m| (m.host, m.host_landed)), Some((2, 1)));
-    }
-
-    #[test]
-    fn the_last_host_move_names_its_method_until_another_call_starts() {
-        use al_builtins::page_op::PageMethod;
-        let mut c = CallsAfterOpen::default();
-        assert_eq!(c.last_host_move(), None);
-        c.started(AfterOpenCall::HostMove, false);
-        c.note_host_method(Some(PageMethod::Next));
-        c.ended(false, false, false);
-        assert_eq!(c.last_host_move(), Some(PageMethod::Next));
-        c.started(AfterOpenCall::Read, false);
-        c.note_host_method(None);
-        c.ended(false, false, false);
-        assert_eq!(c.last_host_move(), None);
-        c.started(AfterOpenCall::HostMove, false);
-        c.note_host_method(Some(PageMethod::GoToRecord));
-        assert_eq!(c.last_host_move(), Some(PageMethod::GoToRecord));
-        c.ended(false, false, false);
-        c.started(AfterOpenCall::PartMove, false);
-        c.note_host_method(None);
-        assert_eq!(c.last_host_move(), None);
     }
 
     #[test]
@@ -338,9 +318,30 @@ mod tests {
         let mut c = CallsAfterOpen::default();
         c.mark_unmeasured();
         assert_eq!(c.moves(), None);
+    }
+
+    #[test]
+    fn a_host_goto_key_that_answers_no_and_a_part_write_count_apart_from_the_measured_calls() {
+        // The host's GoToKey that answers No and a value typed into a part count, so only the close of a part opened on the
+        // row its OnOpenPage left Rec on takes them (probe PR 2173 `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose`,
+        // `OpenEdit_NoAsk_PartSetValue_ThenClose`).
         let mut c = CallsAfterOpen::default();
         c.started(AfterOpenCall::HostGoToKey, false);
         c.ended(true, false, false);
+        let m = c.moves().unwrap();
+        assert_eq!((m.host, m.host_landed, m.host_key_no), (1, 0, 1));
+        assert!(!m.without_no_writes_or_ok());
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::PartWrite, false);
+        assert_eq!(c.moves().map(|m| m.part_writes), Some(1));
+        c.ended(false, false, false);
+        let m = c.moves().unwrap();
+        assert_eq!((m.part, m.part_writes), (0, 1));
+        assert!(!m.without_no_writes_or_ok());
+        // A value typed into a part that raised is unmeasured, as every call that raised.
+        let mut c = CallsAfterOpen::default();
+        c.started(AfterOpenCall::PartWrite, false);
+        c.ended(false, true, false);
         assert_eq!(c.moves(), None);
     }
 

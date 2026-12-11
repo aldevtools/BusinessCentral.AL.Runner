@@ -284,11 +284,16 @@ impl Session {
     ///   (`OpenEdit_CurrListPart_SecondKeyAsc_GetRow5` `...;P1;P5;P5;P5;C5;`, `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`,
     ///   `OpenEdit_CurrCardPart_SecondKeyDesc_GetRow5` `5|O5;P5;P5;C5;`, `close` empty); the second key descending set by the
     ///   part's SourceTableView (`own_order_before`); and the part's First, Last, Next and Previous in each order before the
-    ///   host's close (`OpenEdit_ListPart_SecondKeyDesc_PartNext_ThenClose` `next` `Yes|4|`, `close` `P4;`).
+    ///   host's close (`OpenEdit_ListPart_SecondKeyDesc_PartNext_ThenClose` `next` `Yes|4|`, `close` `P4;`);
+    /// - probe PR 2173 pages/parts/PartOpenOnMovedRecCounts.al, rows before and after Rec from 0 to 21 in the second key
+    ///   ascending, on marked rows and in the primary key descending (review of runner PR 10543, round 5, HIGH 8): the same
+    ///   window as in the second key descending (`OpenEdit_ListPart_PrimaryKeyDesc_Above21_Below5` `6|O6;P6;P5;...;P1;P6;...;P26;`,
+    ///   `OpenEdit_ListPart_SecondKeyAsc_Above2_Below21` `3|O3;P3;P3;P4;...;P22;P3;P2;P1;`); a CardPart in the primary key
+    ///   descending too (`OpenEdit_CardPart_PrimaryKeyDesc_Above1_Below0` `1|O1;P1;`, `..._Above21_Below21` `22|O22;P22;`).
     ///
     /// The order as the page or its OnOpenPage left it (`set_view`: Rec in the page's own order before the OnOpenPage, and the
-    /// same view still) is part of the gate (review of runner PR 10543, round 4b, HIGH 3). Another order (a CardPart in the
-    /// primary key descending, marks in another key or order, an ad hoc key or a field read descending), an order the host's
+    /// same view still) is part of the gate (review of runner PR 10543, round 4b, HIGH 3). Another order (marks in another key
+    /// or order, an ad hoc key or a field read descending), an order the host's
     /// code set before the open or one set after the OnOpenPage, another host or route keeps main's path.
     fn other_order_measured(&self, st: &St, host: &St, set_view: Option<&RecordState>) -> bool {
         let part_type = match &self.engine.object_facts[st.borrow().object as usize].page_type {
@@ -305,7 +310,7 @@ impl Session {
             // A second key, either way.
             (true, _, false) => true,
             // The primary key descending.
-            (false, false, false) => part_type == "listpart",
+            (false, false, false) => true,
             // Marked rows on the primary key ascending.
             (false, true, true) => true,
             _ => false,
@@ -320,45 +325,58 @@ impl Session {
             && order
     }
 
-    /// The test's Last on CardPart `st`, opened on the row its OnOpenPage left Rec on and still standing there, as its first
-    /// move (`moved_rec_part_first_move`): it answers No and reads nothing; its Next after it lands on the next row (probe PR
-    /// 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_CardPart_NoAsk_PartLastThenNext_ThenClose` `last` `No|2|`,
-    /// `next` `Yes|3|P3;`, `close` empty; probe PR 2167 `OpenEdit_CardPart_<order>_PartLast_ThenClose` `last` `No|5|` in each
-    /// order). Any other part or state keeps main's path (review of runner PR 10543, round 5, HIGH 4).
+    /// The test's Last on CardPart `st`, opened on the row its OnOpenPage left Rec on and standing there (again), in a state
+    /// whose moves were measured (`moved_rec_part_moves_measured`): it answers No and reads nothing; its Next after it lands
+    /// on the next row (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_CardPart_NoAsk_PartLastThenNext_ThenClose`
+    /// `last` `No|2|`, `next` `Yes|3|P3;`, `close` empty; probe PR 2167 `OpenEdit_CardPart_<order>_PartLast_ThenClose` `last`
+    /// `No|5|` in each order; probe PR 2173 `OpenEdit_CardPart_NoAsk_PartNextPreviousLast_ThenClose` `last` `No|2|` after
+    /// Next then Previous, `OpenEdit_LinkedCardPart_NoAsk_PartLast_ThenClose` `No|12|`). Any other part or state keeps
+    /// main's path.
     pub(in crate::pages) fn moved_rec_card_part_last_stays(&mut self, st: &St) -> Result<bool, Signal> {
         let card_part = matches!(
             &self.engine.object_facts[st.borrow().object as usize].page_type,
             Some(al_ir::PageType::Other(t)) if t == "cardpart"
         );
-        if !card_part || !self.moved_rec_part_first_move(st) {
+        if !card_part || !self.moved_rec_part_moves_measured(st) {
             return Ok(false);
         }
         self.moved_rec_part_kept(st)
     }
 
-    /// Part `st` opened on the row its OnOpenPage left Rec on, in the state probe PRs 2164 and 2167 moved it in: a ListPlus
-    /// host the test's OpenEdit opened, a temporary source without a link, no OnAfterGetCurrRecord on the part or an
-    /// extension of it, not read again since the open (`RefillFrom::MovedRec`), and the move of the part running now is the
-    /// test's first call after the open but value reads (review of runner PR 10543, round 5, HIGH 3 and 4).
-    pub(in crate::pages) fn moved_rec_part_first_move(&self, st: &St) -> bool {
+    /// Part `st` opened on the row its OnOpenPage left Rec on and not read again since (`RefillFrom::MovedRec`), in a state
+    /// probe PRs 2164, 2167 and 2173 moved it in: a host the test's OpenEdit opened, no OnAfterGetCurrRecord on the part or
+    /// an extension of it, only calls the moved-Rec close takes so far (`after_open_calls_measured`), and a ListPlus host
+    /// with the part over a temporary source without a link, or a CardPart linked by fields over a stored source on a
+    /// Document host (probe PR 2173 `OpenEdit_LinkedCardPart_NoAsk_PartLast_ThenClose`). Its moves were measured as the
+    /// first call after the open and after other moves of the part (probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose`,
+    /// `OpenEdit_CardPart_NoAsk_PartNextPreviousLast_ThenClose`; review of runner PR 10543, round 5, HIGH 3 and 4).
+    pub(in crate::pages) fn moved_rec_part_moves_measured(&self, st: &St) -> bool {
         let Some((host, control)) = (st.borrow().host.as_ref()).and_then(|(h, c)| h.upgrade().map(|h| (h, *c))) else {
             return false;
         };
-        let list_plus = matches!(
-            self.engine.object_facts[host.borrow().object as usize].page_type,
-            Some(al_ir::PageType::ListPlus)
+        let facts = &self.engine.object_facts;
+        let card_part = matches!(
+            &facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Other(t)) if t == "cardpart"
         );
-        let unlinked = (page_of(&self.engine(), &host).controls[control].part_link.as_ref())
-            .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
-        let first_move = (host.borrow().calls_after_open.moves())
-            .is_some_and(|m| m.part == 1 && m.host == 0 && m.without_no_writes_or_ok());
+        let host_type = facts[host.borrow().object as usize].page_type.clone();
+        let temporary = self.page_rec(st).borrow().temporary;
+        let source = match page_of(&self.engine(), &host).controls[control].part_link.as_ref() {
+            Some(l) if l.view.is_some() || l.provider.is_some() => false,
+            Some(l) if !l.entries.is_empty() => {
+                card_part
+                    && !temporary
+                    && matches!(host_type, Some(al_ir::PageType::Document))
+                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+            }
+            _ => temporary && matches!(host_type, Some(al_ir::PageType::ListPlus)),
+        };
+        let h = host.borrow();
         st.borrow().host_refill == HostRefill::Done(RefillFrom::MovedRec)
-            && list_plus
-            && host.borrow().test_open_edit()
-            && unlinked
-            && self.page_rec(st).borrow().temporary
+            && h.test_open_edit()
+            && source
+            && h.calls_after_open.moves().is_some()
             && !self.declares_or_ext_declares(st, "onaftergetcurrrecord")
-            && first_move
     }
 
     /// The open read of a part on the row its OnOpenPage left Rec on, as `open_part_on_host_row`. A part without

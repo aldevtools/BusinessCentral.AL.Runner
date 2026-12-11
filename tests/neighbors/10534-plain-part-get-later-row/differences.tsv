@@ -151,6 +151,82 @@ NB534M Order Tests::OpenEdit_ViewListPart_SecondKeyDesc_GetRow5	ASSUMED plain-pa
 # the host's Next and GoToRecord then read it for the host's new row as main does (no probe measured that move yet).
 NB534R Review Tests::OpenEdit_LinkedPart_HostNext_ReadsForB	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
 NB534R Review Tests::OpenEdit_LinkedPart_HostGoToRecord_ReadsForB	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
-# Round 5, HIGH 6: a value typed into a host field whose OnValidate runs is not the plain write probe PR 2164 measured; the
-# close after it is refused (probe PR 2173 measures it). Main read nothing at the close of the part it opened on row 1.
-NB534R Review Tests::OpenEdit_ValidatedHostSetValue_ThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+# Round 5, HIGH 6: a value typed into a host field whose OnValidate runs is not the plain write probe PR 2164 measured; it
+# refuses at the SetValue (probe PR 2173 measured it: the runner's reads of the part there are not BC's). Main read nothing
+# at the close of the part it opened on row 1.
+NB534R Review Tests::OpenEdit_ValidatedHostSetValue_ThenClose_Refused	REFUSED an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on
+# Round 6: probe PR 2173 (src/AfterOpenCalls.al, src/OrderCounts.al), BC's values on each supported major. The host moves,
+# the part's moves, GoToKey and SetValue after the open on the row the part's OnOpenPage left Rec on, and the orders with 0
+# to 21 rows before and after that row, run as BC through the assumption. A custom action and a value whose code runs refuse
+# at the call (the runner's reads of the part there are not BC's), and the tests after them in the codeunit run flagged
+# ran-after-refused-step; Cancel's close refuses as after any call no cell made; a linked part asked by its host's move
+# refuses (BC rereads it on the old row first). The Worksheet host's close after its Next misses BC's U(G) on main's path:
+# the host's own read, not the part's.
+NB534A Call Tests::OpenEdit_CardHost_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardHost_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_CardHost_UpdateFalse_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardHost_UpdateFalse_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_CardPart_NoAsk_PartNextPreviousLast_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_CardPart_NoAsk_PartNextPreviousLast_ThenClose)
+NB534A Call Tests::OpenEdit_DocHost_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_DocHost_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_DocHost_UpdateFalse_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_DocHost_UpdateFalse_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_LinkedCardPart_NoAsk_PartLast_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_LinkedCardPart_NoAsk_PartLast_ThenClose)
+NB534A Call Tests::OpenEdit_Linked_NoAsk_HostGoToRecordB_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_Linked_NoAsk_HostGoToRecordB_ThenClose)
+NB534A Call Tests::OpenEdit_Linked_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_Linked_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_Linked_UpdateFalse_HostGoToRecordB_ThenClose	REFUSED a host move whose read asks the Update of a linked part that opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_Linked_UpdateFalse_HostNext_ThenClose	REFUSED a host move whose read asks the Update of a linked part that opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_NoAsk_HostAction_ThenClose	REFUSED an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_NoAsk_HostCancel_ThenClose	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+NB534A Call Tests::OpenEdit_NoAsk_HostGoToKeyC_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_NoAsk_HostGoToKeyC_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_HostLast_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_NoAsk_HostLast_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_HostNextThenFirst_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_NoAsk_HostNextThenFirst_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_HostNextThenPrevious_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_NoAsk_HostNextThenPrevious_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_HostValidateAsksPart_ThenClose	REFUSED an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_NoAsk_HostValidateMovesPart_ThenClose	REFUSED an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_NoAsk_HostValidateUpdatesHost_ThenClose	REFUSED an action or a validated value on a page whose part opened on the row its OnOpenPage left Rec on
+NB534A Call Tests::OpenEdit_NoAsk_PartGoToKey4_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_NoAsk_PartGoToKey4_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_PartNextThenLast_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_NoAsk_PartNextThenLast_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_PartSetValue_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_NoAsk_PartSetValue_ThenClose)
+NB534A Call Tests::OpenEdit_NoAsk_Row25_PartFirst_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_NoAsk_Row25_PartFirst_ThenClose)
+NB534A Call Tests::OpenEdit_SheetHost_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_SheetHost_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose: the open and the move as BC; the close misses the host's own read after its Next, U(G), on main's path after the open)
+NB534A Call Tests::OpenEdit_TwoParts_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_TwoParts_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_TwoParts_UpdateFalse_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_TwoParts_UpdateFalse_HostNext_ThenClose)
+NB534A Call Tests::OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_UpdateFalse_HostGoToKeyC_ThenClose)
+NB534A Call Tests::OpenEdit_UpdateFalse_HostLast_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_UpdateFalse_HostLast_ThenClose)
+NB534A Call Tests::OpenEdit_UpdateFalse_HostNextThenFirst_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_UpdateFalse_HostNextThenFirst_ThenClose)
+NB534A Call Tests::OpenEdit_UpdateFalse_HostNextThenPrevious_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_UpdateFalse_HostNextThenPrevious_ThenClose)
+NB534A Call Tests::OpenEdit_UpdateFalse_Row25_PartFirst_ThenClose	ASSUMED plain-part-get-later-row,ran-after-refused-step (probe PR 2173 OpenEdit_UpdateFalse_Row25_PartFirst_ThenClose)
+NB534A Call Tests::OpenView_ListPlus_NoAsk_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenView_ListPlus_NoAsk_HostNext_ThenClose)
+NB534A Call Tests::OpenView_ListPlus_UpdateFalse_HostNext_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2173 OpenView_ListPlus_UpdateFalse_HostNext_ThenClose)
+NB534N Count Tests::OpenEdit_CardPart_MarkedOnly_Above1_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_MarkedOnly_Above1_Below0)
+NB534N Count Tests::OpenEdit_CardPart_MarkedOnly_Above21_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_MarkedOnly_Above21_Below21)
+NB534N Count Tests::OpenEdit_CardPart_PrimaryKeyDesc_Above1_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_PrimaryKeyDesc_Above1_Below0)
+NB534N Count Tests::OpenEdit_CardPart_PrimaryKeyDesc_Above21_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_PrimaryKeyDesc_Above21_Below21)
+NB534N Count Tests::OpenEdit_CardPart_SecondKeyAsc_Above1_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_SecondKeyAsc_Above1_Below0)
+NB534N Count Tests::OpenEdit_CardPart_SecondKeyAsc_Above21_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_CardPart_SecondKeyAsc_Above21_Below21)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above19_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above19_Below5)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above1_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above1_Below5)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above20_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above20_Below5)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above21_Below5)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above2_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above2_Below0)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above2_Below1	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above2_Below1)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above2_Below19	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above2_Below19)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above2_Below20	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above2_Below20)
+NB534N Count Tests::OpenEdit_ListPart_MarkedOnly_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_MarkedOnly_Above2_Below21)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above19_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above19_Below5)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above1_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above1_Below5)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above20_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above20_Below5)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above21_Below5)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below0)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below1	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below1)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below19	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below19)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below20	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below20)
+NB534N Count Tests::OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_PrimaryKeyDesc_Above2_Below21)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above19_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above19_Below5)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above1_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above1_Below5)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above20_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above20_Below5)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above21_Below5	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above21_Below5)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above2_Below0	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above2_Below0)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above2_Below1	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above2_Below1)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above2_Below19	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above2_Below19)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above2_Below20	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above2_Below20)
+NB534N Count Tests::OpenEdit_ListPart_SecondKeyAsc_Above2_Below21	ASSUMED plain-part-get-later-row (probe PR 2173 OpenEdit_ListPart_SecondKeyAsc_Above2_Below21)

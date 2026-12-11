@@ -341,8 +341,8 @@ impl Session {
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
-        let plain_write = match (part, call) {
-            (None, TestCall::Write(i)) => self.plain_host_write(&root, i),
+        let plain_write = match call {
+            TestCall::Write(i) => self.plain_write(st, i),
             _ => false,
         };
         let mark = self.write_mark();
@@ -370,10 +370,6 @@ impl Session {
             Self::after_open_call(part.is_some(), call, control, plain_write),
             stepped_up,
         );
-        r.calls_after_open.note_host_method(match (part, call) {
-            (None, TestCall::Page(m)) => Some(m),
-            _ => None,
-        });
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {

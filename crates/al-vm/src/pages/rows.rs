@@ -1738,12 +1738,13 @@ impl Session {
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return unsupported("a move on a list that opened on a moved Rec, off the rows it holds (not pinned)");
         };
-        // The Last of a part opened on the row its OnOpenPage left Rec on, as its first move (`moved_rec_part_first_move`), reads
-        // the row it stands on first when it read another row last, and not the row it lands on again (probe PR 2164
-        // pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose` `last`
-        // `Yes|30|P2;P21;...;P30;`, `next` `No|30|`, `close` empty). Any other move walks as a list's (review of runner PR
-        // 10543, round 5, HIGH 3).
-        let part = how == PageMethod::Last && self.moved_rec_part_first_move(st);
+        // The First and Last of a part opened on the row its OnOpenPage left Rec on, in a state whose moves were measured
+        // (`moved_rec_part_moves_measured`), read the row it stands on first when it read another row last, and not the row
+        // they land on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose`
+        // `last` `Yes|30|P2;P21;...;P30;`; probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose` `last`
+        // `Yes|30|P3;P21;...;P30;`, `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`). Any other
+        // part walks as a list's (review of runner PR 10543, round 5, HIGH 3).
+        let part = matches!(how, PageMethod::First | PageMethod::Last) && self.moved_rec_part_moves_measured(st);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             let before = s.xrec_before_move(st);
             if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {

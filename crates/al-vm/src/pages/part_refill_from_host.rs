@@ -478,7 +478,21 @@ impl Session {
     /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
     /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
-        let parts = host.borrow().parts.clone();
+        let mut parts = host.borrow().parts.clone();
+        // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
+        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`, the same on each
+        // supported major); no cell read two parts of another kind at the close.
+        let refilled = |p: &St| match p.borrow().host_refill {
+            HostRefill::Done(from) => Some(from),
+            _ => None,
+        };
+        if parts
+            .iter()
+            .filter_map(|(_, p)| refilled(p))
+            .all(|f| matches!(f, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove))
+        {
+            parts.reverse();
+        }
         for (_, part) in parts {
             let HostRefill::Done(from) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
