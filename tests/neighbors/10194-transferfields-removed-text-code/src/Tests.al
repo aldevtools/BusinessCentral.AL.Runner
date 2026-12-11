@@ -869,6 +869,108 @@ codeunit 50481 "NRC Neighbors"
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
+    local procedure DelSrc()
+    var Maker: Record "NRC Src";
+    begin
+        Maker.Get('A');
+        Maker.Delete();
+    end;
+
+    local procedure AddSrc()
+    var Maker: Record "NRC Src";
+    begin
+        Maker."No." := 'B'; Maker.Keep := 5; Maker.Insert();
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarCommitGet_ModifiedAfterTheGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); Src.Get('A'); ModSrc(false); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarCommitGet_RenamedAfterTheGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); Src.Get('A'); ModSrc(true); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarCommitGet_DeletedAfterTheGet()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); Src.Get('A'); DelSrc(); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarCommitGet_SecondRowInsertedAfterCommit()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); AddSrc(); Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RowInsertedByGuardedRun()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit();
+        if Codeunit.Run(Codeunit::"NRC Maker") then;
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RowInsertedByGuardedRunAlone()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        if Codeunit.Run(Codeunit::"NRC Maker") then;
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_TargetFilledByAssignment()
+    var Tgt2: Record "NRC T11 C5"; Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Tgt2."No." := 'T'; Tgt := Tgt2;
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_FromEarlierTest_1Insert()
+    begin
+        MakeSrc();
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_FromEarlierTest_2Get()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
     [Test]
     procedure Code10_IntoCode5_TemporaryTarget()
     var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5" temporary;
@@ -977,5 +1079,15 @@ codeunit 50481 "NRC Neighbors"
         Tgt.F := 'KEEP';
         Tgt.TransferFields(Src);
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+}
+
+codeunit 50482 "NRC Maker"
+{
+    trigger OnRun()
+    var Maker: Record "NRC Src";
+    begin
+        Maker.DeleteAll();
+        Maker."No." := 'A'; Maker.Keep := 5; Maker.Insert();
     end;
 }

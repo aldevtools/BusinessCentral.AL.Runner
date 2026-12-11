@@ -16,7 +16,7 @@ use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{
-    AppRel, Layout, MoveState, ReadFacts, Rows, TransferApps, enum_facts, removed_pair_measured,
+    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
 };
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
@@ -1782,11 +1782,7 @@ impl Session {
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
         let state = MoveState {
-            rows: Rows::of(
-                &cx.src.borrow(),
-                &cx.rec.borrow(),
-                &ReadFacts::of(&self.tx, &cx.src.borrow()),
-            ),
+            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx),
             target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
         };
         if let Some(entry) =
