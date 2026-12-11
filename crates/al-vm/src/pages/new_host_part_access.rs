@@ -632,7 +632,8 @@ impl Session {
     /// Multi_LinesTwo_Lines_Two, Multi_LinesTen_Lines_Ten, Multi_LinesTyped_Lines_Typed: one, two, three and ten fields,
     /// `[H.OnInsert:/;]` at the line part's first Visible(); al-runner PR 10508 review round 9 H2). Round 6 measures the
     /// bounds together: three ten-field CardParts (Multi_LinesThreeTen_*, Multi_ThreeTenLines_*), and the typed CardPart
-    /// beside the ten- and two-field ones or two more typed ones (Multi_TypedMix_*, Multi_Typed3Lines_*; round 10 MED 1).
+    /// beside the ten- and two-field ones or two more typed ones (Multi_TypedMix_*, Multi_Typed3Lines_*; round 10 MED 1);
+    /// round 7 three ten-field CardParts that each mix the four types (Multi_LinesMixTen_*, Multi_MixTenLines_*; round 11).
     fn no_source_sibling_is(&self, part: &St) -> bool {
         if self.has_source(part) || !self.page_declares_within(part, &[], &[]) {
             return false;
@@ -665,7 +666,7 @@ impl Session {
 /// Multi_LinesThree_Lines_Info_Empty_Two, Multi_LinesThree_Two_Lines; three ten-field CardParts, Multi_LinesThreeTen_*).
 const MEASURED_NO_SOURCE_SIBLINGS: usize = 3;
 /// The most fields of a CardPart without a SourceTable beside the line part that corpus PR 2162 measures
-/// (Multi_LinesTen_Lines_Ten; three of them together, Multi_ThreeTenLines_*).
+/// (Multi_LinesTen_Lines_Ten; three of them together, Multi_ThreeTenLines_*, also mixing the four types, Multi_MixTenLines_*).
 const MEASURED_SIBLING_FIELDS: usize = 10;
 
 /// `(factbox, view)` for a part control without a link that is plain: no SubPageLink or Provider, no trigger, and no property

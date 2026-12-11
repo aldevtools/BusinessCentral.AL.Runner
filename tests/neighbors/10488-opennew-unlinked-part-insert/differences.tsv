@@ -160,6 +160,7 @@ NB NUT NoSourceSiblingBounds::ElevenFieldSibling_LinesVisible	REFUSED Visible() 
 
 # Review round 13 (Codex round 10, MED 1): the bounds together. Corpus PR 2162 round 6 measures the line part next to
 # three ten-field CardParts and next to the typed CardParts, declared before and after it, read line part first and last.
-# The head inserts where BC does; main does not insert.
-NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_LinesThreeTen_Lines_Tens, Multi_TypedMix_Lines_Rest)
-NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesLast	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_ThreeTenLines_Tens_Lines, Multi_TypedMix_Rest_Lines)
+# Round 7 (review round 14, Codex round 11, MED 1) measures the neighbor's own shape: three ten-field CardParts that each
+# mix Text, Integer, Boolean and Date. The head inserts where BC does; main does not insert.
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Lines_Mixes)
+NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesLast	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Mixes_Lines)

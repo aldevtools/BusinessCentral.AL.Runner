@@ -5543,16 +5543,16 @@ page 79788 "NB NU NoSource Combo ListPlus"
                 field(Name; Rec.Name) { ApplicationArea = All; }
             }
             part(TenA; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
-            part(Lines; "NB NU Lines") { ApplicationArea = All; }
             part(TenB; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
             part(TenC; "NB NU NoSource Ten Mixed Part") { ApplicationArea = All; }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
         }
     }
 }
 
-// Review round 13 (Codex round 10, MED 1): three CardParts of ten fields each, of all four measured types, one declared
-// before the line part and two after it. Corpus PR 2162 round 6 measures these bounds together (Multi_LinesThreeTen_*,
-// Multi_ThreeTenLines_*, Multi_TypedMix_*, Multi_Typed3Lines_*).
+// Review rounds 13 and 14 (Codex rounds 10 and 11, MED 1): three CardParts of ten fields each that mix all four measured
+// types, declared before the line part, read line part first and last. Corpus PR 2162 round 7 measures this shape
+// (Multi_MixTenLines_Lines_Mixes, Multi_MixTenLines_Mixes_Lines).
 codeunit 79789 "NB NUT NoSourceSiblingCombos"
 {
     Subtype = Test;
