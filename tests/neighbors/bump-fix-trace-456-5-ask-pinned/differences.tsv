@@ -1,0 +1,4 @@
+# key	entry
+NB5 Ask Tests::FirstInsertStatements	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:432, :439 plain first = 1)
+NB5 Ask Tests::FirstInsertWithInsertTriggerAtLeastTwo	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:439 gt first >= 2); main passed flagged after a refused step
+NB5 Ask Tests::AutoIncrementLoopSum	ASSUMED sql-autoincrement-insert-cost,sql-read-cost-unmeasured-shape (the sum 11/5 of corpus:"LT SZ Sql Budget"/TW_FindFirstOrInsert_Counts, SkSqlBudget.al:600-625, is PINNED with the ask)

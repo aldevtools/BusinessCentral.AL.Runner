@@ -23,11 +23,11 @@
 //! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
 //! `write_raises_no_global_event`.
 
-use crate::Session;
 use crate::dispatch::EventCall;
 use crate::records::Rec;
+use crate::Session;
 use al_builtins::describe::Describe;
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::{unsupported, Signal};
 use al_builtins::value::Value;
 use al_data::TableDef;
 
@@ -79,7 +79,11 @@ impl Session {
     /// the raise watch, when one runs (raise_watch.rs).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.raise_watch_boundary(Some(call.event));
-        let m = self.sql.mute_begin(self.calls_made, call.event == SETUP_ASK);
+        let m = self.sql.mute_begin(
+            self.calls_made,
+            call.event == SETUP_ASK,
+            self.test_permissions_disabled(),
+        );
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         self.raise_watch_boundary(None);

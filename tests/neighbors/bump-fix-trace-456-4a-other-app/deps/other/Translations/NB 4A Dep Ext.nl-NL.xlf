@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="nl-NL" original="NB 4A Dep Ext">
+    <body>
+      <group id="body">
+        <trans-unit id="Codeunit 1 - NamedType 2" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lg</source>
+          <target>Mn</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit X - NamedType Y</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
