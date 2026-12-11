@@ -341,9 +341,9 @@ impl Session {
 
     /// GoToKey on a relation lookup page of a List with a row of the table of cells, to a row of its window:
     /// - a row with `GotoAfterChange::Snapshot` (the plain page: two and three rows, OpenEdit and OpenView) moves to the row the
-    ///   window kept at the open, also when the handler changed, inserted or deleted a related row since (corpus-pr2114:"CEM Lookup
-    ///   Bare More Tests" `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`; "CEM Lookup Bare
-    ///   Draft Tests" `ListField_Lookup_Rows2HandlerPicksC2Ok_Row*`, `ListFieldOpenView_Lookup_Rows{2,3}HandlerPicksC2Ok_Row*`); the
+    ///   window kept at the open, also when the handler changed, inserted or deleted a related row since
+    ///   (corpus-pr2114:"CEM Lookup Bare More Tests" `ListField_Lookup_HandlerPicksC2Ok_Row*`, `ListFieldHolds_Lookup_HandlerPicksC2Ok_Row*`;
+    ///   "CEM Lookup Bare Draft Tests" `ListField_Lookup_Rows2HandlerPicksC2Ok_Row*`, `ListFieldOpenView_Lookup_Rows{2,3}HandlerPicksC2Ok_Row*`); the
     ///   plain rows without a GoToKey mode take the earlier GoToKey (`Earlier`);
     /// - on every other page the view must still be the snapshot, else the move refuses (no cell measures it); a page whose open
     ///   deferred its reads then moves to the row of the window and reads nothing and runs no trigger

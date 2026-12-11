@@ -129,8 +129,8 @@ impl Session {
         std::mem::take(&mut s.relation_draft_picked) && s.draft
     }
 
-    /// An AL error out of the close that stores such a draft row (OnInsertRecord raised) comes out as TestWrapped (corpus-pr2114:"CEM
-    /// Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`).
+    /// An AL error out of the close that stores such a draft row (OnInsertRecord raised) comes out as TestWrapped
+    /// (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerOkFirstRow_NoError`).
     pub(super) fn relation_draft_save_error(picked: bool, e: Signal) -> Signal {
         match e {
             Signal::Error(mut x) if picked && x.code == "Dialog" => {
@@ -154,8 +154,8 @@ impl Session {
         };
         match owner {
             Some(st) if Self::pinned_origin(related).is_some() => match self.save_row(&st) {
-                // An AL error of OnInsertRecord comes out of the lookup as TestValidation, the draft not stored (corpus-pr2114:"CEM
-                // Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
+                // An AL error of OnInsertRecord comes out of the lookup as TestValidation, the draft not stored
+                // (corpus-pr2114:"CEM Lookup Bare Draft Tests" `ListFieldBareNewRowInsErr_Lookup_Rows3HandlerCancel_NoError`).
                 Err(Signal::Error(mut e)) if e.code == "Dialog" => {
                     e.code = "TestValidation".into();
                     related.borrow_mut().relation_draft_error = Some(Signal::Error(e));
