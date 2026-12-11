@@ -133,11 +133,11 @@ impl Session {
 
     /// Rec's buffer holds its row as stored (found again on a copy), every field equal, FlowFields, FlowFilters and
     /// system fields too: what every source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer,
-    /// false)` from a record on the same stored row (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715
-    /// RealList_OpenView_CopyNoShareFirstRow). A buffer that differs in any field is not served: one changed since (a
-    /// field assigned, a FlowField calculated), a stale one, a primary key assigned with no read, and also the
-    /// SystemRowVersion a `Copy(Buffer, false)` brings in from another temporary store (:778
-    /// List_OpenView_CopyNoShareFirstRow, measured `=>`), which this state cannot tell from an assigned or stale one.
+    /// false)` (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715 RealList_OpenView_CopyNoShareFirstRow).
+    /// One difference is measured: on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in
+    /// from another temporary store (:778 List_OpenView_CopyNoShareFirstRow), while the buffer still holds exactly that
+    /// value (`RecordState::copied_row_version`). A stale or assigned SystemRowVersion, a buffer changed since (a field
+    /// assigned, a FlowField calculated), or a primary key assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -147,8 +147,16 @@ impl Session {
         ) {
             return Ok(false);
         }
-        let same = Self::same_values(&probe.borrow().fields, &rec.borrow().fields);
-        Ok(same)
+        let table = self.table(rec)?;
+        let (stored, buffer) = (probe.borrow(), rec.borrow());
+        // The SystemRowVersion a Copy without sharing brought in from another temporary store, still held unchanged.
+        let carried = buffer.temporary
+            && buffer.copied_row_version.is_some()
+            && crate::stale_rename::row_version(&table, &buffer.fields) == buffer.copied_row_version;
+        Ok(table.fields.iter().enumerate().all(|(i, f)| {
+            (carried && f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
+                || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
+        }))
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by

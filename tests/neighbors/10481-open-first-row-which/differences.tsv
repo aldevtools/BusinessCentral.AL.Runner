@@ -32,3 +32,4 @@ NB OFR Tests::RealList_OpenView_CopyNoShare_Measured	ASSUMED onopenpage-first-ro
 NB OFR Tests::ExtPartHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2141 HostTwoParts_OpenView_SecondPartExtensionWritesFlag)
 NB OFR Tests::FlagPartHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2141 HostTwoParts_OpenView_SecondPartWritesFlag)
 NB OFR Tests::ThreePartsHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2141 HostThreeParts_OpenView_PartFirstRow)
+NB OFR Tests::List_OpenView_CopyNoShare_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2141 List_OpenView_CopyNoShareFirstRow)
