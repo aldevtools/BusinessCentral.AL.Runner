@@ -502,6 +502,7 @@ impl Session {
         crate::StorageSet::new(
             self.storage_kinds_differ(start),
             crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+            crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
         )
     }
 

@@ -73,6 +73,11 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
             // (al-testrun `discovery.rs` `unpinned_reach`; CLAUDE.md rule 4), also its methods that make none. A refusal is no wrong
             // value; the probe app is not in the Linux legs, so no baseline list holds these cases.
             (_, Outcome::NotRun(why)) if why.contains("ran the OnRun trigger of codeunit 55870") => {}
+            // The cells of DiscoveryOnRunProbe.al (codeunits 61323 to 61329, corpus:"LT DO Cell A" and its siblings) write a key or a sequence
+            // in their OnRun, and their own test methods read it through a method that names no slot (`Contains`, `Exists`), or the
+            // shared one: the unpinned reach refuses them. The other codeunits of the app, which name other keys, run (61309 S1-S6).
+            (_, Outcome::NotRun(why))
+                if (61323..=61329).any(|id| why.contains(&format!("ran the OnRun trigger of codeunit {id},"))) => {}
             // BC's text is the message of the AL `Error` the fixture raises; ours is the same.
             // The AutoIncrement counter of the probe table (61309 S4) is the Entry No. the oracle run's database had reached
             // (4: the earlier probe runs advanced it, and AutoIncrement is never rolled back); ours starts at 1. Only that

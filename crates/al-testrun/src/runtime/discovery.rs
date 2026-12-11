@@ -364,7 +364,7 @@ pub(super) fn refuse_after_pass(
 /// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
 /// session language or WorkDate) and its run made a call that reads what changed: an IsolatedStorage call, or a NumberSequence call
-/// that named a changed sequence (`Scratch::storage_calls`, `sequence_calls`, as `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
+/// that named a changed sequence, or a Get or Set that named a changed isolated storage slot (`Scratch::storage_calls`, `sequence_calls`, `isolated_calls`, as `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
 /// reach opens tables through a RecordRef or is partly unknown, one its run read (`read`, measured: every record
 /// operation, FlowField, query and TableRelation read, `Scratch::read_tables`; a part of the reach that is not compiled
@@ -384,7 +384,7 @@ fn unpinned_reach(
     }
     if let Some((_, id, _, _)) = session
         .iter()
-        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls))
+        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls, &run.isolated_calls))
     {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"

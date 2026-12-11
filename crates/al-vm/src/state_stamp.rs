@@ -58,7 +58,8 @@ impl StateStamp {
         if !keys.is_empty() {
             kinds = kinds.with(crate::StorageKind::Sequences);
         }
-        crate::StorageSet::new(kinds, crate::SeqScope::Keys(keys))
+        let iso = crate::storage_kind::iso_slots_differ(&self.isolated_storage, &later.isolated_storage);
+        crate::StorageSet::new(kinds, crate::SeqScope::Keys(keys), iso)
     }
 
     /// The first kind of state that differs between `self` and `later`, for a reason text.

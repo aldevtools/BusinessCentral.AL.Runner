@@ -1,3 +1,5 @@
 # key	entry
 G8 Order Tests::ThreeApps_OneEach_ByAppId	PINNED corpus:"RPT Order Rule Tests"/OrderRule_OnPreReportTriggers apps E, B, D, F in app id order, whatever names and object ids
 G8 Order Tests::TwoApps_NamesAgainstIds_ByAppId	PINNED corpus:"RPT Order Rule Tests"/OrderRule_OnPreReportTriggers app id order wins over the app names (names are irrelevant in the pin)
+G8 Order Tests::TwoApps_SeveralInOne_NamesAgainstIds	ASSUMED report-ext-independent-app-order (corpus PR 2134)
+G8 Order Tests::TwoApps_SeveralInOne_NamesAgree	ASSUMED report-ext-independent-app-order (corpus PR 2134)

@@ -446,7 +446,7 @@ alone = true
         let v = f.versions.iter().find(|v| v.major == 28).unwrap();
         assert!(v.suites[0].alone);
         assert!(
-            !OracleFile::parse(&format!("{TOML}"))
+            !OracleFile::parse(TOML)
                 .unwrap()
                 .versions
                 .iter()

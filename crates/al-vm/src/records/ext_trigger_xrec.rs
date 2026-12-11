@@ -176,7 +176,9 @@ pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnI
 
 /// Whether `why` is a mark of this module.
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
+    ExtXrecMiss::is_mark(why)
+        || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+        || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,

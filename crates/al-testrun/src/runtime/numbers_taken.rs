@@ -128,5 +128,6 @@ fn any_sequence() -> al_vm::StorageSet {
     al_vm::StorageSet {
         kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
         seq: al_vm::SeqScope::Any,
+        iso: Default::default(),
     }
 }

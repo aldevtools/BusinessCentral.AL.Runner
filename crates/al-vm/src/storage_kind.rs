@@ -105,10 +105,54 @@ impl SeqScope {
             SeqScope::Keys(k) => !k.is_disjoint(calls),
         }
     }
+
+    /// Whether a call that named `calls` reads a key of the scope; a call that named any key reads them all.
+    pub fn reads_scope(&self, calls: &SeqScope) -> bool {
+        match calls {
+            SeqScope::Any => !self.is_none(),
+            SeqScope::Keys(k) => self.reads(k),
+        }
+    }
+
+    /// No key at all (not even "any").
+    fn is_none(&self) -> bool {
+        matches!(self, SeqScope::Keys(k) if k.is_empty())
+    }
 }
 
-/// What a carry changed of the two stores: the kinds, and of the number sequences which ones ([`SeqScope`]). A run counts
-/// as reading it when a call of a changed kind named a changed sequence (an IsolatedStorage call needs no name).
+/// Which isolated storage slots (scope, key) a carry changed, or which a run named: a `Get` or `Set` reads only the slot it
+/// names, so a run that named none of the changed slots saw what the start holds. Pinned by corpus:"LT AC IsoStorage IsoLevel"
+/// (session-system/ACIsolatedStorageIsolation.al:21-24 and 51-72, 119-124 and 151: a Get of another key or of the
+/// same key in another scope finds nothing, and a Set of other slots leaves a slot's value). Keys compare as
+/// [`iso_slot`] writes them. Any other method names no slot: it counts as [`SeqScope::Any`].
+pub type IsoScope = SeqScope;
+
+/// The slot a call of `scope` and `key` names: the key without trailing spaces and in lower case (the runtime matches a key
+/// without its trailing spaces, `isolated_storage_reads.rs` `trailing_twin`; the case rule is not measured, so a key that
+/// differs in case alone still names the slot).
+pub fn iso_slot(scope: &str, key: &str) -> (String, String) {
+    (scope.to_string(), key.trim_end_matches(' ').to_lowercase())
+}
+
+/// The slots whose entry differs between two states of the isolated storage: added, removed or changed. Both sides are
+/// the store's `(scope, key) -> entry` pairs; the slots come back as [`iso_slot`] writes them.
+pub fn iso_slots_differ<'a, V: PartialEq + 'a>(
+    before: impl IntoIterator<Item = (&'a (String, String), &'a V)>,
+    after: impl IntoIterator<Item = (&'a (String, String), &'a V)>,
+) -> IsoScope {
+    let before: std::collections::BTreeMap<_, _> = before.into_iter().collect();
+    let after: std::collections::BTreeMap<_, _> = after.into_iter().collect();
+    let slots = before
+        .keys()
+        .chain(after.keys())
+        .filter(|k| before.get(*k) != after.get(*k))
+        .map(|(scope, key)| iso_slot(scope, key))
+        .collect();
+    SeqScope::Keys(slots)
+}
+
+/// What a carry changed of the two stores: the kinds, and which sequences ([`SeqScope`]) and isolated storage slots ([`IsoScope`]). A run counts
+/// as reading it when a call of a changed kind named a changed sequence (an IsolatedStorage call that named a changed slot, or any slot).
 /// Owner: this file.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StorageSet {
@@ -116,6 +160,8 @@ pub struct StorageSet {
     pub kinds: StorageKinds,
     /// The sequences changed, when `kinds` holds the sequences.
     pub seq: SeqScope,
+    /// The isolated storage slots changed, when `kinds` holds the isolated storage.
+    pub iso: IsoScope,
 }
 
 impl StorageSet {
@@ -124,12 +170,14 @@ impl StorageSet {
         StorageSet {
             kinds: StorageKinds::ALL,
             seq: SeqScope::Any,
+            iso: IsoScope::Any,
         }
     }
 
-    /// The change of a session: the stores and sequences that differ from `start` (`Session::storage_set_differ`).
-    pub fn new(kinds: StorageKinds, seq: SeqScope) -> StorageSet {
-        StorageSet { kinds, seq }
+    /// The change of a session: the stores, sequences and isolated storage slots that differ from `start`
+    /// (`Session::storage_set_differ`).
+    pub fn new(kinds: StorageKinds, seq: SeqScope, iso: IsoScope) -> StorageSet {
+        StorageSet { kinds, seq, iso }
     }
 
     /// Nothing changed.
@@ -141,12 +189,51 @@ impl StorageSet {
     pub fn merge(&mut self, other: &StorageSet) {
         self.kinds |= other.kinds;
         self.seq.merge(&other.seq);
+        self.iso.merge(&other.iso);
     }
 
-    /// Whether a run that made the calls of `kinds` and named `sequences` read what is in the set.
-    pub fn read_by(&self, kinds: StorageKinds, sequences: &std::collections::BTreeSet<(String, String)>) -> bool {
+    /// Whether a run that made the calls of `kinds`, named `sequences` and the isolated storage slots `slots` read what is
+    /// in the set.
+    pub fn read_by(
+        &self,
+        kinds: StorageKinds,
+        sequences: &std::collections::BTreeSet<(String, String)>,
+        slots: &IsoScope,
+    ) -> bool {
         let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
-        (self.kinds.contains(iso) && kinds.contains(iso))
+        (self.kinds.contains(iso) && kinds.contains(iso) && self.iso.reads_scope(slots))
             || (self.kinds.contains(seq) && kinds.contains(seq) && self.seq.reads(sequences))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The slots that differ are the added, removed and changed ones, as [`iso_slot`] writes them; a slot that holds what
+    /// it held is not among them.
+    #[test]
+    fn iso_slots_differ_names_added_removed_and_changed_slots_loosely() {
+        let k = |s: &str, n: &str| (s.to_string(), n.to_string());
+        let before = [(k("a", "Same"), 1), (k("a", "Gone"), 1), (k("a", "Chg"), 1)];
+        let after = [(k("a", "Same"), 1), (k("a", "Chg"), 2), (k("a", "New  "), 1)];
+        let got = iso_slots_differ(before.iter().map(|(k, v)| (k, v)), after.iter().map(|(k, v)| (k, v)));
+        let want = SeqScope::Keys([k("a", "gone"), k("a", "chg"), k("a", "new")].into());
+        assert_eq!(got, want);
+    }
+
+    /// A call that named a key reads a changed slot only by that slot; one that named none reads any.
+    #[test]
+    fn a_named_call_reads_only_its_slot() {
+        let k = |n: &str| ("a".to_string(), n.to_string());
+        let set = StorageSet::new(
+            StorageKinds::only(StorageKind::IsolatedStorage),
+            SeqScope::default(),
+            SeqScope::Keys([k("x")].into()),
+        );
+        let (calls, none) = (StorageKinds::only(StorageKind::IsolatedStorage), Default::default());
+        assert!(set.read_by(calls, &none, &SeqScope::Keys([k("x")].into())));
+        assert!(!set.read_by(calls, &none, &SeqScope::Keys([k("y")].into())));
+        assert!(set.read_by(calls, &none, &SeqScope::Any));
     }
 }

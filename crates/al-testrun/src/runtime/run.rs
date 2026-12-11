@@ -1769,6 +1769,7 @@ fn ended(
     }
     scratch.storage_calls = session.storage_calls();
     scratch.sequence_calls.clone_from(session.sequence_calls());
+    scratch.isolated_calls.clone_from(session.isolated_calls());
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)

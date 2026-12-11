@@ -76,7 +76,7 @@ impl<'c> After<'c> {
     fn read_by(&self, set: &al_vm::StorageSet, r: &UnitResult) -> bool {
         r.result
             .as_ref()
-            .is_ok_and(|done| set.read_by(done.5.storage_calls, &done.5.sequence_calls))
+            .is_ok_and(|done| set.read_by(done.5.storage_calls, &done.5.sequence_calls, &done.5.isolated_calls))
     }
 
     /// Whether run `r` read what the carry left: a table it left rows in, or the storage it changed.
@@ -287,6 +287,7 @@ mod tests {
             carry.storage = al_vm::StorageSet {
                 kinds: changed,
                 seq: al_vm::SeqScope::Any,
+                iso: al_vm::IsoScope::Any,
             };
             carry.unpinned = carry.storage.clone();
             carry.storage_why = Some("why".into());
@@ -333,6 +334,7 @@ mod tests {
         carry.storage = al_vm::StorageSet {
             kinds: StorageKinds::only(StorageKind::Sequences),
             seq: al_vm::SeqScope::Keys([key("CRONUS", "SQFI-FCMCP")].into()),
+            iso: Default::default(),
         };
         carry.unpinned = carry.storage.clone();
         carry.storage_why = Some("why".into());
@@ -354,6 +356,44 @@ mod tests {
         assert!(!refused(&[]), "no named call");
     }
 
+    /// A carry of named isolated storage slots refuses only a run whose Get or Set named one of them, or whose call named
+    /// no slot (corpus:"LT AC IsoStorage IsoLevel", `storage_kind::IsoScope`).
+    #[test]
+    fn a_carry_of_named_isolated_storage_slots_refuses_only_a_call_that_names_one() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let slot = |s: &str, k: &str| (s.to_string(), k.to_string());
+        let mut carry = Carried::nothing();
+        carry.storage = al_vm::StorageSet {
+            kinds: StorageKinds::only(StorageKind::IsolatedStorage),
+            seq: Default::default(),
+            iso: al_vm::IsoScope::Keys([slot("app1", "ltdokey1")].into()),
+        };
+        carry.unpinned = carry.storage.clone();
+        carry.storage_why = Some("why".into());
+        let after = After::new(&engine, &l, &carry, o, 1);
+        let refused = |calls: al_vm::IsoScope| {
+            let mut r = run(o, StorageKinds::only(StorageKind::IsolatedStorage), None);
+            if let Ok(done) = r.result.as_mut() {
+                done.5.isolated_calls = calls;
+            }
+            after.refusal(&r).is_some()
+        };
+        let keys = |v: &[(&str, &str)]| al_vm::IsoScope::Keys(v.iter().map(|(s, k)| slot(s, k)).collect());
+        assert!(refused(keys(&[("app1", "ltdokey1")])), "the carried slot");
+        assert!(
+            refused(keys(&[("app1", "other"), ("app1", "ltdokey1")])),
+            "among others"
+        );
+        assert!(refused(al_vm::IsoScope::Any), "a call that names no slot");
+        assert!(!refused(keys(&[("app1", "other")])), "another key");
+        assert!(
+            !refused(keys(&[("app1:company:C", "ltdokey1")])),
+            "the same key in another scope"
+        );
+        assert!(!refused(keys(&[])), "no named call");
+    }
+
     /// A link of a carry changed isolated storage, pinned (an OnRun's, no reason), and a later link changed sequences with a
     /// reason: a run that called only IsolatedStorage read what the pinned link left, and is not refused for the reason
     /// of the other (corpus SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P" after an OnRun that wrote isolated storage).
@@ -363,10 +403,12 @@ mod tests {
         let o = oi(&l, "Nothing");
         let mut onrun = Carried::nothing();
         onrun.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
+        onrun.storage.iso = al_vm::IsoScope::Any;
         let mut setup = Carried::nothing();
         setup.storage = al_vm::StorageSet {
             kinds: StorageKinds::only(StorageKind::Sequences),
             seq: al_vm::SeqScope::Keys([("".to_string(), "SQFI-F".to_string())].into()),
+            iso: Default::default(),
         };
         setup.unpinned = setup.storage.clone();
         setup.storage_why = Some("why".into());

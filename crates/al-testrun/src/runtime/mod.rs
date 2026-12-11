@@ -859,6 +859,8 @@ pub(crate) struct Scratch {
     storage_calls: al_vm::StorageKinds,
     /// The sequences those calls named (al-vm `Session::sequence_calls`; `carry_after.rs` `After::read_storage`).
     sequence_calls: std::collections::BTreeSet<(String, String)>,
+    /// The isolated storage slots those calls named (al-vm `Session::isolated_calls`).
+    isolated_calls: al_vm::IsoScope,
     /// Runner 130450 runs the codeunit and its `OnRun` can write: what OnRun left reaches the later codeunits
     /// (`corpus.rs` `onrun_writes`; run.rs sets CARRIED).
     onrun_carry: bool,
@@ -974,6 +976,7 @@ impl Scratch {
             leak_hits: Default::default(),
             storage_calls: al_vm::StorageKinds::NONE,
             sequence_calls: Default::default(),
+            isolated_calls: Default::default(),
             onrun_carry: Default::default(),
             driver: Default::default(),
             read_tables: Default::default(),
