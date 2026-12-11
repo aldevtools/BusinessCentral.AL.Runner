@@ -5162,3 +5162,82 @@ codeunit 79774 "NB NUT NoSourcePart"
         P.Close();
     end;
 }
+
+page 79775 "NB NU NoSource Empty Part"
+{
+    PageType = ListPart;
+    UsageCategory = None;
+}
+
+page 79776 "NB NU NoSource Two ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Empty; "NB NU NoSource Empty Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+// Review round 10 (Codex round 7): the line part next to a part page without a SourceTable (H1, corpus PR 2162
+// TwoParts_Empty_ListPlus_LinesFirst_PartVisible: the line part's Visible() inserts the host, the other part's then
+// nothing), and the first calls on a part page without a SourceTable that corpus PR 2162 does not measure (its cells
+// measure Visible() of the part and Value() of a field).
+codeunit 79777 "NB NUT NoSourceTwoParts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure TwoParts_EmptySibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Two ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Empty.Visible();
+        Lib.CheckLog('[]');
+        Lib.CheckHosts(1);
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_NoSourcePart_PartEditable()
+    var
+        P: TestPage "NB NU NoSource Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Editable();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+
+    [Test]
+    procedure Card_NoSourcePart_ControlVisible()
+    var
+        P: TestPage "NB NU NoSource Card";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Info.Visible();
+        Lib.CheckHosts(0);
+        P.Close();
+    end;
+}
