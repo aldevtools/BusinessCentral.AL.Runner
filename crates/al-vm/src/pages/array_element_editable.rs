@@ -17,14 +17,16 @@
 //!   `*_SourceCardEmpty`, `*_InsertListEmpty`, `*_CardHost_InsertListPartEmpty`, `*_InsertCardEmpty`), or a row not stored
 //!   yet: the line a New() call started on a List and on a ListPart by OpenEdit (`OpenEdit_InsertList_NewLine`,
 //!   `OpenEdit_CardHost_InsertListPartNewLine`), a Card's new record after New() by OpenEdit (`OpenEdit_InsertCard_New`) and
-//!   the unsaved record of OpenNew of a Card over a table (`OpenNew_InsertCard`); not the new line reached by Next() or left
-//!   by a filter, not in a page that says `Editable = false`;
+//!   the unsaved record of OpenNew of a Card over a table (`OpenNew_InsertCard`); the empty-table cells read the new line the
+//!   open itself landed on, the table still empty (`NewLineEntry::OpenOverEmptyTable`). Not a new line reached later by
+//!   `Next()` or left by a filter, also not after an earlier `New()` (`NewLineEntry`), not in a page that says
+//!   `Editable = false`;
 //! - the route: the test's own OpenEdit or OpenView of that Card or List, or its OpenNew of a Card, its mode not switched
 //!   since, not in lookup mode;
-//! - the part control: directly in the host's area (no group around it), no property but ApplicationArea, Editable, Enabled
-//!   (`part_field_gate`'s: `*_PartControlEnabledLit`, `*_PartControlEnabledVar`) and a Visible expression, false or true
-//!   (`*_PartControlHiddenVar`, `*_PartControlShownVar`; `Visible = false` hides the part from the TestPage,
-//!   `*_PartControlHiddenLit`); no SubPageLink, SubPageView or Provider;
+//! - the part control: directly in the host's `area(Content)` (no group around it, not in `area(FactBoxes)`), no property
+//!   but ApplicationArea, Editable, Enabled (`part_field_gate`'s: `*_PartControlEnabledLit`, `*_PartControlEnabledVar`) and
+//!   a Visible expression, false or true (`*_PartControlHiddenVar`, `*_PartControlShownVar`; `Visible = false` hides the
+//!   part from the TestPage, `*_PartControlHiddenLit`); no SubPageLink, SubPageView or Provider;
 //! - page code: no `CurrPage.Editable` assignment (in OnInit, a part's included, in OnOpenPage, after the open), except
 //!   `CurrPage.Editable(false)` in OnOpenPage of a Card that is no part (`*_CurrPageEditableFalseCard`); no page extension of
 //!   the page or its host.
@@ -37,6 +39,22 @@
 //! a part of a part, a CardPart's new record and a new row by OpenView refuse.
 
 use super::*;
+
+/// How a page came onto the line not stored yet it stands on (`PageState::new_line_entry`). Each entry to such a line sets
+/// it, so it describes the current line, not an earlier one (`new_by_call` stays set after the page moves off the line).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum NewLineEntry {
+    /// No such line since the page opened.
+    #[default]
+    None,
+    /// `start_draft`: a `New()` call, OpenNew's record, a filter on a page opened by OpenNew.
+    Started,
+    /// The open of a top-level page landed on it, the page's own or one of its parts', over a source table that held no row
+    /// (`note_open_new_line_landings`).
+    OpenOverEmptyTable,
+    /// Any other landing: a move (`Next()`), a filter, a refresh, the open over a view a filter left empty.
+    Moved,
+}
 
 /// What `control_editable` does with a control.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -92,10 +110,13 @@ impl Session {
         }
         let draft = st.borrow().draft;
         // A row not stored yet is measured as the line a `New()` call started (`*_NewLine`, `OpenEdit_InsertCard_New`), as the
-        // new line of a page over an empty table (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`) and as
-        // OpenNew's record (`OpenNew_InsertCard`); `Next()` onto the new line, a filter that leaves no row and a saved OpenNew
-        // record are not.
-        let new_line_measured = !draft || st.borrow().new_by_call || self.source_table_empty(st);
+        // new line the open landed on over an empty table, still empty (`OpenEdit_InsertListEmpty`,
+        // `OpenEdit_CardHost_InsertListPartEmpty`), and as OpenNew's record (`OpenNew_InsertCard`). A new line reached later
+        // (`Next()`, a filter, also after an earlier `New()` or over an empty table) and a saved OpenNew record are not.
+        let entry = st.borrow().new_line_entry;
+        let new_line_measured = !draft
+            || entry == NewLineEntry::Started
+            || (entry == NewLineEntry::OpenOverEmptyTable && self.source_table_empty(st));
         match host {
             Some((Some(host), part)) => {
                 let host_type = facts[host.borrow().object as usize].page_type_lower();
@@ -131,6 +152,18 @@ impl Session {
         }
     }
 
+    /// At the end of the open of top-level page `st` (`open_page`): a landing on the new line during the open, of the page or of
+    /// one of its parts (a part lands as its host opens, `sync_parts_at_list_open`), was the open's own. Only one over a source
+    /// table that holds no row is measured (`NewLineEntry::OpenOverEmptyTable`).
+    pub(super) fn note_open_new_line_landings(&self, st: &St) {
+        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, part)| part.clone()).collect();
+        for page in std::iter::once(st.clone()).chain(parts) {
+            if page.borrow().new_line_entry == NewLineEntry::Moved && self.source_table_empty(&page) {
+                page.borrow_mut().new_line_entry = NewLineEntry::OpenOverEmptyTable;
+            }
+        }
+    }
+
     /// The page's source table, not temporary, holds no row at all, whatever the page's filters (the `*Empty` cells empty the
     /// table); a filter that leaves no row of a table that has some is not measured.
     fn source_table_empty(&self, st: &St) -> bool {
@@ -157,7 +190,8 @@ impl Session {
                 || (open_page_false && s.open_editable == OpenEditable::InOpenPage(false)))
     }
 
-    /// The host's part control `part` is as the cells have it: directly in the host's area, no group around it, and no property
+    /// The host's part control `part` is as the cells have it: directly in the host's Content area (a FactBox is not measured),
+    /// no group around it, and no property
     /// but ApplicationArea, Editable, Enabled (both `part_field_gate`'s) and a Visible expression (measured false and true,
     /// `*_PartControlHiddenVar`, `*_PartControlShownVar`). A SubPageLink, SubPageView or Provider, a group around the part and a
     /// literal Visible are not measured (`Visible = false` hides the part from the TestPage, `*_PartControlHiddenLit`).
@@ -165,6 +199,7 @@ impl Session {
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[part];
         control.parent.is_none()
+            && !control.factbox
             && control.props.iter().all(|(name, value)| match name.as_str() {
                 "applicationarea" | "editable" | "enabled" => true,
                 "visible" => !matches!(value, ir::PropVal::Lit(_)),

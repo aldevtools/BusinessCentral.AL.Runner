@@ -4,8 +4,10 @@
 //! `CurrPage.Editable` other than in OnOpenPage (OnInit, a part's OnInit, OnAfterGetCurrRecord, an action), a page or a
 //! part's host that a page extension extends, a part whose part control says `Visible = true` (only a Visible expression
 //! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, OpenNew of a Card that
-//! says `Editable = false`, and a part on a host with a SourceTable, with a SubPageLink or inside a group. The measured
-//! Card answers Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`).
+//! says `Editable = false`, a part on a host with a SourceTable, with a SubPageLink, inside a group or in `area(FactBoxes)`,
+//! and a new line reached by a move or a filter after an earlier `New()` or over an empty table. The measured Card answers
+//! Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`), and so do the new line of an empty table at the open and
+//! the line `New()` started (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`, `OpenEdit_InsertList_NewLine`).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -128,8 +130,102 @@ page 69981 "AE Grouped Host"
     PageType = Card; ApplicationArea = All; UsageCategory = None;
     layout { area(Content) { group(G) { part(Cells; "AE Cells") { } } } }
 }
+page 69982 "AE Insert Cells"
+{
+    PageType = ListPart; SourceTable = "AE Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } field(Cell; CellData[1]) { } } } }
+    var CellData: array[3] of Decimal;
+}
+page 69983 "AE Insert Cells Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { part(Cells; "AE Insert Cells") { } } }
+}
+page 69984 "AE FactBox Host"
+{
+    PageType = Card; ApplicationArea = All; UsageCategory = None;
+    layout { area(FactBoxes) { part(Cells; "AE Cells") { } } }
+}
 codeunit 69965 C
 {
+    procedure EmptyList(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.DeleteAll();
+        P.OpenEdit();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure EmptyPart(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert Cells Host";
+    begin
+        R.DeleteAll();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure NewLine(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.New();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure NewThenNextOntoNewLine(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.New();
+        P.First();
+        P.Last();
+        P.Next();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure NewThenFilterLeavesNoRow(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.New();
+        P.Filter.SetFilter(Code, 'Z');
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure PartNewThenNextOntoNewLine(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert Cells Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.Cells.New();
+        P.Cells.First();
+        P.Cells.Last();
+        P.Cells.Next();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
+    procedure EmptyFilterLanding(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.DeleteAll();
+        P.OpenEdit();
+        P.Filter.SetFilter(Code, 'Z');
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure EmptiedAfterNextLanding(): Text
+    var R: Record "AE Row"; P: TestPage "AE Insert List";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        R.DeleteAll();
+        exit(Format(P.Cell.Editable()));
+    end;
+    procedure FactBoxHost(): Text
+    var R: Record "AE Row"; P: TestPage "AE FactBox Host";
+    begin
+        R.Code := 'A'; R.Insert();
+        P.OpenEdit();
+        exit(Format(P.Cells.Cell.Editable()));
+    end;
     procedure InitPart(): Text
     var R: Record "AE Row"; P: TestPage "AE Init Cells Host";
     begin
@@ -341,4 +437,49 @@ fn an_element_on_a_part_inside_a_group_is_refused() {
 #[test]
 fn an_element_on_a_new_line_a_filter_left_is_refused() {
     assert!(refusal("FilterLeavesNoRow").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_the_new_line_an_empty_list_opens_on_reads_as_its_plain_twin() {
+    assert_eq!(text(run_in(SRC, "C", "EmptyList")), "Yes");
+}
+
+#[test]
+fn an_element_on_the_new_line_an_empty_part_opens_on_reads_as_its_plain_twin() {
+    assert_eq!(text(run_in(SRC, "C", "EmptyPart")), "Yes");
+}
+
+#[test]
+fn an_element_on_the_line_new_started_reads_as_its_plain_twin() {
+    assert_eq!(text(run_in(SRC, "C", "NewLine")), "Yes");
+}
+
+#[test]
+fn an_element_on_a_new_line_reached_by_next_after_new_is_refused() {
+    assert!(refusal("NewThenNextOntoNewLine").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_new_line_a_filter_left_after_new_is_refused() {
+    assert!(refusal("NewThenFilterLeavesNoRow").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_part_new_line_reached_by_next_after_new_is_refused() {
+    assert!(refusal("PartNewThenNextOntoNewLine").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_the_new_line_a_filter_left_over_an_empty_table_is_refused() {
+    assert!(refusal("EmptyFilterLanding").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_new_line_reached_by_next_then_emptied_is_refused() {
+    assert!(refusal("EmptiedAfterNextLanding").contains("element of a page array"));
+}
+
+#[test]
+fn an_element_on_a_factbox_part_is_refused() {
+    assert!(refusal("FactBoxHost").contains("element of a page array"));
 }

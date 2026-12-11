@@ -306,6 +306,18 @@ codeunit 51260 "NAE Tests"
         P.Close();
     end;
 
+    [Test]
+    procedure InsertCellsHost_ListPart_Dec_Empty()
+    var
+        P: TestPage "NAE Insert Cells Host";
+    begin
+        DeleteRows();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('InsertCellsHost_ListPart_Dec_Empty: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
     local procedure InsertRow()
     var
         Row: Record "NAE Row";
@@ -323,9 +335,9 @@ codeunit 51260 "NAE Tests"
     end;
 }
 
-// The shapes the head refuses, as main does: an element type, page type, host, binding, CurrPage.Editable call or page
-// extension probe corpus PR 2144 did not measure, and the part of a read-only Card (measured, but the plain-variable path
-// answers otherwise).
+// The shapes the head refuses, as main does: an element type, page type, host, binding, CurrPage.Editable call, page
+// extension or way onto the new line probe corpus PR 2144 did not measure, and the part of a read-only Card (measured,
+// but the plain-variable path answers otherwise).
 codeunit 51261 "NAE Refused Tests"
 {
     Subtype = Test;
@@ -582,6 +594,92 @@ codeunit 51261 "NAE Refused Tests"
         P.OpenEdit();
         if Format(P.Grouped.Dec.Editable()) <> 'Yes' then
             Error('GroupedPart_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Grouped.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_NewThenNextOntoNewLine()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.New();
+        P.First();
+        P.Last();
+        P.Next();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_NewThenNextOntoNewLine: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_NewThenFilterLeavesNoRow()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.New();
+        P.Filter.SetFilter("No.", 'Z');
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_NewThenFilterLeavesNoRow: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_EmptyThenFilter()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        DeleteRows();
+        P.OpenEdit();
+        P.Filter.SetFilter("No.", 'Z');
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_EmptyThenFilter: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertList_Dec_NextOntoNewLineThenEmptied()
+    var
+        P: TestPage "NAE Insert List";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        DeleteRows();
+        if Format(P.Dec.Editable()) <> 'Yes' then
+            Error('InsertList_Dec_NextOntoNewLineThenEmptied: Editable() is %1, expected Yes', Format(P.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure InsertCellsHost_ListPart_Dec_NewThenNext()
+    var
+        P: TestPage "NAE Insert Cells Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        P.Cells.New();
+        P.Cells.First();
+        P.Cells.Last();
+        P.Cells.Next();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('InsertCellsHost_ListPart_Dec_NewThenNext: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure FactBoxHost_ListPart_Dec()
+    var
+        P: TestPage "NAE FactBox Host";
+    begin
+        InsertRow();
+        P.OpenEdit();
+        if Format(P.Cells.Dec.Editable()) <> 'Yes' then
+            Error('FactBoxHost_ListPart_Dec: Editable() is %1, expected Yes', Format(P.Cells.Dec.Editable()));
         P.Close();
     end;
 

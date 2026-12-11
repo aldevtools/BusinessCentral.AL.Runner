@@ -1072,6 +1072,9 @@ pub struct PageState {
     pub set_view: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
+    /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the
+    /// current one (`array_element_editable.rs`).
+    pub new_line_entry: crate::pages::array_element_editable::NewLineEntry,
     /// A `Page`-typed modal handler is running on this page: the page never opened, `GetRecord` and `SetRecord`
     /// read and write its Rec (corpus:"PS Modal Typed Probe").
     pub typed_handler: bool,

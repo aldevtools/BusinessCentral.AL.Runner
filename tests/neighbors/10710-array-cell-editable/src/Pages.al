@@ -299,3 +299,23 @@ page 51269 "NAE Other Hosts"
         }
     }
 }
+
+page 51270 "NAE Insert Cells"
+{
+    PageType = ListPart;
+    SourceTable = "NAE Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Dec; DecData[1]) { } } } }
+    var DecData: array[3] of Decimal;
+}
+
+page 51271 "NAE Insert Cells Host"
+{
+    PageType = Card;
+    layout { area(Content) { part(Cells; "NAE Insert Cells") { } } }
+}
+
+page 51272 "NAE FactBox Host"
+{
+    PageType = Card;
+    layout { area(FactBoxes) { part(Cells; "NAE Cells") { } } }
+}

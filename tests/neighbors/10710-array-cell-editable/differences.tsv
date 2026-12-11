@@ -11,6 +11,7 @@ NAE Tests::CardHost_ListPart_OwnOff_OpenEdit	ASSUMED array-element-control-edita
 NAE Tests::CardHost_ListPart_OwnOn_OpenEdit	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_CardHost_ListPartCells OwnOn)
 NAE Tests::CardHost_ListPart_Txt_OpenEdit	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_CardHost_ListPartCells TextCell)
 NAE Tests::InsertCard_Dec_OpenNew	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenNew_InsertCard)
+NAE Tests::InsertCellsHost_ListPart_Dec_Empty	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_CardHost_InsertListPartEmpty)
 NAE Tests::InsertList_Dec_Empty	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_InsertListEmpty)
 NAE Tests::InsertList_Dec_NewLine	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_InsertList_NewLine)
 NAE Tests::List_Dec_OpenEdit	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_ListPageCells)

@@ -556,6 +556,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
+            s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
         self.failed_step_arrives_on_new_line(st)?;
