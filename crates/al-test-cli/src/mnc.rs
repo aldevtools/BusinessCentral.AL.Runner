@@ -518,7 +518,7 @@ mod tests {
     /// The order of the expected lines decides which code is first (ADR-009 Amendment 1): a case whose codes we all
     /// report is a mismatch when ours is not the first expected one. The corpus checker compares the codes as a
     /// multiset, so the order of the lines is the case writer's (case 0024 lists AL0161 before AL0296, we report
-    /// AL0296 first). 
+    /// AL0296 first). Red with the earlier "all expected codes found" shortcut: both orders matched.
     #[test]
     fn all_codes_reported_but_the_first_one_differs_is_a_mismatch() {
         let src = "codeunit 50000 C { procedure P(): Integer var R: Record \"Agent Troubleshoot Info Data\"; begin exit(R.Count()); end; }";
