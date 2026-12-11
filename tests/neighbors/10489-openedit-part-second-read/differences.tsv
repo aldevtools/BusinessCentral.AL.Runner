@@ -19,8 +19,16 @@ NB10489 Tests::OpenEdit_PlainPart_ReadsAgain	ASSUMED openedit-part-second-read (
 # host's OnAfterGetRecord again, then reads the part a second time; main read the part once.
 NB10489 Tests::OpenEdit_HostOwnUpdateAfterPart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateAfterPart)
 NB10489 Tests::OpenEdit_HostOwnUpdateBeforePart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateBeforePart)
-# Round 2, H5: calls after the second read at the open that no cell made. Main reads as after its single read; the head
-# refuses the host's close.
-NB10489 Refused Tests::OpenEdit_GoToKeyThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
-NB10489 Refused Tests::OpenEdit_HostNextThenGoToKey_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
-NB10489 Refused Tests::OpenEdit_PartNextTwice_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+# Review of runner PR 10509, round 3: the host's moves after the second read and the part's moves after it, measured by
+# probe PR 2118; three host rows are a cell. Main re-synced the part from its first row; the head refills it as BC does.
+NB10489 Tests::OpenEdit_ThreeHostRows_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextTwice_ThenClose open)
+NB10489 Tests::OpenEdit_ThreeHostRows_GoToRecordThenHostNext	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToRecordThenNext_ThenClose)
+NB10489 Tests::OpenEdit_ThreeHostRows_HostNextTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextTwice_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToRecordSecondRow_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenGoToRecord	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextThenGoToRecord_ThenClose)
+NB10489 Tests::OpenEdit_PartNextTwice_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_PartNextTwice_ThenClose)
+# The host's moves no cell measured yet (probe PR 2118 measures them in its second round). Main reads as after its single
+# read; the head refuses the host's close.
+NB10489 Refused Tests::OpenEdit_HostGoToKeyThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+NB10489 Refused Tests::OpenEdit_HostNextOnLastRowThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made
+NB10489 Refused Tests::OpenEdit_HostNextThenPreviousThenClose_Refused	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made

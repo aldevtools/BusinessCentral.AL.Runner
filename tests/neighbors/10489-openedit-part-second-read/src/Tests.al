@@ -1,5 +1,5 @@
 // The cells of al-runner issue 10489 (part_open_pins.rs) read the part a second time at the host's open, as BC does: copies of
-// corpus PR 2007 OpenEdit_Open_PartReadsTwice, probe PR 2050 and probe PR 2071. Every shape next to them, one fact changed,
+// corpus PR 2007 OpenEdit_Open_PartReadsTwice, probe PRs 2050, 2071 and 2118. Every shape next to them, one fact changed,
 // keeps main's single read (review of runner PR 10509, round 2): those tests expect main's values.
 codeunit 51481 "NB10489 Tests"
 {
@@ -54,6 +54,12 @@ codeunit 51481 "NB10489 Tests"
     local procedure TwoReads(): Text
     begin
         exit(OneRead('G') + 'R30;F(=>)=Y:30;' + Window());
+    end;
+
+    // The part's read when a host move's OnAfterGetRecord asks its Update again after the second read (probe PR 2118).
+    local procedure Refill(): Text
+    begin
+        exit('U(G);R30;F(=>)=Y:30;' + Window());
     end;
 
     local procedure Check(What: Text; Got: Text; Want: Text)
@@ -380,16 +386,16 @@ codeunit 51481 "NB10489 Tests"
         Host.Close();
     end;
 
-    // H3: three host rows.
+    // Three host rows are a cell since probe PR 2118 (its `open` with three rows, OpenEdit_HostNextTwice_ThenClose).
     [Test]
-    procedure OpenEdit_ThreeHostRows_MainsRead()
+    procedure OpenEdit_ThreeHostRows_ReadsTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
     begin
         Seed(3, 1, false);
         Host.OpenEdit();
-        Check('open', Walker.Take(), OneRead('G'));
+        Check('open', Walker.Take(), TwoReads());
         Host.Close();
     end;
 
@@ -445,9 +451,10 @@ codeunit 51481 "NB10489 Tests"
         Host.Close();
     end;
 
-    // Round 2, H5, with three host rows (no cell, H3): GoToKey to the second host row, then the host's Next to the third.
+    // Probe PR 2118 OpenEdit_HostGoToRecordThenNext_ThenClose: GoToRecord to the second host row refills the part twice, the
+    // host's Next to the third once, and Close reads the row the part stands on.
     [Test]
-    procedure OpenEdit_ThreeHostRows_GoToKeyThenHostNext_MainsReads()
+    procedure OpenEdit_ThreeHostRows_GoToRecordThenHostNext()
     var
         HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
@@ -455,28 +462,79 @@ codeunit 51481 "NB10489 Tests"
     begin
         Seed(3, 1, false);
         Host.OpenEdit();
-        HostRow.Get('B');
-        Host.GoToRecord(HostRow);
-        Check('next', Format(Host.Next()) + '|' + Host.Code.Value(), 'Yes|C');
         Walker.Take();
+        HostRow.Get('B');
+        Check('gotorecord', Format(Host.GoToRecord(HostRow)) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill() + Refill());
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|C|' + Refill());
         Host.Close();
-        Check('close', Walker.Take(), '');
+        Check('close', Walker.Take(), 'R30;');
     end;
 
-    // The host's Next twice over three host rows.
+    // Probe PR 2118 OpenEdit_HostNextTwice_ThenClose: each Next of the host refills the part.
     [Test]
-    procedure OpenEdit_ThreeHostRows_HostNextTwice_MainsReads()
+    procedure OpenEdit_ThreeHostRows_HostNextTwice()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
     begin
         Seed(3, 1, false);
         Host.OpenEdit();
-        Host.Next();
-        Check('next', Format(Host.Next()) + '|' + Host.Code.Value(), 'Yes|C');
         Walker.Take();
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill());
+        Check('next2', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|C|' + Refill());
         Host.Close();
-        Check('close', Walker.Take(), '');
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2118 OpenEdit_HostGoToRecordSecondRow_ThenClose (review of runner PR 10509, round 3: was refused).
+    [Test]
+    procedure OpenEdit_TwoHostRows_GoToRecordThenClose()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        HostRow.Get('B');
+        Check('gotorecord', Format(Host.GoToRecord(HostRow)) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill() + Refill());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2118 OpenEdit_HostNextThenGoToRecord_ThenClose (round 3: was refused).
+    [Test]
+    procedure OpenEdit_TwoHostRows_HostNextThenGoToRecord()
+    var
+        HostRow: Record "NB10489 Day Host";
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('next', Format(Host.Next()) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|B|' + Refill());
+        HostRow.Get('A');
+        Check('gotorecord', Format(Host.GoToRecord(HostRow)) + '|' + Host.Code.Value() + '|' + Walker.Take(), 'Yes|A|' + Refill());
+        Host.Close();
+        Check('close', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2118 OpenEdit_PartNextTwice_ThenClose (round 3: was refused).
+    [Test]
+    procedure OpenEdit_PartNextTwice_ThenClose()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(1, 1, false);
+        Host.OpenEdit();
+        Walker.Take();
+        Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|31|');
+        Check('next2', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value() + '|' + Walker.Take(), 'Yes|32|');
+        Host.Close();
+        Check('close', Walker.Take(), 'R32;');
     end;
 
     // Round 1: the test opens no TestPage itself (RunModal), so no cell.
@@ -624,8 +682,8 @@ codeunit 51481 "NB10489 Tests"
     end;
 }
 
-// Calls after the second read at the open that no cell made (review of runner PR 10509, round 2, H5): main reads as after its
-// single read; the head refuses the host's close. In a codeunit of their own, so no other test runs after a refused step.
+// The host's moves after the second read at the open that no cell measured yet (probe PR 2118 measures them in its second
+// round): main reads as after its single read; the head refuses the host's close. In a codeunit of their own, so no other test runs after a refused step.
 codeunit 51482 "NB10489 Refused Tests"
 {
     Subtype = Test;
@@ -651,52 +709,47 @@ codeunit 51482 "NB10489 Refused Tests"
             Error('%1: got [%2] want [%3]', What, CopyStr(Got, 1, 60), CopyStr(Want, 1, 60));
     end;
 
-    // GoToKey to the second host row, then Close.
+    // The host's GoToKey to the second row, then Close.
     [Test]
-    procedure OpenEdit_GoToKeyThenClose_Refused()
+    procedure OpenEdit_HostGoToKeyThenClose_Refused()
     var
-        HostRow: Record "NB10489 Day Host";
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
     begin
         Seed(2);
         Host.OpenEdit();
-        HostRow.Get('B');
-        Host.GoToRecord(HostRow);
+        Host.GoToKey('B');
         Walker.Take();
         Host.Close();
         Check('close', Walker.Take(), '');
     end;
 
-    // After the host's Next to the second row, GoToRecord back to the first, then Close.
+    // The host's Next on its only row, then Close.
     [Test]
-    procedure OpenEdit_HostNextThenGoToKey_Refused()
-    var
-        HostRow: Record "NB10489 Day Host";
-        Walker: Codeunit "NB10489 Walker";
-        Host: TestPage "NB10489 List Host";
-    begin
-        Seed(2);
-        Host.OpenEdit();
-        Host.Next();
-        HostRow.Get('A');
-        Host.GoToRecord(HostRow);
-        Walker.Take();
-        Host.Close();
-        Check('close', Walker.Take(), '');
-    end;
-
-    // The part's Next twice.
-    [Test]
-    procedure OpenEdit_PartNextTwice_Refused()
+    procedure OpenEdit_HostNextOnLastRowThenClose_Refused()
     var
         Walker: Codeunit "NB10489 Walker";
         Host: TestPage "NB10489 List Host";
     begin
         Seed(1);
         Host.OpenEdit();
-        Host.Lines.Next();
-        Check('next', Format(Host.Lines.Next()) + '|' + Host.Lines."Day No.".Value(), 'Yes|32');
+        Check('next', Format(Host.Next()), 'No');
+        Walker.Take();
+        Host.Close();
+        Check('close', Walker.Take(), '');
+    end;
+
+    // The host's Next, then Previous back to the first row, then Close.
+    [Test]
+    procedure OpenEdit_HostNextThenPreviousThenClose_Refused()
+    var
+        Walker: Codeunit "NB10489 Walker";
+        Host: TestPage "NB10489 List Host";
+    begin
+        Seed(2);
+        Host.OpenEdit();
+        Host.Next();
+        Check('previous', Format(Host.Previous()) + '|' + Host.Code.Value(), 'Yes|A');
         Walker.Take();
         Host.Close();
         Check('close', Walker.Take(), '');

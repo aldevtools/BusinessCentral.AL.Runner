@@ -598,7 +598,9 @@ impl Session {
         };
         for pass in [false, true] {
             for (i, child) in &parts {
-                if has_provider(*i) == pass && !child.borrow().quiet_at_close {
+                // A part the host's read of this move refilled is read already (`part_refill_from_host.rs`).
+                let refilled = child.borrow().host_refill.refilled_in_running_move();
+                if has_provider(*i) == pass && !child.borrow().quiet_at_close && !refilled {
                     // A part's view set back as its host opens or moves (`part_kept_view.rs`).
                     let kept_view_back = if opening {
                         self.opened_view_at_host_open(st, *i, child)?
