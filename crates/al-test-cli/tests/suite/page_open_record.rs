@@ -137,7 +137,7 @@ fn a_second_non_modal_run_of_a_page_variable_runs_on_init_again() {
 }
 
 // corpus:"LT P128 Modal Tests"/P128_TypedModalHandler_PageWithOnInit_PageVariable: a page variable keeps its
-// own LookupMode (No) in a Page-typed handler; the static RunModal whose answer is used reads Yes (:191; called as a statement
+// own LookupMode (No) in a Page-typed handler; the static RunModal whose answer is used reads Yes (corpus:"LT P128 Modal Tests"/P128_TypedModalHandler_PageWithOnInit_RunModalWithRecord; called as a statement
 // it is no lookup, corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly).
 #[test]
 fn a_page_typed_handler_reads_the_lookup_mode_of_the_page_variable() {
