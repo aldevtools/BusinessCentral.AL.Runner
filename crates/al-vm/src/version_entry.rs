@@ -15,6 +15,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::same_key;
 use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::value::{
     DatabaseHookEffect, HeldVersion, RecordState, TableWritten, Value, VersionEntry, VersionHow, VersionSource,
@@ -470,6 +471,7 @@ impl Session {
             _ => return Ok(false),
         };
         let follows_delete = writes[0].kind == Delete;
+        let inserted = key(&writes[0]);
         let cx = self.cx_for(rec, t)?;
         // An additional committed fixture row changed native BC's answer with the otherwise identical
         // Insert/FindSet/Next shape. A bounded store read keeps that shape outside the assumption.
@@ -477,7 +479,34 @@ impl Session {
             .store_for(rec)?
             .count_up_to(&cx, t, &[], 6)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
-        Ok(row_counts.contains(&rows) && !(follows_delete && self.delete_hooks(t)?))
+        if !row_counts.contains(&rows) || (follows_delete && self.delete_hooks(t)?) {
+            return Ok(false);
+        }
+        if rows == 5 && source.how == VersionHow::FindSet {
+            // Require the second source between the first source and target, and the second target between
+            // the first target and the inserted key. A row outside the measured order must refuse on the first save.
+            let (Some(inserted), Some(after_target)) = (inserted, dst.checked_add(1)) else {
+                return Ok(false);
+            };
+            let pk = t.keys[0][0];
+            let range = |lo, hi| {
+                [FieldFilter::new(
+                    pk,
+                    FilterExpr::Range(Some(Value::Integer(lo)), Some(Value::Integer(hi))),
+                    0,
+                )]
+            };
+            let store = self.store_for(rec)?;
+            let count = |filters: &[FieldFilter], limit| {
+                store
+                    .count_up_to(&cx, t, filters, limit)
+                    .map_err(|e| Signal::unsupported(format!("{e}")))
+            };
+            if count(&range(*src, inserted), 6)? != 5 || count(&range(after_target, inserted - 1), 2)? != 1 {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn delete_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {

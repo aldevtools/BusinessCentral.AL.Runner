@@ -2119,6 +2119,11 @@ impl Session {
             return unsupported("GetBySystemId on a table without SystemId");
         };
         if !rec.borrow().temporary {
+            // Record methods are counted in record_op_inner. RecordRef reaches this lookup directly.
+            if caller == RecordCaller::RecordRef && self.tx.open.locks.failed_insert_hook_get.is_some() {
+                self.tx.open.locks.db_reads += 1;
+                self.tx.open.locks.failed_insert_hook_get = Some(crate::stale_own_modify::HookGet::Unmeasured);
+            }
             let company = rec.borrow().company.clone();
             self.refuse_unmeasured_read_while_deferred(t.object as usize, company.as_deref(), "GetBySystemId")?;
         }
