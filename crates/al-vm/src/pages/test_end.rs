@@ -16,9 +16,9 @@ impl Session {
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        if outcome.is_err() {
+        let Ok(()) = outcome else {
             return outcome;
-        }
+        };
         // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
         if self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))

@@ -249,23 +249,24 @@ impl Session {
                 "TestPage.Close() of a List after a failed write of a lookup (not measured on this origin)",
             )),
             FailedStore::Silent => {
-                let mut s = st.borrow_mut();
-                s.relation_failed_store = None;
-                s.dirty = false;
-                s.draft = false;
-                drop(s);
+                Self::clear_failed_store(st);
                 self.mark_closed(st);
                 Some(Ok(Value::Null))
             }
             // The close runs as the page's own with nothing left to store.
             FailedStore::QueryAndClose => {
-                let mut s = st.borrow_mut();
-                s.relation_failed_store = None;
-                s.dirty = false;
-                s.draft = false;
+                Self::clear_failed_store(st);
                 None
             }
         }
+    }
+
+    /// The failed store is over: the page closes with nothing left to store.
+    fn clear_failed_store(st: &St) {
+        let mut s = st.borrow_mut();
+        s.relation_failed_store = None;
+        s.dirty = false;
+        s.draft = false;
     }
 
     /// A List left open at the end of the test after a failed write of a lookup (`FailedStore`): `Silent` runs nothing, so the
@@ -277,10 +278,7 @@ impl Session {
             None => Ok(None),
             Some(FailedStore::Silent) => Ok(Some(false)),
             Some(FailedStore::QueryAndClose) => {
-                let mut s = st.borrow_mut();
-                s.relation_failed_store = None;
-                s.dirty = false;
-                s.draft = false;
+                Self::clear_failed_store(st);
                 Ok(Some(true))
             }
             Some(FailedStore::Other) => unsupported(
