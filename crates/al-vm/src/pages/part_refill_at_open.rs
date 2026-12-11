@@ -31,9 +31,9 @@
 //! `OpenEdit_ListPlus_PartEmptyOnOpenPage`); the plain part reads again as it opened. When the host asks its own
 //! `Update(false)` too, BC reads the part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then
 //! reads the part a second time without reading its row first (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`,
-//! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and the
-//! host's Next refills the part only after the calls the cells made (`calls_after_open_refill_measured`); a close after any
-//! other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
+//! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
+//! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
+//! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get is no cell: BC's first read asks `=>` there, main's `=><`.
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner issue
@@ -116,6 +116,7 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
             OpenRead::Plain => {
@@ -210,37 +211,56 @@ impl Session {
 
     /// Whether the test's calls on `host` and its part since the host opened, but for value reads and a Close of the host
     /// last, are calls the cells made after the second read at the open (review of runner PR 10509, round 2, H5: the refill's
-    /// state granted the close read and the host's Next after any call). After the second read (`RefillFrom::Open`):
-    /// none, or one First, Last, Next or Previous of the part that moved it (probe PR 2050 `OpenEdit_Open_PartReadsTwice`
-    /// `close` `R30;`, `OpenEdit_PartNext_ReadsNothing` `R31;`, `OpenEdit_PartPrevious_ReadsNothing` `R29;`,
-    /// `OpenEdit_PartFirst_ReadsBackToDayOne` and `OpenEdit_PartLast_ReadsOnToDaySixty` empty). After the host's Next refilled
-    /// the part (`HostNextAfterOpen`): that Next alone (`OpenEdit_TwoHostRows_HostNextRefillsThePart` `close` `R30;`).
-    pub(super) fn calls_after_open_refill_measured(host: &St, from: RefillFrom) -> bool {
-        use PageMethod::{Close, First, Last, Next, Previous};
+    /// state granted the close read and the host's Next after any call; round 3: measure the calls instead of refusing them).
+    /// `from`: the refill the part stands after (`RefillFrom`).
+    /// - Any First, Last, Next, Previous or GoToKey of the part that moved it: the part's own code runs them as main does,
+    ///   and they read as the cells did (probe PR 2050 `OpenEdit_PartNext_ReadsNothing`, `OpenEdit_PartPrevious_ReadsNothing`,
+    ///   `OpenEdit_PartFirst_ReadsBackToDayOne`, `OpenEdit_PartLast_ReadsOnToDaySixty`; probe PR 2118
+    ///   `OpenEdit_PartNextTwice_ThenClose`, `OpenEdit_PartPreviousTwice_ThenClose`, `OpenEdit_PartNextThenPrevious_ThenClose`,
+    ///   `OpenEdit_PartFirstThenNext_ThenClose`, `OpenEdit_PartGoToKey_ThenClose`).
+    /// - On the cell whose host's moves were measured (`RefillFrom::OpenHostMoves`): the host's Next and GoToRecord that
+    ///   landed on a row, anywhere (`OpenEdit_HostNextTwice_ThenClose`, `OpenEdit_HostNextThenGoToRecord_ThenClose`,
+    ///   `OpenEdit_HostGoToRecordThenNext_ThenClose`, `OpenEdit_HostNextThenPartNext_ThenClose`,
+    ///   `OpenEdit_PartNextThenHostNext_ThenClose`); its First and Last that landed, and its Previous that answered No on the
+    ///   first row, before any other move of the host (`OpenEdit_HostFirst_ThenClose`, `OpenEdit_HostLast_ThenClose`,
+    ///   `OpenEdit_HostPrevious_ThenClose`).
+    ///
+    /// - After the open on the row the part's OnOpenPage left Rec on (`RefillFrom::MovedRec`), read again or not: no call but
+    ///   the Close (`OpenEdit_ListPlus_PlainPartGetDay2`, `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `close` `P2;`).
+    ///
+    /// The close then reads the row the part stands on when its OnAfterGetRecord ran for another row last
+    /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: a
+    /// write, an action, the host's GoToKey, a move that answered No or failed (but the host's Previous above), the host's
+    /// Next on its last row and GoToRecord to a row it does not show (review of probe PR 2118, round 1).
+    pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
+        use PageMethod::{Close, First, GoToKey, GoToRecord, Last, Next, Previous};
         let h = host.borrow();
         if !super::pinned_shape::tree_calls_all_kept(&h) || h.tree_calls_unknown {
             return false;
         }
-        let mut moves = Vec::new();
-        for c in &h.tree_calls {
-            if matches!(c.call, TestCall::Read) || matches!(c.call, TestCall::Other(m) if Self::field_read(m)) {
-                continue;
-            }
-            if c.no || c.failed {
+        let host_moves = matches!(from, RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning);
+        let part_moves = from != RefillFrom::MovedRec;
+        let calls: Vec<_> = (h.tree_calls.iter())
+            .filter(|c| {
+                !matches!(c.call, TestCall::Read) && !matches!(c.call, TestCall::Other(m) if Self::field_read(m))
+            })
+            .collect();
+        let mut host_moved = false;
+        for (i, c) in calls.iter().enumerate() {
+            let landed = !c.no && !c.failed;
+            let ok = match (c.part.is_some(), c.call) {
+                (false, TestCall::Page(Close)) => i + 1 == calls.len() && !c.failed,
+                (true, TestCall::Page(First | Last | Next | Previous | GoToKey)) if part_moves => landed,
+                (false, TestCall::Page(Next | GoToRecord)) if host_moves => landed,
+                (false, TestCall::Page(First | Last)) if host_moves && !host_moved => landed,
+                (false, TestCall::Page(Previous)) if host_moves && !host_moved => c.no && !c.failed,
+                _ => false,
+            };
+            if !ok {
                 return false;
             }
-            moves.push((c.part.is_some(), c.call));
+            host_moved |= c.part.is_none();
         }
-        if moves.last() == Some(&(false, TestCall::Page(Close))) {
-            moves.pop();
-        }
-        match from {
-            RefillFrom::Open => matches!(moves[..], [] | [(true, TestCall::Page(First | Last | Next | Previous))]),
-            RefillFrom::NextAfterOpen => matches!(moves[..], [(false, TestCall::Page(Next))]),
-            // After the open on the row the part's OnOpenPage left Rec on, read again or not: no call
-            // (`OpenEdit_ListPlus_PlainPartGetDay2`, `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `close` `P2;`).
-            RefillFrom::MovedRec => moves.is_empty(),
-            RefillFrom::Validate => false,
-        }
+        true
     }
 }

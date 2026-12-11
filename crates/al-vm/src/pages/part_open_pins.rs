@@ -7,7 +7,8 @@
 //!
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, merged, not yet in the pin) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, merged, not yet in the pin) and probe PR 2071
-//! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin), each the same on every supported major. Name slots: `«T»` the host's
+//! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
+//! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) are no cell: their first read asks `=>`, which main does not
 //! serve (`open/first_row_which.rs`, runner PR 10506); issue 10660 adds them once it lands.
@@ -22,6 +23,9 @@ use super::*;
 pub(super) enum OpenRead {
     /// A second time, as after a host control's OnValidate asked the same (`part_refill_from_host.rs` `refill_part`).
     Second,
+    /// As `Second`, on the cell whose host's moves after it were measured too (probe PR 2118): the host's read of a move that
+    /// asks the part's Update again refills it (`part_refill_from_host.rs` `refill_part_after_host_read`).
+    SecondHostMoves,
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
@@ -69,7 +73,9 @@ const OPEN_VIEW: Open = Open {
 /// `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_TwoHostRows_HostNextRefillsThePart`
 /// (two host rows), `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`, the plain part's
 /// `OpenEdit_PlainPart_ReadsAgainFromFirstRow` and `OpenView_PlainPart_ReadsAgainFromFirstRow`. Probe PR 2071:
-/// `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_HostOwnUpdateAfterPart` and `OpenEdit_HostOwnUpdateBeforePart`.
+/// `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_HostOwnUpdateAfterPart` and `OpenEdit_HostOwnUpdateBeforePart`. Probe
+/// PR 2118 (pages/parts/PartOpenReadsTwiceAfterCalls.al, codeunit 69929): the ListPlus host by OpenEdit with one
+/// `Update(false)` and one, two or three host rows, then the host's and the part's moves (`SecondHostMoves`).
 const CELLS: &[Cell] = &[
     Cell {
         host: RH_HOST,
@@ -84,6 +90,24 @@ const CELLS: &[Cell] = &[
         callees: FIND_CALLEES,
         opens: &[
             OPEN_EDIT,
+            Open {
+                route: Route::OpenEdit,
+                asks: &[false],
+                rows: 2,
+            },
+            Open {
+                route: Route::OpenEdit,
+                asks: &[false],
+                rows: 3,
+            },
+        ],
+        read: OpenRead::SecondHostMoves,
+    },
+    Cell {
+        host: LIST_PLUS_HOST,
+        part: FIND_PART,
+        callees: FIND_CALLEES,
+        opens: &[
             OPEN_VIEW,
             Open {
                 route: Route::OpenEdit,
@@ -94,11 +118,6 @@ const CELLS: &[Cell] = &[
                 route: Route::OpenEdit,
                 asks: &[false, false],
                 rows: 1,
-            },
-            Open {
-                route: Route::OpenEdit,
-                asks: &[false],
-                rows: 2,
             },
         ],
         read: OpenRead::Second,

@@ -518,6 +518,10 @@ impl Session {
         self.data_caption_after_trigger(st, name);
         self.ws_caption_after_trigger(st, name)?;
         self.show_ext_columns_after_first_open_row(st, name)?;
+        if name == "onaftergetrecord" {
+            // The Update of a part it asked lands now, after the second read at the open (`part_refill_from_host.rs`).
+            self.refill_part_after_host_read(st)?;
+        }
         Ok(r)
     }
 
