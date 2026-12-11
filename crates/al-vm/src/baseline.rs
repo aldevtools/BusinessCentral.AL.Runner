@@ -497,6 +497,33 @@ impl Session {
         kinds
     }
 
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
+        crate::StorageSet::new(
+            self.storage_kinds_differ(start),
+            crate::SeqScope::Keys(self.sequence_keys_differ(start)),
+        )
+    }
+
+    /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
+    /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
+    pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
+        let mut keys = std::collections::BTreeSet::new();
+        for (k, v) in &self.sequences {
+            if start.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            start
+                .sequences
+                .keys()
+                .filter(|k| !self.sequences.contains_key(*k))
+                .cloned(),
+        );
+        keys
+    }
+
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one
     /// restored from `start`, the baseline this session was restored from ([`Session::restore_baseline`] reads nothing
     /// else): no table changed since that restore (the store is `start`'s), the counters, AutoIncrement values, isolated

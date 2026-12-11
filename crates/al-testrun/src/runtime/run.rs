@@ -1722,7 +1722,7 @@ fn carry_disabled(
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let storage = session.storage_kinds_differ(&start);
+    let storage = session.storage_set_differ(&start);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1744,6 +1744,7 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
+        unpinned: storage.clone(),
         storage,
         storage_by_reach: false,
         after_refused,
@@ -1767,6 +1768,7 @@ fn ended(
         scratch.note_reads(session.take_impact_trace());
     }
     scratch.storage_calls = session.storage_calls();
+    scratch.sequence_calls.clone_from(session.sequence_calls());
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
@@ -2113,7 +2115,11 @@ pub(crate) struct Carried {
     pub unbounded: bool,
     /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
     /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
-    pub storage: al_vm::StorageKinds,
+    pub storage: al_vm::StorageSet,
+    /// The part of `storage` that `storage_why` covers: what a later run refuses to read. What `storage` holds besides is
+    /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
+    /// `After::refusal`).
+    pub unpinned: al_vm::StorageSet,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
@@ -2138,7 +2144,8 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,
-            storage: al_vm::StorageKinds::NONE,
+            storage: Default::default(),
+            unpinned: Default::default(),
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,

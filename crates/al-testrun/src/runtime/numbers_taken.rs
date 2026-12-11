@@ -16,7 +16,7 @@ pub(super) fn onrun_left(
     skipped_installs: &[al_vm::SkippedInstall],
     changes_from: u64,
 ) -> Carried {
-    let storage = session.storage_kinds_differ(start);
+    let storage = session.storage_set_differ(start);
     let as_started = baseline.is_some_and(|b| {
         b.workspace_installs.as_deref() == Some(skipped_installs) && session.holds_what_it_started_from(b)
     });
@@ -37,6 +37,7 @@ pub(super) fn onrun_left(
         // starts from this baseline (`corpus.rs`, `Carried::storage`).
         storage_why: None,
         storage,
+        unpinned: Default::default(),
         after_refused: None,
         as_started,
     }
@@ -83,7 +84,8 @@ fn left_after_tests(
                 unknown: Default::default(),
                 unbounded: false,
                 storage_why: None,
-                storage: al_vm::StorageKinds::NONE,
+                storage: Default::default(),
+                unpinned: Default::default(),
                 storage_by_reach: false,
                 after_refused: None,
                 as_started: false,
@@ -105,9 +107,10 @@ fn left_after_tests(
         // the same; the carry chain can then tell that it left nothing (`chain.rs`).
         None if left.as_started => left.baseline = None,
         None => {}
-        Some(true) => left.storage |= al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+        Some(true) => left.storage.merge(&any_sequence()),
         Some(false) => {
-            left.storage |= al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
+            left.storage.merge(&any_sequence());
+            left.unpinned.merge(&any_sequence());
             left.storage_why.get_or_insert_with(|| {
                 format!(
                     "an earlier codeunit under runner 130450, {}, deleted a number sequence it had taken numbers from \
@@ -118,4 +121,12 @@ fn left_after_tests(
         }
     }
     Some(left)
+}
+
+/// Any number sequence: the numbers taken or the restart or delete is not followed by name.
+fn any_sequence() -> al_vm::StorageSet {
+    al_vm::StorageSet {
+        kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+        seq: al_vm::SeqScope::Any,
+    }
 }

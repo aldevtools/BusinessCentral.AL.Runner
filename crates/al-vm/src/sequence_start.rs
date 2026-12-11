@@ -116,6 +116,8 @@ pub(crate) struct Notes {
     taken: std::collections::BTreeSet<Key>,
     /// The kinds of NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
     storage_calls: StorageKinds,
+    /// The sequences (company, name) those NumberSequence calls named ([`Session::sequence_calls`]).
+    sequence_calls: std::collections::BTreeSet<Key>,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -482,6 +484,13 @@ impl Session {
     /// Counts the NumberSequence and IsolatedStorage calls of this session from zero ([`Session::storage_calls`]).
     pub fn start_counting_storage_calls(&mut self) {
         self.access_notes.storage_calls = StorageKinds::NONE;
+        self.access_notes.sequence_calls.clear();
+    }
+
+    /// The sequences (company, name) the counted NumberSequence calls named ([`Session::storage_calls`]): a call reads
+    /// only the sequence it names, so a run that named none of the sequences a carry changed saw what a fresh store holds.
+    pub fn sequence_calls(&self) -> &std::collections::BTreeSet<(String, String)> {
+        &self.access_notes.sequence_calls
     }
 
     /// The kinds of NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
@@ -508,6 +517,13 @@ impl Session {
     pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
         if self.runner_steps <= self.access_notes.storage_counted_steps {
             self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
+        }
+    }
+
+    /// A NumberSequence call named the sequence `key` ([`Session::sequence_calls`]), counted as [`Session::note_storage_call`].
+    pub(crate) fn note_sequence_named(&mut self, key: &Key) {
+        if self.runner_steps <= self.access_notes.storage_counted_steps {
+            self.access_notes.sequence_calls.insert(key.clone());
         }
     }
 

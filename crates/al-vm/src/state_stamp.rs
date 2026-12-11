@@ -33,6 +33,34 @@ pub struct StateStamp {
 }
 
 impl StateStamp {
+    /// What of the two stores differs between `self` and `later`, and which sequences: a call reads only the sequence it
+    /// names. A changed session language or WorkDate counts as every store and sequence (main's answer, no name to follow).
+    pub fn storage_changed(&self, later: &StateStamp) -> crate::StorageSet {
+        if self.language != later.language || self.work_date != later.work_date {
+            return crate::StorageSet::all();
+        }
+        let mut kinds = crate::StorageKinds::NONE;
+        if self.isolated_storage != later.isolated_storage {
+            kinds = kinds.with(crate::StorageKind::IsolatedStorage);
+        }
+        let mut keys = BTreeSet::new();
+        for (k, v) in &later.sequences {
+            if self.sequences.get(k) != Some(v) {
+                keys.insert(k.clone());
+            }
+        }
+        keys.extend(
+            self.sequences
+                .keys()
+                .filter(|k| !later.sequences.contains_key(*k))
+                .cloned(),
+        );
+        if !keys.is_empty() {
+            kinds = kinds.with(crate::StorageKind::Sequences);
+        }
+        crate::StorageSet::new(kinds, crate::SeqScope::Keys(keys))
+    }
+
     /// The first kind of state that differs between `self` and `later`, for a reason text.
     pub fn changed(&self, later: &StateStamp) -> Option<&'static str> {
         if self.language != later.language {

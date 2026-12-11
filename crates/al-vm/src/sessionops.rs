@@ -365,6 +365,7 @@ impl Session {
             _ => 1,
         };
         let key = self.sequence_key(args, scope)?;
+        self.note_sequence_named(&key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);

@@ -302,9 +302,9 @@ pub(super) struct Found {
     pub refused: Option<String>,
     /// The SingleInstance globals the pass left other than it found them.
     pub singles: BTreeSet<al_vm::single_track::GlobalKey>,
-    /// Per test codeunit whose OnRun changed something: its id, the tables it changed and whether it changed a number
-    /// sequence or isolated storage.
-    pub wrote: Vec<(u32, BTreeSet<u32>, bool)>,
+    /// Per test codeunit whose OnRun changed something: its id, the tables it changed and the number sequences and
+    /// isolated storage it changed (the session language and WorkDate count as all of them).
+    pub wrote: Vec<(u32, BTreeSet<u32>, al_vm::StorageSet)>,
 }
 
 std::thread_local! {
@@ -362,8 +362,8 @@ pub(super) fn refuse_after_pass(
 /// Why codeunit `r` cannot be run after what the discovery pass of its session changed. Only the rows and the
 /// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
-/// session language or WorkDate) and its run made a NumberSequence or IsolatedStorage call (`Scratch::storage_calls`, as
-/// `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
+/// session language or WorkDate) and its run made a call that reads what changed: an IsolatedStorage call, or a NumberSequence call
+/// that named a changed sequence (`Scratch::storage_calls`, `sequence_calls`, as `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
 /// reach opens tables through a RecordRef or is partly unknown, one its run read (`read`, measured: every record
 /// operation, FlowField, query and TableRelation read, `Scratch::read_tables`; a part of the reach that is not compiled
@@ -381,8 +381,9 @@ fn unpinned_reach(
     if session.is_empty() {
         return None;
     }
-    if let Some((_, id, _, _)) = session.iter().find(|w| w.3)
-        && !run.storage_calls.is_empty()
+    if let Some((_, id, _, _)) = session
+        .iter()
+        .find(|w| w.3.read_by(run.storage_calls, &run.sequence_calls))
     {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
@@ -422,6 +423,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.unbounded = false;
     left.as_started = false;
     if !left.storage.is_empty() {
+        left.unpinned = left.storage.clone();
         left.storage_why = Some(format!(
             "under BcContainerHelper the run called the OnRun trigger of the earlier codeunit {name} inside the runner's isolation, and it changed a number sequence or isolated storage: whether that change stays for the later codeunits is not pinned"
         ));
@@ -502,8 +504,8 @@ pub(super) fn run_pass(
             None => {
                 session.commit_transaction();
                 let tables = session.store_mut().tables_changed_since(before.0);
-                let state = before.1.changed(&session.state_stamp()).is_some();
-                if !tables.is_empty() || state {
+                let state = before.1.storage_changed(&session.state_stamp());
+                if !tables.is_empty() || !state.is_empty() {
                     wrote.push((obj.id.unwrap_or(0), tables, state));
                 }
             }
@@ -521,10 +523,15 @@ pub(super) fn run_pass(
     }
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     tables.extend(touched);
-    let mut storage = session.storage_kinds_differ(&start);
+    let mut storage = session.storage_set_differ(&start);
     if unfinished.is_some() {
-        storage = al_vm::StorageKinds::ALL;
+        storage = al_vm::StorageSet::all();
     }
+    let unpinned = if unfinished.is_some() && !storage.is_empty() {
+        storage.clone()
+    } else {
+        Default::default()
+    };
     let mut baseline = session.capture_baseline();
     // The install code already ran for this state; the tests must not run it again on top (as `run.rs` carry_disabled).
     baseline.workspace_installs = Some(skipped_installs.to_vec());
@@ -540,6 +547,7 @@ pub(super) fn run_pass(
         storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,
         storage,
+        unpinned,
         storage_by_reach: false,
         after_refused: None,
         as_started: false,
@@ -582,7 +590,8 @@ pub(super) fn not_known(why: &str) -> Carried {
     Carried {
         unfinished: Some(why.clone()),
         unbounded: true,
-        storage: al_vm::StorageKinds::ALL,
+        storage: al_vm::StorageSet::all(),
+        unpinned: al_vm::StorageSet::all(),
         storage_by_reach: true,
         storage_why: Some(why),
         ..Carried::nothing()

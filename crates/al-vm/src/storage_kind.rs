@@ -48,6 +48,11 @@ impl StorageKinds {
         self.0 == 0
     }
 
+    /// `kind` is in the set.
+    pub const fn contains(self, kind: StorageKind) -> bool {
+        self.0 & Self::bit(kind) != 0
+    }
+
     /// A kind is in both sets.
     pub const fn intersects(self, other: StorageKinds) -> bool {
         self.0 & other.0 != 0
@@ -64,5 +69,84 @@ impl std::ops::BitOr for StorageKinds {
 impl std::ops::BitOrAssign for StorageKinds {
     fn bitor_assign(&mut self, other: StorageKinds) {
         self.0 |= other.0;
+    }
+}
+
+/// Which number sequences (company, name) a carry changed: a call reads only the sequence it names, so a run that named
+/// none of them saw what a fresh store holds. [`SeqScope::Any`]: not known, every name counts. Owner: this file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeqScope {
+    /// Exactly these sequences.
+    Keys(std::collections::BTreeSet<(String, String)>),
+    /// Any sequence.
+    Any,
+}
+
+impl Default for SeqScope {
+    /// No sequence changed.
+    fn default() -> Self {
+        SeqScope::Keys(Default::default())
+    }
+}
+
+impl SeqScope {
+    /// `other` too.
+    pub fn merge(&mut self, other: &SeqScope) {
+        match (&mut *self, other) {
+            (SeqScope::Keys(a), SeqScope::Keys(b)) => a.extend(b.iter().cloned()),
+            _ => *self = SeqScope::Any,
+        }
+    }
+
+    /// Whether a call that named one of `calls` reads a sequence of the scope.
+    pub fn reads(&self, calls: &std::collections::BTreeSet<(String, String)>) -> bool {
+        match self {
+            SeqScope::Any => true,
+            SeqScope::Keys(k) => !k.is_disjoint(calls),
+        }
+    }
+}
+
+/// What a carry changed of the two stores: the kinds, and of the number sequences which ones ([`SeqScope`]). A run counts
+/// as reading it when a call of a changed kind named a changed sequence (an IsolatedStorage call needs no name).
+/// Owner: this file.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StorageSet {
+    /// The stores changed.
+    pub kinds: StorageKinds,
+    /// The sequences changed, when `kinds` holds the sequences.
+    pub seq: SeqScope,
+}
+
+impl StorageSet {
+    /// Nothing is known of either store: every call reads it.
+    pub fn all() -> StorageSet {
+        StorageSet {
+            kinds: StorageKinds::ALL,
+            seq: SeqScope::Any,
+        }
+    }
+
+    /// The change of a session: the stores and sequences that differ from `start` (`Session::storage_set_differ`).
+    pub fn new(kinds: StorageKinds, seq: SeqScope) -> StorageSet {
+        StorageSet { kinds, seq }
+    }
+
+    /// Nothing changed.
+    pub const fn is_empty(&self) -> bool {
+        self.kinds.is_empty()
+    }
+
+    /// `other` too.
+    pub fn merge(&mut self, other: &StorageSet) {
+        self.kinds |= other.kinds;
+        self.seq.merge(&other.seq);
+    }
+
+    /// Whether a run that made the calls of `kinds` and named `sequences` read what is in the set.
+    pub fn read_by(&self, kinds: StorageKinds, sequences: &std::collections::BTreeSet<(String, String)>) -> bool {
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        (self.kinds.contains(iso) && kinds.contains(iso))
+            || (self.kinds.contains(seq) && kinds.contains(seq) && self.seq.reads(sequences))
     }
 }
