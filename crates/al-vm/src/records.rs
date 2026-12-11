@@ -1350,6 +1350,7 @@ impl Session {
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
+        write: crate::decimal_column::Write,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1363,6 +1364,20 @@ impl Session {
         if unique.is_empty() {
             return Ok(None);
         }
+        // Two values the Decimal column cuts to the same value repeat each other (corpus:"LT RcA GetFind"/Record_Insert_UniqueDecimalCollision_ReturnsFalse).
+        let held;
+        let row = if rec.borrow().temporary {
+            row
+        } else {
+            let schema = self.engine.program.objects[t.object as usize].table.as_ref().expect("table");
+            let op = match write {
+                crate::decimal_column::Write::Insert { .. } => RecordOp::Insert,
+                crate::decimal_column::Write::Modify { .. } => RecordOp::Modify,
+                crate::decimal_column::Write::Rename => RecordOp::Rename,
+            };
+            held = crate::decimal_column::column_row(t, schema, row, write, self.is_al_record_call(op, rec))?;
+            &held
+        };
         let cx = self.cx_for(rec, t)?;
         if own.is_none() {
             let pk = Self::sql_key(rec, t, row);
@@ -1765,7 +1780,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1800,7 +1815,8 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        // The row a `FindFirst()` or `FindLast()` AL code called loads is checked as that read compares a Decimal filter value.
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
