@@ -1384,7 +1384,14 @@ fn a_node_of_the_wrong_kind_in_a_field_value_place_refuses_the_thaw() {
     let mut f = fx();
     f.run("FillDatabase");
     f.run("FillCollections");
-    for place in ["field", "mark", "position", "fetched row", "temporary row"] {
+    for place in [
+        "field",
+        "mark",
+        "position",
+        "saved system id",
+        "fetched row",
+        "temporary row",
+    ] {
         let mut target = new_session(&f.session);
         let wrong = image_with_field_node(&mut f, place, false);
         assert!(
@@ -1561,4 +1568,92 @@ fn an_emptied_xml_node_keeps_its_mark_through_the_image() {
         lines.iter().any(|l| l.contains("XmlNode (empty) NotFound")),
         "{lines:?}"
     );
+}
+
+// A saved SystemId of a record's read is a field value: the image's own read names a node of another kind there and the
+// thaw refuses (`NotThawed::Image`); a saved Guid is taken (reviewer bot, PR 9497, round 3).
+#[test]
+fn a_saved_system_id_of_the_wrong_kind_refuses_the_thaw_and_a_guid_is_taken() {
+    use arena::Frozen;
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    fn record(image: &mut LoginImage) -> &mut record::RecordNode {
+        (image.arena.nodes.iter_mut())
+            .find_map(|n| match n {
+                arena::Node::Record(r) => Some(&mut **r),
+                _ => None,
+            })
+            .expect("the image holds a record")
+    }
+    let mut wrong = image(&mut f.session);
+    let at = arena::NodeId(wrong.arena.nodes.len() as u32);
+    wrong.arena.nodes.push(arena::Node::Array(Vec::new()));
+    record(&mut wrong).plant("saved system id", Frozen::Node(at));
+    let mut target = new_session(&f.session);
+    assert!(matches!(target.thaw_login_image(&wrong), Err(NotThawed::Image(_))));
+    let mut guid = image(&mut f.session);
+    record(&mut guid).plant("saved system id", Frozen::Plain(plain::Plain::Guid([7; 16])));
+    new_session(&f.session)
+        .thaw_login_image(&guid)
+        .unwrap_or_else(|why| panic!("a saved Guid: {}", why.reason()));
+}
+
+/// The image of Keeper's run with a JSON tree planted in its arena: a JsonObject cell under which `child` is the one
+/// child (an `"object"` or an `"array"` entry), or whose parent is `child` (`"parent"`). `child` is a JsonToken cell
+/// whose payload is a RecordId when `payload_is_json` is false.
+fn image_with_json_link(f: &mut Fx, place: &str, payload_is_json: bool) -> LoginImage {
+    use arena::{Node, NodeId};
+    use library::LibraryNode;
+    let mut image = image(&mut f.session);
+    let tree = NodeId(image.arena.nodes.len() as u32);
+    let child = NodeId(tree.0 + 1);
+    let (kids, parent, how) = match place {
+        "parent" => (Vec::new(), Some(child), "object"),
+        "array" => (vec![child], None, "array"),
+        _ => (vec![child], None, "object"),
+    };
+    let json = |kids, parent, how| LibraryNode::Json(Box::new(json::JsonFrozen::plant(how, kids, parent)));
+    image
+        .arena
+        .nodes
+        .push(Node::Library(LibraryKind::JsonObject, json(kids, parent, how)));
+    image.arena.nodes.push(Node::Library(
+        LibraryKind::JsonToken,
+        if payload_is_json {
+            json(Vec::new(), None, "array")
+        } else {
+            LibraryNode::RecordId {
+                table: 0,
+                table_no: 0,
+                name: String::new(),
+                key: Vec::new(),
+            }
+        },
+    ));
+    image
+}
+
+// A JSON tree names its children and its parent by node: the thaw takes a cell that is a JSON one by its tag and by its
+// payload, and refuses (`NotThawed::Image`) a JSON-tagged cell filled from another payload, where the JSON writer would
+// panic on it later (reviewer bot, PR 9497, round 3).
+#[test]
+fn a_json_link_to_a_cell_with_another_payload_refuses_the_thaw() {
+    let mut f = fx();
+    f.run("FillDatabase");
+    f.run("FillCollections");
+    for place in ["object", "array", "parent"] {
+        let wrong = image_with_json_link(&mut f, place, false);
+        assert!(
+            matches!(
+                new_session(&f.session).thaw_login_image(&wrong),
+                Err(NotThawed::Image(_))
+            ),
+            "a {place} link to a JSON-tagged cell with a RecordId payload"
+        );
+        let whole = image_with_json_link(&mut f, place, true);
+        new_session(&f.session)
+            .thaw_login_image(&whole)
+            .unwrap_or_else(|why| panic!("a {place} link to a JSON cell: {}", why.reason()));
+    }
 }

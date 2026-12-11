@@ -178,12 +178,24 @@ impl RecordNode {
         self.temp
     }
 
-    /// Puts `f` in the image's record, where a thaw reads field values: `"field"`, a `"mark"`, or the `"position"`.
+    /// Puts `f` in the image's record, where a thaw reads field values: `"field"`, a `"mark"`, the `"saved system id"` of
+    /// its own read, or the `"position"`.
     #[cfg(test)]
     pub(super) fn plant(&mut self, place: &str, f: Frozen) {
         match place {
             "field" => self.fields.push(f),
             "mark" => self.marks.push(vec![f]),
+            "saved system id" => {
+                self.own_read = Some(OwnReadNode {
+                    got: true,
+                    cleared: false,
+                    system_id: f,
+                    version: None,
+                    commits: 0,
+                    store_changes: 0,
+                    current: false,
+                })
+            }
             _ => self.position = Some(vec![f]),
         }
     }

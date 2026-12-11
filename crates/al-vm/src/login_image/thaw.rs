@@ -151,10 +151,15 @@ impl Maker<'_> {
     }
 
     /// The handle of a JSON node (the child or the parent of a JSON tree); a stand-in, noted as broken, where node `id` is
-    /// not a library cell of a JSON kind: the JSON writer visits every child as JSON.
+    /// not a library cell of a JSON kind, or where the image fills that cell from a payload that is not a JSON one: the
+    /// JSON writer visits every child as JSON (reviewer bot, PR 9497, round 3).
     pub(crate) fn json_handle(&self, id: NodeId) -> Rc<RefCell<LibraryValue>> {
+        let filled_as_json = matches!(
+            self.arena.nodes.get(id.0 as usize),
+            Some(Node::Library(_, super::library::LibraryNode::Json(_)))
+        );
         match self.made(id) {
-            Some(Made::Library(kind, r)) if super::json::is_json(kind) => r.clone(),
+            Some(Made::Library(kind, r)) if filled_as_json && super::json::is_json(kind) => r.clone(),
             _ => {
                 self.broke("a JSON tree names a node that is not a JSON cell");
                 Rc::default()
@@ -566,7 +571,20 @@ mod tests {
     // visits every child as JSON.
     #[test]
     fn a_json_link_to_a_non_json_cell_is_broken() {
-        let arena = Arena { nodes: Vec::new() };
+        use super::super::library::LibraryNode;
+        let arena = Arena {
+            nodes: vec![
+                Node::Library(LibraryKind::RecordId, LibraryNode::ClearedStream),
+                Node::Library(
+                    LibraryKind::JsonToken,
+                    LibraryNode::Json(Box::new(super::super::json::JsonFrozen::plant(
+                        "array",
+                        Vec::new(),
+                        None,
+                    ))),
+                ),
+            ],
+        };
         let m = maker(
             &arena,
             vec![library(LibraryKind::RecordId), library(LibraryKind::JsonToken)],

@@ -25,6 +25,24 @@ pub(crate) struct JsonFrozen {
     unassigned_null: bool,
 }
 
+impl JsonFrozen {
+    /// A tree node of `how` (`"object"` or `"array"`: its children are `kids`) under `parent`, for an image whose own JSON
+    /// links are broken.
+    #[cfg(test)]
+    pub(super) fn plant(how: &str, kids: Vec<NodeId>, parent: Option<NodeId>) -> Self {
+        let shape = match how {
+            "object" => Shape::Object(kids.into_iter().map(|id| ("k".to_string(), id)).collect()),
+            _ => Shape::Array(kids),
+        };
+        JsonFrozen {
+            shape,
+            parent,
+            unpinned: None,
+            unassigned_null: false,
+        }
+    }
+}
+
 #[derive(Debug)]
 enum Shape {
     Object(Vec<(String, NodeId)>),
