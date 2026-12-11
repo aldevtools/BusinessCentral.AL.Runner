@@ -601,15 +601,16 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=>=Yes');
     end;
 
-    // Review rounds 2 to 4 (H2/H1): Rec copied without sharing from another record that read R1, on the temporary List (its
-    // own store holds the same rows) and on the database List: measured (corpus PR 2141 List_OpenView_CopyNoShareFirstRow,
-    // RealList_OpenView_CopyNoShareFirstRow).
+    // Review rounds 2 to 7: Rec copied without sharing from another record that read R1, on the temporary List (its own store
+    // holds the same rows) and on the database List: both measured `=>` (corpus PR 2141 List_OpenView_CopyNoShareFirstRow,
+    // RealList_OpenView_CopyNoShareFirstRow). On the temporary List the buffer carries the other store's SystemRowVersion, a
+    // state not told from a stale or assigned one (review round 7, H1): main's `=><`.
     [Test]
-    procedure List_OpenView_CopyNoShare_Measured()
+    procedure List_OpenView_CopyNoShare()
     begin
         Initialize(Mode::CopyNoShare);
         OpenListView(Mode::CopyNoShare);
-        ExpectFirstFind('F:=>=Yes');
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     [Test]
@@ -708,10 +709,11 @@ codeunit 79620 "NB OFR Tests"
         ExpectFirstFind('F:=><=Yes@B');
     end;
 
-    // Review round 5 (H2; corpus PR 2156): the measured plain later part (corpus PR 2141 HostTwoParts_OpenView_PlainSecondPart),
-    // and the same part when its OnOpenPage then writes the database or calls CurrPage.Update(false): not measured, main's `=><`.
+    // Review rounds 5 to 7 (H2; corpus PR 2156): a later part whose OnOpenPage holds more code than any measured body, run with
+    // nothing more, then with a database write, CurrPage.Update(false), Commit, Message, NumberSequence.Next or an insert into
+    // the first part's rows: main's `=><` in each.
     [Test]
-    procedure LaterPartHost_OpenView_PartFirstRow_Measured()
+    procedure LaterPartHost_OpenView_PartFirstRow()
     var
         H: TestPage "NB OFR Later Part Host";
     begin
@@ -721,7 +723,7 @@ codeunit 79620 "NB OFR Tests"
         Log.Clear();
         H.OpenView();
         H.Close();
-        ExpectFirstFind('F:=>=Yes');
+        ExpectFirstFind('F:=><=Yes');
     end;
 
     [Test]
@@ -803,5 +805,71 @@ codeunit 79620 "NB OFR Tests"
         H.OpenView();
         H.Close();
         ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure LaterPartHost_OpenView_Commit()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(3);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    [HandlerFunctions('LaterMessage')]
+    procedure LaterPartHost_OpenView_Message()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(4);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure LaterPartHost_OpenView_NumberSequence()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(5);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [Test]
+    procedure LaterPartHost_OpenView_SharedInsert()
+    var
+        H: TestPage "NB OFR Later Part Host";
+    begin
+        Initialize(Mode::FirstRow);
+        Log.SetLater(6);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        ExpectFirstFind('F:=><=Yes');
+    end;
+
+    [MessageHandler]
+    procedure LaterMessage(Msg: Text)
+    begin
     end;
 }

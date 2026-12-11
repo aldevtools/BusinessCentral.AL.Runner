@@ -31,8 +31,9 @@ codeunit 79601 "NB OFR Log"
     var
         Entries: Text;
         FirstRowId: Guid;
-        Flag: Boolean;
-        Later: Option Plain,DbWrite,Update;
+        Flag: Text;
+        SharedRows: Record "NB OFR Row" temporary;
+        Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
         Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion;
 
     procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion)
@@ -43,7 +44,7 @@ codeunit 79601 "NB OFR Log"
     procedure Clear()
     begin
         Entries := '';
-        Flag := false;
+        Flag := '';
     end;
 
     procedure Add(Entry: Text)
@@ -70,6 +71,8 @@ codeunit 79601 "NB OFR Log"
     var
         Buffer: Record "NB OFR Row" temporary;
     begin
+        if Row.IsTemporary() then
+            SharedRows.Copy(Row, true);
         if Mode = Mode::CopyShared then begin
             InsertRows(Buffer);
             Buffer.FindFirst();
@@ -204,30 +207,33 @@ codeunit 79601 "NB OFR Log"
     end;
 
     // Shared state a later part's code writes before the first part's fill (79622, 79624).
-    procedure SetFlag()
+    procedure SetFlag(NewFlag: Text)
     begin
-        Flag := true;
+        Flag := NewFlag;
     end;
 
-    procedure GetFlag(): Boolean
+    procedure GetFlag(): Text
     begin
         exit(Flag);
     end;
 
     // What the OnOpenPage of the later part 79638 does after inserting its own row; Clear keeps it.
-    procedure SetLater(NewLater: Option Plain,DbWrite,Update)
+    procedure SetLater(NewLater: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert)
     begin
         Later := NewLater;
     end;
 
-    procedure LaterWritesDb(): Boolean
+    procedure LaterIs(Which: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert): Boolean
     begin
-        exit(Later = Later::DbWrite);
+        exit(Later = Which);
     end;
 
-    procedure LaterUpdates(): Boolean
+    // A row inserted after the first row of the first part, through the record its Fill shared (review round 7, H2).
+    procedure InsertShared()
     begin
-        exit(Later = Later::Update);
+        SharedRows.Init();
+        SharedRows."No." := 'R25';
+        SharedRows.Insert();
     end;
 
     // The OnOpenPage of 79615 finds again, except in mode InitOnly.
@@ -249,8 +255,8 @@ codeunit 79601 "NB OFR Log"
     procedure Find(var Row: Record "NB OFR Row"; Which: Text) Found: Boolean
     begin
         Found := Row.Find(Which);
-        if Flag then
-            Add('F:' + Which + '=' + Format(Found) + '@B')
+        if Flag <> '' then
+            Add('F:' + Which + '=' + Format(Found) + '@' + Flag)
         else
             Add('F:' + Which + '=' + Format(Found));
     end;
@@ -933,7 +939,7 @@ page 79621 "NB OFR Part C"
     trigger OnOpenPage()
     begin
         Rec.Init();
-        Rec."No." := 'C1';
+        Rec."No." := 'B1';
         Rec.Insert();
     end;
 }
@@ -944,7 +950,7 @@ pageextension 79622 "NB OFR Part C Ext" extends "NB OFR Part C"
     var
         Log: Codeunit "NB OFR Log";
     begin
-        Log.SetFlag();
+        Log.SetFlag('B');
     end;
 }
 
@@ -1000,9 +1006,9 @@ page 79624 "NB OFR Part Flag"
         Log: Codeunit "NB OFR Log";
     begin
         Rec.Init();
-        Rec."No." := 'F1';
+        Rec."No." := 'B1';
         Rec.Insert();
-        Log.SetFlag();
+        Log.SetFlag('B');
     end;
 }
 
@@ -1199,7 +1205,7 @@ pageextension 79632 "NB OFR Part D Ext" extends "NB OFR Part D"
     var
         Log: Codeunit "NB OFR Log";
     begin
-        Log.SetFlag();
+        Log.SetFlag('B');
     end;
 }
 
@@ -1209,7 +1215,7 @@ pageextension 79633 "NB OFR Part D Ext 2" extends "NB OFR Part D"
     var
         Log: Codeunit "NB OFR Log";
     begin
-        Log.SetFlag();
+        Log.SetFlag('B');
     end;
 }
 
@@ -1282,7 +1288,7 @@ pageextension 79636 "NB OFR Part E Ext" extends "NB OFR Part E"
     var
         Log: Codeunit "NB OFR Log";
     begin
-        Log.SetFlag();
+        Log.SetFlag('B');
     end;
 }
 
@@ -1312,9 +1318,10 @@ page 79637 "NB OFR Ctl Ext Part Host"
     end;
 }
 
-// Review round 5 (H2, corpus PR 2156): the measured plain later part, whose OnOpenPage then, by the log's Later, does nothing
-// more (Plain, as corpus PR 2141 HostTwoParts_OpenView_PlainSecondPart), writes a row of the database table (DbWrite) or calls
-// CurrPage.Update(false) (Update). Only Plain is measured.
+// Review rounds 5 to 7 (H2, corpus PR 2156): the measured plain later part, whose OnOpenPage then, by the log's Later, does
+// nothing more, writes a row of the database table, calls CurrPage.Update(false), commits, shows a message, takes a number of a
+// NumberSequence, or inserts a row into the first part's rows through the record Fill shared. Its code is no measured body,
+// whatever it runs: main's `=><` in every mode.
 page 79638 "NB OFR Part Later"
 {
     PageType = ListPart;
@@ -1340,17 +1347,28 @@ page 79638 "NB OFR Part Later"
         DbRow: Record "NB OFR Row";
     begin
         Rec.Init();
-        Rec."No." := 'L1';
+        Rec."No." := 'B1';
         Rec.Insert();
-        if Log.LaterWritesDb() then begin
+        if Log.LaterIs(1) then begin
             DbRow.SetRange("No.", 'D1');
             DbRow.DeleteAll();
             DbRow.Init();
             DbRow."No." := 'D1';
             DbRow.Insert();
         end;
-        if Log.LaterUpdates() then
+        if Log.LaterIs(2) then
             CurrPage.Update(false);
+        if Log.LaterIs(3) then
+            Commit();
+        if Log.LaterIs(4) then
+            Message('later');
+        if Log.LaterIs(5) then begin
+            if not NumberSequence.Exists('NBOFR') then
+                NumberSequence.Insert('NBOFR');
+            NumberSequence.Next('NBOFR');
+        end;
+        if Log.LaterIs(6) then
+            Log.InsertShared();
     end;
 }
 
