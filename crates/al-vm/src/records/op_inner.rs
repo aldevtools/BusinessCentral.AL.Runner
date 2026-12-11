@@ -93,6 +93,23 @@ impl Session {
         Ok(())
     }
 
+    /// A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
+    /// Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
+    /// 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
+    /// it is not pinned.
+    fn get_rounded_key(rec: &Rec, mut pk: Vec<Value>, from_id: bool) -> Result<(Vec<Value>, bool), Signal> {
+        let rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
+        if rounds {
+            if from_id {
+                return unsupported(
+                    "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
+                );
+            }
+            pk = crate::sqltime::rounded_key(&pk);
+        }
+        Ok((pk, rounds))
+    }
+
     /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
     /// compile used an implied dependency, or one such an app extends; temporary records too).
     fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
@@ -1022,21 +1039,8 @@ impl Session {
                     ));
                 }
                 let key = self.get_key(rec, &t, args, from_id.is_some())?;
-                let mut pk = key.pk.clone();
-                // A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
-                // Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
-                // 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
-                // it is not pinned.
-                let get_rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
-                if get_rounds {
-                    if from_id.is_some() {
-                        return unsupported(
-                            "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
-                        );
-                    }
-                    pk = crate::sqltime::rounded_key(&pk);
-                }
-                pk = self.column_get_key(rec, &t, pk, from_id.is_none());
+                let (pk, get_rounds) = Self::get_rounded_key(rec, key.pk.clone(), from_id.is_some())?;
+                let pk = self.column_get_key(rec, &t, pk, from_id.is_none());
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;

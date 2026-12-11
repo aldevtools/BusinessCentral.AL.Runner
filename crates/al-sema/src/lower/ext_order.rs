@@ -40,6 +40,27 @@ pub(crate) struct ExtOrder {
     pub(crate) assumes: Vec<Assumption>,
 }
 
+/// The order of `exts` (`report_extension_order`), with the reason it is not pinned: then `exts` by object id, whose
+/// order the report refuses to use.
+pub(crate) fn report_extension_order_or_sorted(
+    ws: &Workspace,
+    base: usize,
+    mut exts: Vec<usize>,
+) -> (ExtOrder, Vec<String>) {
+    match report_extension_order(ws, base, &exts) {
+        Ok(order) => (order, Vec::new()),
+        Err(why) => {
+            exts.sort_by_key(|&e| (ws.objects[e].id, e));
+            let order = ExtOrder {
+                exts,
+                independent_apps: false,
+                assumes: Vec::new(),
+            };
+            (order, vec![why])
+        }
+    }
+}
+
 /// The report extensions `exts` in the order they apply, or why that order is not pinned.
 pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]) -> Result<ExtOrder, String> {
     let pinned = |exts| ExtOrder {

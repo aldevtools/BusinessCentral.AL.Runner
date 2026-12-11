@@ -679,6 +679,25 @@ fn run_codeunit_checked(
     }
 }
 
+/// The call of a test codeunit's OnRun, one of the runner's steps and counted as the codeunit's own. The websocket
+/// runner's discovery run of this OnRun is what the local reading of a dialog in it measured (assumption
+/// `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
+fn call_test_onrun(
+    session: &mut Session,
+    scratch: &Scratch,
+    object: usize,
+    on_run: usize,
+    instance: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
+) -> Result<(al_builtins::value::Value, Vec<al_builtins::value::Value>), Signal> {
+    session.in_counted_runner_step(|s| {
+        if scratch.driver == TestDriver::BcLinux && !scratch.hub {
+            s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
+        } else {
+            s.call(object, on_run, instance, Vec::new())
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_codeunit_inner(
     engine: &Arc<Engine>,
@@ -895,15 +914,7 @@ fn run_codeunit_inner(
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| {
-                    // The websocket runner's discovery run of this OnRun is what the local reading of a dialog in it measured
-                    // (assumption `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
-                    if scratch.driver == TestDriver::BcLinux && !scratch.hub {
-                        s.in_test_onrun(|s| s.call(object, on_run, instance.clone(), Vec::new()))
-                    } else {
-                        s.call(object, on_run, instance.clone(), Vec::new())
-                    }
-                });
+                let ran = call_test_onrun(session, scratch, object, on_run, instance.clone());
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);

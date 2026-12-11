@@ -1182,6 +1182,48 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
+/// The app folders of a pass: the corpus apps published before the main app, all folders in load order, and for each test
+/// app of the version where its folder is in that list (`app_index`, where the runtime finds its objects).
+///
+/// The corpus apps CI publishes before the main app are the internals fixture and the cross-app fixtures, including
+/// fixture D, which the main app does not depend on, in CI's order, then the main app (corpus `.github/workflows/ci.yml`,
+/// `app_dirs`; `deps::corpus_publish_dirs`). A pass of `alone` suites publishes their apps only (corpus PR 2034,
+/// `SuiteEntry::alone`). The other test apps of the version follow the main app (before any dependency app), each once
+/// however many runs use it.
+#[allow(clippy::type_complexity)]
+fn pass_app_dirs<'a>(
+    root: &Path,
+    cfg: &config::OracleFile,
+    version: &'a config::VersionEntry,
+    pass: &Pass,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>, Vec<(&'a str, usize)>), String> {
+    let corpus_deps = if pass.alone {
+        Vec::new()
+    } else {
+        publish_dirs(root, cfg, &version.suites)?
+    };
+    let mut app_dirs = corpus_deps.clone();
+    if !pass.alone {
+        app_dirs.push(root.join(&cfg.corpus_app));
+    }
+    let mut app_index: Vec<(&str, usize)> = Vec::new();
+    for suite in &version.suites {
+        if !app_index.iter().any(|(a, _)| *a == suite.app) {
+            app_index.push((&suite.app, app_dirs.len()));
+            app_dirs.push(root.join(&suite.app));
+        }
+    }
+    Ok((corpus_deps, app_dirs, app_index))
+}
+
+/// The app whose dependencies a pass loads: the main app, or for a pass of `alone` suites the probe app the job published.
+fn published_app(root: &Path, cfg: &config::OracleFile, version: &config::VersionEntry, pass: &Pass) -> PathBuf {
+    match version.suites.first() {
+        Some(s) if pass.alone => root.join(&s.app),
+        _ => root.join(&cfg.corpus_app),
+    }
+}
+
 /// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
 ///
 /// The folders some suite lists in `extra_dirs` are left out (CI publishes them in that suite's job only); `own` is
@@ -1567,30 +1609,9 @@ fn run_version_inner(
         eprintln!("note: {note}");
     }
     let symbols = al_version::corpus_symbols(&chosen.target.bc, &cfg.released());
-    // The corpus apps CI publishes before the main app (the internals fixture, the cross-app fixtures, including
-    // fixture D, which the main app does not depend on), in CI's order, then the main app (corpus
-    // `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`).
-    // A pass of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
-    let corpus_deps = if pass.alone {
-        Vec::new()
-    } else {
-        publish_dirs(root, cfg, &version.suites)?
-    };
+    let (corpus_deps, app_dirs, app_index) = pass_app_dirs(root, cfg, version, pass)?;
     // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
     let main_app = corpus_deps.len();
-    let mut app_dirs = corpus_deps.clone();
-    if !pass.alone {
-        app_dirs.push(root.join(&cfg.corpus_app));
-    }
-    // The other test apps of this version follow the main app (before any dependency app), each
-    // once however many runs use it. `app_index` is where the runtime finds its objects.
-    let mut app_index: Vec<(&str, usize)> = Vec::new();
-    for suite in &version.suites {
-        if !app_index.iter().any(|(a, _)| *a == suite.app) {
-            app_index.push((&suite.app, app_dirs.len()));
-            app_dirs.push(root.join(&suite.app));
-        }
-    }
     let mut apps = app_dirs
         .iter()
         .map(|d| runtime::load_app(d))
@@ -1619,12 +1640,13 @@ fn run_version_inner(
     let deps = if args.no_deps {
         deps::load_platform(Some(&provision))?
     } else {
-        // The dependencies of the app the job published: the probe app's own, not the main app's.
-        let deps_of = match version.suites.first() {
-            Some(s) if pass.alone => root.join(&s.app),
-            _ => root.join(&cfg.corpus_app),
-        };
-        let deps = deps::load_corpus(&deps_of, &corpus_deps, &args.deps, Some(&provision), &pass.extra_apps)?;
+        let deps = deps::load_corpus(
+            &published_app(root, cfg, version, pass),
+            &corpus_deps,
+            &args.deps,
+            Some(&provision),
+            &pass.extra_apps,
+        )?;
         // A corpus app with only floors sees what they imply, as the dependency packages do (al-runner issue 10028).
         runtime::Manifest::set_implied_dependencies(&mut manifests, deps.add_implied_to_folders(&mut apps, &app_dirs)?);
         deps
