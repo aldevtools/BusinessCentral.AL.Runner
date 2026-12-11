@@ -695,6 +695,180 @@ codeunit 50481 "NRC Neighbors"
         Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
     end;
 
+    local procedure ModSrc(Renamed: Boolean)
+    var Maker: Record "NRC Src";
+    begin
+        Maker.Get('A');
+        if Renamed then
+            Maker.Rename('A')
+        else begin
+            Maker.Keep := 6;
+            Maker.Modify();
+        end;
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_SourceSetTableAfterRecRefFind()
+    var Rr: RecordRef; Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Tgt."No." := 'T';
+        Rr.Open(50460); Rr.Field(1).SetRange('A'); Rr.FindFirst(); Rr.SetTable(Src);
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_SourceAssignedAfterGetBySystemId()
+    var Id: Guid; Other: Record "NRC Src"; Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Other.Get('A'); Id := Other.SystemId; Commit(); Clear(Other); Other.GetBySystemId(Id); Src := Other; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_SourceAssignedAfterGetRename()
+    var Other: Record "NRC Src"; Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Other.Get('A'); Other.Rename('A'); Src := Other; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_TemporarySourceAssignedAfterGetBySystemId()
+    var Id: Guid; Other: Record "NRC Src"; Src: Record "NRC Src" temporary; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Other.Get('A'); Id := Other.SystemId; Commit(); Clear(Other); Other.GetBySystemId(Id); Src := Other; Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_TemporarySourceSetTable()
+    var Rr: RecordRef; Src: Record "NRC Src" temporary; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Tgt."No." := 'T';
+        Rr.Open(50460); Rr.Field(1).SetRange('A'); Rr.FindFirst(); Rr.SetTable(Src);
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_CommitAfterRead()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc();
+        Src.Get('A'); Commit(); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarFindFirst_CommitAfterRead()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc();
+        Src.SetRange("No.", 'A'); Src.FindFirst(); Commit(); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_StoredByGet_CommitAfterRead()
+    var Del: Record "NRC Src"; Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        Src."No." := 'A'; Src.Keep := 5; Del.DeleteAll(); Src.Insert(); Clear(Src);
+        Src.Get('A'); Commit(); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RollbackAfterRead()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc();
+        Src.Get('A'); asserterror Error('x'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure ExtensionCode10_IntoCode20_OtherVarGet_CommitAfterRead()
+    var Cust: Record "NRC Cust2"; Cont: Record "NRC Cont2";
+    begin
+        MakeCust();
+        Cust.Get('C1'); Commit();
+        Cont."No." := 'K1'; Cont."Prior No." := 'KEEP';
+        Cont.TransferFields(Cust);
+        Check(Cont."No." + Cont.Name + Cont."Prior No.", 'C1ProbeKEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RowModifiedByOtherVariable()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); ModSrc(false);
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarFindFirst_RowModifiedByOtherVariable()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); ModSrc(false);
+        Src.SetRange("No.", 'A'); Src.FindFirst(); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RowRenamedByOtherVariable()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); Commit(); ModSrc(true);
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarCommitGet_RowModifiedBeforeCommit()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); ModSrc(false); Commit();
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_RowModifiedAfterInsert()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrc(); ModSrc(false);
+        Src.Get('A'); Tgt."No." := 'T';
+        Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
     [Test]
     procedure Code10_IntoCode5_TemporaryTarget()
     var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5" temporary;

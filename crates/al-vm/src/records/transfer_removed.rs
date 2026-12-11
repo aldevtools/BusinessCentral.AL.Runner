@@ -10,6 +10,8 @@ use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::{MethodTrail, RecordOp};
 use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType};
 
+use crate::state::{TxState, TxWrite, TxWriteKind};
+
 /// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum AppRel {
@@ -113,11 +115,26 @@ impl Rows {
     /// exact methods the variable ran (its [`MethodTrail`]): no origin says nothing of a record that read or wrote a row and
     /// lost the origin (GetBySystemId, Insert and Commit then Modify, Rename, a TransferFields from a record that only
     /// inserted), so a record built in memory is the one that ran no method at all.
-    pub(crate) fn of(src: &RecordState, target: &RecordState) -> Rows {
-        if target.temporary || target.row_origin.is_some() || !target.methods.others_are(&[]) {
+    pub(crate) fn of(src: &RecordState, target: &RecordState, facts: &ReadFacts) -> Rows {
+        // `:=`, `RecordRef.SetTable` and `Page.GetRecord` put another record's fields into a variable with no method of its own
+        // (`Session::replace_record_fields` sets `fields_from_other`): such a buffer is not one built in memory.
+        if target.temporary
+            || target.row_origin.is_some()
+            || !target.methods.others_are(&[])
+            || target.fields_from_other
+            || src.fields_from_other
+        {
             return Rows::Other;
         }
-        Self::source(src.temporary, src.row_origin.as_ref(), &src.methods)
+        match Self::source(src.temporary, src.row_origin.as_ref(), &src.methods) {
+            Rows::StoredByGet | Rows::StoredByFindFirst | Rows::OtherVarGet | Rows::OtherVarFindFirst
+                if !facts.open_insert =>
+            {
+                Rows::Other
+            }
+            Rows::OtherVarCommitGet if !facts.committed_insert => Rows::Other,
+            rows => rows,
+        }
     }
 
     /// The state of a source of the facts `of` reads: temporary, its origin and its method trail. Each state of corpus
@@ -171,6 +188,45 @@ impl Rows {
                 _ => Rows::Other,
             },
             _ => Rows::Other,
+        }
+    }
+}
+
+/// What the session knows of the read that gave a source its row (the cells ran no Commit or rollback after the read, and the
+/// row was written once, by an Insert, before it).
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct ReadFacts {
+    /// No transaction ended since the read, and the open transaction's last write of the row's table is the Insert of the row.
+    pub(crate) open_insert: bool,
+    /// No transaction ended since the read, and the last Commit's last write of the row's table is the Insert of the row.
+    pub(crate) committed_insert: bool,
+}
+
+impl ReadFacts {
+    /// The facts for the row the buffer `src` read (its position and the write log mark of the read, `RowOrigin::read_at`).
+    pub(crate) fn of(tx: &TxState, src: &RecordState) -> ReadFacts {
+        let (Some(mark), Some(pos)) = (src.row_origin.and_then(|o| o.read_at), src.position.as_deref()) else {
+            return ReadFacts::default();
+        };
+        if tx.writes_since(mark).is_none() {
+            return ReadFacts::default();
+        }
+        // The last write to the row's table is the Insert of the row (a bulk DeleteAll before it is not a later write).
+        let last_is_insert = |writes: &[TxWrite]| {
+            let of_table: Vec<&TxWrite> = writes
+                .iter()
+                .filter(|w| w.table == src.table && w.company == src.company)
+                .collect();
+            of_table.last().is_some_and(|w| {
+                w.kind == TxWriteKind::Insert && al_builtins::ops::compare_keys(&w.pk, pos).unwrap_or(false)
+            })
+        };
+        ReadFacts {
+            open_insert: last_is_insert(&tx.open.writes),
+            committed_insert: tx
+                .last_commit
+                .as_ref()
+                .is_some_and(|c| c.ended == tx.ended && last_is_insert(&c.writes)),
         }
     }
 }
