@@ -1350,6 +1350,7 @@ impl Session {
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
+        write: crate::decimal_column::Write,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1363,6 +1364,9 @@ impl Session {
         if unique.is_empty() {
             return Ok(None);
         }
+        // Two values the Decimal column cuts to the same value repeat each other (corpus:"LT RcA GetFind"/Record_Insert_UniqueDecimalCollision_ReturnsFalse).
+        let held = self.column_row_of(rec, t, row, write)?;
+        let row = held.as_deref().unwrap_or(row);
         let cx = self.cx_for(rec, t)?;
         if own.is_none() {
             let pk = Self::sql_key(rec, t, row);
@@ -1765,7 +1769,7 @@ impl Session {
         self.coverage_read(t, temporary)?;
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let marked_only = rec.borrow().marked_only;
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
@@ -1800,7 +1804,8 @@ impl Session {
     /// Whether `row` passes the record's filters (every group), its FlowField filters and
     /// MarkedOnly. A filter answer that rests on the letters `Æ` or `É` is measured only for the rows of the database.
     fn row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let (filters, flow_field_filters) = self.split_filters(rec)?;
+        // The row a `FindFirst()` or `FindLast()` AL code called loads is checked as that read compares a Decimal filter value.
+        let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
         let store = self.store_of(rec).0;
         let normal_record = store.holds_normal_records();
         // `@` alone as BC checks a row it found against the filters (al-data `MemStore::at_sign_alone_read`; Find('='),
@@ -2007,8 +2012,9 @@ impl Session {
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
+        self.refuse_cut_key_lookup(rec, t, &pk, what)?;
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
@@ -2057,7 +2063,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?

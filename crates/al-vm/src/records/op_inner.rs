@@ -4,6 +4,7 @@
 //! `clear_record` (`Clear` of a record).
 
 use super::*;
+use crate::decimal_column::Write as ColWrite;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
@@ -594,7 +595,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, ColWrite::Insert { run })? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -870,7 +871,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), ColWrite::Modify { run })? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -1034,6 +1035,7 @@ impl Session {
                     }
                     pk = crate::sqltime::rounded_key(&pk);
                 }
+                pk = self.column_get_key(rec, &t, pk, from_id.is_none());
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;
@@ -1101,7 +1103,7 @@ impl Session {
                     // remembers the key of the row it last read as its position.
                     "=" => {
                         let fields = rec.borrow().fields.clone();
-                        let pk = Self::exact_key(rec, &t, &fields, "Find('=')")?;
+                        let pk = self.exact_key(rec, &t, &fields, "Find('=')")?;
                         let row = self
                             .store_for(rec)?
                             .get(&cx, &t, &pk)
@@ -1138,7 +1140,7 @@ impl Session {
                                 // the positioned record). Base Application's Req. Wksh.-Make Order `Code` needs it as well.
                                 '=' => {
                                     let fields = rec.borrow().fields.clone();
-                                    let pk = Self::exact_key(rec, &t, &fields, "Find")?;
+                                    let pk = self.exact_key(rec, &t, &fields, "Find")?;
                                     let exact = self
                                         .store_for(rec)?
                                         .get(&cx, &t, &pk)
@@ -1350,8 +1352,7 @@ impl Session {
             }
             RecordOp::IsEmpty if self.demo_gl_entry_is_empty(method, &t, rec) => Ok(Value::Boolean(false)),
             RecordOp::Count | RecordOp::IsEmpty => {
-                let count_by_al = method == RecordOp::Count && self.is_al_record_call(RecordOp::Count, rec);
-                let (filters, flow_field_filters) = self.split_filters_read(rec, count_by_al)?;
+                let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
                 let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {
                     // IsEmpty needs one row: the store stops at it.
                     let limit = if method == RecordOp::IsEmpty { 1 } else { usize::MAX };
@@ -2000,7 +2001,7 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), ColWrite::Rename)? {
                     rec.borrow_mut().fields = old.clone().into();
                     return self.fail_unique(&t, unique_key, &row);
                 }
