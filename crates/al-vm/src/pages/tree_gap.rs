@@ -1,5 +1,6 @@
 //! What the test wrote to the store between two calls on a page, when it is one Insert (assumption `by-value-hand-on-view`,
-//! the list line of `Session::trapped_static_list_line`).
+//! the list line of `Session::trapped_static_list_line`), or only plain Record writes into a table the page does not show
+//! (`Session::plain_writes_since`, the host of `part_find_again_at_open.rs`).
 //!
 //! Measured by the cells of corpus PR 1790 (merged, not pinned yet), record/filters/ByValueTriggerHandlerScopePage.al, the
 //! same on 27.5, 28.5 and 29.0: between `New()` of a list page opened by `Page.Run(Id, Rec)` and the `SetValue` of its line,
@@ -95,6 +96,34 @@ impl Session {
         writes.len() == 1
             && chained
             && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
+            && at == self.store.change_counter()
+            && counts.all - end.noted == writes.len() as u64
+            && counts.unmeasured == end.unmeasured
+    }
+
+    /// Whether every write since `end` is a plain one: a single-row Insert, Modify or Delete of a Record, not through a
+    /// RecordRef, of the session's company, in a table other than the page's source table that runs no trigger and has no
+    /// subscriber (`table_runs_no_trigger`), noted in the write log in one unbroken run of the store's change counter, with
+    /// no write that is not a Record write. Corpus PR 2157 (al-runner issue 10668) measures such writes between two calls on
+    /// a host (`PageState::tree_gaps_plain`, `part_find_again_at_open.rs`).
+    pub(super) fn plain_writes_since(&self, end: CallEnd, page: Option<&PageView>) -> bool {
+        let (Some(writes), Some((page_table, _))) = (self.tx.writes_since(end.log), page) else {
+            return false;
+        };
+        let counts = &self.tx.write_counts;
+        let mut at = end.counter;
+        let plain = writes.iter().all(|w| {
+            let ok = matches!(w.kind, TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete)
+                && !w.through_recordref
+                && w.bulk.is_none()
+                && w.before == at
+                && w.company.is_none()
+                && w.table as usize != *page_table
+                && self.table_runs_no_trigger(w.table as usize);
+            at = w.after;
+            ok
+        });
+        plain
             && at == self.store.change_counter()
             && counts.all - end.noted == writes.len() as u64
             && counts.unmeasured == end.unmeasured

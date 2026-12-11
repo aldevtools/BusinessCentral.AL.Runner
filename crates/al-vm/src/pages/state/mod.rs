@@ -813,6 +813,8 @@ pub struct PageState {
     pub tree_call_running: Option<crate::pages::pinned_shape::TreeCall>,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
+    /// A write of the test between two calls since the open was not a plain one (`Session::plain_writes_since`).
+    pub tree_gap_not_plain: bool,
     /// Each distinct call the test client made on the page and on its direct parts since it opened, for any number of calls
     /// (`tree_calls` keeps only the first ones, in order), the running one included; a call that answered No or raised joins
     /// it as it ended too (`TreeCall::no`, `TreeCall::failed`; `pinned_shape.rs` `tree_call_set`).
@@ -1453,6 +1455,7 @@ impl PageState {
         self.tree_call_end = None;
         self.tree_call_running = None;
         self.tree_gap = Default::default();
+        self.tree_gap_not_plain = false;
         self.tree_call_set = Vec::new();
         self.tree_calls_eventful = false;
         self.open_end = None;

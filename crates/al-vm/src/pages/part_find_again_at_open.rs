@@ -21,24 +21,38 @@
 //! on another row than the one it shows; here Rec is still on the row shown, R1, after `N:-1=0`.
 //! The Which the part's first read asks (`=>` on BC, `=><` in the runner) is not this module's: al-runner issue 10481 owns it.
 //!
-//! Corpus PR 2157 (not merged; head e87e96fc, the same on BC 27.5, 28.5 and 29.0) measures the neighbors, same file, cells
-//! from :1229 to :1987 of its head, on both hosts (68782 cell first, then 68784):
+//! Corpus PR 2157 (not merged; head 946b18fd, the same on BC 27.5, 28.5 and 29.0) measures the neighbors, same file, cells
+//! from :1241 to :2611 of its head, on both hosts (68782 cell first, then 68784):
 //! - every open of the host after the earlier opens of it in the codeunit reads the part twice, also the variable's first
 //!   open (each cell's `first`), and whatever steps that earlier open made, in any number and order: a part Next
-//!   (`_FirstOpenPartNext_Reopen`, :1229 and :1321), two (`_FirstOpenPartTwoNext_Reopen`, :1551 and :1697), a part filter
-//!   (`_FirstOpenPartFilter_Reopen`, :1252 and :1344), one that leaves no row (`_FirstOpenPartFilterNoRow_Reopen`, :1505
-//!   and :1651), one on Name (`_FirstOpenPartFilterName_Reopen`, :1528 and :1674), two (`_FirstOpenPartTwoFilters_Reopen`,
-//!   :1627 and :1773), a filter and a Next in either order (`_FirstOpenPartFilterNext_Reopen`, :1577 and :1723;
-//!   `_FirstOpenPartNextFilter_Reopen`, :1602 and :1748), a read of a host field (`_FirstOpenHostRead_Reopen`, :1275 and
-//!   :1367; `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`, :1413), AssertEquals reads, forty reads and an Insert of the
-//!   test between two reads (`HostUpdatesPart_FirstOpenAssertEquals_Reopen` :1799, `_FirstOpenFortyReads_Reopen` :1823,
-//!   `_FirstOpenTestInsert_Reopen` :1851; on 68784 the `again` of the four read cells below), or log mode OneRow
-//!   (`_FirstOpenOneRow_Reopen`, :1299 and :1391), whose first open reads its one row twice;
+//!   (`_FirstOpenPartNext_Reopen`, :1241 and :1333), two (`_FirstOpenPartTwoNext_Reopen`, :1563 and :1709), a part filter
+//!   (`_FirstOpenPartFilter_Reopen`, :1264 and :1356), one that leaves no row (`_FirstOpenPartFilterNoRow_Reopen`, :1517
+//!   and :1663), one on Name (`_FirstOpenPartFilterName_Reopen`, :1540 and :1686), two (`_FirstOpenPartTwoFilters_Reopen`,
+//!   :1639 and :1785), a filter and a Next in either order (`_FirstOpenPartFilterNext_Reopen`, :1589 and :1735;
+//!   `_FirstOpenPartNextFilter_Reopen`, :1614 and :1760), a read of a host field (`_FirstOpenHostRead_Reopen`, :1287 and
+//!   :1379; `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`, :1425), AssertEquals reads, forty reads and an Insert of the
+//!   test between two reads (`HostUpdatesPart_FirstOpenAssertEquals_Reopen` :1811, `_FirstOpenFortyReads_Reopen` :1835,
+//!   `_FirstOpenTestInsert_Reopen` :1863), Visible, Editable, Enabled or Caption of HostNo (`_FirstOpenVisible_Reopen`
+//!   :2040, `_FirstOpenEditable_Reopen` :2064, `_FirstOpenEnabled_Reopen` :2088, `_FirstOpenCaption_Reopen` :2112), a
+//!   failed AssertEquals on it (`_FirstOpenFailedAssertEquals_Reopen` :2136), a Modify, a Delete or two Inserts of the
+//!   test between two reads (`_FirstOpenTestModify_Reopen` :2161, `_FirstOpenTestDelete_Reopen` :2194,
+//!   `_FirstOpenTwoInserts_Reopen` :2227; on 68784 the `again` of the read cells below, also after a part filter and a
+//!   read of the field), or log mode OneRow (`_FirstOpenOneRow_Reopen`, :1311 and :1403), whose first open reads its one
+//!   row twice;
 //! - a read of the field after the open gives the value computed at the open and does not run its source again
-//!   (`HostFieldUpdatesPart_Reopen_FieldReadOnce` :1438 and `_FieldReadTwice` :1467: `U`, each read's log empty), also
+//!   (`HostFieldUpdatesPart_Reopen_FieldReadOnce` :1450 and `_FieldReadTwice` :1479: `U`, each read's log empty), also
 //!   to AssertEquals and after AssertEquals on the part's field, forty reads and that Insert (`_Reopen_FieldAssertEquals`
-//!   :1885, `_Reopen_PartAssertEquals_FieldRead` :1916, `_Reopen_FortyReads_FieldRead` :1949,
-//!   `_Reopen_TestInsert_FieldRead` :1987).
+//!   :1897, `_Reopen_PartAssertEquals_FieldRead` :1928, `_Reopen_FortyReads_FieldRead` :1961,
+//!   `_Reopen_TestInsert_FieldRead` :1999), after Visible, Enabled or Caption of HostNo and PartUpdate and Editable of
+//!   HostNo (`_Reopen_Visible_FieldRead` :2264, `_Reopen_Editable_FieldRead` :2301, `_Reopen_Enabled_FieldRead` :2338,
+//!   `_Reopen_Caption_FieldRead` :2375), a failed AssertEquals on the field (`_Reopen_FailedAssertEquals_FieldRead`
+//!   :2412), a part filter or Next (`_Reopen_PartFilter_FieldRead` :2450, `_Reopen_PartNext_FieldRead` :2486: the part
+//!   then on R2), and a Modify, a Delete or two Inserts of the test (`_Reopen_TestModify_FieldRead` :2523,
+//!   `_Reopen_TestDelete_FieldRead` :2567, `_Reopen_TwoInserts_FieldRead` :2611).
+//!
+//! The part filter's own read in those cells (`F:-=`, no `Next(-1)` after it) is not this module's: main reads it as it
+//! did. An `As*` read of these fields does not compile as a statement (AL0192) and fails on their Code and Text values,
+//! which the runner refuses before any later read; no cell measures it.
 //!
 //! Served for those cells only, under assumption `host-open-read-part-finds-again` until the probes are pinned:
 //! - the code: the host page, the part page, their one table (the same object) and the whole log codeunit (its globals,
@@ -46,19 +60,20 @@
 //!   otherwise) read line for line as the probe's (`pinned_body`); they call no other object, and none has an extension or
 //!   subscriber (`probe_host`);
 //! - the open: the test's own OpenView of the host, still as opened, on its one row, of a page the session opened before,
-//!   each earlier open of it a measured one: the test's OpenView, ending in this state, with no step but field reads
-//!   (Value and AssertEquals), the part's Next answered Yes and its filters, and at most one Insert of the test into a
-//!   table the page does not show, closed by TestPage.Close() (`warm_by_measured_opens`, `note_probe_host_closed`);
+//!   each earlier open of it a measured one: the test's OpenView, ending in this state, with only the calls the cells
+//!   make (`measured_call`) and plain single-row writes of the test into a table with no code the page does not show,
+//!   closed by TestPage.Close() (`warm_by_measured_opens`, `note_probe_host_closed`);
 //! - the part: its only part, open on a row, its view plain and holding the rows of the log codeunit's mode (R1, R2 and R3
 //!   in mode FirstRow, R1 in mode OneRow), Rec on the first, which its first read showed; its refresh asked by
 //!   `Update(false)` from the host's read and none waiting before it;
-//! - the field: its value computed at the open, read after reads only (`field_value_run_at_open`).
+//! - the field: its value computed at the open, read after those calls and writes only (`field_value_run_at_open`).
 //!
-//! Every other shape keeps main's path: the part is not read again, and a host field is computed when the test reads it,
-//! also after a call no cell makes since the open. No cell observes the first open of a host in the session. A host of
-//! the field cell whose field this module computed and whose part then is not in the measured state is refused. The log
-//! keeps the second read's entries after the test, so its instance carries the entry (`mark_single_assumed`): every later
-//! read of it is flagged, until the session drops it.
+//! Every other open keeps main's path: the part is not read again, and a host field is computed when the test reads it.
+//! No cell observes the first open of a host in the session. A host of the field cell whose field this module computed
+//! and whose part then is not in the measured state is refused, and so is a read of that field after any other call or
+//! write: main's path would run its source a second time, and no cell shows that. The log keeps the second read's entries
+//! after the test, so its instance carries the entry (`mark_single_assumed`): every later read of it is flagged, until
+//! the session drops it.
 //!
 //! Entry points: `compute_host_field_asking_part` (by `list_factbox_new_line.rs` `sync_parts_at_list_open`, before the
 //! parts read at the open), `find_part_again_at_open` (by `fn_controls.rs` `refresh_parts_then_fn_tail`, at the end of the
@@ -66,7 +81,6 @@
 
 use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::pinned_shape::{TestCall, TreeCall};
-use super::tree_gap::TreeGap;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -196,20 +210,26 @@ impl Session {
     }
 
     /// A read of control `idx` of `st` (`format.rs` `control_value`) when it is the field this module computed at the open:
-    /// the value computed then, with no new run of its source, when every call since the open was a read
-    /// (`calls_since_open`, `value_read`; corpus PR 2157 `HostFieldUpdatesPart_Reopen_FieldReadOnce` and `_FieldReadTwice`:
-    /// `U` each time, the log of each read empty, the part still on R1; `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`:
-    /// the same at the open the test read it in; `_Reopen_FieldAssertEquals`, `_Reopen_PartAssertEquals_FieldRead`,
-    /// `_Reopen_FortyReads_FieldRead` and `_Reopen_TestInsert_FieldRead`: the same after AssertEquals, forty reads and an
-    /// Insert of the test). `None` for every other control, and after any other call: main's path computes it then.
-    pub(super) fn field_value_run_at_open(&self, st: &St, idx: usize) -> Option<Value> {
+    /// the value computed then, with no new run of its source, when every call since the open is one the cells make before
+    /// such a read and every write of the test a plain one (`calls_since_open`; corpus PR 2157
+    /// `HostFieldUpdatesPart_Reopen_*_FieldRead`, `_Reopen_FieldReadOnce`, `_FieldReadTwice` and
+    /// `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`: `U` each time, the log of each read empty, the part on R1, or on
+    /// R2 after its filter or Next). `None` for every other control. After any other call or write the read is refused:
+    /// the open ran the source already, so main's path, which runs it at the read, would run it a second time, and no cell
+    /// shows that (the neighbors' `NB10656 Keep Bulk Write`, `Keep Part Last` and `Keep Next No`).
+    pub(super) fn field_value_run_at_open(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
         let s = st.borrow();
-        let (_, value) = s.field_run_at_open.as_ref().filter(|(i, _)| *i == idx)?;
-        if !calls_since_open(&s, value_read) {
-            return None;
+        let Some((_, value)) = s.field_run_at_open.as_ref().filter(|(i, _)| *i == idx) else {
+            return Ok(None);
+        };
+        if !calls_since_open(&s, false) {
+            return unsupported(
+                "reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open, after a call or \
+                 write no corpus cell makes before that read (corpus PR 2157; al-runner issue 10668)",
+            );
         }
         assume(ENTRY);
-        Some(value.clone())
+        Ok(Some(value.clone()))
     }
 
     /// At the end of the open of `st`, before main's refresh of the parts its code asked (`refresh_parts_asked_by_host`):
@@ -454,37 +474,42 @@ impl Session {
     }
 }
 
-/// The test's calls on a host while it was open are the steps corpus PR 2157 measures in an earlier open, in any number and
-/// order: reads of the host's and the part's fields (`value_read`), the part's Next and the part's filter, and the Close
-/// that ended it (its cells `_FirstOpenHostRead_`, `_FirstOpenFieldRead_`, `_FirstOpenAssertEquals_`, `_FirstOpenFortyReads_`,
-/// `_FirstOpenTestInsert_`, `_FirstOpenPartNext_`, `_FirstOpenPartTwoNext_`, `_FirstOpenPartFilter_`, `_FirstOpenPartFilterNoRow_`,
-/// `_FirstOpenPartFilterName_`, `_FirstOpenPartFilterNext_`, `_FirstOpenPartNextFilter_` and `_FirstOpenPartTwoFilters_`,
-/// each cell's `again`, and the reads of each cell's `current`, before the next cell opens the page).
+/// The test's calls on a host while it was open are the steps corpus PR 2157 measures in an earlier open, and the Close
+/// that ended it (`calls_since_open`; its `_FirstOpen*_Reopen` cells, each field cell's `again`, and the reads of each
+/// cell's `current` before the next cell opens the page).
 fn measured_steps(s: &PageState) -> bool {
-    let part_step = [
-        TestCall::Page(PageMethod::Next),
-        TestCall::Page(PageMethod::Filter),
-        TestCall::Other(PageMethod::SetFilter),
-    ];
-    let close = TestCall::Page(PageMethod::Close);
-    calls_since_open(s, |c| {
-        value_read(c) || (c.part.is_some() && part_step.contains(&c.call)) || (c.part.is_none() && c.call == close)
-    })
+    calls_since_open(s, true)
 }
 
-/// Whether every call of the test on host `s` and its part since the open, for any number of calls (`tree_call_set`), is a
-/// `step`, each answered and raising nothing, with no write of the test between two calls but one Insert into a table the
-/// page does not show (`TreeGap::OneInsert`; corpus PR 2157 `_TestInsert_` cells: an `Insert()` into table 68771, of its
-/// own with no code). The host is a top-level page (`host_as_opened`): no call on it is on a part of a part.
-fn calls_since_open(s: &PageState, step: impl Fn(&TreeCall) -> bool) -> bool {
-    matches!(s.tree_gap, TreeGap::None | TreeGap::OneInsert { .. })
-        && s.tree_call_set.iter().all(|c| !c.no && !c.failed && step(c))
+/// Whether every call of the test on host `s` and its part since the open, for any number of calls and in any order
+/// (`tree_call_set`), is one corpus PR 2157 makes on both hosts (`measured_call`), the host's `Close` too with `close`,
+/// and every write of the test between two calls a plain one (`tree_gap_not_plain`: single-row Inserts, Modifies and
+/// Deletes into a table of its own with no code, its `_TestInsert_`, `_TwoInserts_`, `_TestModify_` and `_TestDelete_`
+/// cells). The host is a top-level page (`host_as_opened`): no call on it is on a part of a part.
+fn calls_since_open(s: &PageState, close: bool) -> bool {
+    let closing = |c: &TreeCall| close && c.part.is_none() && c.call == TestCall::Page(PageMethod::Close) && !c.failed;
+    !s.tree_gap_not_plain && s.tree_call_set.iter().all(|c| measured_call(c) || closing(c))
 }
 
-/// A read of a field's value, as the cells make it: `Value()` and `AssertEquals` (corpus PR 2157 `_FirstOpenHostRead_`,
-/// `_FirstOpenAssertEquals_`, `_Reopen_FieldAssertEquals`, `_Reopen_PartAssertEquals_FieldRead`).
-fn value_read(c: &TreeCall) -> bool {
-    matches!(c.call, TestCall::Read | TestCall::Other(PageMethod::AssertEquals))
+/// A call corpus PR 2157 makes on a host, or on its part, before a read of the field and in an earlier open, as it ended
+/// there (`TreeCall::no` is any answer No, also `Editable()` answering No):
+/// - `Value()` and `AssertEquals` of any field, answered (`_HostRead_`, `_FieldRead_`, `_AssertEquals_`, `_FortyReads_`);
+///   on the host also a failed `AssertEquals` (`_FailedAssertEquals_`). The `As*` reads are not among them: on the cells'
+///   Code and Text fields each fails, and the runner refuses that conversion before any later read;
+/// - `Visible`, `Editable`, `Enabled` and `Caption` of a host field (`_Visible_`, `_Editable_`, `_Enabled_`, `_Caption_`);
+/// - the part's `Next` answered Yes, and its filter (`_PartNext_`, `_PartTwoNext_`, `_PartFilter*_`, `_PartTwoFilters_`).
+fn measured_call(c: &TreeCall) -> bool {
+    let on_host = c.part.is_none();
+    match c.call {
+        TestCall::Read => !c.failed,
+        TestCall::Other(PageMethod::AssertEquals) => !c.failed || on_host,
+        TestCall::Other(PageMethod::Visible | PageMethod::Editable | PageMethod::Enabled | PageMethod::Caption) => {
+            on_host && !c.failed
+        }
+        TestCall::Page(PageMethod::Next) => !on_host && !c.no && !c.failed,
+        TestCall::Page(PageMethod::Filter) | TestCall::Other(PageMethod::SetFilter) => !on_host && !c.failed,
+        _ => false,
+    }
 }
 
 /// Whether no field of table `object` declares a property, as none of the probe's does (OpenFirstRowWhich.al:52-65):
