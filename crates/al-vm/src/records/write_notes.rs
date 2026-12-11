@@ -5,6 +5,13 @@ use crate::state::{TxWrite, TxWriteKind, WriteBy};
 use al_builtins::value::{TemporaryWrite, TemporaryWrites};
 
 impl Session {
+    /// What `record_op_inner` notes of a record method before it runs: the table, the row-code read and the write log.
+    pub(super) fn note_record_op(&mut self, table: u32, method: RecordOp, rec: &Rec) {
+        self.note_table(table, method.writes());
+        self.note_record_write(method, rec);
+        self.note_row_code_record_op(method, rec);
+    }
+
     /// The write choke point of `record_op_inner`: a method that writes rows of a temporary `rec` is appended to the log of
     /// its table (`TempId::writes`), which no row version tells, as a temporary record has none. The log is the table's, so a
     /// write of any record that shares the table (`Copy(x, true)`, a var parameter, SetTable) is in it. A DeleteAll of a

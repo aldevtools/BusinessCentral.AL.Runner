@@ -122,12 +122,10 @@ impl Session {
             ));
         }
         self.table_op_checks(&t, rec, method, args)?;
-        self.note_table(t.object, method.writes());
-        self.note_record_write(method, rec);
+        self.note_record_op(t.object, method, rec);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
-        self.note_row_code_record_op(method, rec);
         self.read_checks(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
