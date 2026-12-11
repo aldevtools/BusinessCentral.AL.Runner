@@ -2051,6 +2051,7 @@ impl Session {
                         // The row version comes over with the fields, and where it came from (record/crud/
                         // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
                         let row_origin = src.borrow().row_origin;
+                        let row_source = self.row_source_carried(src, false);
                         let failed_insert_id = src.borrow().failed_insert_id;
                         let entry = src
                             .borrow()
@@ -2069,6 +2070,8 @@ impl Session {
                         let mut d = dst.borrow_mut();
                         self.replace_record_fields(&dst, &mut d, fields.into(), write);
                         d.row_origin = row_origin;
+                        // The row's source comes over with the row (`records/row_source.rs`).
+                        d.row_source = row_source;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
                         d.own_read = Default::default();

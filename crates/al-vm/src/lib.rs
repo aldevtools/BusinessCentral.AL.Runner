@@ -899,9 +899,10 @@ pub struct Session {
     pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
     /// Set by `exec/run.rs` `run_iface` around an interface call, taken by the callee's frame (`records::ByValueCall`).
     pub(crate) next_interface_call: bool,
-    /// Per argument of the next call, set by `exec/run.rs` `run_call`: where it comes from (`Session::by_value_arg_origins`);
-    /// taken by the callee's frame (`records::ByValueCall`).
-    pub(crate) next_arg_origins: Vec<records::ArgOrigin>,
+    /// What `exec/run.rs` `run_call` knows of the next call: where each argument comes from (`Session::by_value_arg_origins`) and
+    /// whether it names a receiver (`Rec.Proc(Rec)`, not `Proc(Rec)`); taken once by the callee's frame
+    /// (`records::ByValueCall`), cleared by `run_call` when the call ends before its frame.
+    pub(crate) next_call: records::NextCall,
     /// The state of each table element without LinkTable right below another table element at the end of its last pass of the
     /// running export, by (xmlport instance address, node) (`xmlports.rs` `xp_unlinked_pass_start`).
     pub(crate) xp_unlinked_passes: Vec<(usize, usize, xmlports::UnlinkedPass)>,
@@ -1593,7 +1594,7 @@ impl Session {
             runner_steps: 0,
             xrec_operation: Default::default(),
             next_interface_call: false,
-            next_arg_origins: Vec::new(),
+            next_call: Default::default(),
             call_stack: Vec::new(),
             error_raised_in: None,
             runner_frames: String::new(),
@@ -2445,7 +2446,7 @@ impl Session {
             subscriber,
             std::mem::take(&mut self.next_interface_call),
             std::mem::take(&mut self.events.next_event_args),
-            std::mem::take(&mut self.next_arg_origins),
+            std::mem::take(&mut self.next_call),
         );
         let measured_event = std::mem::take(&mut self.events.next_blob_event);
         self.note_routine(object, routine);

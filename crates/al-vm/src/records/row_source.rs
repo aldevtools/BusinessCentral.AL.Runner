@@ -1,0 +1,161 @@
+//! The source of the row a record variable holds (`RecordState::row_source`, [`RowSource`]) for the hand-on of assumption
+//! `by-value-validate-hand-on` (corpus PR 2060 at 101426e01: `A_Validate_TabRead_*` :923-1697, `A_Validate_HopRead_*`
+//! :4394-5168 and the cells :1630-3868). [`after_method`] sets it after every record method AL code calls (from
+//! `insert_buffer.rs` `record_op_of_al`; the platform's own loads of a page's rows are not counted), the whole-record writers
+//! set it (`nested_validate.rs` `replace_record_fields`, the assignment in `interp.rs`) and `Record.Copy` carries it
+//! (`recmeta.rs`); `by_value_view/hand_on.rs` `validate_rec_measured` reads it.
+#![deny(clippy::wildcard_enum_match_arm)]
+
+use crate::Session;
+use crate::records::Rec;
+use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::{RecordState, RowSource, Value};
+
+/// Whether `r` is a read that found a row: a Boolean true (Get, Find, FindFirst, FindLast, FindSet, GetBySystemId) or a Next
+/// that moved.
+fn found(r: &Result<Value, Signal>) -> bool {
+    matches!(r, Ok(Value::Boolean(true))) || matches!(r, Ok(Value::Integer(n)) if *n != 0)
+}
+
+/// The source of the row after `method` called with `args` found a row, `prev` the source before. A read the cells have
+/// loads every field of its row, so the row is the read's whatever came before: Get, FindLast, Find with one of the four
+/// directions of `A_Validate_HopRead_*` ('+', '-', '>', '<') are [`RowSource::Measured`]; FindFirst and FindSet (no argument
+/// or the ForUpdate flag, `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop` :2780) are [`RowSource::Forward`], the reads
+/// the cells move with Next (`_FindFirstThenNext`, the FindSet loops). A Next with no count keeps `Forward`; after any other
+/// read no cell has a Next that moves (a Get or Find('<') then Next), so it is `Unmeasured`.
+// Called for the seven reads of [`after_method`] only: GetBySystemId is the one read left for the last arm.
+#[allow(clippy::wildcard_enum_match_arm)]
+fn found_read(method: RecordOp, args: &[Value], prev: RowSource) -> RowSource {
+    let direction = matches!(args, [Value::Text(w)] if matches!(w.as_str(), "+" | "-" | ">" | "<"));
+    match method {
+        RecordOp::Get | RecordOp::FindLast => RowSource::Measured,
+        RecordOp::FindFirst => RowSource::Forward,
+        RecordOp::FindSet if args.len() <= 1 => RowSource::Forward,
+        RecordOp::Find if direction => RowSource::Measured,
+        RecordOp::Next if args.is_empty() && prev == RowSource::Forward => RowSource::Forward,
+        _ => RowSource::Unmeasured,
+    }
+}
+
+/// What record method `method` called with `args` that returned `r` does to the source of the row `s` holds. A read that finds
+/// no row, and every method that leaves the row alone, leave the source alone. A `Clear` gives the variable a new one's.
+/// A method that writes or moves the row in a way no cell does before the hand-on (Rename, Delete, TransferFields, ...) leaves
+/// [`RowSource::Unmeasured`]. The match names every method: one added later fails to compile until it is classified.
+pub(crate) fn after_method(s: &mut RecordState, method: RecordOp, args: &[Value], r: &Result<Value, Signal>) {
+    let prev = s.row_source;
+    s.row_source = match method {
+        RecordOp::Clear => RowSource::Measured,
+        RecordOp::Get
+        | RecordOp::FindFirst
+        | RecordOp::FindLast
+        | RecordOp::FindSet
+        | RecordOp::Find
+        | RecordOp::Next
+        | RecordOp::GetBySystemId => {
+            if found(r) {
+                found_read(method, args, prev)
+            } else {
+                prev
+            }
+        }
+        RecordOp::CalcSums
+        | RecordOp::Delete
+        | RecordOp::DeleteAll
+        | RecordOp::ModifyAll
+        | RecordOp::Rename
+        | RecordOp::SetPosition
+        | RecordOp::TransferFields
+        | RecordOp::Truncate => RowSource::Unmeasured,
+        RecordOp::AddLink
+        | RecordOp::AddLoadFields
+        | RecordOp::AreFieldsLoaded
+        | RecordOp::Ascending
+        | RecordOp::CalcFields
+        | RecordOp::ChangeCompany
+        | RecordOp::ClearMarks
+        | RecordOp::Consistent
+        | RecordOp::Copy
+        | RecordOp::CopyFilter
+        | RecordOp::CopyFilters
+        | RecordOp::CopyLinks
+        | RecordOp::Count
+        | RecordOp::CountApprox
+        | RecordOp::CurrentCompany
+        | RecordOp::CurrentKey
+        | RecordOp::DeleteLink
+        | RecordOp::DeleteLinks
+        | RecordOp::FieldActive
+        | RecordOp::FieldCaption
+        | RecordOp::FieldError
+        | RecordOp::FieldName
+        | RecordOp::FieldNo
+        | RecordOp::FilterGroup
+        | RecordOp::GetAscending
+        | RecordOp::GetFilter
+        | RecordOp::GetFilters
+        | RecordOp::GetPosition
+        | RecordOp::GetRangeMax
+        | RecordOp::GetRangeMin
+        | RecordOp::GetView
+        | RecordOp::HasFilter
+        | RecordOp::HasLinks
+        | RecordOp::Init
+        | RecordOp::Insert
+        | RecordOp::IsDirty
+        | RecordOp::IsEmpty
+        | RecordOp::IsTemporary
+        | RecordOp::LoadFields
+        | RecordOp::LockTable
+        | RecordOp::Mark
+        | RecordOp::MarkedOnly
+        | RecordOp::Modify
+        | RecordOp::ReadConsistency
+        | RecordOp::ReadIsolation
+        | RecordOp::ReadPermission
+        | RecordOp::RecordId
+        | RecordOp::RecordLevelLocking
+        | RecordOp::Relation
+        | RecordOp::Reset
+        | RecordOp::SecurityFiltering
+        | RecordOp::SetAscending
+        | RecordOp::SetAutoCalcFields
+        | RecordOp::SetBaseLoadFields
+        | RecordOp::SetCurrentKey
+        | RecordOp::SetFilter
+        | RecordOp::SetLoadFields
+        | RecordOp::SetRange
+        | RecordOp::SetRecFilter
+        | RecordOp::SetView
+        | RecordOp::TableCaption
+        | RecordOp::TableName
+        | RecordOp::TestField
+        | RecordOp::Validate
+        | RecordOp::WritePermission => prev,
+    };
+}
+
+/// A whole record written into the variable's state `s` by a writer that is no record method
+/// (`Session::replace_record_fields`): an assignment keeps the source for the caller to put in (from the source record's
+/// state), every other writer (`TransferFields`, `RecordRef.SetTable`, `Page.GetRecord`, `Page.SetSelectionFilter`) leaves
+/// [`RowSource::Unmeasured`]: no cell has one before the hand-on.
+pub(crate) fn after_whole_write(s: &mut RecordState, assignment: bool) {
+    if !assignment {
+        s.row_source = RowSource::Unmeasured;
+    }
+}
+
+impl Session {
+    /// The source a copy of the record `src` (`:=`, `Record.Copy`, a record passed by value) holds: the source's, except for
+    /// the Rec of a page, whose row a page load or move left. A parameter passed by value (`by_value_param`) from the page's
+    /// action keeps it on the pages of `BY_VALUE_CELLS` (pages/hand_on_cells.rs); every other copy of a page's row is
+    /// [`RowSource::Unmeasured`].
+    pub(crate) fn row_source_carried(&self, src: &Rec, by_value_param: bool) -> RowSource {
+        let temporary = src.borrow().temporary;
+        let measured_page = |s: &_| by_value_param && self.page_has_by_value_cell(s, temporary);
+        match self.every_page_holding_rec(src, measured_page) {
+            true => src.borrow().row_source,
+            false => RowSource::Unmeasured,
+        }
+    }
+}

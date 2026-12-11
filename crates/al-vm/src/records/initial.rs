@@ -179,6 +179,7 @@ impl Session {
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: Default::default(),
             methods: Default::default(),
         }
     }

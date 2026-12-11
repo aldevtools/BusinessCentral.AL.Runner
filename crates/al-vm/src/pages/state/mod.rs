@@ -928,6 +928,8 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// What the test did to the page since it opened, for the hand-on cells (`pages/hand_on_route.rs`).
+    pub hand_on_move: super::hand_on_cells::HandOnMove,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
@@ -1440,6 +1442,7 @@ impl PageState {
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
+        self.hand_on_move = Default::default();
         self.stay_answered = false;
         self.next_answered_no = false;
         self.tree_calls = Vec::new();

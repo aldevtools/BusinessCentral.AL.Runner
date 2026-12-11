@@ -1,0 +1,4 @@
+# key	entry
+BVR2 Served Tests::Served_TrappedRunWithoutRecord	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempPageAction_CardGroup0Filter :3868)
+BVR2 Served Tests::Served_TrappedRunWithoutRecordAssignThenValidate	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TempPageAction_CardGroup0Filter :3868 with A_Validate_Proc_TempRec_AssignFromFiltered :3332)
+BVR2 Served Tests::Served_PageActionCallsHelperOnItsOwnTemp	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst :1954; the code that calls the codeunit is not read)

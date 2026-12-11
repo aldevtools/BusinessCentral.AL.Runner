@@ -1,0 +1,8 @@
+# key	entry
+BVC Tests::HelperCodeunit_FailedFindInit	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_FailedFindInit :1630)
+BVC Tests::SecondHelperProcedure	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_SecondHelperLevel_FailedFindInit :1774)
+BVC Tests::TestMethod_FailedFindInit	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TestMethod_FailedFindInit :1832)
+BVC Tests::OnAfterInsertEventSubscriber	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_TableEventSubscriber_FailedFindInit :1811)
+BVC Tests::OnAfterModifyEventSubscriber	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_ModifySubscriber_FailedFindInit :2225)
+BVC Tests::ValidateInModalPageHandler	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_ModalPageHandler_FailedFindInit :2266)
+BVC Tests::HelperFilterGroup2	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_Proc_HelperCodeunit_Group2Filter :1756)

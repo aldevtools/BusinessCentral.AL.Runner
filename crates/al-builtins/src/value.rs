@@ -799,6 +799,32 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
+    /// [`RowSource`]).
+    pub row_source: RowSource,
+}
+
+/// Where the row a record variable holds came from, for assumption `by-value-validate-hand-on` (corpus PR 2060,
+/// record/filters/ByValueHandOnView.al and ByValueHandOnTableProcedure.al). al-vm `records/row_source.rs` sets it after each
+/// record method and whole-record write; a copy (`Record.Copy`, `:=`, a record passed by value, xRec) carries it, except a copy
+/// of a page's Rec, which is [`RowSource::Unmeasured`]. A new variable holds [`RowSource::Measured`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowSource {
+    /// A source a cell measures: no row yet, Get, FindLast, Find with '+', '-', '>' or '<', a whole record from such a row.
+    #[default]
+    Measured,
+    /// A FindFirst or FindSet, or a Next with no count after one: the reads a cell moves with Next.
+    Forward,
+    /// None a cell measures (another Find, GetBySystemId, a Next after any other read, Rename, Delete, TransferFields). It
+    /// stays until a measured read finds a row, or a Clear.
+    Unmeasured,
+}
+
+impl RowSource {
+    /// Whether a cell measures the source.
+    pub fn is_measured(self) -> bool {
+        self != RowSource::Unmeasured
+    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,

@@ -1,0 +1,13 @@
+# key	entry
+HC Served Test::FindFirstThenNext_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabRead_Stored_FindFirstThenNext_Group0Filter :1211)
+HC Served Test::PageCard_OpenNew_KeyTypedOnce_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_Card_OpenNewIdTyped :559)
+HC Served Test::Caller_TableOnDelete_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_TableOnDelete_Direct :1425)
+HC Served Test::Caller_CodeunitOnRun_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_CodeunitOnRun_Direct :1379)
+HC Served Test::OneArgumentValidate_FindLast_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeOneArg_FindLast :845)
+HC Served Test::OneArgumentValidate_FindFirst_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeOneArg_SetRangeFindFirst :761)
+HC Served Test::OneArgumentValidate_Get_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeOneArg_Get :804)
+HC Served Test::PageList_TrappedRun_GoToKeyNotFound_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeListMove_TrappedRunFilteredGoToKeyMissing :1014)
+HC Served Test::Caller_HelperFromOnRun_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_CodeunitOnRun_ThroughHelper :1402)
+HC Served Test::Caller_HelperFromTableOnRename_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeTrigger_TableOnRename_ThroughHelper :1494)
+HC Served Test::PageRowByValue_CardOpenEdit_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: ByValueHandOnEdgeCells.al A_Validate_EdgeByValuePage_CardOpenEdit :940)
+HC Served Test::PageList_ActionThroughPageProcedure_Runs	ASSUMED by-value-validate-hand-on (corpus PR 2060, open: A_Validate_TabPage_List_OpenEditFirstRow :696)
