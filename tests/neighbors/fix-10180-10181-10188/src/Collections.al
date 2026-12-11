@@ -233,15 +233,14 @@ codeunit 71880 "NSR Collections"
     var
         L: List of [Integer];
         X: Integer;
-        Seen: Integer;
     begin
+        // A Set that writes during a foreach raises on main and on head (pinned: tests/al-language/collections foreach cases).
         L.Add(1);
         L.Add(2);
-        foreach X in L do begin
-            if L.Set(1, 5) then
-                Seen += 1;
-        end;
-        Check(Format(Seen), '2');
+        asserterror
+            foreach X in L do
+                if L.Set(1, 5) then;
+        Check(GetLastErrorText(), 'Collection was modified; enumeration operation may not execute.');
     end;
 
     [Test]

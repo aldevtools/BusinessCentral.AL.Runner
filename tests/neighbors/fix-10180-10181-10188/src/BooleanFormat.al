@@ -220,7 +220,7 @@ codeunit 71882 "NSR Boolean Format"
     begin
         GlobalLanguage(1033);
         asserterror R := Format(true, 0, '<Standard Format,5><Month>');
-        Check(GetLastErrorCode(), 'InvalidFormatString');
+        Check(GetLastErrorCode(), 'InvalidStandardFormat');
         GlobalLanguage(1033);
     end;
 
@@ -231,7 +231,7 @@ codeunit 71882 "NSR Boolean Format"
     begin
         GlobalLanguage(1031);
         asserterror R := Format(true, 0, '<Standard Format,5><Month>');
-        Check(GetLastErrorCode(), 'InvalidFormatString');
+        Check(GetLastErrorCode(), 'InvalidStandardFormat');
         GlobalLanguage(1033);
     end;
 
@@ -242,7 +242,7 @@ codeunit 71882 "NSR Boolean Format"
     begin
         GlobalLanguage(1033);
         asserterror R := Format(true, 5, '<Standard Format,5><Month>');
-        Check(GetLastErrorCode(), 'InvalidFormatString');
+        Check(GetLastErrorCode(), 'InvalidStandardFormat');
         GlobalLanguage(1033);
     end;
 
@@ -253,7 +253,7 @@ codeunit 71882 "NSR Boolean Format"
     begin
         GlobalLanguage(1031);
         asserterror R := Format(true, 5, '<Standard Format,5><Month>');
-        Check(GetLastErrorCode(), 'InvalidFormatString');
+        Check(GetLastErrorCode(), 'InvalidStandardFormat');
         GlobalLanguage(1033);
     end;
 
