@@ -125,7 +125,6 @@
 # to local and internal procedures, removed fields, CurrFieldNo outside table code, Cloud-scope File/Excel members and
 # OnPrem tables in permission sets, test page and request page members, subscriber object types, JsonArray members
 # that do not exist, Upgrade codeunit with TableNo, an interface from an unrelated enum).
-27 1410-overloads-differ-only-in-text-length-or-return-type
 27 1412-local-procedure-through-own-object-handle
 27 1413-internal-procedure-of-another-app
 27 1414-same-procedure-in-two-extensions-of-one-target
@@ -145,7 +144,6 @@
 27 1684-subscriber-table-instead-of-database
 27 1696-tableext-rec-currfieldno
 27 1714-permissionset-internal-codeunit-other-app
-28 1410-overloads-differ-only-in-text-length-or-return-type
 28 1412-local-procedure-through-own-object-handle
 28 1413-internal-procedure-of-another-app
 28 1414-same-procedure-in-two-extensions-of-one-target
@@ -165,7 +163,6 @@
 28 1684-subscriber-table-instead-of-database
 28 1696-tableext-rec-currfieldno
 28 1714-permissionset-internal-codeunit-other-app
-29 1410-overloads-differ-only-in-text-length-or-return-type
 29 1412-local-procedure-through-own-object-handle
 29 1413-internal-procedure-of-another-app
 29 1414-same-procedure-in-two-extensions-of-one-target
@@ -188,13 +185,10 @@
 # corpus bump 30: new cases the front end does not decide yet (Rec.CurrFieldNo in an event subscriber, ExcludedPermissionSets
 # in a permission set extension, BigText assigned to Text, test page access to pending special controls, and on BC 29 an
 # interface default method called through a codeunit variable).
-27 1691-subscriber-reads-rec-currfieldno
 27 1720-permissionsetextension-excludedpermissionsets
 27 1864-testpage-cannot-reach-pending-special-controls
-28 1691-subscriber-reads-rec-currfieldno
 28 1720-permissionsetextension-excludedpermissionsets
 28 1864-testpage-cannot-reach-pending-special-controls
-29 1691-subscriber-reads-rec-currfieldno
 29 1720-permissionsetextension-excludedpermissionsets
 29 1864-testpage-cannot-reach-pending-special-controls
 # corpus bumps 31 and 32: new cases the front end does not decide yet
@@ -266,19 +260,13 @@
 # corpus bump 53: ternary operator, AL0122 for branch types and a non-Boolean condition (handed off to the ternary work)
 27 2061-ternary-boolean-and-integer
 27 2064-ternary-secrettext-and-text
-27 2065-ternary-reference-types-of-different-kind
 27 2067-ternary-integer-condition
-27 2069-ternary-date-and-integer
 28 2061-ternary-boolean-and-integer
 28 2064-ternary-secrettext-and-text
-28 2065-ternary-reference-types-of-different-kind
 28 2067-ternary-integer-condition
-28 2069-ternary-date-and-integer
 29 2061-ternary-boolean-and-integer
 29 2064-ternary-secrettext-and-text
-29 2065-ternary-reference-types-of-different-kind
 29 2067-ternary-integer-condition
-29 2069-ternary-date-and-integer
 # AL0135 (al-runner issue 5853): only bare calls of an own codeunit procedure are decided; the built-in calls and `continue;` read as a call are not yet
 27 0238-strlen-no-args
 27 0240-contains-no-args
@@ -391,15 +379,6 @@
 28 3109-calcformula-option-value-not-defined
 29 3109-calcformula-option-value-not-defined
 # corpus bump to 56ca92b3 (corpus run 43671109504): new cases the front end does not decide yet (an unquoted Option or Enum member)
-27 3158-option-field-unquoted-in-member
-27 3159-option-variable-unquoted-in-member
-27 3160-enum-type-unquoted-in-value
-28 3158-option-field-unquoted-in-member
-28 3159-option-variable-unquoted-in-member
-28 3160-enum-type-unquoted-in-value
-29 3158-option-field-unquoted-in-member
-29 3159-option-variable-unquoted-in-member
-29 3160-enum-type-unquoted-in-value
 # corpus bump to 8fcde9a6 (runner pull request 8515, issue 8530): new cases al-sema accepts and BC rejects
 27 3173-subscriber-plain-twin-name-namespace-without-using
 28 3173-subscriber-plain-twin-name-namespace-without-using
@@ -413,19 +392,16 @@
 # AL0224, AL0111 and the recovery's AL0104 and AL0198, from the resolver, as before this change.
 27 0332-variable-named-begin
 27 0333-variable-named-end
-27 0334-variable-named-area
 27 0339-page-layout-without-area
 27 1379-braces-and-nested-block-comments
 27 1445-internal-interface-keyword
 28 0332-variable-named-begin
 28 0333-variable-named-end
-28 0334-variable-named-area
 28 0339-page-layout-without-area
 28 1379-braces-and-nested-block-comments
 28 1445-internal-interface-keyword
 29 0332-variable-named-begin
 29 0333-variable-named-end
-29 0334-variable-named-area
 29 0339-page-layout-without-area
 29 1379-braces-and-nested-block-comments
 29 1445-internal-interface-keyword
@@ -434,7 +410,5 @@
 # them (4886, 4887).
 # Corpus issue 2011 reports the two cases; the owner accepted their BC 29 gate in corpus PR 1982 (2026-12-07), which
 # is what lets these rows stand. Delete them at the bump that pins corpus PR 1982.
-27 1376-table-metadata-after-procedure
-28 1376-table-metadata-after-procedure
 27 1500-table-fieldgroups-before-keys
 28 1500-table-fieldgroups-before-keys
