@@ -65,9 +65,6 @@ impl Session {
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
     pub(super) fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
-        if let Some(denied) = self.api_new_denied(st) {
-            return Err(denied);
-        }
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // A request page without a SourceTable denies New() as InsertAllowed = false does
@@ -94,6 +91,10 @@ impl Session {
         }
         if insert_denied {
             return Err(self.new_denied_error(st)?);
+        }
+        // After main's own InsertAllowed check: the denial of the API page of the cells (`api_new_denied`).
+        if let Some(denied) = self.api_new_denied(st) {
+            return Err(denied);
         }
         self.part_new_on_view_host(st)?;
         let (left, origin) = self.traced(st, |s| s.leave_row(st, PageMethod::New));

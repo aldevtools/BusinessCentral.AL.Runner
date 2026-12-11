@@ -2718,7 +2718,7 @@ codeunit 51973 "NLC Kept Tests"
         Steps.Check('open error', Steps.LastError(), 'The TestPage is already open.|TestPageAlreadyOpen');
     end;
     [Test]
-    procedure Confirm_CleanInsert_NoTriggers_SavesNothing()
+    procedure Confirm_CleanInsert_NoTriggers_InsertsAsMain()
     var
         Steps: Codeunit "NLC Steps";
         P: TestPage "NLC ConfirmP";
@@ -2731,7 +2731,7 @@ codeunit 51973 "NLC Kept Tests"
         P."Code".SetValue('N1');
         P.Name.SetValue('x');
         P.Close();
-        Steps.Check('stored', Format(Row.Count()), '0');
+        Steps.Check('stored', Format(Row.Count()), '1');
     end;
     [Test]
     procedure Confirm_CleanInsert_ProbeBodies_SavesNothing()
@@ -3707,10 +3707,10 @@ codeunit 52030 "NLC Round4 Tests"
         P.GoToRecord(Row);
         P.Name.SetValue('FAILMOD');
         asserterror P.Close();
-        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
         P.Name.SetValue('ok');
         P.Close();
-        Steps.Check('stored', Steps.StoredName(), 'ok');
+        Steps.Check('stored', Steps.StoredName(), 'start');
     end;
 
     [Test]
@@ -3774,10 +3774,10 @@ codeunit 52030 "NLC Round4 Tests"
         P.GoToRecord(Row);
         P.Name.SetValue('FAILMOD');
         asserterror P.Close();
-        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
         P.Name.SetValue('ok');
         P.Close();
-        Steps.Check('stored', Steps.StoredName(), 'ok');
+        Steps.Check('stored', Steps.StoredName(), 'start');
     end;
 
     // HIGH 3: a page extension's validate trigger on the written control.
@@ -4004,5 +4004,1751 @@ codeunit 52030 "NLC Round4 Tests"
         Steps.Check('close error', Steps.LastError(), 'Table modify refused for N1.|Dialog');
         P.Name.SetValue('ok');
         P.Close();
+    end;
+}
+
+// Round 5 (review of c774ce3cbc and 4bfd0b3ed6): the bodies of corpus 2066 Y67CloseSaveErrorBodies.al, one fact at a time.
+codeunit 52040 "NLC Helper"
+{
+    procedure Note(What: Text)
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('helper ' + What);
+    end;
+
+    procedure Fail(RowCode: Code[10])
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('helper fail ' + RowCode);
+        Error('Helper refused for %1.', RowCode);
+    end;
+}
+
+page 52041 "NLC ListMa"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52042 "NLC ListMe"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52043 "NLC ListMh"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Helper: Codeunit "NLC Helper";
+    begin
+        Helper.Note('page modify ' + Rec.Name);
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52044 "NLC ListMg"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Counter += 1;
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+
+    var
+        Counter: Integer;
+}
+
+page 52045 "NLC ListMr"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Rec.Note := 'assigned';
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52046 "NLC ListQv"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose veto');
+        exit(false);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52047 "NLC ListQe"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Error('QC refused.');
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52048 "NLC ListCg"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Counter += 1;
+    end;
+
+    var
+        Counter: Integer;
+}
+
+page 52049 "NLC ListMf"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(false);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52050 "NLC RowH"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NLC Log";
+        Helper: Codeunit "NLC Helper";
+    begin
+        Log.Add('table modify ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then
+            Helper.Fail(Rec."Code");
+    end;
+}
+
+page 52051 "NLC ListH2"
+{
+    PageType = List;
+    SourceTable = "NLC RowH";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52052 "NLC RowC"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NLC Log";
+        Side: Record "NLC Side";
+    begin
+        Log.Add('table modify ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then begin
+            Side.Id := 7;
+            Side.Insert();
+            Commit();
+            Error('Table modify refused for %1.', Rec."Code");
+        end;
+    end;
+}
+
+page 52053 "NLC ListC"
+{
+    PageType = List;
+    SourceTable = "NLC RowC";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52054 "NLC RowX"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('table modify ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then
+            Error('Table modify refused for %1.', Rec."Code");
+    end;
+}
+
+tableextension 52055 "NLC RowX Ext" extends "NLC RowX"
+{
+    trigger OnModify()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        if Rec.Name = 'FAILEXT' then begin
+            Log.Add('ext modify ' + Rec."Code");
+            Error('Extension refused for %1.', Rec."Code");
+        end;
+    end;
+}
+
+page 52056 "NLC ListXt"
+{
+    PageType = List;
+    SourceTable = "NLC RowX";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52057 "NLC RowCfg"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    var
+        Cfg: Codeunit "NLC Cfg";
+    begin
+        Cfg.TableModify(Rec);
+    end;
+}
+
+codeunit 52058 "NLC Cfg"
+{
+    procedure TableModify(var Rec: Record "NLC RowCfg")
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('T-mod ' + Rec."Code" + ' name=' + Rec.Name);
+        if Rec.Name = 'FAILMOD' then
+            Error('Cfg table modify refused for %1.', Rec."Code");
+    end;
+
+    procedure PageModify(var Rec: Record "NLC RowCfg"): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('M-page ' + Rec.Name);
+        exit(true);
+    end;
+}
+
+page 52059 "NLC ListCfg"
+{
+    PageType = List;
+    SourceTable = "NLC RowCfg";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Cfg: Codeunit "NLC Cfg";
+    begin
+        exit(Cfg.PageModify(Rec));
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52060 "NLC RowE"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        if Rec.Name = 'FAILMOD' then
+            Error('');
+    end;
+}
+
+page 52061 "NLC ListE"
+{
+    PageType = List;
+    SourceTable = "NLC RowE";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52062 "NLC RowU"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        Error('Always refused for %1.', Rec."Code");
+    end;
+}
+
+page 52063 "NLC ListU"
+{
+    PageType = List;
+    SourceTable = "NLC RowU";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52064 "NLC RowN"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        if Rec.Name = 'FAILMOD' then
+            if Rec."Code" = 'R1' then
+                Error('Table modify refused for %1.', Rec."Code");
+    end;
+}
+
+page 52065 "NLC ListN"
+{
+    PageType = List;
+    SourceTable = "NLC RowN";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+table 52066 "NLC RowK"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[30]) { }
+        
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        if Rec.Name = 'FAILMOD' then
+            Error('Table modify refused for %1.', Rec.Id);
+    end;
+}
+
+page 52067 "NLC ListK"
+{
+    PageType = List;
+    SourceTable = "NLC RowK";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Format(Rec.Id));
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Format(Rec.Id));
+    end;
+}
+
+table 52068 "NLC RowT"
+{
+    DataClassification = SystemMetadata;
+    TableType = Temporary;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('table insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILINS') or (Rec."Code" = 'BADINS') then
+            Error('Table insert refused for %1.', Rec."Code");
+    end;
+}
+
+table 52069 "NLC RowK2"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Note; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code", Name) { Clustered = true; }
+    }
+}
+
+page 52070 "NLC ListSP"
+{
+    PageType = List;
+    SourceTable = "NLC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Hosted; "NLC PartPg") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52071 "NLC ConfirmT"
+{
+    PageType = ConfirmationDialog;
+    SourceTable = "NLC RowT";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('page insert ' + Rec."Code" + ' name=' + Rec.Name);
+        if (Rec.Name = 'FAILPAGE') or (Rec."Code" = 'BADPAGE') then
+            Error('Page insert refused for %1.', Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+page 52072 "NLC ApiK2"
+{
+    PageType = API;
+    SourceTable = "NLC RowK2";
+    APIPublisher = 'ltprobe';
+    APIGroup = 'ltprobe';
+    APIVersion = 'v1.0';
+    EntityName = 'nlcK2';
+    EntitySetName = 'nlcK2s';
+    ODataKeyFields = SystemId;
+    DelayedInsert = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(id; Rec.SystemId) { ApplicationArea = All; }
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec."Code");
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NLC Log";
+    begin
+        Log.Add('close ' + Rec."Code");
+    end;
+}
+
+codeunit 52090 "NLC Round5 Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure W1_MrAbsent()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMa";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W2_MrExitOnly()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMe";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W3_MrHelperCall()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMh";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W4_MrWritesGlobal()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMg";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W5_MrAssignsRecField()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMr";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W6_QueryCloseVeto()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListQv";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W7_QueryCloseError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListQe";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W8_CloseWritesGlobal()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListCg";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure W9_TableCallsFailingCodeunit()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListH2";
+        Row: Record "NLC RowH";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Helper refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+    end;
+
+
+    [Test]
+    procedure W10_TableWritesOtherCommitsRaises()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListC";
+        Row: Record "NLC RowC";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+    end;
+
+
+    [Test]
+    procedure W11_TableExtensionRaises()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListXt";
+        Row: Record "NLC RowX";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILEXT');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Extension refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+    end;
+
+
+    [Test]
+    procedure W12_SubscriberRaises()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListS";
+        Row: Record "NLC RowS";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILSUB');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Subscriber refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+    end;
+
+
+    [Test]
+    procedure W13_CfgDelegating()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListCfg";
+        Row: Record "NLC RowCfg";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Cfg table modify refused for R1.|TestWrapped');
+        P.Name.SetValue('ok');
+        P.Close();
+        Row.Get('R1');
+        Steps.Check('stored', Row.Name, 'start');
+    end;
+
+
+    [Test]
+    procedure K1_EmptyErrorText()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListE";
+        Row: Record "NLC RowE";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), '|Dialog');
+        P.Name.SetValue('ok');
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K2_UnguardedError()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListU";
+        Row: Record "NLC RowU";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Always refused for R1.|Dialog');
+
+    end;
+
+
+    [Test]
+    procedure K3_NestedGuard()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListN";
+        Row: Record "NLC RowN";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'R1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        P.Name.SetValue('ok');
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K4_OnModifyRecordFalse()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListMf";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('changed');
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure K5_ShownPart()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListSP";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|Dialog');
+        P.Name.SetValue('ok');
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K6_IntegerKey()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ListK";
+        Row: Record "NLC RowK";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for 1.|Dialog');
+        P.Name.SetValue('ok');
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K7_TemporaryTable_ConfirmInsert()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmT";
+    begin
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        P.Name.SetValue('FAILINS');
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K8_TwoFieldKey_ApiNew()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ApiK2";
+    begin
+        P.OpenEdit();
+        P.New();
+        P.Close();
+    end;
+
+
+    [Test]
+    procedure K9_ConfirmInsert_OccupiedKey()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmF";
+        Row: Record "NLC RowF";
+    begin
+        Row.DeleteAll();
+        Row."Code" := 'N1';
+        Row.Name := 'start';
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('N1');
+        asserterror begin
+            P.Name.SetValue('x');
+            P.Close();
+        end;
+        Steps.Check('error', CopyStr(GetLastErrorText(), 1, 30), 'The record in table NLC RowF a');
+    end;
+
+
+    [Test]
+    procedure K10_ConfirmInsert_BlankKey()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC ConfirmF";
+        Row: Record "NLC RowF";
+    begin
+        Row.DeleteAll();
+        Commit();
+        P.OpenEdit();
+        P.New();
+        P."Code".SetValue('');
+        P.Name.SetValue('x');
+        P.Close();
+        Steps.Check('stored', Format(Row.Count()), '1');
+    end;
+
+
+    [Test]
+    procedure H1_OneAssignment()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.Value := 'fixed';
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'start');
+    end;
+
+
+    [Test]
+    procedure H1_TwoAssignments()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Name.Value := 'a';
+        P.Name.Value := 'fixed';
+        P.Close();
+        Steps.Check('stored', Steps.StoredName(), 'fixed');
+    end;
+
+
+    [Test]
+    procedure H1_AssignmentToAnotherControl()
+    var
+        Steps: Codeunit "NLC Steps";
+        P: TestPage "NLC List";
+        Row: Record "NLC Row";
+    begin
+        Steps.Seed();
+        Row.Get('R1');
+        P.OpenEdit();
+        P.GoToRecord(Row);
+        P.Name.SetValue('FAILMOD');
+        asserterror P.Close();
+        Steps.Check('close error', Steps.LastError(), 'Table modify refused for R1.|TestWrapped');
+        P.Note.Value := 'n';
+        asserterror P.Close();
+        Steps.Check('second close', Steps.LastError(), 'Table modify refused for R1.|Dialog');
     end;
 }
