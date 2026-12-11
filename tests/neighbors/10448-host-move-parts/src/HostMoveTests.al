@@ -435,24 +435,6 @@ codeunit 62640 "NB HM Tests"
     end;
 
     [Test]
-    procedure Card_NewLastLastFirstUnread()
-    var
-        Parent: Record "NB HM Parent";
-        Host: TestPage "NB HM Card Host";
-        Seen: Text;
-    begin
-        // Cell 39 without the read of a part field: the new row is not stored before the First.
-        Data.Seed(3, 2);
-        Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take();
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
-        Host.Close();
-        Error('new %1|%2', Seen, Parent.Count());
-    end;
-
-    [Test]
     procedure List_NewKeyWriteFirst()
     var
         Parent: Record "NB HM Parent";
@@ -1559,6 +1541,27 @@ codeunit 62663 "NB HM Shape Tests"
         Host.Close();
         Error('new %1|%2', Seen, Parent.Count());
     end;
+    [Test]
+    procedure List_GoToKeyRowAddedAtFirst()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 10 with a fourth row stored before the First (which is then not served) and deleted before the second GoToKey.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Parent.Init();
+        Parent."Entry No." := 4;
+        Parent.Insert();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Parent.Get(4);
+        Parent.Delete();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
 }
 
 codeunit 62664 "NB HM Sub Tests"
@@ -1741,5 +1744,35 @@ codeunit 62668 "NB HM Blank Child Tests"
         Host.Close();
         Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
+    end;
+}
+
+codeunit 62669 "NB HM OpenNew Path Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    // After the served first Last, a call off the cells' path is refused (sanity check of PR 10684, MED 1): a codeunit of its
+    // own, so no other test runs after the refusal.
+    [Test]
+    procedure Card_NewLastLastFirstUnread()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 without the read of a part field: the second Last is off the cells' path and refused.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Error('new %1|%2', Seen, Parent.Count());
     end;
 }

@@ -69,7 +69,7 @@ impl Session {
 
     /// The parts' reads after the host's GoToKey from the row `before` (its key) when the shape is measured, else `None` (main's
     /// way): the host's first call, on row 1, onto row 1 (FSP_*_GoToKeyFirst `gotokey1 log`), or after that GoToKey and a
-    /// First, from row 1 onto row 2 (`gotokey2 log` `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the order of a Next).
+    /// First, both served (`PageState::cells_calls_served`; `first_last_stays.rs` counts the First), from row 1 onto row 2 (`gotokey2 log` `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the order of a Next).
     pub(super) fn quiet_parts_after_go_to_key(
         &mut self,
         st: &St,
@@ -80,7 +80,7 @@ impl Session {
         let after_go_to_key_first = matches!(
             &calls,
             Some(c) if c[..] == [TestCall::Page(PageMethod::GoToKey), TestCall::Page(PageMethod::First)]
-        ) && st.borrow().cells_calls_served == 1;
+        ) && st.borrow().cells_calls_served == 2;
         if !(first_call || after_go_to_key_first)
             || !key_is(before, 1)
             || !self.host_filters_are(st, None)
@@ -102,8 +102,8 @@ impl Session {
 
     /// The parts' reads after the host's `Filter.SetFilter` from the row `before` when the shape is measured, else `None`: the
     /// host's first call, on row 1, sets the filter `'2'` on its Entry No. and lands on row 2 (FSP_*_FilterFirst `filter log`:
-    /// the order of a Next), or after that SetFilter and a First clears it and lands back on row 1 (`clear log`: the order of a
-    /// Previous).
+    /// the order of a Next), or after that SetFilter and a First, both served (`PageState::cells_calls_served`), clears it and
+    /// lands back on row 1 (`clear log`: the order of a Previous).
     pub(super) fn quiet_parts_after_set_filter(
         &mut self,
         st: &St,
@@ -113,7 +113,7 @@ impl Session {
         let backward = match Self::calls_before(st, PageMethod::SetFilter) {
             Some(c) if c.is_empty() => false,
             Some(c)
-                if c[..] == [set_filter, TestCall::Page(PageMethod::First)] && st.borrow().cells_calls_served == 1 =>
+                if c[..] == [set_filter, TestCall::Page(PageMethod::First)] && st.borrow().cells_calls_served == 2 =>
             {
                 true
             }

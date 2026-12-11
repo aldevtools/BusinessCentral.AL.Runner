@@ -353,7 +353,7 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
         // Only where `host_moves_quiet_parts.rs` served each GoToKey or SetFilter as the cells measure it.
         [Page(GoToKey), _] if served == 1 => HostBefore::GoToKey,
         [Other(SetFilter), _] if served == 1 => HostBefore::SetFilter,
-        [Other(SetFilter), Page(First), Other(SetFilter), _] if served == 2 => HostBefore::SetFilterFirstSetFilter,
+        [Other(SetFilter), Page(First), Other(SetFilter), _] if served == 3 => HostBefore::SetFilterFirstSetFilter,
         [Write(_), _] => HostBefore::SetValue,
         [Page(First), Write(_), _] if after_stay => HostBefore::FirstStayedSetValue,
         _ => HostBefore::Other,
@@ -515,6 +515,14 @@ impl Session {
         match self.stay_shape(st, name, before, waiting)? {
             StayShape::Measured if self.parts_show_a_stay(st)? => {
                 assume(Assumption::FirstLastStayParts);
+                // The First after a served GoToKey or SetFilter: the second one is served only after it
+                // (`host_moves_quiet_parts.rs`).
+                if matches!(
+                    host_before(st, before.after_stay),
+                    HostBefore::GoToKey | HostBefore::SetFilter
+                ) {
+                    super::first_stay_cells::cells_call_served(st);
+                }
                 Ok(true)
             }
             // Without `stay_answer`'s answer the host's move gave main's.
