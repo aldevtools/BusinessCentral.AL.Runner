@@ -136,7 +136,9 @@ impl Session {
     /// `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2`). One `Update(false)` or `Update(true)` its host's first OnAfterGetRecord asked,
     /// with the part still on that row over the rows it opened with, makes it read again from the row (`reread_moved_rec_part`;
     /// probe PR 2071 `OpenEdit_ListPlus_PlainPartGetDay2`, probe PR 2119 `OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2` and the
-    /// other asking cells). Any other ask is not measured: refused. True when the host has such a part.
+    /// other asking cells), under assumption `plain-part-get-later-row` alone: `openedit-part-second-read` describes the cells
+    /// `open_cell` gates, which this read does not go through (review of runner PR 10543, round 3, HIGH 5). Any other ask is
+    /// not measured: refused. True when the host has such a part.
     fn moved_rec_part_asked_at_open(&mut self, host: &St, waiting: &[(usize, St)]) -> Result<bool, Signal> {
         let parts = host.borrow().parts.clone();
         let Some((idx, part)) = parts
@@ -156,10 +158,17 @@ impl Session {
             let p = part.borrow();
             p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
         } && match opened_on {
+            // The same row and the same rows of the view, in their order and with their values (review of runner PR 10543,
+            // round 3, HIGH 4: a count let a second read run over other rows).
             Some((key, rows)) => {
                 let rec = self.page_rec(&part);
-                let filters = rec.borrow().filters.clone();
-                Self::same_key(&key, &self.row_key(&rec)?) && self.stored_rows_passing(&rec, filters)? == rows
+                let now = self.view_rows(&rec, usize::MAX)?;
+                Self::same_key(&key, &self.row_key(&rec)?)
+                    && now.len() == rows.len()
+                    && now
+                        .iter()
+                        .zip(&rows)
+                        .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y)))
             }
             None => false,
         };
@@ -168,7 +177,6 @@ impl Session {
                 "an Update of a part that opened on the row its OnOpenPage left Rec on, other than one asked by its host's OnAfterGetRecord at the open with the part's rows and row kept (not pinned)",
             );
         }
-        assume(Assumption::OpenEditPartSecondRead);
         self.reread_moved_rec_part(&part)?;
         Ok(true)
     }

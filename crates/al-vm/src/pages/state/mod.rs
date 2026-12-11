@@ -552,8 +552,9 @@ pub struct PageState {
     /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
     pub part_rec_moved_by_onopenpage: bool,
     /// The part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`): that row's
-    /// primary key and the rows of its view, the state its second read at the host's open is measured from.
-    pub part_opened_on_moved_rec: Option<(Vec<Value>, i32)>,
+    /// primary key and the rows of its view in their order, each with its values: the state its second read at the host's open
+    /// is measured from.
+    pub part_opened_on_moved_rec: Option<(Vec<Value>, Vec<Vec<Value>>)>,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,

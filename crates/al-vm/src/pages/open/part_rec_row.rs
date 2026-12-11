@@ -127,8 +127,7 @@ impl Session {
         self.open_part_on_moved_row(st)?;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
-        let filters = rec.borrow().filters.clone();
-        let rows = self.stored_rows_passing(&rec, filters)?;
+        let rows = self.view_rows(&rec, usize::MAX)?;
         let mut s = st.borrow_mut();
         s.part_opened_on_moved_rec = Some((key, rows));
         s.host_refill = HostRefill::Done(RefillFrom::MovedRec);
