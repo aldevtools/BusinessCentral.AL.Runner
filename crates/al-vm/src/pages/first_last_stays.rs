@@ -669,6 +669,14 @@ impl Session {
         if matches!(host_before, HostBefore::NextPrevious | HostBefore::NextFirst) && st.borrow().next_answered_no {
             return Ok(StayShape::Unmeasured);
         }
+        // After a served GoToKey or SetFilter, the host and its rows are still the cells' (`host_moves_quiet_parts.rs`).
+        if matches!(
+            host_before,
+            HostBefore::GoToKey | HostBefore::SetFilter | HostBefore::SetFilterFirstSetFilter
+        ) && !self.quiet_moves_still_measured(st)?
+        {
+            return Ok(StayShape::Unmeasured);
+        }
         // Every Last the probe measures as the first call stays on a host with one row (FSP_*_SingleRowLast): on more rows it
         // stays only where the host's own code moved it to its last row, which no cell measures.
         if name == PageMethod::Last && host_before == HostBefore::NoCall && self.view_row_count(st)? != 1 {

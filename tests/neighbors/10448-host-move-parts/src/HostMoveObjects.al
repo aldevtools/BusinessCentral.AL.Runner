@@ -4,6 +4,65 @@ table 62600 "NB HM Parent"
 
     fields
     {
+        field(1; "Entry No."; Integer)
+        {
+            DataClassification = SystemMetadata;
+        }
+        field(2; "Code"; Code[20])
+        {
+            DataClassification = SystemMetadata;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.")
+        {
+            Clustered = true;
+        }
+    }
+}
+
+table 62601 "NB HM Child"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer)
+        {
+            DataClassification = SystemMetadata;
+        }
+        field(2; "Parent Entry No."; Integer)
+        {
+            DataClassification = SystemMetadata;
+        }
+        field(3; "Code"; Code[20])
+        {
+            DataClassification = SystemMetadata;
+        }
+        field(4; "Amount"; Decimal)
+        {
+            DataClassification = SystemMetadata;
+        }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.")
+        {
+            Clustered = true;
+        }
+    }
+}
+
+// The host table with a field that runs code on its OnValidate, for the SetValue neighbor on the new row.
+table 62656 "NB HM Note Parent"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
         field(1; "Entry No."; Integer) { }
         field(2; "Code"; Code[20]) { }
         field(3; Note; Text[50])
@@ -15,23 +74,6 @@ table 62600 "NB HM Parent"
                 Log.Add('P.Note');
             end;
         }
-    }
-
-    keys
-    {
-        key(PK; "Entry No.") { Clustered = true; }
-    }
-}
-
-table 62601 "NB HM Child"
-{
-    DataClassification = SystemMetadata;
-
-    fields
-    {
-        field(1; "Entry No."; Integer) { }
-        field(2; "Parent Entry No."; Integer) { }
-        field(3; "Code"; Code[20]) { }
     }
 
     keys
@@ -162,6 +204,20 @@ codeunit 62605 "NB HM Data"
         end;
     end;
 
+    procedure SeedNoteParents()
+    var
+        Note: Record "NB HM Note Parent";
+        I: Integer;
+    begin
+        Note.DeleteAll();
+        for I := 1 to 3 do begin
+            Note.Init();
+            Note."Entry No." := I;
+            Note."Code" := 'P' + Format(I);
+            Note.Insert();
+        end;
+    end;
+
     procedure EmptyParent(ParentNo: Integer)
     var
         Child: Record "NB HM Child";
@@ -175,12 +231,18 @@ page 62606 "NB HM Info Part"
 {
     PageType = CardPart;
     Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
         area(Content)
         {
-            field(InfoText; InfoText) { ApplicationArea = All; }
+            field(InfoText; InfoText)
+            {
+                ApplicationArea = All;
+                Caption = 'Info Text';
+            }
         }
     }
 
@@ -204,6 +266,8 @@ page 62607 "NB HM Linked Part"
     PageType = ListPart;
     SourceTable = "NB HM Child";
     Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
@@ -211,7 +275,14 @@ page 62607 "NB HM Linked Part"
         {
             repeater(Rows)
             {
-                field(RowNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(ChildNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ChildCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
@@ -235,6 +306,8 @@ page 62608 "NB HM Free Part"
     PageType = ListPart;
     SourceTable = "NB HM Free";
     Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
@@ -242,7 +315,10 @@ page 62608 "NB HM Free Part"
         {
             repeater(Rows)
             {
-                field(RowNo; Rec."Entry No.") { ApplicationArea = All; }
+                field(FreeNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
@@ -365,6 +441,8 @@ page 62620 "NB HM List Host"
 {
     PageType = List;
     SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
@@ -372,19 +450,48 @@ page 62620 "NB HM List Host"
         {
             repeater(Rows)
             {
-                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
-                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
         area(FactBoxes)
         {
-            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
             part(Linked; "NB HM Linked Part")
             {
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
             }
-            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Upd)
+            {
+                ApplicationArea = All;
+                Caption = 'Update';
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
         }
     }
 
@@ -406,23 +513,57 @@ page 62621 "NB HM Card Host"
 {
     PageType = Card;
     SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
         area(Content)
         {
-            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
-            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            group(General)
+            {
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
             part(Linked; "NB HM Linked Part")
             {
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
             }
-            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
         }
         area(FactBoxes)
         {
-            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Upd)
+            {
+                ApplicationArea = All;
+                Caption = 'Update';
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
         }
     }
 
@@ -444,23 +585,40 @@ page 62622 "NB HM Doc Host"
 {
     PageType = Document;
     SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
         area(Content)
         {
-            field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
-            field(ParentCode; Rec."Code") { ApplicationArea = All; }
+            group(General)
+            {
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
             part(Linked; "NB HM Linked Part")
             {
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
             }
-            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
         }
         area(FactBoxes)
         {
-            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
         }
     }
 
@@ -482,6 +640,8 @@ page 62623 "NB HM Wks Host"
 {
     PageType = Worksheet;
     SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
 
     layout
     {
@@ -489,19 +649,31 @@ page 62623 "NB HM Wks Host"
         {
             repeater(Rows)
             {
-                field(ParentNo; Rec."Entry No.") { ApplicationArea = All; }
-                field(ParentCode; Rec."Code") { ApplicationArea = All; }
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
         area(FactBoxes)
         {
-            part(Info; "NB HM Info Part") { ApplicationArea = All; }
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
             part(Linked; "NB HM Linked Part")
             {
                 ApplicationArea = All;
                 SubPageLink = "Parent Entry No." = field("Entry No.");
             }
-            part(Free; "NB HM Free Part") { ApplicationArea = All; }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
         }
     }
 
@@ -983,7 +1155,7 @@ page 62633 "NB HM List EditPart Host"
 page 62634 "NB HM List Note Host"
 {
     PageType = List;
-    SourceTable = "NB HM Parent";
+    SourceTable = "NB HM Note Parent";
 
     layout
     {
@@ -1607,6 +1779,260 @@ page 62654 "NB HM NotBlank Card"
     trigger OnAfterGetCurrRecord()
     begin
         Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+// The cells' ListPlus host (FirstStayPartsPages.al:329).
+page 62657 "NB HM ListPlus Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+// A copy of the linked part with a subscriber of its own, on a copy of the Card host.
+page 62658 "NB HM Sub Linked Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB HM Child";
+    Editable = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ChildNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ChildCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('L.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('L.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+codeunit 62659 "NB HM Sub Linked Subs"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB HM Sub Linked Part", 'OnNewRecordEvent', '', false, false)]
+    local procedure LinkedOnNewRecord()
+    var
+        Log: Codeunit "NB HM Log";
+    begin
+        Log.Add('L.New');
+    end;
+}
+
+page 62660 "NB HM Sub Card"
+{
+    PageType = Card;
+    SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
+            part(Linked; "NB HM Sub Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Upd)
+            {
+                ApplicationArea = All;
+                Caption = 'Update';
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+    end;
+
+    var
+        Log: Codeunit "NB HM Log";
+}
+
+// A copy of the List host whose OnAfterGetCurrRecord also refreshes the linked part.
+page 62661 "NB HM Refresh List Host"
+{
+    PageType = List;
+    SourceTable = "NB HM Parent";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ParentNo; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                }
+                field(ParentCode; Rec."Code")
+                {
+                    ApplicationArea = All;
+                }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "NB HM Info Part")
+            {
+                ApplicationArea = All;
+            }
+            part(Linked; "NB HM Linked Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Parent Entry No." = field("Entry No.");
+            }
+            part(Free; "NB HM Free Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Upd)
+            {
+                ApplicationArea = All;
+                Caption = 'Update';
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR' + Format(Rec."Entry No."));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR' + Format(Rec."Entry No."));
+        CurrPage.Linked.Page.Update(false);
     end;
 
     var

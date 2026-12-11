@@ -564,14 +564,6 @@ impl Session {
                     &[Seq::New, Seq::Key, Seq::Other, Seq::Previous, Seq::Next, Seq::Next],
                 )
             });
-        // The measured Worksheet opened with OpenView reads every part as the host lands on its new line
-        // (`host_moves_quiet_parts.rs` `worksheet_view_next_reads_every_part`, cell 35).
-        if name == PageMethod::Next
-            && st.borrow().cursor == Cursor::NewLine
-            && self.worksheet_view_next_reads_every_part(st)?
-        {
-            return self.with_blank_landing(st, |s| s.sync_parts(st));
-        }
         if !onto_line {
             return self.sync_parts_after_move(st, name == PageMethod::Previous);
         }

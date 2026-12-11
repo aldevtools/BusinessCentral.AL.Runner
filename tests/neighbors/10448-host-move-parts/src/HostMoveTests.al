@@ -27,8 +27,8 @@ codeunit 62640 "NB HM Tests"
         Log.Take();
         Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take();
-        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
         Expect(Seen, 'Yes||Yes||Yes|H.AGR2;H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|21' +
             '|Yes|H.AGR1;H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|12');
     end;
@@ -45,11 +45,11 @@ codeunit 62640 "NB HM Tests"
         Host.OpenView();
         Log.Take();
         Host.Filter.SetFilter("Entry No.", '2');
-        Seen := Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Host.Filter.SetFilter("Entry No.", '');
         Seen += '|' + Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
         Expect(Seen, 'H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|2|21|Yes|H.AGR2;H.AGCR2;|21' +
             '|H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|Yes|H.AGR1;H.AGCR1;|1|12');
     end;
@@ -65,7 +65,7 @@ codeunit 62640 "NB HM Tests"
         Host.OpenView();
         Log.Take();
         Seen := Format(Host.Linked.GoToKey(12)) + '|' + Format(Host.Free.GoToKey(2)) + '|' + Log.Take();
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value + '|' + Host.Free.RowNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
         Expect(Seen, 'Yes|Yes|L.AGR12;L.AGR12;L.AGCR12;U.AGR2;U.AGR2;U.AGCR2;|Yes||12|2');
     end;
 
@@ -80,7 +80,7 @@ codeunit 62640 "NB HM Tests"
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -163,7 +163,7 @@ codeunit 62640 "NB HM Tests"
         Host.OpenView();
         Host.Next();
         Log.Take();
-        Seen := Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Error('first %1', Seen);
     end;
 
@@ -179,7 +179,7 @@ codeunit 62640 "NB HM Tests"
         Host.OpenView();
         Log.Take();
         Seen := Format(Host.Next()) + '|' + Log.Take();
-        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Error('next, first %1', Seen);
     end;
 
@@ -363,12 +363,13 @@ codeunit 62640 "NB HM Tests"
     [Test]
     procedure ListNote_NewWriteFirst()
     var
-        Parent: Record "NB HM Parent";
+        Parent: Record "NB HM Note Parent";
         Host: TestPage "NB HM List Note Host";
         Seen: Text;
     begin
         // A SetValue on a field with an OnValidate trigger on the new row, then First.
         Data.Seed(3, 2);
+        Data.SeedNoteParents();
         Host.OpenNew();
         Log.Take();
         Host.ParentNote.SetValue('x');
@@ -822,7 +823,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -876,7 +877,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -929,7 +930,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Error('new %1', Seen);
@@ -946,7 +947,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Error('new %1', Seen);
@@ -964,7 +965,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -984,7 +985,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -1004,7 +1005,7 @@ codeunit 62647 "NB HM Table Tests"
         Data.SeedCodedParents();
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
-        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Host.Close();
@@ -1063,5 +1064,523 @@ codeunit 62655 "NB HM Window Tests"
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take();
         Error('last %1', Seen);
+    end;
+}
+
+codeunit 62662 "NB HM Copy Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // Served: the other cells of corpus pull request 2005 (FirstStayParts.al), copied with the values BC gave there.
+
+    [Test]
+    procedure Card_GoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // FSP_Card_GoToKeyFirst (cell 11)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Expect(Seen, 'Yes|H.AGR1;H.AGCR1;|Yes|H.AGR1;H.AGCR1;' +
+            '|Yes|H.AGR1;H.AGCR1;H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|21' +
+            '|Yes|H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|12');
+    end;
+
+    [Test]
+    procedure List_FilterThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // FSP_List_FilterFirst (cell 12)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '2');
+        Seen := Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Host.Filter.SetFilter("Entry No.", '');
+        Seen += '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Expect(Seen, 'H.AGR2;H.AGR2;H.AGCR2;L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;|2|21|Yes||21' +
+            '|H.AGR1;H.AGR2;H.AGR3;H.AGR1;H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1|Yes||1|12');
+    end;
+
+    [Test]
+    procedure Card_PartGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // FSP_Card_PartGoToKeyFirst (cell 89)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Linked.GoToKey(12)) + '|' + Format(Host.Free.GoToKey(2)) + '|' + Log.Take();
+        Seen += '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
+        Expect(Seen, 'Yes|Yes|L.AGR12;L.AGR12;L.AGCR12;U.AGR2;U.AGR2;U.AGCR2;|12|2|Yes|H.AGR1;H.AGCR1;|1|12|2');
+    end;
+
+    [Test]
+    procedure Wks_ThreeRowsLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // FSP_Wks_LastStays (cell 32)
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Expect(Seen, 'Yes|H.AGCR0;H.AGR3;H.AGR3;H.AGCR3;L.AGR31;L.AGR32;L.AGR31;L.AGR31;L.AGCR31;|31' +
+            '|Yes|H.AGCR0;H.AGCR0;H.AGR3;H.AGR3;H.AGCR3;|3' +
+            '|Yes|H.AGR1;H.AGR1;H.AGCR1;L.AGR12;L.AGR11;L.AGR12;L.AGR12;L.AGCR12;|1');
+    end;
+
+    [Test]
+    procedure Doc_NewLastStays()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Doc Host";
+        Seen: Text;
+    begin
+        // FSP_Doc_NewLastStays (cell 40)
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Expect(Seen, 'H.AGCR0;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;S.AGCR;S.Sub;|0|No||0||No||0|Yes|H.AGR0;H.AGCR0;|0||4');
+    end;
+
+    [Test]
+    procedure ListPlus_NewLastStays()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM ListPlus Host";
+        Seen: Text;
+    begin
+        // FSP_ListPlus_NewLastStays (cell 41)
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Expect(Seen, 'H.AGCR0;L.AGCR0;U.AGR1;U.AGR2;U.AGR1;U.AGR1;U.AGCR1;S.AGCR;S.Sub;|0|No||0||No||0|Yes|H.AGR0;H.AGCR0;|0||4');
+    end;
+}
+
+codeunit 62663 "NB HM Shape Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // Each varies one fact of a served cell and keeps main's answer.
+
+    [Test]
+    procedure List_TwoRowsGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 10 on two host rows.
+        Data.Seed(2, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure List_TenRowsGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 10 on ten host rows.
+        Data.Seed(10, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure List_OneChildGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 10 with one linked row per host row.
+        Data.Seed(3, 1);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure List_ThreeChildrenGoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 10 with three linked rows per host row.
+        Data.Seed(3, 3);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure RefreshList_GoToKeyThenFirst()
+    var
+        Host: TestPage "NB HM Refresh List Host";
+        Seen: Text;
+    begin
+        // Cell 10 on a host whose OnAfterGetCurrRecord refreshes the linked part.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.GoToKey(1)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.GoToKey(2)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+
+    [Test]
+    procedure Card_CodeFilterThenFirst()
+    var
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 13 with a filter on Code that leaves the same row.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Code", 'P2');
+        Seen := Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Host.Filter.SetFilter("Code", '');
+        Seen += '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Error('filter %1', Seen);
+    end;
+
+    [Test]
+    procedure List_PartGoToRecThenFirst()
+    var
+        Child: Record "NB HM Child";
+        Free: Record "NB HM Free";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // FSP_List_PartGoToRecFirst (cell 85): GoToRecord is not served.
+        Data.Seed(3, 2);
+        Child.Get(12);
+        Free.Get(2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Linked.GoToRecord(Child)) + '|' + Format(Host.Free.GoToRecord(Free)) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value + '|' + Host.Free.FreeNo.Value;
+        Error('gotorecord %1', Seen);
+    end;
+
+    [Test]
+    procedure Wks_PartLastThenLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 after a move of the linked part.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Linked.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure Wks_ChildWriteLast()
+    var
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 after a child row was relinked.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Child.Get(31);
+        Child."Parent Entry No." := 2;
+        Child.Modify();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure Card_BlankKeyTakenNewLast()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 with a stored row on the blank key.
+        Data.Seed(3, 2);
+        Parent.Init();
+        Parent."Entry No." := 0;
+        Parent."Code" := 'Z';
+        Parent.Insert();
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure Card_BlankChildrenNewLast()
+    var
+        Parent: Record "NB HM Parent";
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 with a child row linked to the blank key.
+        Data.Seed(3, 2);
+        Child.Init();
+        Child."Entry No." := 1;
+        Child."Parent Entry No." := 0;
+        Child.Insert();
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure Card_TwoRowsNewLast()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Card Host";
+        Seen: Text;
+    begin
+        // Cell 39 on two host rows.
+        Data.Seed(2, 2);
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Error('new %1', Seen);
+    end;
+}
+
+codeunit 62664 "NB HM Sub Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // A part subscriber keeps main's answer (review of PR 10684, HIGH 1).
+
+    [Test]
+    procedure SubCard_NewLastStays()
+    var
+        Parent: Record "NB HM Parent";
+        Host: TestPage "NB HM Sub Card";
+        Seen: Text;
+    begin
+        // Cell 39 with a subscriber on the linked part.
+        Data.Seed(3, 2);
+        Host.OpenNew();
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value + '|' + Host.Linked.ChildNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
+        Error('new %1', Seen);
+    end;
+}
+
+codeunit 62665 "NB HM Held Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // The rows a part holds left its view (review of PR 10684, HIGH 2).
+
+    [Test]
+    procedure List_RelinkedPartGoToKey()
+    var
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 84 after the target row was relinked to another parent.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Child.Get(12);
+        Child."Parent Entry No." := 2;
+        Child.Modify();
+        Seen := Format(Host.Linked.GoToKey(12)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+}
+
+codeunit 62666 "NB HM Held Tests 2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // The rows a part holds left its view (review of PR 10684, HIGH 2).
+
+    [Test]
+    procedure List_DeletedPartGoToKey()
+    var
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 84 after the target row was deleted.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Child.Get(12);
+        Child.Delete();
+        Seen := Format(Host.Linked.GoToKey(12)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
+    end;
+}
+
+codeunit 62667 "NB HM Held Tests 3"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    local procedure Expect(Observed: Text; Expected: Text)
+    begin
+        if Observed <> Expected then
+            Error('observed %1, expected %2', Observed, Expected);
+    end;
+
+    // The rows a part holds left its view (review of PR 10684, HIGH 2).
+
+    [Test]
+    procedure List_ThirdChildPartGoToKey()
+    var
+        Child: Record "NB HM Child";
+        Host: TestPage "NB HM List Host";
+        Seen: Text;
+    begin
+        // Cell 84 after a third linked row was inserted.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Child.Init();
+        Child."Entry No." := 13;
+        Child."Parent Entry No." := 1;
+        Child.Insert();
+        Seen := Format(Host.Linked.GoToKey(12)) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.Linked.ChildNo.Value;
+        Error('gotokey %1', Seen);
     end;
 }

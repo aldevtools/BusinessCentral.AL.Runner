@@ -581,9 +581,6 @@ impl Session {
                 // again after a move is not pinned.
                 let reads_a_field = entries.iter().any(|e| e.host_field().is_some());
                 if !reads_a_field && child.borrow().open {
-                    if self.const_link_part_keeps(st, i, &child) {
-                        continue;
-                    }
                     return unsupported(
                         "a host move with a part linked by const or filter terms only (whether it reads its rows again is not pinned)",
                     );
@@ -633,22 +630,13 @@ impl Session {
                     if opening && self.view_names_link_field(st, *i, child)? {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AtOpen);
                     }
-                    // A part sorted descending by its own SourceTableView reads in the other order (`host_moves_quiet_parts.rs`).
-                    let move_back = match how {
-                        Sync::Move { backward } => Some(backward != self.part_reads_reversed(st, child)),
-                        _ => None,
-                    };
-                    if move_back == Some(true) {
+                    if let Sync::Move { backward: true } = how {
                         // The pinned parts walk the table backwards. A part with its own OnFindRecord or OnNextRecord reads as after
                         // a forward move, `Find(=><)`, OnAfterGetRecord, `Next(1)`, `Next(-1)` (corpus:"LT PartReads Open"
                         // SH_FindRecordPart_HostFirstAfterGoToKey `first part log`, SH_FindRecordPart_HostNextLastPrevious
                         // `previous part log`).
                         if !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")) {
-                            let held_no_row = child.borrow().window.is_empty();
-                            child.borrow_mut().read_backwards = Some(match held_no_row {
-                                true => crate::pages::ReadBackwards::AfterMoveFromNoRow,
-                                false => crate::pages::ReadBackwards::AfterMove,
-                            });
+                            child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                         }
                     }
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
