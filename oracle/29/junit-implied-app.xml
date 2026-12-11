@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="hybrid" tests="23" failures="0" errors="0" skipped="0" time="10.165" timestamp="2026-12-10T15:08:09Z"><testsuite name="Codeunit 62820" tests="23" failures="0" errors="0" skipped="0" time="0.822" timestamp="2026-12-10T15:08:07Z">
+    <properties><property name="source_run" value="48538196226" /><property name="source_attempt" value="1" /><property name="source_commit" value="600cb7324e0473968dfc2b2ebc419cfde9fd4bcf" /><property name="bc_build" value="29.0.54011.55816" /><property name="app" value="full" /></properties><testcase classname="Codeunit 62820" name="Deps_A_ModuleInfoList" time="0.344" />
+    <testcase classname="Codeunit 62820" name="Deps_B_ModuleInfoList" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Deps_D_ModuleInfoList" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Deps_E_ModuleInfoList" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Deps_E4_ModuleInfoList" time="0.003" />
+    <testcase classname="Codeunit 62820" name="Deps_C_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Deps_E5_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Deps_P_ModuleInfoList" time="0.004" />
+    <testcase classname="Codeunit 62820" name="Deps_E5P_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Deps_H_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Deps_E6_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Deps_E8_ModuleInfoList" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Deps_E2a_ModuleInfoList" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Deps_E2b_ModuleInfoList" time="0.003" />
+    <testcase classname="Codeunit 62820" name="Deps_TestApp_ModuleInfoList" time="0.007" />
+    <testcase classname="Codeunit 62820" name="Subscribers_AcrossApps_Order" time="0.034" />
+    <testcase classname="Codeunit 62820" name="Use_BaseApplication_FromEveryFixture" time="0.063" />
+    <testcase classname="Codeunit 62820" name="Use_FoundationAndSystem_E6E8" time="0.116" />
+    <testcase classname="Codeunit 62820" name="Use_BaseApplication_InTestApp" time="0.006" />
+    <testcase classname="Codeunit 62820" name="Subscribers_BaseAppEvent_Order" time="0.120" />
+    <testcase classname="Codeunit 62820" name="Subscribers_BaseAppEvent_NoBaseSubscriber_Order" time="0.010" />
+    <testcase classname="Codeunit 62820" name="Subscribers_BaseAppTableEvent_Order" time="0.030" />
+    <testcase classname="Codeunit 62820" name="Subscribers_CorpusAppEvent_Order" time="0.017" />
+  </testsuite>
+</testsuites>
