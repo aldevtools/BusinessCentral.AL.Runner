@@ -533,4 +533,46 @@ codeunit 79770 "NB HMP Tests"
         H.Close();
         KeepsMainsRefusal(Got);
     end;
+
+    // The log's Find takes the record by value (the cell's: var).
+    [Test]
+    procedure HostGet_LogFindByValue_OpenView()
+    var
+        ValLog: Codeunit "NB HMP Log Find Val";
+        H: TestPage "NB HMP Host Find Val";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        ValLog.Clear();
+        ValLog.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        ValLog.Clear();
+        H.OpenView();
+        Got := ValLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        // Main's answer: the find runs on a copy, and the part's Rec stays where the procedure left it.
+        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=No;|');
+    end;
+
+    // The log's Next takes the record by value (the cell's: var).
+    [Test]
+    procedure HostGet_LogNextByValue_OpenView()
+    var
+        ValLog: Codeunit "NB HMP Log Next Val";
+        H: TestPage "NB HMP Host Next Val";
+        Got: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        ValLog.Clear();
+        ValLog.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        ValLog.Clear();
+        H.OpenView();
+        Got := ValLog.Dump() + '|' + H.Lines.NoCtl.Value();
+        H.Close();
+        // Main's answer: the read starts at R2, and the steps run on a copy.
+        CheckAroundFirstFind(Got, 'P:R2=Yes;F:', '=Yes;R:R2;N:1=0;N:-1=0;|R2');
+    end;
 }

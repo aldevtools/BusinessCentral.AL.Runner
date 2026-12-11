@@ -278,34 +278,42 @@ pub(super) fn object_code_lines(program: &ir::Program, object: usize, callees: &
         if routine.name.starts_with("__") || (routine.is_trigger && !codeunit) || o.table.is_some() {
             continue;
         }
-        let kind = match (routine.is_trigger, routine.local) {
-            (true, _) => "trigger",
-            (false, true) => "local procedure",
-            (false, false) => "procedure",
-        };
-        let params: Option<Vec<String>> = (0..routine.params)
-            .map(|i| {
-                let p = routine.locals.get(i)?;
-                let var = if routine.by_var.get(i).copied().unwrap_or(false) {
-                    "var "
-                } else {
-                    ""
-                };
-                Some(format!("{var}{}: {}", p.name, type_text(program, &p.ty)?))
-            })
-            .collect();
-        let ret = match &routine.ret {
-            None => String::new(),
-            Some(t) => format!(": {}", type_text(program, t)?),
-        };
-        lines.push(format!(
-            "{kind} {}({}){ret}: {}",
-            routine.name,
-            params?.join("; "),
-            routine_text(program, object, r, callees)?
-        ));
+        lines.push(procedure_line(program, object, r, callees)?);
     }
     Some(lines)
+}
+
+/// Routine `r` of `object` with its signature, as `object_code_lines` writes it: `local procedure Insert(var Row: Record
+/// "Row"; No: Code[10]): begin ... end`, `procedure Find(var Row: Record "Row"; Which: Text): Boolean: begin ... end`, or
+/// `trigger OnRun(): ...`. The procedures it calls are added to `callees`.
+pub(super) fn procedure_line(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
+    let routine = program.objects[object].routines.get(r)?;
+    let kind = match (routine.is_trigger, routine.local) {
+        (true, _) => "trigger",
+        (false, true) => "local procedure",
+        (false, false) => "procedure",
+    };
+    let params: Option<Vec<String>> = (0..routine.params)
+        .map(|i| {
+            let p = routine.locals.get(i)?;
+            let var = if routine.by_var.get(i).copied().unwrap_or(false) {
+                "var "
+            } else {
+                ""
+            };
+            Some(format!("{var}{}: {}", p.name, type_text(program, &p.ty)?))
+        })
+        .collect();
+    let ret = match &routine.ret {
+        None => String::new(),
+        Some(t) => format!(": {}", type_text(program, t)?),
+    };
+    Some(format!(
+        "{kind} {}({}){ret}: {}",
+        routine.name,
+        params?.join("; "),
+        routine_text(program, object, r, callees)?
+    ))
 }
 
 /// Whether table `object` reads, line for line, as `want` (`table_lines`); its subscribers are the caller's to check.
@@ -521,36 +529,19 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
-/// As `callees_are`, and a procedure may call others, at any depth, each of which reads as one of `want` and whose object
-/// has no subscriber (the page's ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's
-/// FilterStep and UpdateStep; the log's Fill of pages/onopenpage-moves-rec/OpenFirstRowCopyAndMoves.al calls InsertRows,
-/// which calls Insert). A chain of pinned procedures is pinned: depth is not a shape (CLAUDE.md, rule 3).
+/// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
+/// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
 pub(super) fn callees_with_calls_are(
     engine: &crate::Engine,
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    calls_read_as(engine, callees, want, names, &mut Vec::new())
-}
-
-/// `callees_with_calls_are` for `callees`, each procedure in `seen` already read (a recursive call reads once).
-fn calls_read_as(
-    engine: &crate::Engine,
-    callees: &Callees,
-    want: &[&str],
-    names: &mut Names,
-    seen: &mut Callees,
-) -> bool {
     callees.iter().all(|&(o, r)| {
-        if seen.contains(&(o, r)) {
-            return true;
-        }
-        seen.push((o, r));
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
-            && calls_read_as(engine, &inner, want, names, seen)
+            && callees_are(engine, &inner, want, names)
     })
 }
 
@@ -575,6 +566,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),

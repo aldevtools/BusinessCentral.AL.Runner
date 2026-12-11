@@ -21,14 +21,16 @@
 //!
 //! Served under assumption `host-moves-part-rec-before-first-read` until the probes are in the corpus pin.
 //!
-//! Only those shapes are served (`host_move_measured`): one cell's host page, part page, table and called procedures line
-//! for line (`HOST_PAGE`, `PART_PAGE`, `ROW_TABLE` and its `Cell`'s log, compared by `pinned_body`), its log in a measured
-//! mode, its OnOpenPage on the first row of the view, and the procedure's `Rec.Get` on a row position that cell measured.
-//! Every other move of the part's Rec before its first read (other code in a trigger, the table or the log, another page or
-//! control property, another number of rows or another position) keeps main's path. Entry points: `note_part_open_row` (by
-//! `parts.rs` `open_parts`), `part_rec_back_to_open_row` (by `parts.rs` `sync_part`).
+//! Only those shapes are served (`host_move_measured`): one cell's host page, part page and table line for line (`HOST_PAGE`,
+//! `PART_PAGE`, `ROW_TABLE`), the part's procedure the host calls with its signature (`PART_PROCEDURE`), and the one log
+//! codeunit the pages call, whole, every procedure with its signature (its `Cell`'s `log`), compared by `pinned_body`; that
+//! log in a measured mode; its OnOpenPage on the first row of the view; and the procedure's `Rec.Get` on a row position
+//! that cell measured. Every other move of the part's Rec before its first read (other code or signatures in a trigger, a
+//! procedure, the table or the log, another page or control property, another number of rows or another position) keeps
+//! main's path. Entry points: `note_part_open_row` (by `parts.rs` `open_parts`), `part_rec_back_to_open_row` (by
+//! `parts.rs` `sync_part`).
 
-use super::pinned_body::{Callees, Names, callees_with_calls_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, procedure_line, table_is};
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -48,8 +50,8 @@ const HOST_PAGE: &[&str] = &[
 ];
 
 /// The part, page 68773 "LT OFR Part" (OpenFirstRowWhich.al:241-303) and page 68837 "LT OFC Part"
-/// (OpenFirstRowCopyAndMoves.al:264-332): its procedures are not page lines, and the one the host calls is a callee
-/// (`PART_PROCEDURE`).
+/// (OpenFirstRowCopyAndMoves.al:264-332): its procedures are not page lines, and the one the host calls reads as
+/// `PART_PROCEDURE`.
 const PART_PAGE: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«T»\"",
@@ -74,14 +76,16 @@ const ROW_TABLE: &[&str] = &[
     "key \"No.\" {Clustered=true}",
 ];
 
-/// The part's procedure the host calls (OpenFirstRowWhich.al:289-294 `MoveToSecond`; OpenFirstRowCopyAndMoves.al:312-331
-/// `MoveToFirst`, `MoveToSecond`, `MoveToThird`): it logs the answer of one `Rec.Get`.
+/// The part's procedure the host calls, with its signature (`pinned_body::procedure_line`; OpenFirstRowWhich.al:289-294
+/// `MoveToSecond`, OpenFirstRowCopyAndMoves.al:312-331 `MoveToFirst`, `MoveToSecond`, `MoveToThird`): it logs the answer of
+/// one `Rec.Get`.
 const PART_PROCEDURE: &str =
-    "\"«P»\".«M»: var «V»: Codeunit \"«L»\"; begin «V».Add(('«a»' + Format(Rec.Get('«b»')))); end";
+    "procedure «M»(): var «V»: Codeunit \"«L»\"; begin «V».Add(('«a»' + Format(Rec.Get('«b»')))); end";
 
-/// One probe's code and what it measured: the procedures of its log codeunit (`log`, with `PART_PROCEDURE` every procedure
-/// the pages call), the modes of the log it ran the host move in, and each position measured as (rows in the part's view,
-/// the index of the row the host's Get left Rec on), the row OnOpenPage left being the first.
+/// One probe's code and what it measured: its log codeunit whole, as `pinned_body::object_code_lines` writes it (its
+/// properties, globals, and every procedure with its signature and body), the modes of the log it ran the host move in,
+/// and each position measured as (rows in the part's view, the index of the row the host's Get left Rec on), the row
+/// OnOpenPage left being the first.
 struct Cell {
     log: &'static [&'static str],
     modes: &'static [&'static str],
@@ -104,41 +108,75 @@ const CELLS: [Cell; 2] = [
     },
 ];
 
-/// Log codeunit 68771 "LT OFR Log" (OpenFirstRowWhich.al:86-188): `Add`, `Fill`, `Position`, `Insert`, `Find`, `Next`.
+/// Log codeunit 68771 "LT OFR Log" (OpenFirstRowWhich.al:67-190).
 const OFR_LOG: &[&str] = &[
-    "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
-    "\"«L»\".Fill: var Buffer: Record \"«T»\" temporary; begin if (Mode = option#CopyShared) then begin \
-     Insert(Buffer, 'R1', 'alpha'); Insert(Buffer, 'R2', 'bravo'); Insert(Buffer, 'R3', 'charlie'); Buffer.FindFirst(); \
-     Row.Copy(Buffer, true); exit; end; case Mode of option#OneRow, option#OneRowFirst: begin Insert(Row, 'R1', 'alpha'); \
-     end; option#Reverse, option#ReverseFindEq: begin Insert(Row, 'R3', 'charlie'); Insert(Row, 'R2', 'bravo'); \
-     Insert(Row, 'R1', 'alpha'); end; else begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); \
-     Insert(Row, 'R3', 'charlie'); end; end; Position(Row); end",
-    "\"«L»\".Position: begin case Mode of option#FirstRow, option#OneRowFirst: begin Row.FindFirst(); end; \
-     option#SecondRow: begin Row.Get('R2'); end; option#GetFirst: begin Row.Get('R1'); end; option#Filtered: begin \
-     Row.SetRange(field#0, 'R2', 'R3'); Row.FindFirst(); end; option#FindMinus: begin Row.Find('-'); end; \
-     option#FindSetFirst: begin Row.FindSet(); end; option#LastBack: begin Row.FindLast(); Row.Next((- 1)); \
-     Row.Next((- 1)); end; option#BySystemId: begin Row.GetBySystemId(FirstRowId); end; option#ReverseFindEq: begin \
-     Row.Find('='); end; end; end",
-    "\"«L»\".Insert: begin Row.Init(); Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); if (No = 'R1') then \
-     begin FirstRowId := Row.\"SystemId\"; end; end",
-    "\"«L»\".Find: begin Found := Row.Find(Which); Add(((('F:' + Which) + '=') + Format(Found))); end",
-    "\"«L»\".Next: begin Moved := Row.Next(Steps); Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
+    "SingleInstance = true",
+    "var Entries: Text",
+    "var FirstRowId: Guid",
+    "var Mode: Option \
+     FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared",
+    "procedure SetMode(NewMode: Option \
+     FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared): \
+     begin Mode := NewMode; end",
+    "procedure Clear(): begin Entries := ''; end",
+    "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end",
+    "procedure Dump(): Text: begin exit(Entries); end",
+    "procedure FindsInOpen(): Boolean: begin exit((Mode = option#FirstRow)); end",
+    "procedure Fill(var Row: Record \"«T»\"): var Buffer: Record \"«T»\" temporary; begin if (Mode = \
+     option#CopyShared) then begin Insert(Buffer, 'R1', 'alpha'); Insert(Buffer, 'R2', 'bravo'); \
+     Insert(Buffer, 'R3', 'charlie'); Buffer.FindFirst(); Row.Copy(Buffer, true); exit; end; case Mode of \
+     option#OneRow, option#OneRowFirst: begin Insert(Row, 'R1', 'alpha'); end; option#Reverse, \
+     option#ReverseFindEq: begin Insert(Row, 'R3', 'charlie'); Insert(Row, 'R2', 'bravo'); Insert(Row, 'R1', \
+     'alpha'); end; else begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); Insert(Row, 'R3', \
+     'charlie'); end; end; Position(Row); end",
+    "procedure Position(var Row: Record \"«T»\"): begin case Mode of option#FirstRow, option#OneRowFirst: \
+     begin Row.FindFirst(); end; option#SecondRow: begin Row.Get('R2'); end; option#GetFirst: begin \
+     Row.Get('R1'); end; option#Filtered: begin Row.SetRange(field#0, 'R2', 'R3'); Row.FindFirst(); end; \
+     option#FindMinus: begin Row.Find('-'); end; option#FindSetFirst: begin Row.FindSet(); end; \
+     option#LastBack: begin Row.FindLast(); Row.Next((- 1)); Row.Next((- 1)); end; option#BySystemId: begin \
+     Row.GetBySystemId(FirstRowId); end; option#ReverseFindEq: begin Row.Find('='); end; end; end",
+    "procedure InsertRows(var Row: Record \"«T»\"): begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', \
+     'bravo'); Insert(Row, 'R3', 'charlie'); end",
+    "local procedure Insert(var Row: Record \"«T»\"; No: Code[10]; RowName: Text[30]): begin Row.Init(); \
+     Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); if (No = 'R1') then begin FirstRowId := \
+     Row.\"SystemId\"; end; end",
+    "procedure Find(var Row: Record \"«T»\"; Which: Text): Boolean: begin Found := Row.Find(Which); \
+     Add(((('F:' + Which) + '=') + Format(Found))); end",
+    "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
+     Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
 ];
 
-/// Log codeunit 68834 "LT OFC Log" (OpenFirstRowCopyAndMoves.al:68-163): `Add`, `Fill`, `PositionBuffer`, `InsertRows`,
-/// `Insert`, `Find`, `Next`.
+/// Log codeunit 68834 "LT OFC Log" (OpenFirstRowCopyAndMoves.al:48-164).
 const OFC_LOG: &[&str] = &[
-    "\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end",
-    "\"«L»\".Fill: var Buffer: Record \"«T»\" temporary; begin InsertRows(Row); case Mode of option#FourRows: begin \
-     Insert(Row, 'R4', 'delta'); Row.FindFirst(); end; option#CopyNoShare, option#CopyNoShareSecond: begin \
-     InsertRows(Buffer); PositionBuffer(Buffer); Row.Copy(Buffer, false); end; else begin Row.FindFirst(); end; end; end",
-    "\"«L»\".PositionBuffer: begin if (Mode = option#CopyNoShareSecond) then begin Buffer.Get('R2'); end else begin \
-     Buffer.FindFirst(); end; end",
-    "\"«L»\".InsertRows: begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); Insert(Row, 'R3', 'charlie'); end",
-    "\"«L»\".Insert: begin Row.Init(); Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); end",
-    "\"«L»\".Find: begin Found := Row.Find(Which); if (Flag = '') then begin Add(((('F:' + Which) + '=') + \
-     Format(Found))); end else begin Add(((((('F:' + Which) + '=') + Format(Found)) + '@') + Flag)); end; end",
-    "\"«L»\".Next: begin Moved := Row.Next(Steps); Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
+    "SingleInstance = true",
+    "var Entries: Text",
+    "var Flag: Text",
+    "var Mode: Option FirstRow,CopyNoShare,CopyNoShareSecond,FourRows",
+    "procedure SetMode(NewMode: Option FirstRow,CopyNoShare,CopyNoShareSecond,FourRows): begin Mode := \
+     NewMode; end",
+    "procedure Clear(): begin Entries := ''; Flag := ''; end",
+    "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end",
+    "procedure Dump(): Text: begin exit(Entries); end",
+    "procedure SetFlag(NewFlag: Text): begin Flag := NewFlag; end",
+    "procedure GetFlag(): Text: begin exit(Flag); end",
+    "procedure Fill(var Row: Record \"«T»\"): var Buffer: Record \"«T»\" temporary; begin InsertRows(Row); \
+     case Mode of option#FourRows: begin Insert(Row, 'R4', 'delta'); Row.FindFirst(); end; option#CopyNoShare, \
+     option#CopyNoShareSecond: begin InsertRows(Buffer); PositionBuffer(Buffer); Row.Copy(Buffer, false); end; \
+     else begin Row.FindFirst(); end; end; end",
+    "procedure Position(var Row: Record \"«T»\"): var Buffer: Record \"«T»\"; begin case Mode of \
+     option#CopyNoShare, option#CopyNoShareSecond: begin PositionBuffer(Buffer); Row.Copy(Buffer, false); end; \
+     else begin Row.FindFirst(); end; end; end",
+    "local procedure PositionBuffer(var Buffer: Record \"«T»\"): begin if (Mode = option#CopyNoShareSecond) \
+     then begin Buffer.Get('R2'); end else begin Buffer.FindFirst(); end; end",
+    "procedure InsertRows(var Row: Record \"«T»\"): begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', \
+     'bravo'); Insert(Row, 'R3', 'charlie'); end",
+    "local procedure Insert(var Row: Record \"«T»\"; No: Code[10]; RowName: Text[30]): begin Row.Init(); \
+     Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); end",
+    "procedure Find(var Row: Record \"«T»\"; Which: Text): Boolean: begin Found := Row.Find(Which); if (Flag = \
+     '') then begin Add(((('F:' + Which) + '=') + Format(Found))); end else begin Add(((((('F:' + Which) + \
+     '=') + Format(Found)) + '@') + Flag)); end; end",
+    "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
+     Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
 ];
 
 impl Session {
@@ -210,10 +248,11 @@ impl Session {
             && cell.positions.contains(&(rows.len(), at)))
     }
 
-    /// The cell whose pages and code these are, each line by equality (`HOST_PAGE`, `PART_PAGE`, `ROW_TABLE`, its log and
-    /// `PART_PROCEDURE`), with no extension and no subscriber, and whose log is in a mode it measured: the host, a page of
-    /// its own that the test opened with OpenView and that stands on a row, calls a procedure of part `child` in its
-    /// control `control`.
+    /// The cell whose pages and code these are, each line by equality, with no extension and no subscriber: the host page
+    /// (`HOST_PAGE`), the part page (`PART_PAGE`), their table (`ROW_TABLE`), the part's procedure the host calls
+    /// (`PART_PROCEDURE`), and the one log codeunit the part's code calls, whole (the cell's `log`), in a mode the cell
+    /// measured. The host, a page of its own that the test opened with OpenView and that stands on a row, calls a
+    /// procedure of part `child` in its control `control`.
     fn host_move_cell(&self, host: &St, control: usize, child: &St) -> Option<&'static Cell> {
         let host_state = {
             let h = host.borrow();
@@ -229,20 +268,34 @@ impl Session {
         if !(page_of(&engine, host).controls.get(control)).is_some_and(|c| c.part_page == Some(part_object)) {
             return None;
         }
+        let program = &engine.program;
         CELLS.iter().find(|cell| {
             let mut names = Names::default();
-            let mut callees = Callees::new();
-            let want: Vec<&str> = std::iter::once(PART_PROCEDURE)
-                .chain(cell.log.iter().copied())
-                .collect();
-            page_is(&engine, host_object, HOST_PAGE, &mut callees, &mut names)
-                && page_is(&engine, part_object, PART_PAGE, &mut callees, &mut names)
-                && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
-                && table_is(&engine, table, ROW_TABLE, &mut callees, &mut names)
-                && callees_with_calls_are(&engine, &callees, &want, &mut names)
-                && names
-                    .bound('L')
-                    .is_some_and(|log| self.log_mode_is(&engine.program, log, cell.modes))
+            let mut calls = Callees::new();
+            let pages = page_is(&engine, host_object, HOST_PAGE, &mut calls, &mut names)
+                && page_is(&engine, part_object, PART_PAGE, &mut calls, &mut names)
+                && names.bound('P') == Some(program.objects[part_object].name.as_str())
+                && table_is(&engine, table, ROW_TABLE, &mut calls, &mut names);
+            // The part's procedures the host calls, with what they call in turn.
+            let mut part_calls = Callees::new();
+            let part_procedures = pages
+                && (calls.iter().filter(|&&(o, _)| o == part_object)).all(|&(_, r)| {
+                    procedure_line(program, part_object, r, &mut part_calls)
+                        .is_some_and(|line| names.line_is(&line, PART_PROCEDURE))
+                });
+            // The log: the one object other than the part that the pages and the part's procedures call.
+            calls.extend(part_calls);
+            let Some(log) = (calls.iter().map(|&(o, _)| o)).find(|&o| o != part_object) else {
+                return false;
+            };
+            let mut log_calls = Callees::new();
+            part_procedures
+                && calls.iter().all(|&(o, _)| o == part_object || o == log)
+                && !engine.events.any_subscriber_of(log)
+                && object_code_reads_as(program, log, cell.log, &mut log_calls, &mut names)
+                && names.bound('L') == Some(program.objects[log].name.as_str())
+                && log_calls.iter().all(|&(o, _)| o == log)
+                && self.log_mode_is(program, log, cell.modes)
         })
     }
 
@@ -250,15 +303,11 @@ impl Session {
     /// (`Log.SetMode(Mode::FirstRow)`, OpenFirstRowWhich.al:1032; `Mode::FirstRow` or `Mode::FourRows`,
     /// OpenFirstRowCopyAndMoves.al:902-978): its `Fill` then inserts the rows and leaves Rec on R1 by `FindFirst`. Every
     /// other mode is another source of the part's rows, not measured with a host move.
-    fn log_mode_is(&self, program: &al_ir::Program, log: &str, modes: &[&str]) -> bool {
-        let Some(object) = program.objects.iter().position(|o| o.name == log) else {
+    fn log_mode_is(&self, program: &al_ir::Program, log: usize, modes: &[&str]) -> bool {
+        let Some(mode) = (program.objects[log].globals.iter()).position(|g| g.name.eq_ignore_ascii_case("Mode")) else {
             return false;
         };
-        let Some(mode) = (program.objects[object].globals.iter()).position(|g| g.name.eq_ignore_ascii_case("Mode"))
-        else {
-            return false;
-        };
-        matches!(self.single_global(object, mode), Some(Value::Option(at, members))
+        matches!(self.single_global(log, mode), Some(Value::Option(at, members))
             if usize::try_from(at).ok().and_then(|i| members.get(i)).is_some_and(|m| modes.contains(&m.as_str())))
     }
 }
