@@ -1218,10 +1218,10 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
 /// Whether a host move of the test after its part's second read at the open refills the part when the host's
 /// OnAfterGetRecord asked no `Update` of it, on `bc_major`: BC 29 reads the part's row, asks OnFindRecord('=>') and reads its
 /// window, as one `Update(false)` makes it do; BC 27 and 28 read nothing of the part. The host's Close then reads the part's
-/// row on each. A major that was not measured inherits the nearest one below it. Corpus pull request 2126 (open),
-/// pages/parts/PartOpenReadsTwiceShapes.al `OpenEdit_TwoHostRows_HostNextAsksNoUpdate` (guarded `#if BC29PLUS`), in its CI on
-/// BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so this becomes one when
-/// the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
+/// row on each. A major that was not measured inherits the nearest one below it. Corpus pull request 2126 (merged as
+/// c9b0f10, not yet in the pin), pages/parts/PartOpenReadsTwiceShapes.al `OpenEdit_TwoHostRows_HostNextAsksNoUpdate`
+/// (guarded `#if BC29PLUS`), in its CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the
+/// pinned corpus, so this becomes one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
 pub fn host_move_refills_unasked_part(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
