@@ -567,6 +567,9 @@ impl Session {
             Layout::FieldInRootNs { uri, field } => {
                 match al_builtins::xmlport::parse(text) {
                     Ok(_) | Err(ReadFailure::RootInNamespace { .. }) => {}
+                    // A row element with a prefix the document does not declare fails the same way: the port's schema error
+                    // comes before the document's namespaces are resolved (XpPrefixedImportWhole.al:1095, :1103).
+                    Err(ReadFailure::Malformed(Some(m))) if al_builtins::xmlport::is_undeclared_prefix(&m) => {}
                     Err(_) => return None,
                 }
                 assume(Assumption::XmlportPrefixedImport);
