@@ -18,8 +18,6 @@ NB534 Moved Rec Tests::OpenEdit_CardAskHost_GetPart_OpensOnRow2	ASSUMED openedit
 NB534 Moved Rec Tests::OpenEdit_CardPartHost_CardPartGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_CardPartGetDay2)
 NB534 Moved Rec Tests::OpenEdit_ExtHost_ExtensionOnOpenPageGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_ExtensionOnOpenPageGetDay2)
 NB534 Moved Rec Tests::OpenEdit_OneGetHost_ShowsRow1	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_PlainPartGetDay2)
-# States probe PR 2119 measures in its observe round (a Document host, a part with OnAfterGetCurrRecord, Rec on the blank key):
-# refused until then (main read each from its first row). The tests assert no row.
-NB534 Refused Tests::OpenEdit_StoredHost_LinkedPartGet_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenView_TwoRowCardHost_OnARow_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
-NB534 Refused Tests::OpenEdit_ZeroGetHost_Refused	REFUSED the open read of a part whose OnOpenPage left Rec on a row other than the first of its view
+NB534 Moved Rec Tests::OpenEdit_StoredHost_LinkedPartGet_ShowsRow2	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2)
+NB534 Moved Rec Tests::OpenView_TwoRowCardHost_OnARow_ReadsAsBC	ASSUMED plain-part-get-later-row (probe PR 2119 OpenView_Card_NoAsk_TwoDaysGetDay2_CurrRecord)
+NB534 Moved Rec Tests::OpenEdit_ZeroGetHost_ShowsRow0	ASSUMED plain-part-get-later-row (probe PR 2119 OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0)

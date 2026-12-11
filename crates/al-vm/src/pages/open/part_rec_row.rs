@@ -9,9 +9,8 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
-/// Rec of a part before its OnOpenPage: the primary key, the primary key of the row it last read, and its key, order and
-/// filters (as text).
-pub(super) type PartRecMark = (Vec<Value>, Option<Vec<Value>>, String);
+/// Rec of a part before its OnOpenPage: the primary key, and the primary key of the row it last read.
+pub(super) type PartRecMark = (Vec<Value>, Option<Vec<Value>>);
 
 impl Session {
     /// A ListPart over a temporary source, without SubPageLink, SubPageView, OnOpenPage, OnFindRecord and OnNextRecord, in a
@@ -75,20 +74,18 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let pk = self.row_key(&rec)?;
-        let r = rec.borrow();
-        let read = r.position.as_ref().map(|p| p.to_vec());
-        let view = format!("{}/{}/{:?}", r.key, r.ascending, r.filters);
-        Ok(Some((pk, read, view)))
+        let read = rec.borrow().position.as_ref().map(|p| p.to_vec());
+        Ok(Some((pk, read)))
     }
 
     /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, or a row
     /// read that Rec did not stand on before (a Get of the blank key's row moves it too). Rec as the host's code left it
-    /// before is no move (review of runner PR 10543, H3 and H4). Notes too whether it changed Rec's key, order or filters.
+    /// before is no move (review of runner PR 10543, H3 and H4).
     pub(super) fn note_part_rec_moved(&self, st: &St, before: Option<PartRecMark>) -> Result<(), Signal> {
-        let Some((pk, read, view)) = before else {
+        let Some((pk, read)) = before else {
             return Ok(());
         };
-        let Some((now_pk, now_read, now_view)) = self.part_rec_mark(st, true)? else {
+        let Some((now_pk, now_read)) = self.part_rec_mark(st, true)? else {
             return Ok(());
         };
         let same_read = match (&read, &now_read) {
@@ -96,9 +93,7 @@ impl Session {
             (Some(a), Some(b)) => Self::same_key(a, b),
             _ => false,
         };
-        let mut s = st.borrow_mut();
-        s.part_rec_moved_by_onopenpage = !Self::same_key(&pk, &now_pk) || !same_read;
-        s.part_view_changed_by_onopenpage = view != now_view;
+        st.borrow_mut().part_rec_moved_by_onopenpage = !Self::same_key(&pk, &now_pk) || !same_read;
         Ok(())
     }
 
@@ -111,8 +106,12 @@ impl Session {
     /// on each supported major): OpenView_ListPlus_PlainPartGetDay2, OpenEdit_ListPlus_TwoHostRows_PlainPartGetDay2,
     /// OpenEdit_ListPlus_UpdateTrue_PlainPartGetDay2, OpenEdit_Card_PlainPartGetDay2, OpenEdit_ListPlus_ExtensionOnOpenPageGetDay2,
     /// OpenEdit_ListPlus_LinkedStoredPartGetDay2 (the same log), OpenEdit_ListPlus_NoAsk_PlainPartGetDay2 (`2|O2;P2;...;P21;P2;P1;`,
-    /// `close` `P2;`), OpenEdit_ListPlus_CardPartGetDay2 (`2|O2;U(G);P2;P2;`, `close` empty). True when it opened so, under
-    /// assumption `plain-part-get-later-row`.
+    /// `close` `P2;`), OpenEdit_ListPlus_CardPartGetDay2 (`2|O2;U(G);P2;P2;`, `close` empty), Rec on the blank key
+    /// (OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0 `0|O0;P0;P1;P2;P0;P-1;P-2;`, `close` `P0;`), in a view the OnOpenPage
+    /// filtered (OpenEdit_ListPlus_NoAsk_RangeGetDay7 `7|O7;P7;...;P26;P7;P6;P5;`), left by Insert
+    /// (OpenEdit_ListPlus_NoAsk_InsertLeavesDay2), on a Document host (OpenEdit_Document_LinkedStoredPartGetDay2), and a part
+    /// with OnAfterGetCurrRecord (OpenView_Card_NoAsk_TwoDaysGetDay2_CurrRecord `2|O2;P2;P1;P2;P2;C2;`, `close` empty;
+    /// OpenEdit_ListPlus_GetDay2_CurrRecord). True when it opened so, under assumption `plain-part-get-later-row`.
     pub(super) fn open_part_on_moved_rec(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.part_open_running || !st.borrow().part_rec_moved_by_onopenpage || !self.moved_rec_open_measured(st)? {
             return Ok(false);
@@ -130,10 +129,10 @@ impl Session {
         Ok(true)
     }
 
-    /// The states of probe PRs 2071 and 2119 (`open_part_on_moved_rec`): a ListPart or CardPart without OnFindRecord,
-    /// OnNextRecord and OnAfterGetCurrRecord, over a temporary source without a link or a stored one linked by fields alone, on
-    /// a ListPlus or Card host the test's own OpenEdit or OpenView opened, on a row; its OnOpenPage (or its extension's) left
-    /// Rec on a row of its view other than the first, not on the blank primary key, without changing its key, order or filters.
+    /// The states of probe PRs 2071 and 2119 (`open_part_on_moved_rec`): a ListPart or CardPart without OnFindRecord and
+    /// OnNextRecord, over a temporary source without a link or a stored one linked by fields alone, on a ListPlus, Card or
+    /// Document host the test's own OpenEdit or OpenView opened, on a row; its OnOpenPage (or its extension's) left Rec on a row
+    /// of its view other than the first.
     fn moved_rec_open_measured(&mut self, st: &St) -> Result<bool, Signal> {
         let Some((host, control)) = st
             .borrow()
@@ -150,7 +149,7 @@ impl Session {
         );
         let host_type = matches!(
             facts[host.borrow().object as usize].page_type,
-            Some(al_ir::PageType::ListPlus | al_ir::PageType::Card)
+            Some(al_ir::PageType::ListPlus | al_ir::PageType::Card | al_ir::PageType::Document)
         );
         let route = {
             let h = host.borrow();
@@ -169,11 +168,7 @@ impl Session {
             || !host_type
             || !route
             || !source
-            || st.borrow().part_view_changed_by_onopenpage
-            || ["onfindrecord", "onnextrecord", "onaftergetcurrrecord"]
-                .iter()
-                .any(|t| self.declares(st, t))
-            || self.on_blank_key(&rec)?
+            || ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t))
         {
             return Ok(false);
         }
@@ -228,10 +223,14 @@ impl Session {
         Ok(Self::same_key(&key, &blank))
     }
 
-    /// The open read of a part on the row its OnOpenPage left Rec on, as `open_part_on_host_row`, without the read of that row
-    /// after the rows above (`part_row_read_deferred`).
+    /// The open read of a part on the row its OnOpenPage left Rec on, as `open_part_on_host_row`. A part without
+    /// OnAfterGetCurrRecord leaves out the reads of that row after the rows above (`part_row_read_deferred`): BC reads it once
+    /// at the part's next read or its host's close (`OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `open` ends `P2;P1;`, `close`
+    /// `P2;`). With OnAfterGetCurrRecord it reads the row twice and runs that trigger there, as a list does
+    /// (`OpenEdit_ListPlus_GetDay2_CurrRecord` `...;P21;P2;P1;P2;P2;C2;`, `close` empty).
     pub(in crate::pages) fn open_part_on_moved_row(&mut self, st: &St) -> Result<(), Signal> {
-        st.borrow_mut().part_row_read_deferred = true;
+        let deferred = !self.declares(st, "onaftergetcurrrecord");
+        st.borrow_mut().part_row_read_deferred = deferred;
         let r = self.open_part_on_host_row(st);
         st.borrow_mut().part_row_read_deferred = false;
         r

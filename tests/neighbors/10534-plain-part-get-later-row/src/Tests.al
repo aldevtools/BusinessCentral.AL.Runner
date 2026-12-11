@@ -164,68 +164,50 @@ codeunit 70540 "NB534 Moved Rec Tests"
         Check('open', Host.Lines."No.".Value() + '|' + Log.Take(), '1|');
         Host.Close();
     end;
-}
 
-// Not measured yet (probe PR 2119, observe round): the head refuses them, so they read the part and assert nothing about it.
-codeunit 70569 "NB534 Refused Tests"
-{
-    Subtype = Test;
-
-    local procedure Initialize()
-    var
-        HostRow: Record "NB534 Host";
-        StoredRow: Record "NB534 Stored Row";
-        Log: Codeunit "NB534 Log";
-        No: Integer;
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        StoredRow.DeleteAll();
-        for No := 1 to 3 do begin
-            StoredRow.Code := 'A';
-            StoredRow."No." := No;
-            StoredRow.Insert();
-        end;
-        Log.Take();
-    end;
-
-    // A Document host of the linked stored part.
+    // A Document host of the linked stored part (probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2).
     [Test]
-    procedure OpenEdit_StoredHost_LinkedPartGet_Refused()
+    procedure OpenEdit_StoredHost_LinkedPartGet_ShowsRow2()
     var
         Host: TestPage "NB534 Stored Host";
-        Shown: Text;
     begin
         Initialize();
         Host.OpenEdit();
-        Shown := Host.Lines."No.".Value();
+        Host.Close();
+        Log.Take();
+        Host.OpenEdit();
+        Check('open', Host.Lines."No.".Value() + '|' + Log.Take(), '2|');
         Host.Close();
     end;
 
-    // H2: the Card host on a row; the part logs OnAfterGetCurrRecord.
+    // H2: the Card host on a row; the part logs OnAfterGetCurrRecord (probe PR 2119 OpenView_Card_NoAsk_TwoDaysGetDay2_CurrRecord).
     [Test]
-    procedure OpenView_TwoRowCardHost_OnARow_Refused()
+    procedure OpenView_TwoRowCardHost_OnARow_ReadsAsBC()
     var
         Host: TestPage "NB534 Two Row Card Host";
-        Shown: Text;
     begin
         Initialize();
         Host.OpenView();
-        Shown := Host.Lines."No.".Value();
         Host.Close();
+        Log.Take();
+        Host.OpenView();
+        Check('open', Host.Lines."No.".Value() + '|' + Log.Take(), '2|P2;P1;P2;P2;C2;');
+        Host.Close();
+        Check('close', Log.Take(), '');
     end;
 
-    // H4: Get of row 0 (the blank key) after row -1.
+    // H4: Get of row 0, the blank key, after row -1 (probe PR 2119 OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0).
     [Test]
-    procedure OpenEdit_ZeroGetHost_Refused()
+    procedure OpenEdit_ZeroGetHost_ShowsRow0()
     var
         Host: TestPage "NB534 Zero Get Host";
-        Shown: Text;
     begin
         Initialize();
         Host.OpenEdit();
-        Shown := Host.Lines."No.".Value();
+        Host.Close();
+        Log.Take();
+        Host.OpenEdit();
+        Check('open', Host.Lines."No.".Value() + '|' + Log.Take(), '0|');
         Host.Close();
     end;
 }

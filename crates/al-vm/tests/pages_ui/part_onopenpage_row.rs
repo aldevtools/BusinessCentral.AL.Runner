@@ -144,13 +144,6 @@ fn a_row_the_hosts_code_chose_before_a_part_on_open_page_that_moves_nothing_keep
 }
 
 #[test]
-fn a_get_of_a_later_row_on_the_blank_key_is_refused() {
-    // Review of runner PR 10543, H4: rows -1 and 0; Get(0) leaves Rec on a real row with the blank key, after row -1.
-    let mut b = Built::from_source(&src_with("Fill(-1, 0); Rec.Get(0);", "ListPlus", ""));
-    assert_refused(b.run_in("T", "OpenAndRead"));
-}
-
-#[test]
 fn rows_inserted_back_to_the_blank_key_without_a_read_keep_main_s_read() {
     // Review of runner PR 10543, H4: the last insert leaves Rec on the blank key it had before; no trigger read a row.
     let mut b = Built::from_source(&src_with("Fill(-1, 0);", "ListPlus", ""));
