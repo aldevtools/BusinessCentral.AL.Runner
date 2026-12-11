@@ -240,6 +240,7 @@ mod blank_enum_rows;
 mod empty_list_one_row;
 mod held_above;
 mod held_above_close;
+mod held_above_quiet_close;
 #[cfg(test)]
 mod page_rec_refusal;
 mod param_read;
