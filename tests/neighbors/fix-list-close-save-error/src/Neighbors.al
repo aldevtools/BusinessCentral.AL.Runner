@@ -1,5 +1,5 @@
 // Neighbors of the TestPage.Close() of a page whose save of the changed row fails with an AL error (al-vm
-// pages/close_save_failed.rs). Pinned on a Card by corpus testpage/lifecycle/Y67CloseSaveError.al:239-428; measured on the
+// pages/close_save_failed.rs). Pinned on a Card by corpus testpage/lifecycle/Y67CloseSaveError.al:244-433; measured on the
 // other page types by the probe of corpus PR 2066 (assumption close-save-error-page-types). Each test: OpenEdit on the stored
 // row R1, a SetValue whose save fails, then Close() raises the error with the code TestWrapped, a second Close() succeeds and
 // the row stays as stored.
@@ -2693,6 +2693,8 @@ codeunit 51973 "NLC Kept Tests"
         Steps.Check('close error', CopyStr(GetLastErrorText(), 1, 28), 'Table modify refused for R1.');
         ClearLastError();
         Steps.Check('editable', Format(P.Name.Editable()), 'Yes');
+        P.Name.SetValue('ok');
+        P.Close();
     end;
 
     [Test]
@@ -2946,7 +2948,7 @@ codeunit 51974 "NLC Steps"
         Row."Code" := 'R1';
         Row.Name := 'start';
         Row.Insert();
-        // asserterror rolls the transaction back: the seeded row is committed (as Seed of Y67CloseSaveError.al:137).
+        // asserterror rolls the transaction back: the seeded row is committed (as Seed of Y67CloseSaveError.al:142).
         Commit();
     end;
 

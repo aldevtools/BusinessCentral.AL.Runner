@@ -94,7 +94,7 @@ codeunit 69984 C
         exit(R);
     end;
 
-    // Y67CloseSaveError.al:239 R1_TableModifyError_SecondClose
+    // Y67CloseSaveError.al:244 R1_TableModifyError_SecondClose
     [Test]
     procedure T_TableSecondClose()
     var Card: TestPage "CS Card"; Log: Codeunit "CS Log"; R: Text;
@@ -104,7 +104,7 @@ codeunit 69984 C
         Error(R + '|' + Log.Take() + '|' + Names());
     end;
 
-    // Y67CloseSaveError.al:256 R1_TableModifyError_CorrectedThenClose
+    // Y67CloseSaveError.al:261 R1_TableModifyError_CorrectedThenClose
     [Test]
     procedure T_Corrected()
     var Card: TestPage "CS Card"; Log: Codeunit "CS Log"; R: Text;
@@ -115,7 +115,7 @@ codeunit 69984 C
         Error(R + '|' + Log.Take() + '|' + Names());
     end;
 
-    // Y67CloseSaveError.al:285 R1_TableModifyError_LeftOpen and :298 _LeftOpen_Read
+    // Y67CloseSaveError.al:290 R1_TableModifyError_LeftOpen and :303 _LeftOpen_Read
     [Test]
     procedure T_LeftOpen()
     var Card: TestPage "CS Card"; Log: Codeunit "CS Log";
@@ -131,7 +131,7 @@ codeunit 69984 C
         Error(Log.Take() + '|' + Names());
     end;
 
-    // Y67CloseSaveError.al:336 R1_PageModifyError_SecondClose
+    // Y67CloseSaveError.al:341 R1_PageModifyError_SecondClose
     [Test]
     procedure T_PageSecondClose()
     var Card: TestPage "CS Card"; Log: Codeunit "CS Log"; R: Text;
@@ -141,7 +141,7 @@ codeunit 69984 C
         Error(R + '|' + Log.Take() + '|' + Names());
     end;
 
-    // Y67CloseSaveError.al:409 R1_NoCloseTriggers_TableModifyError
+    // Y67CloseSaveError.al:414 R1_NoCloseTriggers_TableModifyError
     [Test]
     procedure T_Plain()
     var Card: TestPage "CS Plain"; Row: Record "CS Row"; Log: Codeunit "CS Log"; R: Text;

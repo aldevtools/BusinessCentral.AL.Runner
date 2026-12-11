@@ -1,12 +1,12 @@
 //! `TestPage.Close()` of a page whose save of the changed row fails with an AL Error (an error of the table's OnModify or
-//! OnInsert, or of the page's OnModifyRecord or OnInsertRecord), pinned for a Card by testpage/lifecycle/Y67CloseSaveError.al:239-428:
+//! OnInsert, or of the page's OnModifyRecord or OnInsertRecord), pinned for a Card by testpage/lifecycle/Y67CloseSaveError.al:244-433:
 //! - the Close raises the error with its own text and the code TestWrapped; OnQueryClosePage and OnClosePage do not run, and
-//!   the row stays as stored (:239 R1_TableModifyError_SecondClose, :336 R1_PageModifyError_SecondClose, :409
+//!   the row stays as stored (:244 R1_TableModifyError_SecondClose, :341 R1_PageModifyError_SecondClose, :414
 //!   R1_NoCloseTriggers_TableModifyError on a Card without close triggers);
-//! - the page still answers a field read with the value set, and accepts a SetValue (:256 R1_TableModifyError_CorrectedThenClose);
-//! - a second Close() succeeds and runs no trigger and no save, also after a SetValue that removed the cause (:256);
-//! - a page left open so ends the test with nothing run again (:285 R1_TableModifyError_LeftOpen and :298 _Read, :311, :324,
-//!   :447 R1_NoCloseTriggers_LeftOpen_Read).
+//! - the page still answers a field read with the value set, and accepts a SetValue (:261 R1_TableModifyError_CorrectedThenClose);
+//! - a second Close() succeeds and runs no trigger and no save, also after a SetValue that removed the cause (:261);
+//! - a page left open so ends the test with nothing run again (:290 R1_TableModifyError_LeftOpen and :303 _Read, :316, :329,
+//!   :452 R1_NoCloseTriggers_LeftOpen_Read).
 //!
 //! The other page types are served in the states the open probe measured (assumption `close-save-error-page-types`), each
 //! named by equality on what the test did since the page opened: the mode it opened in and the calls it made, the running
@@ -69,7 +69,7 @@ enum ProbeBody {
 }
 
 /// The values the probe's insert triggers raise their Error for, as (Name, Code): the table's, then the page's
-/// (Y67CloseSaveError.al:7669 and the OnInsertRecord of page 93735).
+/// (Y67CloseSaveError.al:7674 and the OnInsertRecord of page 93735).
 const PROBE_ERRORS: [(&str, &str); 2] = [("FAILINS", "BADINS"), ("FAILPAGE", "BADPAGE")];
 
 impl Session {
@@ -118,7 +118,7 @@ impl Session {
 
     /// What the client does with the changed row of `st` at the `TestPage.Close()` that runs now, where it is measured; `None`
     /// keeps the earlier behavior of `page_close`. A Card at the top level is pinned in every state it was not opened new in
-    /// (testpage/lifecycle/Y67CloseSaveError.al:239-428); the other page types only in the cells the probe measured on them.
+    /// (testpage/lifecycle/Y67CloseSaveError.al:244-433); the other page types only in the cells the probe measured on them.
     fn close_save_measured(&self, st: &St) -> Option<Measured> {
         if !self.top_level(st) {
             return None;
@@ -140,7 +140,7 @@ impl Session {
             return None;
         }
         match (page_type, cell) {
-            // The eight types: Y67CloseSaveError.al:2883 "LT Y67 CS Tests 2" List_, Worksheet_, ListPlus_, Document_,
+            // The eight types: Y67CloseSaveError.al:2888 "LT Y67 CS Tests 2" List_, Worksheet_, ListPlus_, Document_,
             // ListPart_, CardPart_, Navigate_ and StdDialog_ cells (the tests of the rounds before are in codeunit 93648).
             (Some(t), CloseCell::Modify | CloseCell::ViewModify) if EIGHT.contains(&t) => Some(saves),
             (Some(t), CloseCell::Insert) if EIGHT.contains(&t) => Some(saves),
@@ -208,7 +208,7 @@ impl Session {
         Some((cell, closing))
     }
 
-    /// The field a SetValue of control `idx` writes is the one the probe wrote (Y67CloseSaveError.al:2883 on, tables 93645 and
+    /// The field a SetValue of control `idx` writes is the one the probe wrote (Y67CloseSaveError.al:2888 on, tables 93645 and
     /// 93675): the Code field of a single-field primary key (`in_key`) or the first field outside the key, a Text field
     /// (`outside`), without a TableRelation, and the control and the field run no validate trigger.
     fn measured_write(&self, st: &St, idx: usize, in_key: bool) -> bool {
@@ -237,7 +237,7 @@ impl Session {
     }
 
     /// The close action the page asks OnQueryClosePage with when the client saves nothing of its changed row, in a state
-    /// where it saves none (corpus PR 2066 (head 0b7092edb), Y67CloseSaveErrorCleanSave.al:837, codeunit "LT Y67 CS Tests 3" E_ConfirmDlg_CleanEdit_Close
+    /// where it saves none (corpus PR 2066 (head 280bd2c36), Y67CloseSaveErrorCleanSave.al:858, codeunit "LT Y67 CS Tests 3" E_ConfirmDlg_CleanEdit_Close
     /// `queryclose Cancel R1;close R1;`, E_ConfirmDlg_CleanInsert_Close `queryclose Cancel N1;close N1;`, E_Api_CleanEdit_Close
     /// `queryclose OK R1;close R1;`, with and without OnModifyRecord, and the failing saves of codeunit "LT Y67 CS Tests 2"
     /// A_ConfirmDlg_* and A_Api_*): on a ConfirmationDialog after OpenEdit, GoToRecord and a SetValue of a field outside the
@@ -280,7 +280,7 @@ impl Session {
 
     /// The insert the client would run for the new row of `object` could fail in a way the probe did not measure: the table
     /// declares an OnInsert trigger, or the page an OnInsertRecord, whose body is not the probe's (`probe_body`: a log
-    /// line, then an Error for two constants; Y67CloseSaveError.al:7669 table 93675 and the OnInsertRecord of page 93735),
+    /// line, then an Error for two constants; Y67CloseSaveError.al:7674 table 93675 and the OnInsertRecord of page 93735),
     /// or a page extension, a table extension or a subscriber of the page's insert event is there. Absent triggers cannot fail it.
     fn insert_could_fail(&self, st: &St, object: usize) -> bool {
         let program = &self.engine.program;
@@ -313,20 +313,14 @@ impl Session {
     /// A value of the new row, or the one being written, is one the probe's insert triggers raise their Error for
     /// (`PROBE_ERRORS`, compared as AL compares text: without case). The probe measured the clean insert only.
     /// With `table_name_measured` the table's constant for the name (FAILINS) does not count: the DelayedInsert
-    /// ConfirmationDialog measured it (Y67CloseSaveErrorDelayed.al:445 F_ConfirmDlgDelayed_TableInsertError_Close).
+    /// ConfirmationDialog measured it (Y67CloseSaveErrorDelayed.al:460 F_ConfirmDlgDelayed_TableInsertError_Close).
     fn hits_probe_error_value(&self, st: &St, table_name_measured: bool) -> bool {
         use al_builtins::value::Value;
         let pending = st.borrow().writing_value.clone();
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         // The measured failing insert holds FAILINS in Name, the first field outside the key, and nowhere else.
-        let name_pos = self.engine.program.objects[rec.table as usize]
-            .table
-            .as_ref()
-            .and_then(|t| {
-                let first_outside = (0..t.fields.len()).find(|p| !t.keys[0].contains(p));
-                first_outside
-            });
+        let name_pos = self.first_outside_key(rec.table as usize);
         let hit = |v: &Value, is_name: bool| {
             matches!(v, Value::Text(t) | Value::Code(t)
             if PROBE_ERRORS.iter().enumerate().any(|(i, (a, b))| {
@@ -342,7 +336,7 @@ impl Session {
     /// `r` is the insert trigger of the probe's fixtures, by body (as `cem_trigger_call` matches its fixtures): a call of a
     /// text log procedure with `'<table|page> insert ' + Rec.Code + ' name=' + Rec.Name`, then
     /// `if (Rec.Name = 'FAIL…') or (Rec.Code = 'BAD…') then Error('… insert refused for %1.', Rec.Code)`, and on the page
-    /// `exit(true)`. Y67CloseSaveError.al:7669 and the page 93735 (the NoMod pages carry the same bodies).
+    /// `exit(true)`. Y67CloseSaveError.al:7674 and the page 93735 (the NoMod pages carry the same bodies).
     fn probe_body(&self, r: &ir::Routine, which: ProbeBody, table: usize, owner: usize) -> bool {
         use ir::{BinOp, Const, Expr, Place, Stmt};
         let page = which != ProbeBody::TableInsert;
@@ -373,15 +367,11 @@ impl Session {
             _ => None,
         };
         // The probe's fields: the key `Code` (the primary key) and `Name` (the first field outside it).
-        let (pk, name_pos) = self.engine.program.objects[table]
+        let pk = self.engine.program.objects[table]
             .table
             .as_ref()
-            .map_or((None, None), |t| {
-                (
-                    t.keys[0].first().copied(),
-                    (0..t.fields.len()).find(|p| !t.keys[0].contains(p)),
-                )
-            });
+            .and_then(|t| t.keys[0].first().copied());
+        let name_pos = self.first_outside_key(table);
         let text_is = |e: &Expr, want: &str| matches!(e, Expr::Const(Const::Text(t)) if t == want);
         // The log line: log + Code + ' name=' + Name.
         let Stmt::Expr(Expr::Call {
@@ -457,8 +447,8 @@ impl Session {
     }
 
     /// `TestPage.New()` on an API page opened with OpenEdit, the first call the test made on it: it fails with the code
-    /// DB:ClientInsertDenied; the text is language dependent in the probe (Y67CloseSaveErrorCleanSave.al:946 E_Api_CleanInsert_Close,
-    /// :988 E_ApiNoMod_CleanInsert_Close observe the code only), so it is not pinned.
+    /// DB:ClientInsertDenied; the text is language dependent in the probe (Y67CloseSaveErrorCleanSave.al:967 E_Api_CleanInsert_Close,
+    /// :993 E_ApiNoMod_CleanInsert_Close observe the code only), so it is not pinned.
     pub(super) fn api_new_denied(&self, st: &St) -> Option<Signal> {
         let object = st.borrow().object as usize;
         let api = self.engine.object_facts[object]
@@ -480,12 +470,12 @@ impl Session {
             assume(Assumption::CloseSaveErrorPageTypes);
             Signal::Error(Box::new(al_builtins::native::unpinned_text_error(
                 "DB:ClientInsertDenied",
-                "the text of TestPage.New() on an API page (Y67CloseSaveErrorCleanSave.al:946, language dependent in the probe)",
+                "the text of TestPage.New() on an API page (Y67CloseSaveErrorCleanSave.al:967, language dependent in the probe)",
             )))
         })
     }
 
-    /// The page states `DelayedInsert = true` (the probe's API pages, Y67CloseSaveErrorCleanSave.al:474 codeunit "LT Y67 CS Tests 3").
+    /// The page states `DelayedInsert = true` (the probe's API pages, Y67CloseSaveErrorCleanSave.al:495 codeunit "LT Y67 CS Tests 3").
     fn delayed_insert_true(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
@@ -500,7 +490,7 @@ impl Session {
 
     /// The page's DelayedInsert is in a state the probe measured for its type. An API page states it true. A ConfirmationDialog
     /// states none, or true: with `DelayedInsert = true` it behaves as without in the Modify and the New-key-value cells, clean
-    /// or failing in the table's triggers (corpus PR 2066 head 0b7092edb, Y67CloseSaveErrorDelayed.al:379-490, codeunit
+    /// or failing in the table's triggers (corpus PR 2066 head 280bd2c36, Y67CloseSaveErrorDelayed.al:394-505, codeunit
     /// "LT Y67 CS Tests 4"); a failing page OnModifyRecord or OnInsertRecord is not measured there, so a page with another
     /// OnModifyRecord than the probe's, or a page extension, keeps the earlier behavior (the insert triggers are gated by
     /// `insert_could_fail` and `hits_probe_error_value`). Other types are served only without it.
@@ -540,8 +530,8 @@ impl Session {
         }
     }
 
-    /// The page states `DelayedInsert` (the probe's pages of the cells `Insert` state none: Y67CloseSaveError.al:7689-8327;
-    /// the ones that state it behave otherwise, Y67CloseSaveError.al:5920 BD_*_TableInsertError_SecondClose).
+    /// The page states `DelayedInsert` (the probe's pages of the cells `Insert` state none: Y67CloseSaveError.al:7694-8332;
+    /// the ones that state it behave otherwise, Y67CloseSaveError.al:5925 BD_*_TableInsertError_SecondClose).
     fn states_delayed_insert(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
@@ -557,17 +547,14 @@ impl Session {
             .any(|(k, v)| k.eq_ignore_ascii_case("SourceTableTemporary") && v.trim().eq_ignore_ascii_case("true"))
     }
 
-    /// The page is the PromptDialog the probe measured (Y67CloseSaveError.al:9117 page "LT Y67 CS R2 Prompt"): a temporary
+    /// The page is the PromptDialog the probe measured (Y67CloseSaveError.al:9122 page "LT Y67 CS R2 Prompt"): a temporary
     /// source table and one field in `area(Prompt)`, no page extension. Another layout fails in BC with an exception of the client.
     fn prompt_layout_measured(&self, st: &St, object: usize) -> bool {
         let engine = self.engine();
         let page = engine.program.objects[object].page.as_ref();
         // The prompt control shows the field the cell writes: the first field of the source table outside its primary key.
         let table = self.page_rec(st).borrow().table as usize;
-        let first_outside = engine.program.objects[table]
-            .table
-            .as_ref()
-            .and_then(|t| (0..t.fields.len()).find(|p| !t.keys[0].contains(p)));
+        let first_outside = self.first_outside_key(table);
         self.source_temporary(object)
             && page.is_some_and(|p| {
                 p.extensions.is_empty()
@@ -584,6 +571,27 @@ impl Session {
     pub(super) fn close_after_failed_save(&mut self, st: &St) -> Option<Result<Value, Signal>> {
         if !st.borrow().close.save_failed() {
             return None;
+        }
+        // On a page type the probe measured, the measured follow-up holds while the stored row is the one the save failed on: a
+        // change of the store since (the row differs from the page's xRec) is not measured and takes main's Close.
+        let object = st.borrow().object as usize;
+        if st.borrow().close.save_failed_assumed() && !self.source_temporary(object) {
+            let rec = self.page_rec(st);
+            let xrec = self.page_xrec_fields(st);
+            let inserting = st
+                .borrow()
+                .tree_calls
+                .iter()
+                .any(|c| c.call == TestCall::Page(PageMethod::New));
+            let held = match self.stored_row(&rec) {
+                Ok(Some(row)) => !inserting && Self::same_values(&row, &xrec),
+                Ok(None) => inserting,
+                Err(_) => false,
+            };
+            if !held {
+                st.borrow_mut().close.save_failure_cleared();
+                return None;
+            }
         }
         {
             let mut s = st.borrow_mut();

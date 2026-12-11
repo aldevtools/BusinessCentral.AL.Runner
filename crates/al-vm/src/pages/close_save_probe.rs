@@ -6,7 +6,7 @@
 //! The probe's pages and tables are plain: a page has some of OnOpenPage, OnNewRecord, OnInsertRecord, OnModifyRecord and
 //! always OnQueryClosePage and OnClosePage, its table some of OnInsert and OnModify, each body only logs (a call of the
 //! `SingleInstance` log codeunit, one `Text` global, `Lines += Line + ';'`), tests the record's fields, raises an Error or
-//! answers `exit(true)` (Y67CloseSaveError.al:2883 on, pages 93716-93740, tables 93675 and 93645; the Delayed and CleanSave
+//! answers `exit(true)` (Y67CloseSaveError.al:2888 on, pages 93716-93740, tables 93675 and 93645; the Delayed and CleanSave
 //! files likewise). So the environment is that, and nothing else:
 //! - the target is the major of the probe's run (`al_version::close_save_probe_measured`), no hidden part is open;
 //! - the page and its table are unextended and unsubscribed, declare only the probe's triggers and properties and have no
@@ -91,7 +91,7 @@ impl Session {
 
     /// OnQueryClosePage is the cells' `Log.Add('queryclose ' + Format(CloseAction) + ' ' + Rec.Code); exit(true)` in kind (log
     /// calls, then `exit(true)`: it neither vetoes the close nor raises) and OnClosePage only logs. Another body decides the
-    /// close or runs code the cells did not (the probe's cells: Y67CloseSaveError.al:9046 on, the queryclose and close lines of
+    /// close or runs code the cells did not (the probe's cells: Y67CloseSaveError.al:9051 on, the queryclose and close lines of
     /// the logs).
     fn close_triggers_are_the_cells(&self, object: usize) -> bool {
         use ir::{Const, Expr, Stmt};
@@ -224,6 +224,12 @@ impl Session {
             }
             _ => false,
         }
+    }
+
+    /// The first field of table `table` outside its primary key: the field the cells write after the key (`Name`).
+    pub(super) fn first_outside_key(&self, table: usize) -> Option<usize> {
+        let t = self.engine.program.objects[table].table.as_ref()?;
+        (0..t.fields.len()).find(|p| !t.keys[0].contains(p))
     }
 
     /// The field position of a read of `Rec.<field>` in a trigger of `owner`: the global is a record variable of the page's

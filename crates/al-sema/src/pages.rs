@@ -2368,7 +2368,7 @@ mod tests {
     }
 
     // The controls written directly in `area(Prompt)` of the layout are named, and only those (pages/close_save_failed.rs
-    // `prompt_layout_measured` reads them for the PromptDialog of corpus PR 2066, Y67CloseSaveError.al:9117).
+    // `prompt_layout_measured` reads them for the PromptDialog of corpus PR 2066, Y67CloseSaveError.al:9122).
     #[test]
     fn the_prompt_area_names_the_controls_written_directly_in_it() {
         let base = "page 50100 P { PageType = PromptDialog; layout { area(Prompt) { field(Name; Rec.Name) { } } area(Content) { field(Code; Rec.Code) { } field(Note; Rec.Note) { } } } }";

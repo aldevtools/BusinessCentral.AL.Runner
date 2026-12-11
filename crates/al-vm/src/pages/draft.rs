@@ -271,10 +271,7 @@ impl Session {
             return false;
         };
         let table = self.page_rec(st).borrow().table as usize;
-        engine.program.objects[table].table.as_ref().is_some_and(|t| {
-            let fields = t.fields.len();
-            (0..fields).find(|p| !t.keys[0].contains(p)) == Some(pos)
-        })
+        self.first_outside_key(table) == Some(pos)
     }
 
     /// For a control that shows a field of the page's source table: whether the field is in the primary key.
