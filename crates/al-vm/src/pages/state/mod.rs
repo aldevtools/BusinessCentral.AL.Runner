@@ -931,6 +931,9 @@ pub struct PageState {
     pub closed_by: Option<ClosedBy>,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
+    /// The value the test's SetValue writes, while it activates the row before the write (the store of a new row then runs
+    /// before the value is in Rec; `open_new_parts.rs` `measured_write`).
+    pub set_value_arg: Option<Value>,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused
     /// with this reason.
     pub unpinned_state: Option<String>,
