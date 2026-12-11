@@ -213,6 +213,20 @@ page 52003 "TF3 Card"
                     Rec.SetRange(Id, 9);
                 end;
             }
+            action(FlagFalseAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Flag, false);
+                end;
+            }
+            action(NumTwentyAct)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Num, 30);
+                end;
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ table 50840 "TFR Row"
         field(3; Shown; Boolean) { }
         field(4; Opt; Option) { OptionMembers = Quote,"Order"; }
         field(5; Size; Option) { OptionMembers = First,Second; OptionCaption = 'Alpha,Beta'; }
+        field(6; Grade; Option) { OptionMembers = Low,Mid,High; }
     }
     keys
     {

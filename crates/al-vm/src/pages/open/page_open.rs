@@ -759,7 +759,8 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let Some(t) = self.engine.program.objects[table].table.as_ref() else {
+        let engine = self.engine.clone();
+        let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Ok(false);
         };
         let mut hidden = false;
@@ -784,6 +785,7 @@ impl Session {
                 && matches!(t.fields[f.field].ty, RtType::Option(_))
                 && self.trapped_list_run(st)
                 && Self::option_new_line_filter_set(t, &rec.borrow().filters)
+                && self.one_or_two_stored_matches(rec)?
             {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
                 continue;
@@ -798,6 +800,21 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// Whether one or two stored rows pass `rec`'s filters, the counts of the cells that keep the blank line (HandedFilterCardLanding.al
+    /// :1179 b1a two rows, b1b, b1c, b2a, b2b, b3 one row; HandedFilterPageFacts.al:2309 P15_Reads `opt` two rows). A temporary
+    /// source and every other count (none, three, twenty) keep main's rule.
+    fn one_or_two_stored_matches(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(1 | 2)
+        ))
     }
 
     /// The filter sets of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`), by equality:

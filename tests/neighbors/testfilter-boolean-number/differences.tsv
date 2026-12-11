@@ -7,4 +7,4 @@ TFB Tests::Boolean_SetFilterYesText	ASSUMED testfilter-view-filter-number (corpu
 TFB Tests::Boolean_SetFilterTypedTrue	ASSUMED testfilter-view-filter-number (corpus PR 2058)
 TFB Tests::Boolean_FilterGroup2	ASSUMED testfilter-view-filter-number (corpus PR 2058)
 TFB Tests::Boolean_HandedThenTestPageSetFilter	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
-TFB Option Tests::Option_SetRange	ASSUMED testfilter-view-filter-number,trapped-list-option-filter-new-line (corpus PR 2058)
+TFB Option Tests::Option_SetRange	ASSUMED testfilter-view-filter-number (corpus PR 2058; the stored matches are not one or two, so the blank line keeps main)

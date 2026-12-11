@@ -27,3 +27,4 @@ TFR Narrowing Tests::OptionText_MemberName	ASSUMED testfilter-test-set-filter-re
 TFR Narrowing Tests::OptionText_TwoMemberNames	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Caption Tests::OptionText_Caption	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
 TFR Caption Tests::OptionText_TwoCaptions	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
+TFR Round6 Trigger Tests::PriorTestWrite_ThenReplace_ReadsOtherField	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058)
