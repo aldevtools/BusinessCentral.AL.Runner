@@ -1,5 +1,5 @@
 //! An Integer beyond a Byte assigned to a Byte raises ConversionCast
-//! (errors/PnBErrorsCollections.al:560-583, Arithmetic_ErrorTexts `byteOverflow`).
+//! (corpus:"LT PnB Runtime Errors"/Arithmetic_ErrorTexts, Arithmetic_ErrorTexts `byteOverflow`).
 
 #[test]
 fn an_integer_beyond_a_byte_raises_a_conversion_error() {

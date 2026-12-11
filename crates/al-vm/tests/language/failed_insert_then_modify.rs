@@ -1,7 +1,7 @@
 //! `if not R.Insert() then R.Modify()` on a buffer read before, whose row another variable changed since, raises DB:RecordChanged
 //! at the Modify, also with no Commit in between; a buffer never read, and one whose row nobody changed, write
-//! (record/crud/Y71FailedInsertModify.al: FailedInsert_ThenModify_*, FailedInsertTwice_ThenModify; its seed is
-//! committed, `Seed(true)` at :372, :389, :404, :419). With the seed not committed the table was written before the
+//! (corpus:"LT Y71 Failed Insert Modify": FailedInsert_ThenModify_*, FailedInsertTwice_ThenModify; its seed is
+//! committed, `Seed(true)` at corpus:"LT Y71 Failed Insert Modify"/FailedInsert_ThenModify_BufferReadBefore_RowChangedElsewhere, corpus:"LT Y71 Failed Insert Modify"/FailedInsert_ThenModify_CommitBetween, corpus:"LT Y71 Failed Insert Modify"/FailedInsert_ThenModify_FreshBuffer, corpus:"LT Y71 Failed Insert Modify"/FailedInsertTrue_ThenModifyTrue). With the seed not committed the table was written before the
 //! read, and the Modify is written (al-runner issue 8721; corpus PR 1523,
 //! record/crud/TestRecordFailedInsertMovedKey.al:784 R6, the same key changed by another variable after the read),
 //! through the assumption `failed-insert-after-table-write`.

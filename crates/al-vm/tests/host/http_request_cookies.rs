@@ -1,4 +1,4 @@
-//! The cookies of an `HttpRequestMessage` (xml/xml/P97ReqCookie.al, P97ReqCookieObj.al).
+//! The cookies of an `HttpRequestMessage` (corpus:"LT P97 Req Cookie", corpus:"LT P97 Req CookieObj").
 
 use al_testkit::{run, text};
 

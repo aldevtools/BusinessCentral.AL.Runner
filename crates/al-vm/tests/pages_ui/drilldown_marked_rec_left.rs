@@ -1,6 +1,6 @@
 //! A marking OnDrillDown that walks Rec itself, turns MarkedOnly on, leaves Rec on an unmarked row and calls
 //! CurrPage.Update(false), on a list with a part: GoToRecord finds the marked row the refill settles on (al-runner issue 6946;
-//! corpus pages/onopenpage-moves-rec/DrillDownMarkedRecLeft.al, measured on BC 27.5, 28.5 and 29.0).
+//! corpus:"PAG DdMark Rec Left Tests", measured on BC 27.5, 28.5 and 29.0).
 
 const SRC: &str = r#"
 codeunit 69980 "DM Log"
@@ -107,7 +107,7 @@ fn run(routine: &str, first: i32, second: i32) -> String {
     al_testkit::text(Ok(v))
 }
 
-// DrillDownMarkedRecLeft.al Name_LeaveUnmarked_GoToMarkedThenUnmarked: the reporter's shape.
+// corpus:"PAG DdMark Rec Left Tests" Name_LeaveUnmarked_GoToMarkedThenUnmarked: the reporter's shape.
 #[test]
 fn in_another_key_goto_finds_the_marked_row_before_recs_row() {
     assert_eq!(

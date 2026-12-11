@@ -1,6 +1,6 @@
 //! A DataItemLink whose parent field is a FlowFilter. The child gets the parent's filter on the FlowFilter as its own
 //! filter: none, a single value, a range or an or-filter, and the child's GetFilter does not show it
-//! (reports/request-page/RptFilters.al QP_DataItemLink_FlowFilter_* tests). Tests-ERM 134404 and 134429
+//! (corpus:"LT RpT Filters" QP_DataItemLink_FlowFilter_* tests). Tests-ERM 134404 and 134429
 //! TestDirectDebitCollectionEntryIsNotCreatedTwice reach it (report 1200 links "Currency Code" = field("Currency Filter")).
 
 use al_testkit::text;
@@ -70,7 +70,7 @@ fn a_flowfilter_without_a_filter_links_nothing() {
     );
 }
 
-/// RptFilters.al QP_DataItemLink_FlowFilter_SingleValue, _Range ('E..G' leaves GBP out) and _OrFilter.
+/// corpus:"LT RpT Filters" QP_DataItemLink_FlowFilter_SingleValue, _Range ('E..G' leaves GBP out) and _OrFilter.
 #[test]
 fn a_flowfilter_with_a_filter_filters_the_child() {
     for (f, want) in [

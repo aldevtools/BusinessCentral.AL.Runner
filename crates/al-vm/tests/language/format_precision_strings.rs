@@ -1,6 +1,6 @@
 //! `Format` of a Decimal with `<Precision,2:26>` before a standard format, and `<Precision,2:2>` before `<Sign><Integer><Decimals>`
 //! with `<Comma,.>` or `<Comma,,>`, before `<Integer Thousand><Decimals><Comma,,>`, and after `<Sign>` (corpus branch
-//! al-runtime-rs-staging-pub-tp, format-evaluate/FormatCommaFormatString.al TP_Format_PrecisionStrings,
+//! al-runtime-rs-staging-pub-tp, corpus:"LT FCF Format Comma String" TP_Format_PrecisionStrings,
 //! TP_Format_PrecisionStrings_Small).
 
 use al_testkit::text;
@@ -51,7 +51,7 @@ fn precision_strings_of_the_pinned_values() {
     assert_eq!(formats("12"), "12.00 |12.00|12.00|12,00|12,00|12|");
 }
 
-// FormatCommaFormatString.al TQ_Format_PrecisionComma (corpus branch al-runtime-rs-staging-pub-tq): `<Precision,0:0>`, `<Precision,1:3>`
+// corpus:"LT FCF Format Comma String" TQ_Format_PrecisionComma (corpus branch al-runtime-rs-staging-pub-tq): `<Precision,0:0>`, `<Precision,1:3>`
 // and `<Precision,3:3>` first, with `<Comma,,>` or `<Comma,.>`.
 fn tq_comma(value: &str) -> String {
     let mut body = String::from("procedure F(): Text var D: Decimal; R: Text; begin D := ");
@@ -78,7 +78,7 @@ fn precision_comma_strings_of_writer_tq() {
 }
 
 // A leading `<Precision,A:B>` without a standard format is pinned for 0:0, 0:3, 1:3, 2:2 and 3:3 (TP and TQ) and for 2:4 without
-// `<Sign>` (language/R6901DecimalFieldFormat.al:810-850): another A:B whose rounding or minimum decimals would show is refused.
+// `<Sign>` (corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_A, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_B, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_C): another A:B whose rounding or minimum decimals would show is refused.
 #[test]
 fn an_unpinned_leading_precision_that_would_show_is_refused() {
     let r = format!(
@@ -93,7 +93,7 @@ fn an_unpinned_leading_precision_that_would_show_is_refused() {
     assert!(r.contains("Unsupported"), "{r}");
 }
 
-/// TV_Format_Precision0To26_Values, _OtherValues and TV_Format_PrecisionAbove18_Forms (FormatCommaFormatString.al on corpus
+/// TV_Format_Precision0To26_Values, _OtherValues and TV_Format_PrecisionAbove18_Forms (corpus:"LT FCF Format Comma String" on corpus
 /// master): `0:26` before standard formats 0, 2 and 9 writes the value as the format does, alone it writes nothing; `0:19`,
 /// `0:28` and `26:26` before format 2; a precision does not change an Integer.
 #[test]

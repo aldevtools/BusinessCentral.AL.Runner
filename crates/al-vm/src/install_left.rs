@@ -271,6 +271,8 @@ impl Session {
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,
+            written_arg: _,
+            lone_assert: _,
             host_new_running: _,
             part_open_running: _,
             host_move_running: _,
@@ -311,7 +313,6 @@ impl Session {
             // Carried in InstallLeft.
             clock_draws: _,
             work_date: _,
-            login_marks: _,
             global_language: _,
             caption_translations: _,
             full_get_rows: _,
@@ -341,7 +342,6 @@ impl Session {
             carried: crate::CarriedState {
                 language: self.global_language(),
                 work_date: self.work_date,
-                work_date_marks: Default::default(),
             },
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
@@ -446,6 +446,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         rollback_unpinned,
         rollback_kind,
         last_commit_wrote: _,
+        last_commit: _,
         open,
         failed_sql_rename,
         insert_from_al,

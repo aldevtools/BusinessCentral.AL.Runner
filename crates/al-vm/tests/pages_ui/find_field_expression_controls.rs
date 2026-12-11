@@ -1,6 +1,6 @@
 //! `FindFirstField` and `FindNextField` on a list, then reads of controls whose source is an expression: a function call, a
 //! string expression and a page variable that OnAfterGetRecord sets follow the row the search ended on; a search on an
-//! arithmetic control with a text finds nothing and leaves the cursor (testpage/Y13PageTriage.al:150-186, corpus
+//! arithmetic control with a text finds nothing and leaves the cursor (corpus:"LT Y13 PG Tests"/Shown, corpus:"LT Y13 PG Tests"/Y13_PG_FindFirstField_ExpressionControls, corpus
 //! master).
 
 const SRC: &str = r#"
@@ -99,7 +99,7 @@ codeunit 69954 D
 "#;
 
 /// On a list caught by Trap() the read shows the value the row had when the list read it (misc/lt-y14-triage/
-/// Y14PageTriage.al:241, corpus master; see row_expr_values.rs).
+/// corpus:"LT Y14 PG Tests"/Trapped_FindFirstField_FunctionControl, corpus master; see row_expr_values.rs).
 #[test]
 fn on_a_trapped_page_the_read_after_find_field_shows_the_row_read() {
     let src = format!("{SRC}{TRAPPED}");

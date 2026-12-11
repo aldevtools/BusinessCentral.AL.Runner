@@ -187,6 +187,11 @@ pub(crate) fn check(
             if unread.covers(p.syntax()) {
                 return;
             }
+            // alc reports it at the value, not at the property's name (al-runner issue 10409: `PageType = Sideways;` at
+            // (3,16), the test `al0169_is_reported_at_the_value`). A property with no value has nothing to check.
+            let Some(at) = p.value_start() else {
+                return;
+            };
             let value = p.value_text();
             let value = value.trim();
             // Only a plain name: a number (`PaperSourceFirstPage = 1`) or any other form is not checked.
@@ -199,7 +204,7 @@ pub(crate) fn check(
                 out.push(Diagnostic {
                     file: ws.files[o.file].path.clone(),
                     app: ws.files[o.file].app,
-                    offset: p.syntax().text_range().start().into(),
+                    offset: at,
                     code: "AL0169",
                     message: format!(
                         "The option value '{value}' is not valid. Check the enum definition for valid values."

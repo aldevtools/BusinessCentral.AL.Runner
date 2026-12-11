@@ -63,7 +63,7 @@ pub struct WatchNotes {
 }
 
 /// The raise whose subscriber calls are boundaries ([`Session::raise_watch_subscriber`]), as `RaiseWatch::open` holds it.
-const ASK: &str = "getdatabasetabletriggersetup";
+const ASK: &str = crate::globaltriggers::SETUP_ASK;
 
 /// The insert raise, whose subscriber calls are boundaries too ([`Session::raise_watch_subscriber`]).
 const INSERT: &str = "ondatabaseinsert";

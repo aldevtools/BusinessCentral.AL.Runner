@@ -1,6 +1,6 @@
 //! A CaptionClass expression that can reach a Record write, on a page whose empty-record runs have no pinned number (al-runner
 //! issue 7391). The walk lets a write through only when it sits in the expression's own routine under an `if` whose
-//! condition reads only fields of Rec and constants (the shape of record/captions/CaptionClassStateFreeCalls.al:168-181
+//! condition reads only fields of Rec and constants (the shape of corpus:table:"CCF Row"/NotTakenCc
 //! NotTakenCc), on a page that runs no trigger and shows no field with an OnValidate; such a write refuses when a run of that
 //! page executes it. Every other write keeps main's result.
 
@@ -398,7 +398,7 @@ fn a_write_the_open_row_takes_refuses_for_every_write_method() {
 }
 
 /// A write that a later row run of the page takes refuses: GoToKey after a SetValue runs the expressions with the saved row
-/// (record/captions/QdCaptionClassAreas.al:1463-1895, `Session::page_go_to_key`).
+/// (corpus:"LT QD CaptionClass Areas"/SiSeedThree, corpus:"LT QD CaptionClass Areas"/SiCaps, corpus:"LT QD CaptionClass Areas"/SI_Card_OpenEdit_GoToRecord, corpus:"LT QD CaptionClass Areas"/SI_Card_OpenView_GoToRecord, corpus:"LT QD CaptionClass Areas"/SI_Card_OpenEdit_GoToKey, corpus:"LT QD CaptionClass Areas"/SI_Card_GoToRecord_SameRow, corpus:"LT QD CaptionClass Areas"/SI_Card_GoToRecord_Twice, corpus:"LT QD CaptionClass Areas"/SI_Card_GoToRecord_ThenNext, corpus:"LT QD CaptionClass Areas"/SI_Card_Last_Previous_First, corpus:"LT QD CaptionClass Areas"/SI_Card_SetValueThenGoToRecord, corpus:"LT QD CaptionClass Areas"/SI_List_OpenView_GoToRecord, corpus:"LT QD CaptionClass Areas"/SI_List_OpenEdit_GoToKey, corpus:"LT QD CaptionClass Areas"/SI_Doc_OpenEdit_GoToRecord, corpus:"LT QD CaptionClass Areas"/SI_Doc_OpenView_GoToKey, corpus:"LT QD CaptionClass Areas"/SI_DocPart_OpenEdit_GoToRecord, `Session::page_go_to_key`).
 #[test]
 fn a_write_a_later_row_run_takes_refuses() {
     let got = out(SRC, "LaterRow");
@@ -593,7 +593,7 @@ codeunit 50131 "TS Sub"
 }
 "#;
 
-/// The literal own-area Card (record/captions/CaptionClassOwnArea.al:144-156, :210-224): a subscriber of the caption translation
+/// The literal own-area Card (corpus:table:"CCA Own Literal Row", corpus:page:"CCA Own Literal Card"): a subscriber of the caption translation
 /// that writes keeps main's result; no expression runs on this page.
 const LITERAL_CARD: &str = r#"
 table 50132 "TS Literal Row"

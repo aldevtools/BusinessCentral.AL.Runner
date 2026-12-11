@@ -1,6 +1,6 @@
 //! A part whose Visible is bound to a Boolean field of Rec (on the host page, and added by a page extension to the FactBoxes)
 //! reports Visible() false, and so does a control inside it, when the field is false on the opened record; true when it is
-//! true (corpus master pages/parts/PartVisibleBoundToRecField.al; al-runner issue 7455).
+//! true (corpus master corpus:"LT PVR Part Visible Tests"; al-runner issue 7455).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

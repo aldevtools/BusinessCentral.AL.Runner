@@ -1,8 +1,8 @@
 //! The object an `[EventSubscriber]` names as its publisher (al-runner issue 8171). BC binds a subscriber to the publisher object
 //! the compiler resolved its name to. Where one visible object has the name, that object. Where several have it (the same name in
 //! two namespaces of two apps; one app may not declare it twice, AL0197), the subscriber's file decides, by the shapes
-//! events/subscriber-namespace/ pins (SnUsingTests.al:28-55 a `using` and the qualified names, SnOwnNamespaceTests.al:25-53 the
-//! file's own namespace, SnOwnOverUsingTests.al:26-54 the own namespace over a `using`); every other shape names none of them.
+//! events/subscriber-namespace/ pins (corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta a `using` and the qualified names, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta the
+//! file's own namespace, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingBeta the own namespace over a `using`); every other shape names none of them.
 //!
 //! the object an `[EventSubscriber]` names as its publisher, resolved in the subscriber's file (al-
 //! runner issue 8171): one visible object of the name, or among several the twin a qualified name,
@@ -68,11 +68,11 @@ impl Workspace {
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
-    ///   SnUsingTests.al:28-55, each qualified name, file namespace LT.SN.Tests);
-    /// - a plain name in a file with a namespace that exactly one twin has (SnOwnNamespaceTests.al:25-53), whatever the
-    ///   file's `using`s (SnOwnOverUsingTests.al:26-54);
+    ///   corpus:"LT SN Using Tests"/SubscriberViaUsing_PingAlpha, corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta, each qualified name, file namespace LT.SN.Tests);
+    /// - a plain name in a file with a namespace that exactly one twin has (corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingAlpha, corpus:"LT SN Own Ns Tests"/SubscriberViaOwnNamespace_PingBeta), whatever the
+    ///   file's `using`s (corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingAlpha, corpus:"LT SN Own Using Tests"/SubscriberOwnNamespaceAndUsing_PingBeta);
     /// - a plain name in a file with a namespace that no twin has, whose `using`s name the namespace of exactly one twin (issue
-    ///   8171, alc 18.1 binds through `using Repro.Copy;` to 51655; SnUsingTests.al:43-55).
+    ///   8171, alc 18.1 binds through `using Repro.Copy;` to 51655; corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta).
     ///
     /// Not picked: table, page and other kinds of twins; a twin without a namespace; an id two objects have; a file without a
     /// namespace, for a qualified name (not measured) and a plain one (alc ignores its `using`s, AL0789, and reports AL0275,

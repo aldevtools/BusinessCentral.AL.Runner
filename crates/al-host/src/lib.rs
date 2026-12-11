@@ -242,8 +242,8 @@ impl Companies {
 
     /// The list of a run whose session company is `name` (ADR-058 `company.name`): `name` takes the place of the first
     /// company, the others keep theirs, so install code, the Company table and `CompanyName()` agree (BC opens a company
-    /// the database holds: `events/platform-triggers/PeVTests.al:303` EventLog_InstallRowCompany,
-    /// `install-upgrade/TestInstallEnvVisible_Tests.al:52`). A list that then names a company twice is an error. One
+    /// the database holds: `corpus:"LT V Platform Event Tests"/EventLog_InstallRowCompany` EventLog_InstallRowCompany,
+    /// `corpus:"Test Install Env Visible"/TestInstall_CompanyRowExistsDuringInstall`). A list that then names a company twice is an error. One
     /// company and `All` name no other company here: the session company is the only one the rename touches.
     pub fn with_session_renamed(&self, name: &str) -> Result<Companies, String> {
         match self {

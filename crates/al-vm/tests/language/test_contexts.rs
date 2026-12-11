@@ -23,7 +23,7 @@ fn test_handler_context_members_on_a_fresh_variable() {
     assert_eq!(got, "0||||No");
 }
 
-// ACContexts.al:22-25: CodeunitId on a fresh DataSourceContext raises this TypeConversion error.
+// corpus:"LT AC Contexts DsCodeunit"/AC_DataSourceContext_CodeunitId: CodeunitId on a fresh DataSourceContext raises this TypeConversion error.
 #[test]
 fn data_source_context_codeunit_id_on_a_fresh_variable_raises_the_pinned_error() {
     let got = text(run(
@@ -39,7 +39,7 @@ fn data_source_context_codeunit_id_on_a_fresh_variable_raises_the_pinned_error()
     );
 }
 
-// ACContexts.al:8: AppId on a fresh DataSourceContext is not probed (a test that calls it ends the session).
+// the file header of corpus:"LT AC Contexts DsCodeunit": AppId on a fresh DataSourceContext is not probed (a test that calls it ends the session).
 #[test]
 fn data_source_context_app_id_is_refused() {
     let r = run(&with("DataSourceContext", "        S := Format(Ctx.AppId());"), "Probe");

@@ -1,5 +1,5 @@
 //! A SystemId that Init() or Clear(SystemId) in an insert trigger or OnBeforeInsertEvent makes null: the row gets a new id and
-//! the variable holds it (corpus record/system-fields/QrSystemIdTests.al:393-590, AL Runner issue 5803).
+//! the variable holds it (corpus:"LT QR SystemId Events"/RU_OnInsert_Init_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnInsert_Init_InsertTrueWithSystemId, corpus:"LT QR SystemId Events"/RU_OnInsert_ClearSystemId_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnInsert_ClearSystemId_InsertTrueWithSystemId, corpus:"LT QR SystemId Events"/RU_OnBeforeInsertEvent_Init_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnBeforeInsertEvent_Init_InsertFalse, corpus:"LT QR SystemId Events"/RU_OnAfterInsertEvent_Init_InsertTrue, corpus:"LT QR SystemId Events"/RU_NoChange_Temporary_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnInsert_Init_Temporary_InsertTrue, AL Runner issue 5803).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -70,12 +70,12 @@ fn a_systemid_cleared_during_insert_gets_a_new_one() {
                 .map(|(v, _)| v),
         )
     };
-    // QrSystemIdTests.al:393 (Init in OnInsert), :415 (with InsertWithSystemId), :440 and :462 (Clear(SystemId)).
+    // corpus:"LT QR SystemId Events"/RU_OnInsert_Init_InsertTrue (Init in OnInsert), corpus:"LT QR SystemId Events"/RU_OnInsert_Init_InsertTrueWithSystemId (with InsertWithSystemId), corpus:"LT QR SystemId Events"/RU_OnInsert_ClearSystemId_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnInsert_ClearSystemId_InsertTrueWithSystemId (Clear(SystemId)).
     assert_eq!(run(1, true, false), "No|Yes|No|No|");
     assert_eq!(run(1, true, true), "No|Yes|No|No|");
     assert_eq!(run(2, true, false), "No|Yes|No|No|caller");
     assert_eq!(run(2, true, true), "No|Yes|No|No|caller");
-    // :487, :509: Init in OnBeforeInsertEvent, Insert(true) and Insert(false).
+    // corpus:"LT QR SystemId Events"/RU_OnBeforeInsertEvent_Init_InsertTrue, corpus:"LT QR SystemId Events"/RU_OnBeforeInsertEvent_Init_InsertFalse: Init in OnBeforeInsertEvent, Insert(true) and Insert(false).
     assert_eq!(run(3, true, false), "No|Yes|No|No|");
     assert_eq!(run(3, false, false), "No|Yes|No|No|");
 }

@@ -72,6 +72,89 @@ impl Session {
         Some(self.rendering_layout_into(object, kind, stream, app, path))
     }
 
+    /// `Report.RdlcLayout` as a statement on a report whose DefaultRenderingLayout is an RDLC layout with a file gives the file
+    /// (reports/runtime/Y6TenantReportLayoutRows.al:35-89, corpus master: Layout.ImportStream of it has a value, and Tenant Report
+    /// Layout takes it as the report's layout). `None`: another shape, the caller decides.
+    pub(crate) fn default_rdlc_layout_stream(
+        &self,
+        object: usize,
+        kind: &str,
+        stream: Option<&Value>,
+    ) -> Option<Result<Value, Signal>> {
+        let r = self.engine.program.objects[object].report.as_ref()?;
+        if kind != "RDLC" || self.ret_used || !r.extensions.is_empty() {
+            return None;
+        }
+        let bytes = self.default_rdlc_layout_file(object)?;
+        let Some(stream) = stream else {
+            return Some(unsupported("Report.RdlcLayout without a stream"));
+        };
+        let layout = match self.rdlc_layout_stream(object, bytes) {
+            Ok(layout) => layout,
+            Err(e) => return Some(Err(e)),
+        };
+        if !al_builtins::stream::create_in_of(stream, layout, al_builtins::stream::Made::Other) {
+            return Some(unsupported(
+                "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
+            ));
+        }
+        Some(Ok(Value::Boolean(true)))
+    }
+
+    /// `Report.RdlcLayout` and `Report.WordLayout` as a statement on a report that names an RDLC and a Word layout file with the
+    /// legacy properties and `DefaultLayout = Word`, and has no rendering section, no `ExcelLayout` and no reportextension: the
+    /// stream reads the file the app holds (corpus PR 1978 ImageHandlerResourceStreams.al GetImageSize_RdlcLayoutStream, :181,
+    /// and GetImageSize_WordLayoutStream, :207: report "RXD Decl Word", the next copy gives 2786 and 5894 bytes, the sizes of
+    /// its two files; assumption `image-handler-measured-images`: only the length is measured). `None`: another shape, the caller
+    /// decides (it refuses).
+    pub(crate) fn legacy_layout_stream(
+        &self,
+        object: usize,
+        kind: &str,
+        stream: Option<&Value>,
+    ) -> Option<Result<Value, Signal>> {
+        let o = &self.engine.program.objects[object];
+        let r = o.report.as_ref()?;
+        let prop = |name: &str| {
+            o.properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+        };
+        let measured = ["RDLCLayout", "WordLayout", "DefaultLayout"]
+            .iter()
+            .all(|p| prop(p).is_some())
+            && prop("DefaultLayout").is_some_and(|v| v.trim().eq_ignore_ascii_case("Word"))
+            && prop("ExcelLayout").is_none()
+            && prop("DefaultRenderingLayout").is_none();
+        let (property, made) = match kind {
+            "RDLC" => ("RDLCLayout", al_builtins::stream::Made::RdlcLayout),
+            "Word" => ("WordLayout", al_builtins::stream::Made::WordLayout),
+            _ => return None,
+        };
+        if self.ret_used || !measured || !r.extensions.is_empty() || !r.rendering_layouts.is_empty() {
+            return None;
+        }
+        let path = crate::report_layout_export::layout_file_path(&crate::recmeta::string_literal(prop(property)?)?);
+        let file = self
+            .engine
+            .program
+            .apps
+            .get(o.app as usize)?
+            .layout_files
+            .iter()
+            .find(|(p, _)| *p == path)
+            .map(|(_, b)| b.clone())?;
+        let Some(stream) = stream else {
+            return Some(unsupported(format!("Report.{kind}Layout without a stream")));
+        };
+        // The Word layout stream is the file as it is (the RDLC one has its own entry, `rdlc_layout_stream`): only its length is measured.
+        if made == al_builtins::stream::Made::WordLayout {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ImageHandlerMeasuredImages);
+        }
+        Some(self.layout_file_into(object, kind, stream, file, made))
+    }
+
     fn rendering_layout_into(
         &self,
         object: usize,
@@ -132,15 +215,30 @@ impl Session {
                 "Report.{kind}Layout of a layout whose file the app does not hold"
             ));
         };
+        self.layout_file_into(object, kind, stream, file, al_builtins::stream::Made::Other)
+    }
+
+    /// The stream of `Report.<kind>Layout` reads `file`. `made` is `Made::RdlcLayout` or `Made::WordLayout` only for the shape the ImageHandler
+    /// constructor measured ([`Self::legacy_layout_stream`]); every other path keeps `Made::Other`, as on main.
+    fn layout_file_into(
+        &self,
+        object: usize,
+        kind: &str,
+        stream: &Value,
+        file: Vec<u8>,
+        made: al_builtins::stream::Made,
+    ) -> Result<Value, Signal> {
         let bytes = if kind == "RDLC" {
             self.rdlc_layout_stream(object, file)?
         } else {
             file
         };
-        if al_builtins::stream::create_in_of(stream, bytes) {
+        if al_builtins::stream::create_in_of(stream, bytes, made) {
             Ok(Value::Boolean(true))
         } else {
-            created()
+            unsupported(format!(
+                "Report.{kind}Layout into a stream that was created (what it does to the stream is not pinned)"
+            ))
         }
     }
 }

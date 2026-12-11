@@ -1,4 +1,4 @@
-//! The shapes tests/al-language/types/enum-option/OptionVarMemberlessWrites.al and OptionVarMemberlessCallers.al pin: a `var`
+//! The shapes corpus:"OVN Memberless Writes Tests" and corpus:"OVN Memberless Callers Tests" pin: a `var`
 //! parameter declared without members stands for the caller's variable. It reads the caller's members while the call runs,
 //! keeps them when the routine stores into it or clears it, and the caller has its own members after the call. Each AL
 //! procedure below cites the probe test it stands in for; the expected texts are the probe's, joined with `@`.
@@ -1244,7 +1244,7 @@ fn refused(routine: &str, reason: &str) {
     }
 }
 
-// OptionVarMemberlessCallers.al:117, :131, :145, :164, :179, :215
+// corpus:"OVN Memberless Callers Tests"/ByValueParam_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueParam_ToOtherMembersVar, corpus:"OVN Memberless Callers Tests"/ByValueArrayElement_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/NamedReturnValue_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueRecordField_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueMemberless_ToMembersVar
 #[test]
 fn callers_passed_by_value_and_named_return_values() {
     assert_eq!(
@@ -1261,7 +1261,7 @@ fn callers_passed_by_value_and_named_return_values() {
     assert_eq!(clean("ByValueMemberlessToMembersVar"), "1#Second|Second|1#1@Second|1");
 }
 
-// OptionVarMemberlessCallers.al:196, :229, :249, :311, :332, :353
+// corpus:"OVN Memberless Callers Tests"/ByValueParam_ToPublisher, corpus:"OVN Memberless Callers Tests"/Event_Global_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Event_Global_MembersPublisher, corpus:"OVN Memberless Callers Tests"/Event_LocalField_MembersPublisher, corpus:"OVN Memberless Callers Tests"/Event_GlobalRecordField_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Event_LocalArrayElement_MemberlessPublisher
 #[test]
 fn event_subscribers_without_members_read_the_caller_s_members() {
     assert_eq!(
@@ -1281,7 +1281,7 @@ fn event_subscribers_without_members_read_the_caller_s_members() {
     );
 }
 
-// OptionVarMemberlessCallers.al:388, :419, :481, :511, :573
+// corpus:"OVN Memberless Callers Tests"/Interface_Local, corpus:"OVN Memberless Callers Tests"/Interface_LocalField, corpus:"OVN Memberless Callers Tests"/Interface_Global, corpus:"OVN Memberless Callers Tests"/Interface_GlobalRecordField, corpus:"OVN Memberless Callers Tests"/Interface_GlobalArrayElement
 #[test]
 fn interface_methods_read_the_caller_s_members() {
     let measured = "Second|Second|1@Second|1@Second|1@Second|Second|1@Second|1@Yes|Third|2@Third|2";
@@ -1296,7 +1296,7 @@ fn interface_methods_read_the_caller_s_members() {
     }
 }
 
-// OptionVarMemberlessWrites.al:112, :130, :162, :212, :226, :250, :269, :293, :309
+// corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenFormat_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenEvaluate_Result, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenEvaluate_TryStatement, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenEvaluate_Statement, corpus:"OVN Memberless Writes Tests"/MemberlessVar_Clear_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_AssignThenHop_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_StoreOtherOption_Inside, corpus:"OVN Memberless Writes Tests"/MemberlessVar_Global_ReadDuringCall, corpus:"OVN Memberless Writes Tests"/MemberlessVar_Assign1_CallerReaders
 #[test]
 fn stores_into_the_parameter_keep_the_caller_s_members() {
     assert_eq!(clean("AssignThenFormatInside"), "Second|Second|1@Second|1|Second");
@@ -1330,7 +1330,7 @@ fn stores_into_the_parameter_keep_the_caller_s_members() {
     assert_eq!(clean("CallerReaders"), "Second|Second|Second");
 }
 
-// OptionVarMemberlessWrites.al:411, :447 (the fields without OptionCaption)
+// corpus:"OVN Memberless Writes Tests"/VarRecordParam_FieldToMemberless, corpus:"OVN Memberless Writes Tests"/RecField_OwnTableProcedure_ToMemberless (the fields without OptionCaption)
 #[test]
 fn fields_of_a_var_record_parameter_and_of_rec() {
     assert_eq!(
@@ -1344,9 +1344,9 @@ fn fields_of_a_var_record_parameter_and_of_rec() {
 }
 
 // An element a memberless store or CopyArray from memberless Options left without members keeps none on BC when the caller
-// assigns it (OptionVarMemberlessWrites.al:483-491); the run does not model that state, so the caller's store refuses, and no
+// assigns it (corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption); the run does not model that state, so the caller's store refuses, and no
 // later store into the element meets it. Reads of the element stay (OVMW:488-489). Clear of the whole array gives the
-// element its members back (OptionVarMemberlessUnheard.al:988-1003), and the held list then keeps them (:1020-1021).
+// element its members back (corpus:"OVU Unheard Elem Store Tests"/LocalAfterUnheard_ToVarMemberlessElement), and the held list then keeps them (corpus:"OVU Unheard Elem Store Tests"/LocalAfterUnheard_ToVarMemberlessElement).
 #[test]
 fn an_element_a_memberless_store_left_without_members() {
     const DROPPED: &str = "a store into an element of an array of Options declared with members that holds none";
@@ -1365,7 +1365,7 @@ fn an_element_a_memberless_store_left_without_members() {
     assert_eq!(clean("FreshArrayClear"), "First|Third");
 }
 
-// OptionVarMemberlessWrites.al:472, :496, :513, :530, :551, :568
+// corpus:"OVN Memberless Writes Tests"/VarArray_StoreOtherOption, corpus:"OVN Memberless Writes Tests"/VarArray_ClearArray, corpus:"OVN Memberless Writes Tests"/VarArray_ClearElement, corpus:"OVN Memberless Writes Tests"/VarArray_CopyArray, corpus:"OVN Memberless Writes Tests"/LocalArray_CopyToMemberless, corpus:"OVN Memberless Writes Tests"/ByValueArray_Memberless
 #[test]
 fn arrays_of_options_without_members() {
     assert_eq!(clean("VarArrayStoreOtherThenMemberless"), "Third|2@Third|2@2|2@2|2");
@@ -1413,10 +1413,10 @@ fn base_application_shapes_the_probes_do_not_measure_refuse() {
     assert!(assumptions::take_hits().contains(&assumptions::Assumption::VarOptionCarriedMembers));
 }
 
-// Not measured, or not carried: a field whose OptionCaption differs from its members (OptionVarMemberlessCallers.al:179,
-// :269, :290 with the publisher called directly, :450; OptionVarMemberlessWrites.al:447: BC shows the caption, which the value does not carry), and a `var`
-// parameter with members as the caller (OptionVarMemberlessCallers.al:374, :604; OptionVarMemberlessWrites.al:354: after a
-// hop through other members a rejected Evaluate sets the first member, :387, which the run cannot tell from a direct caller).
+// Not measured, or not carried: a field whose OptionCaption differs from its members (corpus:"OVN Memberless Callers Tests"/ByValueRecordField_ToMemberlessVar,
+// corpus:"OVN Memberless Callers Tests"/Event_CaptionField_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Event_CaptionField_MembersPublisher with the publisher called directly, corpus:"OVN Memberless Callers Tests"/Interface_CaptionField; corpus:"OVN Memberless Writes Tests"/RecField_OwnTableProcedure_ToMemberless: BC shows the caption, which the value does not carry), and a `var`
+// parameter with members as the caller (corpus:"OVN Memberless Callers Tests"/Event_MembersVarParam_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Interface_MembersVarParam; corpus:"OVN Memberless Writes Tests"/MembersVar_HandOnToMemberless_SameMembers: after a
+// hop through other members a rejected Evaluate sets the first member, corpus:"OVN Memberless Writes Tests"/MembersVar_HandOnToMemberless_OtherMembersEvaluate, which the run cannot tell from a direct caller).
 #[test]
 fn caption_fields_and_var_parameters_with_members_refuse() {
     refused("RecordArrayElementField", "caller the probe does not measure");

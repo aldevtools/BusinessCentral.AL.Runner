@@ -1,5 +1,5 @@
 //! The calls after an action left one row behind the new-row line of an empty List (`empty_list_one_row.rs`, al-runner issue
-//! 7478). The pinned cells run; each neighbor flips one fact of pages/actions/ActionReportInsertsOneRowOnEmptyList.al and keeps
+//! 7478). The pinned cells run; each neighbor flips one fact of corpus:"PAG OneRow Tests" and keeps
 //! main's refusal.
 
 use al_testkit::outcomes_in;
@@ -360,7 +360,7 @@ fn one_row_behind_empty_list() {
         "Delayed_OtherFilter_Ok_Refused",
         "Delayed_NewBeforeAction_Ok_Refused",
         "Delayed_GoToKeyOtherKey_Refused",
-        // What the action did (the report's facts of ActionReportInsertsOneRowOnEmptyList.al: one plain Insert, nothing else).
+        // What the action did (the report's facts of corpus:"PAG OneRow Tests": one plain Insert, nothing else).
         "Delayed_Action_InsertTrue_Ok_Refused",
         "Delayed_Action_InsertThenModify_Ok_Refused",
         "Delayed_Action_Commit_Ok_Refused",

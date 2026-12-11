@@ -254,6 +254,9 @@ pub struct InprocSession {
     zones: HashMap<String, Cell>,
     /// The canonical sidecar `Regex` per constructor key (`regex::key`), made by the first construction that succeeded.
     regexes: HashMap<String, u64>,
+    /// The walk the VM permitted for the next call (`DotNetSession::permit_walk`): passed to `inner` right before that call
+    /// goes out, dropped when a stand-in serves it, so no other request of `inner` carries it.
+    walk: Option<Accessor>,
 }
 
 /// `DateTime.MaxValue` in ticks.
@@ -387,6 +390,7 @@ impl InprocSession {
             next: LOCAL_BASE,
             zones: HashMap::new(),
             regexes: HashMap::new(),
+            walk: None,
         }
     }
 
@@ -787,6 +791,7 @@ impl DotNetSession for InprocSession {
             .is_some_and(|c| matches!(&*c.borrow(), Local::Zone { id, .. } if id.eq_ignore_ascii_case("UTC")))
     }
     fn construct(&mut self, ty: &DotNetType, args: Vec<DotNetArg>) -> Reply {
+        self.walk = None;
         if ty.name == "System.Text.StringBuilder" {
             let vals: Vec<&DotNetValue> = args.iter().map(|a| &a.value).collect();
             match vals.as_slice() {
@@ -819,7 +824,12 @@ impl DotNetSession for InprocSession {
         self.inner.construct(ty, args)
     }
 
+    fn permit_walk(&mut self, accessor: Option<Accessor>) {
+        self.walk = accessor;
+    }
+
     fn invoke(&mut self, target: DotNetTarget, member: &str, args: Vec<DotNetArg>) -> Reply {
+        let walk = self.walk.take();
         if let Some(r) = self.try_local(&target, member, &args) {
             return r;
         }
@@ -828,6 +838,7 @@ impl DotNetSession for InprocSession {
             None => self.target_out(target)?,
         };
         let args = self.args_out(args)?;
+        self.inner.permit_walk(walk);
         self.inner.invoke(target, member, args)
     }
 
@@ -838,22 +849,27 @@ impl DotNetSession for InprocSession {
         type_arg: &DotNetType,
         args: Vec<DotNetArg>,
     ) -> Reply {
+        self.walk = None;
         let target = self.target_out(target)?;
         let args = self.args_out(args)?;
         self.inner.invoke_generic(target, member, type_arg, args)
     }
 
     fn get_property(&mut self, target: DotNetTarget, name: &str) -> Reply {
+        let walk = self.walk.take();
         if let Some(r) = self.try_local(&target, name, &[]) {
             return r;
         }
         let target = self.target_out(target)?;
+        self.inner.permit_walk(walk);
         self.inner.get_property(target, name)
     }
 
     fn set_property(&mut self, target: DotNetTarget, name: &str, value: DotNetValue) -> Reply {
+        let walk = self.walk.take();
         let target = self.target_out(target)?;
         let value = self.value_out(value)?;
+        self.inner.permit_walk(walk);
         self.inner.set_property(target, name, value)
     }
 
@@ -942,6 +958,11 @@ mod tests {
             self.0.lock().unwrap().push(name.to_string());
             Err(DotNetFailure::Refused("stub".into()))
         }
+        fn permit_walk(&mut self, accessor: Option<Accessor>) {
+            if let Some(a) = accessor {
+                self.0.lock().unwrap().push(format!("walk {}", a.tag()));
+            }
+        }
         fn release(&mut self, _: &[DotNetHandle]) {}
         fn close(self: Box<Self>) {}
     }
@@ -950,6 +971,28 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let s = InprocSession::over(Box::new(Stub(seen.clone())));
         (s, seen)
+    }
+
+    /// The walk the VM permits reaches the helper with the call it was permitted for, and with no later call.
+    #[test]
+    fn a_permitted_walk_goes_out_with_its_call_only() {
+        let (mut s, seen) = session();
+        s.permit_walk(Some(Accessor::Set));
+        let _ = s.set_property(DotNetTarget::Instance(5), "Capacity", DotNetValue::Int32(10));
+        let _ = s.get_property(DotNetTarget::Instance(5), "Count");
+        s.permit_walk(Some(Accessor::Get));
+        let _ = s.construct(&net_type("System.Collections.SortedList"), vec![]);
+        let _ = s.get_property(DotNetTarget::Instance(5), "InnerText");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                "walk set",
+                "Capacity",
+                "Count",
+                "new System.Collections.SortedList",
+                "InnerText"
+            ]
+        );
     }
 
     fn handle_of(r: Reply) -> u64 {

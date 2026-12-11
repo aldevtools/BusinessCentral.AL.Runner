@@ -1,6 +1,6 @@
 //! The AL code of a collapsed tree page (ShowAsTree, TreeInitialState = CollapseAll) sees every row of Rec; the collapse is only what
 //! the TestPage shows (al-runner issue 6523;
-//! pages/extensions/Y28CollapsedTreeTests.al, measured on BC 29 SaaS). The TestPage shows the rows without a parent in
+//! corpus:"LT Y28 Collapsed Tree Tests", measured on BC 29 SaaS). The TestPage shows the rows without a parent in
 //! the view, plus the children of the parent of the row Rec stands on after OnOpenPage or an action.
 
 const SRC: &str = r#"
@@ -205,7 +205,7 @@ fn run(routine: &str) -> String {
     al_testkit::text(al_testkit::run_in(SRC, "C", routine))
 }
 
-// Y28CollapsedTreeTests.al Y28_CollapsedOpenAndWalk: `open count=5 filters=`, current 1, walk 1,4.
+// corpus:"LT Y28 Collapsed Tree Tests" Y28_CollapsedOpenAndWalk: `open count=5 filters=`, current 1, walk 1,4.
 #[test]
 fn onopenpage_counts_every_row_of_a_collapsed_tree() {
     assert_eq!(run("OpenPlain"), "open=5/;|1|1,4,");
@@ -295,7 +295,7 @@ fn a_testpage_filter_shows_the_rows_without_a_parent_in_the_new_view() {
 }
 
 // Y28_VariableIndentationColumn: a tree over a page variable that OnAfterGetRecord sets shows the top-level rows (walk 1,4); its levels
-// are the variable's values the open read (pages/open/tree_var.rs, testpage/Y72TreeDefaultState.al).
+// are the variable's values the open read (pages/open/tree_var.rs, corpus:"LT Y72 Tree Default State").
 #[test]
 fn a_tree_over_a_page_variable_walks_its_top_level_rows() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "VarTree")), "1,4,");

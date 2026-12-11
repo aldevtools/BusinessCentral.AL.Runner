@@ -1,5 +1,5 @@
 //! `WriteTo` of attributes, document types made without a subset, and `WriteTo(XmlWriteOptions, Text)` (corpus
-//! xml/xml/P97AttrWrite.al, xml/lt-xml-remaining-node-methods/P104Write*.al, xml/XmlDocReadWrite.al).
+//! corpus:"LT P97 Attr WriteTo", xml/lt-xml-remaining-node-methods/P104Write*.al, corpus:"LT XmT Doc ReadWrite").
 
 use al_testkit::text;
 
@@ -12,7 +12,7 @@ fn run(body: &str) -> String {
 
 #[test]
 fn an_attribute_on_its_own_is_written_name_equals_value() {
-    // P97AttrWrite.al:86 WriteTo_Text_Kinds `t1`, `t3`, `t7`, `newline_tab`.
+    // corpus:"LT P97 Attr WriteTo"/WriteTo_Text_Kinds WriteTo_Text_Kinds `t1`, `t3`, `t7`, `newline_tab`.
     let r = run("A := XmlAttribute.Create('a', 'plain'); A.WriteTo(S);
          A := XmlAttribute.Create('a', '<&>\"x'); A.WriteTo(T); S += '|' + T;
          A := XmlAttribute.CreateNamespaceDeclaration('n', 'urn:n'); A.WriteTo(T); exit(S + '|' + T);");
@@ -21,7 +21,7 @@ fn an_attribute_on_its_own_is_written_name_equals_value() {
 
 #[test]
 fn a_document_type_made_without_a_subset_is_written_without_brackets() {
-    // P104WriteDocType.al:146 `v1_m1`, :150 `v2_m1`, :154 `v3_m1`; P104DocTypeCreate.al `doc1`.
+    // corpus:"LT P104 Write DocType"/P104_Text_Detached#'v1_m1' `v1_m1`, corpus:"LT P104 Write DocType"/P104_Text_Detached#'v2_m1' `v2_m1`, corpus:"LT P104 Write DocType"/P104_Text_Detached#'v3_m1' `v3_m1`; corpus:"LT P104 DocType Create" `doc1`.
     let r = run(
         "Dt := XmlDocumentType.Create('r'); Dt.WriteTo(S);
          Dt := XmlDocumentType.Create('r', 'pub'); Dt.WriteTo(T); S += '|' + T;
@@ -37,7 +37,7 @@ fn a_document_type_made_without_a_subset_is_written_without_brackets() {
 
 #[test]
 fn write_options_unindent_a_document_and_leave_a_comment_alone() {
-    // xml/XmlDocReadWrite.al:392 WriteTo_Options `preserve_true`, `preserve_false`; P104WriteComment.al `m2`.
+    // xml/XmlDocReadWrite.al:392 WriteTo_Options `preserve_true`, `preserve_false`; corpus:"LT P104 Write Comment" `m2`.
     let r = run(
         "XmlDocument.ReadFrom('<a><b>1</b><c/></a>', Doc); Opt.PreserveWhitespace(true); Doc.WriteTo(Opt, S);
          Opt.PreserveWhitespace(false); Doc.WriteTo(Opt, T); S += '|' + T;
@@ -51,7 +51,7 @@ fn write_options_unindent_a_document_and_leave_a_comment_alone() {
 
 #[test]
 fn preserve_whitespace_false_on_new_options_writes_unindented() {
-    // P97DocWrite.al:123 WriteTo_TextOptions_Variants `drop2`; XmlDocReadWrite.al:392 `preserve_false` after `true`.
+    // corpus:"LT P97 Doc WriteTo"/WriteTo_TextOptions_Variants WriteTo_TextOptions_Variants `drop2`; XmlDocReadWrite.al:392 `preserve_false` after `true`.
     let r = run(
         "Doc := XmlDocument.Create(); Doc.Add(XmlElement.Create('r', XmlElement.Create('c')));
          Opt.PreserveWhitespace(false); Doc.WriteTo(Opt, S);
@@ -65,7 +65,7 @@ fn preserve_whitespace_false_on_new_options_writes_unindented() {
 
 #[test]
 fn attributes_are_removed_by_object_name_or_namespace_and_a_missing_one_is_ignored() {
-    // P104AttrCollection.al:31 P104_Remove_Attribute, :126 P104_Remove_ByName_Overloads; AyXmlRemoveNsAttribute.al:71, :146.
+    // corpus:"LT P104 AttrCollection"/P104_Remove_Attribute P104_Remove_Attribute, corpus:"LT P104 AttrCollection"/P104_Remove_ByName_Overloads P104_Remove_ByName_Overloads; corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByName_PrefixedPA, corpus:"LT AY Xml Remove Ns Attribute"/RemoveAttribute_ByLocalNameAndNamespace_1.
     let src = "codeunit 50100 C { procedure F(): Text var Doc: XmlDocument; E: XmlElement; A: XmlAttribute; S: Text; T: Text; begin
         XmlDocument.ReadFrom('<r xmlns:p=\"urn:p\" p:a=\"1\" a=\"3\" b=\"4\"/>', Doc); Doc.GetRoot(E);
         E.Attributes().Get('b', A); E.Attributes().Remove(A); E.RemoveAttribute('zz'); E.Attributes().Remove('missing', 'urn:y');
@@ -77,7 +77,7 @@ fn attributes_are_removed_by_object_name_or_namespace_and_a_missing_one_is_ignor
 
 #[test]
 fn a_processing_instruction_target_is_checked_and_its_end_marker_is_split() {
-    // xml/XmlNodes.al:203-208 `empty_target`, `xml_target`, `space_target`; P90PIRead.al:2110 `pi-end-doc`.
+    // corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`; corpus:"LT P90 PI Read"/SetValue_Special_2 `pi-end-doc`.
     let r = run(
         "asserterror XmlProcessingInstruction.Create('', 'd'); S := GetLastErrorCode();
          asserterror XmlProcessingInstruction.Create('xml', 'd'); S += '|' + GetLastErrorCode();
@@ -163,7 +163,7 @@ fn an_attribute_written_into_a_fresh_stream_is_its_markup() {
 fn an_attribute_written_after_text_or_an_attribute_lands_at_the_position_and_moves_it() {
     // Assumed `xml-stream-states`: the attribute's bytes go to the stream's position without a byte order mark and move it past
     // them, after WriteText('x') (corpus PR 1867, XmlWriteToStreamWriters.al:416 'prefix 1': 1 + 9) and after one attribute
-    // (P97AttrWrite.al:236 WriteTo_OutStream_AppendsToStream: 9 + 9).
+    // (corpus:"LT P97 Attr WriteTo"/WriteTo_OutStream_AppendsToStream WriteTo_OutStream_AppendsToStream: 9 + 9).
     for (routine, length) in [("AttributeAfterText", 10), ("AttributeTwice", 18)] {
         let r = al_testkit::run_in(STREAM, "Z", routine);
         assert!(
@@ -175,7 +175,7 @@ fn an_attribute_written_after_text_or_an_attribute_lands_at_the_position_and_mov
 
 #[test]
 fn a_second_write_of_a_document_type_into_the_same_stream_is_refused() {
-    // Only a stream nothing was written to is pinned for this kind (P104WriteDocType.al:199): whether a second WriteTo
+    // Only a stream nothing was written to is pinned for this kind (corpus:"LT P104 Write DocType"/P104_Stream_Detached): whether a second WriteTo
     // writes over the first or appends is not.
     let r = al_testkit::run_in(STREAM, "Z", "DocTypeTwice");
     assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");

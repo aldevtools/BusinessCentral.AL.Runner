@@ -1,5 +1,5 @@
 //! The TestPage filter `'=0'` / `'=1'` on a temporary Worksheet the test opened with OpenEdit (`filter_eq_text.rs`, the cell of
-//! corpus PR 1401 testpage/filters/WorksheetOpenEditTemp.al): the measured walks run, and the shapes next to them refuse (review of
+//! corpus PR 1401 corpus:"WOE Tests"): the measured walks run, and the shapes next to them refuse (review of
 //! al-runner PR 8108, round 1).
 
 const SRC: &str = r#"
@@ -128,7 +128,7 @@ fn refusal(proc: &str) -> String {
     }
 }
 
-// WorksheetOpenEditTemp.al:618 GoToKey_Act_OpenEdit and :605 BeforeFill_Act_OpenEdit: the text sets no filter, every row
+// corpus:"WOE Tests"/GoToKey_Act_OpenEdit GoToKey_Act_OpenEdit and corpus:"WOE Tests"/BeforeFill_Act_OpenEdit BeforeFill_Act_OpenEdit: the text sets no filter, every row
 // shows (rows 1 and 2 have IsHist No, a filter Yes would start at 3), and First, Next, GoToKey and the Invoke after the filter follow.
 #[test]
 fn the_measured_open_edit_walks_run() {

@@ -178,7 +178,7 @@ codeunit 69973 C
 
 #[test]
 fn a_card_opens_on_the_row_onopenpage_got() {
-    // QrMovedTests.al:175 QR_Card_OpenView_Get `C|bravo`, `O:C;R:C;C:C;`.
+    // corpus:"LT QR Moved Tests"/QR_Card_OpenView_Get QR_Card_OpenView_Get `C|bravo`, `O:C;R:C;C:C;`.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "CardGet")),
         "C/c|O:C;R:C;C:C;"
@@ -187,7 +187,7 @@ fn a_card_opens_on_the_row_onopenpage_got() {
 
 #[test]
 fn a_card_whose_rec_is_outside_the_filter_opens_on_the_nearest_row_of_the_view() {
-    // QrMovedTests.al:253 QR_Card_OpenView_GetThenFilterExcludes `B|charlie`, `O:C;R:B;C:B;`.
+    // corpus:"LT QR Moved Tests"/QR_Card_OpenView_GetThenFilterExcludes QR_Card_OpenView_GetThenFilterExcludes `B|charlie`, `O:C;R:B;C:B;`.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "CardOutsideFilter")),
         "B|O:C;R:B;C:B;"
@@ -196,7 +196,7 @@ fn a_card_whose_rec_is_outside_the_filter_opens_on_the_nearest_row_of_the_view()
 
 #[test]
 fn a_list_opens_on_the_row_onopenpage_got() {
-    // QrMovedTests.al:292 QR_List_OpenView_Get `C|bravo`, `O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`.
+    // corpus:"LT QR Moved Tests"/QR_List_OpenView_Get QR_List_OpenView_Get `C|bravo`, `O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;`.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "ListGet")),
         "C|O:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;C:C;"
@@ -205,7 +205,7 @@ fn a_list_opens_on_the_row_onopenpage_got() {
 
 #[test]
 fn a_list_on_the_moved_rec_goes_back_from_the_new_line_as_a_move() {
-    // QrMovedTests.al:615 QR_List_RunModal_FindLast: `next` `Yes|`, `next log` `C:;`, `previous log` `R:D;R:D;C:D;`.
+    // corpus:"LT QR Moved Tests"/QR_List_RunModal_FindLast QR_List_RunModal_FindLast: `next` `Yes|`, `next log` `C:;`, `previous log` `R:D;R:D;C:D;`.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "ListNewLineThenPrevious")),
         "Yes||C:;Yes|D|R:D;R:D;C:D;"
@@ -224,7 +224,7 @@ fn a_list_whose_key_onopenpage_changed_reads_each_row_once_more() {
 
 #[test]
 fn a_temporary_source_filled_in_onopenpage_opens_on_the_last_insert() {
-    // QrMovedTests.al:409 QR_TempCard_OpenView_NoMove `D|alpha` (Rec left on the last row inserted).
+    // corpus:"LT QR Moved Tests"/QR_TempCard_OpenView_NoMove QR_TempCard_OpenView_NoMove `D|alpha` (Rec left on the last row inserted).
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "TempCard")), "B");
 }
 
@@ -376,31 +376,31 @@ fn view(routine: &str, mode: i64) -> String {
 
 #[test]
 fn a_card_in_a_view_key_reads_the_row_onopenpage_got_before_it_opens_on_it() {
-    // QrMovedTests.al QS_KeyAsc_Card_GetC: `C|bravo`, `O:C;R:C;R:C;C:C;`, `next` `Yes|B`, `R:B;C:B;`.
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_Card_GetC: `C|bravo`, `O:C;R:C;R:C;C:C;`, `next` `Yes|B`, `R:B;C:B;`.
     assert_eq!(view("KeyAscCard", 1), "C/bravo|O:C;R:C;R:C;C:C;Yes|B|R:B;C:B;");
 }
 
 #[test]
 fn a_card_in_a_view_key_finds_a_key_assigned_without_a_read_by_its_stored_row() {
-    // QrMovedTests.al QS_KeyAsc_Card_KeyAssigned: "No." := 'C' without a read opens on `C|bravo`, `O:C;R:C;R:C;C:C;`.
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_Card_KeyAssigned: "No." := 'C' without a read opens on `C|bravo`, `O:C;R:C;R:C;C:C;`.
     assert_eq!(view("KeyAscCard", 5), "C/bravo|O:C;R:C;R:C;C:C;Yes|B|R:B;C:B;");
 }
 
 #[test]
 fn a_card_in_a_view_key_on_the_first_row_reads_it_once_more() {
-    // QrMovedTests.al QS_KeyAsc_Card_GetD: D is the first row of sorting(Name): `D|alpha`, `O:D;R:D;R:D;C:D;`.
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_Card_GetD: D is the first row of sorting(Name): `D|alpha`, `O:D;R:D;R:D;C:D;`.
     assert_eq!(view("KeyAscCard", 6), "D/alpha|O:D;R:D;R:D;C:D;Yes|C|R:C;C:C;");
 }
 
 #[test]
 fn a_card_whose_rec_is_outside_the_view_where_reads_it_then_opens_on_the_nearest_row() {
-    // QrMovedTests.al QS_KeyWhere_Card_GetD: D is outside A..C: `C|bravo`, `O:D;R:D;R:C;C:C;`.
+    // corpus:"LT QR Moved Tests" QS_KeyWhere_Card_GetD: D is outside A..C: `C|bravo`, `O:D;R:D;R:C;C:C;`.
     assert_eq!(view("KeyWhereCard", 6), "C/bravo|O:D;R:D;R:C;C:C;");
 }
 
 #[test]
 fn a_list_in_a_view_key_opens_on_the_row_onopenpage_got() {
-    // QrMovedTests.al QS_KeyAsc_List_GetC: `O:C;R:C;R:C;R:B;R:A;R:C;R:D;R:C;R:C;R:C;C:C;`, `next log` `R:B;R:B;R:B;C:B;`,
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_List_GetC: `O:C;R:C;R:C;R:B;R:A;R:C;R:D;R:C;R:C;R:C;C:C;`, `next log` `R:B;R:B;R:B;C:B;`,
     // `previous log` `R:C;R:C;R:C;C:C;`.
     assert_eq!(
         view("KeyAscList", 1),
@@ -410,7 +410,7 @@ fn a_list_in_a_view_key_opens_on_the_row_onopenpage_got() {
 
 #[test]
 fn a_list_in_a_view_key_that_onopenpage_left_alone_reads_its_first_row_once_more() {
-    // QrMovedTests.al QS_KeyAsc_List_NoMove: `O:;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;`, `next log` `R:C;R:C;R:C;C:C;`.
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_List_NoMove: `O:;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;`, `next log` `R:C;R:C;R:C;C:C;`.
     assert_eq!(
         view("KeyAscList", 0),
         "D/alpha|O:;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;Yes|C|R:C;R:C;R:C;C:C;Yes|D|R:D;R:D;R:D;C:D;"
@@ -419,7 +419,7 @@ fn a_list_in_a_view_key_that_onopenpage_left_alone_reads_its_first_row_once_more
 
 #[test]
 fn a_list_in_a_view_key_on_its_first_row_reads_it_first() {
-    // QrMovedTests.al QS_KeyAsc_List_FindFirst: `O:D;R:D;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;`.
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_List_FindFirst: `O:D;R:D;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;`.
     assert_eq!(
         view("KeyAscList", 4),
         "D/alpha|O:D;R:D;R:D;R:C;R:B;R:A;R:D;R:D;R:D;C:D;Yes|C|R:C;R:C;R:C;C:C;Yes|D|R:D;R:D;R:D;C:D;"
@@ -428,13 +428,13 @@ fn a_list_in_a_view_key_on_its_first_row_reads_it_first() {
 
 #[test]
 fn a_list_whose_rec_is_outside_the_view_where_opens_on_its_first_row() {
-    // QrMovedTests.al QS_Where_List_GetA: A is outside B..D: `B|charlie`, `O:A;R:B;R:C;R:D;R:B;R:B;C:B;`.
+    // corpus:"LT QR Moved Tests" QS_Where_List_GetA: A is outside B..D: `B|charlie`, `O:A;R:B;R:C;R:D;R:B;R:B;C:B;`.
     assert_eq!(view("WhereList", 7), "B/charlie|O:A;R:B;R:C;R:D;R:B;R:B;C:B;");
 }
 
 #[test]
 fn a_list_in_a_view_key_on_its_last_row_reads_the_rows_above_and_once_more() {
-    // QrMovedTests.al QS_KeyAsc_List_GetA (A is the last row of sorting(Name)): `O:A;R:A;R:A;R:B;R:C;R:D;R:A;R:A;R:A;C:A;`,
+    // corpus:"LT QR Moved Tests" QS_KeyAsc_List_GetA (A is the last row of sorting(Name)): `O:A;R:A;R:A;R:B;R:C;R:D;R:A;R:A;R:A;C:A;`,
     // `next` `No|A` with an empty log, `previous log` `R:B;R:B;R:B;C:B;`.
     assert_eq!(
         view("KeyAscList", 7),

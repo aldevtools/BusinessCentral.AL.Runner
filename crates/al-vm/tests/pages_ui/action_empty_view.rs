@@ -1,5 +1,5 @@
 //! An action on a list with OnAfterGetRecord and OnAfterGetCurrRecord that filters the view down to no row, then
-//! CurrPage.Update (al-runner issue 6945; corpus pages/actions/ActionFilterEmptyView.al, measured on BC 27.5, 28.5 and 29.0).
+//! CurrPage.Update (al-runner issue 6945; corpus:"PAG ActEmpty Tests", measured on BC 27.5, 28.5 and 29.0).
 
 const SRC: &str = r#"
 codeunit 69960 "AE Log"
@@ -67,7 +67,7 @@ codeunit 69963 C
 }
 "#;
 
-// ActionFilterEmptyView.al Action_NoRowsLeft_UpdateFalse_Moves and _GoTo (27.5 and 29.0): `[|]:R1;a1;u1;R2`, then every move
+// corpus:"PAG ActEmpty Tests" Action_NoRowsLeft_UpdateFalse_Moves and _GoTo (27.5 and 29.0): `[|]:R1;a1;u1;R2`, then every move
 // answers false on the blank row.
 #[test]
 fn an_action_that_leaves_no_row_shows_a_blank_row() {

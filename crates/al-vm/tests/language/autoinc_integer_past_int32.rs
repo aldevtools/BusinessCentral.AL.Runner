@@ -1,6 +1,6 @@
 //! An Integer AutoIncrement key whose next value is past 2147483647 (al-runner issue 5521). On BC the Insert ends the
 //! transaction and the test fails, which no AL code can catch, so no passing test can pin it
-//! (record/TestAutoIncrementEdges.al:21-22). The runtime refuses the Insert: an AL error here would be caught by
+//! (the file header of corpus:"Test AutoInc Counter Edge"). The runtime refuses the Insert: an AL error here would be caught by
 //! `asserterror`, and a test that fails on BC would pass. A BigInteger key past Int32 follows the counter (same file).
 
 use al_builtins::native::Signal;
@@ -122,7 +122,7 @@ fn asserterror_does_not_absorb_it() {
 #[test]
 fn the_last_integer_value_and_a_biginteger_key_still_count_on() {
     // The refusal must not fire one value early. That the counter continues above an explicit key is the general rule
-    // (record/TestAutoIncrementExplicitKey.al:43); the value 2147483647 itself is not probed.
+    // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyAboveCounter_NextZeroKeyFollowsIt); the value 2147483647 itself is not probed.
     assert_eq!(run("LastThatFits"), "2147483647");
     assert_eq!(run("Big"), "2147483648");
 }

@@ -1,5 +1,5 @@
 //! A collected `ErrorInfo` read back through `GetCollectedErrors` (al-runner issue 5766; corpus
-//! errors/PnBErrorsCollections.al:263-375, RO_CollectedErrorInfo_*): an Internal error's Message is the generic
+//! corpus:"LT PnB ErrorInfo"/RoRaiseFull, corpus:"LT PnB ErrorInfo"/RoRaiseNested, corpus:"LT PnB ErrorInfo"/RoObserveInfo, corpus:"LT PnB ErrorInfo"/RoCollect, corpus:"LT PnB ErrorInfo"/RoCollectInternalAndLeave, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_And_Client, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit, RO_CollectedErrorInfo_*): an Internal error's Message is the generic
 //! text with its correlation id after a line break, its other properties are kept, and Callstack lists the frames from the
 //! `Error` call out to the caller, innermost first; the rest of its text is not pinned. Left at the end of the scope it raises the generic
 //! text with a backslash before the correlation id.
@@ -148,7 +148,7 @@ fn strip_id(s: &str) -> String {
     out
 }
 
-/// PnBErrorsCollections.al:329-358 RO_CollectedErrorInfo_Internal_And_Client `internal`, `internal message`, `client`.
+/// corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_And_Client, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit RO_CollectedErrorInfo_Internal_And_Client `internal`, `internal message`, `client`.
 #[test]
 fn a_collected_internal_error_hides_its_message_and_keeps_the_rest() {
     assert_eq!(
@@ -165,7 +165,7 @@ fn a_collected_internal_error_hides_its_message_and_keeps_the_rest() {
 
 /// RO_CollectedErrorInfo_Internal_And_Client `internal callstack`: from the Error call out, innermost first. The text has a CR LF
 /// after each frame and ends with the last frame of the test's own app and CR LF, with no untracked mark
-/// (session-system/callstack/CallstackFullText.al:204-208: cr=4, lf=4, last character 10, 5 lines of a CR LF split). A run without
+/// (corpus:page:"LT AG Cs Card": cr=4, lf=4, last character 10, 5 lines of a CR LF split). A run without
 /// a test runner (here) has no runner frames below.
 #[test]
 fn a_collected_error_has_the_call_stack_of_its_error_call() {
@@ -191,7 +191,7 @@ fn a_collected_error_has_the_call_stack_of_its_error_call() {
 }
 
 /// al-runner issue 5766 Q4_CollectedErrorInfo_HasCallstack: the Callstack of a collected error is not empty (pinned: the frames
-/// PnBErrorsCollections.al:329-358 reads), and its lines are counted (CallstackFullText.al:204-208: a split at LF gives one line
+/// corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_And_Client, corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit reads), and its lines are counted (corpus:page:"LT AG Cs Card": a split at LF gives one line
 /// per frame and an empty last one).
 #[test]
 fn a_collected_call_stack_is_not_empty_and_its_lines_are_not_read() {
@@ -212,7 +212,7 @@ fn a_collected_call_stack_is_not_empty_and_its_lines_are_not_read() {
     );
 }
 
-/// PnBErrorsCollections.al:360-375 RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit.
+/// corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit.
 #[test]
 fn a_collected_internal_error_left_at_the_end_of_the_scope_raises_the_generic_text() {
     assert_eq!(

@@ -11,7 +11,7 @@ fn run(body: &str) -> String {
 
 #[test]
 fn a_document_type_is_made_read_written_and_added_to_a_document() {
-    // DocTypeCreate.al:Create_FourArguments, DocTypeInDoc.al:DocumentCreate_WithDocType.
+    // corpus:"LT P83 DocType Create"/Create_FourArguments, corpus:"LT P83 DocType In Doc"/DocumentCreate_WithDocType.
     assert_eq!(
         run("Dt := XmlDocumentType.Create('a', 'p', 's.dtd', '<!ELEMENT a EMPTY>'); Dt.GetName(S); Dt.GetSystemId(T); S += '|' + T;
              Doc := XmlDocument.Create(Dt); Doc.Add(XmlElement.Create('a')); Doc.WriteTo(T);
@@ -22,7 +22,7 @@ fn a_document_type_is_made_read_written_and_added_to_a_document() {
 
 #[test]
 fn a_bad_name_raises_the_xml_exception_and_a_second_type_or_one_after_the_root_is_refused() {
-    // DocTypeErrors.al:Create_InvalidNames; DocTypeInDoc.al:DocumentAdd_DocType, DocumentAdd_DocTypeAfterRoot.
+    // corpus:"LT P83 DocType Errors"/Create_InvalidNames; corpus:"LT P83 DocType In Doc"/DocumentAdd_DocType, DocumentAdd_DocTypeAfterRoot.
     assert_eq!(
         run("asserterror Dt := XmlDocumentType.Create('a b', '', '', ''); S := GetLastErrorText(); Doc := XmlDocument.Create(); Doc.Add(XmlDocumentType.Create('a', '', '', ''));
              asserterror Doc.Add(XmlDocumentType.Create('b', '', '', '')); T := GetLastErrorText(); exit(S + '|' + T);"),
@@ -32,7 +32,7 @@ fn a_bad_name_raises_the_xml_exception_and_a_second_type_or_one_after_the_root_i
 
 #[test]
 fn a_type_made_with_a_name_only_has_members_that_are_not_initialized() {
-    // DocTypeCreate.al:Create_NameOnly (af103), DocTypeErrors.al:Uninitialised_Getters.
+    // corpus:"LT P83 DocType Create"/Create_NameOnly (af103), corpus:"LT P83 DocType Errors"/Uninitialised_Getters.
     assert_eq!(
         run(
             "Dt := XmlDocumentType.Create('html'); asserterror Dt.GetName(S); S := GetLastErrorText(); Clear(Dt); asserterror Dt.GetName(T); exit(S + '|' + GetLastErrorText());"
@@ -57,8 +57,8 @@ fn a_detached_text_cdata_comment_or_pi_raises_invalid_operation_for_sibling_oper
 
 #[test]
 fn select_single_node_without_a_match_raises_in_the_statement_form_and_a_declaration_added_to_an_element_is_text() {
-    // xml/xml/P90TextRead.al:SelectSingle_Absolute_2 `x2` (InvalidXPathSelection);
-    // P90CDataEdit.al:AfterSelf_Attached_InvalidKinds `k7`.
+    // corpus:"LT P90 Text Read"/SelectSingle_Absolute_2 `x2` (InvalidXPathSelection);
+    // corpus:"LT P90 CData Edit"/AfterSelf_Attached_InvalidKinds `k7`.
     let src = "codeunit 50100 C { procedure F(): Text var Doc: XmlDocument; E: XmlElement; N: XmlNode; S: Text; T: Text; begin
         Doc := XmlDocument.Create(); E := XmlElement.Create('r'); Doc.Add(E);
         asserterror Doc.SelectSingleNode('/r/comment()', N); S := GetLastErrorText() + '|' + GetLastErrorCode();
@@ -71,8 +71,8 @@ fn select_single_node_without_a_match_raises_in_the_statement_form_and_a_declara
 
 #[test]
 fn xml_sibling_and_content_rules_of_the_p90_families() {
-    // P90CDataEdit.al:AfterSelf_Attached_InvalidKinds `k6` (an attribute as a sibling: Argument), AfterSelf_Attached_ExistingNodes
-    // `k12` (a copy of the parent inside mixed content is written inline); PnAXmlNodeAdds.al `declaration-into-document` (Argument).
+    // corpus:"LT P90 CData Edit"/AfterSelf_Attached_InvalidKinds `k6` (an attribute as a sibling: Argument), AfterSelf_Attached_ExistingNodes
+    // `k12` (a copy of the parent inside mixed content is written inline); corpus:"LT PnA Xml NodeAdds" `declaration-into-document` (Argument).
     let src = "codeunit 50100 C { procedure F(): Text var Doc: XmlDocument; R: XmlElement; X: XmlCData; S: Text; T: Text; begin
         Doc := XmlDocument.Create(); R := XmlElement.Create('r'); Doc.Add(R); R.Add(XmlElement.Create('a')); X := XmlCData.Create('x'); R.Add(X);
         asserterror X.AddAfterSelf(XmlAttribute.Create('a', '1')); S := GetLastErrorCode();

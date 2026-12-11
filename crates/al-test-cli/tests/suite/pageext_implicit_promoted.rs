@@ -6,8 +6,8 @@
 //!   anchor on it, `modify` may set Visible.
 //!
 //! A run of the extension's action and actionref from a TestPage is pinned for `addafter` and `addlast` of an undeclared
-//! category (pages/extensions/UpPromotedCategories.al, groups 7 and 12), and by corpus writer Y64 (branch
-//! al-runtime-rs-staging-y64 85d86e7b, pages/extensions/Y64PromotedImplicit.al:217-296) for modify and addlast of groups 5 and 6
+//! category (corpus:"LT UP Promoted Tests", groups 7 and 12), and by corpus writer Y64 (branch
+//! al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 PI Tests"/Seed, corpus:"LT Y64 PI Tests"/Y64_ImplicitPromoted_Anchors, corpus:"LT Y64 PI Tests"/Y64_ImplicitPromoted_HiddenActionRefInvoke, corpus:"LT Y64 PI Tests"/TryInvokeHidden, corpus:"LT Y64 PI Tests"/Y64_CategoryGroup_UndeclaredOnPageWithoutActions) for modify and addlast of groups 5 and 6
 //! and addafter/addbefore of `<action>_Promoted`. Here the group and the implicit actionref are anchors only, so a Caption or
 //! ShowAs on them is not seen by AL code. Reading the implicit actionref from a TestPage and setting its Visible (Y64 pins both)
 //! are not supported yet and stay refused, as do the forms nothing pins.
@@ -161,7 +161,7 @@ fn unpinned_uses_of_implicit_promoted_parts_stay_refused() {
 
 /// A Caption- or ShowAs-only `modify` of a standard group the base page does not declare, with nothing added into it (the form
 /// the conversion of PromotedActionCategories writes; al-runner issue 6962): the group is an anchor, as for the numbered groups
-/// (corpus branch al-runtime-rs-staging-r6962, pages/extensions/StandardCategoryCaptionModify.al).
+/// (corpus branch al-runtime-rs-staging-r6962, corpus:"LT SCM Tests").
 #[test]
 fn issue_6962_caption_only_modify_of_an_undeclared_standard_group() {
     for anchors in [

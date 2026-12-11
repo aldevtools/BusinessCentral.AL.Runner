@@ -1,5 +1,5 @@
 //! BigText.AddText at a position, TextPos of an empty text, GetSubText ranges, Clear and Format of a BigText
-//! (streams/StTBigText.al), and CopyStream with a byte count (streams/StTCopyBlob.al).
+//! (corpus:"LT StT BigText"), and CopyStream with a byte count (corpus:"LT StT CopyStream").
 
 fn run(decl: &str, body: &str) -> String {
     let src = format!(

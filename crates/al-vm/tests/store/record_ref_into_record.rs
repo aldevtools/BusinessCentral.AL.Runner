@@ -1,4 +1,4 @@
-//! A RecordRef held by a Variant, assigned or passed by value to a Record (streams/ArRecordProbes.al:333, :366 and the
+//! A RecordRef held by a Variant, assigned or passed by value to a Record (corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord, corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter and the
 //! SG_VariantRecordRef_* tests of corpus bump PR 738): the Record gets the buffer's values on the ref's row, not its filters, key,
 //! order or temporariness; another table and a ref that is not open raise.
 
@@ -91,7 +91,7 @@ fn a_record_parameter_gets_the_buffer_without_filters_or_key() {
     assert_eq!(run("Param"), "3|unsaved||4|VERSION(1) SORTING(Field1)|No");
 }
 
-/// ArRecordProbes.al:333 VariantRecordRef_AssignedToRecord: `filters` empty, `count` 4, Next from row 2 gives 3.
+/// corpus:"LT AR Record Probes"/VariantRecordRef_AssignedToRecord VariantRecordRef_AssignedToRecord: `filters` empty, `count` 4, Next from row 2 gives 3.
 #[test]
 fn an_assigned_record_gets_the_row_without_filters() {
     assert_eq!(run("Assign"), "2|r2||4|VERSION(1) SORTING(Field1)|No|1|3");

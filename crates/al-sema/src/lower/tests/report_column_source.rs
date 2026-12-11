@@ -1,7 +1,7 @@
 //! A report column source qualified with its own data item's name when that name holds a dot (al-runner issue 9330):
 //! `"A. B".F` in data item `"A. B"` is field F of the own item in the shapes corpus PR 1652 measures (assumption
 //! `report-column-dotted-item-qualifier`), `"A. B".F.G` is no field, and every other dotted shape keeps main's answer
-//! (no field). A quoted qualifier of the own item: streams/P138ColCaptionQualified.al:251.
+//! (no field). A quoted qualifier of the own item: corpus:"LT P138 Col Caption Tests"/QS_Labels_DataItemNamedLikeTable.
 use super::*;
 use al_builtins::assumptions::Assumption;
 

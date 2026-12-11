@@ -1,4 +1,4 @@
-//! XmlNamespaceManager scopes, RemoveNamespace and LookupPrefix (corpus xml/xml/P104NsManager.al).
+//! XmlNamespaceManager scopes, RemoveNamespace and LookupPrefix (corpus:"LT P104 NsManager").
 
 use al_testkit::text;
 

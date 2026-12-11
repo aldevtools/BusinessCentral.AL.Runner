@@ -1,7 +1,7 @@
 //! GoToKey and GoToRecord called as a statement for a key no row has. On a list page the row error is pinned
-//! (pages/run-modal/Y7412PageRunRecordFilters.al:337 Y7412_Run0_StatementForm, pages/list-key-navigation/
-//! Y7409GoToRecordSkippedRow.al:435 Y7409_StatementForm_HiddenAndShownRow). On a Card or a Document page only the form
-//! that uses the result is pinned (pages/W1Navigation.al:284 GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`):
+//! (corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm Y7412_Run0_StatementForm, pages/list-key-navigation/
+//! corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow Y7409_StatementForm_HiddenAndShownRow). On a Card or a Document page only the form
+//! that uses the result is pinned (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`):
 //! the statement form is refused, whatever makes the key a miss.
 
 use al_builtins::native::Signal;
@@ -109,7 +109,7 @@ fn a_statement_miss_by_a_lowercase_or_mistyped_key_on_a_card_is_refused() {
     refused("CardGoToKeyWrongType");
 }
 
-// Y7412PageRunRecordFilters.al:337, Y7409GoToRecordSkippedRow.al:435.
+// corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm, corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow.
 #[test]
 fn a_statement_miss_on_a_list_raises_the_row_error() {
     assert_eq!(
@@ -118,7 +118,7 @@ fn a_statement_miss_on_a_list_raises_the_row_error() {
     );
 }
 
-// W1Navigation.al:284 GoToKey_Card_WhichRowsAreRead `goto_99_miss`.
+// corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead GoToKey_Card_WhichRowsAreRead `goto_99_miss`.
 #[test]
 fn a_miss_on_a_card_whose_result_is_used_answers_no_and_stays() {
     assert_eq!(al_testkit::text(run("CardGoToKeyResultUsed")), "No O1");

@@ -463,7 +463,10 @@ pub(super) fn run_pass(
         let why = match blocked_reason(lowered, oi, r) {
             Some(why) => Some(why),
             None => {
-                let watchdog = super::run::start_on_run_limit(session, limit);
+                session.clear_stop();
+                let watchdog =
+                    limit.map(|l| super::run::Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
+                session.start_sleep_budget(limit);
                 al_builtins::assumptions::clear_hits();
                 let instance = session.codeunit_instance(oi);
                 // The discovery pass is one of the test runner's steps (`Session::in_runner_step`).

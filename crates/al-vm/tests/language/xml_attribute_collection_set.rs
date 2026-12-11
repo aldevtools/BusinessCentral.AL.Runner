@@ -1,5 +1,5 @@
-//! `XmlAttributeCollection.Set` (xml/XmlAttributes.al:342-361 Collection_Set; xml/xml/
-//! P104AttrCollection.al:74 `set_after`).
+//! `XmlAttributeCollection.Set` (corpus:"LT XmT Attributes"/Collection_Set Collection_Set; xml/xml/
+//! corpus:"LT P104 AttrCollection"/P104_RemoveAll `set_after`).
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -66,7 +66,7 @@ fn set_adds_or_replaces_an_attribute_and_a_namespaced_one_gets_a_generated_prefi
     assert_eq!(text(run_in(SRC, "X", "SetAfterRemoveAll")), r#"<e n="new" />|1"#);
 }
 
-/// A second generated prefix on the same element is pinned (xml/XmlAttributes.al:648 `two_ns`, XmlNsPrefixes.al
+/// A second generated prefix on the same element is pinned (corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes#'two_ns' `two_ns`, corpus:"LT TF Xml Ns Prefixes"
 /// Attribute_PrefixNumbering `four_on_element`): the last one made is declared first.
 #[test]
 fn a_second_generated_prefix_is_numbered_and_declared_last_made_first() {

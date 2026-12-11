@@ -1,8 +1,8 @@
 //! A test that ends while a duplicate-key `Insert` is still deferred (al-runner issues 5603, 5788). The corpus pins that
 //! the statement form returns without an error and the next access to the table or a `Commit` raises it
-//! (record/TestRecordRuntimeTextsAndViews.al:180-209). At the end of the test, real BC fails the test with the
+//! (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). At the end of the test, real BC fails the test with the
 //! 'already exists' error and an AL call stack without a test frame, and rolls the test back
-//! (tests/al-language-isolation-probe/src/IsolProbeFixture.Codeunit.al:118-160, T8-T11, oracle of BC 28.5). A row
+//! (corpus:"Isol Probe Fixture"/T8_EndsWithDeferredDuplicateInsert, corpus:"Isol Probe Fixture"/T9_RowOfT8IsGoneAfterItsDeferredDuplicate, corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone, T8-T11, oracle of BC 28.5). A row
 //! committed before stays under TestIsolation = Codeunit (T11 fails there) and is gone under Function (T11 passes).
 //! Measured for the default TransactionModel only; TestIsolation = Disabled and AutoRollback are not run.
 
@@ -136,7 +136,7 @@ fn a_test_that_ends_with_a_deferred_duplicate_insert_fails_and_is_rolled_back() 
 
 #[test]
 fn under_function_isolation_the_failed_test_and_its_commit_are_rolled_back() {
-    // IsolProbeFixture.Codeunit.al T8-T11 under runner 61300 (TestIsolation = Function): T8 and T10 fail with the
+    // corpus:"Isol Probe Fixture" T8-T11 under runner 61300 (TestIsolation = Function): T8 and T10 fail with the
     // error, T9 and T11 pass (the committed row of T10 is gone).
     let (out, stacks, hits) = run("F", TestIsolation::Function);
     assert_eq!(

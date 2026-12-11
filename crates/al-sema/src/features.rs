@@ -176,15 +176,7 @@ fn modified_kind(ws: &Workspace, oi: usize, kind: &str, structural: &[String], s
         return None;
     }
     let target = s.args().into_iter().next()?;
-    // A page customization is no extension: its page is the one `customizes` names.
-    let base = match ws.extension_target(oi) {
-        Some(b) => b,
-        None if kind == "pagecustomization" => {
-            let parts = ws.object_ast(oi).customizes_parts()?;
-            ws.lookup(Some(ws.objects[oi].app), ObjKind::Page, &parts.join("."))?
-        }
-        None => return None,
-    };
+    let base = ws.base_page(oi)?;
     let top = structural.first()?;
     let page = ws.object_ast(base);
     let mut stack: Vec<ast::Section> = page.sections().filter(|x| x.name().eq_ignore_ascii_case(top)).collect();

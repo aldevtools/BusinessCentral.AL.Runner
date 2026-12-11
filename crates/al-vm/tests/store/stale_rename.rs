@@ -313,7 +313,7 @@ fn a_record_that_is_not_stale_keeps_mains_rename() {
         "ok|[Y][]"
     );
     // A record that read a row inserted in the open transaction renames with its own values (corpus
-    // record/filters/P68H_StaleModify.al:108-132).
+    // corpus:"LT P68 Stale Modify"/Stale_Buffer_Delete_And_Rename).
     let uncommitted = format!(
         "var M: Record \"S Master\"; Other: Record \"S Master\"; begin
             M.Code := 'X'; M.Name := 'N'; M.Insert();

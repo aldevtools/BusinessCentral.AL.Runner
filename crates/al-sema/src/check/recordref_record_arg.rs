@@ -4,7 +4,7 @@
 //! AL0133 at the argument (must-not-compile 1634-page-run-recordref.al:1-3). Below 17.0, for `Page.Run`,
 //! `Page.RunModal` and `Report.Run`, it reports AL0666 at the call, for the overloads by name of runtime 17.0 it tries
 //! instead (1633-page-run-recordref-bc27.al:1-3, at runtime 16.1). A Variant that holds the RecordRef compiles and runs
-//! (tests/al-language/pages/lt-ce-page-run/CePageRun.al).
+//! (corpus:"LT CE Page Run Tests").
 //!
 //! 1633 and 1634 pin a local RecordRef with those three calls. The other forms rest on the assumption
 //! `recordref-as-run-record` (must-not-compile 3862-3868 and 3876 on corpus pull request 1645): a parameter, `var`

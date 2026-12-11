@@ -11,8 +11,8 @@ fn passes(src: &str) {
 }
 
 // G4-02: `Page.RunModal(Id, Rec)` called as a statement leaves Rec as it was, whatever the page read or saved; the expression form
-// takes the stored row (Y41RunModalStatementRec.al:200 RMS_Card_StaleRec_Ok, :222 _ExpressionForm, :286 RMS_Card_PageEdits_Ok,
-// :300 RMS_List_Next_Ok, :333 RMS_List_Next_Ok_ExpressionForm).
+// takes the stored row (corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok RMS_Card_StaleRec_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_StaleRec_Ok_ExpressionForm _ExpressionForm, corpus:"LT Y41 RunModal Stmt Rec"/RMS_Card_PageEdits_Ok RMS_Card_PageEdits_Ok,
+// corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok RMS_List_Next_Ok, corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok_ExpressionForm RMS_List_Next_Ok_ExpressionForm).
 const RMS: &str = r#"
 table 69400 "RS Row" { fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[50]) { } field(3; Counter; Integer) { } }
     keys { key(PK; "Code") { Clustered = true; } } }
@@ -131,8 +131,8 @@ fn go_to_key_on_a_find_list_with_current_record_trigger_walks_past_the_window() 
 
 // G4-05: SetTableView hands a Page variable the marks and MarkedOnly of the record (the page shows only the marked rows, also for a
 // temporary record and with no mark at all), and SetSelectionFilter after LookupOK hands back the marked set; SetRecord hands no
-// marks over (Y41PageVarMarkedOnly.al:140 _Shown, :158 _SelectionAfter, :186 _FilterGroups, :222 _NoMarks, :240
-// PVM_SetRecord_MarkedOnly, :258 _TempRec).
+// marks over (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_Shown _SelectionAfter, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_NoMarks
+// PVM_SetRecord_MarkedOnly, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
 const PVM: &str = r#"
 table 69420 "PV Row" { fields { field(1; "No."; Code[20]) { } field(2; Group; Integer) { } field(3; Qty; Decimal) { } }
     keys { key(PK; "No.") { Clustered = true; } } }
@@ -369,7 +369,7 @@ fn rec_in_the_on_open_page_of_a_run_page_link_target_in_the_y41_shapes() {
     passes(&rpl_source());
 }
 
-// G4-04 T7: a RunPageView beside the link fills its const field too; GetFilters shows only the link (Y41RunPageLinkOnOpen.al:553
+// G4-04 T7: a RunPageView beside the link fills its const field too; GetFilters shows only the link (corpus:"LT Y41 RunPageLink Open"/RPL_Card_LinkPlusView
 // RPL_Card_LinkPlusView).
 #[test]
 fn a_run_page_view_beside_the_link_fills_its_const_field() {

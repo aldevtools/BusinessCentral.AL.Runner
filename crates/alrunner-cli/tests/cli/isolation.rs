@@ -3,7 +3,7 @@
 use super::*;
 
 /// Issues 5609 and 5607: a test that calls Commit() runs under `--isolation disabled` and `--isolation test`, as under a
-/// test runner codeunit with that TestIsolation (corpus PR 735, IsolProbeCommit.Codeunit.al and SdIsolCommitError.Codeunit.al
+/// test runner codeunit with that TestIsolation (corpus PR 735, corpus:"LT DJ Isol Commit" and corpus:"LT SD Isol Commit Error"
 /// under runners 61300 and 61304).
 #[test]
 fn a_commit_runs_under_every_isolation() {
@@ -27,8 +27,8 @@ fn a_commit_runs_under_every_isolation() {
 }
 
 /// Issue 5609: under `--isolation disabled` StartSession starts the session, it ends, and the test sees its committed row
-/// (tests/al-language-isolation-probe/src/SdIsolStartSession.Codeunit.al:22-30, runner 61304). Under `--isolation test` it
-/// fails with BC's text (:20-21, runner 61300).
+/// (corpus:"LT SD Isol StartSession"/S1_RemovesTheSessionRow, runner 61304). Under `--isolation test` it
+/// fails with BC's text (the file header of corpus:"LT SD Isol StartSession", runner 61300).
 #[test]
 fn start_session_runs_under_isolation_disabled() {
     let d = tempfile::tempdir().unwrap();
@@ -155,7 +155,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         args.extend_from_slice(extra);
         alrunner(&args)
     };
-    // BC 28 and later: Function returns the next test to its start, the Commit() included (QuCommitIsolation.al:466-488);
+    // BC 28 and later: Function returns the next test to its start, the Commit() included (corpus:"LT QU Function A"/QU_F05_WriteTxAroundCommit, corpus:"LT QU Function A"/QU_F06_CodeunitRunAfterCommit);
     // Disabled keeps the row for the next codeunit (QuCommitIsolation.al:695-718).
     let o = run(&["--isolation", "required"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
@@ -168,7 +168,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         "kept"
     );
     assert_eq!(row(&json_of(&o), "Codeunit50672.SeesTheRow")["message"], "gone");
-    // BC 27: every codeunit runs under Codeunit isolation (QuCommitIsolation.al:36-40, the BC28PLUS guards), and the
+    // BC 27: every codeunit runs under Codeunit isolation (the file header of corpus:"LT QU Codeunit A", the BC28PLUS guards), and the
     // report says so.
     let o = run(&["--isolation", "required", "--bc-version", "27.5.46862.48827"]);
     assert_eq!(code(&o), 1, "{}", text(&o));
@@ -182,7 +182,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
         text(&o)
     );
     // A Commit() under --isolation test is rolled back with the test, as under a runner with TestIsolation = Function
-    // (corpus PR 735, IsolProbeCommit.Codeunit.al C1-C3 under runner 61300; al-runner issue 5607).
+    // (corpus PR 735, corpus:"LT DJ Isol Commit" C1-C3 under runner 61300; al-runner issue 5607).
     let o = run(&["--isolation", "test"]);
     assert_eq!(
         row(&json_of(&o), "Codeunit50670.A_CommitCall")["status"],
@@ -219,7 +219,7 @@ fn isolation_required_runs_each_codeunit_under_its_required_test_isolation() {
     assert_eq!(code(&o), 0, "{}", text(&o));
 }
 /// Issue 5608: an outbound request no handler answers fails with BC's pinned error where BC fails it without a
-/// connection (an internal address: PyHttpPolicy.al:82-90) and under BlockOutboundRequests (AyHttpHandler.al:121); a
+/// connection (an internal address: corpus:"LT PY Http Default Policy"/NoHandler_ConnectionRefused) and under BlockOutboundRequests (corpus:"LT AY Http Handler"/BaseAddress_RelativePaths_1); a
 /// request BC sends for real is refused with a reason that says why and what to do instead.
 #[test]
 fn an_unhandled_outbound_request_fails_as_bc_does_or_says_why_it_is_refused() {
@@ -650,5 +650,266 @@ fn an_excluded_test_does_not_run_while_the_rest_of_its_codeunit_runs() {
         let o = alrunner(&["test", a, "--no-download", "--test-exact", "C_Reads", option, name]);
         assert_eq!(code(&o), 0, "{option}: {}", text(&o));
         assert!(text(&o).contains("Tests: 1 total, 1 passed"), "{option}: {}", text(&o));
+    }
+}
+
+/// The app of [`a_test_end_under_function_isolation_puts_the_saved_page_values_back`]: a List with a source table that a
+/// ModalPageHandler closes by OK, a Card that the test closes by `Close()`, and a CardPart (a page type no cell has).
+const SAVE_VALUES_APP: &str = r#"table 50960 "SV Row" { fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+page 50961 "SV List"
+{
+    PageType = List; SourceTable = "SV Row"; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50962 "SV Card"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50963 "SV Part"
+{
+    PageType = CardPart; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+codeunit 50964 "SV Modal"
+{
+    Subtype = Test;
+    var Seen: Text;
+    [ModalPageHandler] procedure Handler(var TP: TestPage "SV List")
+    begin
+        Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.OK().Invoke();
+    end;
+    [Test] [HandlerFunctions('Handler')] procedure A_Stores() begin Page.RunModal(Page::"SV List"); end;
+    [Test] [HandlerFunctions('Handler')] procedure B_Opens()
+    begin
+        Page.RunModal(Page::"SV List");
+        if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen);
+    end;
+}
+codeunit 50965 "SV Close"
+{
+    Subtype = Test;
+    local procedure Visit(): Text
+    var TP: TestPage "SV Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.Close(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit(); end;
+    [Test] procedure B_Opens() var Seen: Text; begin Seen := Visit(); if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen); end;
+}
+codeunit 50966 "SV Card Part"
+{
+    Subtype = Test;
+    local procedure Visit(): Text
+    var TP: TestPage "SV Part"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); TP.EC.SetValue('va'); TP.OK().Invoke(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit(); end;
+    [Test] procedure B_Opens() var Seen: Text; begin Seen := Visit(); if Seen <> 'E=[] Cnt=0' then Error('opened with %1', Seen); end;
+}
+"#;
+
+/// Tests that store a SaveValues Card value and end with an unhandled error (corpus PR 2030, `SdSaveValuesFailed.Codeunit.al`,
+/// cells FC and FR, BC 27.5, 28.5 and 29.0 / 28.5 and 29.0). The Card is read by `Visit`, which says what it held.
+const SAVE_VALUES_FAILED_APP: &str = r#"page 50971 "SVF Card"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+page 50973 "SVF Card Req"
+{
+    PageType = Card; SaveValues = true;
+    layout { area(Content) { field(EC; EV) { trigger OnValidate() begin Cnt += 1; end; } field(CntC; Cnt) { Editable = false; } } }
+    var EV: Text[30]; Cnt: Integer;
+}
+codeunit 50972 "SVF Failed"
+{
+    Subtype = Test;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    local procedure Expect(Seen: Text; Want: Text) begin if Seen <> Want then Error('opened with %1', Seen); end;
+    [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
+    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+    [Test] procedure C_StoresAndFailsWithoutCommit() begin Visit('vb'); Error('fails on purpose'); end;
+    [Test] procedure D_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+    [Test] procedure E_StoresAfterTheFailures() begin Expect(Visit('vz'), 'E=[] Cnt=0'); end;
+    [Test] procedure F_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+}
+codeunit 50974 "SVF Failed Req"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Function;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card Req"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    local procedure Expect(Seen: Text; Want: Text) begin if Seen <> Want then Error('opened with %1', Seen); end;
+    [Test] procedure A_StoresCommitsAndFails() begin Visit('va'); Commit(); Error('fails on purpose'); end;
+    [Test] procedure B_Opens() begin Expect(Visit(''), 'E=[] Cnt=0'); end;
+}
+codeunit 50975 "SVF Refused"
+{
+    Subtype = Test;
+    local procedure Visit(V: Text): Text
+    var TP: TestPage "SVF Card"; Seen: Text;
+    begin
+        TP.OpenEdit(); Seen := 'E=[' + TP.EC.Value() + '] Cnt=' + TP.CntC.Value(); if V <> '' then TP.EC.SetValue(V); TP.OK().Invoke(); exit(Seen);
+    end;
+    [Test] procedure A_Stores() begin Visit('va'); end;
+    [Test] procedure B_IsRefused() begin Codeunit.Run(Codeunit::"Missing"); end;
+    [Test] procedure C_StoresAfterTheRefusal() begin Visit('vb'); end;
+    [Test] procedure D_Opens() begin if Visit('') <> 'E=[] Cnt=0' then Error('opened with the value of a test that stored after the refusal'); end;
+}
+"#;
+
+/// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): a test that ends with an unhandled
+/// error after a Commit(). Under al-runner's own runner and under the hub on 28 and 29 its end puts the checkpoint's
+/// values back like a passed test's: the next test and the ones after it open blank, a flagged pass. Under the test route on BC
+/// 27.5 (Codeunit isolation) the values survive between the tests (nothing is put back, as on main): the observing test fails, unflagged.
+#[test]
+fn a_failed_test_under_function_isolation_puts_the_page_values_back_under_both_runners_by_version() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("svf");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010451", "SVF", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_FAILED_APP);
+    let junit = d.path().join("junit.xml");
+    let run = |bc: &str, isolation: &str| {
+        let args = [
+            "test",
+            dir.to_str().unwrap(),
+            "--no-download",
+            "--output-json",
+            "--junit",
+        ];
+        let args = [
+            &args[..],
+            &[junit.to_str().unwrap(), "--isolation", isolation, "--bc-version", bc],
+        ]
+        .concat();
+        (json_of(&alrunner(&args)), std::fs::read_to_string(&junit).unwrap())
+    };
+    for bc in ["27.5.0.0", "29.0.0.0", "30.0.0.0"] {
+        let (doc, xml) = run(bc, "test");
+        for (name, status) in [
+            ("A_StoresCommitsAndFails", "fail"),
+            ("B_Opens", "pass"),
+            ("C_StoresAndFailsWithoutCommit", "fail"),
+            ("D_Opens", "pass"),
+            ("E_StoresAfterTheFailures", "pass"),
+            ("F_Opens", "pass"),
+        ] {
+            assert_eq!(
+                row(&doc, &format!("Codeunit50972.{name}"))["status"],
+                status,
+                "{bc} {name}: {doc}"
+            );
+        }
+        // The tests after a failed one open blank through the put-back of the failed test's end: flagged.
+        // A test that was refused puts nothing back at its own end; the tests after it are served by their own end.
+        assert_eq!(row(&doc, "Codeunit50975.B_IsRefused")["status"], "error", "{bc}: {doc}");
+        assert_eq!(row(&doc, "Codeunit50975.D_Opens")["status"], "pass", "{bc}: {doc}");
+        assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
+    }
+    for bc in ["28.5.0.0", "29.0.0.0"] {
+        let (doc, xml) = run(bc, "required");
+        assert_eq!(row(&doc, "Codeunit50974.B_Opens")["status"], "pass", "{bc}: {doc}");
+        assert!(xml.contains("page-save-values-function-isolation"), "{bc}: {xml}");
+    }
+    // BC 27.5: the test route (runner 130450) runs the codeunit under Codeunit isolation, the values survive (corpus PR 2030, local BC 27.5).
+    let (doc, xml) = run("27.5.0.0", "required");
+    let b = row(&doc, "Codeunit50974.B_Opens");
+    assert_eq!(b["status"], "fail", "{doc}");
+    assert!(
+        b["message"].as_str().unwrap().contains("opened with E=[va] Cnt=1"),
+        "{doc}"
+    );
+    assert!(!xml.contains("page-save-values-function-isolation"), "{xml}");
+}
+
+/// Issue 10450 (assumption `page-save-values-function-isolation`, corpus PR 2030): under al-runner's own runner with
+/// TestIsolation = Function the end of a test puts back what the SaveValues pages stored, so the next test opens them
+/// without the values: a flagged pass, for a page with a source table closed by OK in a ModalPageHandler and for a Card
+/// closed by `Close()`. A page type no cell has (a CardPart) and TestIsolation = Codeunit keep
+/// main's result: the next test sees the value. A major no cell ran on inherits, with the inherited mark.
+#[test]
+fn a_test_end_under_function_isolation_puts_the_saved_page_values_back() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("sv");
+    write(
+        &dir,
+        "app.json",
+        &app_json("11111111-0000-0000-0000-000000010450", "SV", &[]),
+    );
+    write(&dir, "src/Tests.al", SAVE_VALUES_APP);
+    let junit = d.path().join("junit.xml");
+    // The document of the run, and per test the assumption ids of its JUnit row.
+    let run = |more: &[&str]| {
+        let mut args = vec!["test", dir.to_str().unwrap(), "--no-download", "--output-json"];
+        args.extend(["--junit", junit.to_str().unwrap()]);
+        args.extend(more);
+        let doc = json_of(&alrunner(&args));
+        (doc, std::fs::read_to_string(&junit).unwrap())
+    };
+    let ids = |xml: &str, codeunit: &str, method: &str| -> Vec<String> {
+        let case = format!("<testcase classname=\"{codeunit}\" name=\"{method}\"");
+        let rest = &xml[xml.find(&case).unwrap_or_else(|| panic!("{case}: {xml}"))..];
+        let rest = &rest[..rest[1..].find("<testcase").map_or(rest.len(), |i| i + 1)];
+        const PROPERTY: &str = "<property name=\"assumptions\" value=\"";
+        let Some(at) = rest.find(PROPERTY) else {
+            return Vec::new();
+        };
+        let value = &rest[at + PROPERTY.len()..];
+        value[..value.find('"').unwrap()].split(',').map(String::from).collect()
+    };
+    const ID: &str = "page-save-values-function-isolation";
+    const INHERITS: &str = "version-inherits-nearest-measured";
+    let seen = "opened with E=[va] Cnt=1";
+    for (bc, inherited) in [("27.5.0.0", false), ("29.0.0.0", false), ("30.0.0.0", true)] {
+        let (doc, xml) = run(&["--isolation", "test", "--bc-version", bc]);
+        for (served, codeunit) in [
+            ("Codeunit50964.B_Opens", "SV Modal"),
+            ("Codeunit50965.B_Opens", "SV Close"),
+        ] {
+            assert_eq!(row(&doc, served)["status"], "pass", "{bc} {served}: {doc}");
+            let ids = ids(&xml, codeunit, "B_Opens");
+            assert!(ids.contains(&ID.to_string()), "{bc} {served}: {xml}");
+            assert_eq!(ids.contains(&INHERITS.to_string()), inherited, "{bc} {served}: {xml}");
+        }
+        // The test that stores opens the page before any test end put it back: no mark.
+        assert!(ids(&xml, "SV Modal", "A_Stores").is_empty(), "{bc}: {xml}");
+        let part = row(&doc, "Codeunit50966.B_Opens");
+        assert_eq!(part["status"], "fail", "{bc}: {doc}");
+        assert!(part["message"].as_str().unwrap().contains(seen), "{bc}: {doc}");
+        assert!(ids(&xml, "SV Card Part", "B_Opens").is_empty(), "{bc}: {xml}");
+    }
+    {
+        let main_kept = ["--isolation", "codeunit", "--bc-version", "29.0.0.0"];
+        let (doc, xml) = run(&main_kept);
+        for (name, codeunit) in [
+            ("Codeunit50964.B_Opens", "SV Modal"),
+            ("Codeunit50965.B_Opens", "SV Close"),
+            ("Codeunit50966.B_Opens", "SV Card Part"),
+        ] {
+            let t = row(&doc, name);
+            assert_eq!(t["status"], "fail", "{main_kept:?} {name}: {doc}");
+            assert!(
+                t["message"].as_str().unwrap().contains(seen),
+                "{main_kept:?} {name}: {doc}"
+            );
+            assert!(ids(&xml, codeunit, "B_Opens").is_empty(), "{main_kept:?} {name}: {xml}");
+        }
     }
 }

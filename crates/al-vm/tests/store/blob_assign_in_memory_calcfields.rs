@@ -1,6 +1,6 @@
 //! `Src.Data := Other.Data` where `Other` holds content a stream wrote in memory, then `CalcFields` on `Src` (a database
 //! record): BC reads the row back. With no row (never inserted) the Blob is empty; over a stored row it shows the row's
-//! content (streams/BlobCopyNeighbors.al:3102-3150 and :3280-3330, CalcFields_AfterAssign_ByValueAndCopy). A stream write
+//! content (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted, corpus:"LT BC4 Sequences"/HByValueAssignedOverStored, corpus:"LT BC4 Sequences"/CalcFields_AfterAssign_ByValueAndCopy, CalcFields_AfterAssign_ByValueAndCopy). A stream write
 //! into `Src` itself keeps its content (main's answer).
 
 const SRC: &str = r#"
@@ -86,7 +86,7 @@ fn an_own_stream_write_keeps_its_content_after_calcfields() {
 /// The shapes around the pin that no cell measures (al-runner PR 8149 review, probe p1 N05-N08, N10, N13, N14, N17, N18, N22):
 /// CalcFields of
 /// the record never inserted refuses. The pin assigns another record's in-memory write to the fresh Blob of a record with no
-/// write, and calls CalcFields on that record, a by-value copy or a `Record.Copy` (BlobCopyNeighbors.al:3102-3134).
+/// write, and calls CalcFields on that record, a by-value copy or a `Record.Copy` (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted).
 const NEIGHBORS: &str = r#"
 table 50989 "By Row"
 {

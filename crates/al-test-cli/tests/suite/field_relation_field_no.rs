@@ -1,5 +1,5 @@
 //! al-runner issue 8249: Field.RelationFieldNo of a TableRelation that names a table and no field is 0, not the target's first key
-//! field (metadata/platform-tables/FieldRelationFieldNo.al). The shapes the probe did not measure refuse a read of RelationFieldNo
+//! field (corpus:"RFN Relation Field No Tests"). The shapes the probe did not measure refuse a read of RelationFieldNo
 //! while the row's other columns read as on main.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
@@ -424,7 +424,7 @@ codeunit 50120 T
     assert_clean_pass(&o, &["OtherAppTargetTableNo"]);
 }
 
-/// A target named after its namespace reads as the same relation named alone (FieldRelationFieldNo.al:88, :161-180).
+/// A target named after its namespace reads as the same relation named alone (corpus:table:"RFN Source", corpus:"RFN Relation Field No Tests"/FieldTable_RelationWithoutField).
 #[test]
 fn issue_8249_namespace_qualified_target_reads_field_no_zero() {
     let src = r#"namespace Review.Rfn;

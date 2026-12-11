@@ -1,4 +1,4 @@
-//! `Evaluate` into a TableFilter field (al-runner issues 5998 and 6006), pinned by record/W4PlatformAndMeta.al (writer SI:
+//! `Evaluate` into a TableFilter field (al-runner issues 5998 and 6006), pinned by corpus:"W4 Platform Tests" (writer SI:
 //! TableFilterEvaluate_AcceptedForms, _RejectedForms, _ErrorsAsStatement, _StoredValue; writer SR: TableFilterEvaluate_SeveralCodeFields,
 //! _SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms, _SrStoredSpaceValue). The stored text names the
 //! table by its name and each field by its caption, an Option value by its caption, a Code value in capitals, the conditions in
@@ -51,7 +51,7 @@ fn yes(stored: &str) -> String {
 
 #[test]
 fn accepted_forms_store_the_table_name_field_captions_and_option_captions() {
-    // W4PlatformAndMeta.al TableFilterEvaluate_AcceptedForms.
+    // corpus:"W4 Platform Tests" TableFilterEvaluate_AcceptedForms.
     for (text, stored) in [
         ("SI TF Target: Kind=LGDIAM", "SI TF Target: Kind Cap=LgDiam Cap"),
         ("SI TF Target: Kind Cap=LGDIAM", "SI TF Target: Kind Cap=LgDiam Cap"),
@@ -81,7 +81,7 @@ fn accepted_forms_store_the_table_name_field_captions_and_option_captions() {
 
 #[test]
 fn several_fields_spaces_quotes_and_expressions() {
-    // W4PlatformAndMeta.al TableFilterEvaluate_SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms.
+    // corpus:"W4 Platform Tests" TableFilterEvaluate_SrMultiFieldForms, _SrSecondFieldTypes, _SrExpressionForms, _SrRejectedForms.
     for (text, stored) in [
         (
             "SR TF Pair: Location Code=MAIN,Code=BIN01",
@@ -225,11 +225,11 @@ fn format_number_9_and_a_failed_evaluate_keep_the_value() {
 fn forms_no_test_pins_are_refused() {
     for text in [
         // other field types, filter forms of a type the corpus does not pin, other format text shapes (an Option list is
-        // pinned since TableFilterEnumForms.al TableFilterEvaluate_OptionExpressions: evaluate_table_filter_enum.rs)
+        // pinned since corpus:"LT R6951 Tests" TableFilterEvaluate_OptionExpressions: evaluate_table_filter_enum.rs)
         "SR TF Pair: D=010125D",
         "SR TF Pair: Qty=>5",
         // A capital prefix with `*` on a Text field is kept as written since format-evaluate/tablefilter-neutral/
-        // TableFilterSpacedChains.al:269 (`BIN E*`, `BIN*WEST`); mixed case is not pinned.
+        // corpus:"FE TfChain Tests"/TableFilter_Evaluate_TextSpaced_Wildcards (`BIN E*`, `BIN*WEST`); mixed case is not pinned.
         "SR TF Pair: Descr=A*b",
         "SI TF Target:",
         "SR TF Pair: Code=A,,Qty=1",
@@ -252,7 +252,7 @@ fn forms_no_test_pins_are_refused() {
 
 #[test]
 fn a_text_assigned_through_a_fieldref_raises_and_keeps_the_value() {
-    // W4PlatformAndMeta.al TableFilterField_SetFromText (BC28PLUS): every text raises the Evaluate error, code Evaluate:Argument.
+    // corpus:"W4 Platform Tests" TableFilterField_SetFromText (BC28PLUS): every text raises the Evaluate error, code Evaluate:Argument.
     let s = format!(
         "{TABLES} codeunit 50101 C {{
         [TryFunction] local procedure T(var RR: RecordRef; V: Text) begin RR.Field(2).Value := V; end;
@@ -267,7 +267,7 @@ fn a_text_assigned_through_a_fieldref_raises_and_keeps_the_value() {
 }
 
 /// A field given by its number: `89500: 2=1` is the Option field 2 with its ordinal 1, stored by the field's caption
-/// (types/TestTableFilterEvaluate.al:26-36 TableFilter_Evaluate_NumericIds_NormalizesValue, `67021: 2=1` stores
+/// (corpus:"TableFilter Evaluate Tests"/TableFilter_Evaluate_NumericIds_NormalizesValue TableFilter_Evaluate_NumericIds_NormalizesValue, `67021: 2=1` stores
 /// `ALT TF Plain Target: Report Type=LGDIAM`). A number no field has is not pinned and is refused.
 #[test]
 fn a_field_given_by_its_number() {

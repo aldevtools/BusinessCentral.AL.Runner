@@ -1,5 +1,5 @@
 //! A read-only List over a temporary table whose action deletes the row it stands on, the middle one of three (al-runner issue
-//! 7940; open corpus PR 1367, testpage/lifecycle/ReopenSameVariableState.al:469 TempListRowGone_CloseReopen_DeleteAgain): BC
+//! 7940; open corpus PR 1367, corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain TempListRowGone_CloseReopen_DeleteAgain): BC
 //! lands on the row before it. The page copies the probe's; the neighbors flip one fact each.
 
 use al_builtins::assumptions::take_hits;
@@ -293,7 +293,7 @@ codeunit 75375 T
 }
 "#;
 
-/// ReopenSameVariableState.al:504-516: `del-1` `[del(R2) agcr(R1) agcr(R1)]`, `cursor-1` R1, then Next lands on R3; the same on
+/// corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain: `del-1` `[del(R2) agcr(R1) agcr(R1)]`, `cursor-1` R1, then Next lands on R3; the same on
 /// the second open.
 #[test]
 fn the_list_lands_on_the_row_before_the_deleted_one() {
@@ -335,7 +335,7 @@ fn unmeasured_neighbors_are_refused() {
     }
 }
 
-/// A list over a stored table keeps main's landing on the next row (pages/W1Update.al:577).
+/// A list over a stored table keeps main's landing on the next row (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate).
 #[test]
 fn a_stored_list_keeps_mains_next_row() {
     take_hits();

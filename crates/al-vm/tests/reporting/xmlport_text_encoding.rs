@@ -1,7 +1,7 @@
-//! The bytes a VariableText export writes per `TextEncoding` (corpus xmlports/W7XmlPortTests.al:345
+//! The bytes a VariableText export writes per `TextEncoding` (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding
 //! XmlPortExport_BytesPerDeclaredEncoding: MSDOS and no TextEncoding write `é` as 82, Windows as E9, UTF16 with FF FE;
-//! xmlports/import/XpTEncoding.al:90-160 for `€`, `ü`, `ß` and a character Windows lacks, `?`). An
-//! import into such a port is refused, unless its root is a table element (XpTEncoding.al:165-205, the root error).
+//! corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength, corpus:"LT XpT Encoding"/Encoding_CsvWindowsUnmappable, corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength for `€`, `ü`, `ß` and a character Windows lacks, `?`). An
+//! import into such a port is refused, unless its root is a table element (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf8IntoWindowsXmlport, the root error).
 
 use al_testkit::run;
 

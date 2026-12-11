@@ -1,6 +1,6 @@
 //! A table whose primary key holds a Code field the database stores as a number keeps the number order of its keys on
 //! every way a store is rebuilt: an export and import, a freeze and thaw, a row-change replay (al-runner issue 7618).
-//! The order itself is pinned by Y82PkTests.al `PkInt_NumericOrder` (tests/al-language/record/system-fields/).
+//! The order itself is pinned by corpus:"LT Y82 Pk Tests" `PkInt_NumericOrder` (tests/al-language/record/system-fields/).
 
 use super::*;
 use crate::contract::{cx, row, table};
@@ -129,7 +129,7 @@ fn a_written_mark_goes_with_every_copy_of_the_store() {
 }
 
 // A rollback undoes the writes since the last commit, and with them their mark and its change stamp (al-runner issue 9277;
-// codeunits/run-onrun/QuCommitIsolation.al:332 QU_C07_AssertErrorAroundCommit, body :176-190). A mark committed before stays.
+// corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body corpus:"LT QU Probe"/ObserveAssertErrorCommit). A mark committed before stays.
 #[test]
 fn a_rollback_undoes_a_written_mark_set_since_the_last_commit() {
     let mut s = store();

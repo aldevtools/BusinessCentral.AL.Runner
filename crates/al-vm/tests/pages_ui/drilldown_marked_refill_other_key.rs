@@ -1,7 +1,7 @@
 //! A Worksheet in a key other than the primary key (OnOpenPage calls SetCurrentKey) whose field's OnDrillDown marks rows,
 //! turns MarkedOnly on and calls `CurrPage.Update(false)`: the drilldown reads nothing and the page keeps showing the row it
 //! stood on; a GoToRecord of the row Rec was left on first refills the rows around it and answers true on it (corpus
-//! pages/onopenpage-moves-rec/SuRefillKey.al:269 Name_DrillDown_GoToRecord, three marked rows; al-runner issue 6008).
+//! corpus:"LT SU Refill Key Tests"/Name_DrillDown_GoToRecord Name_DrillDown_GoToRecord, three marked rows; al-runner issue 6008).
 //! The fixture is the reporter's repro without Library Assert; its GoToRecord of another marked row in this key is not pinned
 //! and is refused.
 
@@ -242,7 +242,7 @@ fn refusal(r: Result<al_builtins::value::Value, Signal>) -> String {
 
 /// The corpus pin's shape on the reporter's page: three marked rows in the Name key (rows 3, 2, 1), Rec left on the last
 /// (row 1); the refill reads row 1 twice, the rows above it from the nearest up, row 1 three times and OnAfterGetCurrRecord
-/// (SuRefillKey.al:269 `goto 3` `Yes/3:R3;R3;R5;R2;R3;R3;R3;C3;`).
+/// (corpus:"LT SU Refill Key Tests"/Name_DrillDown_GoToRecord `goto 3` `Yes/3:R3;R3;R5;R2;R3;R3;R3;C3;`).
 #[test]
 fn goto_record_of_recs_row_after_a_marked_drilldown_refills_as_the_corpus_pins() {
     let mut b = al_testkit::Built::from_source(SRC);
@@ -253,7 +253,7 @@ fn goto_record_of_recs_row_after_a_marked_drilldown_refills_as_the_corpus_pins()
 }
 
 /// Two marked rows read as three do: Rec's row twice, the row above it, Rec's row three times (the rows above Rec's row are read
-/// from the nearest up as the refresh after an action reads them, SuRefillKey.al:326 Name_Action_Update `update`).
+/// from the nearest up as the refresh after an action reads them, corpus:"LT SU Refill Key Tests"/Name_Action_Update Name_Action_Update `update`).
 #[test]
 fn goto_record_of_recs_row_with_two_marked_rows() {
     let mut b = al_testkit::Built::from_source(SRC);

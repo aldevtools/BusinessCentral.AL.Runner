@@ -1,5 +1,5 @@
 //! The CloseAction and the Rec that OnQueryClosePage of a Card sees when an action deleted the card's row and BC closes the
-//! page by force (corpus pages/deleted-rows-navigation/Y89GoneSingleMove.al, codeunit 94730, the Y89_CA_True_* tests; the
+//! page by force (corpus:"LT Y89 Gone Single Move", codeunit 94730, the Y89_CA_True_* tests; the
 //! pinned values below are their Expect lines).
 
 use al_testkit::{run_in, text};

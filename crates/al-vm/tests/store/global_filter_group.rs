@@ -1,8 +1,8 @@
 //! A filter set in filter group 1 (the global group) stays on every record of the table for the rest of the
 //! session: a later record of the table counts and deletes with it, also after Reset and Clear
-//! (types/text-code-char/P145PageRunView.al:232-235, SfSeed, and the SF_ tests from :271 on).
+//! (corpus:"LT P145 Page Run View"/SfSeed, SfSeed, and the SF_ tests from corpus:"LT P145 Page Run View"/SF_B_NoRecordArgument on).
 //! A record that holds no group 1 filter reads the session's for the calls and the filter form
-//! record/filters/FilterGroupOtherVariable.al measured (al-vm `group1_sessions.rs`); every other shape keeps main's
+//! corpus:"REC FG1 Other Variable" measured (al-vm `group1_sessions.rs`); every other shape keeps main's
 //! refusal (hard rule 4).
 
 use al_builtins::native::Signal;
@@ -182,7 +182,7 @@ fn the_record_that_set_the_global_filter_counts_with_it() {
 
 #[test]
 fn a_later_record_of_the_table_is_refused_while_the_global_filter_stands() {
-    // BC counts 4 here (P145PageRunView.al:246, seed_before = 4); the runtime would count 6.
+    // BC counts 4 here (corpus:"LT P145 Page Run View"/SfSeed, seed_before = 4); the runtime would count 6.
     let mut b = Built::from_source(SRC);
     b.run_in("C", "Seed").unwrap();
     b.run_in("C", "SetGlobal").unwrap();
@@ -194,7 +194,7 @@ fn a_later_record_of_the_table_is_refused_while_the_global_filter_stands() {
 
 #[test]
 fn a_global_filter_cleared_again_leaves_later_records_answered() {
-    // record/crud/RcAFilterInfo.al:186-208 clears its group 1 filter before the test ends.
+    // corpus:"LT RcA FilterInfo"/FilterGroup_Filters_Combine_With_AND_Across_Groups clears its group 1 filter before the test ends.
     let mut b = Built::from_source(SRC);
     b.run_in("C", "Seed").unwrap();
     assert_eq!(int(b.run_in("C", "SetAndClearGlobal")), 6);
@@ -233,7 +233,7 @@ fn setfilter_in_group_1_on_a_temporary_record_is_refused() {
     assert!(why.contains("on a temporary record"), "{why}");
 }
 
-/// The other-variable shapes of al-runner issue 7586 item 3 that FilterGroupOtherVariable.al did not measure: each flips one
+/// The other-variable shapes of al-runner issue 7586 item 3 that corpus:"REC FG1 Other Variable" did not measure: each flips one
 /// fact of a measured shape and keeps main's refusal.
 const OTHER: &str = r#"
 table 70960 "LT G1 Plain"
@@ -464,7 +464,7 @@ fn refused_in_other(proc_name: &str) {
 
 #[test]
 fn a_reader_with_no_filter_of_its_own_reads_the_shared_filter_for_the_measured_calls() {
-    // FilterGroupOtherVariable.al:163-174, :605-611: two rows of four, by Count and by a FindSet loop.
+    // corpus:"REC FG1 Other Variable"/Fresh1, corpus:"REC FG1 Other Variable"/Group1_OtherVariable_CountGetDeleteAll: two rows of four, by Count and by a FindSet loop.
     let mut b = Built::from_source(OTHER);
     assert_eq!(int(b.run_in("G", "Control")), 22);
 }

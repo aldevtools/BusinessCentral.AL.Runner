@@ -18,14 +18,14 @@ use std::collections::{HashMap, HashSet};
 /// Whether the triggers on the request pages of report `oi` (`base`, its `requestpage` section `request_section`) and of its
 /// request page extensions `exts` are a pinned shape and at least one of the run-changing extensions `changing` has one. Each
 /// fact is required by equality:
-/// - the request page extensions are the run-changing ones (Y64LocalProcNames.al:194, W3RpExtRequestPage.al:95, :149: each
+/// - the request page extensions are the run-changing ones (corpus:reportextension:"LT Y64 LP Report 2 Ext", corpus:reportextension:"W3 RpExt Ext1", corpus:reportextension:"W3 RpExt Ext2": each
 ///   declares OnPreReport), all of the report's own app;
 /// - the report's request page states no SaveValues and declares no variable; its triggers are OnOpenPage, OnClosePage and
-///   OnValidate of a field (Y64LocalProcNames.al:156, :165; W3RpExtRequestPage.al:66, :71), and their bodies are of the
+///   OnValidate of a field (corpus:report:"LT Y64 LP Report 2"; corpus:report:"W3 RpExt Base"), and their bodies are of the
 ///   pinned kinds (`Body`; the procedures they call are the report's own: Y64LocalProcNames.al:159, :190-195);
 /// - each extension's request page declares no variable; its triggers are OnOpenPage and OnClosePage of the page
-///   (Y64LocalProcNames.al:221; W3RpExtRequestPage.al:128, :133, :182, :187) and OnAfterValidate in a `modify` of a field of
-///   the report's request page (Y64LocalProcNames.al:213); the bodies are of the pinned kinds (`pinned_body`).
+///   (corpus:reportextension:"LT Y64 LP Report 2 Ext"; corpus:reportextension:"W3 RpExt Ext1", corpus:reportextension:"W3 RpExt Ext2") and OnAfterValidate in a `modify` of a field of
+///   the report's request page (corpus:reportextension:"LT Y64 LP Report 2 Ext"); the bodies are of the pinned kinds (`pinned_body`).
 pub(crate) fn admitted(
     ws: &Workspace,
     oi: usize,
@@ -180,7 +180,7 @@ fn extension_triggers(page: &ast::Section, base_fields: &HashSet<String>) -> Opt
 }
 
 /// Assumption `ext-request-trigger-order` when the order of the admitted triggers of the request page extensions `exts`
-/// rests on it, `None` when the corpus pins it. Pinned: one extension with no OnBeforeValidate (Y64LocalProcNames.al:194-249, order at :475),
+/// rests on it, `None` when the corpus pins it. Pinned: one extension with no OnBeforeValidate (corpus:reportextension:"LT Y64 LP Report 2 Ext", order at corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals),
 /// and two extensions in one file, declared in object id order, with no OnBeforeValidate or OnAfterValidate
 /// (W3RpExtRequestPage.al:95-200, order at :250 and :271). Every other count, file and declaration order, and an
 /// OnBeforeValidate, run under the assumption.
@@ -215,7 +215,7 @@ pub(crate) fn order_assumption(
 }
 
 /// What a trigger of the request page of the report or of an extension (`owner`, object `e`) may run: the kinds of
-/// Y64LocalProcNames.al:156-168, :213-238 and W3RpExtRequestPage.al:66-74, :128-136. Each statement calls a procedure of
+/// corpus:report:"LT Y64 LP Report 2", corpus:reportextension:"LT Y64 LP Report 2 Ext" and corpus:report:"W3 RpExt Base", corpus:reportextension:"W3 RpExt Ext1". Each statement calls a procedure of
 /// `procs`, or the log append (`log_append`) of a SingleInstance codeunit variable (a global of `owner` or a local of the
 /// routine); the arguments are text literals, by-value parameters, `+` of those, and `Format` of a parameter or of a variable
 /// of `globals`. No statement writes a variable but the codeunit's log, so the page hands the run only what its controls set.
@@ -340,8 +340,8 @@ impl Body<'_> {
     }
 }
 
-/// Procedure `name` of codeunit `cu`, called with `arity` arguments, is the log append of W3RpExtRequestPage.al:14-17 and
-/// Y64LocalProcNames.al:37-40: the one procedure of that name, with the default access, no attribute, no return value, no
+/// Procedure `name` of codeunit `cu`, called with `arity` arguments, is the log append of corpus:"W3 RpExt Log"/Add and
+/// corpus:"LT Y64 LP Log"/Add, corpus:"LT Y64 LP Log"/Take: the one procedure of that name, with the default access, no attribute, no return value, no
 /// local variable, `arity` by-value `Text` parameters, and a body of statements `G += ` a text literal, a parameter or `+`
 /// of those, where `G` is a `Text` global of the codeunit.
 fn log_append(ws: &Workspace, cu: usize, name: &str, arity: usize) -> bool {

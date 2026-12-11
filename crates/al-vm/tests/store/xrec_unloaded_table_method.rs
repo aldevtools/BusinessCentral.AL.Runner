@@ -1,6 +1,6 @@
 //! A table method reads xRec after a partial fetch (al-runner issue 7375). xRec of a plain procedure is a blank record: every
 //! field reads empty, the key too, and no load from the stored row happens for it, while a field of Rec that the load set
-//! omits still loads from the row (corpus record/load-fields/XRecUnloadedFieldRead.al, PartialGet_IsBlocked_IssueShape,
+//! omits still loads from the row (corpus:"XL XRec Unloaded Tests", PartialGet_IsBlocked_IssueShape,
 //! PartialGet_XRecFields_ReadInTableMethod, PartialGet_RowChangedAfterGet_XRecReadFirst,
 //! PartialGet_KeyAssignedAfterGet_ReadInTableMethod, LineOnInsert_PartialHeaderGet_IsBlocked).
 

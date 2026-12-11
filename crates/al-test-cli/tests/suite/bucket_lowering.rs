@@ -47,9 +47,9 @@ fn passes(o: &[(String, Outcome)], test: &str) {
 }
 
 /// `EI.Message := 'x'` is the property form of `EI.Message('x')`; the storage and the getter are
-/// pinned through the call form (errors/errorinfo/TestErrorInfoType.al:249-271 Message and
-/// DetailedMessage, :284-307 Verbosity, :313-345 CustomDimensions, errorinfo/
-/// TestErrorInfoErrorType.al:25-45 ErrorType).
+/// pinned through the call form (corpus:"Test ErrorInfo Type"/TextAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/TextAccessors_LastWriteWins Message and
+/// DetailedMessage, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips Verbosity, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility CustomDimensions, errorinfo/
+/// corpus:"Test ErrorInfo ErrorType" ErrorType).
 #[test]
 fn error_info_members_assign_as_properties() {
     let o = outcomes(
@@ -100,9 +100,9 @@ codeunit 50000 "T" { Subtype = Test;
     if WorkDate() <> 20240101D then Error('workdate %1', WorkDate()); WorkDate := Old; end; }"#;
 
 /// `Rec.Mark := b`, `Rec.MarkedOnly := b`, `Rec.Ascending := b` and `WorkDate := d` are the
-/// property forms of the calls the corpus pins (record/TestRecordFind.al:237-284 for Mark and
-/// MarkedOnly, testpage/TestPartOwnSortVsSubPageView.al:187 for Ascending, session/
-/// TestSessionFunctions.al:63-65 for WorkDate). Unqualified in table code they act on the
+/// property forms of the calls the corpus pins (corpus:"Test Record Find"/Record_Mark_MarkTrue_MarksRecord, corpus:"Test Record Find"/Record_Mark_MarkFalse_UnmarksRecord, corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll for Mark and
+/// MarkedOnly, corpus:page:"SPO Desc Part"/OnOpenPage for Ascending, session/
+/// corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate for WorkDate). Unqualified in table code they act on the
 /// implicit Rec.
 #[test]
 fn record_properties_and_work_date_assign() {
@@ -117,7 +117,7 @@ fn record_properties_and_work_date_assign() {
     }
 }
 
-/// `ErrorInfo.RecordId` can be assigned and read back (record/ProbePropertyAssignmentForms.al:
+/// `ErrorInfo.RecordId` can be assigned and read back (corpus:"Probe Property Assign Forms":
 /// ErrorInfo_RecordId_AssignAndDefault); a routine that does not reach the assignment runs as well.
 #[test]
 fn assigning_error_info_record_id_runs() {
@@ -136,7 +136,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Unqualified in a dataitem trigger, `FilterGroup := g` and `MarkedOnly := b` act on the
 /// dataitem's record, as the unqualified call forms do. The properties are the ones pinned above;
-/// the dataitem record in triggers is pinned by reports/RgfFilterReport.Report.al:38 (`Rows`).
+/// the dataitem record in triggers is pinned by corpus:report:"RGF Filter Report" (`Rows`).
 #[test]
 fn dataitem_record_properties_assign_unqualified_in_report_triggers() {
     let o = outcomes(
@@ -171,7 +171,7 @@ codeunit 50000 "T" { Subtype = Test;
 
 /// Microsoft's code compares `ClientType::ODataV4` (Price List Lines, Calc. Running GL. Acc.
 /// Balance). The member is a name of the platform option; its position is not pinned
-/// (session-system/TestSessionExtended.al:21,31 only calls the Session functions), so nothing here may
+/// (corpus:"Test Session Extended"/Session_CurrentClientType_ReturnsEnum, corpus:"Test Session Extended"/Session_DefaultClientType_ReturnsEnum only calls the Session functions), so nothing here may
 /// depend on it.
 #[test]
 fn the_odata_v4_client_type_member_exists_and_differs_from_the_others() {
@@ -186,7 +186,7 @@ fn the_odata_v4_client_type_member_exists_and_differs_from_the_others() {
 }
 
 /// Microsoft's tests call `BindSubscription(this)`. The corpus pins it (handlers/
-/// ProbeEventSubscriberOrder.al: BindSubscription_This_BindsOwnInstance): `this` is the running
+/// corpus:"Probe Event Order Tests": BindSubscription_This_BindsOwnInstance): `this` is the running
 /// instance. A codeunit that is not Manual gets the binding error of any other codeunit.
 #[test]
 fn this_passed_to_bind_subscription_is_the_running_instance() {
@@ -203,9 +203,9 @@ fn this_passed_to_bind_subscription_is_the_running_instance() {
 /// `Enum::Ns.Sub."Name".FromInteger(n)` names the enum through its namespace
 /// (`Enum::Microsoft.Manufacturing.Document."Planning Create Prod. Order"` in Microsoft's code).
 /// The static members are pinned for the plain form (enum shipped-ordinal tests: types/
-/// TestEnumShippedOrdinalTests.Codeunit.al:91 `FromInteger`, types/TestDateRoundFormatStringContracts.al:221
+/// corpus:"Enum Shipped Ordinal Tests"/ShippedEnum_OrdinalsRoundTripThroughFromInteger `FromInteger`, corpus:"Probe Date Round Format"/Enum_NamesAndOrdinals_AreInDeclarationOrder
 /// `Names`), and a namespace-qualified object name resolves as `Codeunit::A.B."X"` does
-/// (recordref-fieldref/fieldref/TestFieldRefRelation.al:270-325).
+/// (corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_NarrowsToTheReferencingRowsOwnGroup, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTarget_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTargetNamingAField_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTargetWithWhere_ReturnsRelatedTableId).
 #[test]
 fn a_namespace_qualified_enum_has_the_static_members() {
     let o = outcomes(
@@ -224,7 +224,7 @@ codeunit 50000 "T" { Subtype = Test;
 /// `SupplyType[1] := SupplyType::Purchase` with `SupplyType: array[5] of Option "None",Released,
 /// FirmPlanned,Purchase` (Microsoft's SCM Supply Planning tests): `Arr::Member` names the member of
 /// the element's option, as `Opt::Member` does for a scalar option (handlers/
-/// TestPageFieldFormats_Tests.al:1160-1162 `Row.Opt::Beta`). Arrays of options themselves are
+/// corpus:"TPF Tests"/AssertEquals_Opt_Member `Row.Opt::Beta`). Arrays of options themselves are
 /// listed in docs/probes-needed.md, Probe batch 4.
 #[test]
 fn an_array_of_options_names_members_with_a_double_colon() {
@@ -242,7 +242,7 @@ fn an_array_of_options_names_members_with_a_double_colon() {
 /// `Ns.Sub."Enum"::Value` names a member of a namespace-qualified enum without the `Enum::`
 /// keyword (`Microsoft.Manufacturing.ProductionBOM."Production BOM Line Type"::Item` in Microsoft's
 /// code). The member lookup is pinned for the plain forms (`"ALT Status"::Active`, types/
-/// TestEnumNamesContracts.al:76; `Enum::"TPEDO Kind"::Beta`, testpage/TestPageEnumDeclaredOrder_Tests.al:56)
+/// corpus:"Test Enum Names Contracts"/Enum_Names_ViaVariable; `Enum::"TPEDO Kind"::Beta`, corpus:"TPEDO Tests"/DeclaredOutOfOrder_ExtensionValue_ValueShowsItsOwnCaption)
 /// and the namespace resolution as for `Enum::Ns."Name"` above.
 #[test]
 fn a_namespace_qualified_enum_names_its_members_without_the_enum_keyword() {

@@ -1,6 +1,6 @@
 //! "Published As" (column 11) and "Tenant ID" (column 12) of Published Application: Dev and `TenantId()` for an app under
 //! test and for another publisher's dependency, Global and blank for a Microsoft dependency (onprem
-//! session-system/PZPublishedApplicationColumns.al:96-109, onprem metadata/platform-tables/AwOnPremTests.al:137-139,
+//! corpus:"PZ Published App Columns"/TenantId_OfCorpusAndMicrosoftApps, onprem corpus:"LT AW OnPrem Tests"/PublishedApplication_TenantId,
 //! record/lt-r7142-installed-app/R7169DepInstallPublishedAs.al:70); Global and blank for another publisher's dependency
 //! under `--dependencies-published-global`. Against a fixture table with the platform's id and field ids.
 

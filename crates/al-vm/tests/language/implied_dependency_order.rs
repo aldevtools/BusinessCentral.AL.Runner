@@ -1,8 +1,8 @@
 //! The order of one event's subscribers across two apps when one app sees the other only through a dependency a corpus
 //! run added for its floors (`AppInfo::implied_dependencies`, assumption `application-floor-implies-dependencies`,
 //! al-runner issue 10087): the test is flagged only when the order differs without that dependency (al-vm
-//! `app_graph.rs`). The order itself is main's (corpus events/subscriber-order/BwSubscriberOrderTests.al:52-56 for
-//! dependency order, TtSubscriberOrderTests.al:37-44 for apps that do not depend on each other).
+//! `app_graph.rs`). The order itself is main's (corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfADependencyApp_AcrossFourApps for
+//! dependency order, corpus:"LT TT Subscriber Order Tests"/SubscriberOrder_CompanyOnAfterModifyEvent_TwoTopLevelApps for apps that do not depend on each other).
 
 use al_builtins::assumptions::{self, Assumption};
 use al_sema::workspace::AppSource;

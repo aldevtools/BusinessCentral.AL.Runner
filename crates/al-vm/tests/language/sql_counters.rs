@@ -1,5 +1,5 @@
 //! `SessionInformation.SqlStatementsExecuted()` and `SqlRowsRead()` (issue 5580). The corpus pins only properties of the
-//! counters, never a count (session-system/session/SqlCounters.al:74-202, session-system/TestMiscTypes.al:97-114): the value
+//! counters, never a count (corpus:"LT BL Sql Counters", corpus:"Test Misc Types"/SessionInformation_SqlStatementsExecuted_NonNegative, corpus:"Test Misc Types"/SessionInformation_SqlRowsRead_NonNegative): the value
 //! is not negative, it is a BigInteger, and the sign of the change between two reads around pinned operations. The values
 //! the runtime gives are a model (one per pinned increase), so a value may only reach a comparison whose answer the pins
 //! decide; any other use refuses the test.
@@ -42,7 +42,7 @@ fn refused(r: Result<al_builtins::value::Value, Signal>, needle: &str) {
     }
 }
 
-/// SqlCounters.al:74-84 and TestMiscTypes.al:97-114: both counters are not negative.
+/// corpus:"LT BL Sql Counters"/Counters_NotNegative and corpus:"Test Misc Types"/SessionInformation_SqlStatementsExecuted_NonNegative, corpus:"Test Misc Types"/SessionInformation_SqlRowsRead_NonNegative: both counters are not negative.
 #[test]
 fn a_counter_is_not_negative() {
     let s = src(
@@ -51,7 +51,7 @@ fn a_counter_is_not_negative() {
     assert!(boolean(run(&s, "F")));
 }
 
-/// SqlCounters.al:87-103: the value is a BigInteger, also through a Variant.
+/// corpus:"LT BL Sql Counters"/Counters_Type: the value is a BigInteger, also through a Variant.
 #[test]
 fn a_counter_is_a_biginteger_in_a_variant() {
     let s = src(
@@ -60,14 +60,14 @@ fn a_counter_is_a_biginteger_in_a_variant() {
     assert_eq!(text(run(&s, "F")), "YesNo");
 }
 
-/// SqlCounters.al:105-119: two reads with nothing, or only arithmetic, between them give the same value.
+/// corpus:"LT BL Sql Counters"/Counters_NothingBetween: two reads with nothing, or only arithmetic, between them give the same value.
 #[test]
 fn nothing_between_two_reads_changes_nothing() {
     let s = src("procedure F(): Text var X: Integer; begin Mark(); X := 1 + 2; exit(Note()); end;");
     assert_eq!(text(run(&s, "F")), "statements same, rows same");
 }
 
-/// SqlCounters.al:122-159: the pinned sequence on a table after a Commit.
+/// corpus:"LT BL Sql Counters"/Counters_TableOperations: the pinned sequence on a table after a Commit.
 #[test]
 fn the_pinned_table_operations_change_the_counters_as_measured() {
     let s = src("procedure F(): Text var Row: Record Row; N: Integer; R: Text;
@@ -89,7 +89,7 @@ fn the_pinned_table_operations_change_the_counters_as_measured() {
     );
 }
 
-/// SqlCounters.al:161-201: operations on a temporary record change neither counter.
+/// corpus:"LT BL Sql Counters"/Counters_TemporaryOperations: operations on a temporary record change neither counter.
 #[test]
 fn temporary_record_operations_change_nothing() {
     let s = src("procedure F(): Text var Row: Record Row temporary; N: Integer; R: Text;
@@ -197,7 +197,7 @@ fn the_table_sequence_is_matched_step_by_step() {
     ));
     refused(run(&s, "F"), "SQL counter");
     // A Count right after the Commit that followed writes to the table: one statement that reads one row, whatever the
-    // rows (SqlCounters.al:388-392; SkSqlBudget.al:493-497 counts over 10 and 15 rows).
+    // rows (corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes; corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered counts over 10 and 15 rows).
     let s = src(
         "procedure F(): Text var Row: Record Row; N: Integer; begin Mark(); Seed(); Mark(); N := Row.Count(); exit(Note()); end;",
     );

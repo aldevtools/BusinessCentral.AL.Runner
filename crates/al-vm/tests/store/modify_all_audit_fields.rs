@@ -1,4 +1,4 @@
-//! `ModifyAll` of an audit field (record/system-fields/AssignedAuditFields.al:594-631, ModifyAll_CreatedAt): SystemCreatedAt,
+//! `ModifyAll` of an audit field (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt, ModifyAll_CreatedAt): SystemCreatedAt,
 //! SystemCreatedBy and SystemModifiedAt raise the "cannot change" error in the measured shape only (a table as table 61800
 //! declares it that holds one row, the variable as Reset leaves it with no ChangeCompany call on the primary key ascending, no RunTrigger argument, a
 //! value that is not blank and differs from the stored one, called from a codeunit). Each neighbor shape that changes one of
@@ -526,7 +526,7 @@ fn modifyall_of_an_audit_field_outside_the_measured_shape_refuses() {
 }
 
 // ChangeCompany to the session's own company or to '' leaves the record on the session company, but no corpus case runs
-// ModifyAll of an audit field after any ChangeCompany call (AssignedAuditFields.al:594-631 makes none): each refuses, also
+// ModifyAll of an audit field after any ChangeCompany call (corpus:"REC Audit Assign Tests"/ModifyAll_CreatedAt makes none): each refuses, also
 // after Reset and on the target of a Copy from such a variable.
 #[test]
 fn modifyall_of_an_audit_field_after_a_change_company_call_refuses() {

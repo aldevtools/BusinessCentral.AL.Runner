@@ -1,6 +1,6 @@
 //! CaptionClass areas 101 and 1 after the test wrote its own General Ledger Setup and Dimension rows
 //! (record/captions/QdCaptionClassAreas.al:244-270 Literals_FieldCaption and :279-312 Expressions_FieldCaption, with
-//! record/QkSetupRows.al WriteGLSetupCaptions: LCY Code 'GBP', Global Dimension 1 Code 'DEPARTMENT', Code Caption
+//! corpus:"LT QK Setup Rows" WriteGLSetupCaptions: LCY Code 'GBP', Global Dimension 1 Code 'DEPARTMENT', Code Caption
 //! 'Department Code'). Without test data the runtime has no demo setup rows, so a caption these areas resolve is refused unless the
 //! test wrote the rows the resolver reads before any caption of those areas was resolved in the session. The subscriber stands in for
 //! Base Application's codeunits 342 and 343 (SingleInstance, they keep the setup they read first).
@@ -151,7 +151,7 @@ fn a_caption_resolved_before_the_setup_was_written_keeps_later_captions_refused(
     assert!(m.contains("corpus database row"), "{m}");
 }
 
-/// Area 101 types other than 0 read fields QkSetupRows.al does not write (Additional Reporting Currency, Currency.Description).
+/// Area 101 types other than 0 read fields corpus:"LT QK Setup Rows" does not write (Additional Reporting Currency, Currency.Description).
 #[test]
 fn area_101_type_2_after_the_setup_was_written_stays_refused() {
     let m = refused(run(r#"

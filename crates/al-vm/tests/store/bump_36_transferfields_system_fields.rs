@@ -112,7 +112,7 @@ codeunit 69993 C
 }
 "#;
 
-// record/crud/CnTransferFieldsModify.al:414-479 QE_TF_Other_SystemFields_AfterModify
+// corpus:"LT CN TF Modify"/QE_TF_Other_SystemFields_AfterModify QE_TF_Other_SystemFields_AfterModify
 // (`buffer createdat = other`, `buffer modifiedat = other`): from another table the buffer takes the source's
 // SystemCreatedAt and SystemModifiedAt.
 #[test]
@@ -131,7 +131,7 @@ fn system_modified_at_after_a_transfer_from_another_table_is_the_source_one() {
     );
 }
 
-// From a row built in memory the buffer takes its blank SystemCreatedAt (CnTransferFieldsModify.al:543
+// From a row built in memory the buffer takes its blank SystemCreatedAt (corpus:"LT CN TF Modify"/QH_TF_Other_SourceInMemory_AuditFields
 // QH_TF_Other_SourceInMemory_AuditFields `buffer createdat blank`).
 #[test]
 fn system_created_at_after_a_transfer_from_a_row_in_memory_is_blank() {
@@ -139,7 +139,7 @@ fn system_created_at_after_a_transfer_from_a_row_in_memory_is_blank() {
     assert_eq!(text(r), "");
 }
 
-// SystemCreatedBy comes from the source too (CnTransferFieldsModify.al:501 QH_TF_Other_ByFields_SourceFromDb `buffer createdby =
+// SystemCreatedBy comes from the source too (corpus:"LT CN TF Modify"/QH_TF_Other_ByFields_SourceFromDb QH_TF_Other_ByFields_SourceFromDb `buffer createdby =
 // other`): the source's stamp, the session's user.
 #[test]
 fn system_created_by_after_a_transfer_from_another_table_is_the_sources() {
@@ -147,7 +147,7 @@ fn system_created_by_after_a_transfer_from_another_table_is_the_sources() {
     assert_eq!(text(r), "YesNo");
 }
 
-// CnTransferFieldsModify.al:271-290 QE_TF_Other_StaleBuffer_SourceNewer: the buffer keeps its own row version, so a stale
+// corpus:"LT CN TF Modify"/QE_TF_Other_StaleBuffer_SourceNewer QE_TF_Other_StaleBuffer_SourceNewer: the buffer keeps its own row version, so a stale
 // buffer stays stale whatever the source.
 #[test]
 fn a_stale_buffer_stays_stale_after_a_transfer_from_another_table() {
@@ -157,7 +157,7 @@ fn a_stale_buffer_stays_stale_after_a_transfer_from_another_table() {
     );
 }
 
-// CnTransferFieldsModify.al:336-355 QE_TF_Other_CurrentBuffer_SourceOlder: a current buffer modifies fine.
+// corpus:"LT CN TF Modify"/QE_TF_Other_CurrentBuffer_SourceOlder QE_TF_Other_CurrentBuffer_SourceOlder: a current buffer modifies fine.
 #[test]
 fn a_current_buffer_modifies_after_a_transfer_from_an_older_row() {
     assert_eq!(
@@ -166,7 +166,7 @@ fn a_current_buffer_modifies_after_a_transfer_from_an_older_row() {
     );
 }
 
-// CnTransferFieldsModify.al:414-479: after the Modify the row keeps its own SystemId and SystemCreatedAt and gets a new
+// corpus:"LT CN TF Modify"/QE_TF_Other_SystemFields_AfterModify: after the Modify the row keeps its own SystemId and SystemCreatedAt and gets a new
 // SystemModifiedAt.
 #[test]
 fn the_row_keeps_its_own_created_at_after_the_modify() {

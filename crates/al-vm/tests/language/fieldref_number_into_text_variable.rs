@@ -1,8 +1,8 @@
 //! `FieldRef.Value()` of a number assigned to a Text or Code *variable*: the number's Format text, checked against the
-//! variable's length (recordref-fieldref/Y13FieldRefValueToText.al:96-153, corpus master: Integer, Decimal, BigInteger and
+//! variable's length (corpus:"LT Y13 FV Tests"/All, corpus:"LT Y13 FV Tests"/Y13_FV_IntegerDecimal, corpus:"LT Y13 FV Tests"/Y13_FV_BigInteger, corpus:"LT Y13 FV Tests"/Y13_FV_TimestampField0, corpus master: Integer, Decimal, BigInteger and
 //! the field 0 timestamp into Text, Text[30] and Code[20]; Code[3] raises StringLengthExceeded). An Enum is its caption, and a
-//! number passed straight as a Text argument its Format text (text/text-methods/Y49FieldRefIntoText.al). A Date into a Code variable is its Format text (reports/request-page/
-//! P147DateToText.al QO_*FieldRef_EachConversion).
+//! number passed straight as a Text argument its Format text (corpus:"LT Y49 FieldRef Text"). A Date into a Code variable is its Format text (reports/request-page/
+//! corpus:"LT P147 Date To Text" QO_*FieldRef_EachConversion).
 
 const SRC: &str = r#"
 enum 50715 NumKind { value(0; A) { } value(1; B) { } }
@@ -95,7 +95,7 @@ fn an_enum_from_fieldref_value_into_a_text_variable_is_its_caption() {
     assert_eq!(run("EnumIntoText"), "A");
 }
 
-/// text/text-methods/Y49FieldRefIntoText.al:290-327 (corpus master).
+/// corpus:"LT Y49 FieldRef Text"/FrEnum_RoundTripEvaluate, corpus:"LT Y49 FieldRef Text"/TryValidateText, corpus:"LT Y49 FieldRef Text"/FrNumberAndOption_IntoTextParam (corpus master).
 #[test]
 fn a_number_from_fieldref_value_passed_as_a_text_argument_is_its_format_text() {
     assert_eq!(run("IntoTextParameter"), "7");

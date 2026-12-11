@@ -1,5 +1,5 @@
 //! An Option into a Decimal is its ordinal, a Decimal into an Option a whole number (al-runner issue 6060). Pinned by
-//! types/operators-expressions/P79OptionDecimal.al.
+//! corpus:"LT TL Option To Decimal".
 
 use al_builtins::assumptions::take_hits;
 use al_builtins::native::Signal;
@@ -121,14 +121,14 @@ fn clean(routine: &str) -> String {
 
 #[test]
 fn an_option_field_or_variable_into_a_decimal_is_its_ordinal() {
-    // P79OptionDecimal.al:40-59 OptionField_ToDecimalField, :62-77 OptionVariable_ToDecimalVariable.
+    // corpus:"LT TL Option To Decimal"/OptionField_ToDecimalField OptionField_ToDecimalField, corpus:"LT TL Option To Decimal"/OptionVariable_ToDecimalVariable OptionVariable_ToDecimalVariable.
     assert_eq!(clean("FieldToField"), "2/1");
     assert_eq!(clean("VarToVar"), "2");
 }
 
 #[test]
 fn a_decimal_into_an_option_takes_whole_numbers_and_raises_on_a_fraction() {
-    // P79OptionDecimal.al:80-107 DecimalToOption_Assign.
+    // corpus:"LT TL Option To Decimal"/TryDecimalToOption, corpus:"LT TL Option To Decimal"/DecimalToOption_Assign DecimalToOption_Assign.
     let call = |d: &str| {
         take_hits();
         let r = al_testkit::run_with(SRC, "C", "DecimalToOption", vec![Value::Decimal(d.parse().unwrap())]);
@@ -159,19 +159,19 @@ fn a_decimal_into_an_option_takes_whole_numbers_and_raises_on_a_fraction() {
 
 #[test]
 fn arithmetic_with_an_option_uses_its_ordinal() {
-    // P79OptionDecimal.al:110-136 Arithmetic_WithOrdinal. Arithmetic with an Option ran before the issue; the
+    // corpus:"LT TL Option To Decimal"/Arithmetic_WithOrdinal Arithmetic_WithOrdinal. Arithmetic with an Option ran before the issue; the
     // assignments here are Decimal to Decimal, so nothing is flagged.
     assert_eq!(al_testkit::text(run("Arithmetic")), "5|0.5|2.5|8|Yes");
 }
 
 #[test]
 fn an_option_as_a_decimal_argument_and_in_validate() {
-    // P79OptionDecimal.al:139-156 Argument_AndValidate.
+    // corpus:"LT TL Option To Decimal"/Argument_AndValidate Argument_AndValidate.
     assert_eq!(clean("ArgumentAndValidate"), "2|1|2");
 }
 
 #[test]
 fn format_and_evaluate_of_the_ordinal() {
-    // P79OptionDecimal.al:159-179 FormatAndEvaluate_Ordinal.
+    // corpus:"LT TL Option To Decimal"/FormatAndEvaluate_Ordinal FormatAndEvaluate_Ordinal.
     assert_eq!(clean("FormatAndEvaluate"), "2|Age|Yes/2|No");
 }

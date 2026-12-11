@@ -2,7 +2,7 @@
 //! assignment takes a Joker (al-runner issue 9283).
 //!
 //! The AL compilers of BC 27, 28 and 29 report AL0175 (`Operator '<op>' cannot be applied to operands of type '<left>'
-//! and 'Joker'`) at the statement; `I := FR.Value()` compiles (tests/al-language/record/PZFindDirections.al:76). No
+//! and 'Joker'`) at the statement; `I := FR.Value()` compiles (corpus:"PZ Find Directions"/TryRecordRefFind). No
 //! pinned corpus case has it yet, so it rests on the assumption `compound-assign-fieldref-value` (must-not-compile
 //! 3834, 3835, 3850-3861 and 3869-3875 on corpus pull request 1645 are its probe).
 //!

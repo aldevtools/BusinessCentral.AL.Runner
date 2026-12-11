@@ -333,7 +333,12 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
-        LibraryValue::InStream(s) => Ok(s.drain()),
+        LibraryValue::InStream(s) => {
+            crate::stream_live_view::follow_for_read(s)?;
+            // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
+            // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
+            if s.view.moved() { Ok(s.rest()) } else { Ok(s.drain()) }
+        }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
 }
@@ -454,6 +459,14 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     let empty = id_of(&r)? == [0; 16];
     // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
     // What the call answers is not pinned; the null Guid is assumed.
+    if pending_of(a.first()).is_none() {
+        // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
+        if let Some(Value::Library(_, h)) = a.first() {
+            if let LibraryValue::InStream(s) = &mut *h.borrow_mut() {
+                crate::stream_live_view::follow_for_read(s)?;
+            }
+        }
+    }
     if pending_of(a.first()).is_none()
         && matches!(a.first(), Some(Value::Library(_, h))
             if matches!(&*h.borrow(), LibraryValue::InStream(s) if s.rest().is_empty()))

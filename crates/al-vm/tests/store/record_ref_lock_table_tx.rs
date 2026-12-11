@@ -1,4 +1,4 @@
-//! `RecordRef.LockTable` and the write transaction (recordref-fieldref/WcRecordRefLockTable.al, al-runner issue 6312): on an open
+//! `RecordRef.LockTable` and the write transaction (corpus:"LT WC RecordRef Lock Table", al-runner issue 6312): on an open
 //! database table it starts the write transaction, which a read keeps and a Commit ends; on a temporary table it does not; on a
 //! RecordRef that is not open (never opened, `Open(0)`, closed) it raises "The record is not open.".
 
@@ -50,19 +50,19 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-/// WcRecordRefLockTable.al:28-51 WC_RecordRef_LockTable_WriteTransaction.
+/// corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_WriteTransaction WC_RecordRef_LockTable_WriteTransaction.
 #[test]
 fn locktable_on_a_database_table_starts_the_write_transaction() {
     assert_eq!(run("WriteTx"), "No|Yes|Yes|No");
 }
 
-/// WcRecordRefLockTable.al:76-87 WC_RecordRef_LockTable_Temporary.
+/// corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_Temporary WC_RecordRef_LockTable_Temporary.
 #[test]
 fn locktable_on_a_temporary_table_starts_none() {
     assert_eq!(run("Temporary"), "No");
 }
 
-/// WcRecordRefLockTable.al:89-137: never opened, Open(0), closed.
+/// corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_NotOpen, corpus:"LT WC RecordRef Lock Table"/WC_RecordRef_LockTable_TableZeroAndClosed: never opened, Open(0), closed.
 #[test]
 fn locktable_on_a_ref_that_is_not_open_raises() {
     assert_eq!(

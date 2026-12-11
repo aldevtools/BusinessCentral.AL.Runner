@@ -1,7 +1,7 @@
 //! A call stack text (it carries the untracked-frame mark) is moved, never read, by the builtins that only store or write
 //! their text argument (al-runner issue 6853, a follow-up of 6310 and PR 6393). The corpus pins that the call stack text of a
 //! collected error round-trips through `OutStream.Write` into a Windows and a UTF-8 blob (error-handling/lt-wd/
-//! WdCallStackToBlob.al:96-102, WD_CallStack_Collected_ToWindowsBlob) and is not empty (:92). `WriteText`, a Notification
+//! corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob, WD_CallStack_Collected_ToWindowsBlob) and is not empty (corpus:"LT WD Call Stack To Blob"/WD_CallStack_Collected_ToWindowsBlob). `WriteText`, a Notification
 //! and an ErrorInfo carry it the same way. A builtin that reads the text (StrLen, CopyStr, Evaluate, a Message template)
 //! still refuses it.
 

@@ -170,7 +170,7 @@ fn the_measured_report_in_a_write_transaction_is_refused() {
 
 // The reporter measured the web-service session on BC 28.4 only: 27 and 29 inherit its answers (owner 2026-12-01, ADR-015
 // amendment), the same result as on 28.4; GuiAllowed keeps its earlier answer (false, flagged;
-// pages/background-tasks/BjNoGuiDialogs.al:8).
+// the file header of corpus:"LT BJ NoGui Tests").
 #[test]
 fn on_the_majors_not_measured_the_answers_of_28_are_inherited() {
     for bc in ["27.5", "29.0"] {

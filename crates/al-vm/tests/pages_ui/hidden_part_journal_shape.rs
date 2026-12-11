@@ -1,6 +1,6 @@
 //! A part that a Visible expression hid, turned visible by an action on a Worksheet or a List host opened with OpenView (al-runner
 //! issue 7922, the journal shape of Base Application's workflow status FactBox): the objects of open corpus PR 1367
-//! testpage/parts/HiddenPartJournalShape.al (codeunit 75320), driven step by step. The logs are what that file expects per BC
+//! corpus:"PG6 HJ Journal Shape" (codeunit 75320), driven step by step. The logs are what that file expects per BC
 //! major: on BC 29 the temporary part reads its rows a third time after the action and runs OnAfterGetCurrRecord on its empty
 //! rows after Next; the stored part gives the same log on every major.
 
@@ -1561,7 +1561,7 @@ fn temporary_part_turned_visible_by_the_action_follows_the_major() {
     }
 }
 
-/// HiddenPartJournalShape.al:716: the stored part filtered with SetRange gives one log on every major.
+/// corpus:"PG6 HJ Journal Shape"/WorksheetStored_OpenViewGoToRecord_SendByValueThenNextClose: the stored part filtered with SetRange gives one log on every major.
 #[test]
 fn stored_part_turned_visible_by_the_action_is_the_same_on_every_major() {
     let want = format!("{OPEN}{SEND}]|next=1 No [host-agcr(H2) st-fill(H2,0)]|{CLOSED}");
@@ -1572,7 +1572,7 @@ fn stored_part_turned_visible_by_the_action_is_the_same_on_every_major() {
     }
 }
 
-/// HiddenPartJournalShape.al:677: the request exists before the open, so the part is visible from the open on; only Next differs.
+/// corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose: the request exists before the open, so the part is visible from the open on; only Next differs.
 #[test]
 fn part_visible_from_the_open_follows_the_major_on_next() {
     for (bc, next_agcr) in [("27.5", ""), ("28.5", ""), ("29.0", " st-agcr(0)")] {
@@ -1826,7 +1826,7 @@ fn other_turns_are_refused() {
 }
 
 /// The probe measured an action whose codeunit inserts one row in one table that is not the host's (`AddRequest`,
-/// HiddenPartJournalShape.al:457-470). With a request stored before the open, a codeunit that also modifies or deletes that
+/// corpus:"PG6 HJ Send"/AddRequest). With a request stored before the open, a codeunit that also modifies or deletes that
 /// row refuses; the same codeunit that leaves it alone keeps the measured turn.
 #[test]
 fn a_turn_whose_codeunit_changes_a_stored_row_is_refused() {
@@ -2035,9 +2035,9 @@ const HOST_VIEW: &str = "the host's Rec is not in its plain view";
 
 /// Next and Previous run only on the measured cells (review of al-runner PR 7939, round 2, MED-2):
 /// - W05: the List host with a part shown from the open: its GoToRecord keeps main's path (the part reads), its Next is refused
-///   (only the Worksheet measured a part shown from the open, HiddenPartJournalShape.al:677);
+///   (only the Worksheet measured a part shown from the open, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose);
 /// - W04: Previous shows a part that never showed since the open: refused (the measured Previous shows a part that showed
-///   before, :677);
+///   before, corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose);
 /// - W10 (the host's OnAfterGetCurrRecord writes), W12 (the host's OnOpenPage filters Rec), W17 (the part's procedure leaves a
 ///   filter), W08 (the part's procedure calls CurrPage.Update): the page is outside the shape, main's path, nothing marked.
 #[test]
@@ -2107,7 +2107,7 @@ const NOT_ONLY_LOG: &str =
     "a page of the journal shape calls a codeunit procedure that does more than append text to a log";
 
 /// The codeunit procedures the measured pages call from their triggers and from the part's procedure only append text to a log
-/// (HiddenPartJournalShape.al:485-490, `Log.Add`). A trigger or the part's procedure that calls another procedure of a codeunit
+/// (corpus:"PG6 HJ Log"/Add, `Log.Add`). A trigger or the part's procedure that calls another procedure of a codeunit
 /// variable (here `Log.Reset`, which assigns) is outside the pin: the turn is refused, without the assumption.
 #[test]
 fn a_codeunit_call_that_does_not_log_is_refused() {

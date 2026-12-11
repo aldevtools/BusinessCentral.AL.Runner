@@ -553,7 +553,7 @@ fn a_modify_of_a_copy_of_a_blob_never_loaded_under_another_rows_key_keeps_that_r
 
 #[test]
 fn a_modify_of_a_copy_of_a_blob_never_loaded_on_its_own_row_keeps_the_stored_blob() {
-    // streams/BlobCopyStates.al:1219 `bv get row`.
+    // corpus:"LT BC3 Record Moves"/ByValue_Get#'bv get row' `bv get row`.
     assert_eq!(text(run_in(SRC, "C", "ModifyOwnRow")), "Yes Yes[hello]");
 }
 
@@ -595,7 +595,7 @@ fn a_temporary_row_copied_into_a_database_record_stores_no_blob() {
 
 #[test]
 fn a_blob_field_assignment_stores_no_blob() {
-    // I3 (record/flowfields/BlobCalcFieldsLength.al:404: a field assignment of an unloaded Blob gives an empty one).
+    // I3 (corpus:"LT BlobCalc"/RF_AssignFromUnloadedBlob_Modify: a field assignment of an unloaded Blob gives an empty one).
     assert_eq!(text(run_in(SRC, "C", "FieldAssignment")), "No No[]");
 }
 
@@ -619,7 +619,7 @@ fn a_modify_over_a_row_another_variable_cleared_leaves_it_cleared() {
 
 #[test]
 fn a_blob_field_assignment_into_another_table_stores_no_blob() {
-    // R2 (and BlobCalcFieldsLength.al:404: a field assignment of an unloaded Blob gives an empty one, as on main).
+    // R2 (and corpus:"LT BlobCalc"/RF_AssignFromUnloadedBlob_Modify: a field assignment of an unloaded Blob gives an empty one, as on main).
     assert_eq!(text(run_in(SRC, "C", "FieldAssignOtherTable")), "No");
 }
 

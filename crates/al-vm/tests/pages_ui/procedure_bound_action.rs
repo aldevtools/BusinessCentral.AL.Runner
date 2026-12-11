@@ -1,5 +1,5 @@
 //! An action or action group whose Visible or Enabled is bound to a procedure call (corpus bump 47, AL Runner issue 3762):
-//! pages/actions/QqBoundProps.al. BC compiles it with warning AL0573; the property reads No whatever
+//! corpus:"LT QQ Bound Props". BC compiles it with warning AL0573; the property reads No whatever
 //! the procedure returns, and the procedure never runs.
 
 use al_builtins::native::Signal;
@@ -94,7 +94,7 @@ codeunit 69965 C
 }
 "#;
 
-/// QqBoundProps.al:77-211 (QQ_ProcBound_VisibleEnabled): Visible and Enabled bound to a procedure call read No, also on an
+/// corpus:"LT QQ Bound Props" (QQ_ProcBound_VisibleEnabled): Visible and Enabled bound to a procedure call read No, also on an
 /// action in a group bound that way, and the procedure never runs (the log holds only OnOpenPage).
 #[test]
 fn a_procedure_bound_action_property_reads_no_and_the_procedure_never_runs() {
@@ -104,14 +104,14 @@ fn a_procedure_bound_action_property_reads_no_and_the_procedure_never_runs() {
     );
 }
 
-/// QqBoundProps.al (QQ_Invoke_VisibleTrueProc, QQ_Invoke_InGroupVisibleProc): Invoke runs OnAction when Visible reads No.
+/// corpus:"LT QQ Bound Props" (QQ_Invoke_VisibleTrueProc, QQ_Invoke_InGroupVisibleProc): Invoke runs OnAction when Visible reads No.
 #[test]
 fn invoke_runs_on_action_when_a_procedure_bound_visible_reads_no() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "InvokeVisProc")), "VisProc");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "InvokeInGrp")), "InGrp");
 }
 
-/// QqBoundProps.al (QQ_Invoke_EnabledTrueProc): Invoke skips OnAction silently when Enabled reads No.
+/// corpus:"LT QQ Bound Props" (QQ_Invoke_EnabledTrueProc): Invoke skips OnAction silently when Enabled reads No.
 #[test]
 fn invoke_skips_on_action_when_a_procedure_bound_enabled_reads_no() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "InvokeEnProc")), "[]");

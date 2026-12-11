@@ -498,7 +498,7 @@ fn xmlport_text_elements_are_variables() {
 
 #[test]
 fn xmlport_bigtext_text_element_is_a_bigtext_variable() {
-    // corpus xmlports/shapes-properties/XmlPortBigText.al: a text element with TextType = BigText is a BigText variable.
+    // corpus:"LT XmlPort BigText": a text element with TextType = BigText is a BigText variable.
     let x = "xmlport 50901 X { schema { textelement(Root) { textelement(Big) { TextType = BigText; } } } trigger OnPreXmlPort() var N: Integer; begin Big.AddText('x'); N := Big.Length(); end; }";
     assert_eq!(diags(&[x]), Vec::<String>::new());
 }
@@ -829,7 +829,7 @@ fn keyword_name_files_give_the_full_lists_alc_gives() {
 /// AL0398 for a Decimal constant where an Option ordinal is expected: a case label of an Option selector
 /// (corpus tests/must-not-compile/cases/2008-case-option-decimal-label.al:1) and the `in` list of an Option
 /// (2009-option-in-decimal-list.al:1-2). Comparing an Option with a Decimal compiles, and so does a Decimal
-/// variable as a case label (types/PROptionInteger.al:175-178, :308-322).
+/// variable as a case label (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_Case_OptionSelector_DecimalVariableLabel).
 #[test]
 fn al0398_decimal_constant_against_an_option() {
     let case = cu(
@@ -947,7 +947,7 @@ fn a_page_extension_cannot_modify_editable_of_a_part() {
 }
 
 // al-runner issue 5756: an xmlport whose request page states `SourceTable` has a `Rec` of that table in its triggers,
-// procedures and request page (xmlports/shapes-properties/YXmlPortProps.al:421-470, the ALCops example); without one, `Rec`
+// procedures and request page (corpus:xmlport:"LT RS XP Rec", the ALCops example); without one, `Rec`
 // does not exist (must-not-compile 2111: a request page without SourceTable; 2112: no request page).
 #[test]
 fn an_xmlport_request_page_source_table_gives_the_xmlport_a_rec() {
@@ -1424,7 +1424,7 @@ fn a_recordref_record_of_page_run_is_reported_where_the_al_compiler_reports_it()
 #[test]
 fn a_variant_that_holds_a_recordref_as_the_record_of_page_run_compiles() {
     // al-runner issue 9280: the Variant form compiles at every runtime and runs on BC (tests/al-language/pages/lt-ce-page-run/
-    // CePageRun.al).
+    // corpus:"LT CE Page Run Tests").
     let src = recref_run_calls("V: Variant;", "V");
     for runtime in ["16.0", "16.1", "17.0", "18.0"] {
         assert_eq!(
@@ -1612,7 +1612,7 @@ fn a_compound_assignment_of_a_fieldref_value_in_an_unmeasured_form_compiles() {
 #[test]
 fn a_field_left_that_shadows_a_same_named_global_compiles() {
     // The left name resolves to a field, not to the global `Qty`: a field on the left is not judged. In a page the source
-    // table's field wins over the global (types/operators-expressions/Y71ValueConversions.al:574-618).
+    // table's field wins over the global (corpus:"LT Y71 Value Conversions"/ReportDataItem_FieldNamedLikeGlobal, corpus:"LT Y71 Value Conversions"/TableProcedure_FieldNamedLikeGlobal, corpus:"LT Y71 Value Conversions"/Page_FieldNamedLikeGlobal).
     let table = "table 50901 \"ALT Counter\" { fields { field(1; Id; Integer) { } field(2; Qty; Integer) { } } }";
     let page = "page 50901 \"ALT Counter Card\" { SourceTable = \"ALT Counter\"; var Qty: Integer; \
          procedure P() var RecRef: RecordRef; FR: FieldRef; begin RecRef.Open(50901); FR := RecRef.Field(2); Qty += FR.Value(); end; }";

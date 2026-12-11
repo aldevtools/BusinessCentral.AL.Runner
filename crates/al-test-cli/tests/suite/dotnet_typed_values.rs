@@ -1,6 +1,6 @@
 //! AL source to the real .NET sidecar, through the whole runtime path (lexer, sema, lowering,
 //! VM, marshalling, process, reflection). Own fixtures: an OnPrem-style `dotnet { }` block with
-//! the DotNet probe app's calls (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al, ADR-024). Needs .NET 8; without it a
+//! the DotNet probe app's calls (corpus:"Test DotNet Value Kinds", ADR-024). Needs .NET 8; without it a
 //! test skips visibly, and `ALRT_REQUIRE_DOTNET=1` turns a skip into a failure.
 
 use al_builtins::native::Signal;
@@ -825,7 +825,7 @@ fn copystream_out_of_a_memorystream_copies_the_whole_stream_or_the_count_from_th
 }
 
 // al-runner issue 7947: a .NET write over bytes a bridge already handed back to the Blob runs (as the zip archive's patch of its
-// header does in Y44ZipCreateMode.al, Zip_OpenTemporaryNoCopy_SecondCreate), and the Blob is marked: reading it is refused. A
+// header does in corpus:"LT Y44 Zip Create Mode", Zip_OpenTemporaryNoCopy_SecondCreate), and the Blob is marked: reading it is refused. A
 // write after them reaches the Blob.
 #[test]
 fn a_dotnet_write_over_bytes_handed_back_to_a_blob_marks_the_blob() {
@@ -849,7 +849,7 @@ fn a_zip_entry_stream_closed_after_writebyte_marks_the_blob() {
 }
 
 // The OutStream of a Blob whose bytes a .NET call wrote over goes to .NET again: BC hands .NET the Blob's own stream
-// (WdZipArchiveOverOutStream.al:77-96), whose bytes are not known. Refused.
+// (corpus:"LT WD Zip Over OutStream"/WD_Zip_ReadThroughAnOutStream), whose bytes are not known. Refused.
 #[test]
 fn an_outstream_of_a_marked_blob_handed_to_dotnet_is_refused() {
     if let Some(w) = refusal("OverwrittenBlobHandedToDotNetAgain") {
@@ -879,7 +879,7 @@ fn foreach_over_clr_collections() {
 #[test]
 fn foreach_failures_have_their_pinned_texts_and_codes() {
     let want = [
-        // The newest major: the BC28PLUS text (al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:299-306).
+        // The newest major: the BC28PLUS text (corpus:"Test DotNet Value Kinds"/Foreach_Failures_HaveTheirTextsAndCodes).
         (
             "ForeachTextOverInts",
             "The value \"1\" can't be evaluated into type Text.|Evaluate:Argument",

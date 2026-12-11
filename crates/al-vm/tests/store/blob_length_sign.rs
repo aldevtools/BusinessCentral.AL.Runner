@@ -138,7 +138,7 @@ fn every_other_use_of_an_unpinned_stored_size_stays_refused() {
 
 #[test]
 fn a_field_without_compression_stores_the_content_size() {
-    // record/flowfields/BlobStoredSizeSign.al:224-356, the `U-` observations: the content size, for every size.
+    // corpus:"LT BSS Probe", the `U-` observations: the content size, for every size.
     for n in [1, 2, 5, 600, 1000, 4000, 100_000] {
         assert_eq!(al_testkit::int(run_n("PlainSize", n)), n, "{n}");
     }

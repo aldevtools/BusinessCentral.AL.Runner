@@ -1,4 +1,4 @@
-//! `Evaluate` of a Boolean under language 1031 (errors/WcUnpinnedSingles.al:79-113, al-runner issue 6322 item B): `Ja` is
+//! `Evaluate` of a Boolean under language 1031 (corpus:"LT WC Unpinned Singles"/WC_Evaluate_Boolean_German, corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey, al-runner issue 6322 item B): `Ja` is
 //! true, `Nein` false, `Yes` and `vielleicht` raise the German evaluate error.
 
 use al_testkit::text;
@@ -22,7 +22,7 @@ codeunit 50487 C
 }
 "#;
 
-/// WcUnpinnedSingles.al:79-113 WC_Evaluate_Boolean_German.
+/// corpus:"LT WC Unpinned Singles"/WC_Evaluate_Boolean_German, corpus:"LT WC Unpinned Singles"/WC_Evaluate_RecordId_OptionKey WC_Evaluate_Boolean_German.
 #[test]
 fn german_boolean_words_and_the_german_error() {
     assert_eq!(

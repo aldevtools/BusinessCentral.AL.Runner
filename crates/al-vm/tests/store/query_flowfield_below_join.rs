@@ -1,7 +1,7 @@
 //! A filter() element and a filter on a column over a Lookup, Count or Exist FlowField of a left-outer-joined dataitem one level
 //! below the top dataitem's child: the joined rows are filtered by the value calculated per row, and a row without a match meets
 //! the filter with the field's default. Every expected row list is what real BC answered in the corpus:
-//! queries/flowfields-filters/QueryOuterFlowBelowJoin.al (codeunit 75097, al-runner issue 7401). The corpus cases also read
+//! corpus:"LT QOJ Outer Flow Below Join" (codeunit 75097, al-runner issue 7401). The corpus cases also read
 //! GetFilters, whose caption BC takes from another field (refused); these tests read the rows only.
 
 use al_builtins::native::Signal;
@@ -417,7 +417,7 @@ fn src() -> String {
 }
 
 /// InnerThenLeftOuter_FilterElements_NameFilters `no filter`, `name Alpha`, `name blank` and
-/// InnerThenLeftOuter_FilterElements_CountAndExistFilters `count 0` (QueryOuterFlowBelowJoin.al:648-668).
+/// InnerThenLeftOuter_FilterElements_CountAndExistFilters `count 0` (corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/InnerThenLeftOuter_FilterElements_CountAndExistFilters).
 #[test]
 fn a_filter_element_below_the_join_filters_the_joined_rows_by_the_value_per_row() {
     assert_eq!(
@@ -427,7 +427,7 @@ fn a_filter_element_below_the_join_filters_the_joined_rows_by_the_value_per_row(
 }
 
 /// LeftOuterThenLeftOuter_Columns_NameFilters `no filter`, `name blank` and _CountAndExistFilters `has customer false`
-/// (QueryOuterFlowBelowJoin.al:747-773), with the Line Count column left out.
+/// (corpus:"LT QOJ Outer Flow Below Join"/LeftOuterThenLeftOuter_Columns_CountAndExistFilters, corpus:"LT QOJ Outer Flow Below Join"/DefaultJoins_FilterElements_NameFilters, corpus:"LT QOJ Outer Flow Below Join"/DefaultJoins_FilterElements_CountAndExistFilters), with the Line Count column left out.
 #[test]
 fn a_filter_on_a_column_below_the_join_filters_the_joined_rows_by_the_value_per_row() {
     assert_eq!(

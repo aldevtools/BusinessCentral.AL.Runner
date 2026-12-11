@@ -99,17 +99,11 @@ impl Session {
     /// Whether app `app` has the app id of Microsoft's Base Application ([`al_ir::BASE_APPLICATION_APP_ID`]): a gate that
     /// reads a Base Application object by its id compares this too, so an object of the same id in another app is not it.
     pub(crate) fn of_base_application(&self, app: u32) -> bool {
-        self.app_has_id(app, al_ir::BASE_APPLICATION_APP_ID)
-    }
-
-    /// Whether app `app` has the app id of Microsoft's System Application ([`al_ir::SYSTEM_APPLICATION_APP_ID`]), as
-    /// [`Session::of_base_application`] for Base Application.
-    pub(crate) fn of_system_application(&self, app: u32) -> bool {
-        self.app_has_id(app, al_ir::SYSTEM_APPLICATION_APP_ID)
-    }
-
-    fn app_has_id(&self, app: u32, id: &str) -> bool {
-        (self.engine.program.apps.get(app as usize)).is_some_and(|a| a.id.eq_ignore_ascii_case(id))
+        self.engine
+            .program
+            .apps
+            .get(app as usize)
+            .is_some_and(|a| a.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
     }
 
     /// Subscriber `u` is outside Microsoft's apps ([`Session::of_microsoft_app`]), is static or bound now, and may write a

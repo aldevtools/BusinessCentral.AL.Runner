@@ -1,5 +1,5 @@
 //! The read-only temporary List of `pages::temp_list_refill` (al-runner issue 7419): the corpus pins one page
-//! (testpage/TempListExpressionRefill.al, page 66411), whose OnOpenPage and actions only refill Rec. A page whose OnOpenPage or
+//! (corpus:"TP TmpExpr Tests", page 66411), whose OnOpenPage and actions only refill Rec. A page whose OnOpenPage or
 //! action also sets a key, an order or a filter, moves to a row, or changes a row without a refill is not that page: an
 //! expression-bound control read after its action keeps the earlier refusal.
 
@@ -237,7 +237,7 @@ fn refused(routine: &str) {
     );
 }
 
-/// testpage/TempListExpressionRefill.al:313-319 (the action ThreeOther: the control reads the row the refill left Rec on).
+/// corpus:"TP TmpExpr Tests"/OpenView_ThreeOtherRows_FilterAndFirst (the action ThreeOther: the control reads the row the refill left Rec on).
 #[test]
 fn the_pinned_page_serves_the_control_after_a_refill() {
     assert_eq!(text(run_in(SRC, "C", "Pinned")), "L:m3");

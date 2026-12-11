@@ -1,0 +1,14 @@
+{
+  "id": "6c2f4a10-1044-4d2e-9a7b-000000010441",
+  "name": "Neighbors DeleteAll cursor",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 70800,
+      "to": 70819
+    }
+  ]
+}

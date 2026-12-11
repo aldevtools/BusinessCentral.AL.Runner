@@ -1,6 +1,6 @@
 //! A page whose property says `Editable = false`: every control reads Editable() = No, a control over a global variable
 //! too, also one with its own `Editable = true` and one in a group outside the repeater; on a List and a Card, opened for
-//! edit or for view (corpus testpage/RmReadOnlyPageVarControl.al:146-:277, al-runner issue 5755).
+//! edit or for view (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal, al-runner issue 5755).
 //! A page of another type is not pinned.
 
 use al_testkit::{run_in, text};

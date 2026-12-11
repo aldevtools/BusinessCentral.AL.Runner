@@ -2,7 +2,7 @@
 //! the globals they set read back through the variable; a second call, and a bare `RunModal()` inside OnPreReport of the running
 //! instance, raise ObjectHasAlreadyBeenRun (the run goes on). The bare `RequestOptionsPage.Caption` reads the request page's
 //! Caption, and back what was set, also inside a later run (corpus master ac3499d6,
-//! reports/runtime/Y40BareReportRun.al:214-377, BC 27.5/28.5/29.0).
+//! corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InProcedure_RowsExist, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InProcedure_NoRows, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable, corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_AfterVariableSetTableView, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_WithRequestPage, corpus:"LT Y40 BRR Tests"/MaskCounts, corpus:"LT Y40 BRR Tests"/TryOptionsCaption, corpus:"LT Y40 BRR Tests"/TrySetOptionsCaption, corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption, corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_InsidePreReport, BC 27.5/28.5/29.0).
 
 use al_testkit::{Built, text};
 

@@ -1,5 +1,5 @@
 //! al-runner issue 8592: Field.RelationFieldNo of a TableRelation that names a table and no field, for a source field inside
-//! its own primary key in the shapes corpus PR 1688 measured (FieldRelationFieldNo.al, the five tests at the end of codeunit
+//! its own primary key in the shapes corpus PR 1688 measured (corpus:"RFN Relation Field No Tests", the five tests at the end of codeunit
 //! 75930): 0 through the assumption `relation-field-no-key-shapes`, a flagged pass. The shapes next to them keep main's
 //! refusal; a NotBlank field in a shape of corpus PR 1546 keeps main's answer through the assumption.
 //! A source table keyed by one Integer field, in the shapes corpus PR 1745 measured (FieldRelationFieldNoIntKeySource.al,

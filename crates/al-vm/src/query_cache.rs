@@ -44,6 +44,11 @@
 //! is refused. The cache keeps no notes at all in a program whose own apps run no page background task
 //! (`Session::query_cache_on`). Every other read keeps reading the rows as they are, as on main.
 //!
+//! A row that a first read (the test session's, or the worker's own) found missing stays "missing" for a worker, on every page type
+//! the cells ran, while no commit wrote that row, whatever commits of other rows of the table came since: an uncommitted insert of
+//! the row is not seen, a committed one is (`Holds::Absent`; corpus PR 2017, BgCacheTG M.al:55-:139, BgCacheW M.al:115, the
+//! BgCacheS* and BgCacheK* files; assumption `bg-task-missing-row-read`). A Truncate or Rename commit still refuses.
+//!
 //! Unpinned answers run through assumption `background-task-query-cache`. Entry points:
 //! `cached_get`, `cached_find`, `cached_count` (called from `records/op_inner.rs`),
 //! `cached_calc_fields`, `cached_calc_sums` (called from `flowfields.rs`), `mark_al_record_read`
@@ -169,15 +174,21 @@ struct Committed {
     bulk: [u64; 3],
     writes: u64,
     selects: u64,
+    /// How many commits carried a Rename (or a write told apart from none) of a row of the table.
+    renames: u64,
 }
 
 /// Whether an entry taken at `then` still holds `now`.
 #[derive(PartialEq)]
 enum Holds {
     Yes,
+    /// No committed row then or now, no commit wrote this row (`writes`) nor ended it by SelectLatestVersion (`selects`), and a
+    /// commit of another row of the table changed the stamp: an entry that answered "missing" holds as `Yes` does (corpus PR
+    /// 2017, assumption `bg-task-missing-row-read`; the caller marks the run). Any other answer of such an entry is `Unknown`.
+    Absent,
     No,
-    /// No committed row then or now, and a commit wrote the table since: whether a commit wrote this row in between (an
-    /// insert, then a delete) is not known; or a commit of a bulk write whose effect on the target is not measured.
+    /// A commit of a bulk write whose effect on the target is not measured (a Truncate; a ModifyAll or DeleteAll that the target
+    /// keeps the entry through), or of a Rename of the table.
     Unknown,
 }
 
@@ -203,6 +214,8 @@ fn holds(then: Committed, now: Committed, bulk_ends: impl Fn(usize) -> Option<bo
         Holds::Unknown
     } else if then.stamp == now.stamp || now.version.is_some() {
         Holds::Yes
+    } else if (then.version, now.version) == (None, None) && then.bulk == now.bulk && then.renames == now.renames {
+        Holds::Absent
     } else {
         Holds::Unknown
     }
@@ -349,6 +362,8 @@ pub(crate) struct QueryCache {
     measured_truncates: HashMap<u32, u64>,
     /// The commits that wrote a row by Insert, Modify or Delete, by row (`Session::note_commit_for_query_cache`).
     row_commits: Entries<u64>,
+    /// The commits that carried a Rename, or a write that is not told apart (`TxWriteKind::Other`), by table.
+    rename_commits: HashMap<u32, u64>,
     /// A worker's SelectLatestVersion calls without a table, and with one, by table (`Session::note_select_latest_version`).
     selects_all: u64,
     selects: HashMap<u32, u64>,
@@ -628,6 +643,7 @@ impl Session {
         let cache = &mut self.pages.query_cache;
         let mut tables: HashMap<(u32, BulkWrite), bool> = HashMap::new();
         let mut rows: Entries<()> = Entries::default();
+        let mut renamed: std::collections::HashSet<u32> = Default::default();
         for w in &self.tx.open.writes {
             let kind = match w.kind {
                 K::ModifyAll => BulkWrite::ModifyAll,
@@ -645,7 +661,10 @@ impl Session {
                     }
                     continue;
                 }
-                _ => continue,
+                K::Rename | K::Other => {
+                    renamed.insert(w.table);
+                    continue;
+                }
             };
             // The four Truncate cells call Record.Truncate() with no record filter and no MarkedOnly
             // (BgTaskCacheEdges.al:883 for :958, and :1142-:1144 for :1178-:1190).
@@ -660,6 +679,9 @@ impl Session {
                 .entry((w.table, kind))
                 .and_modify(|all| *all &= measured)
                 .or_insert(measured);
+        }
+        for table in renamed {
+            *cache.rename_commits.entry(table).or_default() += 1;
         }
         for ((table, kind), measured) in tables {
             *cache.bulk_commits.entry((table, kind)).or_default() += 1;
@@ -920,6 +942,7 @@ impl Session {
                 .copied()
                 .unwrap_or(0),
             selects,
+            renames: cache.rename_commits.get(&t.object).copied().unwrap_or(0),
         })
     }
 
@@ -1260,31 +1283,50 @@ impl Session {
             return self.test_row_read(rec, cx, t, &at, now, fresh);
         }
         let cache = &self.pages.query_cache;
-        let answer = match cache
-            .rows
-            .get(&at)
-            .map(|(then, row)| (holds(*then, now, |k| self.bulk_ends(k)), row))
-        {
+        let in_worker = |then: Committed| holds(then, now, |k| self.bulk_ends(k));
+        // An answer served through an `Absent` entry keeps the entry as it was, so that every later read of it is served and
+        // marked the same (assumption `bg-task-missing-row-read`).
+        let mut keep_entry = false;
+        let answer = match cache.rows.get(&at).map(|(then, row)| (in_worker(*then), row)) {
             Some((Holds::Yes, row)) => row.clone(),
-            Some((Holds::Unknown, row)) if !same_row(row, &fresh) => return unsupported(Self::UNKNOWN_ROW),
-            _ => match cache
-                .test_rows
-                .get(&at)
-                .map(|then| holds(*then, now, |k| self.bulk_ends(k)))
-            {
+            // A first read of a missing row (the worker's own) answers "missing" after a commit of another row of the table
+            // (BgCacheW M.al:115, BgCacheTG M.al:55-:139 of corpus PR 2017: the committed changes of the table are seen, an
+            // uncommitted insert of the row is not).
+            // Where the table reads the row missing too, main answered the same, clean: that stays.
+            // Main refused it when the table holds the row or the test session's entry of the row was `Unknown` too.
+            Some((Holds::Absent, None)) => {
+                keep_entry = true;
+                if fresh.is_some() || cache.test_rows.get(&at).map(|then| in_worker(*then)) == Some(Holds::Absent) {
+                    assume(Assumption::BgTaskMissingRowRead);
+                }
+                None
+            }
+            Some((Holds::Unknown | Holds::Absent, row)) if !same_row(row, &fresh) => {
+                return unsupported(Self::UNKNOWN_ROW);
+            }
+            _ => match cache.test_rows.get(&at).map(|then| in_worker(*then)) {
                 Some(Holds::Yes) => self.store_for(rec)?.committed_get(cx, t, pk),
+                // The test session read the row missing; a commit of another row of the table since changes no answer
+                // (BgCacheTG M.al:55-:139, BgCacheTF M.al, corpus PR 2017).
+                Some(Holds::Absent) => {
+                    keep_entry = true;
+                    assume(Assumption::BgTaskMissingRowRead);
+                    self.store_for(rec)?.committed_get(cx, t, pk)
+                }
                 Some(Holds::Unknown) => return unsupported(Self::UNKNOWN_ROW),
                 _ => fresh.clone(),
             },
         };
-        self.pages.query_cache.rows.insert(&at, (now, answer.clone()));
+        if !keep_entry {
+            self.pages.query_cache.rows.insert(&at, (now, answer.clone()));
+        }
         self.answered(t, Some(&at), &answer, &fresh);
         Ok(answer)
     }
 
     const UNKNOWN_ROW: &str = "a page background task's read of a row whose query cache entry a later commit of the table may \
-                               have ended (a commit of a ModifyAll, DeleteAll or Truncate, or of the table when no commit held \
-                               the row; not measured)";
+                               have ended (a commit of a Truncate, a Rename or a ModifyAll or \
+                               DeleteAll on a build whose rule is not measured; not measured)";
 
     /// The test session's own read of a row: it notes the row while the session has not written the table since its last
     /// commit (:500, :541, :938), and is refused where a worker's entry answers otherwise than the table (:983, not modelled).

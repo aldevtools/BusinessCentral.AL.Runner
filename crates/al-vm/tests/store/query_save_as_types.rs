@@ -1,6 +1,6 @@
 //! `Query.SaveAsXml` and `Query.SaveAsJson` of a query with Text, Decimal, Date and Boolean columns, and the static
-//! `Query.SaveAsXml(Number, OutStream)` of a query. Pinned by queries/read-lifecycle/QuerySaveAs.al:105-163 (raw bytes) and
-//! reports/request-page/P105QryXmlContentSM.al:41-150 (the whole text, static form included).
+//! `Query.SaveAsXml(Number, OutStream)` of a query. Pinned by corpus:"LT P160 Query SaveAs"/ObserveStream, corpus:"LT P160 Query SaveAs"/SaveAsXml_RawBytes, corpus:"LT P160 Query SaveAs"/SaveAsJson_RawBytes, corpus:"LT P160 Query SaveAs"/SaveAs_NoRows_RawBytes (raw bytes) and
+//! corpus:"LT SM QryXml Content" (the whole text, static form included).
 
 const SRC: &str = r#"
 table 71921 "QRow"
@@ -131,15 +131,15 @@ codeunit 50100 C
 }
 "#;
 
-/// The text QuerySaveAs.al:118-120 pins (its `xml text 2`), lines joined with `|` as `Observe` reads them.
+/// The text corpus:"LT P160 Query SaveAs"/SaveAsXml_RawBytes pins (its `xml text 2`), lines joined with `|` as `Observe` reads them.
 const XML_TAIL: &str = "                <xs:element name=\"D\" msdata:DateTimeMode=\"Local\" type=\"xs:dateTime\" minOccurs=\"0\" />|                <xs:element name=\"Flag\" type=\"xs:boolean\" minOccurs=\"0\" />|              </xs:sequence>|            </xs:complexType>|          </xs:element>|        </xs:choice>|      </xs:complexType>|    </xs:element>|  </xs:schema>|  <Result>|    <Id>1</Id>|    <Name>a,b \"q\" &lt;x&gt;&amp;y</Name>|    <Amt>12.5</Amt>|    <D>2024-03-05T00:00:00+00:00</D>|    <Flag>true</Flag>|  </Result>|  <Result>|    <Id>2</Id>|    <Name />|    <Amt>0</Amt>|    <Flag>false</Flag>|  </Result>|</DataSet>|";
 
 #[test]
 fn save_as_xml_writes_a_dot_net_data_set_of_text_decimal_date_and_boolean_columns() {
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", "Xml"));
-    // QuerySaveAs.al:116-119: 1330 bytes, a byte order mark (0xEF first), 34 line ends.
+    // corpus:"LT P160 Query SaveAs"/SaveAsXml_RawBytes: 1330 bytes, a byte order mark (0xEF first), 34 line ends.
     assert!(got.starts_with("1330/239/34/"), "{got}");
-    // P105QryXmlContentSM.al:54: the head of the file, `msdata:Locale=""`, a Text column is xs:string, a Decimal xs:decimal.
+    // corpus:"LT SM QryXml Content"/SaveAsXml_Default_Content: the head of the file, `msdata:Locale=""`, a Text column is xs:string, a Decimal xs:decimal.
     assert!(
         got.contains("|                <xs:element name=\"Name\" type=\"xs:string\" minOccurs=\"0\" />|                <xs:element name=\"Amt\" type=\"xs:decimal\" minOccurs=\"0\" />|"),
         "{got}"
@@ -149,7 +149,7 @@ fn save_as_xml_writes_a_dot_net_data_set_of_text_decimal_date_and_boolean_column
 
 #[test]
 fn the_static_save_as_xml_of_a_query_writes_the_same_file() {
-    // P105QryXmlContentSM.al:115-131 SaveAsXml_Static_Content: Yes and the file of the instance call.
+    // corpus:"LT SM QryXml Content"/SaveAsXml_Static_Content SaveAsXml_Static_Content: Yes and the file of the instance call.
     let instance = al_testkit::text(al_testkit::run_in(SRC, "C", "Xml"));
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", "XmlStatic"));
     assert_eq!(got, format!("Yes/{instance}"));
@@ -157,7 +157,7 @@ fn the_static_save_as_xml_of_a_query_writes_the_same_file() {
 
 #[test]
 fn save_as_json_writes_text_decimal_date_and_boolean_columns() {
-    // QuerySaveAs.al:150-155.
+    // corpus:"LT P160 Query SaveAs"/SaveAsJson_RawBytes.
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", "Json"));
     assert_eq!(
         got,

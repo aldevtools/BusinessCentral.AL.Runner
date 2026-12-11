@@ -761,6 +761,8 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
+    pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -811,8 +813,15 @@ pub struct PageState {
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
     pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
+    /// The last of `tree_calls` runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`.
+    pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
+    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
+    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
+    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
+    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -821,6 +830,9 @@ pub struct PageState {
     /// The calls the test made on this part since its own `Filter.SetFilter` read its rows again while the refresh of its own
     /// `CurrPage.Update` waits (`part_update_left_view.rs`).
     pub left_view_test_filter: crate::pages::part_update_left_view::TestFilterReread,
+    /// The host step that ran when the part's own `CurrPage.Update` left its view (`RefreshRequest::update_left_view`;
+    /// `part_update_left_view.rs` `note_part_update_left_view`).
+    pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank
@@ -1253,12 +1265,24 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
     /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
     pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
         self.caught_by_trap
             && !self.modal
             && self.trapped_run == Some(super::page_run_close::PageRunCall::VariableAfterSetTableViewAndSetRecord)
+    }
+
+    /// The page is the static `Page.Run(Id, Rec)` caught by `TestPage.Trap` (`PageRunCall::StaticWithRecord`), not modal.
+    pub(crate) fn trapped_static_run_with_record(&self) -> bool {
+        self.caught_by_trap
+            && !self.modal
+            && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
     }
 
     /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
@@ -1272,9 +1296,12 @@ impl PageState {
         let trapped =
             self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord);
         let run = !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record());
-        let modal =
-            self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static;
-        self.still_as_opened() && (test_open || trapped || run || modal)
+        self.still_as_opened() && (test_open || trapped || run || self.static_run_modal_with_record())
+    }
+
+    /// The page is the static `Page.RunModal(Id, Rec)`, called as a statement, answered by a ModalPageHandler.
+    pub(crate) fn static_run_modal_with_record(&self) -> bool {
+        self.modal && !self.caught_by_trap && self.static_run_record_only && self.modal_run == ModalRun::Static
     }
 
     /// The page is open as it opened: no Edit or View action switched its mode since the open, and it is not, and never was,
@@ -1424,12 +1451,16 @@ impl PageState {
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;
+        self.tree_call_running = false;
         self.tree_gap = Default::default();
+        self.tree_call_kinds = Vec::new();
+        self.tree_calls_eventful = false;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
+        self.left_view_asked_by = Default::default();
         self.part_kept_view = Default::default();
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;

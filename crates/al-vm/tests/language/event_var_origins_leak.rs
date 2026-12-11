@@ -1,7 +1,7 @@
 //! A publisher call whose `var` argument names a global of the caller, and that fails before the event is raised (here at
 //! the call-depth limit inside `asserterror`), does not hand that global to the next event (al-runner issue 7615). The next
 //! event's subscribers get that event's own arguments: an `OnAfterInsertEvent` subscriber sees the inserted record. The
-//! recursion error itself is pinned in codeunits/call-depth/CallDepthDirectAndEvent.al:101-137; that a table event's
+//! recursion error itself is pinned in corpus:"LT SH Event Recursion Tests"/Recursion_ThroughAnIntegrationEvent_ErrorCodeAndText, corpus:"LT SH Event Recursion Tests"/Recursion_ModifyInOnAfterModifyEvent_ErrorCodeAndText; that a table event's
 //! subscriber receives the record being inserted is pinned throughout the corpus (events/).
 
 const SRC: &str = "

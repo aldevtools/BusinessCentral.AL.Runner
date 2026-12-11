@@ -1,7 +1,7 @@
 //! TestPage.Close() reports CloseAction OK on a NavigatePage (temporary or real source, after a footer action, opened with
 //! OpenView), a CardPart and a ListPart, and Cancel on a StandardDialog and a ConfirmationDialog; the dialogs' OK/Cancel and
 //! Yes/No actions report their own name (corpus branch al-runtime-rs-staging-y65,
-//! testpage/lifecycle/Y65ClosePageTypes.al:505-626; al-runner issue 6670; assumption
+//! corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate, corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate_AfterFooterAction, corpus:"LT Y65 QC Page Types"/Y65_Close_Navigate_OpenView, corpus:"LT Y65 QC Page Types"/Y65_Close_NavigateRealTable, corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog, corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog_OK, corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog_Cancel, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog_Yes, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog_No; al-runner issue 6670; assumption
 //! close-action-ok-navigate-and-parts until that file is on the pinned corpus).
 
 use al_testkit::{run_in, text};
@@ -94,7 +94,7 @@ fn close_of_a_card_part_and_a_list_part_reports_ok() {
 
 #[test]
 fn the_dialogs_keep_cancel_on_close_and_report_their_actions() {
-    // Y65ClosePageTypes.al:558-634.
+    // corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog, corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog_OK, corpus:"LT Y65 QC Page Types"/Y65_Close_StandardDialog_Cancel, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog_Yes, corpus:"LT Y65 QC Page Types"/Y65_Close_ConfirmationDialog_No.
     assert_eq!(log("Std"), "qc Cancel;");
     assert_eq!(log("StdOK"), "qc OK;");
     assert_eq!(log("StdCancel"), "qc Cancel;");

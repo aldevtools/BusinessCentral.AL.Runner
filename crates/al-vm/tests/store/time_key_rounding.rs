@@ -148,7 +148,7 @@ fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
     al_testkit::run_in(SRC, "TK", routine)
 }
 
-// P130DateFilters.al:603-623.
+// corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete.
 #[test]
 fn a_time_key_with_milliseconds_is_stored_rounded_and_found_by_get() {
     assert_eq!(
@@ -160,7 +160,7 @@ fn a_time_key_with_milliseconds_is_stored_rounded_and_found_by_get() {
     );
 }
 
-// P130DateFilters.al:610-613.
+// corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet.
 #[test]
 fn a_plain_duplicate_insert_fails_at_the_next_read() {
     assert_eq!(
@@ -169,7 +169,7 @@ fn a_plain_duplicate_insert_fails_at_the_next_read() {
     );
 }
 
-// P130DateFilters.al:651-658.
+// corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete.
 #[test]
 fn modify_rename_and_delete_work_through_the_unrounded_key() {
     assert_eq!(

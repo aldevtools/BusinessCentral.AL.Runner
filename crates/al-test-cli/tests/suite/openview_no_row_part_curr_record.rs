@@ -1,5 +1,5 @@
 //! A Document host opened for view on no row, with a part: the part runs OnNewRecord once on the blank row. Whether and when
-//! it runs OnAfterGetCurrRecord is pinned by corpus pages/parts/PartLineBeforeHostKey.al:1813
+//! it runs OnAfterGetCurrRecord is pinned by corpus:"LT DL Tests"/QH_OpenView_NoRow_TraceHost
 //! QH_OpenView_NoRow_TraceHost (`CP.OnAfterGetCurrRecord:/0` after `CP.OnNewRecord`) and the runtime runs it.
 
 use al_test_cli::report::Outcome;
@@ -166,7 +166,7 @@ codeunit 62944 T
     (r, log)
 }
 
-// pages/parts/PartListPlusHostNoRow.al:288 and :336 (issue 6953):
+// corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartTriggers, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_HiddenPart (issue 6953):
 // ListPlusHost_OpenView_NoRow_PartTriggers `[H.OnOpenPage | LP.OnNewRecord: below=Yes | LP.OnAfterGetCurrRecord:/0 New-line
 // marker]`, _PartInGroup the same, _HiddenPart `[H.OnOpenPage]`.
 const VISIBLE_PART: &str = "H.OnOpenPage|LP.OnNewRecord: below=Yes|LP.OnAfterGetCurrRecord:/0 New-line marker|";

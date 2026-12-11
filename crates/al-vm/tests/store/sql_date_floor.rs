@@ -1,4 +1,4 @@
-//! A Date or DateTime in the year 1753 written to a database table (al-runner issue 8006, record/filters/SqlDateFloor1753.al). The pinned Insert cells stay clean (record/filters/P130DateFilters.al:255-293).
+//! A Date or DateTime in the year 1753 written to a database table (al-runner issue 8006, corpus:"LT SD Floor 1753"). The pinned Insert cells stay clean (corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert).
 
 use al_builtins::assumptions::{clear_hits, take_hits};
 use al_builtins::native::Signal;
@@ -656,7 +656,7 @@ fn bad(stage: &str, value: &str, field: &str) -> String {
     )
 }
 
-// al-runner issue 8006: the Insert fails as the pinned values do, at the next access (P130DateFilters.al:255-275).
+// al-runner issue 8006: the Insert fails as the pinned values do, at the next access (corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert).
 #[test]
 fn an_insert_of_a_1753_date_fails_at_the_next_access() {
     assert_eq!(
@@ -681,7 +681,7 @@ fn an_insert_of_a_1753_date_fails_at_the_next_access() {
     );
 }
 
-// The values P130DateFilters.al:255-293 pins stay clean passes.
+// The values corpus:"LT P130 Date Filters"/StoreDates, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert pins stay clean passes.
 #[test]
 fn the_pinned_insert_values_stay_clean() {
     assert_eq!(
@@ -774,7 +774,7 @@ fn raised(routine: &str, args: Vec<Value>, value: &str, field: &str, table: &str
     );
 }
 
-// Corpus PR 1398 (SqlDateFloor1753.al) measured the cells main refused: a closing date and one-digit hours on Insert
+// Corpus PR 1398 (corpus:"LT SD Floor 1753") measured the cells main refused: a closing date and one-digit hours on Insert
 // (Insert_Date_1753_1, Insert_DateTime_MorningHours_1, Insert_DateTime_AfternoonHours_1, Insert_DateTime_RoundingEdge_1), the
 // Modify result used, with a table trigger, of the DateTime 1752-12-31 12:00, in a Blob table (Modify_Date_Forms_1,
 // Trigger_Date_1, Modify_DateTime_RoundingEdge_2, Blob_Date_1) and ModifyAll (ModifyAll_Forms_1).
@@ -1170,7 +1170,7 @@ fn a_failed_modify_restores_the_buffer_stamp() {
     assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
 }
 
-// Shapes record/filters/SqlDateFloor1753.al does not measure refuse (they ran flagged before the probe was pinned): the days
+// Shapes corpus:"LT SD Floor 1753" does not measure refuse (they ran flagged before the probe was pinned): the days
 // and minutes between the measured values before 1753 (1700-01-01, 1700-01-01 12:00, 1752-12-31 23:59), a row with two
 // values their columns cannot hold, and a record that still lives where the error of its failed Rename is caught.
 #[test]

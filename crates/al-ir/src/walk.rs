@@ -1120,6 +1120,7 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
             auto_replace: _,
             use_temporary: _,
             min_zero: _,
+            min_once: _,
             max_unbounded: _,
             width: _,
             ns_prefix: _,

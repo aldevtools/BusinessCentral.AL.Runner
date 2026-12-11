@@ -198,7 +198,7 @@ fn issue_8284_reporter_repro_hands_the_validate_xrec_through_a_subscriber_and_a_
     }
 }
 
-/// The cells of record/validate/XRecTableProcThroughSubscriber.al (pinned at corpus 8fcde9a6; measured on a local Business Central
+/// The cells of corpus:"XRS Tests" (pinned at corpus 8fcde9a6; measured on a local Business Central
 /// container) and their neighbors. Each test validates a record whose stored row holds 0/OLD/I1 and whose variable holds
 /// 0/NEW/I1 (Mode ordinal/Series/"Item No."), and checks the log of xRecs against what BC logged; a neighbor that is not
 /// measured refuses a read of xRec.
@@ -892,7 +892,7 @@ codeunit 50207 "XS Tests"
 /// The refusal reason of a read of the running call's xRec in a shape no corpus cell measured.
 const XREC_REFUSED: &str = "xRec in a table procedure called through other code";
 /// The refusal reason of a change to the xRec a procedure shares under a Validate the table's own code nested: BC shows it
-/// to both triggers (record/validate/XRecTableProcThroughSubscriber.al:750, :1070), the runner keeps the outer trigger's
+/// to both triggers (corpus:"XRS Tests"/Subscriber_ExtProcAssignsXRec_Nested_TriggersReadAfter, corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec), the runner keeps the outer trigger's
 /// apart.
 const ASSIGN_REFUSED: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber";
 

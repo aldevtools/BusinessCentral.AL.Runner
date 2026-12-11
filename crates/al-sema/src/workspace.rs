@@ -291,10 +291,12 @@ pub struct Workspace {
     lazy_text: Vec<OnceLock<String>>,
     /// See [`Workspace::loaded_files`].
     loaded_files: usize,
-    /// Whether every table has the four user-name system FlowFields (`members::USER_NAME_FIELDS`): the target is BC 29 or
-    /// later. The default is the corpus symbol of the gate's BC major (`BC<major>PLUS`); a compile with a target sets it from the target's runtime
-    /// ([`Workspace::set_user_name_fields_for`]).
-    user_name_fields: bool,
+    /// The BC major the compile targets: the run target's ([`Workspace::set_bc_major`], which every compile with a
+    /// target calls), else the highest `BC<major>PLUS` of the `symbols` the load was given, else none. Only a compile
+    /// without a target reads the symbols: al-test-cli's must-not-compile check and the unit tests pass
+    /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
+    /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
+    bc_major: Option<u16>,
     /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
     /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
     internals_granted: Vec<String>,
@@ -330,13 +332,18 @@ impl Workspace {
 
     /// Whether every table has the user-name system FlowFields (SystemCreatedByUserName and the others, BC 29 and later).
     pub fn user_name_fields(&self) -> bool {
-        self.user_name_fields
+        self.bc_major.is_some_and(|m| m >= USER_NAME_FIELDS_GATE.since_bc())
     }
 
-    /// Sets [`Workspace::user_name_fields`] from the run target's BC major; `None` (no target) keeps the default.
-    pub fn set_user_name_fields_for(&mut self, bc_major: Option<u16>) {
-        if let Some(m) = bc_major {
-            self.user_name_fields = m >= USER_NAME_FIELDS_GATE.since_bc();
+    /// The BC major the compile targets, if known (see the field).
+    pub fn bc_major(&self) -> Option<u16> {
+        self.bc_major
+    }
+
+    /// Sets [`Workspace::bc_major`] to the run target's; `None` (no target) keeps the one of the load's symbols.
+    pub fn set_bc_major(&mut self, bc_major: Option<u16>) {
+        if bc_major.is_some() {
+            self.bc_major = bc_major;
         }
     }
 
@@ -472,7 +479,7 @@ impl Workspace {
             loaders,
             lazy_text: Vec::new(),
             loaded_files: 0,
-            user_name_fields: symbols.contains(&format!("BC{}PLUS", USER_NAME_FIELDS_GATE.since_bc())),
+            bc_major: al_version::corpus_symbols_major(symbols),
             internals_granted: Vec::new(),
             propagate_dependencies: Vec::new(),
             implied: Default::default(),
@@ -903,7 +910,7 @@ impl Workspace {
 
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
-    /// codeunits/TestInterfaceRuntimeContracts.al: `Probe IBar extends Probe IFoo` (:19) for one base; two or more bases
+    /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
     /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
@@ -960,6 +967,16 @@ impl Workspace {
     /// The object `i` extends, if it is an extension and the target is in the workspace.
     pub fn extension_target(&self, i: usize) -> Option<usize> {
         self.ext_target[i]
+    }
+
+    /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
+    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    pub fn base_page(&self, i: usize) -> Option<usize> {
+        if self.objects[i].kind == ObjKind::PageExtension {
+            return self.extension_target(i);
+        }
+        let parts = self.object_ast(i).customizes_parts()?;
+        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
     }
 
     /// The extensions of object `i`, in object order.
@@ -1323,7 +1340,7 @@ impl Workspace {
     /// alias `C` declared in namespace `A.B`, never a .NET full type name (Microsoft's System
     /// Application declares `type("System.DateTime"; "DateTime")` in `namespace System;` and its AFS
     /// Format Helper `DotNet System.DateTime`; al-runner issue 6488, corpus writer Y20,
-    /// al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al, must-not-compile 2357, 2358).
+    /// corpus:"LT Y20 DotNet Full Type Name", must-not-compile 2357, 2358).
     pub fn resolve_dotnet(&self, file: usize, alias: &str) -> Option<usize> {
         let app = self.files[file].app;
         let (namespace, name) = match alias.rsplit_once(crate::types::QUAL_SEP) {
@@ -1532,7 +1549,7 @@ impl Workspace {
     /// when no tier above it could hold a Base Application object of that name. That is the
     /// file's own namespace; the `using`s when the file has no namespace of its own; the global
     /// namespace when it has neither. Anything else is `Missing`, never a guess (corpus fieldref/
-    /// TestRelationTargetNamespaceScope.al and TestRelationOwnNamespaceDependency.al: an
+    /// corpus:"Test Relation Target NS Scope" and corpus:"Test Relation Own NS Dep": an
     /// imported or global workspace table must not stand in for a Base Application one).
     pub fn resolve_ref_certain(&self, file: usize, kind: ObjKind, parts: &[String]) -> Resolution {
         self.resolve_in_scope(file, kind, parts, Tiers::Certain, true)
@@ -1551,12 +1568,12 @@ impl Workspace {
 
     /// A `TableRelation` target. The file of a dependency app resolves it among the apps that app
     /// saw (`visible`), as BC fixed it when the app compiled: a same-named table of a dependent app
-    /// is not a candidate (corpus recordref-fieldref/fieldref/TestRelationTargetNameCollision.al). The file of a
+    /// is not a candidate (corpus:"Test Relation Name Collision"). The file of a
     /// workspace app resolves it the same way when no app it could see is absent: when it sees Base Application, or
     /// when every app it could see is loaded ([`no_app_absent`](Self::no_app_absent)). The name then means what it
-    /// means to the compiler: its own namespace, its usings (TestRelationTargetNamespaceScope.al:235, a table of the app
+    /// means to the compiler: its own namespace, its usings (corpus:"Test Relation Target NS Scope"/RelationScope_Third_RelationAnswersTheLocalTableThroughUsing, a table of the app
     /// reached through a using), the global namespace, and a unique match in any namespace only from a file without a
-    /// namespace (types/PZMisc.al:27, :31 `Field."No."` and metadata/CmInstallObjects.al:217 `AllObj."Object ID"`, a
+    /// namespace (corpus:table:"PZ Rel Row" `Field."No."` and corpus:table:"LT Y64 Install Setup" `AllObj."Object ID"`, a
     /// platform table named from a file without namespace or using). A file with a namespace does not reach a table of
     /// another namespace without a using (must-not-compile 2081-namespace-record-integer-without-using.al, AL0185).
     /// Otherwise it resolves as `resolve_ref_certain` does.

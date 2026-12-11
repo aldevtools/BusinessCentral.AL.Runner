@@ -1,7 +1,7 @@
 //! A Code field with `SQLDataType = Integer`, `BigInteger` or `Variant` in the primary key or a secondary key: the order,
 //! the filters and the values an Insert takes. Pinned by the corpus writer's probe (not in the corpus pin yet: needs corpus
-//! bump) tests/al-language/record/system-fields/ Y82PkTests.al (`Pk*_NumericOrder`, `Pk*_FilterLetters_*`,
-//! `Pk*_Blank`, `Pk*_Mixed`), Y82InsertTests.al (`Pk*_Insert_*`, `SecF*_Insert_*`), Y82SecTests.al (`Sec*_NumericOrder`).
+//! bump) tests/al-language/record/system-fields/ corpus:"LT Y82 Pk Tests" (`Pk*_NumericOrder`, `Pk*_FilterLetters_*`,
+//! `Pk*_Blank`, `Pk*_Mixed`), corpus:"LT Y82 Insert Tests" (`Pk*_Insert_*`, `SecF*_Insert_*`), corpus:"LT Y82 Sec Tests" (`Sec*_NumericOrder`).
 
 use al_builtins::value::Value;
 use al_testkit::text;
@@ -205,7 +205,7 @@ const BIG: i32 = 69962;
 const VNT: i32 = 69963;
 const VAR: i32 = 69960;
 
-// Y82PkTests.al:15-54 (PkVar_NumericOrder), :245-284 (PkInt_NumericOrder), :475-514 (PkBig), :705-744 (PkVnt): the rows 10, 9, 2,
+// corpus:"LT Y82 Pk Tests"/PkVar_NumericOrder (PkVar_NumericOrder), corpus:"LT Y82 Pk Tests"/PkInt_NumericOrder (PkInt_NumericOrder), corpus:"LT Y82 Pk Tests"/PkBig_NumericOrder (PkBig), corpus:"LT Y82 Pk Tests"/PkVnt_NumericOrder (PkVnt): the rows 10, 9, 2,
 // 1, 100, 20 by the primary key.
 #[test]
 fn a_primary_key_of_a_number_stored_code_field_sorts_and_filters_by_number() {
@@ -246,7 +246,7 @@ fn a_varchar_primary_key_keeps_the_text_order() {
     assert_eq!(on(&mut b, "DumpRange", vec![i(VAR), i(1), t("2"), t("10")]), "(none)");
 }
 
-// PkInt_FilterLetters_Range/_Text/_Mixed/_Count (Y82PkTests.al:354-404), PkInt_Lowercase (:335-352): letters in a filter find no row.
+// PkInt_FilterLetters_Range/_Text/_Mixed/_Count (corpus:"LT Y82 Pk Tests"/PkInt_FilterLetters_Range, corpus:"LT Y82 Pk Tests"/PkInt_FilterLetters_Text, corpus:"LT Y82 Pk Tests"/PkInt_FilterLetters_Mixed, corpus:"LT Y82 Pk Tests"/PkInt_FilterLetters_Count), PkInt_Lowercase (corpus:"LT Y82 Pk Tests"/PkInt_Lowercase): letters in a filter find no row.
 #[test]
 fn a_filter_of_letters_on_a_number_stored_key_finds_no_row_and_no_error() {
     for table in [INT, BIG, VNT] {
@@ -275,7 +275,7 @@ fn a_filter_of_letters_on_a_number_stored_key_finds_no_row_and_no_error() {
     }
 }
 
-// Y82SecTests.al SecFInt_NumericOrder and the BigInteger and Variant ones: a secondary key sorts by number too.
+// corpus:"LT Y82 Sec Tests" SecFInt_NumericOrder and the BigInteger and Variant ones: a secondary key sorts by number too.
 #[test]
 fn a_secondary_key_of_a_number_stored_code_field_sorts_by_number() {
     for field in [3, 4, 5] {
@@ -304,7 +304,7 @@ fn invalid(table: &str, key: &str, value: &str, code_name: &str, number: &str) -
     )
 }
 
-// Y82InsertTests.al PkInt_Insert_* (:15-169) and PkBig_Insert_* (:171-325).
+// corpus:"LT Y82 Insert Tests" PkInt_Insert_* (corpus:"LT Y82 Insert Tests"/PkInt_Insert_Abc, corpus:"LT Y82 Insert Tests"/PkInt_Insert_LeadingZeros, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Zero, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Negative, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Decimal, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Digit_Letter, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Leading_Space, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Over_Int32, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Over_Int64, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Exponent, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Plus, corpus:"LT Y82 Insert Tests"/PkInt_Insert_Blank) and PkBig_Insert_* (corpus:"LT Y82 Insert Tests"/PkBig_Insert_Abc, corpus:"LT Y82 Insert Tests"/PkBig_Insert_LeadingZeros, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Zero, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Negative, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Decimal, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Digit_Letter, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Leading_Space, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Over_Int32, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Over_Int64, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Exponent, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Plus, corpus:"LT Y82 Insert Tests"/PkBig_Insert_Blank).
 #[test]
 fn an_insert_into_a_primary_key_stored_as_a_number_checks_the_value() {
     for (table, name) in [(INT, "NV Int"), (BIG, "NV Big")] {
@@ -335,7 +335,7 @@ fn an_insert_into_a_primary_key_stored_as_a_number_checks_the_value() {
     }
 }
 
-// Y82InsertTests.al SecFInt_Insert_*: the error names the primary key of the table.
+// corpus:"LT Y82 Insert Tests" SecFInt_Insert_*: the error names the primary key of the table.
 #[test]
 fn an_insert_into_a_secondary_key_stored_as_a_number_names_the_primary_key() {
     let mut b = session();
@@ -349,7 +349,7 @@ fn an_insert_into_a_secondary_key_stored_as_a_number_names_the_primary_key() {
     );
 }
 
-// Y82InsertTests.al PkVnt_Insert_* (:327-481), Y82PkTests.al PkVnt_LeadingZeros (:767-779), PkVnt_Mixed (:780-794).
+// corpus:"LT Y82 Insert Tests" PkVnt_Insert_* (corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Abc, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_LeadingZeros, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Zero, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Negative, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Decimal, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Digit_Letter, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Leading_Space, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Over_Int32, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Over_Int64, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Exponent, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Plus, corpus:"LT Y82 Insert Tests"/PkVnt_Insert_Blank), corpus:"LT Y82 Pk Tests" PkVnt_LeadingZeros (corpus:"LT Y82 Pk Tests"/PkVnt_LeadingZeros, corpus:"LT Y82 Pk Tests"/PkVnt_Mixed), PkVnt_Mixed (corpus:"LT Y82 Pk Tests"/PkVnt_Mixed, corpus:"LT Y82 Pk Tests"/PkVnt_Lowercase).
 #[test]
 fn a_variant_primary_key_takes_every_value_and_sorts_text_before_numbers() {
     let mut b = session();
@@ -375,7 +375,7 @@ fn a_leading_zero_variant_value_is_stored_as_the_number() {
     assert_eq!(on(&mut b, "Dump", vec![i(VNT), i(1), Value::Boolean(true)]), "7");
 }
 
-// Y82PkTests.al PkInt_Rename (:406-419), PkInt_Rename_ToAbc (:421-434), PkBig_Rename_ToAbc (:651-664).
+// corpus:"LT Y82 Pk Tests" PkInt_Rename (corpus:"LT Y82 Pk Tests"/PkInt_Rename), PkInt_Rename_ToAbc (corpus:"LT Y82 Pk Tests"/PkInt_Rename_ToAbc), PkBig_Rename_ToAbc (corpus:"LT Y82 Pk Tests"/PkBig_Rename_ToAbc).
 #[test]
 fn a_rename_of_a_number_stored_key_checks_the_new_value() {
     for (table, name) in [(INT, "NV Int"), (BIG, "NV Big")] {
@@ -399,7 +399,7 @@ fn a_rename_of_a_number_stored_key_checks_the_new_value() {
     }
 }
 
-// Y82PkTests.al Y82SecTests.al SecFVnt_Mixed: a text in a Variant key is found by equality, a range of texts holds the texts of the range.
+// corpus:"LT Y82 Pk Tests" corpus:"LT Y82 Sec Tests" SecFVnt_Mixed: a text in a Variant key is found by equality, a range of texts holds the texts of the range.
 #[test]
 fn a_variant_key_finds_a_text_by_equality() {
     let mut b = session();
@@ -415,7 +415,7 @@ fn a_variant_key_finds_a_text_by_equality() {
     assert!(matches!(r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
 }
 
-// Y82PkTests.al PkInt_Typed (:449-473): SetAscending(K, false) on a typed record runs the key backwards by number.
+// corpus:"LT Y82 Pk Tests" PkInt_Typed (corpus:"LT Y82 Pk Tests"/PkInt_Typed): SetAscending(K, false) on a typed record runs the key backwards by number.
 #[test]
 fn a_typed_record_in_descending_order_sorts_by_number() {
     let mut b = session();

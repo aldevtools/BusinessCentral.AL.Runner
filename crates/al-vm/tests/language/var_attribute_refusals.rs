@@ -1,9 +1,9 @@
 //! Variable attributes the runtime does not implement are refused where the variable is used, never ignored
-//! (hard rule 4): `[RunOnClient]` and `[WithEvents]` on DotNet variables (al-language-onprem-dotnet/dotnet/ac/AcDnAttributes.al:50,
-//! :86, :145-146) and the read of `SecurityFiltering()` where the value is not pinned: on a global record declared with
+//! (hard rule 4): `[RunOnClient]` and `[WithEvents]` on DotNet variables (corpus:"LT AC Dn WithEvents"/AC_DnWithEvents_DisposedEvent,
+//! corpus:"LT AC Dn SuppressDispose"/AC_DnSuppressDispose_Default, corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable) and the read of `SecurityFiltering()` where the value is not pinned: on a global record declared with
 //! `[SecurityFiltering(...)]` of an object that is no codeunit, table, page or report, on a global array of records
 //! (al-language/reports/runtime/ACAttributes.al:176-191 pins locals, :427-480 a codeunit's globals;
-//! al-language/reports/runtime/SFSecurityFilteringFlow.al:406-459 a table's, a page's and a report's globals and a local
+//! corpus:"LT SF Flow"/SF_ObjectGlobals, corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable a table's, a page's and a report's globals and a local
 //! array), and on a copy the corpus does not measure.
 
 use al_builtins::native::Signal;
@@ -13,7 +13,7 @@ fn refused(r: Result<Value, Signal>, needle: &str) {
     match r {
         Err(Signal::Unsupported(why)) => assert!(why.contains(needle), "{why}"),
         // The constructor of a [RunOnClient] variable raises the pinned error, not a refusal
-        // (onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:122-150, dotnet/ac/AcDnAttributes.al:131-147).
+        // (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT AC Dn RunOnClient"/AC_DnRunOnClient_GlobalVariable).
         Err(Signal::Error(e)) if needle == "RunOnClient" => {
             assert!(e.code.contains("DotNetFromAlNotSupported"), "{e:?}")
         }
@@ -55,7 +55,7 @@ fn a_with_events_variable_is_refused_where_it_is_used() {
 }
 
 // A global WithEvents DotNet variable of a codeunit that declares no trigger for it runs only when it is a System.Timers.Timer
-// (onprem-dotnet dotnet/ac/N4WithEventsNoRaise.al:320-345, `al-vm/tests/dotnet.rs`): another type, a trigger for the variable,
+// (onprem-dotnet corpus:"N4 WE With Disposed"/N4_WithEvents_NoTrigger_Helper, `al-vm/tests/dotnet.rs`): another type, a trigger for the variable,
 // and a page's WithEvents variable without an Elapsed trigger keep the refusal.
 #[test]
 fn a_with_events_variable_no_trigger_handles_runs_only_as_a_timer() {
@@ -77,7 +77,7 @@ fn a_with_events_variable_no_trigger_handles_runs_only_as_a_timer() {
 // :187-190; its counts are unchanged, :184-186). The value stays with the variable: Clear goes back to it (:373-374), Reset
 // keeps it (:375-376), Copy keeps the target's (:385-387), a `var` parameter carries the argument's (:397-398), and a
 // codeunit's global keeps its declared value too (:432, :451-458), and so does a table's global
-// (al-language/reports/runtime/SFSecurityFilteringFlow.al:414, :420). A global array of records is not pinned: that read is
+// (corpus:"LT SF Flow"/SF_ObjectGlobals). A global array of records is not pinned: that read is
 // refused.
 #[test]
 fn a_local_record_declared_with_security_filtering_starts_with_the_declared_value() {
@@ -119,12 +119,12 @@ fn a_local_record_declared_with_security_filtering_starts_with_the_declared_valu
     }
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "N")), "Filtered");
     refused(al_testkit::run_in(src, "C", "NA"), "SecurityFiltering");
-    // The whole array passed by value is not measured (SFSecurityFilteringFlow.al:429-459 reads its elements only directly;
-    // ACAttributes.al:397, :411-414 pin a Record parameter, not an array parameter): refused, whatever its elements hold.
+    // The whole array passed by value is not measured (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly;
+    // corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign pin a Record parameter, not an array parameter): refused, whatever its elements hold.
     refused(al_testkit::run_in(src, "C", "A1"), "SecurityFiltering");
     refused(al_testkit::run_in(src, "C", "A2"), "SecurityFiltering");
     // TransferFields and RecordRef.SetTable into the record keep its value, and Clear of a by-value copy goes back to the
-    // argument's declared value (SFSecurityFilteringFlow.al, see the next test).
+    // argument's declared value (corpus:"LT SF Flow", see the next test).
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "M5")), "Filtered");
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "M6")), "Filtered");
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "M7")), "Ignored");
@@ -133,7 +133,7 @@ fn a_local_record_declared_with_security_filtering_starts_with_the_declared_valu
 }
 
 // What SecurityFiltering() reads after a TransferFields into the record, a RecordRef.SetTable into it, and on a by-value
-// parameter, pinned on BC 27.5, 28.5 and 29.0 by the corpus probe al-language/reports/runtime/SFSecurityFilteringFlow.al (line
+// parameter, pinned on BC 27.5, 28.5 and 29.0 by the corpus probe corpus:"LT SF Flow" (line
 // numbers below are that file's); the corpus case runs the same shapes, this test keeps them apart, one routine per cell.
 #[test]
 fn security_filtering_through_transfer_fields_set_table_and_by_value_copies() {
@@ -211,7 +211,7 @@ fn security_filtering_through_transfer_fields_set_table_and_by_value_copies() {
 
 // A by-value copy of a copy the corpus does not measure (here an event argument of a record declared Filtered) goes back to the
 // declared value, which came with the unmeasured copy: what it reads is not pinned, as after Clear on that copy (`Clear` and a
-// by-value copy both go back to the declared value: ACAttributes.al:388-397). Both are refused.
+// by-value copy both go back to the declared value: corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign). Both are refused.
 #[test]
 fn a_by_value_copy_of_an_unmeasured_copy_is_refused_like_clear() {
     let src = "table 50100 T { fields { field(1; Id; Integer) { } } } \
@@ -229,7 +229,7 @@ fn a_by_value_copy_of_an_unmeasured_copy_is_refused_like_clear() {
     refused(al_testkit::run_in(src, "C", "ByValue"), "SecurityFiltering");
 }
 
-// Array shapes the probe al-language/reports/runtime/SFSecurityFilteringFlow.al:429-459 does not ask (it reads the elements of a
+// Array shapes the probe corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable does not ask (it reads the elements of a
 // local array declared with the attribute directly, after SecurityFiltering(x), Clear of an element and Clear of the array): an
 // element passed by value whose value is not the declared one, an array assignment in either direction, CopyArray in either
 // direction, the whole array passed by value, and an element of a global array (whose declared value the runtime does not keep)

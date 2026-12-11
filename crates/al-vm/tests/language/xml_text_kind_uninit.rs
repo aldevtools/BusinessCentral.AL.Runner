@@ -1,6 +1,6 @@
 //! An unassigned `XmlText`, `XmlCData`, `XmlComment` or `XmlProcessingInstruction` variable: the node-level methods raise
-//! `NotInitialized` naming `XmlNode`, the type's own value methods name the type (xml/xml/P90CDataRead.al,
-//! P90CommentRead.al, P90PIRead.al, P90TextRead.al: UninitialisedVariable_2, _3; xml/xml/P104TreeB{CData,Comment,PI,Text}.al
+//! `NotInitialized` naming `XmlNode`, the type's own value methods name the type (corpus:"LT P90 CData Read",
+//! corpus:"LT P90 Comment Read", corpus:"LT P90 PI Read", corpus:"LT P90 Text Read": UninitialisedVariable_2, _3; xml/xml/P104TreeB{CData,Comment,PI,Text}.al
 //! P104_Remove_Uninitialised). WriteTo of an unassigned `XmlNode` or `XmlDocumentType` names `XmlNode` too
 //! (xml/xml/P104Write{Node,DocType,CData,Comment,PI,Text}.al P104_WriteTo_Uninitialised).
 

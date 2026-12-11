@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn parentheses_and_quotes_inside_quoted_names_are_literal() {
-        // record/TestCalcFormulaQuotedFilterHeader.Table.al:22
+        // corpus:table:"CFQ Header"
         let f = parse(
             "sum(\"CFQ Line\".Amount where(\"Header No.\" = field(\"No.\"), \"Entry Type\" = filter(\"Payment Discount (VAT Excl.)\")))",
         )
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn const_with_an_object_reference_and_a_string() {
-        // record/TestCalcFormulaDatabaseConst.Codeunit.al:7
+        // the file header of corpus:"CDC Tests"
         let f = parse("count(R where(\"Table ID\" = const(Database::\"CDC Owner\"), K = const('a)b')))").unwrap();
         assert_eq!(
             f.conds,
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn a_condition_list_as_in_a_query_table_filter() {
-        // queries/TestQueryDataItemTableFilter.al: `Status = const(Open), Amount = filter(> 100)`.
+        // corpus:"QDTF Table Filter Tests": `Status = const(Open), Amount = filter(> 100)`.
         let conds = parse_conditions("Status = const(Open), Amount = filter(> 100)").unwrap();
         assert_eq!(
             conds,

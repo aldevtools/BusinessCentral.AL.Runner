@@ -1,5 +1,5 @@
-//! `Evaluate` into a Duration (types/date-time/Evaluate.al:379-447, Duration_Evaluate; types/lt-filter-enum-relation-
-//! duration-guid/D_Duration.al:420-444, Duration_Evaluate; format-evaluate/EvalLastError.al:257-264).
+//! `Evaluate` into a Duration (corpus:"LT DtT Evaluate"/Duration_Evaluate, Duration_Evaluate; types/lt-filter-enum-relation-
+//! corpus:"LT P85 Duration Arith"/Duration_Evaluate, Duration_Evaluate; corpus:"LT SyT Evaluate"/Evaluate_DateTimeTypes).
 
 use al_builtins::native::Signal;
 
@@ -39,7 +39,7 @@ fn a_duration_rejects_what_is_no_duration_and_keeps_its_value() {
     assert_eq!(eval("5000", ", 9"), "No|P0DT0H0M0.007S");
     assert_eq!(eval("1 hour", ", 9"), "No|P0DT0H0M0.007S");
     assert_eq!(eval("", ", 9"), "No|P0DT0H0M0.007S");
-    // types/P131EvalScalars.al:144-200 (P131_EvaluateDuration_PlainNumbers).
+    // corpus:"LT P131 Eval Dur"/P131_EvaluateDuration_PlainNumbers (P131_EvaluateDuration_PlainNumbers).
     for text in ["+5", "12abc", "0 ms", "1,5", "1e3"] {
         assert_eq!(eval(text, ""), "No|P0DT0H0M0.007S", "{text}");
     }
@@ -49,7 +49,7 @@ fn a_duration_rejects_what_is_no_duration_and_keeps_its_value() {
 fn the_unpinned_duration_texts_are_refused() {
     for (text, number) in [
         ("1.5 days", ""),
-        // `-1 day 2 hours` and `P1DT2H` read since format-matrix/FMEvalDuration.al:195, :277 pinned them.
+        // `-1 day 2 hours` and `P1DT2H` read since corpus:"LT FM Eval Duration"/Evaluate_Duration_3, corpus:"LT FM Eval Duration"/Evaluate_Duration_4 pinned them.
         ("1 hour -1 minute", ""),
         ("P1W", ", 9"),
         ("1 hour", ", 2"),

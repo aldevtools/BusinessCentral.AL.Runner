@@ -1,17 +1,15 @@
-# key	entry	version
-# Served on BC 28 and 29 (al-version runner_function_no_commit_measured); BC 27 inherits the answer of 28, flagged.
-PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
-LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
-LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
-LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
-LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts,version-inherits-nearest-measured (corpus PR 1841)	27
-PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
-LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
-LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
-LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
-LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	28
-PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
-LQ L5 Three Direct::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
-LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
-LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
-LQ Three Read Twice::B_Reads	ASSUMED runner-function-company-three-nexts (corpus PR 1841)	29
+# key	entry
+# Every Next shape here now runs through runner-function-next-kept (corpus PR 1884), on BC 27, 28 and 29.
+LQ Four Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ L4 Three Try Fails::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ L4 Two Try Fails::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ L5 Three Direct::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ L6 Three Asserterror::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ L6 Two Asserterror::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ Second Takes Three::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ Three Read By Third::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ Three Read Twice::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ Three Read Twice::C_ReadsAgain	ASSUMED runner-function-next-kept (corpus PR 1884)
+PSQ One Next::B_ReadsAfter	ASSUMED runner-function-next-kept (corpus PR 1884)
+PSQ Three Next Try::B_ReadsAfter	ASSUMED runner-function-next-kept (corpus PR 1884)
+LQ Three Then Commit::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)

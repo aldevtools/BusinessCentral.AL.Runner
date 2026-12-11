@@ -1,6 +1,6 @@
 //! A text element right below a table element with field and text attributes and one text element of only text attributes
 //! inside it (assumption `xmlport-nested-text-in-table`; corpus branch al-runtime-rs-staging-pub-tp,
-//! xmlports/shapes-properties/QrXpContainerOccurs.al TP_Nested_*).
+//! corpus:"LT QR XP Container Tests" TP_Nested_*).
 
 use al_testkit::text;
 
@@ -199,7 +199,7 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-// QrXpContainerOccurs.al TP_Nested_Export: the outer element's trigger, its attributes, then the inner element's trigger before
+// corpus:"LT QR XP Container Tests" TP_Nested_Export: the outer element's trigger, its attributes, then the inner element's trigger before
 // its attribute's; an empty inner text leaves the element empty, an empty Required attribute is written as `option_value=""`.
 #[test]
 fn a_text_element_inside_a_text_element_below_a_table_element_exports_after_the_outer_attributes() {

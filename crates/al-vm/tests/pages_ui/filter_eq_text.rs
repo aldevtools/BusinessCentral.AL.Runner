@@ -1,6 +1,6 @@
 //! `TestPage.Filter.SetFilter` with a text that starts with `=`: Business Central sets no filter on a List or Worksheet the test
-//! opened with OpenView, for a Boolean word or an Enum or Option member (corpus testpage/filters/TempListOffPageBooleanFilter.al,
-//! WorksheetEnumEqFilter.al of corpus PR 1392, al-runner issue 6924). These tests hold another `=` text on a Boolean, Enum or Option
+//! opened with OpenView, for a Boolean word or an Enum or Option member (corpus:"TP TmpFilter Tests",
+//! corpus:"WEQ Tests" of corpus PR 1392, al-runner issue 6924). These tests hold another `=` text on a Boolean, Enum or Option
 //! field of a List or Worksheet to a refusal, and a text on another page type or field type to main's outcome (the filter applies).
 
 const SRC: &str = r#"
@@ -120,12 +120,12 @@ fn refusal(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) ->
     }
 }
 
-// The measured cell on a database list: no filter, every row (TempListOffPageBooleanFilter.al:516 and :447-449).
+// The measured cell on a database list: no filter, every row (corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst).
 #[test]
 fn an_eq_text_on_a_viewed_list_sets_no_filter() {
     assert_eq!(run("ViewBoolean"), "[]1,2,3,4,");
     // Another Option member after the `=` on the temporary List sets no filter either (corpus PR 1392,
-    // WorksheetEnumEqFilter.al:604-609).
+    // corpus:"WEQ Tests"/TempList_Option_OtherValues).
     assert_eq!(run("TempViewOptionSecond"), "[]1,2,3,4,");
 }
 
@@ -138,11 +138,11 @@ fn shapes_outside_the_cell_keep_the_filter() {
 }
 
 // In the neighborhood but not measured: OpenEdit, another text after the `=`, a field the test already filtered. Main applied the
-// filter, which BC did on no measured shape (WorksheetEnumEqFilter.al:14-17): each refuses.
+// filter, which BC did on no measured shape (the file header of corpus:"WEQ Tests"): each refuses.
 #[test]
 fn unmeasured_shapes_on_a_list_refuse() {
     for (proc, why) in [
-        // OpenEdit is measured on a temporary Worksheet only (WorksheetOpenEditTemp.al, corpus PR 1401).
+        // OpenEdit is measured on a temporary Worksheet only (corpus:"WOE Tests", corpus PR 1401).
         ("EditBoolean", "opened with OpenEdit"),
         ("ViewBooleanOtherWord", "not a measured Boolean word"),
         ("ViewBooleanAfterOwnFilter", "after a filter on the field"),
@@ -152,8 +152,8 @@ fn unmeasured_shapes_on_a_list_refuse() {
     }
 }
 
-// On a List over a database table only the Boolean words are measured (TempListOffPageBooleanFilter.al:508-521, :534-547). An
-// Option member there (the first one was measured only on the temporary List, :440; the others at WorksheetEnumEqFilter.al:598,
+// On a List over a database table only the Boolean words are measured (corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithControl_BooleanTexts). An
+// Option member there (the first one was measured only on the temporary List, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst; the others at corpus:"WEQ Tests"/TempList_Option_OtherValues,
 // also temporary) refuses. Main ran `=Quote` as dropped and `=Order` as a filter.
 #[test]
 fn an_option_member_on_a_database_list_refuses() {
@@ -163,7 +163,7 @@ fn an_option_member_on_a_database_list_refuses() {
     }
 }
 
-/// A Worksheet and a List over a table with an Enum, for the cells of WorksheetEnumEqFilter.al (corpus PR 1392) and their neighbors.
+/// A Worksheet and a List over a table with an Enum, for the cells of corpus:"WEQ Tests" (corpus PR 1392) and their neighbors.
 const WS_SRC: &str = r#"
 enum 69980 "EQW Type" { Extensible = false; value(0; Quote) { } value(1; "Order") { } value(2; Invoice) { } }
 table 69981 "EQW Row"
@@ -288,9 +288,9 @@ fn ws0(proc: &str) -> String {
     al_testkit::text(al_testkit::run_in(WS_SRC, "C", proc))
 }
 
-// WorksheetEnumEqFilter.al (corpus PR 1392): a text that starts with `=` sets no filter on the database Worksheet for the Enum
-// members Quote and Order (:634-635, :638), the Option member Order (:639) and the Boolean's `=1` (:640), and on the temporary List
-// for an Enum name (:587-592).
+// corpus:"WEQ Tests" (corpus PR 1392): a text that starts with `=` sets no filter on the database Worksheet for the Enum
+// members Quote and Order (corpus:"WEQ Tests"/PhysWorksheet_Texts), the Option member Order (corpus:"WEQ Tests"/PhysWorksheet_Texts) and the Boolean's `=1` (corpus:"WEQ Tests"/PhysWorksheet_Texts), and on the temporary List
+// for an Enum name (corpus:"WEQ Tests"/TempList_Enum_Texts).
 #[test]
 fn an_eq_text_on_a_viewed_worksheet_or_list_sets_no_filter() {
     for t in ["=Quote", "=Order"] {
@@ -357,7 +357,7 @@ fn unmeasured_worksheet_shapes_refuse() {
         let arg = al_builtins::value::Value::Text(arg.to_string().into());
         refusal(al_testkit::run_with(WS_SRC, "C", proc, vec![arg]).map(|(v, _)| v))
     };
-    // OpenEdit is measured with the Boolean words only (WorksheetOpenEditTemp.al, corpus PR 1401).
+    // OpenEdit is measured with the Boolean words only (corpus:"WOE Tests", corpus PR 1401).
     assert!(refused("WsEditEnum", "=Order").contains("opened with OpenEdit"));
     for t in ["=2", "=order"] {
         assert!(
@@ -510,7 +510,7 @@ fn the_measured_eq_cells_next_to_them_still_drop() {
     assert_eq!(t("PhysWs", &["B", "=1"]), "rows=1,2,3,");
 }
 
-// Main drops the Option's first member on a List (TempListOffPageBooleanFilter.al:440, no captions); with OptionCaption it is not
+// Main drops the Option's first member on a List (corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst, no captions); with OptionCaption it is not
 // measured, and the path refuses.
 #[test]
 fn an_option_first_member_with_captions_on_a_list_refuses() {
@@ -573,8 +573,8 @@ fn gap(proc: &str, arg: &str) -> Result<al_builtins::value::Value, al_builtins::
     al_testkit::run_with(GAP_SRC, "C", proc, vec![arg]).map(|(v, _)| v)
 }
 
-// WorksheetEnumEqFilter.al's enum has the ordinals 0, 1, 2 at the positions 0, 1, 2 (:25-32), and BC shows an Enum filter by its
-// ordinal (:534, :640). An enum whose ordinals are not its positions was not measured (review of al-runner PR 8009, round 2: G03,
+// corpus:"WEQ Tests"'s enum has the ordinals 0, 1, 2 at the positions 0, 1, 2 (corpus:enum:"WEQ Doc Type"), and BC shows an Enum filter by its
+// ordinal (corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue, corpus:"WEQ Tests"/PhysWorksheet_Texts). An enum whose ordinals are not its positions was not measured (review of al-runner PR 8009, round 2: G03,
 // G04): the text refuses, on the database and on the temporary Worksheet (main filtered on the temporary one).
 #[test]
 fn an_enum_whose_ordinals_are_not_its_positions_is_not_a_measured_cell() {
@@ -749,7 +749,7 @@ fn reporter_search(proc: &str, args: &[&str]) -> Result<al_builtins::value::Valu
 }
 
 // al-runner issue 6924, the reporter's search page: the test fills header controls, so it opened the page with OpenEdit, then
-// invokes an action and calls First before the `'=1'`. WorksheetOpenEditTemp.al (corpus PR 1401) measured OpenEdit with no test
+// invokes an action and calls First before the `'=1'`. corpus:"WOE Tests" (corpus PR 1401) measured OpenEdit with no test
 // call or one action Invoke before the filter, on pages without header controls: not measured, it refuses before the first `=`
 // text takes effect.
 #[test]
@@ -758,8 +758,8 @@ fn an_eq_text_on_a_page_the_test_opened_for_edit_refuses() {
     assert!(why.contains("'=1'") && why.contains("opened with OpenEdit"), "{why}");
 }
 
-// A blank before the `=` (review of al-runner PR 8023): WorksheetEnumEqFilter.al wrote every text with the `=` first (:412-419,
-// :634-640). Main parsed `' =1'` and `' =Quote'` as filters. Not measured: each refuses, on the database and the temporary sources.
+// A blank before the `=` (review of al-runner PR 8023): corpus:"WEQ Tests" wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts,
+// corpus:"WEQ Tests"/PhysWorksheet_Texts). Main parsed `' =1'` and `' =Quote'` as filters. Not measured: each refuses, on the database and the temporary sources.
 #[test]
 fn an_eq_text_with_a_blank_before_the_eq_refuses() {
     let refused = |proc: &str, arg: &str| {
@@ -772,7 +772,7 @@ fn an_eq_text_with_a_blank_before_the_eq_refuses() {
     }
 }
 
-// The probe's enum has three members (WorksheetEnumEqFilter.al:25-32); the issue's has six. Main filtered on `=Quote` there (the
+// The probe's enum has three members (corpus:enum:"WEQ Doc Type"); the issue's has six. Main filtered on `=Quote` there (the
 // page read the filter back as `Quote`, BC reads ''), right only by chance for the row kept. Not measured: it refuses.
 #[test]
 fn an_eq_text_on_an_enum_of_six_members_refuses() {

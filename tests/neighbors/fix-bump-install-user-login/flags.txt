@@ -1,3 +1,0 @@
-# Three declared companies, no backup data: the session company, the corpus database's other company and a third one.
---companies
-CRONUS International Ltd.,My Company,UL Third Co

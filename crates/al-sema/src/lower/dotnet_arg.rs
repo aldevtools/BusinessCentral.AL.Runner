@@ -42,10 +42,10 @@ impl Lowerer<'_> {
             "Guid" => Some(RtType::Guid),
             // A .NET String passed to SecretStrSubstNo is the secret's content; another kind is
             // refused when it runs, as `fit` takes only a Text into a Text slot
-            // (tests/al-language-onprem-dotnet/TestDotNetValueKindsContracts.al:463).
+            // (corpus:"Test DotNet Value Kinds"/QA_StringResult_IntoSecretText).
             "SecretText" if id.starts_with("SecretText.SecretStrSubstNo#") => Some(RtType::Text(None)),
             // A .NET String into the `String` overload of ErrorInfo.Create is the message
-            // (tests/al-language-onprem-dotnet/dotnet/dotnet-builtin-args/Y51DotNetBuiltinArgs.al:DotNetString_ErrorInfoCreate).
+            // (corpus:"LT Y51 DotNet Builtin Args"/DotNetString_ErrorInfoCreate).
             "String" if id.starts_with("ErrorInfo.Create#") => Some(RtType::Text(None)),
             _ => None,
         };
@@ -55,7 +55,7 @@ impl Lowerer<'_> {
             // through the host (ADR-024 section 3).
             "InStream" | "OutStream" if !p.by_var && id.starts_with("System.CopyStream#") => self.expr(a)?,
             // A MemoryStream into the InStream of these builtins: the VM reads the whole stream through the host
-            // (al-vm dotnet/instream_arg.rs; Y51DotNetBuiltinArgs.al).
+            // (al-vm dotnet/instream_arg.rs; corpus:"LT Y51 DotNet Builtin Args").
             "InStream"
                 if !p.by_var
                     && matches!(
@@ -75,7 +75,7 @@ impl Lowerer<'_> {
                     Box::new(ir::Expr::DotNetOperand(Box::new(self.expr(a)?), ir::OperandUse::Strict)),
                 ),
                 // A variable declared `DotNet String` into a Text or Code slot: it reads as a Text and
-                // nothing as '' (tests/al-language-onprem-dotnet/dotnet/dotnet-interop/DotNetOperandStringEq.al),
+                // nothing as '' (corpus:"LT DotNetOp StringEq"),
                 // then fits the slot like a DotNet result. System Application Uri.GetSegments adds one to a
                 // List of [Text] (al-runner issue 6298).
                 Some(rt @ RtType::Text(None))

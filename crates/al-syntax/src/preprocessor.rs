@@ -21,8 +21,8 @@ pub struct Preprocessed {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Symbols are matched case-sensitively: corpus permissions/BmPreprocessorDefine.al:83
-/// (`#if ltbmdefined` after `#define LTBMDEFINED` is false; BmPreprocessorScope.al:35).
+/// Symbols are matched case-sensitively: corpus:"LT BM Pp Define"/CaseOfSymbol
+/// (`#if ltbmdefined` after `#define LTBMDEFINED` is false; corpus:"LT BM Pp Scope"/BM_Preprocessor_DefineUndefScope).
 pub fn preprocess(src: &str, tokens: &[Token], symbols: &BTreeSet<String>) -> Preprocessed {
     let mut syms: BTreeSet<String> = symbols.clone();
     let mut frames: Vec<Frame> = Vec::new();
@@ -90,7 +90,7 @@ pub fn preprocess(src: &str, tokens: &[Token], symbols: &BTreeSet<String>) -> Pr
                 "undef" if active => {
                     let name = rest.trim();
                     // Whether `#undef x` removes a symbol defined only as `X` is not pinned (`#if` is case-sensitive,
-                    // BmPreprocessorDefine.al:83): the file is refused (docs/probes-needed.md).
+                    // corpus:"LT BM Pp Define"/CaseOfSymbol): the file is refused (docs/probes-needed.md).
                     if !syms.contains(name) && syms.iter().any(|s| s.eq_ignore_ascii_case(name)) {
                         diag(format!(
                             "#undef {name} names a symbol that is defined only in another case (not pinned)"
@@ -251,8 +251,8 @@ mod tests {
 
     #[test]
     fn symbols_are_case_sensitive() {
-        // corpus permissions/BmPreprocessorDefine.al:83 (`#if ltbmdefined` after
-        // `#define LTBMDEFINED` takes the #else branch), read by BmPreprocessorScope.al:25, :35.
+        // corpus:"LT BM Pp Define"/CaseOfSymbol (`#if ltbmdefined` after
+        // `#define LTBMDEFINED` takes the #else branch), read by corpus:"LT BM Pp Scope"/BM_Preprocessor_DefineUndefScope.
         assert_eq!(code(SRC, &["bc29plus"]), vec!["a", ";", "c", ";", "d", ";"]);
         let src = "#define LTBMDEFINED\n#if ltbmdefined\na\n#else\nb\n#endif\n";
         assert_eq!(code(src, &[]), vec!["b"]);

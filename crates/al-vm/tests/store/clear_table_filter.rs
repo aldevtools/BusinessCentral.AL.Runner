@@ -1,4 +1,4 @@
-//! `Clear` of a TableFilter field (record/WcClearTableFilter.al, al-runner issue 6318): the field becomes the empty
+//! `Clear` of a TableFilter field (corpus:"LT WC Clear Table Filter", al-runner issue 6318): the field becomes the empty
 //! filter, the other fields keep their values, and the stored row changes only with Modify.
 
 use al_testkit::text;
@@ -39,13 +39,13 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-/// WcClearTableFilter.al:36-50 WC_Clear_TableFilter_Empty.
+/// corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_Empty WC_Clear_TableFilter_Empty.
 #[test]
 fn clear_of_an_empty_table_filter_field_keeps_it_empty() {
     assert_eq!(run("Empty"), "|50496");
 }
 
-/// WcClearTableFilter.al:52-90 WC_Clear_TableFilter_WithValue and _ReadFromDatabase.
+/// corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_WithValue, corpus:"LT WC Clear Table Filter"/WC_Clear_TableFilter_ReadFromDatabase WC_Clear_TableFilter_WithValue and _ReadFromDatabase.
 #[test]
 fn clear_of_a_table_filter_field_empties_it_and_modify_stores_that() {
     assert_eq!(run("WithValue"), "CTF Job: Table No.=5||CTF Job: Table No.=5|");

@@ -1,20 +1,23 @@
 //! The moves on the rows a list holds after its open read stepped back from a full first window over the rows above it
 //! (`PageState::window_held_above`, set by `read_rows_before_the_first`; al-runner issues 5887, 9957 and 10338), and the read
 //! Close then makes. Entry points: `move_from_rows_held_above` (by `move_in_client_rows`), `rows_held_above_read_at_close` (by
-//! `close_with`).
+//! `close_with`). The read TestPage.Close() makes when the page read no row since the open is `held_above_quiet_close.rs`.
 //!
 //! Next and Previous over the rows held read nothing, but Next onto the last row held reads on below it, each time, until a
 //! read-on reaches the last row of the view (assumption list-next-onto-last-held-row-reads-on, corpus PRs 1899, 1911, 1916). First
 //! after a step back that stopped at a window of rows above reads the cursor row and the top row held (only the top row, and only
 //! after a read-on, when the cursor stands on it), then steps up to the first row of the view (assumption
 //! list-first-above-held-rows, corpus PRs 1823, 1899 and 1911). Previous on the top row held steps up the same way, answers false
-//! and leaves the cursor there; Close then reads the cursor row unless it stands on the first row of the view. After a step back
-//! that reached the first row of the view, Previous there answers false and reads nothing, and after a read-on Close then reads
-//! that row (assumption list-previous-on-top-held-row-steps-up, corpus PR 1969, the probe of issue 10338; `PreviousOnTopRow`).
+//! and leaves the cursor there; Close then reads the cursor row unless it stands on the first row of the view, before any code
+//! the close runs (`held_above_close.rs`, al-runner issue 10469). After a step back that reached the first row of the view,
+//! Previous there answers false and reads nothing, and after a read-on Close then reads that row (assumption
+//! list-previous-on-top-held-row-steps-up, corpus PR 1969, the probe of issue 10338; `PreviousOnTopRow`).
 //! Every other move from that state is refused: Last, GoToKey and GoToRecord belong to al-runner issue 9500. A First that finds
 //! no row above the rows held is refused, and so is every move after First: BC then reads the cursor row when the page closes
 //! (corpus PR 1899 WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`; corpus PR 1823
-//! WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`), and that read is not modeled.
+//! WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`), and that read is not modeled. Every move after the page's own
+//! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
+//! again first.
 
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
@@ -45,6 +48,11 @@ impl Session {
         how: PageMethod,
         held: HeldAbove,
     ) -> Result<Option<bool>, Signal> {
+        if held.update_asked && st.borrow().refresh.asked() {
+            return unsupported(format!(
+                "{how}() on the rows a list holds after its open read stepped back, whose CurrPage.Update asked for a refresh that still waits (not pinned)"
+            ));
+        }
         if held.stepped_up {
             return unsupported(format!(
                 "{how}() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)"
@@ -81,9 +89,9 @@ impl Session {
     /// list of a table's rows by Page.Run under a PageHandler and by SetRecord and Run behind TestPage.Trap
     /// (WD_DayList_OpenEdit_..., WD_DayListDesc_..., WD_DayHost_Trap_PartTwentyPrevious_..., WD_DayHost_RunModal_PartTwentyPrevious_...;
     /// corpus:"LT AI List Paging Order" PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_TwentyPrevious_...). Close then
-    /// reads the cursor row (`rows_held_above_read_at_close`).
+    /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
-        self.refuse_close_code_around(st)?;
+        self.close_code_around_previous_on_top_row(st)?;
         assume(PREVIOUS_ON_TOP_ROW);
         let mut new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
         let left_on = new_rows.len();
@@ -115,7 +123,7 @@ impl Session {
     /// `PreviousOnTopRow::FirstRowAfterReadOn`.
     fn previous_on_the_first_row(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         if !held.top_read_last {
-            self.refuse_close_code_around(st)?;
+            self.close_code_around_previous_on_top_row(st)?;
             let mut s = st.borrow_mut();
             let triggers_run = s.triggers_run;
             if let Some(h) = s.window_held_above.as_mut() {
@@ -185,7 +193,7 @@ impl Session {
     /// `R:R1010`, `R:R1009`). On the first row after a read-on it reads that row
     /// (WD_DayList_OpensOnDayFifteen_NineteenNext_ThirtyThreePrevious_ThenPreviousTwice `close` = `R1;`). A page that read rows
     /// again since, or holds an unsaved row, is refused.
-    pub(super) fn rows_held_above_read_at_close(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn rows_held_above_read_at_close(&mut self, st: &St, action: &str, by_test: bool) -> Result<(), Signal> {
         for page in Self::page_and_parts(st) {
             let Some(previous) = page.borrow().window_held_above.and_then(|h| h.previous_on_top_row) else {
                 continue;
@@ -193,6 +201,7 @@ impl Session {
             if !page.borrow().open {
                 continue;
             }
+            self.refuse_close_action_after_previous_on_top_row(&page, action, by_test)?;
             if Self::read_rows_since(&page, previous) {
                 return unsupported(
                     "closing a list after Previous on its top row held, which read rows again since (not pinned)",
@@ -210,6 +219,7 @@ impl Session {
                 (PreviousOnTopRow::SteppedUp { .. }, Some(0)) => continue,
                 (_, Some(at)) => {
                     assume(PREVIOUS_ON_TOP_ROW);
+                    self.close_code_around_previous_on_top_row(&page)?;
                     self.read_held_row(&page, at)?;
                     continue;
                 }
@@ -232,25 +242,20 @@ impl Session {
             || p.window_held_above.is_none_or(|h| h.rows != p.window.len())
     }
 
-    /// Refuses Previous on the top row held on a page whose close runs code (its own, its host's or another part's): where the
-    /// read Close then makes falls among that code is not measured.
-    fn refuse_close_code_around(&self, st: &St) -> Result<(), Signal> {
-        let root = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, _)| h.upgrade())
-            .unwrap_or_else(|| st.clone());
-        if Self::page_and_parts(&root).iter().any(|p| self.runs_close_code(p)) {
-            return unsupported(
-                "Previous() on the top row a list holds after its open read stepped back, on a page whose close runs code (where the Close read falls among it is not pinned)",
-            );
+    /// The page's own `CurrPage.Update` asked for a refresh (`ask_update_refresh`): marks the rows it holds after its open read
+    /// stepped back. BC reads the page again from its cursor row before the next move, as a part's Update from its host control's
+    /// OnValidate does (corpus PR 2007 pages/parts/PartRefillFromHostVariable.al, al-runner issue 10401). The refill
+    /// (`part_refill_from_host.rs`) serves that read in the shapes it measures and cancels the refresh; elsewhere the refresh
+    /// still waits, so a move on the rows held then is refused (`move_from_rows_held_above`). A refresh that landed (the end of
+    /// the list's own action or control trigger) read the page again, or refused, before the move.
+    pub(super) fn note_update_asked_on_rows_held(st: &St) {
+        if let Some(held) = st.borrow_mut().window_held_above.as_mut() {
+            held.update_asked = true;
         }
-        Ok(())
     }
 
     /// `page` and its parts, shown and hidden.
-    fn page_and_parts(page: &St) -> Vec<St> {
+    pub(super) fn page_and_parts(page: &St) -> Vec<St> {
         let p = page.borrow();
         std::iter::once(page.clone())
             .chain(p.parts.iter().chain(p.hidden_parts.iter()).map(|(_, c)| c.clone()))
@@ -383,7 +388,7 @@ impl Session {
     }
 
     /// Reads row `at` of the rows the client holds: the row as stored, then the row's population; what it shows is kept.
-    fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
+    pub(super) fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let stored = st.borrow().window[at].stored.clone();
         rec.borrow_mut().fields = stored.into();

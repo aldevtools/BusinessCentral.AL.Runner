@@ -123,15 +123,12 @@ impl RootRun<'_> {
             session.capture_messages();
             session.set_company_build(true);
         }
-        // Each row it writes rests on the assumptions it hit before the write (`Session::carrying_install_hits`).
-        let called = session.carrying_install_hits(|session| {
-            if crate::baseline::is_install(&objs[oi]) || keep_prefix {
-                let inst = session.instance(oi);
-                session.call(oi, ri, inst, Vec::new()).map(|_| ())
-            } else {
-                session.call_parameterless_subscriber(oi, ri)
-            }
-        });
+        let called = if crate::baseline::is_install(&objs[oi]) || keep_prefix {
+            let inst = session.instance(oi);
+            session.call(oi, ri, inst, Vec::new()).map(|_| ())
+        } else {
+            session.call_parameterless_subscriber(oi, ri)
+        };
         session.set_no_client(false);
         session.set_install_without_client(false);
         session.end_group1_install_routine(called.is_ok());

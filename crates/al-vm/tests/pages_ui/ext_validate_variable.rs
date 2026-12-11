@@ -1,6 +1,6 @@
 //! OnBeforeValidate and OnAfterValidate of a pageextension `modify` on a control bound to a page variable (al-runner issues
-//! 7372 and 9956). The Card opened by the test is pinned by corpus pages/extensions/W2ExtModify.al:367-401 and the
-//! StandardDialog without a source table by pages/extensions/ModifyVariableControlOnDialog.al. The other page types and routes
+//! 7372 and 9956). The Card opened by the test is pinned by corpus:"W2 Ext Tests"/Validate_VariableControl, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger and the
+//! StandardDialog without a source table by corpus:"PAG ModVar Tests". The other page types and routes
 //! run through assumption `ext-validate-variable-control-page-types`, measured by corpus PR 1822
 //! (pages/extensions/ModifyVariableControlPageTypes.al): the extensions' OnBeforeValidate in extension order, the control's own
 //! OnValidate, the extensions' OnAfterValidate in extension order. `Editable()` and `Visible()` reads of such a control before
@@ -401,7 +401,7 @@ fn a_variable_control_of_a_list_or_a_dialog_over_a_table_opened_with_open_edit_r
     assert_eq!(assumed("DialogOpenEdit"), order);
 }
 
-/// The Card the test opens is pinned (W2ExtModify.al:367-386): its pass carries no mark of the assumption.
+/// The Card the test opens is pinned (corpus:"W2 Ext Tests"/Validate_VariableControl, corpus:"W2 Ext Tests"/Validate_VariableControlWithoutOwnTrigger): its pass carries no mark of the assumption.
 #[test]
 fn the_pinned_card_runs_them_without_the_assumption() {
     match run("CardOpenEdit") {

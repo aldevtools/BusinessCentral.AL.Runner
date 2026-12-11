@@ -1,6 +1,6 @@
 //! A Decimal where PadStr, CopyStr, DelStr, InsStr and SelectStr take an Integer: a whole value works, a fraction raises
 //! ConversionCast (corpus branch al-runtime-rs-staging-pub-tg, text/text-methods/PadStr.Codeunit.al:122-235,
-//! CopyStr.Codeunit.al, DelStr.Codeunit.al, InsStr.Codeunit.al, SelectStr.Codeunit.al).
+//! corpus:"LT TxB CopyStr", corpus:"LT TxB DelStr", corpus:"LT TxB InsStr", corpus:"LT TxB SelectStr").
 
 use al_testkit::text;
 
@@ -17,7 +17,7 @@ const ERR34: &str = "ERR ConversionCast: Overflow under conversion of Microsoft.
 
 #[test]
 fn padstr_takes_a_whole_decimal_and_raises_on_a_fraction() {
-    // PadStr.Codeunit.al PadStrDecimalFill1: p3_3, p3_3.0 `[abx]`, p3_3.4 and p3_-1.5 ConversionCast.
+    // corpus:"LT TxB PadStr" PadStrDecimalFill1: p3_3, p3_3.0 `[abx]`, p3_3.4 and p3_-1.5 ConversionCast.
     assert_eq!(
         run("", "exit(Try(3) + '|' + Try(3.0) + '|' + Try(3.4))"),
         format!("[abx]|[abx]|{ERR34}")

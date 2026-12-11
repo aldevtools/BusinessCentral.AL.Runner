@@ -113,7 +113,7 @@ fn run(body: &str, routine: &str) -> Result<Value, Signal> {
 
 #[test]
 fn open_number_and_isempty() {
-    // corpus recordref-fieldref/recordref/TestRecordRefOpen.al:14-37
+    // corpus:"Test RecordRef Open"/RecordRef_Open_ValidTableNo_OpensRef, corpus:"Test RecordRef Open"/RecordRef_Open_Number_ReturnsTableNo
     let r = run(
         "procedure F(): Text var RR: RecordRef; begin
             RR.Open(50900);
@@ -140,7 +140,7 @@ fn unsupported(r: Result<Value, Signal>) -> String {
 
 #[test]
 fn insert_through_fieldref_is_visible_to_record_and_ref() {
-    // corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:16-27, TestRecordVsRecordRef.al:8-30
+    // corpus:"Test RecordRef CRUD"/RecordRef_Insert_NewRecord_RecordExists, corpus:"Test RecordRef CRUD"/RecordRef_Modify_ChangedValue_Persisted, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_Insert_ProducesSameRecord
     let r = run(
         "procedure F(): Text var RR: RecordRef; FR: FieldRef; R: Record \"ALT T\"; begin
             RR.Open(50900);
@@ -159,7 +159,7 @@ fn insert_through_fieldref_is_visible_to_record_and_ref() {
 
 #[test]
 fn fieldref_value_reads_the_found_row() {
-    // corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:98-115 (FindLast then Field(1).Value)
+    // corpus:"Test RecordRef CRUD"/RecordRef_FindFirst_Empty_ReturnsFalse, corpus:"Test RecordRef CRUD"/RecordRef_FindLast_ReturnsLastRecord (FindLast then Field(1).Value)
     let r = run(
         "procedure F(): Integer var RR: RecordRef; R: Record \"ALT T\"; i: Integer; begin
             for i := 1 to 3 do begin R.\"No.\" := Format(i); R.Grp := i * 10; R.Insert(); end;
@@ -174,7 +174,7 @@ fn fieldref_value_reads_the_found_row() {
 
 #[test]
 fn findset_next_walks_a_fieldref_range() {
-    // corpus recordref-fieldref/recordref/TestRecordRefFilter.al:62-85
+    // corpus:"Test RecordRef Filter"/RecordRef_Field_SetRange_FiltersCorrectly
     let r = run(
         "procedure F(): Integer var RR: RecordRef; FR: FieldRef; R: Record \"ALT T\"; i: Integer; n: Integer; begin
             for i := 1 to 5 do begin R.\"No.\" := Format(i); R.Grp := i; R.Insert(); end;
@@ -192,7 +192,7 @@ fn findset_next_walks_a_fieldref_range() {
 
 #[test]
 fn modify_delete_deleteall_and_rename_through_the_ref() {
-    // corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:30-84, TestRecordVsRecordRef.al:141-167
+    // corpus:"Test RecordRef CRUD"/RecordRef_Modify_ChangedValue_Persisted, corpus:"Test RecordRef CRUD"/RecordRef_Delete_ExistingRecord_RecordGone, corpus:"Test RecordRef CRUD"/RecordRef_DeleteAll_AllGone_IsEmpty, corpus:"Test RecordRef CRUD"/RecordRef_FindFirst_NonEmpty_ReturnsTrue, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_Filter_CountAgrees, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_GetTable_CopiesFields
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Record \"ALT T\"; s: Text; begin
             R.\"No.\" := 'A'; R.Grp := 1; R.Insert();
@@ -223,7 +223,7 @@ fn modify_delete_deleteall_and_rename_through_the_ref() {
 
 #[test]
 fn field_metadata_number_name_length_active_class() {
-    // corpus recordref-fieldref/recordref/TestRecordRefField.al:14-23,118-131; recordref-fieldref/fieldref/TestFieldRefMetadata.al:100-136
+    // corpus:"Test RecordRef Field"/RecordRef_Field_ByNumber_ReturnsFieldRef, corpus:"Test RecordRef Field"/RecordRef_Field_Name_ReturnsFieldName; corpus:"Test FieldRef Metadata"/FieldRef_Active_NormalField_ReturnsTrue, corpus:"Test FieldRef Metadata"/FieldRef_Length_TextField_ReturnsLength, corpus:"Test FieldRef Metadata"/Initialize
     let r = run(
         "procedure F(): Text var RR: RecordRef; FR: FieldRef; begin
             RR.Open(50900);
@@ -237,7 +237,7 @@ fn field_metadata_number_name_length_active_class() {
 
 #[test]
 fn open_of_a_missing_table_raises_an_al_error() {
-    // corpus recordref-fieldref/recordref/TestRecordRefOpenMissingTable.al:31-49
+    // corpus:"Test RecordRef Open Missing"/RecordRef_Open_MissingTable_BareAsserterror_IsCaught, corpus:"Test RecordRef Open Missing"/RecordRef_Open_MissingTable_RaisesObjectDoesNotExist
     let m = err(run("procedure F() var RR: RecordRef; begin RR.Open(99991); end;", "F"));
     assert!(
         m.contains("You tried to invoke the Table object with the ID 99991 from the object"),
@@ -251,7 +251,7 @@ fn open_of_a_missing_table_raises_an_al_error() {
 
 #[test]
 fn keyref_counts_and_names_key_fields() {
-    // corpus recordref-fieldref/recordref/TestBCMetadataContracts.al:30-66, TestRecordRefKeys.al
+    // corpus:"Test BC Metadata Contracts"/KeyRef_FieldCount_PKOfSingleField_IsOne, corpus:"Test BC Metadata Contracts"/KeyRef_FieldCount_CompositePK_IsThree, corpus:"Test BC Metadata Contracts"/KeyRef_FieldIndex_FirstField_ReturnsCorrectFieldNo, corpus:"Test RecordRef Keys"
     let r = run(
         "procedure F(): Text var RR: RecordRef; KR: KeyRef; begin
             RR.Open(50900);
@@ -260,14 +260,14 @@ fn keyref_counts_and_names_key_fields() {
         end;",
         "F",
     );
-    // The implicit SystemId key follows the declared keys (corpus recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:
+    // The implicit SystemId key follows the declared keys (corpus:"Probe RecordRef Contracts":
     // KeyRefAndFieldRef_Active_AreTrue_KeyCount).
     assert_eq!(text(r), "32Grp1Yes");
 }
 
 #[test]
 fn format_of_a_keyref_lists_its_field_numbers() {
-    // recordref-fieldref/recordref/Y12KeyRefFormat.al:33-87 (corpus branch al-runtime-rs-staging-y12, al-runner issue 6437):
+    // corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_StandardFormat, corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_FormatNumbers, corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_FromGetTableAndTemporary (corpus branch al-runtime-rs-staging-y12, al-runner issue 6437):
     // `Field<no>` in key order joined by commas; format numbers 0, 1, 2 and 9 give the same text; a length cuts it.
     let r = run(
         "procedure F(): Text var RR: RecordRef; KR: KeyRef; begin
@@ -286,7 +286,7 @@ fn format_of_a_keyref_lists_its_field_numbers() {
 
 #[test]
 fn format_of_a_keyref_refuses_what_is_not_pinned() {
-    // Only format numbers 0, 1, 2 and 9 and a length that cuts are pinned (Y12KeyRefFormat.al:49-69); the implicit SystemId
+    // Only format numbers 0, 1, 2 and 9 and a length that cuts are pinned (corpus:"LT Y12 KeyRef Format"/Y12_Format_KeyRef_FormatNumbers); the implicit SystemId
     // key is not formatted there.
     for call in [
         "Format(RR.KeyIndex(1), 0, 3)",
@@ -303,8 +303,8 @@ fn format_of_a_keyref_refuses_what_is_not_pinned() {
 
 #[test]
 fn keyref_field_index_past_the_key_raises_index_out_of_bounds() {
-    // types/TestTypeSystemContracts.al:240-262 pins the fragment (both operands of `and` run, so
-    // FieldIndex(2) on a one-field key raises); recordref-fieldref/recordref/TestBCSumIndexFieldContracts.al:188-198.
+    // corpus:"Test Type System Contracts"/Boolean_NestedIf_GuardedOperand_IsNotEvaluated, corpus:"Test Type System Contracts"/Boolean_AND_FalseLeftOperand_RightOperandThatRaises_StillRaises pins the fragment (both operands of `and` run, so
+    // FieldIndex(2) on a one-field key raises); corpus:"Test BC SumIndex Contracts"/KeyRef_FieldIndex_OutOfBounds_Throws.
     let r = run(
         "procedure F(): Text var RR: RecordRef; KR: KeyRef; m: Boolean; begin
             RR.Open(50900);
@@ -319,8 +319,8 @@ fn keyref_field_index_past_the_key_raises_index_out_of_bounds() {
 
 #[test]
 fn gettable_copies_the_record_in_settable_copies_it_out() {
-    // corpus recordref-fieldref/recordref/TestRecordRefGetSetTableContracts.al:30-60 (GetTable leaves the Record
-    // alone, the ref takes the Record's buffer), :106-130 (SetTable: Rec is overwritten by the ref).
+    // corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_FieldValuesAreDefault_NoCopyFromBuffer, corpus:"Test RecordRef GetSetTable"/RecordRef_GetTable_RecordGetByPk_LoadsData (GetTable leaves the Record
+    // alone, the ref takes the Record's buffer), corpus:"Test RecordRef GetSetTable"/RecordRef_SetTable_SetRangeFindFirst_LoadsData, corpus:"Test RecordRef GetSetTable"/Initialize (SetTable: Rec is overwritten by the ref).
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Record \"ALT T\"; R2: Record \"ALT T\"; s: Text; begin
             R.\"No.\" := 'K'; R.Grp := 7; R.Insert();
@@ -358,7 +358,7 @@ fn gettable_of_a_record_ref_copies_the_other_ref() {
 
 #[test]
 fn clear_closes_the_ref() {
-    // corpus recordref-fieldref/recordref/TestRecordRefOpenCompilationTarget.al:70-81 (Clear(RecRef) then Open again)
+    // corpus:"Test RecordRef Open Target"/RecordRef_Open_AllowedOnPremSystemTable_Opens, corpus:"Test RecordRef Open Target"/RecordRef_Open_ApplicationTable_Opens (Clear(RecRef) then Open again)
     let r = run(
         "procedure F(): Integer var RR: RecordRef; begin
             RR.Open(50900); Clear(RR); RR.Open(50900);
@@ -371,13 +371,13 @@ fn clear_closes_the_ref() {
 
 #[test]
 fn a_ref_that_is_not_open_raises_record_not_opened_where_the_corpus_pins_it() {
-    // recordref-fieldref/recordref/RfTOpen.al:Closed_Errors (Count, Name, Find, ...), P92Position.al:GetPosition_UnopenedAndNotFound.
+    // corpus:"LT RfT Open"/Closed_Errors (Count, Name, Find, ...), corpus:"LT P92 Position"/GetPosition_UnopenedAndNotFound.
     let m = err(run(
         "procedure F(): Integer var RR: RecordRef; begin exit(RR.Count()); end;",
         "F",
     ));
     assert_eq!(m, "The record is not open.");
-    // IsDirty after Clear (record/Y70Probes.al:964-1018, RecordRefIsDirty_Shapes `after_clear`).
+    // IsDirty after Clear (corpus:"LT Y70 Probes"/RecordRefIsDirty_Shapes, RecordRefIsDirty_Shapes `after_clear`).
     let m = err(run(
         "procedure F(): Boolean var RR: RecordRef; begin RR.Open(50900); Clear(RR); exit(RR.IsDirty()); end;",
         "F",
@@ -390,7 +390,7 @@ fn a_ref_that_is_not_open_raises_record_not_opened_where_the_corpus_pins_it() {
 
 #[test]
 fn recordref_metadata_caption_company_duplicate_system_field_numbers() {
-    // corpus recordref-fieldref/recordref/TestRecordRefGetSet.al:16-30,53-72; TestRecordRefExtended.al; TestRecordVsRecordRef.al:333-352
+    // corpus:"Test RecordRef GetSet"/RecordRef_CurrentCompany_ReturnsNonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_Duplicate_CreatesIndependent, corpus:"Test RecordRef GetSet"/RecordRef_Next_AdvancesCursor; corpus:"Test RecordRef Extended"; corpus:"Test Record vs RecordRef"/RecordVsRecordRef_SystemId_SameValue, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_IsEmpty_Agrees
     let r = run(
         "procedure F(): Text var RR: RecordRef; D: RecordRef; R: Record \"ALT T\"; begin
             R.\"No.\" := 'A'; R.Insert(); R.\"No.\" := 'B'; R.Insert();
@@ -406,7 +406,7 @@ fn recordref_metadata_caption_company_duplicate_system_field_numbers() {
 
 #[test]
 fn views_filters_and_has_filter_on_a_recordref() {
-    // corpus recordref-fieldref/recordref/TestRecordRefFilter.al:14-60, 98-121; TestRecordVsRecordRef.al:150-180
+    // corpus recordref-fieldref/recordref/TestRecordRefFilter.al:14-60, 98-121; corpus:"Test Record vs RecordRef"/RecordVsRecordRef_Filter_CountAgrees, corpus:"Test Record vs RecordRef"/RecordVsRecordRef_GetTable_CopiesFields
     let r = run(
         "procedure F(): Text var RR: RecordRef; D: RecordRef; R: Record \"ALT T\"; i: Integer; s: Text; begin
             for i := 1 to 5 do begin R.\"No.\" := Format(i); R.Grp := i; R.Insert(); end;
@@ -428,7 +428,7 @@ fn views_filters_and_has_filter_on_a_recordref() {
 
 #[test]
 fn setview_sorting_picks_the_key() {
-    // docs: SORTING(...) is SetCurrentKey; corpus recordref-fieldref/recordref/TestRecordRefFilter.al:14-30 uses it with the primary key
+    // docs: SORTING(...) is SetCurrentKey; corpus:"Test RecordRef Filter"/RecordRef_SetView_FiltersRecords, corpus:"Test RecordRef Filter"/RecordRef_GetView_NonEmpty_ReturnsString uses it with the primary key
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Record \"ALT T\"; s: Text; begin
             R.\"No.\" := 'A'; R.Grp := 2; R.Insert(); R.\"No.\" := 'B'; R.Grp := 1; R.Insert();
@@ -444,7 +444,7 @@ fn setview_sorting_picks_the_key() {
 
 #[test]
 fn fieldref_caption_validate_and_getfilter() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefMetadata.al:36-54, TestFieldRefValidate.al:10-30,70-90, TestFieldRefFilter.al:127-145
+    // corpus:"Test FieldRef Metadata"/FieldRef_Name_ReturnsFieldName, corpus:"Test FieldRef Metadata"/FieldRef_Caption_ReturnsCaption, corpus:"Test FieldRef Validate"/FieldRef_Validate_WithNewValue_SetsField, corpus:"Test FieldRef Validate"/FieldRef_Validate_FiresOnValidate_TriggerLog, corpus:"Test FieldRef Validate"/FieldRef_Validate_WithoutValue_ValidatesExisting, corpus:"Test FieldRef Validate"/FieldRef_Validate_NewValueAppearsInTriggerLog, corpus:"Test FieldRef Filter"/FieldRef_SetRange_NoArgs_ClearsFilter
     let r = run(
         "procedure F(): Text var RR: RecordRef; FR: FieldRef; s: Text; begin
             RR.Open(50900);
@@ -463,8 +463,8 @@ fn fieldref_caption_validate_and_getfilter() {
 
 #[test]
 fn fieldref_enum_and_option_metadata() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefEnumOrdinalByIndex.al (index/ordinal/caption/name, out of range),
-    // TestFieldRefEnum.al:112-124, TestPrecompiledFieldOptionCaption.al:34-48
+    // corpus:"FieldRef Enum Ordinal By Index" (index/ordinal/caption/name, out of range),
+    // corpus:"Test FieldRef Enum"/FieldRef_GetEnumValueCaptionFromOrdinalValue_ReturnsCaption, corpus:"Test FieldRef Enum"/FieldRef_IsEnum_EnumField_ReturnsTrue, corpus:"Precompiled Field Opt Caption"/FieldRef_OptionCaption_AnswersTheTableFieldCaption, corpus:"Precompiled Field Opt Caption"/Format_OptionValue_AnswersItsCaption
     let r = run(
         "procedure F(): Text var RR: RecordRef; E: FieldRef; O: FieldRef; s: Text; begin
             RR.Open(50900);
@@ -521,8 +521,8 @@ fn fieldref_record_gives_the_same_buffer_back() {
 
 #[test]
 fn record_id_table_no_equality_format_and_variant() {
-    // corpus record/TestRecordRecordId.al:14-56, recordref-fieldref/recordref/TestBCMetadataContracts.al:98-150,
-    // types/TestVariantExtended.al:123-130
+    // corpus:"Test Record RecordId"/Record_RecordId_InsertedRecord_HasNonEmptyRecordId, corpus:"Test Record RecordId"/Record_RecordId_TableNo_MatchesTableId, corpus:"Test Record RecordId"/Record_RecordId_CompositeKey_RecordIdContainsAllKeyFields, corpus:"Test BC Metadata Contracts"/RecordRef_KeyCount_ALTUniversal_AtLeastOne, corpus:"Test BC Metadata Contracts"/RecordRef_KeyCount_ALTKeyed_HasMultipleKeys, corpus:"Test BC Metadata Contracts"/RecordId_Equality_SameRecord_IsTrue, corpus:"Test BC Metadata Contracts"/RecordId_Equality_DifferentRecords_IsFalse, corpus:"Test BC Metadata Contracts"/RecordId_Format_ContainsTableAndKey,
+    // corpus:"Test Variant Extended"/Variant_IsRecordId_ReturnsTrue_WhenAssignedRecordId
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; A: RecordId; B: RecordId; V: Variant; s: Text; begin
             R.\"No.\" := 'X1'; R.Grp := 1; R.Insert();
@@ -543,7 +543,7 @@ fn record_id_table_no_equality_format_and_variant() {
 
 #[test]
 fn recordref_recordid_and_get_by_recordid() {
-    // corpus recordref-fieldref/recordref/TestRecordRefKeys.al:35-52 (RecRef.Get(Rec.RecordId())), TestRecordRefGetSet.al:32-50
+    // corpus:"Test RecordRef Keys"/RecordRef_Get_ByPrimaryKey_FindsRecord (RecRef.Get(Rec.RecordId())), corpus:"Test RecordRef GetSet"/RecordRef_RecordId_InsertedRecord_NonEmpty, corpus:"Test RecordRef GetSet"/RecordRef_Duplicate_CreatesIndependent
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; RR: RecordRef; s: Text; begin
             R.\"No.\" := 'X1'; R.Grp := 11; R.Insert();
@@ -561,9 +561,9 @@ fn recordref_recordid_and_get_by_recordid() {
 
 #[test]
 fn field_type_and_class_are_system_options() {
-    // corpus recordref-fieldref/fieldref/TestFieldRefMetadata.al:56-98 (Type non-empty, Class = Normal),
-    // TestFieldRefEnumKeywordCase.al:95-106 (an enum field's Type formats as 'Option'),
-    // table-objects/extensions/TestTableExtTargetNamespace_Tests.al:119-121 (FieldType::Integer / ::Text)
+    // corpus:"Test FieldRef Metadata" (Type non-empty, Class = Normal),
+    // corpus:"Test FieldRef Enum Kwd Case"/EnumKeywordCase_FieldTypeIsOption_ForEveryCapitalization (an enum field's Type formats as 'Option'),
+    // corpus:"TXN Target Namespace Tests"/ExtensionFieldsBelongToTheTableTheExtensionExtends (FieldType::Integer / ::Text)
     let r = run(
         "procedure F(): Text var RR: RecordRef; ft: FieldType; fc: FieldClass; s: Text; begin
             RR.Open(50900);
@@ -581,7 +581,7 @@ fn field_type_and_class_are_system_options() {
 
 #[test]
 fn gettable_works_on_a_ref_that_was_never_opened_even_through_a_variant() {
-    // corpus _fixtures/Assert.al:95-130 (Assert.RecordIsEmpty(RecVariant): `RecRef.GetTable(RecVariant)` on a fresh ref)
+    // corpus:"Assert"/RecordIsEmpty, corpus:"Assert"/RecordIsNotEmpty, corpus:"Assert"/TableIsEmpty (Assert.RecordIsEmpty(RecVariant): `RecRef.GetTable(RecVariant)` on a fresh ref)
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; V: Variant; RR: RecordRef; s: Text; begin
             R.\"No.\" := 'A'; R.Insert();
@@ -598,7 +598,7 @@ fn gettable_works_on_a_ref_that_was_never_opened_even_through_a_variant() {
 
 #[test]
 fn field_ref_calc_field_calculates_a_flow_field() {
-    // recordref-fieldref/fieldref/TestRelationTargetNamespaceScope.al:63-75: `RecRef.Field(3).CalcField()` makes the
+    // corpus:"Test Relation Target NS Scope"/RelationScope_SameNamespace_FlowField_CountsTheLocalTable: `RecRef.Field(3).CalcField()` makes the
     // FlowField read its count.
     let r = run(
         "procedure F(): Text var T: Record \"ALT T\"; RR: RecordRef; a: Text; begin
@@ -627,7 +627,7 @@ fn field_ref_calc_field_of_a_stored_field_is_refused() {
 
 #[test]
 fn field_type_of_library_typed_fields_formats_as_the_type_name() {
-    // corpus recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:46-63 (13=BLOB), :66-76 (RecordID,
+    // corpus:"Probe Platform Options"/FieldRef_Type_TextForEachFieldTypeOfALTUniversal (13=BLOB), corpus:"Probe Platform Options"/FieldType_Names_PrintAsTheTypeNames (RecordID,
     // TableFilter, MediaSet name themselves; Format(.., 0, 2) prints the name, never an ordinal).
     let r = run(
         "procedure F(): Text var RR: RecordRef; s: Text; begin
@@ -644,7 +644,7 @@ fn field_type_of_library_typed_fields_formats_as_the_type_name() {
 
 #[test]
 fn security_filter_ordinals() {
-    // corpus recordref-fieldref/recordref/TestPlatformOptionsLockingContracts.al:36-43 (read with Format(x, 0, 2), BC 27.5).
+    // corpus:"Probe Platform Options"/SecurityFilter_Ordinals (read with Format(x, 0, 2), BC 27.5).
     let r = run(
         "procedure F(): Text var R: Record \"ALT T\"; f: SecurityFilter; s: Text; begin
             s := Format(SecurityFilter::Validated, 0, 2) + Format(SecurityFilter::Filtered, 0, 2)
@@ -661,7 +661,7 @@ fn security_filter_ordinals() {
 #[test]
 fn format_of_a_table_filter_field_nobody_set_is_empty() {
     // Base App's Change Log Management.HasValue ends in `Format(FldRef.Value) <> ''` for a TableFilter
-    // field; 16 tests (permissions/TestMetadataExpandedPermission.al:219-235) insert such a row and
+    // field; 16 tests (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_OpenVariable_SeesATenantSetInsertedAfterItsFirstRead, corpus:"Test Metadata Expanded Perm"/InsertTenantGrant) insert such a row and
     // pass on real BC. An unset filter is empty text (assumption: docs/probes-needed.md).
     let r = run(
         "procedure F(): Text var RR: RecordRef; begin
@@ -675,7 +675,7 @@ fn format_of_a_table_filter_field_nobody_set_is_empty() {
 
 #[test]
 fn ascending_sets_and_reads_the_sort_direction_like_the_record_method() {
-    // Doc (RecordRef.Ascending): the same as Record.Ascending, which record/TestRecordSort.al:111 pins.
+    // Doc (RecordRef.Ascending): the same as Record.Ascending, which corpus:"Test Record Sort"/Record_Ascending_Default_IsAscending pins.
     // Base Application's "Selection Filter Management" calls `TempRecRef.Ascending(true)`.
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Text; begin
@@ -696,7 +696,7 @@ fn ascending_sets_and_reads_the_sort_direction_like_the_record_method() {
 #[test]
 fn set_rec_filter_filters_the_primary_key_to_the_current_values() {
     // Doc (RecordRef.SetRecFilter): the same as Record.SetRecFilter, pinned by
-    // record/TestFilterAdvancedContracts.al:144-175 (one record, the one that was current).
+    // corpus:"Test Filter Advanced Contracts"/SetRecFilter_AfterGet_ExactRecord, corpus:"Test Filter Advanced Contracts"/SetRecFilter_FindFirst_AlwaysReturnsSameRecord (one record, the one that was current).
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Text; begin
             RR.Open(50900);
@@ -713,9 +713,9 @@ fn set_rec_filter_filters_the_primary_key_to_the_current_values() {
 
 #[test]
 fn current_key_index_numbers_the_keys_and_the_hidden_system_id_key() {
-    // recordref-fieldref/recordref/TestRecordRefKeyIndexSetRecFilterContracts.al:75-105 (KeyCount counts the hidden key last;
-    // CurrentKeyIndex(n) selects, the hidden key is `System ID`), :107-124 (outside 1..KeyCount raises
-    // DB:KeyNotFound), :126-148 (the direction stays, Reset goes back to key 1), :150-176 (GetTable
+    // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound (KeyCount counts the hidden key last;
+    // CurrentKeyIndex(n) selects, the hidden key is `System ID`), corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey (outside 1..KeyCount raises
+    // DB:KeyNotFound), corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey (the direction stays, Reset goes back to key 1), corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite (GetTable
     // follows the record's key; fields no key starts with report -1).
     let r = run(
         "procedure F(): Text var RR: RecordRef; R: Record \"ALT Keys\"; KR: KeyRef; i: Integer; s: Text; begin
@@ -752,7 +752,7 @@ fn current_key_index_numbers_the_keys_and_the_hidden_system_id_key() {
 fn a_tableextension_key_on_systemrowversion_is_visible_through_keyref() {
     // A key a table extension declares on SystemRowVersion is a key of the table; KeyRef sees it
     // after the declared keys and before the implicit SystemId key (same order as
-    // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:KeyRefAndFieldRef_Active_AreTrue_KeyCount).
+    // corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount).
     let r = run(
         "procedure F(): Text var RR: RecordRef; KR: KeyRef; i: Integer; s: Text; begin
             RR.Open(50960);
@@ -769,10 +769,10 @@ fn a_tableextension_key_on_systemrowversion_is_visible_through_keyref() {
 
 #[test]
 fn systemrowversion_is_field_0_through_fieldno_number_and_field() {
-    // Corpus recordref-fieldref/recordref/TestKeyMetadataRowVersionRemoved.al:51,:85 pins that KeyRef.FieldIndex(1).Number()
+    // corpus:"Test Key RowVersion Removed"/CountSingleFieldKeys, corpus:"Test Key RowVersion Removed"/AssertRowVersionKey pins that KeyRef.FieldIndex(1).Number()
     // equals FieldNo(SystemRowVersion); the rowversion sits at field id 0 (record/TestCalcFormulaSystemFieldsTests
     // .Codeunit.al:213-215), which is also what a real project reads (`KeyRef.FieldIndex(1).Number = 0`).
-    // Pinned by record/TestRowVersionFieldNumberFieldActiveContracts.al (name `timestamp`, FieldExist(0) false). The other system fields keep their numbers.
+    // Pinned by corpus:"Probe RowVer FieldActive" (name `timestamp`, FieldExist(0) false). The other system fields keep their numbers.
     let r = run(
         "procedure F(): Text var RR: RecordRef; KR: KeyRef; R: Record \"ALT RV\"; begin
             RR.Open(50960);
@@ -786,7 +786,7 @@ fn systemrowversion_is_field_0_through_fieldno_number_and_field() {
     assert_eq!(text(r), "0|0|2000000000|timestamp|No|0");
 }
 
-// recordref-fieldref/recordref/PWRecordMisc.al:109-150 (BC 27.5): a field with ObsoleteState = Removed is not counted, not listed and does
+// corpus:"PW Record Misc Probe"/RemovedField_FieldCountExistAndIndex, corpus:"PW Record Misc Probe"/RemovedField_FieldNError, corpus:"PW Record Misc Probe"/RemovedField_RecordFieldNoAndFieldActive (BC 27.5): a field with ObsoleteState = Removed is not counted, not listed and does
 // not exist; RecordRef.Field of it raises MetadataObsolete with the reason.
 #[test]
 fn a_removed_field_is_not_enumerated_and_its_field_call_raises_the_obsolete_error() {
@@ -869,8 +869,8 @@ fn decimal_to_text_is_the_default_format() {
 }
 
 /// Agent Creation Control (2000000297), declared by the System app from BC 28 on, is refused to a Cloud-target app like
-/// Object Metadata: `RecordRef.Open` raises before any row is read (metadata/platform-tables/AwTests.al:590-616). An
-/// OnPrem app opens it (onprem metadata/platform-tables/AwOnPremTests.al:234-253); an app of no known target is refused.
+/// Object Metadata: `RecordRef.Open` raises before any row is read (corpus:"LT AW Agent Tests"/AgentCreationControl_Rows). An
+/// OnPrem app opens it (onprem corpus:"LT AW OnPrem Tests"/AgentCreationControl_Rows); an app of no known target is refused.
 #[test]
 fn recordref_open_of_agent_creation_control_depends_on_the_app_target() {
     let src = r#"
@@ -892,7 +892,7 @@ codeunit 50100 C { procedure Run() var RR: RecordRef; begin RR.Open(2000000297);
 }
 
 /// Printer (2000000039) is refused to a Cloud-target app: `RecordRef.Open` raises the compilation-target error
-/// (metadata/platform-tables/Y21EnvColumns.al:43-50 Y21_Printer_RecordRefRefused). Another target is not pinned.
+/// (corpus:"LT Y21 Env Columns"/Y21_Printer_RecordRefRefused Y21_Printer_RecordRefRefused). Another target is not pinned.
 #[test]
 fn recordref_open_of_printer_is_refused_to_a_cloud_app() {
     let src = r#"

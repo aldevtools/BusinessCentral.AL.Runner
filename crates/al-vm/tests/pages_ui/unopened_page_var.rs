@@ -1,6 +1,6 @@
 //! A Page variable the test client does not show (it never ran): Activate answers Yes, Update(true) and SaveRecord do nothing,
 //! SetSelectionFilter filters on the blank key, and its procedures read the row SetRecord gave and the filters SetTableView gave.
-//! corpus pages/run-modal/P82PageVar.al (BeforeRun_Members) and pages/currpage/UnopenedCurrPage.al.
+//! corpus:"LT P82 Page Var" (BeforeRun_Members) and corpus:"LT BL Unopened CurrPage".
 
 use al_testkit::text;
 

@@ -1,4 +1,4 @@
-//! Dutch (Belgium, 2067) month and weekday names. reports/runtime/ReportLanguageNotRunFormats.al:242 pins `december woensdag`
+//! Dutch (Belgium, 2067) month and weekday names. corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 pins `december woensdag`
 //! for `<Month Text> <Weekday Text>` after `CurrReport.Language := 2067` in a SaveAs; the cut names (`<Month Text,3>`), the other
 //! months and days, and `GlobalLanguage(2067)` outside a report are not pinned and stay refused.
 
@@ -90,7 +90,7 @@ fn assert_refused(routine: &str, needle: &str) {
     }
 }
 
-/// ReportLanguageNotRunFormats.al:242 `mw=december woensdag`.
+/// corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`.
 #[test]
 fn the_pinned_dutch_names_in_a_saveas() {
     assert_eq!(

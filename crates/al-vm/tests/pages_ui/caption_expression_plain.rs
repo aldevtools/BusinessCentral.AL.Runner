@@ -1,5 +1,5 @@
 //! The caption of a field whose CaptionClass expression gives a text with no comma, or with an area that is not a number
-//! (al-runner issue 7382). The captions are pinned by corpus record/captions/CaptionExpressionPlainText.al (BC 27.5, 28.5 and
+//! (al-runner issue 7382). The captions are pinned by corpus:"HC CaptionClass Plain Tests" (BC 27.5, 28.5 and
 //! 29.0), which is their test; here are shapes the corpus cannot reach.
 
 use al_builtins::native::Signal;
@@ -58,8 +58,8 @@ codeunit 42 "Caption Class"
 "#;
 
 /// FieldCaption of an expression in an area a subscriber resolves gives the subscriber's caption (record/captions/
-/// CaptionClassOwnArea.al:359-379, al-runner issue 7431; it was refused while unpinned). An area no subscriber resolves stays
-/// as written (the corpus run has such subscribers, record/captions/R6985FieldCaptionArea.al:61).
+/// corpus:"CCA Own Area Tests"/OwnArea_FieldCaption_TextForms, al-runner issue 7431; it was refused while unpinned). An area no subscriber resolves stays
+/// as written (the corpus run has such subscribers, corpus:"R6985 CC Log"/OnResolve).
 #[test]
 fn an_expression_in_an_area_a_subscriber_resolves_gives_its_caption() {
     let sub = |area: &str| {
@@ -81,7 +81,7 @@ codeunit 50789 T {{ procedure F(): Text var R: Record Row; begin exit(R.FieldCap
 }
 
 /// A text with no comma that a subscriber of OnAfterCaptionClassResolve changes is pinned for a literal only
-/// (record/captions/WcExtFieldAfterResolve.al): refused for an expression. One the subscriber leaves alone stays as written.
+/// (corpus:"LT WC Ext Caption Resolve"): refused for an expression. One the subscriber leaves alone stays as written.
 #[test]
 fn a_text_with_no_comma_that_an_after_resolve_subscriber_changes_is_refused() {
     let src = |text: &str| {
@@ -107,8 +107,8 @@ codeunit 50789 T {{ procedure F(): Text var R: Record Row; begin exit(R.FieldCap
 }
 
 /// `Enum.AsInteger` in the table's own CaptionClass expression leaves nothing behind (al-runner issue 7379; the corpus cases
-/// CaptionExpressionPlainText.al:296-398 are the test). So does the same call inside a codeunit the expression calls, now pinned
-/// (record/captions/CaptionClassStateFreeCalls.al:111-114 KindNumber, :188 HelperCc): the page open runs where the number of
+/// corpus:"HC CaptionClass Plain Tests" are the test). So does the same call inside a codeunit the expression calls, now pinned
+/// (corpus:"CCF Helper"/KindNumber KindNumber, corpus:table:"CCF Row"/HelperCc HelperCc): the page open runs where the number of
 /// empty-record runs is not pinned (two expressions with different texts), as a flagged pass.
 #[test]
 fn as_integer_in_a_codeunit_the_caption_expression_calls_runs() {

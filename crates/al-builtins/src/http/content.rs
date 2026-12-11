@@ -311,7 +311,8 @@ pub(super) fn read_as_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
             ),
         };
     }
-    let stream = crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8);
+    let stream =
+        crate::stream::InState::snapshot(data, crate::stream::Encoding::Utf8).made_by(crate::stream::Made::HttpContent);
     crate::stream::set_stream(&a[0], LibraryValue::InStream(stream))?;
     Ok(Value::Boolean(true))
 }

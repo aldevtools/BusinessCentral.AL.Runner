@@ -841,7 +841,7 @@ fn refusal(vars: &str, body: &str) -> String {
 
 const EXPORT_VARS: &str = "H: Codeunit Helpers; B: Record \"ALT Blob\"; OutStr: OutStream; P: XmlPort \"ALT Universal XmlPort\"; Ok: Boolean;";
 
-// xmlports/TestXmlPortObject.al:XmlPort_Export_SetDestination_ProducesWellFormedXml
+// corpus:"Test XmlPort Object"/XmlPort_Export_SetDestination_ProducesWellFormedXml
 #[test]
 fn export_writes_the_root_and_every_row_to_the_destination() {
     let out = text(
@@ -860,7 +860,7 @@ fn export_writes_the_root_and_every_row_to_the_destination() {
     assert!(xml.contains("<TextValue>Second</TextValue>"), "{xml}");
 }
 
-// xmlports/TestXmlPortObject.al:XmlPort_SetTableView_RestrictsExportedRows
+// corpus:"Test XmlPort Object"/XmlPort_SetTableView_RestrictsExportedRows
 #[test]
 fn set_table_view_restricts_the_exported_rows() {
     let out = text(
@@ -877,7 +877,7 @@ fn set_table_view_restricts_the_exported_rows() {
     assert!(!out.contains("<EntryNo>1</EntryNo>"), "{out}");
 }
 
-// xmlports/TestXmlPortObject.al:XmlPort_Export_StaticWithRecord_RespectsFilters
+// corpus:"Test XmlPort Object"/XmlPort_Export_StaticWithRecord_RespectsFilters
 #[test]
 fn the_static_export_respects_the_filters_of_the_given_record() {
     let out = text(
@@ -897,7 +897,7 @@ fn the_static_export_respects_the_filters_of_the_given_record() {
 const IMPORT_VARS: &str = "H: Codeunit Helpers; B: Record \"ALT Blob\" temporary; InStr: InStream; U: Record \"ALT Universal\"; P: XmlPort \"ALT Universal XmlPort\";";
 const TWO_ROWS: &str = "'<?xml version=\"1.0\" encoding=\"UTF-8\"?><Universals><Universal><EntryNo>1</EntryNo><IntegerValue>10</IntegerValue><TextValue>First</TextValue></Universal><Universal><EntryNo>2</EntryNo><IntegerValue>20</IntegerValue><TextValue>Second</TextValue></Universal></Universals>'";
 
-// xmlports/TestXmlPortObject.al:XmlPort_Import_SetSource_InsertsRows
+// corpus:"Test XmlPort Object"/XmlPort_Import_SetSource_InsertsRows
 #[test]
 fn import_through_set_source_inserts_every_row() {
     let out = text(
@@ -912,7 +912,7 @@ fn import_through_set_source_inserts_every_row() {
     assert_eq!(out, "2|20|Second");
 }
 
-// xmlports/TestXmlPortObject.al:XmlPort_Import_StaticFromStream_InsertsRows
+// corpus:"Test XmlPort Object"/XmlPort_Import_StaticFromStream_InsertsRows
 #[test]
 fn the_static_import_inserts_every_row() {
     let out = text(
@@ -922,7 +922,7 @@ fn the_static_import_inserts_every_row() {
     assert_eq!(out, "2");
 }
 
-// xmlports/TestXmlPortObject.al:XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet
+// corpus:"Test XmlPort Object"/XmlPort_Import_StaticWithRecord_GivenVariableUnchangedWithoutExplicitGet
 #[test]
 fn the_record_given_to_the_static_import_only_seeds_the_table_view() {
     let out = text(
@@ -934,7 +934,7 @@ fn the_record_given_to_the_static_import_only_seeds_the_table_view() {
     assert_eq!(out, "0|0|1");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute
+// corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ExportIncludesChildRecordsAndAttribute
 #[test]
 fn a_nested_table_element_exports_its_linked_rows_and_field_attributes() {
     let out = text(
@@ -955,7 +955,7 @@ fn a_nested_table_element_exports_its_linked_rows_and_field_attributes() {
     assert!(out.contains("Amount=\"15.00\""), "{out}");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_NestedTableElements_ImportCreatesParentAndChildren
+// corpus:"Test XmlPort Advanced"/XmlPort_NestedTableElements_ImportCreatesParentAndChildren
 #[test]
 fn a_nested_import_creates_the_children_with_the_link_field_of_their_parent() {
     let out = text(
@@ -968,7 +968,7 @@ fn a_nested_import_creates_the_children_with_the_link_field_of_their_parent() {
     assert_eq!(out, "1|2|1|15");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_TextVariableTriggers_ExportManipulatesTextAndAttributes
+// corpus:"Test XmlPort Advanced"/XmlPort_TextVariableTriggers_ExportManipulatesTextAndAttributes
 #[test]
 fn before_pass_variable_shapes_exported_text_and_attributes() {
     let out = text(
@@ -982,7 +982,7 @@ fn before_pass_variable_shapes_exported_text_and_attributes() {
     assert!(out.contains("<DisplayText>TXT:First</DisplayText>"), "{out}");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_TextVariableTriggers_ImportMutatesAssignedValues
+// corpus:"Test XmlPort Advanced"/XmlPort_TextVariableTriggers_ImportMutatesAssignedValues
 #[test]
 fn after_assign_triggers_rewrite_what_an_import_stores() {
     let out = text(
@@ -1001,7 +1001,7 @@ fn partial(entry: i32, int: i32) -> String {
     )
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_AutoUpdate_UpdatesSpecifiedFieldsAndPreservesOthers
+// corpus:"Test XmlPort Advanced"/XmlPort_AutoUpdate_UpdatesSpecifiedFieldsAndPreservesOthers
 #[test]
 fn auto_update_changes_only_the_fields_present_in_the_import() {
     let out = text(
@@ -1018,7 +1018,7 @@ fn auto_update_changes_only_the_fields_present_in_the_import() {
     assert_eq!(out, "99|Keep|KeepDesc");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_AutoReplace_ReinitializesOmittedFields
+// corpus:"Test XmlPort Advanced"/XmlPort_AutoReplace_ReinitializesOmittedFields
 #[test]
 fn auto_replace_resets_the_fields_the_import_omits() {
     let out = text(
@@ -1041,7 +1041,7 @@ fn full(entry: i32, int: i32, txt: &str) -> String {
     )
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_AutoSaveFalse_OnBeforeAndAfterInsertControlPersistence
+// corpus:"Test XmlPort Advanced"/XmlPort_AutoSaveFalse_OnBeforeAndAfterInsertControlPersistence
 #[test]
 fn with_auto_save_off_the_insert_triggers_decide_what_is_stored() {
     let out = text(
@@ -1054,7 +1054,7 @@ fn with_auto_save_off_the_insert_triggers_decide_what_is_stored() {
     assert_eq!(out, "manual-insert-First-after");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_AutoSaveFalse_OnBeforeAndAfterModifyControlPersistence
+// corpus:"Test XmlPort Advanced"/XmlPort_AutoSaveFalse_OnBeforeAndAfterModifyControlPersistence
 #[test]
 fn with_auto_save_off_the_modify_triggers_decide_what_is_stored() {
     let out = text(
@@ -1068,7 +1068,7 @@ fn with_auto_save_off_the_modify_triggers_decide_what_is_stored() {
     assert_eq!(out, "42|After|manual-modify-after");
 }
 
-// xmlports/TestXmlPortAdvanced.al:XmlPort_UseTemporary_RequiresManualPersistence
+// corpus:"Test XmlPort Advanced"/XmlPort_UseTemporary_RequiresManualPersistence
 #[test]
 fn a_temporary_table_element_stores_nothing_in_the_real_table() {
     let out = text(
@@ -1084,7 +1084,7 @@ fn a_temporary_table_element_stores_nothing_in_the_real_table() {
     assert_eq!(out, "10|Temp|temp-copy");
 }
 
-// xmlports/TestXmlPortImportWriteTx.al:StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing
+// corpus:"Test XmlPort Import Write Tx"/StaticGuardedImport_WithUncommittedWrite_ReturnsFalse_AndImportsNothing
 #[test]
 fn a_guarded_static_import_with_a_pending_write_returns_false_and_imports_nothing() {
     let out = text(
@@ -1098,7 +1098,7 @@ fn a_guarded_static_import_with_a_pending_write_returns_false_and_imports_nothin
     assert_eq!(out, "No|0");
 }
 
-// xmlports/TestXmlPortImportWriteTx.al:InstanceGuardedImport_WithUncommittedWrite_IsRefused_AndImportsNothing
+// corpus:"Test XmlPort Import Write Tx"/InstanceGuardedImport_WithUncommittedWrite_IsRefused_AndImportsNothing
 #[test]
 fn a_guarded_instance_import_with_a_pending_write_is_refused_with_an_error() {
     let out = text(
@@ -1114,7 +1114,7 @@ fn a_guarded_instance_import_with_a_pending_write_is_refused_with_an_error() {
     assert!(out.ends_with("|No|0"), "{out}");
 }
 
-// xmlports/TestXmlPortImportWriteTx.al:StaticStatementImport_WithUncommittedWrite_IsAllowed_AndImportsRows
+// corpus:"Test XmlPort Import Write Tx"/StaticStatementImport_WithUncommittedWrite_IsAllowed_AndImportsRows
 // and InstanceStatementImport_WithUncommittedWrite_IsAllowed_AndImportsRows
 #[test]
 fn the_statement_form_joins_the_callers_transaction() {
@@ -1129,7 +1129,7 @@ fn the_statement_form_joins_the_callers_transaction() {
     assert_eq!(out, "3");
 }
 
-// xmlports/TestXmlPortImportWriteTx.al:InstanceGuardedImport_AfterCommit_ReturnsTrue_AndImportsRows
+// corpus:"Test XmlPort Import Write Tx"/InstanceGuardedImport_AfterCommit_ReturnsTrue_AndImportsRows
 // and GuardedImport_LeavingImportedRows_DoesNotBlockTheNextGuardedImport
 #[test]
 fn a_guarded_import_commits_its_own_transaction() {
@@ -1144,7 +1144,7 @@ fn a_guarded_import_commits_its_own_transaction() {
     assert_eq!(out, "Yes|2|No");
 }
 
-// xmlports/TestXmlPortImportWriteTx.al:StaticGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow
+// corpus:"Test XmlPort Import Write Tx"/StaticGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow
 // and InstanceGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow
 #[test]
 fn a_failing_guarded_import_returns_false_and_rolls_back_its_rows() {
@@ -1164,9 +1164,9 @@ fn a_failing_guarded_import_returns_false_and_rolls_back_its_rows() {
     }
 }
 
-// The statement form leaves the failure to the caller (xmlports/TestXmlPortImportWriteTx.al does not
+// The statement form leaves the failure to the caller (corpus:"Test XmlPort Import Write Tx" does not
 // pin its text, so the failing statement import is refused).
-// xmlports/TestXmlPortExportImportContracts.al:XmlPortImport_BadInteger_ThrowsEvaluate
+// corpus:"Probe XmlPort Contracts"/XmlPortImport_BadInteger_ThrowsEvaluate
 #[test]
 fn a_failing_statement_import_raises_the_evaluate_error() {
     match run(
@@ -1181,11 +1181,11 @@ fn a_failing_statement_import_raises_the_evaluate_error() {
     }
 }
 
-// xmlports/TestXmlPortPrecompiledObject.al:PrecompiledXmlPort_DeclaredExportDirection_RefusesImport
+// corpus:"Test XmlPort Precompiled Obj"/PrecompiledXmlPort_DeclaredExportDirection_RefusesImport
 // (the message is a platform resource string the corpus does not pin).
 
 // A request page with content never opens for an Export from code (xmlports/shapes-properties/
-// Y40XmlPortRequestPage.al:283, corpus master ac3499d6); a Run of a port that declares UseRequestPage is not pinned.
+// corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance, corpus master ac3499d6); a Run of a port that declares UseRequestPage is not pinned.
 #[test]
 fn an_export_from_code_of_a_port_with_a_request_page_runs() {
     assert_eq!(
@@ -1251,7 +1251,7 @@ fn set_table_view_refuses_a_view_that_is_more_than_filters() {
     for (setup, why) in [
         ("", "ok"),
         ("V.MarkedOnly(true);", "marked"),
-        // A key and a direction order the export (corpus xmlports/TestXmlPortTriggersReplaceViewContracts.al).
+        // A key and a direction order the export (corpus:"Probe XmlPort More").
         ("V.SetCurrentKey(Rank);", "ok"),
         ("V.Ascending(false);", "ok"),
     ] {
@@ -1279,7 +1279,7 @@ fn set_table_view_refuses_a_view_that_is_more_than_filters() {
 // give the view to; both refusals name the xmlport.
 #[test]
 fn set_table_view_refusals_name_what_is_wrong() {
-    // A record of a table no element uses raises XmlPortNodeNotFound (xmlports/set-table-view/XmlPortSetTableViewElement.al:226
+    // A record of a table no element uses raises XmlPortNodeNotFound (corpus:"XP SetTableView Element"/SetTableView_RecordOfTableNoElementUses
     // SetTableView_RecordOfTableNoElementUses).
     match run(
         "V: Record \"ALT Universal\"; P: XmlPort \"ALT Keyed XmlPort\";",
@@ -1305,7 +1305,7 @@ fn set_table_view_refusals_name_what_is_wrong() {
 }
 
 // A refused direction names the xmlport and the direction it declares.
-// xmlports/TestXmlPortExportImportContracts.al:XmlPort_WrongDirection_Throws
+// corpus:"Probe XmlPort Contracts"/XmlPort_WrongDirection_Throws
 #[test]
 fn a_direction_mismatch_raises_the_pinned_text_and_code() {
     let err = |vars: &str, body: &str| match run(vars, body) {
@@ -1398,7 +1398,7 @@ fn under_transaction_model_none_an_import_may_write_and_the_refusal_returns_afte
 }
 
 // The statement form joins the caller's transaction: it neither commits the caller's pending
-// write nor returns a value (xmlports/TestXmlPortImportWriteTx.al:StaticStatementImport_WithUncommittedWrite_IsAllowed_AndImportsRows).
+// write nor returns a value (corpus:"Test XmlPort Import Write Tx"/StaticStatementImport_WithUncommittedWrite_IsAllowed_AndImportsRows).
 #[test]
 fn a_statement_import_leaves_the_callers_write_uncommitted() {
     let out = text(
@@ -1468,7 +1468,7 @@ fn a_nested_text_group_exports_and_imports_its_variables() {
 
 // A text element with content inside a table element is refused on import when a container is below it (only attributes and
 // leaf elements below it are pinned: xmlport_text_in_table.rs). The export writes it as any container
-// (xmlports/shapes-properties/R6924eTreeInTable.al:287-288; xmlport_tree_in_table.rs).
+// (corpus:"LT R6924e Tree In Table"/TreeInTable_AllFilled; xmlport_tree_in_table.rs).
 #[test]
 fn a_text_group_inside_a_table_element_is_refused_on_import() {
     let out = text(
@@ -1566,7 +1566,7 @@ fn a_statement_import_lets_a_trigger_error_through() {
 
 // A container text element with a trigger (Base App xmlport 1, "Consolidation Import/Export") is
 // not pinned by any corpus test, so running the port is refused. Code that only holds the port
-// (reports/TestReqPageBoundVisibility.al:172-188 reaches it through Report.Run and cancels the
+// (corpus:"Req Page Bound Visibility"/BaseAppReport91_GroupBoundToFalseGlobal_HidesItsField, corpus:"Req Page Bound Visibility"/ExportConsolidationHandler reaches it through Report.Run and cancels the
 // request page) still runs.
 #[test]
 fn a_container_text_element_trigger_is_refused_when_the_port_runs_not_when_it_is_declared() {
@@ -1581,7 +1581,7 @@ fn a_container_text_element_trigger_is_refused_when_the_port_runs_not_when_it_is
 
 const FE_ROW: &str = "T: Record \"FE Table\"; B: Record \"ALT Blob\"; OutStr: OutStream; PL: XmlPort \"FE Legacy\"; PX: XmlPort \"FE Xml\"; H: Codeunit Helpers; s: Text;";
 
-// xmlports/TestXmlPortFormatEvaluateContracts.al:131-155: Legacy writes the display text, Xml the XML forms.
+// corpus:"Probe XmlPort FormatEvaluate"/ImportText, corpus:"Probe XmlPort FormatEvaluate"/Export_Legacy_WritesTheDisplayText, corpus:"Probe XmlPort FormatEvaluate"/Export_Xml_WritesTheXmlForms: Legacy writes the display text, Xml the XML forms.
 #[test]
 fn format_evaluate_decides_the_text_an_export_writes() {
     let out = text(
@@ -1604,9 +1604,9 @@ fn format_evaluate_decides_the_text_an_export_writes() {
     );
 }
 
-// :157-197: an import reads only its own form; the Xml port refuses the display date (the start of BC's text
+// corpus:"LT XpT Import Options"/Import_AttributesMissing, corpus:"LT XpT Import Options"/Import_AttributesAsElements, corpus:"LT XpT Import Options"/Import_AttributeOrderSwapped, corpus:"LT XpT Import Options"/Import_AttributeSingleQuotes: an import reads only its own form; the Xml port refuses the display date (the start of BC's text
 // is pinned). The Legacy port reads a Date in the form yyyy-mm-dd and `true` (xmlports/import/
-// XpTImportOptions.al:344 Import_FormatEvaluateLegacy_XmlValues); its "The date is not valid." in :192-194 comes from
+// corpus:"LT XpT Import Options"/Import_FormatEvaluateLegacy_XmlValues Import_FormatEvaluateLegacy_XmlValues); its "The date is not valid." in corpus:"LT XpT Import Options"/Import_AttributeSingleQuotes comes from
 // the DateTime, which this table does not have.
 #[test]
 fn format_evaluate_decides_the_form_an_import_reads() {
@@ -1632,7 +1632,7 @@ fn format_evaluate_decides_the_form_an_import_reads() {
     assert_eq!(imp(60061, xml_row), "Yes||1|2024-03-051234.5");
 }
 
-// xmlports/import/XpTImportBasic.al:Import_DuplicateKeyExisting
+// corpus:"LT XpT Import Basic"/Import_DuplicateKeyExisting
 #[test]
 fn an_import_of_a_key_that_is_stored_raises_the_table_error() {
     let r = run(
@@ -1649,7 +1649,7 @@ fn an_import_of_a_key_that_is_stored_raises_the_table_error() {
     }
 }
 
-// xmlports/shapes-properties/YXmlPortProps.al:UseLax_Import_AcceptsUnknownElements: a UseLax port skips an element of another
+// corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements: a UseLax port skips an element of another
 // namespace after the last element of a sequence and lists `any element in namespace '##other'` for one of no namespace; a
 // strict port names the other namespace.
 #[test]
@@ -1688,7 +1688,7 @@ procedure Imp(Id: Integer; Xml: Text): Text var H: Codeunit Helpers; B: Record "
 const AF_VARS: &str = "H: Codeunit Helpers; B: Record \"ALT Blob\"; T: Record \"ALT Blob\" temporary; OutStr: OutStream; InStr: InStream; R: Record \"ALT AF Row\";";
 const AF_SEED: &str = "R.Id := 1; R.Name := 'Alpha'; R.Lang := 'en'; R.Insert(); B.Code := 'AF'; B.Insert(); B.Data.CreateOutStream(OutStr);";
 
-// xmlports/shapes-properties/AfXmlPortAttrChildren.al:AF_Attributes_In_FieldElement (lines 241-258)
+// corpus:"LT AF XmlPort Attr Children"/AF_Attributes_In_FieldElement (lines 241-258)
 #[test]
 fn a_field_element_carries_a_field_attribute_and_a_text_attribute() {
     let out = text(
@@ -1706,7 +1706,7 @@ fn a_field_element_carries_a_field_attribute_and_a_text_attribute() {
     );
 }
 
-// xmlports/shapes-properties/AfXmlPortAttrChildren.al:AF_FieldElement_With_TextElement_Child (lines 271-288)
+// corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_TextElement_Child (lines 271-288)
 #[test]
 fn a_field_element_holds_a_text_element_after_its_value() {
     let out = text(
@@ -1724,7 +1724,7 @@ fn a_field_element_holds_a_text_element_after_its_value() {
     );
 }
 
-// xmlports/shapes-properties/AfXmlPortAttrChildren.al:AF_FieldElement_With_FieldElement_Child (lines 300-315)
+// corpus:"LT AF XmlPort Attr Children"/AF_FieldElement_With_FieldElement_Child (lines 300-315)
 #[test]
 fn a_field_element_holds_a_field_element_after_its_value() {
     let out = text(
@@ -1743,7 +1743,7 @@ fn a_field_element_holds_a_field_element_after_its_value() {
 }
 
 // A field element whose field attribute (Required by default) is missing in the document fails the schema check
-// (xmlports/shapes-properties/Y68XmlPortShapes.al:642-692 Q6_FieldElement_Attributes_Import `req missing`).
+// (corpus:"LT Y68 XP Tests"/Q6_FieldElement_Attributes_Import Q6_FieldElement_Attributes_Import `req missing`).
 #[test]
 fn a_field_element_without_its_required_field_attribute_fails_on_import() {
     let r = run(
@@ -1756,7 +1756,7 @@ fn a_field_element_without_its_required_field_attribute_fails_on_import() {
     );
 }
 
-// xmlports/PWXmlPortFormatEvaluate.al:Import_Xml_Enum_Invalid: an undeclared ordinal is imported, a name that is no member raises
+// corpus:"PW XmlPort FmtEval Probe"/Import_Xml_Enum_Invalid: an undeclared ordinal is imported, a name that is no member raises
 // with the captions.
 #[test]
 fn an_xml_import_into_an_enum_takes_an_undeclared_ordinal_and_names_the_captions_for_an_unknown_name() {
@@ -1809,7 +1809,7 @@ fn occ_import_error(body: &str) -> String {
     }
 }
 
-// QrXpContainerOccurs.al:QR_Export_NoRows, QR_Export_OneHead_NoLines, QR_Export_TwoHeads_LinesOnSecond: every container is
+// corpus:"LT QR XP Container Tests"/QR_Export_NoRows, QR_Export_OneHead_NoLines, QR_Export_TwoHeads_LinesOnSecond: every container is
 // written once, also when empty.
 #[test]
 fn an_export_writes_every_container_once_also_when_empty() {
@@ -1823,7 +1823,7 @@ fn an_export_writes_every_container_once_also_when_empty() {
     );
 }
 
-// QrXpContainerOccurs.al:QR_Import_Present: containers absent or once as their MinOccurs allows; every line of a lines
+// corpus:"LT QR XP Container Tests"/QR_Import_Present: containers absent or once as their MinOccurs allows; every line of a lines
 // container is linked to its head.
 #[test]
 fn an_import_takes_each_container_absent_or_once() {
@@ -1844,7 +1844,7 @@ fn an_import_takes_each_container_absent_or_once() {
     );
 }
 
-// QrXpContainerOccurs.al:QR_Import_MissingOrTwoRequests, QR_Import_Repeated: a missing required container or a second one fails
+// corpus:"LT QR XP Container Tests"/QR_Import_MissingOrTwoRequests, QR_Import_Repeated: a missing required container or a second one fails
 // the schema check.
 #[test]
 fn an_import_of_a_missing_or_repeated_container_fails_the_schema_check() {
@@ -1899,7 +1899,7 @@ fn attr_import(body: &str) -> String {
     }
 }
 
-// QrXpContainerOccurs.al:QS_TextAttr_Export_AllEmpty, QS_TextAttr_Export_AllSet, QS_TextAttr_Export_OptionalSetRequiredEmpty:
+// corpus:"LT QR XP Container Tests"/QS_TextAttr_Export_AllEmpty, QS_TextAttr_Export_AllSet, QS_TextAttr_Export_OptionalSetRequiredEmpty:
 // an empty Required text attribute is written as attr="", an empty Optional one is left out.
 #[test]
 fn an_export_leaves_out_an_empty_optional_text_attribute_and_writes_an_empty_required_one() {
@@ -1922,7 +1922,7 @@ fn an_export_leaves_out_an_empty_optional_text_attribute_and_writes_an_empty_req
     );
 }
 
-// QrXpContainerOccurs.al:QS_TextAttr_Import_Root, QS_TextAttr_Import_Container: a missing Required text attribute fails the schema
+// corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Root, QS_TextAttr_Import_Container: a missing Required text attribute fails the schema
 // check, a present but empty one imports; a missing Optional one runs no trigger; an attribute the schema lacks fails.
 #[test]
 fn an_import_checks_the_occurrence_of_root_and_container_text_attributes() {
@@ -1956,7 +1956,7 @@ fn an_import_checks_the_occurrence_of_root_and_container_text_attributes() {
     );
 }
 
-// QrXpContainerOccurs.al:QS_TextAttr_Import_Rows: an Optional text attribute missing on a later row keeps the value of the row before;
+// corpus:"LT QR XP Container Tests"/QS_TextAttr_Import_Rows: an Optional text attribute missing on a later row keeps the value of the row before;
 // a Required one missing on a row fails the schema check.
 #[test]
 fn an_import_checks_the_occurrence_of_row_text_attributes() {
@@ -1986,7 +1986,7 @@ fn temp_no_save(port: &str, manual: bool, data: &str) -> String {
     )
 }
 
-// AjRunAndXmlPort.al:QS_VariableText_TempInteger_AutoSaveFalse, _ManualInsert: with UseTemporary and AutoSave = false the triggers
+// corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse, corpus:"LT AJ XmlPort Temp"/QS_VariableText_TempInteger_AutoSaveFalse_ManualInsert: with UseTemporary and AutoSave = false the triggers
 // run as for a saved row and see the imported values; the temporary table holds only what OnBeforeInsertRecord inserts.
 #[test]
 fn a_temporary_table_element_without_autosave_holds_only_what_its_triggers_insert_variable_text() {
@@ -2001,7 +2001,7 @@ fn a_temporary_table_element_without_autosave_holds_only_what_its_triggers_inser
     );
 }
 
-// AjRunAndXmlPort.al:QS_Xml_TempTable_AutoSaveFalse_Values, _ManualInsert: the same for an Xml port; the database is unchanged.
+// corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_Values, corpus:"LT AJ XmlPort Temp"/QS_Xml_TempTable_AutoSaveFalse_ManualInsert: the same for an Xml port; the database is unchanged.
 #[test]
 fn a_temporary_table_element_without_autosave_holds_only_what_its_triggers_insert_xml() {
     let data = "'<Root><Row><Id>1</Id><Txt>one</Txt></Row><Row><Id>2</Id><Txt>two</Txt></Row></Root>'";
@@ -2067,7 +2067,7 @@ fn an_import_checks_the_occurrence_of_field_attributes() {
 
 // The export of a field attribute with an explicit Occurrence: an Optional one whose text is empty is left out, a Required one
 // is written as `attr=""`, a value that is not empty is written as without the property (corpus
-// xmlports/shapes-properties/RaXmlPortExport.al:553 RA_FieldAttribute_Occurrence_Export_EmptyValues: `OptNum="0"`, no OptTxt).
+// corpus:"LT RA XP Export Tests"/RA_FieldAttribute_Occurrence_Export_EmptyValues RA_FieldAttribute_Occurrence_Export_EmptyValues: `OptNum="0"`, no OptTxt).
 #[test]
 fn an_export_leaves_out_an_empty_optional_field_attribute() {
     let vars = "H: Codeunit Helpers; B: Record \"ALT Blob\" temporary; OutStr: OutStream; U: Record \"ALT Universal\";";

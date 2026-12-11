@@ -1,5 +1,5 @@
 //! A record buffer (al-builtins `RecordState`) in the arena, field by field. The state is read
-//! field by field, never cloned: `Clone` blanks `own_read`, `probed_source`, `globals` and the dirty base.
+//! field by field, never cloned: `Clone` blanks `own_read`, `probed_source`, `by_value_ref_source`, `globals` and the dirty base.
 
 use super::NotImaged;
 use super::arena::{Frozen, NodeId};
@@ -8,8 +8,8 @@ use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
-    Buffer, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt, ProbedSource, RecordState,
-    RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
+    Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
+    ProbedSource, RecordState, RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -46,6 +46,7 @@ pub(crate) struct RecordNode {
     assigned: bool,
     inserted: bool,
     fields_from_other: bool,
+    whole_write_unmeasured: bool,
     copied_in: bool,
     copied_row_version: Option<(i64, i64)>,
     dirty_base: Option<Vec<Frozen>>,
@@ -56,6 +57,7 @@ pub(crate) struct RecordNode {
     version_entry: Option<VersionNode>,
     own_read: Option<OwnReadNode>,
     probed_source: (u8, u64),
+    by_value_ref_source: bool,
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
@@ -212,6 +214,7 @@ impl Walker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            whole_write_unmeasured,
             copied_in,
             copied_row_version,
             dirty_base,
@@ -222,6 +225,7 @@ impl Walker<'_> {
             version_entry,
             own_read,
             probed_source,
+            by_value_ref_source,
             globals,
             unpinned_buffer,
             view_assumption,
@@ -328,6 +332,7 @@ impl Walker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
             copied_row_version: *copied_row_version,
             dirty_base,
@@ -338,6 +343,7 @@ impl Walker<'_> {
             version_entry,
             own_read,
             probed_source: (probed_source.0, probed_source.1),
+            by_value_ref_source: by_value_ref_source.0,
             globals,
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,
@@ -511,6 +517,7 @@ impl Maker<'_> {
             assigned,
             inserted,
             fields_from_other,
+            whole_write_unmeasured,
             copied_in,
             copied_row_version,
             dirty_base,
@@ -521,6 +528,7 @@ impl Maker<'_> {
             version_entry,
             own_read,
             probed_source,
+            by_value_ref_source,
             globals,
             unpinned_buffer,
             view_assumption,
@@ -560,6 +568,7 @@ impl Maker<'_> {
             assigned: *assigned,
             inserted: *inserted,
             fields_from_other: *fields_from_other,
+            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
             copied_row_version: *copied_row_version,
             dirty_base: rows(dirty_base),
@@ -585,6 +594,7 @@ impl Maker<'_> {
             version_entry: VersionEntry(version_entry.as_ref().map(|e| self.version_entry(e))),
             own_read: OwnRead(own_read.as_ref().map(|m| self.own_read(m, temp_id.as_ref()))),
             probed_source: ProbedSource(probed_source.0, probed_source.1),
+            by_value_ref_source: ByValueRefSource(*by_value_ref_source),
             globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
             unpinned_buffer: *unpinned_buffer,
             view_assumption: *view_assumption,

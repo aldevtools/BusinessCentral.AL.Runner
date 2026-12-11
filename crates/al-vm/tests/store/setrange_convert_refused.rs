@@ -577,7 +577,7 @@ fn a_cell_of_the_earlier_conversion_in_another_shape_is_refused() {
 /// In the measured shape a cell that passes on the earlier conversion runs through its entry: true into a Code[20] field
 /// (BoolTrue_Cod, open corpus PR 1552) through setrange-bool-into-text, which owns every Boolean into a Code or Text field; a
 /// Decimal text through setrange-other-type-convert, unless a pin covers that call: `1.5` in a Variant given to
-/// FieldRef.SetRange (FieldRefFilterMatrix.al:819,822).
+/// FieldRef.SetRange (corpus:"LT FRM Numeric Tests"/Filter_Dec_Range).
 #[test]
 fn a_cell_of_the_earlier_conversion_in_the_measured_shape_is_flagged_unless_pinned() {
     clear_hits();

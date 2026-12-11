@@ -1,4 +1,4 @@
-//! The length of a 3 MB BLOB (streams/blob-tempblob/BlobLengthInteger.al, writer Y57): it fits an Integer,
+//! The length of a 3 MB BLOB (corpus:"LT Y57 Blob Length Integer", writer Y57): it fits an Integer,
 //! BigInteger and Decimal; read back with Get and no CalcFields the stored (compressed) size of that content is 3072; a
 //! second CreateOutStream on a blob that holds data writes over it from the start and does not truncate it.
 
@@ -44,7 +44,7 @@ codeunit 69961 C
 
 #[test]
 fn a_3_mb_blob_length_and_its_stored_size() {
-    // BlobLengthInteger.al:48-103 (BlobLength_IntoInteger).
+    // corpus:"LT Y57 Blob Length Integer"/BlobLength_IntoInteger (BlobLength_IntoInteger).
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "F")),
         "3145735|3145735|3145735|3|3072|3145735|3145735|3145728"

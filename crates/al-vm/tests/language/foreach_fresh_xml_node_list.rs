@@ -1,7 +1,7 @@
 //! foreach over an XmlNodeList that was never assigned runs zero times, also over the unassigned named return value of a
-//! procedure; Get as a statement on such a list raises (xml/xml/Y44ForeachFreshNodeList.al, corpus PR 962).
+//! procedure; Get as a statement on such a list raises (corpus:"LT Y44 Foreach Fresh NodeList", corpus PR 962).
 
-/// Y44ForeachFreshNodeList.al ForeachNodeList_NeverAssigned, ForeachNodeList_LocalEmptyReturn.
+/// corpus:"LT Y44 Foreach Fresh NodeList" ForeachNodeList_NeverAssigned, ForeachNodeList_LocalEmptyReturn.
 #[test]
 fn foreach_over_a_never_assigned_node_list_runs_zero_times() {
     let src = "codeunit 50600 C {
@@ -14,7 +14,7 @@ fn foreach_over_a_never_assigned_node_list_runs_zero_times() {
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "F")), "0");
 }
 
-/// Y44ForeachFreshNodeList.al NodeList_NeverAssigned_Members.
+/// corpus:"LT Y44 Foreach Fresh NodeList" NodeList_NeverAssigned_Members.
 #[test]
 fn get_as_a_statement_on_a_never_assigned_node_list_raises_index_out_of_bounds() {
     let src = "codeunit 50600 C { procedure F(): Text var L: XmlNodeList; N: XmlNode; begin

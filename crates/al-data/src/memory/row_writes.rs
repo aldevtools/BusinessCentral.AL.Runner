@@ -18,89 +18,45 @@
 //! session (a baseline carried to the next test codeunit, a SingleInstance codeunit's temporary table moved to the next
 //! codeunit's session, a login image) reads 0 there, below any mark the new session gives, as it was written before that
 //! session began. A row built from bytes or from a backing's rows starts without a mark.
-//!
-//! The row also holds the install assumptions it rests on ([`Stored::assumed`], an interned `HitSet`): a write inside an
-//! install routine's carrying scope (al-builtins `assumptions::carrying`, al-vm `Session::carrying_install_hits`) gives
-//! the row the assumptions the routine hit so far, a Modify joins them to the row's, a Rename moves them. They travel
-//! like the write mark, and also through an export, a frozen store and a login image, which put them back by row
-//! position. Every read that returns, counts or meets a row adds them to the reading thread's marks
-//! ([`MemStore::note_assumed`]), so a test that reads such a row carries them; a read that finds no row adds nothing.
 
-use super::{Key, MemStore, Table};
+use super::{Key, MemStore};
 use crate::{AccessContext, Row, TableDef, Value};
-use al_builtins::assumptions::HitSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The id of the next write clock: each session's clock has its own, so a mark is never read against another's.
 /// 0 is no clock: the mark of a row no marked write wrote ([`RowMark::NONE`]).
 static NEXT_CLOCK: AtomicU64 = AtomicU64::new(1);
 
-/// A stored row, its hidden write mark and the install assumptions it rests on: the value of a store's table map. It
-/// reads as its row (`Deref`).
+/// A stored row and its hidden write mark: the value of a store's table map. It reads as its row (`Deref`).
 #[derive(Clone, Debug)]
 pub(super) struct Stored {
     pub(super) row: Row,
     mark: RowMark,
-    /// The assumptions the install code that wrote the row had hit ([`carried_set`]); a read of the row adds them
-    /// ([`MemStore::note_assumed`]).
-    pub(super) assumed: HitSet,
 }
 
 impl Stored {
-    /// A row on its key without a mark and without assumptions.
+    /// A row on its key without a mark.
     pub(super) fn new(row: Row) -> Stored {
-        Stored::with_assumed(row, HitSet::NONE)
-    }
-
-    /// A row on its key without a mark, resting on `assumed` (rows read back from an export or a frozen store).
-    pub(super) fn with_assumed(row: Row, assumed: HitSet) -> Stored {
         Stored {
             row,
             mark: RowMark::NONE,
-            assumed,
         }
     }
 
-    /// The row a write put on its key, with the mark of the write (`None`: no mark), resting on `kept` (the set of the
-    /// row a Rename moves) and on what the write carries ([`carried_set`]).
-    pub(super) fn marked(row: Row, mark: Option<RowMark>, kept: HitSet) -> Stored {
+    /// The row a write put on its key, with the mark of the write (`None`: no mark).
+    pub(super) fn marked(row: Row, mark: Option<RowMark>) -> Stored {
         Stored {
             row,
             mark: mark.unwrap_or(RowMark::NONE),
-            assumed: kept | carried_set(),
         }
     }
 
     /// The row a Modify wrote over the row `old` reads: the mark of the write, else the mark the old row held (read only
-    /// for a write without a mark); the old row's assumptions and those the write carries.
+    /// for a write without a mark).
     pub(super) fn modified<'a>(row: Row, mark: Option<RowMark>, old: impl FnOnce() -> Option<&'a Stored>) -> Stored {
-        let old = old();
-        let mark = mark.or_else(|| old.map(|o| o.mark)).unwrap_or(RowMark::NONE);
-        let assumed = old.map_or(HitSet::NONE, |o| o.assumed) | carried_set();
-        Stored { row, mark, assumed }
+        let mark = mark.or_else(|| old().map(|o| o.mark)).unwrap_or(RowMark::NONE);
+        Stored { row, mark }
     }
-}
-
-/// The install assumptions of the row of `table` on key `k`, if any, reach the reader ([`Stored::add_assumed`];
-/// [`MemStore::note_assumed`]; a write that holds the table mutably checks the store's flag first).
-pub(super) fn add_assumed(table: &Table, k: &Key) {
-    if let Some(s) = table.get(k) {
-        s.add_assumed();
-    }
-}
-
-impl Stored {
-    /// This row's install assumptions, if any, reach the reader (`al_builtins::assumptions::marks_reach`: the open value
-    /// scope's marks, else this thread's; ADR-086 stage 1).
-    pub(super) fn add_assumed(&self) {
-        al_builtins::assumptions::row_marks_reach(self.assumed);
-    }
-}
-
-/// The assumptions a row written now rests on: the hits of the install routine that writes it
-/// (`al_builtins::assumptions::carried`); none outside install code.
-pub(super) fn carried_set() -> HitSet {
-    al_builtins::assumptions::carried_set()
 }
 
 impl std::ops::Deref for Stored {
@@ -204,59 +160,7 @@ impl WriteClock {
     }
 }
 
-impl crate::pmap::PMap<Key, Stored> {
-    /// The table of `rows`, the rows at the positions `assumed` names resting on its sets (the way back from
-    /// `assumed_rows`).
-    pub(super) fn of_rows_assumed(rows: impl IntoIterator<Item = (Key, Row)>, assumed: &[(u32, HitSet)]) -> Self {
-        let mut sets = assumed.iter().peekable();
-        (rows.into_iter().enumerate())
-            .map(|(i, (k, row))| {
-                let set = sets
-                    .next_if(|(at, _)| *at as usize == i)
-                    .map_or(HitSet::NONE, |&(_, s)| s);
-                (k, Stored::with_assumed(row, set))
-            })
-            .collect()
-    }
-
-    /// The position in key order and the set of each row that rests on install assumptions.
-    pub(super) fn assumed_rows(&self) -> Vec<(u32, HitSet)> {
-        (self.values().enumerate())
-            .filter(|(_, s)| !s.assumed.is_none())
-            .map(|(i, s)| (u32::try_from(i).expect("fewer than 2^32 rows"), s.assumed))
-            .collect()
-    }
-}
-
 impl MemStore {
-    /// Adds the install assumptions of the row of `table` on key `k` to this thread's marks: every read that returns,
-    /// counts or meets a row calls it. A store none of whose rows ever rested on one skips the lookup.
-    pub(super) fn note_assumed(&self, table: &Table, k: &Key) {
-        if self.has_assumed {
-            add_assumed(table, k);
-        }
-    }
-
-    /// [`MemStore::note_assumed`] for every row of `table` (a read that hands back or meets them all).
-    pub(super) fn note_all_assumed(&self, table: &Table) {
-        if self.has_assumed {
-            table.values().for_each(Stored::add_assumed);
-        }
-    }
-
-    /// [`MemStore::note_assumed`] for the row `row` of `table` (a read that hands back the row, not its key).
-    pub(super) fn note_assumed_row(&self, t: &TableDef, table: &Table, row: &Row) {
-        if self.has_assumed {
-            self.note_assumed(table, &Key::of(t, t.primary_key(row)));
-        }
-    }
-
-    /// Notes that a row of this store may rest on install assumptions from now on (a write that carried some, or rows read
-    /// back with theirs), so reads look them up ([`MemStore::note_assumed`]).
-    pub(super) fn note_has_assumed(&mut self, set: HitSet) {
-        self.has_assumed |= !set.is_none();
-    }
-
     /// The next Insert, Modify or Rename of this store gives the row it writes the mark `mark` (al-vm `Session::marked`,
     /// right before every write that stamps the row); one that fails drops it. `None`: the write stamped nothing.
     pub fn mark_next_write(&mut self, mark: Option<RowMark>) {

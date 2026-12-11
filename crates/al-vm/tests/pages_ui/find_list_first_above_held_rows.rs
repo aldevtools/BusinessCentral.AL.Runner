@@ -1,6 +1,6 @@
 //! `First` on a list or part with OnFindRecord, OnNextRecord and OnAfterGetRecord but no OnAfterGetCurrRecord whose open read
 //! stepped back from a full first window over 20 rows above it and stopped there (al-runner issue 9957; open corpus PR,
-//! testpage/PnF06FindListMoves.al writer WD, measured on a local BC of the newest supported major; assumptions
+//! corpus:"LT PnF Find List Moves" writer WD, measured on a local BC of the newest supported major; assumptions
 //! list-first-above-held-rows and list-open-full-window-rows-before). The fixture is the probe's: rows on every day 1 to N,
 //! the first read on a given day.
 //!
@@ -635,7 +635,7 @@ codeunit 50120 T
 }
 "##;
 
-// The open read on day 30 of 60, as BC 29 reads it (PnF06FindListMoves.al WD_DayList_OpensOnDayThirty_StepsBackTwentyRows): 20 rows
+// The open read on day 30 of 60, as BC 29 reads it (corpus:"LT PnF Find List Moves" WD_DayList_OpensOnDayThirty_StepsBackTwentyRows): 20 rows
 // forward, the first row again, then 20 rows back, and no OnNextRecord(-1) after the 20th.
 const OPEN: &str = "30|F(=><)=Y:30;R30;N(1)=1:31;R31;N(1)=1:32;R32;N(1)=1:33;R33;N(1)=1:34;R34;N(1)=1:35;R35;N(1)=1:36;R36;N(1)=1:37;R37;N(1)=1:38;R38;N(1)=1:39;R39;N(1)=1:40;R40;N(1)=1:41;R41;N(1)=1:42;R42;N(1)=1:43;R43;N(1)=1:44;R44;N(1)=1:45;R45;N(1)=1:46;R46;N(1)=1:47;R47;N(1)=1:48;R48;N(1)=1:49;R49;R30;N(-1)=-1:29;R29;N(-1)=-1:28;R28;N(-1)=-1:27;R27;N(-1)=-1:26;R26;N(-1)=-1:25;R25;N(-1)=-1:24;R24;N(-1)=-1:23;R23;N(-1)=-1:22;R22;N(-1)=-1:21;R21;N(-1)=-1:20;R20;N(-1)=-1:19;R19;N(-1)=-1:18;R18;N(-1)=-1:17;R17;N(-1)=-1:16;R16;N(-1)=-1:15;R15;N(-1)=-1:14;R14;N(-1)=-1:13;R13;N(-1)=-1:12;R12;N(-1)=-1:11;R11;N(-1)=-1:10;R10;";
 
@@ -661,7 +661,7 @@ fn moves_over_held_rows(step: char, count: u32) -> String {
         .collect()
 }
 
-// Pinned for a page of its own (AiListOrderTests.al:1197 PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
+// Pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav PageRun_RecordOnThirtiethOfSixty_Nav); a part marks the assumption.
 #[test]
 fn the_open_read_asks_nothing_after_the_twentieth_row_above() {
     let mut b = Built::from_source(SRC);
@@ -804,7 +804,7 @@ fn walk(got: String) -> String {
 // Next onto the last row held reads on each time the rows held end there: over 100 days the Next onto day 69 reads on again,
 // days 70 to 89. Once a read-on reached the last day (OnNextRecord(1) answered 0), the Next onto it reads nothing and Next on it
 // answers No and reads nothing. Previous after the read-on reads nothing. The part of the host behind Trap and the list opened by
-// OpenEdit read the same (corpus PR 1911 testpage/PnF06FindListMoves.al
+// OpenEdit read the same (corpus PR 1911 corpus:"LT PnF Find List Moves"
 // WD_DayList_OfHundred_NineteenNext_ThenNextOntoTheLastRowHeldAgain_ReadsOnAgain,
 // WD_DayList_OfSixty_NineteenNext_ThenNextToTheLastDay_ReadsNothing, WD_DayList_NineteenNext_ThenPreviousStepByStep_ReadsNothing,
 // WD_DayHost_Trap_PartNextToTheLastDay, WD_DayHost_Trap_PartNineteenNext_ThenPreviousStepByStep,

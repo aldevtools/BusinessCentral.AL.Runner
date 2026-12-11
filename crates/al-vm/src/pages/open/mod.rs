@@ -32,6 +32,9 @@ pub(in crate::pages) use temp_ws_preloaded::TempWsEdit;
 mod tree;
 mod tree_var;
 mod values;
+mod values_test_end;
+pub(crate) use values_test_end::TestEndValues;
+pub use values_test_end::{FunctionRunner, PageValuesCheckpoint};
 
 /// The filter group of the cut that hides the rows below indentation 0 of a tree repeater.
 pub(super) const TREE_GROUP: i32 = 6;

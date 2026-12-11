@@ -7,7 +7,7 @@ use al_syntax::ast::NodeText;
 impl<'a> Checker<'a> {
     /// AL0122 for an enum assigned to an enum of another type whose TARGET does not state
     /// `AssignmentCompatibility = true` (the source's property does not help): corpus must-not-compile
-    /// 0074 and 0075, and types/PXEnumRecordRef.al:7-10 for the target that
+    /// 0074 and 0075, and the file header of corpus:"PX Enum Probe" for the target that
     /// states it. An enum the front end cannot resolve is not judged. Reported for the workspace only.
     pub(crate) fn al_enum_assignment(&mut self, sc: &Scope, rhs: &SyntaxNode, target: &Ty, source: &Ty) {
         let (Ty::Enum(t), Ty::Enum(s)) = (target, source) else {
@@ -314,7 +314,7 @@ impl<'a> Checker<'a> {
     /// AL0398 for Decimal constants where an Option ordinal is expected: the labels of `case O of 1.0:` (corpus
     /// tests/must-not-compile/cases/2008-case-option-decimal-label.al:1) and the list of `O in [0.0, 1.5]`
     /// (2009-option-in-decimal-list.al:1-2), `O` an Option variable. Only plain Decimal literals are judged; a
-    /// Decimal variable label and `O = 1.5` compile (types/PROptionInteger.al:175-178, :308-322). In a list, only
+    /// Decimal variable label and `O = 1.5` compile (corpus:"PR Option Integer Probe"/QsCompare, corpus:"PR Option Integer Probe"/QS_Case_OptionSelector_DecimalVariableLabel). In a list, only
     /// one of Decimal literals alone (the pinned shape). Reported for the workspace only.
     pub(crate) fn al_option_decimal_constants(
         &mut self,
@@ -487,7 +487,7 @@ impl<'a> Checker<'a> {
         }
         let name = name_of(&callee);
         let own = self.members[sc.self_obj].procedures_named(&name);
-        // A TryFunction returns a Boolean without declaring one (corpus errors/error-texts/ErTTryBasics.al:81).
+        // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
         let try_function = self
             .ws
             .object_ast(sc.self_obj)
@@ -674,7 +674,7 @@ impl<'a> Checker<'a> {
     /// `CurrReport.RequestOptionsPage` is AL0161 anywhere in the report except inside its `requestpage` section: in a
     /// report procedure, a report trigger or a data item trigger (must-not-compile 2514, 2580-2584). The bare
     /// `RequestOptionsPage` is the report's request page (reports/runtime/Y40BareReportRun.al:156). Request
-    /// page code compiles (reports/request-page/RequestOptionsPageAccess.al, al-runner #6631).
+    /// page code compiles (corpus:"LT ROP Access Compiles", al-runner #6631).
     fn currreport_request_options_page(
         &mut self,
         sc: &Scope,
@@ -701,7 +701,7 @@ impl<'a> Checker<'a> {
 
     /// AL0161 for `Break`, `BreakUnbound`, `Quit` and `Skip` on an XmlPort variable: they exist only inside the XmlPort, through
     /// `currXMLport` (corpus must-not-compile 2642-xmlport-variable-break-quit-skip.al; the members a variable has:
-    /// xmlports/shapes-properties/Y66XmlPortVarMembers.al). Judged for a variable of another XmlPort than the code's own.
+    /// corpus:"LT Y66 XmlPort Var Members"). Judged for a variable of another XmlPort than the code's own.
     pub(crate) fn al_xmlport_access(&mut self, sc: &Scope, node: &SyntaxNode, base: &Ty, name: &str) {
         let Some(recv) = node.children().next() else { return };
         let Ty::Object(ObjKind::XmlPort, xname) = base else {
@@ -863,7 +863,7 @@ impl<'a> Checker<'a> {
     /// The target of `Proc := value` where `Proc` is a procedure of the workspace that takes one parameter and none takes
     /// none: AL reads it as the call `Proc(value)` (Base Application's Service Statistics writes
     /// `CurrPage.SubForm.PAGE.SetParentControl := PAGE::"Service Statistics"`). The call is picked with the value's type
-    /// and recorded on the target; the type of the target is unknown (pinned by codeunits/procedures/AssignIsCallRule.al).
+    /// and recorded on the target; the type of the target is unknown (pinned by corpus:"CU AssignCall Rule").
     ///
     /// `plain` is false for a compound assignment (`X.M += v`), which only reports AL0129 for a builtin method `M`.
     pub(crate) fn assign_target_ty(
@@ -877,7 +877,7 @@ impl<'a> Checker<'a> {
         if let E::Callable(c) = &e {
             let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
-            // record/ProbePropertyAssignmentForms.al:564); a bare procedure name keeps its own resolution (lowering).
+            // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
             if target.kind() == SyntaxKind::NameRef
                 && !(plain
                     && !visible.is_empty()
@@ -925,7 +925,7 @@ impl<'a> Checker<'a> {
                 return Ty::Unknown;
             }
             // A builtin whose only form takes the value is assigned as a property too when lowering knows it as a setter
-            // (`Client.UseResponseCookies := b`: http/client/HttpClientPropertyAssign.al:16-74).
+            // (`Client.UseResponseCookies := b`: corpus:"LT SC HttpClient Prop Assign"/UseServerCertificateValidation_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/UseResponseCookies_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField).
             let setter = |c: &Cand| match &c.target {
                 Res::Proc { .. } => true,
                 Res::Builtin(id) => self.catalog.by_id(id).is_some_and(|s| {
@@ -1118,7 +1118,7 @@ impl<'a> Checker<'a> {
         }
         let name = name_of(node);
         let kind = self.ws.objects[sc.oi].kind;
-        // AL0161 (corpus must-not-compile 0001, 0002; pages/extensions/TestPageExtensionBaseAccessContracts.al,
+        // AL0161 (corpus must-not-compile 0001, 0002; corpus:"Probe Page Ext Base Access",
         // header): a page extension names a base page variable that is not `protected`, or calls a
         // `local` base procedure. The extension's own variables and parameters were looked up first.
         let base_kind = match kind {
@@ -1677,7 +1677,7 @@ impl<'a> Checker<'a> {
                     let field_pos = cands.iter().any(|c| c.is_field_pos(i));
                     // `Page.FindFirstField(Code, 'x')`: a bare name in a field position of a test page
                     // method is a control of that page (corpus
-                    // testpage/TestPagePlatformPageSourceTable_Tests.al:66).
+                    // corpus:"Test Page Platform Src Tests"/PositionsOnTheNamedRow).
                     if field_pos && a.kind() == NameRef {
                         if let Some(t @ (Ty::TestPage(_) | Ty::TestRequestPage(_) | Ty::TestPart(_))) = receiver.clone()
                         {
@@ -1709,7 +1709,7 @@ impl<'a> Checker<'a> {
                                 }
                             }
                             // A `TestPage.Filter` field is a field of the page's source table
-                            // (corpus testpage/filters/TestTestFilter.al:1-30).
+                            // (corpus the file header of corpus:"Test TestFilter").
                             let table_idx = match &receiver {
                                 Some(Ty::Record { table, .. } | Ty::TestFilter(table)) => {
                                     self.resolve(sc, ObjKind::Table, table)
@@ -1819,7 +1819,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 // `CurrPage.<protected var of the base page>` in a page extension: the base page's variable, as the plain name
-                // is (pages/extensions/UpPageExt.al:62 with :143-152, a read; corpus PR 808 at branch commit 910da83e;
+                // is (corpus:pageextension:"LT UP Protected Var Ext"/OnOpenPage with corpus:"LT UP Page Ext Tests"/UP_PageExt_AssignsProtectedVarUnqualified, a read; corpus PR 808 at branch commit 910da83e;
                 // al-runner issue 6219). Lowering refuses it as an assignment target (not pinned).
                 if self.ws.objects[sc.oi].kind == ObjKind::PageExtension
                     && kids[0].kind() == NameRef
@@ -1979,7 +1979,7 @@ impl<'a> Checker<'a> {
                         // `Kinds::Purchase` with `Kinds: array[3] of Option ...` names a member of
                         // the element's option (Microsoft's SCM Supply Planning tests).
                         // The member is then a plain Integer, not an Option: `Format(Kinds::Released)` is `1`
-                        // (types/arrays/PnC14OptionArray.al:OptionArray_MemberOnArrayName).
+                        // (corpus:"LT PnC Option Array Name"/OptionArray_MemberOnArrayName).
                         let (t, via_array) = match t {
                             Ty::Array(_, el) if matches!(*el, Ty::Option(_)) => (*el, true),
                             t => (t, false),
@@ -2205,7 +2205,7 @@ impl<'a> Checker<'a> {
 
     /// `Codeunit::"X"`, `Page::"X"`, ...: the object's id is used. A codeunit named so can run. A test
     /// hands `Report::"X"` to a helper that runs it
-    /// (xml/TestReportDatasetHelpLink.al:RenderDataset(Report::"G/L Register")), so the call that
+    /// (corpus:"Test Report Dataset HelpLink"/RenderDataset(Report::"G/L Register")), so the call that
     /// runs it names no constant: code of the workspace that passes a report's id to a call may run it. A
     /// dependency's mention (a report id in a setup table) does not, except in the app of a company data codeunit, which
     /// the install baseline runs as a root (the DemoTool's `RunReport(Report::"Create Conts. from Customers")`).

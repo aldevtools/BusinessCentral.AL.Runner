@@ -1,4 +1,4 @@
-//! First() after an action deleted the row a plain list stood on (corpus pages/W1Update.al:574 List_ActionDeletesOneOfTwoRows_WithoutUpdate).
+//! First() after an action deleted the row a plain list stood on (corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate List_ActionDeletesOneOfTwoRows_WithoutUpdate).
 
 const SRC: &str = r#"
 table 51800 "ADC Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -48,14 +48,14 @@ fn run(edit: bool, get_other: bool) -> String {
     )
 }
 
-// W1Update.al:577-580: the action log, Id after the action, First answers Yes and stands on 2.
+// corpus:"W1 Update Tests"/List_ActionDeletesOneOfTwoRows_WithoutUpdate: the action log, Id after the action, First answers Yes and stands on 2.
 #[test]
 fn first_after_the_action_deleted_the_current_row_stands_on_the_other_row() {
     let want = "r1;done;r2;r2;c2;r2;r2;c2;|2|Yes|2|No|";
     assert_eq!(run(false, false), want);
 }
 
-// RtFilteredGoneRow.al:803 TD_DeleteOneOfTwo_MoveToOther_NoUpdate: the action moved Rec to the other row itself; First and Next
+// corpus:"LT RT Uf Tests"/TD_DeleteOneOfTwo_MoveToOther_NoUpdate TD_DeleteOneOfTwo_MoveToOther_NoUpdate: the action moved Rec to the other row itself; First and Next
 // read nothing (`walk log` empty).
 #[test]
 fn the_action_that_moves_rec_to_the_other_row_reads_it_as_a_move() {

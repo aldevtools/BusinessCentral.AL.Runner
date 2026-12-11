@@ -1,7 +1,7 @@
 //! ADR-040 amendment (owner, 2026-11-11): placeholder Word, Excel and Html outputs, and a run without output.
 //!
-//! The corpus pins what BC answers (reports/layouts-saveas/AMReportOutputTests.al, reports/CiReportRunLeads.al,
-//! reports/runtime/LtTkShowPrintStatus.al); these tests cover what the corpus cannot reach: that the placeholder's content
+//! The corpus pins what BC answers (corpus:"LT AM Report Output Tests", corpus:"LT CI Report Run Leads",
+//! corpus:"LT TK ShowPrintStatus Test"); these tests cover what the corpus cannot reach: that the placeholder's content
 //! stays refused on every read path while presence, size and byte copies answer, the refusal plumbing (subscribers, layout
 //! selections), and the assumption marks.
 
@@ -545,7 +545,7 @@ fn report_placeholder_an_excel_layout_to_excel_writes_a_placeholder() {
     assert!(assumptions::take_hits().contains(&Assumption::ReportExcelPlaceholder));
 }
 
-// AMReportOutputTests.al:221, :257; CiReportRunLeads.al:601-605, :657-666, :267-270.
+// corpus:"LT AM Report Output Tests"/WordLayout_SaveAsExcel, corpus:"LT AM Report Output Tests"/ExcelLayout_SaveAsPdf; corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, corpus:"LT CI Report Run Leads"/SaveAs_FormatsWithoutMatchingLayout, corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs.
 #[test]
 fn report_placeholder_a_format_the_layout_cannot_give_answers_false_and_runs_nothing() {
     let answer = |f: &str| {
@@ -560,7 +560,7 @@ fn report_placeholder_a_format_the_layout_cannot_give_answers_false_and_runs_not
     refused(run("WordToExcelAsAStatement"), "as a statement");
 }
 
-// CiReportRunLeads.al:674-692 SaveAs_RdlcOnly_WordExcel: BC renders an RDLC layout as Word and as Excel.
+// corpus:"LT CI Report Run Leads"/SaveAs_RdlcOnly_WordExcel SaveAs_RdlcOnly_WordExcel: BC renders an RDLC layout as Word and as Excel.
 #[test]
 fn report_placeholder_an_rdlc_layout_to_word_or_excel_writes_a_placeholder() {
     assumptions::clear_hits();
@@ -717,7 +717,7 @@ fn report_placeholder_a_run_of_a_word_layout_report_runs_and_writes_nothing() {
     assert_eq!(text("RunModalWordOnAVariable"), "pre;row1;row2;post;");
 }
 
-// CiReportRunLeads.al:245-248: no trigger runs.
+// corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs: no trigger runs.
 #[test]
 fn report_placeholder_a_run_of_an_excel_layout_report_raises_the_pinned_error() {
     assert_eq!(

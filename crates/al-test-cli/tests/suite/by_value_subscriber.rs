@@ -643,7 +643,7 @@ codeunit 50176 "BS Test"
 fn issue_8295_subscriber_by_value_record_gets_no_filters_in_the_measured_shape_only() {
     let o = run(SUBSCRIBER, "BS Test");
     let want = [
-        // The cell's facts but the caller's record inserted the rows itself (record/filters/ByValueRecordView.al:964-972 has a
+        // The cell's facts but the caller's record inserted the rows itself (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter has a
         // fresh record): not measured. The cell itself runs in the next test.
         ("Integration_Group0Filter_AfterOwnInserts_Refused", VIEW_REFUSED, false),
         // The copy holds the view of a fresh record already: nothing to drop, as on main.
@@ -1121,7 +1121,7 @@ const EVENT_READ_REFUSED: &str = "a by-value event subscriber record read other 
 fn the_subscriber_cell_runs_and_each_neighbor_of_one_flipped_fact_refuses() {
     let o = run(CELL, "BC Test");
     let want = [
-        // record/filters/ByValueRecordView.al:964-978: `sub f={} n=3`, the caller keeps its filter.
+        // corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter: `sub f={} n=3`, the caller keeps its filter.
         ("Cell", PASS, false),
         // The publisher with two parameters, public and raised from the test, two subscribers, one in a test codeunit, the
         // skip flags set.

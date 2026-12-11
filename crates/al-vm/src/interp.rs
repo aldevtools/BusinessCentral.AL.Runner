@@ -1239,7 +1239,6 @@ impl Session {
             self.marked_read(f.object);
         }
         self.single_read(&f.instance, i);
-        self.single_login_read(f.object);
         Ok(f.instance.borrow().globals[i].clone())
     }
 
@@ -2038,7 +2037,6 @@ impl Session {
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,
                                             utf16_binary: b.utf16_binary,
-                                            marks: b.marks,
                                             // Every other field starts as a new buffer's (not persisted, no stream).
                                             ..Default::default()
                                         },
@@ -2058,13 +2056,18 @@ impl Session {
                             .borrow()
                             .version_entry
                             .carried(al_builtins::value::VersionVia::Assigned);
+                        let write = match how {
+                            Store::Assign | Store::AssignRecordOfVariant => {
+                                crate::records::whole_write_cells::WholeWrite::Assign {
+                                    same_table: dst.borrow().table == src.borrow().table,
+                                    source: crate::records::whole_write_cells::AssignSource::of(&src.borrow()),
+                                    from_variant: how == Store::AssignRecordOfVariant,
+                                }
+                            }
+                            _ => crate::records::whole_write_cells::WholeWrite::WriteBack,
+                        };
                         let mut d = dst.borrow_mut();
-                        self.replace_record_fields(
-                            &dst,
-                            &mut d,
-                            (fields.into(), src),
-                            crate::records::WholeWriter::Assignment,
-                        );
+                        self.replace_record_fields(&dst, &mut d, fields.into(), write);
                         d.row_origin = row_origin;
                         d.version_entry = entry;
                         d.failed_insert_id = failed_insert_id;
@@ -2076,6 +2079,7 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
+                        drop(d);
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);
@@ -2110,6 +2114,9 @@ impl Session {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = self.record_by_value_unmeasured(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
+                if assign {
+                    self.variant_assign_step(&rc.borrow(), &copy);
+                }
                 // An assignment to a Variant the probes measured moves the copy's Blobs as `Session::blobs_by_value` says.
                 if let (true, Some(taker)) = (assign, crate::blob_transfer::Taker::variant_at(p)) {
                     let (temporary, holder) = {
@@ -2387,6 +2394,9 @@ impl Session {
                 let ty = self.place_type(p, f);
                 ops::convert(v, &ty)
             }
+            // An array of a type no text fits (a Byte window passed to an inflate loop) holds no rendered content: the cells are
+            // not looked at, so a call costs nothing per cell (al-runner issue 10523).
+            Value::Array(_) if self.place_ty(p, f).is_some_and(Self::array_of_no_text) => Ok(v),
             Value::Array(cells) if cells.borrow().iter().any(rendered) => {
                 let RtType::Array(_, el) = self.place_type(p, f) else {
                     return Err(Signal::unsupported(
@@ -2400,6 +2410,29 @@ impl Session {
             }
             _ => Ok(v),
         }
+    }
+
+    /// Whether `ty` is an array whose element type is a number, a Boolean, a Char, a date or a time type or a Guid: no cell of it
+    /// holds a Text or a Code value in code BC compiles. The two ways a text reaches a cell of such an array, `CopyArray` from an
+    /// array of Text or Variant and a `var` argument of an array of Text or Variant, do not compile (corpus must-not-compile
+    /// 4020, 4021 and 4022: AL0193 and AL0133; the same errors for another rank are 1162, 3962 and 4018). The runner still accepts
+    /// both (al-runner issue 10538): that is a missing refusal, and this skip does not make it worse than main.
+    fn array_of_no_text(ty: &RtType) -> bool {
+        let RtType::Array(_, el) = ty else { return false };
+        matches!(
+            **el,
+            RtType::Boolean
+                | RtType::Integer
+                | RtType::BigInteger
+                | RtType::Decimal
+                | RtType::Byte
+                | RtType::Char
+                | RtType::Date
+                | RtType::Time
+                | RtType::DateTime
+                | RtType::Duration
+                | RtType::Guid
+        )
     }
 
     /// The cells of row `idx` of the two-dimensional array behind `base`, as (cells, first position, length): `None` for an

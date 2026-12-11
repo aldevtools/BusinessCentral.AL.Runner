@@ -210,7 +210,10 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         self.require_open(st)?;
-        self.rows_held_above_read_at_close(st)?;
+        self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
+        // After the read above a refilled part stands on the row it read last: it reads nothing more.
+        self.read_refilled_parts_on_close(st)?;
+        self.cursor_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
@@ -382,6 +385,7 @@ impl Session {
             // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
             // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
             if answer == Some(false) && st.borrow().modal {
+                self.refuse_veto_after_previous_on_top_row(st)?;
                 st.borrow_mut().close.vetoed_by_part();
                 return Ok(Value::Null);
             }
@@ -436,6 +440,7 @@ impl Session {
         // :509 RP_CardWithListPart_HostVetoes; al-runner issue 5762).
         st.borrow_mut().close.query_answered(veto == Some(false));
         if veto == Some(false) {
+            self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
             return Ok(Value::Null);
         }
@@ -694,12 +699,17 @@ impl Session {
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
         ["onqueryclosepage", "onclosepage"]
             .iter()
             .any(|t| self.declares_or_ext_declares(st, t))
-            || ["onqueryclosepageevent", "onclosepageevent"]
-                .iter()
-                .any(|t| self.engine().events.is_subscribed(object, t))
+            || self.close_events_subscribed(st)
+    }
+
+    /// A subscriber listens to the OnQueryClosePageEvent or OnClosePageEvent of page `st`.
+    pub(in crate::pages) fn close_events_subscribed(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        ["onqueryclosepageevent", "onclosepageevent"]
+            .iter()
+            .any(|e| self.engine().events.is_subscribed(object, e))
     }
 }

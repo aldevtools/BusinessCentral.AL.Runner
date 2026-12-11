@@ -1,6 +1,6 @@
 //! `Format(Rec.Field, 0, '<format string>')` of a Decimal field that declares its places (DecimalPlaces or an AutoFormatType)
 //! with format strings other than `<Precision,..>` and `<Standard Format,2>` (al-runner issue 5737; corpus
-//! format-evaluate/AtPrecisionStandardFormat2.al:805-1047, tests RO_*, tables 87356 and 88442).
+//! corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow, corpus:"LT AT Precision Std Format 2"/RoRoRow, corpus:"LT AT Precision Std Format 2"/RoQsValues, corpus:"LT AT Precision Std Format 2"/RoRoValues, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe, tests RO_*, tables 87356 and 88442).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -216,13 +216,13 @@ fn fmt(bc: &str, routine: &str, spec: &str) -> String {
     }
 }
 
-/// AtPrecisionStandardFormat2.al:805-820 (RO_IntegerOfDecimalPlacesField_Repro), the reporter's shape.
+/// corpus:"LT AT Precision Std Format 2"/RO_IntegerOfDecimalPlacesField_Repro, corpus:"LT AT Precision Std Format 2"/RoQsRow (RO_IntegerOfDecimalPlacesField_Repro), the reporter's shape.
 #[test]
 fn integer_of_a_decimal_places_field() {
     assert!(matches!(call("29.0", "Repro", vec![]), Ok(Value::Text(t)) if t.as_str() == "5|1234"));
 }
 
-/// AtPrecisionStandardFormat2.al:883-967 (RO_FieldFormatStrings_AutoFormatFields_EnUs_1 to _4), BC 28 and later.
+/// corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1 (RO_FieldFormatStrings_AutoFormatFields_EnUs_1 to _4), BC 28 and later.
 #[test]
 fn format_strings_on_auto_format_fields() {
     let cases = [
@@ -295,7 +295,7 @@ fn format_strings_on_auto_format_fields_bc_27() {
     }
 }
 
-/// AtPrecisionStandardFormat2.al:969-1047 (RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1 to _4, _DeDe), every BC version.
+/// corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_2, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_3, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_EnUs_4, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_DecimalPlacesFields_DeDe (RO_FieldFormatStrings_DecimalPlacesFields_EnUs_1 to _4, _DeDe), every BC version.
 #[test]
 fn format_strings_on_decimal_places_fields() {
     let cases = [
@@ -361,7 +361,7 @@ fn unpinned_field_format_strings_are_refused() {
     }
 }
 
-/// language/R6901DecimalFieldFormat.al (al-runner issue 6901): the fields with DecimalPlaces 0:4, 0:2, 1:3, 0:3, 2:4,
+/// corpus:"LT R6901 Dec Field Format" (al-runner issue 6901): the fields with DecimalPlaces 0:4, 0:2, 1:3, 0:3, 2:4,
 /// 0:5, 2:2, 0:0 and none, and a Decimal variable, formatted with the digit codes; the values 0, 1, 12.5, 1.23456, 12345.6789, 0.0001,
 /// -3.5, -0.00001 and 99999.99999. Per format string and length: the nine rows of the ten columns, and the nine rows of the amount field
 /// (AutoFormatType 1) for BC 27 and for BC 28 and later.
@@ -790,7 +790,7 @@ fn digit_codes_on_decimal_places_fields() {
 
 #[test]
 fn precision_first_without_standard_format_stays_refused_for_other_places() {
-    // Only `<Precision,2:4><Integer><Decimal>` is pinned (language/R6901DecimalFieldFormat.al:810-850 R6901_PrecisionControl_*).
+    // Only `<Precision,2:4><Integer><Decimal>` is pinned (corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_A, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_B, corpus:"LT R6901 Dec Field Format"/R6901_PrecisionControl_C R6901_PrecisionControl_*).
     let r = call(
         "29.0",
         "R6901",

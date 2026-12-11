@@ -1,5 +1,5 @@
 //! Caption Class.OnAfterCaptionClassResolve: raised after every caption class translation, with the caption the resolvers gave,
-//! and its subscribers may change that caption (types/caption-class-events/Y71CaptionClassEvents.al; al-runner issue 6924).
+//! and its subscribers may change that caption (corpus:"LT Y71 Caption Class Events"; al-runner issue 6924).
 //! The stub codeunit 42 stands in for the System Application's Caption Class codeunit.
 
 use al_testkit::text;
@@ -73,7 +73,7 @@ fn run(body: &str) -> String {
     text(al_testkit::run_in(&src, "T", "F"))
 }
 
-/// Y71CaptionClassEvents.al:235-246 CaptionClassTranslate_Statement_AfterLanguageChange: a claimed area raises OnResolveCaptionClass,
+/// corpus:"LT Y71 Caption Class Events"/CaptionClassTranslate_Statement_AfterLanguageChange CaptionClassTranslate_Statement_AfterLanguageChange: a claimed area raises OnResolveCaptionClass,
 /// then OnAfterCaptionClassResolve with the resolved caption (`x1_1033|log`); area 3 raises only OnAfterCaptionClassResolve
 /// (`area3_x3|log`); a second translation of the same text raises nothing (`x1_1030_again|log`, `area3_x3_again|log`).
 #[test]
@@ -111,7 +111,7 @@ fn an_on_after_resolve_subscriber_sets_the_caption_of_an_unclaimed_area() {
 }
 
 /// al-runner issue 6924: FieldCaption of a table extension field whose CaptionClass is an area nobody claims reads the caption
-/// an OnAfterCaptionClassResolve subscriber sets (record/captions/WcExtFieldAfterResolve.al WcExtField_FieldCaption_AfterResolveSets).
+/// an OnAfterCaptionClassResolve subscriber sets (corpus:"LT WC Ext Caption Resolve" WcExtField_FieldCaption_AfterResolveSets).
 #[test]
 fn field_caption_of_a_table_extension_field_takes_the_on_after_resolve_caption() {
     let got = run(r#"
@@ -144,7 +144,7 @@ fn a_caption_class_without_a_comma_raises_the_event_once() {
     );
 }
 
-/// record/captions/WcExtFieldAfterResolve.al WcExtField_NoComma_FieldCaption, WcExtField_EmptyArea_FieldCaption (BC 27.5, 28.5,
+/// corpus:"LT WC Ext Caption Resolve" WcExtField_NoComma_FieldCaption, WcExtField_EmptyArea_FieldCaption (BC 27.5, 28.5,
 /// 29.0): the event is raised once with the expression as both expression and caption; the subscriber left it, so it is the
 /// caption. WcExtField_ThreeAlone_FieldCaption: `3,` alone raises nothing and gives the Caption.
 #[test]

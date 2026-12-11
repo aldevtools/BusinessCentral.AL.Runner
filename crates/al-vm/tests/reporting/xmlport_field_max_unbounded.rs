@@ -1,4 +1,4 @@
-//! MaxOccurs = Unbounded on a field element (AL Runner issue 7032; corpus xmlports/shapes-properties/XpRootMinOccursZero.al
+//! MaxOccurs = Unbounded on a field element (AL Runner issue 7032; corpus:"XP Root Min Zero"
 //! ElementOccurs_* on branch al-runtime-rs-staging-r6963).
 
 const SRC: &str = r#"
@@ -110,7 +110,7 @@ fn import(body: &str) -> Result<al_builtins::value::Value, al_builtins::native::
     al_testkit::run_with(PORTS, "F", "Import", vec![al_builtins::value::Value::Text(data.into())]).map(|(v, _)| v)
 }
 
-/// XpRootMinOccursZero.al ElementOccurs_FieldMaxUnbounded_Export (corpus branch al-runtime-rs-staging-r6963).
+/// corpus:"XP Root Min Zero" ElementOccurs_FieldMaxUnbounded_Export (corpus branch al-runtime-rs-staging-r6963).
 #[test]
 fn export_of_an_unbounded_field_element_is_as_without_it() {
     assert_eq!(

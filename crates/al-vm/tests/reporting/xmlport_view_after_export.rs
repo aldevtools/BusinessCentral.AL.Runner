@@ -126,7 +126,7 @@ fn reads_of_the_view_after_the_export_refuse() {
     refused("Key");
     refused("Filters");
     refused("First");
-    // The buffer is the last row the export read (former assumption `xmlport-export-again` (pinned on corpus master since bump 1030), QrXpContainerOccurs.al TS_Again_SameData
+    // The buffer is the last row the export read (former assumption `xmlport-export-again` (pinned on corpus master since bump 1030), corpus:"LT QR XP Container Tests" TS_Again_SameData
     // on branch al-runtime-rs-staging-pub-ts).
     assert!(matches!(run("CurrentId"), Ok(al_builtins::value::Value::Integer(1))));
     refused("Post");

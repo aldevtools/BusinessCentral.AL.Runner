@@ -1,4 +1,4 @@
-//! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836): the calls ExcelMultipleDataSheetsReport.al pins run as
+//! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836): the calls corpus:"LT XMS Multiple Data Sheets" pins run as
 //! the same report without the property, also with a SubstituteReport subscriber that leaves the report as it is; every other use of such a
 //! report refuses. A report without the property keeps its answer.
 
@@ -478,7 +478,7 @@ fn multiple_data_sheets_saveas_excel_answers_as_measured() {
 }
 
 /// The probe ran with SubstituteReport subscribers that leave the report as it is (Base Application's ReportManagement, the
-/// corpus app's AMReports.al:229-235): the subscriber runs and the run is the measured one.
+/// corpus app's corpus:"LT AM Subscribers"): the subscriber runs and the run is the measured one.
 #[test]
 fn multiple_data_sheets_run_admitted_when_a_subscriber_leaves_the_report() {
     for (body, what) in [("", "untouched"), ("NewReportId := ReportId;", "same id")] {

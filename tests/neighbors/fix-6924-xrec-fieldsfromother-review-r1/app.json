@@ -1,0 +1,29 @@
+{
+  "id": "7a3c1e52-6924-4b1d-9c0e-102030001102",
+  "name": "Neighbors xRec readers",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 52170,
+      "to": 52189
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030001100",
+      "name": "Neighbors xRec readers XApp A",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7a3c1e52-6924-4b1d-9c0e-102030001101",
+      "name": "Neighbors xRec readers XApp B",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

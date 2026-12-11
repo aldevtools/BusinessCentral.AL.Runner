@@ -21,7 +21,7 @@ fn text(vars: &str, body: &str) -> String {
 
 #[test]
 fn last_index_of_on_an_empty_text_takes_start_zero_and_one() {
-    // text/text-methods/Search1.Codeunit.al:351,353,355 (LastIndexOf_StartIndex_Empty).
+    // corpus:"LT TxA Search 1"/LastIndexOf_StartIndex_Empty (LastIndexOf_StartIndex_Empty).
     let r = text(
         "E: Text;",
         "exit(Format(E.LastIndexOf('', 1)) + ',' + Format(E.LastIndexOf('a', 1)) + ',' + Format(E.LastIndexOf('a', 0)));",
@@ -70,13 +70,13 @@ codeunit 50111 C
 
 #[test]
 fn fieldref_value_takes_a_number_into_a_code_or_text_field_as_its_format() {
-    // format-evaluate/NumberToTextIsFormat.al:239-246 (FieldRefSetValue_NumberOnCodeAndText_Result).
+    // corpus:"LT NumTxt Format"/FieldRefSetValue_NumberOnCodeAndText_Result (FieldRefSetValue_NumberOnCodeAndText_Result).
     assert_eq!(out(al_testkit::run_in(NUM_ROW, "C", "F")), "Yes:10,Yes:2.5,Yes:-3,No:");
 }
 
 #[test]
 fn session_settings_of_a_fresh_instance_formats_every_property() {
-    // session-system/session/SessionSettingsFreshReads.al:57 (P161_FreshInstance_FormatText).
+    // corpus:"LT P161 Session Settings"/P161_FreshInstance_FormatText (P161_FreshInstance_FormatText).
     let r = text("S: SessionSettings;", "exit(Format(S));");
     assert_eq!(
         r,
@@ -109,7 +109,7 @@ codeunit 50120 C
 
 #[test]
 fn read_as_of_an_uninitialized_content_as_a_statement_raises() {
-    // json/W4XmlJsonHttp.al:343 (RequestWithoutContent_ReadAs).
+    // corpus:"W4 Http Content Tests"/RequestWithoutContent_ReadAs (RequestWithoutContent_ReadAs).
     assert_eq!(
         out(al_testkit::run_in(READ_AS, "C", "F")),
         "error:Microsoft.Dynamics.Nav.Runtime.NavHttpContent variable not initialized.|NotInitialized"
@@ -118,7 +118,7 @@ fn read_as_of_an_uninitialized_content_as_a_statement_raises() {
 
 #[test]
 fn an_interface_assigned_from_an_unassigned_one_raises() {
-    // codeunits/interfaces/OjT71047.al:250-251 (Uninitialized_AssignedFromUninitialized, af224).
+    // corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized (Uninitialized_AssignedFromUninitialized, af224).
     let src = r#"
 interface IShape { procedure GetArea(): Integer; }
 codeunit 50130 Sq implements IShape { procedure GetArea(): Integer begin exit(4); end; }
@@ -142,7 +142,7 @@ codeunit 50131 C
 
 #[test]
 fn a_variant_beyond_integer_into_an_integer_raises_a_type_conversion_overflow() {
-    // types/duration/D_Duration.al:226 (a Duration); types/variant/VaTConvert.al:183-184
+    // corpus:"LT P85 Duration Convert"/Duration_Via_Variant (a Duration); corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer
     // (a BigInteger).
     let msg = "error:The expression Variant cannot be type-converted to a Integer value.|TypeConversion:Overflow";
     let r = text(
@@ -155,7 +155,7 @@ fn a_variant_beyond_integer_into_an_integer_raises_a_type_conversion_overflow() 
         "Evaluate(B, '3000000000'); V := B; I := V; exit(Format(I));",
     );
     assert_eq!(r, msg);
-    // In range the value converts (VaTConvert.al:181).
+    // In range the value converts (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer).
     let r = text(
         "V: Variant; B: BigInteger; I: Integer;",
         "B := 5; V := B; I := V; exit(Format(I));",
@@ -262,7 +262,7 @@ codeunit 50141 C
 
 #[test]
 fn curr_field_no_passed_to_a_var_parameter_takes_what_the_callee_assigns() {
-    // record/curr-field-no/CurrFieldNoVarParam.al:103-106 (CalleeAssigns), :117 (InValidate), :128 (CopyIsNotTheProperty).
+    // corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_CalleeAssigns (CalleeAssigns), corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate (InValidate), corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty (CopyIsNotTheProperty).
     let mut b = al_testkit::Built::from_source(CURR);
     assert_eq!(out(b.run_in("C", "Pass")), "0>99,99>99");
     assert_eq!(out(b.run_in("C", "TwoLevels")), "99");
@@ -272,7 +272,7 @@ fn curr_field_no_passed_to_a_var_parameter_takes_what_the_callee_assigns() {
 
 #[test]
 fn field_index_lists_flowfields_after_the_other_fields() {
-    // metadata/platform-tables/CustomReportLayoutColumns.al:33-44 (Columns_Schema: field 3, a FlowField,
+    // corpus:"LT CRL Columns"/Columns_Schema (Columns_Schema: field 3, a FlowField,
     // comes after field 15).
     let src = r#"
 table 50150 "Ff Row"
@@ -379,7 +379,7 @@ codeunit 50161 C
 
 #[test]
 fn reading_text_on_a_utf8_stream_counts_one_more_than_the_bytes_and_one_at_the_end() {
-    // streams/PnE04Streams.al:86-89 (ReadText_Utf8_WithTerminator), :111-113 (ReadText_Utf8_NoTerminator).
+    // corpus:"LT PnE Stream Read"/ReadText_Utf8_WithTerminator (ReadText_Utf8_WithTerminator), corpus:"LT PnE Stream Read"/ReadText_Utf8_NoTerminator (ReadText_Utf8_NoTerminator).
     let mut b = al_testkit::Built::from_source(STREAM);
     assert_eq!(out(b.run_in("C", "Terminated")), "6|hello,6|world,1|");
     assert_eq!(out(b.run_in("C", "Unterminated")), "6|hello,1|");
@@ -414,7 +414,7 @@ fn run_on(bc: &str, src: &str, routine: &str) -> Result<Value, Signal> {
 
 #[test]
 fn a_header_name_of_blanks_is_an_argument_error_on_bc_28_and_a_format_error_from_29() {
-    // http/HttpHeaders.al:304-308 (InvalidNames, `blankName`); the test is BC 28 and later (:282).
+    // corpus:"LT HtT Headers Errors"/InvalidNames (InvalidNames, `blankName`); the test is BC 28 and later (corpus:"LT HtT Headers Errors"/InvalidNames).
     let src = "codeunit 50170 C { procedure F(): Text var H: HttpHeaders; R: HttpRequestMessage; begin R.GetHeaders(H); H.Add(' ', 'v'); end; }";
     let code = |bc: &str| match run_on(bc, src, "F") {
         Err(Signal::Error(e)) => e.code,
@@ -495,11 +495,11 @@ codeunit 50181 C
 
 #[test]
 fn the_bytes_of_an_exported_media_are_refused_on_every_major() {
-    // types/W7Media.al:141-145 (ExportStream_OfAnImportedPicture, corpus bump 34): Windows BC re-encodes the imported 68-byte PNG
+    // corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture (ExportStream_OfAnImportedPicture, corpus bump 34): Windows BC re-encodes the imported 68-byte PNG
     // to 99 bytes on 27, 28 and 29 (bc-linux #161), bytes the corpus does not pin. The export itself succeeds
-    // (streams/StTMedia.al:170, MediaExportStream), so only a look at the exported bytes is refused.
+    // (corpus:"LT StT Media"/MediaExportStream, MediaExportStream), so only a look at the exported bytes is refused.
     // ExportLengthNoPng imports control bytes, no picture: they export unchanged on every major
-    // (streams/media/Y44MediaExportStream.al Media_Binary_ExportStream, corpus PR 962).
+    // (corpus:"LT Y44 Media ExportStream" Media_Binary_ExportStream, corpus PR 962).
     let r = |bc: &str, routine: &str| out(run_on(bc, MEDIA_EXPORT, routine));
     for bc in ["27.5", "28.5", "29.0"] {
         assert_eq!(r(bc, "ExportOnly"), "exported", "{bc}");
@@ -546,13 +546,13 @@ codeunit 50191 C
 
 #[test]
 fn the_stored_length_of_a_blob_is_given_only_for_the_pinned_sizes() {
-    // record/PnABlobLength.al:49-60 (Length_ByStoredSize, BC 29 only): 1 and 2 bytes are n + 6, 100 bytes and more
-    // are compressed. streams/TestStreamsRuntimeContracts.al:264: 5 bytes are 11 on every major.
+    // corpus:"LT PnA Blob Length"/Length_ByStoredSize (Length_ByStoredSize, BC 29 only): 1 and 2 bytes are n + 6, 100 bytes and more
+    // are compressed. corpus:"Probe Streams Contracts"/Blob_Length_WithoutCalcFields_ReportsTheStoredSize: 5 bytes are 11 on every major.
     let r = |bc: &str, routine: &str| out(run_on(bc, BLOB_LENGTH, routine));
     assert_eq!(r("29.0", "One"), "7");
     assert_eq!(r("29.0", "Five"), "11");
     assert_eq!(r("27.5", "Five"), "11");
-    // record/flowfields/BlobCalcFieldsLength.al:222 ('new' 9, every major).
+    // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify ('new' 9, every major).
     assert_eq!(r("27.5", "Three"), "9");
     // 100 `x` are 10 on BC 29 (PnABlobLength.al:55); on BC 27 and 28 that content is not measured.
     assert_eq!(r("29.0", "Hundred"), "10");
@@ -635,16 +635,16 @@ codeunit 50211 C
 
 #[test]
 fn a_media_imported_from_a_blob_of_its_own_record_is_refused() {
-    // streams/PnE06Media.al:66-84 (ImportStream_ThreeArguments_ForComparison): a stream on the record's own Blob
+    // corpus:"LT PnE Media Import"/ImportStream_ThreeArguments_ForComparison (ImportStream_ThreeArguments_ForComparison): a stream on the record's own Blob
     // field leaves the Media field without a value and writes no Tenant Media row. Why is not pinned, so that import is refused.
     let r = out(al_testkit::run_in(MEDIA_OWN_BLOB, "C", "OwnBlob"));
     assert!(r.starts_with("refused:"), "{r}");
-    // The row inserted first, the Blob written and the row modified: the import works (streams/media/P102Media.al:24-41).
+    // The row inserted first, the Blob written and the row modified: the import works (corpus:"LT P102 Media"/P102_MediaImportStreamPng).
     assert_eq!(
         out(al_testkit::run_in(MEDIA_OWN_BLOB, "C", "OwnBlobAfterModify")),
         "Yes"
     );
-    // A stream on another record's Blob imports as before (streams/StTMedia.al:166-167 imports from a Temp Blob).
+    // A stream on another record's Blob imports as before (corpus:"LT StT Media"/MediaExportStream imports from a Temp Blob).
     assert_eq!(out(al_testkit::run_in(MEDIA_OWN_BLOB, "C", "OtherRecordsBlob")), "Yes");
 }
 
@@ -743,8 +743,8 @@ codeunit 50220 C
 
 #[test]
 fn read_as_of_an_uninitialized_content_runs_the_pinned_shapes() {
-    // http/HttpRequest.al:220 (FreshRequestContent): `Req.Content.ReadAs(Txt)` with its result used answers No and leaves
-    // the text. http/PnE12HttpContent.al:192: the same call as a statement raises. json/W4XmlJsonHttp.al:342-343
+    // corpus:"LT HtT Request"/FreshRequestContent (FreshRequestContent): `Req.Content.ReadAs(Txt)` with its result used answers No and leaves
+    // the text. corpus:"LT PnE Http Content"/RequestWithoutContent: the same call as a statement raises. corpus:"W4 Http Content Tests"/RequestWithoutContent_ReadAs
     // (RequestWithoutContent_ReadAs): a copy in a variable, called as a statement, raises
     // (read_as_of_an_uninitialized_content_as_a_statement_raises).
     let r = |routine: &str| out(al_testkit::run_in(READ_AS_SHAPES, "C", routine));
@@ -752,7 +752,7 @@ fn read_as_of_an_uninitialized_content_runs_the_pinned_shapes() {
         "error:Microsoft.Dynamics.Nav.Runtime.NavHttpContent variable not initialized.|NotInitialized";
     assert_eq!(r("DirectUsed"), "No|preset");
     assert_eq!(r("DirectStatement"), not_initialized);
-    // http/PnE12HttpContent.al:201-273 (PW_RequestWithoutContent_CopyAndStream, al-runner issue 7466): a copy with the
+    // corpus:"LT PnE Http Content"/PwTryCopyReadAsText, corpus:"LT PnE Http Content"/PwTryReadAsStreamUsed, corpus:"LT PnE Http Content"/PwTryReadAsStreamStatement, corpus:"LT PnE Http Content"/PwTryCopyReadAsStreamUsed, corpus:"LT PnE Http Content"/PW_RequestWithoutContent_CopyAndStream (PW_RequestWithoutContent_CopyAndStream, al-runner issue 7466): a copy with the
     // result used answers No and leaves the text (`copyTextUsed`); ReadAs into an InStream with the result used answers No
     // on the request's content (`streamUsed`) and on a copy (`copyStreamUsed`), and raises as a statement on the request's
     // content (`streamStatement`). This test expected a refusal for CopyUsed and StreamUsed before that probe existed.

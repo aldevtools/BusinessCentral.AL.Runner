@@ -1,4 +1,4 @@
-//! `Record.IsDirty` in the shapes record/Y8RecordIsDirtyShapes.al pins (codeunit 91415, BC 29): a temporary record, Find forms,
+//! `Record.IsDirty` in the shapes corpus:"LT Y8 Record Is Dirty Shapes" pins (codeunit 91415, BC 29): a temporary record, Find forms,
 //! writes with triggers and inside them, Copy, Clear, CalcFields, GetBySystemId, SetPosition, reads and writes that answer
 //! false, by-value copies, RecordRef.SetTable, SystemId, InitValue fields, a partial record, a Blob, ModifyAll and DeleteAll.
 
@@ -82,7 +82,7 @@ fn refused(vars: &str, body: &str) -> String {
     }
 }
 
-// Y8RecordIsDirtyShapes.al:119-151 Y8_IsDirty_Temporary: a temporary record behaves like a database record.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Temporary Y8_IsDirty_Temporary: a temporary record behaves like a database record.
 #[test]
 fn a_temporary_record_is_answered() {
     let s = got(
@@ -110,7 +110,7 @@ fn a_temporary_record_is_answered() {
     assert_eq!(s, "No,Yes,No,Yes,No,No,No,No");
 }
 
-// Y8RecordIsDirtyShapes.al:154-187 Y8_IsDirty_FindForms.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FindForms Y8_IsDirty_FindForms.
 #[test]
 fn find_forms_clean_and_next_at_the_end_keeps_dirty() {
     let s = got(
@@ -138,7 +138,7 @@ fn find_forms_clean_and_next_at_the_end_keeps_dirty() {
     assert_eq!(s, "No,No,No,No,No,0,Yes");
 }
 
-// Y8RecordIsDirtyShapes.al:189-226 Y8_IsDirty_WritesWithTriggers.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_WritesWithTriggers Y8_IsDirty_WritesWithTriggers.
 #[test]
 fn writes_with_triggers_and_inside_them() {
     let s = got(
@@ -167,7 +167,7 @@ fn writes_with_triggers_and_inside_them() {
     );
 }
 
-// Y8RecordIsDirtyShapes.al:228-271 Y8_IsDirty_CopyClearCalcFields.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_CopyClearCalcFields Y8_IsDirty_CopyClearCalcFields.
 #[test]
 fn copy_clear_calcfields_getbysystemid_setposition() {
     let s = got(
@@ -201,7 +201,7 @@ fn copy_clear_calcfields_getbysystemid_setposition() {
     assert_eq!(s, "Yes,No,No,No,No,No,Yes,dirty");
 }
 
-// Y8RecordIsDirtyShapes.al:273-308 Y8_IsDirty_FailedReadsAndWrites.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_FailedReadsAndWrites Y8_IsDirty_FailedReadsAndWrites.
 #[test]
 fn reads_and_writes_that_answer_false_keep_a_dirty_record_dirty() {
     let s = got(
@@ -236,7 +236,7 @@ fn a_false_read_of_a_clean_record_is_refused() {
     assert!(why.starts_with("Record.IsDirty"), "{why}");
 }
 
-// Y8RecordIsDirtyShapes.al:310-344 Y8_IsDirty_Copies.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies Y8_IsDirty_Copies.
 #[test]
 fn by_value_copies_and_settable_keep_the_state() {
     let s = got(
@@ -262,7 +262,7 @@ fn by_value_copies_and_settable_keep_the_state() {
     assert_eq!(s, "Yes,No,No,Yes,mod:Yes/x:Yes;");
 }
 
-// Y8RecordIsDirtyShapes.al:346-375 Y8_IsDirty_SystemAndInitValueFields.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_SystemAndInitValueFields Y8_IsDirty_SystemAndInitValueFields.
 #[test]
 fn system_id_and_init_value_fields() {
     let s = got(
@@ -283,7 +283,7 @@ fn system_id_and_init_value_fields() {
     assert_eq!(s, "No,7,No,Yes,No,Yes,Yes");
 }
 
-// Y8RecordIsDirtyShapes.al:377-403 Y8_IsDirty_PartialAndBlob.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_PartialAndBlob Y8_IsDirty_PartialAndBlob.
 #[test]
 fn partial_record_and_blob() {
     let s = got(
@@ -316,7 +316,7 @@ fn an_unloaded_field_assigned_its_own_value_is_refused() {
     assert!(why.starts_with("Record.IsDirty"), "{why}");
 }
 
-// Y8RecordIsDirtyShapes.al:405-428 Y8_IsDirty_ModifyAllDeleteAll.
+// corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_ModifyAllDeleteAll Y8_IsDirty_ModifyAllDeleteAll.
 #[test]
 fn modifyall_and_deleteall_leave_the_variable_alone() {
     let s = got(

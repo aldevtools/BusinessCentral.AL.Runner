@@ -31,6 +31,9 @@ pub struct ControlOnValidate {
     /// On the page's new line: the SystemRowVersion of the row the table field stored for it when the OnValidate began
     /// (`code_inserted_extra.rs` `extra_code_row_rewritten`).
     pub row_version: Option<i64>,
+    /// The `CurrPage.Update(save)` calls of the page's parts' code since it began, in order: the part's control index on the
+    /// page and `save` (`part_refill_from_host.rs`).
+    pub part_updates: Vec<(usize, bool)>,
 }
 
 /// A record call on the page's Rec: the method and, for `Find`, its argument (`None` for `Find()`).
@@ -50,6 +53,7 @@ impl ControlOnValidate {
             saves: Vec::new(),
             positioned: None,
             row_version: None,
+            part_updates: Vec::new(),
         }
     }
 }
@@ -64,7 +68,7 @@ mod tests {
         let v = ControlOnValidate::new((3, 1), 7, log);
         assert_eq!((v.writes, v.changes), ((3, 1), 7));
         assert_eq!(v.record_writes, log);
-        assert!(v.saves.is_empty() && v.positioned.is_none());
+        assert!(v.saves.is_empty() && v.positioned.is_none() && v.part_updates.is_empty());
         assert_ne!(CurrPageSave::Update(true), CurrPageSave::Update(false));
     }
 }

@@ -44,10 +44,26 @@
 //! part passes), `note_part_rows_read_by_test_filter`, `end_test_filter_steps_elsewhere`.
 
 use super::part_refill_pins::{Cell, MeasuredWrite};
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
+
+/// The host step that ran when the part's own `CurrPage.Update` left its view (`PageState::left_view_asked_by`): what the
+/// Card cells read (`part_refill_pins.rs` `AskedBy`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum HostStep {
+    /// An action of the host ran (`PageState::in_action`).
+    Action,
+    /// The test's `GoToRecord` on the host.
+    GoToRecord,
+    /// The test's `SetValue` on the host control at this index of the host's control list.
+    SetValue(usize),
+    /// Any other step, or none the calls tell.
+    #[default]
+    Other,
+}
 
 /// The calls the test made on a part since its own `Filter.SetFilter` read the part's rows again while the refresh of
 /// `update_left_view` waits (`PageState::left_view_test_filter`). Each step admits only the calls its cell made after it.
@@ -146,10 +162,24 @@ impl Session {
 
     /// Sets the refresh request's `update_left_view` of part `st` to the keys of the held rows as its own `CurrPage.Update` is asked: the client holds
     /// rows read from the start of the view, the part reads its rows from that view, and the view now starts with other rows (or
-    /// with more rows, when the held rows were the whole view).
+    /// with more rows, when the held rows were the whole view). Notes too the host step that runs then
+    /// (`PageState::left_view_asked_by`), which the Card cells read (`part_refill_pins.rs` `AskedBy`).
     pub(super) fn note_part_update_left_view(&mut self, st: &St) -> Result<(), Signal> {
-        st.borrow_mut().refresh.set_update_left_view(None);
-        st.borrow_mut().left_view_test_filter = TestFilterReread::Off;
+        let in_host_action = {
+            let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+            host.is_some_and(|h| h.borrow().running_action.is_some())
+        };
+        let asked_by = match Self::running_host_call(st) {
+            _ if in_host_action => HostStep::Action,
+            Some(TestCall::Page(PageMethod::GoToRecord)) => HostStep::GoToRecord,
+            Some(TestCall::Write(control)) => HostStep::SetValue(control),
+            _ => HostStep::Other,
+        };
+        let mut s = st.borrow_mut();
+        s.refresh.set_update_left_view(None);
+        s.left_view_test_filter = TestFilterReread::Off;
+        s.left_view_asked_by = asked_by;
+        drop(s);
         let (held, short) = {
             let s = st.borrow();
             if s.host.is_none() || !s.open || !s.window_from_start || s.window.is_empty() {
@@ -266,9 +296,13 @@ impl Session {
     ///
     /// The Card cells of al-runner issue 10256 (pages/parts/PartRefillCardAction.al, corpus PR 1918, open) differ in one fact: the
     /// part's own `Refill` ends with `Rec.SetRange` on one value of the host's item after its `Rec.Reset()`, so their view holds
-    /// that filter too (`Cell::code_filter`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
+    /// that filter too (`Cell::code_filters`), a single value (`A..A`) in group 0 on another field than the test's, and no other.
     /// Their tests also wrote the held row before the action (`writes_measured`): a code outside the test's filter into Component
-    /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write.
+    /// No. on the Card (:784, :809), `true` into Selected on the Select Card (:713, :738); every other cell made no write. The
+    /// header card of al-runner issue 10407 (pages/parts/PartRefillTrappedRun.al, corpus PR 2008, merged, not pinned yet)
+    /// measured both states of that filter: its Propose action leaves `ShowData`'s `SetRange` (:514, :535), its Propose Host Update action none (:646,
+    /// :689); and `true` into Selected (:556, :581, :624, :667). Each Card cell names, per route, the host steps measured to ask
+    /// the Update that left the view (`Cell::routes`, `AskedBy`, read by `refill_cell`).
     ///
     /// The cell, which the steps keep (`TestFilterReread::On`), when all of them hold.
     fn measured_reread(&mut self, st: &St) -> Result<Option<&'static Cell>, Signal> {
@@ -292,23 +326,26 @@ impl Session {
             let r = rec.borrow();
             let eq = matches!(s.test_filters.as_slice(), [t] if t.field == field
                 && matches!(t.expr, FilterExpr::Eq(_)));
-            // The part's own code filter, when the cell's code sets one: the one other filter, its `SetRange` on one value
-            // (`A..A`) in group 0.
-            let code_filtered = cell.code_filter.is_none_or(|code| {
-                code != field
-                    && r.filters.iter().any(|f| {
-                        f.field == code
-                            && f.group == 0
-                            && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
-                                if Self::same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
-                    })
-            });
+            // The part's own code filter in one of the states the cell measured: none, or its `SetRange` on one value (`A..A`)
+            // in group 0 as the one other filter.
+            let code_filtered = |code: &Option<usize>| match *code {
+                None => r.filters.len() == 1,
+                Some(code) => {
+                    code != field
+                        && r.filters.len() == 2
+                        && r.filters.iter().any(|f| {
+                            f.field == code
+                                && f.group == 0
+                                && matches!(&f.expr, FilterExpr::Range(Some(a), Some(b))
+                                    if Self::same_key(std::slice::from_ref(a), std::slice::from_ref(b)))
+                        })
+                }
+            };
             eq && s.test_typed_filter(&r, field).is_some()
                 && r.key == 0
                 && r.ascending
                 && !r.marked_only
-                && code_filtered
-                && r.filters.len() == 1 + usize::from(cell.code_filter.is_some())
+                && cell.code_filters.iter().any(code_filtered)
         };
         if !filtered {
             return Ok(None);

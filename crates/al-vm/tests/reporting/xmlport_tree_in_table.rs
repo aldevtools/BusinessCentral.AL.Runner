@@ -1,7 +1,7 @@
 //! A container text element right below a table element, without a trigger of its own, whose nodes are leaf text elements (one
 //! with an OnBeforePassVariable that skips when empty) and a container of leaves: the TaxCategory of a TaxSubtotal and of an
 //! AllowanceCharge in Microsoft's PEPPOL 3.0 ports (al-runner issue 6924). Pinned by
-//! xmlports/shapes-properties/R6924eTreeInTable.al:287-288, :296-297, :305-306.
+//! corpus:"LT R6924e Tree In Table"/TreeInTable_AllFilled, corpus:"LT R6924e Tree In Table"/TreeInTable_LeavesSkipped, corpus:"LT R6924e Tree In Table"/TreeInTable_InnerLeafEmpty.
 
 use al_testkit::{run, text};
 

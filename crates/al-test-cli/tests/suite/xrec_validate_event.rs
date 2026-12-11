@@ -143,7 +143,7 @@ fn issue_8306_reporter_repro_hands_the_validate_xrec_to_procedures_an_after_vali
     assert!(hits.is_empty(), "{name}: {hits:?}");
 }
 
-/// The validate-event cells of record/validate/XRecTableProcThroughSubscriber.al (pinned at corpus 8fcde9a6; measured on a local
+/// The validate-event cells of corpus:"XRS Tests" (pinned at corpus 8fcde9a6; measured on a local
 /// Business Central container) and their neighbors. Each test validates Mode of a record whose stored row holds Series OLD
 /// and whose variable holds Series NEW; the log holds what each subscriber and procedure read of xRec.Series.
 const EVENTS: &str = r##"

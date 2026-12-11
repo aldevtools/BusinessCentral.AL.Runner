@@ -38,7 +38,6 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-mod login_marks;
 pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
 mod hub_sequences;
 mod sequence_start;
@@ -49,12 +48,12 @@ pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, Sequ
 pub use single_unmeasured::MarkedUses;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
+pub use pages::{FunctionRunner, PageValuesCheckpoint};
 pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept};
 mod capture;
 mod ctx;
 mod debug;
 mod exec;
-pub use exec::reach;
 mod interp;
 mod isolated_storage_reads;
 pub use baseline::{Baseline, NotShared, SharedBaseline, SkippedInstall};
@@ -115,7 +114,6 @@ pub mod group1_sessions;
 mod hostvalues;
 mod http;
 pub mod impact;
-mod install_hits;
 mod install_left;
 mod login_image;
 mod page_held_bindings;
@@ -193,6 +191,7 @@ mod stale_rename;
 mod state_facts;
 mod state_render;
 mod state_stamp;
+mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
 mod tasks;
@@ -848,8 +847,6 @@ pub(crate) enum EncryptionKey {
 pub struct CarriedState {
     language: i32,
     work_date: Option<i32>,
-    /// Interned (`HitSet`), not `HitBits`: the state travels in install results whose size clippy caps.
-    work_date_marks: al_builtins::assumptions::HitSet,
 }
 
 /// One part of a [`CarriedState`].
@@ -874,7 +871,7 @@ impl CarriedState {
     pub fn with_part(mut self, from: &CarriedState, part: CarriedPart) -> CarriedState {
         match part {
             CarriedPart::Language => self.language = from.language,
-            CarriedPart::WorkDate => (self.work_date, self.work_date_marks) = (from.work_date, from.work_date_marks),
+            CarriedPart::WorkDate => self.work_date = from.work_date,
         }
         self
     }
@@ -1055,7 +1052,7 @@ pub struct Session {
     /// The records (by handle) whose `validating` entry a part's link stamp pushed (`stamp_from_filters_seen_as`): the platform validates the link value, so the entry holds whatever code runs at that moment.
     pub(crate) stamp_validating: Vec<usize>,
     /// The OnBeforeValidateEvent or OnAfterValidateEvent being raised now, innermost last (`records/validate_event_xrec.rs`).
-    pub(crate) validate_events: Vec<crate::records::ValidateEvent>,
+    pub(crate) validate_events: Vec<crate::records::validate_event_xrec::ValidateEvent>,
     /// The call site named for the Validate about to start, with its record's handle (`Session::validate_at`).
     pub(crate) validate_site: Option<(usize, crate::records::ValidateSite)>,
     /// The Validates running now, innermost last (`Session::while_validating`).
@@ -1255,6 +1252,11 @@ pub struct Session {
     pub(crate) variant_refs: recordref_variant::VariantRefs,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
+    /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
+    pub(crate) written_arg: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
+    /// Set while the body of an `asserterror` that is one `FieldRef.Value` write runs (`fieldref_value_into::lone_write`): the
+    /// number of `asserterror` bodies running, that one included.
+    pub(crate) lone_assert: Option<usize>,
     /// Set while a host page's `TestPage.New()` runs: the parts it links afresh run no OnNewRecord.
     pub(crate) host_new_running: Option<bool>,
     /// Set while a host page's open links its parts (`sync_parts_at_open`).
@@ -1330,8 +1332,6 @@ pub struct Session {
     pub(crate) clock_draws: u64,
     /// The date `WorkDate(Date)` set; today until then.
     pub(crate) work_date: Option<i32>,
-    /// The marks of the values the login left (ADR-086 stage 1, `login_marks.rs`).
-    pub(crate) login_marks: login_marks::LoginMarks,
     /// The language `GlobalLanguage(Id)` set (`session_language.rs`).
     pub(crate) global_language: session_language::SessionLanguage,
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
@@ -1415,6 +1415,22 @@ fn restored_sequences(
     out
 }
 
+/// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
+/// that declares all of them, the companies the database knows.
+fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
+    let mut ident = platform::Ident::of(host);
+    let declared = declared_companies(engine, host, company);
+    let restored = match declared {
+        al_host::Companies::All => engine
+            .test_data
+            .as_ref()
+            .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
+        _ => None,
+    };
+    ident.resolve_companies(declared, restored);
+    ident
+}
+
 /// The companies the host declares for a session of `engine` working in `company`. Without test data the session company
 /// is the host's (ADR-058 `company.name` may rename it), and it is the first of the list (ADR-046 decision 2): the list
 /// follows it, so install code, the Company table and `CompanyName()` agree. A list the rename would give a company twice
@@ -1455,16 +1471,7 @@ impl Session {
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
-        let mut ident = platform::Ident::of(&host);
-        let declared = declared_companies(&engine, &host, &company);
-        let restored = match declared {
-            al_host::Companies::All => engine
-                .test_data
-                .as_ref()
-                .map(|td| td.provider.known_companies().unwrap_or_else(|| td.provider.companies())),
-            _ => None,
-        };
-        ident.resolve_companies(declared, restored);
+        let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
@@ -1512,7 +1519,6 @@ impl Session {
             clock_key,
             clock_draws: 0,
             work_date: None,
-            login_marks: Default::default(),
             engine,
             last_error: AlError::default(),
             caught_errors: 0,
@@ -1673,6 +1679,8 @@ impl Session {
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
+            written_arg: None,
+            lone_assert: None,
             host_new_running: None,
             part_open_running: false,
             host_move_running: None,
@@ -1918,6 +1926,14 @@ impl Session {
         al_builtins::value::TempId::new_by_value_copy(self.next_temp, self.temp_release.clone(), source)
     }
 
+    /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
+    /// install code makes to rows the restored company holds are allowed and written down
+    /// (ADR-020 amendment).
+    pub fn set_install_scope(&mut self, on: bool) {
+        self.install_scope = on;
+        self.store.record_restored_changes(on);
+    }
+
     /// The session runs on a server of kind `environment` from now on (`Environment Information` and the tenant helper
     /// answer for it). The install baseline runs a company data codeunit on the server kind its recipe names
     /// (`al-testrun/src/company_data.rs`); the tests keep the run's own `--environment`.
@@ -1985,14 +2001,13 @@ impl Session {
         CarriedState {
             language: self.global_language(),
             work_date: self.work_date,
-            work_date_marks: al_builtins::assumptions::HitSet::of(self.login_marks.work_date),
         }
     }
 
     /// Puts back what [`Session::carried_state`] took (al-testrun `stopped_state.rs` decides when).
     pub fn restore_carried(&mut self, state: CarriedState) {
         self.set_language(state.language);
-        (self.work_date, self.login_marks.work_date) = (state.work_date, state.work_date_marks.bits());
+        self.work_date = state.work_date;
     }
 
     /// Sets the session's WorkDate to the day number `day`, as `WorkDate(d)` does.
@@ -2002,7 +2017,7 @@ impl Session {
 
     /// The session's WorkDate as a day number: the date set, or today.
     pub fn work_date(&self) -> i32 {
-        self.work_date_unmarked().expect("always a date")
+        self.work_date_day().expect("always a date")
     }
 
     /// The milliseconds the session's clock moved on besides the real clock (`Sleep`, and each reading by AL code):
@@ -2047,6 +2062,11 @@ impl Session {
             && self.host.identity.current_client_type() != al_host::ClientType::Background
     }
 
+    /// Whether an install routine runs (`set_install_scope`).
+    pub fn in_install_scope(&self) -> bool {
+        self.install_scope
+    }
+
     /// Install code has ended: every row whose SystemRowVersion is at or below the current one was written by it, or
     /// before it (ADR-046 amendment 1, A2 item d).
     /// How many row versions the session has handed out so far.
@@ -2077,7 +2097,6 @@ impl Session {
     /// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; ADR-046 amendment 1, A4 item 2).
     pub fn reset_single_instances(&mut self) {
         self.singletons.clear();
-        self.login_marks.singles.clear();
     }
 
     /// Runs one subscriber of a platform event that has no parameters (the install events of `Extension Triggers`) on
@@ -2361,9 +2380,7 @@ impl Session {
             if let Some(b) = facts.commit_behavior {
                 self.tx.commit_behavior = self.tx.commit_behavior.nested(b);
             }
-            let raise = exec::reach::raising();
             let r = self.publish(object, routine, instance, args);
-            drop(raise);
             self.tx.commit_behavior = saved;
             r
         } else {
@@ -2661,12 +2678,7 @@ impl Session {
             frame
                 .locals
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
-            let entered = exec::reach::enter(chunk, &frame.instance, r);
-            let ran = self.run_chunk(chunk, &mut frame);
-            match entered.leave(matches!(ran, Err(Signal::Error(_)))) {
-                Some(why) => Err(Signal::unsupported(why)),
-                None => ran,
-            }
+            self.run_chunk(chunk, &mut frame)
         } else {
             // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
             Err(Signal::unsupported(format!(

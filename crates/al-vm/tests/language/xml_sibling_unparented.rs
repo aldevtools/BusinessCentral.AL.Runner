@@ -1,5 +1,5 @@
 //! Sibling operations (`AddAfterSelf`, `AddBeforeSelf`, `ReplaceWith`) on an element, attribute or document without a
-//! parent (corpus xml/XmlElement.al, xml/xml/P97AttrEdit.al, P97DocEdit.al, P97DocMisc.al).
+//! parent (corpus:"LT XmT Element", corpus:"LT P97 Attr Edit", corpus:"LT P97 Doc Edit", corpus:"LT P97 Doc Misc").
 
 use al_testkit::text;
 
@@ -14,7 +14,7 @@ const MSG: &str = "The requested operation cannot be performed in this context."
 
 #[test]
 fn a_lone_element_raises_invalid_operation_for_an_element_argument() {
-    // xml/XmlElement.al:AddAfterSelf_Root_Error `lone_after`, `lone_before`; ReplaceWith_Root_Unparented `lone`.
+    // corpus:"LT XmT Element"/AddAfterSelf_Root_Error `lone_after`, `lone_before`; ReplaceWith_Root_Unparented `lone`.
     let r = run("E := XmlElement.Create('lone');
          asserterror E.AddAfterSelf(XmlElement.Create('b')); S := GetLastErrorText() + '/' + GetLastErrorCode();
          asserterror E.AddBeforeSelf(XmlElement.Create('b')); S += '|' + GetLastErrorText();
@@ -24,7 +24,7 @@ fn a_lone_element_raises_invalid_operation_for_an_element_argument() {
 
 #[test]
 fn a_detached_attribute_raises_invalid_operation_for_any_argument() {
-    // P97AttrEdit.al:AddAfterSelf_Detached_Kinds `k14` (an unassigned XmlNode), *_Detached_Typed `t10` (an Integer).
+    // corpus:"LT P97 Attr Edit"/AddAfterSelf_Detached_Kinds `k14` (an unassigned XmlNode), *_Detached_Typed `t10` (an Integer).
     let r = run("A := XmlAttribute.Create('x', '2');
          asserterror A.AddAfterSelf(N); S := GetLastErrorText() + '/' + GetLastErrorCode();
          I := 42; asserterror A.AddBeforeSelf(I); S += '|' + GetLastErrorText();
@@ -34,7 +34,7 @@ fn a_detached_attribute_raises_invalid_operation_for_any_argument() {
 
 #[test]
 fn a_document_raises_invalid_operation_but_an_unassigned_node_argument_first() {
-    // P97DocEdit.al:AddAfterSelf_RootOnly_Kinds `k1`, `k14`; AddBeforeSelf_RootOnly_Typed `t10`.
+    // corpus:"LT P97 Doc Edit"/AddAfterSelf_RootOnly_Kinds `k1`, `k14`; AddBeforeSelf_RootOnly_Typed `t10`.
     let r = run("Doc := XmlDocument.Create(); Doc.Add(XmlElement.Create('r'));
          asserterror Doc.AddAfterSelf(XmlElement.Create('e')); S := GetLastErrorText() + '/' + GetLastErrorCode();
          I := 42; asserterror Doc.AddBeforeSelf(I); S += '|' + GetLastErrorText();
@@ -49,7 +49,7 @@ fn a_document_raises_invalid_operation_but_an_unassigned_node_argument_first() {
 
 #[test]
 fn a_root_whose_document_variable_is_gone_keeps_its_document() {
-    // xml/XmlElement.al:521-530 AddAfterSelf_Root_Error: BC keeps the document of a root alive after the local document
+    // corpus:"LT XmT Element"/AddAfterSelf_Root_Error AddAfterSelf_Root_Error: BC keeps the document of a root alive after the local document
     // variable is gone, so the root is a document's root, not a lone element, and its AddAfterSelf of a comment is the
     // document's.
     let src = "codeunit 50100 C {
@@ -64,8 +64,8 @@ fn a_root_whose_document_variable_is_gone_keeps_its_document() {
 
 #[test]
 fn an_integer_argument_of_a_sibling_operation_becomes_its_text() {
-    // xml/xml/P104TreeACData.al:198 `c8` (AddAfterSelf(42)), :309 (AddBeforeSelf(42)),
-    // P104TreeBText.al:321 (ReplaceWith(42)).
+    // corpus:"LT P104 Tree1 CData"/P104_AddAfterSelf_Contents#'c8' `c8` (AddAfterSelf(42)), corpus:"LT P104 Tree1 CData"/P104_AddBeforeSelf_Contents#'c8' (AddBeforeSelf(42)),
+    // corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents (ReplaceWith(42)).
     let r = run(
         "Doc := XmlDocument.Create(); E := XmlElement.Create('r'); E.Add(XmlComment.Create('a')); Doc.Add(E);
          E.GetChildNodes().Get(1, N); N.AddAfterSelf(42); N.AddBeforeSelf(7); N.ReplaceWith(5); E.WriteTo(S); exit(S);",
@@ -94,7 +94,7 @@ fn an_integer_of_four_digits_as_sibling_content_is_refused() {
 
 #[test]
 fn an_unassigned_node_argument_of_a_text_like_node_raises_not_initialized() {
-    // xml/xml/P90CDataEdit.al:404 AfterSelf_UninitialisedArgument (attached `j0`, detached `j1`).
+    // corpus:"LT P90 CData Edit"/AfterSelf_UninitialisedArgument AfterSelf_UninitialisedArgument (attached `j0`, detached `j1`).
     let src =
         "codeunit 50100 C { procedure F(): Text var E: XmlElement; C: XmlCData; N: XmlNode; S: Text; T: Text; begin
         asserterror XmlCData.Create('x').AddAfterSelf(N); S := GetLastErrorText() + '/' + GetLastErrorCode();
@@ -118,7 +118,7 @@ fn run_cdata(body: &str) -> String {
 
 #[test]
 fn an_attribute_among_sibling_content_stops_after_the_nodes_before_it() {
-    // P90CDataEdit.al:887 AfterSelf_ThreeNodes_OneInvalid `t1_6_3`.
+    // corpus:"LT P90 CData Edit"/AfterSelf_ThreeNodes_OneInvalid AfterSelf_ThreeNodes_OneInvalid `t1_6_3`.
     let r = run_cdata(
         "asserterror X.AddAfterSelf(XmlElement.Create('e1'), XmlAttribute.Create('a6', '1'), XmlComment.Create('c3'));
          S := GetLastErrorCode(); R.WriteTo(T); exit(S + '|' + T);",
@@ -129,7 +129,7 @@ fn an_attribute_among_sibling_content_stops_after_the_nodes_before_it() {
 #[test]
 fn replace_with_removes_a_text_like_node_first() {
     // P90CDataEdit.al:681 ReplaceWith_Attached_InvalidKinds `k6`; ReplaceWith_Attached_ExistingNodes `k11`;
-    // P104TreeBComment.al:331 `c15` (an empty text adds nothing).
+    // corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15` (an empty text adds nothing).
     let r = run_cdata(
         "asserterror X.ReplaceWith(XmlAttribute.Create('a6', '1')); S := GetLastErrorCode() + '|' + Format(X.GetParent(P));
          R.WriteTo(T); S += '|' + T; R.Add(X); X.ReplaceWith(X); S += '|' + Format(X.GetParent(P));

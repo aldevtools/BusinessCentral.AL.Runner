@@ -1,4 +1,4 @@
-//! `Record.Find` and `RecordRef.Find` with every direction text (corpus record/PZFindDirections.al, BC 29.0): the
+//! `Record.Find` and `RecordRef.Find` with every direction text (corpus:"PZ Find Directions", BC 29.0): the
 //! characters are tried in the order written and the first that finds a row wins; `-` and `+` stand alone; a failed Find
 //! leaves the key as it was; any other text raises `DB:BadSearchMethod`.
 
@@ -120,8 +120,8 @@ fn every_direction_text_gives_what_the_corpus_pins_for_record_and_recordref() {
 
 #[test]
 fn integer_to_text_is_the_digits_for_the_values_the_corpus_uses() {
-    // record/PZFindDirections.al:91 (`StartId.ToText()` for 5, 20, 25 and 35); no thousands separator
-    // (format-evaluate/P93ScalarToText.al:219-255: 1000 and 2147483647).
+    // corpus:"PZ Find Directions"/One (`StartId.ToText()` for 5, 20, 25 and 35); no thousands separator
+    // (corpus:"LT P93 ScalarToText"/Integer_ToText: 1000 and 2147483647).
     let src = "codeunit 50100 C { procedure F(): Text var N: Integer; begin N := 25; exit(N.ToText() + (-7).ToText()); end; procedure G(): Text var N: Integer; begin N := 1234; exit(N.ToText()); end; }";
     let mut b = Built::from_source(src);
     assert_eq!(text(b.run_in("C", "F")), "25-7");

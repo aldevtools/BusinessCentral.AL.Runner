@@ -1,5 +1,5 @@
 //! AllObj (2000000038) and AllObjWithCaption (2000000058) read in an app's install session (al-runner issues 9807 and
-//! 6924; corpus PR 1608, Y79InstallUnrelated.al AllObjInstall_*), against fixture tables
+//! 6924; corpus PR 1608, corpus:"LT Y79 Install Unrelated" AllObjInstall_*), against fixture tables
 //! with the platform's ids and field ids. Apps: 0 installs, 1 was installed before it, 2 is installed after it, 3 was
 //! installed before it with no dependency path to it, 4 is the platform's System app. Every read there is the test session's but for the rows of an app
 //! not installed yet (ADR-079 amendment 3, assumption `install-platform-tables-as-session`).

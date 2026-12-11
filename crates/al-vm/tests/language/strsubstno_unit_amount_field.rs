@@ -1,5 +1,5 @@
 //! StrSubstNo, Message and Error `%n` of a Decimal field with an AutoFormat give the text of `Format(Rec.Field)`
-//! (text/text-methods/SaUnitAmountSubst.al, al-runner issue 5827): AutoFormatType 1 and 4 take the amount places,
+//! (corpus:"LT SA UA Tests", al-runner issue 5827): AutoFormatType 1 and 4 take the amount places,
 //! 2 and 5 the unit-amount places, of the currency the expression names (a field of the row or a constant code), else of
 //! General Ledger Setup; AutoFormatType 2 wins over DecimalPlaces. Without an expression the setup holds the places the
 //! probe measured (2:2 and 2:5); other setup places are not run.
@@ -160,7 +160,7 @@ fn a_unit_amount_field_is_substituted_with_its_unit_amount_places() {
     assert!(take_hits().is_empty());
 }
 
-// SaUnitAmountSubst.al SA_UA_Subst_1234_5 and SA_UA_Format_1234_5 (`s1`/`s2` and `f1`/`f2`, the newest major): types 4 and 5,
+// corpus:"LT SA UA Tests" SA_UA_Subst_1234_5 and SA_UA_Format_1234_5 (`s1`/`s2` and `f1`/`f2`, the newest major): types 4 and 5,
 // a constant currency code, AutoFormatType 2 beside DecimalPlaces, and Format equal to StrSubstNo.
 #[test]
 fn amount_kinds_constant_codes_and_format_match_the_probe() {

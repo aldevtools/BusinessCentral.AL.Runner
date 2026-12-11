@@ -1,6 +1,6 @@
 //! `FldRef.Value <> xFldRef.Value` over every field of a row and a second RecordRef opened on the same row by its RecordId,
 //! the loop of Change Log Management.LogModification (al-runner issue 6661). Blob compare: recordref-fieldref/recordref/
-//! Y49BlobCompare.al:141-283.
+//! corpus:"LT Y49 Blob Compare".
 
 const SRC: &str = r#"
 table 50717 BRow { fields { field(1; Id; Integer) { } field(2; Bin; Blob) { } field(3; Name; Text[30]) { } } keys { key(PK; Id) { } } }

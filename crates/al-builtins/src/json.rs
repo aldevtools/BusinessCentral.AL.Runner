@@ -202,7 +202,7 @@ fn set_parent(child: &Handle, parent: Option<&Handle>) {
     }
 }
 
-pub(crate) fn parent_of(h: &Handle) -> Option<Handle> {
+fn parent_of(h: &Handle) -> Option<Handle> {
     match &*h.borrow() {
         LibraryValue::Json(c) => c.parent.as_ref().and_then(Weak::upgrade),
         _ => None,

@@ -1,5 +1,5 @@
 //! `OutStream.WriteText` and `OutStream.Write` of the call stack text of a collected error, and how it reads back
-//! (corpus tests/al-language/errors/WdCallStackWriteText.al, BC 27, 28, 29; al-runner issue 6853). The runtime's call stack text
+//! (corpus:"LT WD Call Stack Write Text", BC 27, 28, 29; al-runner issue 6853). The runtime's call stack text
 //! is the tracked frames, one per line, and the mark (`CALL_STACK_MARK`) for the untracked frames below them, whose text, length
 //! and line breaks are not known. What the corpus pins and the runtime can answer is answered; the rest is refused.
 
@@ -288,7 +288,7 @@ fn refused(r: Result<Value, Signal>, what: &str) {
 }
 
 /// WriteText and Write of the call stack text are never refused, on every encoding, and Read gives the whole text back
-/// (WdCallStackWriteText.al:126-133, :148-149 `read equal` Yes for WriteText and Write on all five encodings). Nothing is
+/// (corpus:"LT WD Call Stack Write Text"/RoundTrip `read equal` Yes for WriteText and Write on all five encodings). Nothing is
 /// assumed on the way.
 #[test]
 fn write_text_and_write_of_a_call_stack_read_back_with_read_on_every_encoding() {
@@ -303,7 +303,7 @@ fn write_text_and_write_of_a_call_stack_read_back_with_read_on_every_encoding() 
 }
 
 /// ReadText returns the first line of the call stack text, and the stream is not at its end after it
-/// (WdCallStackWriteText.al:138-141 `readtext is first line` Yes, `eos after readtext` No; :541 the reporter's second shape).
+/// (corpus:"LT WD Call Stack Write Text"/RoundTrip `readtext is first line` Yes, `eos after readtext` No; corpus:"LT WD Call Stack Write Text"/WD_ReporterShapes the reporter's second shape).
 #[test]
 fn read_text_returns_the_first_line_and_the_stream_goes_on() {
     for mode in MODES {
@@ -324,7 +324,7 @@ fn read_text_returns_the_first_line_and_the_stream_goes_on() {
 }
 
 /// The reporter's first shape: the JSON text of the call stack has no line break of its own, so ReadText reads it back equal
-/// (WdCallStackWriteText.al:518-530, `shape1 readtext equal` Yes).
+/// (corpus:"LT WD Call Stack Write Text"/WD_ReporterShapes, `shape1 readtext equal` Yes).
 #[test]
 fn a_json_text_of_a_call_stack_reads_back_equal_with_read_text() {
     let (got, json, hits) = clean("JsonShape", vec![]);
@@ -336,7 +336,7 @@ fn a_json_text_of_a_call_stack_reads_back_equal_with_read_text() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// How many lines the untracked frames hold is not known (WdCallStackWriteText.al:156-157: 3 lines on Windows, 9 on Linux), so
+/// How many lines the untracked frames hold is not known (corpus:"LT WD Call Stack Write Text"/RoundTrip: 3 lines on Windows, 9 on Linux), so
 /// EOS before them and any read after ReadText went past them are refused.
 #[test]
 fn the_lines_of_the_untracked_frames_are_not_counted() {
@@ -346,7 +346,7 @@ fn the_lines_of_the_untracked_frames_are_not_counted() {
     }
 }
 
-/// The stream holds StrLen bytes of the call stack text (2 x StrLen on UTF-16, WdCallStackWriteText.al:136), and StrLen of
+/// The stream holds StrLen bytes of the call stack text (2 x StrLen on UTF-16, corpus:"LT WD Call Stack Write Text"/RoundTrip), and StrLen of
 /// the untracked frames is not known: the length is refused, its sign is not.
 #[test]
 fn the_length_of_a_stream_holding_a_call_stack_is_refused() {

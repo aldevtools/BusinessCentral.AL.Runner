@@ -1,6 +1,6 @@
 //! `TestField.Lookup()` over a TableRelation onto a list page with OnFindRecord: which rows the open asks for (`Which`) is not
 //! pinned. `=>` is pinned for LookupMode(true) on a page variable and for the static Page.RunModal only
-//! (pages/list-order/QgGoToKeyNextCall.al:629, pages/run-modal/StaticRunModalFindRecordLookup.al); the one corpus file with a
+//! (corpus:"LT QG GoToKey Next Call"/Nav_LookupHandler_GoToKey_ThenOK, corpus:"LT SRF Tests"); the one corpus file with a
 //! relation lookup next to OnFindRecord (testpage/AnTestPageTests.al:444) logs no trigger. A page that does `Rec.Find(Which)`
 //! on a filtered view finds another row with `=>` than with `=><`, so the lookup is refused before the page opens.
 
@@ -152,7 +152,7 @@ fn a_relation_lookup_onto_a_list_with_onfindrecord_is_refused() {
         other => panic!("expected a refusal, got {other:?}"),
     }
     // A lookup list without OnFindRecord opens as before and has no new-row line: Next from its last row answers false
-    // (testpage/P133RelationLookups.al:271-284).
+    // (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches).
     assert_eq!(
         of("RelationLookup_NoFindRecord"),
         Outcome::Fail("OBS seen=rows=P1,P2, value=P1".into())

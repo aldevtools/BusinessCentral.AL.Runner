@@ -118,6 +118,32 @@ pub struct StreamEffects {
     pub replaced: Vec<(u64, usize, Vec<u8>, Option<Rewrite>)>,
     /// The helper bound an AL Text argument to a `System.Guid` parameter (assumption `dotnet-text-argument-as-guid`); the VM marks it.
     pub text_converted_to_guid: bool,
+    /// The helper used the accessor of a base declaration of a property the runtime type overrides with the other accessor only;
+    /// the VM gates it (`al-vm` `dotnet/one_accessor.rs`).
+    pub walked: Option<Accessor>,
+}
+
+/// A property accessor the helper took from the declaration a one-accessor override overrides (`StreamEffects::walked`,
+/// `DotNetException::walked`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Accessor {
+    Get,
+    Set,
+}
+
+impl Accessor {
+    /// The helper's tag: "get" or "set"; any other tag is none.
+    pub fn from_tag(tag: &str) -> Option<Accessor> {
+        [Accessor::Get, Accessor::Set].into_iter().find(|a| a.tag() == tag)
+    }
+
+    /// The helper's tag (`from_tag`).
+    pub fn tag(self) -> &'static str {
+        match self {
+            Accessor::Get => "get",
+            Accessor::Set => "set",
+        }
+    }
 }
 
 /// Which writer rewrote a bridge's handed-back bytes (`StreamEffects::replaced`).
@@ -173,6 +199,8 @@ pub struct DotNetException {
     pub bound: String,
     /// The member was written in another letter case than its .NET name.
     pub folded: bool,
+    /// The accessor that threw came from a base declaration (`StreamEffects::walked`).
+    pub walked: Option<Accessor>,
 }
 
 impl fmt::Display for DotNetException {
@@ -235,6 +263,10 @@ pub trait DotNetSession {
         )))
     }
     fn get_property(&mut self, target: DotNetTarget, name: &str) -> Result<DotNetReply, DotNetFailure>;
+    /// The next request may take this accessor from the declaration a one-accessor override overrides (`StreamEffects::walked`);
+    /// with `None`, and on every later request, it may not. The VM decides before the call (`al-vm` `dotnet/one_accessor.rs`),
+    /// so an unmeasured accessor never runs. The default ignores it: such a host never walks.
+    fn permit_walk(&mut self, _accessor: Option<Accessor>) {}
     fn set_property(
         &mut self,
         target: DotNetTarget,

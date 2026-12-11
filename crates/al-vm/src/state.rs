@@ -57,6 +57,9 @@ pub(crate) struct TxState {
     pub(crate) rollback_kind: Option<crate::records::TrappedRollback>,
     /// The last `Commit` made writes durable (the transaction it ended had written): `MinimumActiveRowVersion` is then not pinned.
     pub(crate) last_commit_wrote: bool,
+    /// The Record writes the last Commit made durable, and what committed (`Session::commit_logged`); read only by the SaveAs
+    /// gate that tells a Commit inside a report trigger from none (`save_trigger_error.rs`). Valid while `ended` is its `ended`.
+    pub(crate) last_commit: Option<LastCommit>,
     /// What ends with the open transaction: a Commit and a rollback put it back to its default (`Session::end_open_transaction`).
     pub(crate) open: OpenTx,
     /// The record of the last Rename that raised the SQL range error of its new key (`records/sql_range.rs`): what it holds
@@ -445,6 +448,16 @@ impl TxState {
     }
 }
 
+/// The transaction the last Commit ended ([`TxState::last_commit`]).
+#[derive(Debug, Default)]
+pub(crate) struct LastCommit {
+    /// `TxState::ended` after that Commit: the record is stale once another transaction ended.
+    pub(crate) ended: u64,
+    /// An AL `Commit()` statement committed it (`CommitBy::Statement`), not an isolated event or a guarded run.
+    pub(crate) statement: bool,
+    pub(crate) writes: Vec<TxWrite>,
+}
+
 /// One Record write to the database store: the store's change counter before and after it.
 #[derive(Clone, Debug)]
 pub(crate) struct TxWrite {
@@ -515,6 +528,7 @@ impl TxState {
             rollback_unpinned: None,
             rollback_kind: None,
             last_commit_wrote: false,
+            last_commit: None,
             open: OpenTx::default(),
             failed_sql_rename: None,
             insert_from_al: false,
@@ -566,6 +580,8 @@ pub(crate) struct PageClients {
     pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
     pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
+    pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those
     /// values stand in a row this runtime wrote (`pages/open/saved_row.rs`). A rollback keeps it: a row is written only just
     /// before its run commits.
@@ -673,6 +689,10 @@ pub(crate) struct EventState {
     pub(crate) bindings: Vec<dispatch::Binding>,
     /// Successful binding and language changes invalidate literal field caption reuse.
     pub(crate) caption_context_revision: u64,
+    /// The bound instances of the live manual bindings when the test session's login ended (`Session::note_login_end`), as
+    /// `Weak` handles so a freed instance's address is never taken by a later one; empty before it and in a session that
+    /// opens no company.
+    pub(crate) login_bindings: Vec<std::rc::Weak<RefCell<crate::Instance>>>,
     /// Manual bindings whose bound instance the globals of a page reached when they were made (`page_held_bindings.rs`,
     /// al-runner issue 6924).
     pub(crate) page_held: Vec<crate::page_held_bindings::PageHeld>,

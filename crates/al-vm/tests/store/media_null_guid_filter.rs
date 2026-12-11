@@ -1,4 +1,4 @@
-//! SetFilter on a Media field with a Guid as text (al-runner issue 5991: streams/media/SoMediaFilter.al
+//! SetFilter on a Media field with a Guid as text (al-runner issue 5991: corpus:"LT SO Media Filter"
 //! SO_MediaFilter_NullGuidForms, SO_MediaFilter_MediaIdOfFilledRow): an empty field equals the null Guid, another Guid matches no
 //! empty field.
 
@@ -43,7 +43,7 @@ fn another_guid_text_does_not_match_an_empty_field() {
 
 #[test]
 fn a_text_that_is_no_guid_raises_the_guid_format_error() {
-    // SoMediaFilter.al SO_MediaFilter_InvalidText `abc`.
+    // corpus:"LT SO Media Filter" SO_MediaFilter_InvalidText `abc`.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "Invalid")),
         "The filter \"abc\" is not valid for the MediaValue field on the MediaRow table. Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits.|Filter:CSide"
@@ -52,7 +52,7 @@ fn a_text_that_is_no_guid_raises_the_guid_format_error() {
 
 #[test]
 fn a_quoted_empty_text_raises_the_guid_format_error() {
-    // SoMediaFilter.al:143-147 (SO_MediaFilter_EmptyAndQuoted `quoted empty`, `<> quoted empty`).
+    // corpus:"LT SO Media Filter"/SO_MediaFilter_EmptyAndQuoted (SO_MediaFilter_EmptyAndQuoted `quoted empty`, `<> quoted empty`).
     let tail = " is not valid for the MediaValue field on the MediaRow table. Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits.|Filter:CSide";
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "QuotedEmpty")),
@@ -66,7 +66,7 @@ fn a_quoted_empty_text_raises_the_guid_format_error() {
 
 #[test]
 fn the_null_guid_on_a_media_set_field_matches_the_empty_sets() {
-    // SoMediaFilter.al:246-250 (SO_MediaSetFilter_NullGuidForms `null`, `<>null`).
+    // corpus:"LT SO Media Filter"/SO_MediaSetFilter_NullGuidForms (SO_MediaSetFilter_NullGuidForms `null`, `<>null`).
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "SetNull")),
         "{00000000-0000-0000-0000-000000000000}|2"
@@ -89,7 +89,7 @@ fn other_media_set_filter_texts_stay_refused() {
 #[test]
 fn another_guid_on_a_media_set_field_matches_no_empty_set() {
     // A bare Guid other than the null Guid reads back braced and keeps no empty set
-    // (recordref-fieldref/fieldref/FieldRefFilterMediaGuidText.al:238-239 `eq`, `eq bare`).
+    // (corpus:"RRF MediaGuid Tests"/MediaSet_SetFilter_FixedGuidText `eq`, `eq bare`).
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "SetOtherGuid")),
         "{11111111-0000-0000-0000-000000000000}|0"

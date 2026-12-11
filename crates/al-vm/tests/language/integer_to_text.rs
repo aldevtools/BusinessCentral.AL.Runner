@@ -1,5 +1,5 @@
 //! `Integer.ToText` and `BigInteger.ToText` write no thousands separator
-//! (format-evaluate/P140IntegerToText.al).
+//! (corpus:"LT P140 Integer ToText").
 
 use al_builtins::native::Signal;
 

@@ -1,6 +1,6 @@
 //! Shapes of the insert queue no corpus test measures (al-runner issues 8287 and 8288), refused until a probe measures them.
-//! The queue: record/duplicate-insert/Y7407DuplicateInsertBuffer.al. A unique secondary key is pinned only on tables with a Blob
-//! or AutoIncrement field (errors/last-error/InsertDuplicateKeyExcludeFlag.al:119, record/TestCalcFieldsTruncateUniqueContracts.al:335).
+//! The queue: corpus:"LT DB Duplicate Buffer". A unique secondary key is pinned only on tables with a Blob
+//! or AutoIncrement field (corpus:"LT DUP Insert Flag"/InsertDuplicate_UniqueSecondaryKey_ExcludeFlag, corpus:"Probe CalcFields Truncate"/UniqueIndex_Violation_FullTextAndCode_PrimaryKeyIsReportedFirst).
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;

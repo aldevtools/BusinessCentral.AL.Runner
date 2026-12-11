@@ -140,7 +140,7 @@ fn one(vars: &str, body: &str) -> Outcome {
 }
 
 /// A worker reads a key the test deleted without a commit after an earlier commit stored it (review of pull request
-/// 7828): only a committed Delete is pinned (IsolatedStorageInBackgroundTask.al:513-526).
+/// 7828): only a committed Delete is pinned (corpus:"LT ISB Earlier Test Committed"/EarlierCommitted_5_AfterCommittedDelete).
 const WORKER_RUN: &str = "P.Add('Key', 'ISR2k'); Card.OpenView(); R := Card.RunPageBackgroundTask(Codeunit::\"ISR2 Worker\", P, false); Card.Close();";
 
 #[test]

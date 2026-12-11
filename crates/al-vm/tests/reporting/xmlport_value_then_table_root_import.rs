@@ -1,7 +1,7 @@
 //! XmlPort import of a root table element (MaxOccurs = Once) that holds one leaf text element and one table element: the
 //! corpus pins the export of this shape only (xmlports/shapes-properties/XpTextValueNestedTable.al:1535
 //! XTT_RootTableValue_Export, :1559 XTT_RowDirect_Export, :1571 XTT_RootTableAfterOnly_Export), so the import is refused.
-//! The nearest pinned import (xmlports/shapes-properties/XpTableRootNestedText.al:534 XNT_TextTbl_Import) has the text
+//! The nearest pinned import (corpus:"LT XNT Table Root Tests"/XNT_TextTbl_Import XNT_TextTbl_Import) has the text
 //! and the table inside a text element, not right below the root.
 
 use al_builtins::native::Signal;

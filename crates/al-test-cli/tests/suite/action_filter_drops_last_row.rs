@@ -1,8 +1,8 @@
 //! A List without row triggers stands on its last row (row 3) when an action narrows the view so that the row leaves it and no
 //! row of the new view follows it (`Rec.SetRange(Included, true)` with `CurrPage.Update(false)`). First, Next and Next then walk
 //! the new view, rows 1 and 2 (al-runner issue 6468, the reporter's repro; corpus writer Y15, pages/lt-y15/
-//! Y15ActionNarrowsBelowLast.al). The case where a row of the new view follows is pinned by testpage/
-//! Y5GoToKeyAfterActionFilter.al:158-174 (al-runner issue 6381).
+//! corpus:"LT Y15 NV Tests"). The case where a row of the new view follows is pinned by testpage/
+//! corpus:"LT Y5 GK Tests"/Y5_GoToKeyAfterActionFilter_RowOutsideTheNewFilter (al-runner issue 6381).
 
 use al_testkit::outcomes_in;
 
@@ -151,8 +151,8 @@ fn first_after_an_action_drops_the_last_row_walks_the_new_view() {
     let o = outcomes_in(SRC, "Filter Action Tests");
     let get = |n: &str| format!("{:?}", o.iter().find(|(name, _)| name == n).map(|(_, x)| x));
     assert_eq!(get("FilterDropsLastRowButKeepsEarlierRows"), "Some(Pass)");
-    // Right after the action the page stands on the nearest row before (Y15ActionNarrowsBelowLast.al:237, :269); a view left
-    // without rows shows a blank row (:345).
+    // Right after the action the page stands on the nearest row before (corpus:"LT Y15 NV Tests"/Y15_NV_ReporterShape, corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction); a view left
+    // without rows shows a blank row (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView).
     assert_eq!(get("ReadRightAfterTheFilterDropsLastRow"), "Some(Pass)");
     assert_eq!(get("ActionLeavesNoRow"), "Some(Pass)");
 }

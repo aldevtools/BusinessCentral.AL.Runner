@@ -234,7 +234,6 @@ fn make_tables_and_rows(m: &mut Maker<'_>, session: &mut Session) {
                         object: t.object,
                         pk_storage: t.pk_storage.clone(),
                         rows: t.rows.iter().map(|(k, r)| (m.values(k), m.values(r))).collect(),
-                        assumed: t.assumed.clone(),
                     })
                     .collect();
                 // No marks: only a DeleteAll of a database table sets an emptied one (records/delete_all.rs), and a

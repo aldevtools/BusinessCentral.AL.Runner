@@ -1,6 +1,6 @@
 //! How many times a page open runs the CaptionClass expressions with an empty record, for more fields and page types than one or
 //! two fields on a Card or a List (pages/caption_runs.rs). Each test names the corpus test of
-//! testpage/Y61CaptionClassCount.al that pins it.
+//! corpus:"LT Y61 CaptionClass Count" that pins it.
 
 const SRC: &str = r#"
 codeunit 69930 "CK Log"
@@ -125,25 +125,25 @@ fn run(proc_name: &str) -> String {
     al_testkit::text(built.run_in("C", proc_name))
 }
 
-/// Y61CaptionClassCount.al:468 G615_List_4DifferentFields: 10 empty runs and one row run per field; GoToRecord and Close run none.
+/// corpus:"LT Y61 CaptionClass Count"/G615_List_4DifferentFields G615_List_4DifferentFields: 10 empty runs and one row run per field; GoToRecord and Close run none.
 #[test]
 fn a_list_with_four_expression_fields() {
     assert_eq!(run("FourList"), "1:10 2:10 3:10 4:10 rows=4|rows=0|rows=0");
 }
 
-/// Y61CaptionClassCount.al:540 G615_List_3Fields_SameText: 9 empty runs per field.
+/// corpus:"LT Y61 CaptionClass Count"/G615_List_3Fields_SameText G615_List_3Fields_SameText: 9 empty runs per field.
 #[test]
 fn a_list_with_three_fields_of_one_expression() {
     assert_eq!(run("ThreeList"), "0:27 rows=3");
 }
 
-/// Y61CaptionClassCount.al:639 G615_Worksheet_1Field: as a List.
+/// corpus:"LT Y61 CaptionClass Count"/G615_Worksheet_1Field G615_Worksheet_1Field: as a List.
 #[test]
 fn a_worksheet_with_one_expression_field() {
     assert_eq!(run("OneWorksheet"), "1:7 rows=1|rows=0");
 }
 
-/// Y61CaptionClassCount.al:663 G615_ListPlus_1Field pins 8 runs on the open and one on GoToRecord; the moves of a ListPlus are not
+/// corpus:"LT Y61 CaptionClass Count"/G615_ListPlus_1Field G615_ListPlus_1Field pins 8 runs on the open and one on GoToRecord; the moves of a ListPlus are not
 /// built for it, so the open stays refused.
 #[test]
 fn a_list_plus_with_one_expression_field_in_a_group_is_refused() {

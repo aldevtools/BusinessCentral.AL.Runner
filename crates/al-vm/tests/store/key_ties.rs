@@ -1,5 +1,5 @@
 //! Sorting by a key whose rows tie, and the primary key fields that follow a key
-//! (corpus record/keys-sorting/SetAscendingTies.al).
+//! (corpus:"LT AD SetAscending Ties").
 
 use al_builtins::native::Signal;
 use al_testkit::{error_message, text};
@@ -70,21 +70,21 @@ codeunit 69991 C
 }
 "#;
 
-// SetAscendingTies.al:173 (`key_grp_id_plain`): the primary key field named after the key is not part of the sorting.
+// corpus:"LT AD SetAscending Ties"/Ties_ExplicitPrimaryKeyInKey#'key_grp_id_plain' (`key_grp_id_plain`): the primary key field named after the key is not part of the sorting.
 #[test]
 fn explicit_primary_key_field_after_the_key_is_dropped() {
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "ExplicitPrimaryKey")),
         "1,2,3,4,5,6,|VERSION(1) SORTING(Field2)"
     );
-    // SetAscendingTies.al:174 (`key_grp_id_id_desc`).
+    // corpus:"LT AD SetAscending Ties"/Ties_ExplicitPrimaryKeyInKey#'key_grp_id_id_desc' (`key_grp_id_id_desc`).
     assert_eq!(
         error_message(al_testkit::run_in(SRC, "C", "ExplicitPrimaryKeySetId")),
         "The specified sorting could not be set on field 'Id' with the key consisting of 'Grp'."
     );
 }
 
-// SetAscendingTies.al:155 (`grp_desc_id_asc`): asking the following primary key field for the direction it already has is
+// corpus:"LT AD SetAscending Ties"/Ties_AscendingFalseThenSetAscending#'grp_desc_id_asc' (`grp_desc_id_asc`): asking the following primary key field for the direction it already has is
 // accepted and changes nothing.
 #[test]
 fn primary_key_field_after_a_descending_key_field_accepts_ascending() {
@@ -155,9 +155,9 @@ codeunit 69996 C
 }
 "#;
 
-// record/W4SortKeys.al:459, :471: a FlowField whose value is the same for every row is accepted and the key stays the primary
+// corpus:"W4 Key Tests"/SetCurrentKey_NotStoredFields: a FlowField whose value is the same for every row is accepted and the key stays the primary
 // key. A FlowField that depends on the row is reported as the key, alone and after a normal field (record/
-// Y8SetCurrentKeyNotStored.al:84-106; SetCurrentKeyFlowFieldOrder.al:109-113). The order of the rows is built only with the
+// corpus:"LT Y8 SetCurrentKey Not Stored"/Y8_SetCurrentKey_NotStoredFields; corpus:"LT P166 Key Flow Order"/SetCurrentKey_FlowField_FindSetOrder). The order of the rows is built only with the
 // FlowField first (flowfield_key_order.rs): after a normal field a read refuses.
 #[test]
 fn set_current_key_on_a_flow_field_that_depends_on_the_row_names_it_and_refuses_reads() {
@@ -257,8 +257,8 @@ codeunit 69995 C
 "#;
 
 // SetCurrentKey on a Media or MediaSet field that no key holds: the record itself answers the field as its key
-// (streams/ArRecordProbes.al:198-229 SetCurrentKey_Media `Pic`, SetCurrentKey_MediaSet `Pics`), a by-value copy of it
-// answers the primary key (record/W4SortKeys.al:440-471 `media` `ok:[Id]`). The order of the rows, the view and the rest of
+// (corpus:"LT AR Record Probes"/SetCurrentKey_Media, corpus:"LT AR Record Probes"/SetCurrentKey_MediaSet SetCurrentKey_Media `Pic`, SetCurrentKey_MediaSet `Pics`), a by-value copy of it
+// answers the primary key (corpus:"W4 Key Tests"/TryKeyMedia, corpus:"W4 Key Tests"/Outcome, corpus:"W4 Key Tests"/SetCurrentKey_NotStoredFields `media` `ok:[Id]`). The order of the rows, the view and the rest of
 // what such a record answers are not pinned: refused.
 #[test]
 fn set_current_key_on_a_media_field_answers_the_field_and_its_copy_the_primary_key() {

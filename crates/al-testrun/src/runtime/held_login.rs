@@ -377,7 +377,6 @@ pub(super) fn carried_marks(
         (wrote, hits)
     };
     let hits = mark_held_singles(session, &wrote, hits);
-    session.mark_login_values(wrote.value_marks);
     if let Some(m) = &wrote.held_marks {
         session.mark_setups_held(&m.setups, m.marks);
         if m.session {

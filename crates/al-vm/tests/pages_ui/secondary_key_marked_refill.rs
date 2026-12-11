@@ -1,6 +1,6 @@
 //! A list in a key other than its primary key, and the same list in its primary key, after a TestPage filter change, after an
 //! action that marks rows and turns MarkedOnly on, and after a field's OnDrillDown that does the same (corpus
-//! pages/onopenpage-moves-rec/SuRefillKey.al and SyKeyMoves.al; al-runner issues 6008 and 5871). The fixture is the
+//! corpus:"LT SU Refill Key Tests" and corpus:"LT SY Key Moves Tests"; al-runner issues 6008 and 5871). The fixture is the
 //! corpus file's objects, renumbered; each routine returns the observations the corpus test compares.
 
 const SRC: &str = r##"table 50130 "Rk Row"
@@ -426,7 +426,7 @@ fn filter_change_in_another_key_refills_as_the_open_reads() {
 }
 
 /// In the primary key the refill reads the first row twice; Last on the last row of a view the client holds whole reads nothing
-/// (SuRefillKey.al:409 Id_Filter_Refill :427-432).
+/// (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill Id_Filter_Refill corpus:"LT SU Refill Key Tests"/Id_Filter_Refill).
 #[test]
 fn filter_change_in_the_primary_key_then_last_on_the_last_row() {
     assert_eq!(
@@ -437,7 +437,7 @@ fn filter_change_in_the_primary_key_then_last_on_the_last_row() {
 }
 
 /// An action that marks rows, turns MarkedOnly on and calls CurrPage.Update(false): the client holds the marked rows it read
-/// (SuRefillKey.al:353 Name_Action_Mark :372-374, :463 Id_Action_Mark :482-484).
+/// (corpus:"LT SU Refill Key Tests"/Name_Action_Mark Name_Action_Mark corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark Id_Action_Mark corpus:"LT SU Refill Key Tests"/Id_Action_Mark).
 #[test]
 fn marking_action_holds_the_marked_rows() {
     assert_eq!(
@@ -452,8 +452,8 @@ fn marking_action_holds_the_marked_rows() {
 }
 
 /// A marking OnDrillDown in the primary key that left Rec on another row: the page still shows its row; the first GoToRecord
-/// refills around Rec's row and, for another row, walks the marked rows and answers false (SuRefillKey.al:379
-/// Id_DrillDown_GoToRecord :399-404).
+/// refills around Rec's row and, for another row, walks the marked rows and answers false (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord
+/// Id_DrillDown_GoToRecord corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord).
 #[test]
 fn marking_drilldown_in_the_primary_key_then_goto_record() {
     assert_eq!(

@@ -1,10 +1,10 @@
 //! FlowFields and FlowFilters of a left-outer-joined query data item (al-runner issues 6988, 6989, 6990 and 6991, follow-ups
 //! to 6174). The tables, the rows and every expected text are those of the corpus probes
-//! queries/flowfields-filters/QueryOuterFlowKinds.al and QueryOuterFlowFilters.al (corpus branch al-runtime-rs-staging-r6988).
+//! corpus:"QOF Outer Flow Kinds" and corpus:"QOF Outer Flow Filters" (corpus branch al-runtime-rs-staging-r6988).
 
 use super::user_reports::{all_pass, run_with_deps};
 
-/// Tables 95710-95713 and the seed of codeunit 95718 "QOF Seed" of QueryOuterFlowKinds.al.
+/// Tables 95710-95713 and the seed of codeunit 95718 "QOF Seed" of corpus:"QOF Outer Flow Kinds".
 const TABLES: &str = r#"
 table 95710 "QOF Parent" { fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 95711 "QOF Child"
@@ -105,7 +105,7 @@ fn run(objects: &str) {
 /// Issue 6991 (Base Application query 1319 "Sales by Cust. Grp. Chart Mgt."): a filter() element over the FlowFilter field of a
 /// child data item without SqlJoinType (a left outer join) sets the flow filter of the FlowFields of that item; it is no column
 /// read and drops no row. A Method = Sum column over such a FlowField gives 0 for a parent without a child.
-/// Pins: QueryOuterFlowFilters.al OuterFlowFilter_SumColumns_Rows and OuterFlowFilter_PlainColumns_Rows, InnerFlowFilter_SumColumns_Rows.
+/// Pins: corpus:"QOF Outer Flow Filters" OuterFlowFilter_SumColumns_Rows and OuterFlowFilter_PlainColumns_Rows, InnerFlowFilter_SumColumns_Rows.
 #[test]
 fn issue_6991_flowfilter_filter_element_of_outer_joined_item() {
     run(r#"
@@ -260,7 +260,7 @@ codeunit 95725 T
 /// Issue 6988: a negative-Sum FlowField column (`- sum(...)`) of a left-outer-joined child is calculated per joined row (0 for a
 /// parent without a child), also when the child has a left-outer-joined child of its own, a ColumnFilter on another column of the
 /// child (an inner join in effect) and a run time filter on a filter() element of the grandchild.
-/// Pins: QueryOuterFlowKinds.al OuterFlowField_SumNegSumCount_Rows, OuterFlowField_NegSumWithGrandchild_ColumnFilter and
+/// Pins: corpus:"QOF Outer Flow Kinds" OuterFlowField_SumNegSumCount_Rows, OuterFlowField_NegSumWithGrandchild_ColumnFilter and
 /// OuterFlowField_NegSumWithGrandchild_NoColumnFilter.
 #[test]
 fn issue_6988_negative_sum_column_of_outer_joined_item_with_a_child() {
@@ -419,7 +419,7 @@ codeunit 95724 T
 /// Issue 6989: a Lookup FlowField column of a left-outer-joined child is the looked-up value per joined row, blank when no row
 /// matches and for a parent without a child; Exist, Min, Max and Average columns are calculated per joined row too (false and 0 for
 /// a parent without a child, 0 for a child without detail rows).
-/// Pins: QueryOuterFlowKinds.al OuterFlowField_Lookup_Rows, OuterFlowField_ExistMinMaxAverage_Rows, InnerFlowField_AllKinds_Rows.
+/// Pins: corpus:"QOF Outer Flow Kinds" OuterFlowField_Lookup_Rows, OuterFlowField_ExistMinMaxAverage_Rows, InnerFlowField_AllKinds_Rows.
 #[test]
 fn issue_6989_lookup_and_other_flowfield_kinds_of_outer_joined_item() {
     let query = |id: u32, name: &str, join: &str| {
@@ -515,7 +515,7 @@ codeunit 95724 T
 /// Issue 6990: a filter() element over a Count, Lookup or Exist FlowField of a left-outer-joined child filters the joined rows by
 /// the value calculated per row, with the flow filters of the item; a parent without a child meets it with the field's default
 /// (0, blank, false). ColumnName gives the element's name.
-/// Pins: QueryOuterFlowFilters.al OuterFilterElem_ColumnName, OuterFilterElem_Count_Rows, OuterFilterElem_LookupExist_Rows,
+/// Pins: corpus:"QOF Outer Flow Filters" OuterFilterElem_ColumnName, OuterFilterElem_Count_Rows, OuterFilterElem_LookupExist_Rows,
 /// InnerFilterElem_CountLookupExist_Rows.
 #[test]
 fn issue_6990_filter_element_over_flowfield_of_outer_joined_item() {

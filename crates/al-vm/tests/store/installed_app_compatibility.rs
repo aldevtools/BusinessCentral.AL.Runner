@@ -1,6 +1,6 @@
 //! Compatibility Major to Revision (columns 9 to 12), Hash Algorithm (14) and Extension Type (15) of NAV App Installed App
 //! (al-runner issue 7142): 0, 0, 0, 0, 1 and 2 for an app under test and for a Microsoft dependency (corpus
-//! record/lt-r7142-installed-app/R7142InstalledAppCompat.al:25-63, :113-123); Content Hash (13) stays refused. Against a fixture table with
+//! corpus:"LT R7142 Installed Compat", corpus:"LT R7142 Installed Compat"/ExpectApp); Content Hash (13) stays refused. Against a fixture table with
 //! the platform's id and field ids.
 
 const SRC: &str = r#"

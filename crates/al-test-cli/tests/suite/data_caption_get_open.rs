@@ -1,6 +1,6 @@
 //! The DataCaptionExpression of a Worksheet that AL code opens with a handler or after a Trap, in the cells of
-//! pages/properties/DataCaptionGetOpen.al (`data_caption_get_open.rs`), and the TestPage filter '=0' / '=1' on a temporary
-//! Worksheet the test opened with OpenEdit (testpage/filters/WorksheetOpenEditTemp.al, `filter_eq_text.rs`). These tests hold a
+//! corpus:"DCG Tests" (`data_caption_get_open.rs`), and the TestPage filter '=0' / '=1' on a temporary
+//! Worksheet the test opened with OpenEdit (corpus:"WOE Tests", `filter_eq_text.rs`). These tests hold a
 //! measured cell, the refusals of the new paths, and neighbors that keep the refusal.
 
 use al_testkit::outcomes_in;

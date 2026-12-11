@@ -1,6 +1,6 @@
 //! A tree repeater whose IndentationColumn is a page variable OnAfterGetRecord sets, with no TreeInitialState: it opens collapsed
 //! after reading every row, walks the level-0 rows, and Expand(true) shows a row's children (corpus
-//! testpage/Y72TreeDefaultState.al).
+//! corpus:"LT Y72 Tree Default State").
 
 use al_testkit::text;
 
@@ -109,7 +109,7 @@ codeunit 69994 C
 
 #[test]
 fn a_tree_over_a_page_variable_opens_collapsed_and_expands() {
-    // Y72TreeDefaultState.al TreeDefault_OpenShows, TreeDefault_ExpandCollapse_Row10.
+    // corpus:"LT Y72 Tree Default State" TreeDefault_OpenShows, TreeDefault_ExpandCollapse_Row10.
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Run")),
         "agr 10;agr 20;agr 30;agr 40;agr 50;agr 60;agr 10;agr 10;agcr 10|No|10,40,60||Yes|10,20,30,40,60"
@@ -118,6 +118,6 @@ fn a_tree_over_a_page_variable_opens_collapsed_and_expands() {
 
 #[test]
 fn a_tree_with_only_on_after_get_curr_record_reads_nothing_on_first() {
-    // Y72TreeDefaultState.al TreeDefault_RowTriggerVariants_OnAfterGetCurrRecordOnly `first log` empty.
+    // corpus:"LT Y72 Tree Default State" TreeDefault_RowTriggerVariants_OnAfterGetCurrRecordOnly `first log` empty.
     assert_eq!(text(al_testkit::run_in(SRC, "C", "CurrOnly")), "agcr 10||");
 }

@@ -1,5 +1,5 @@
 //! `UseRequestPage()` read in a trigger answers from the run only for the runs and triggers reports/bare-report-member/
-//! UseRequestPageReadInTriggers.al:244-475 pins: the report's own run, data item and request page OnOpenPage triggers of
+//! corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_Run, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageCancel, corpus:"RPT UseRp Read Tests"/UseRp_Read_ExecuteEmptyParameters, corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableDefault_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_StaticRunTrue, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/OkHandlerA, corpus:"RPT UseRp Read Tests"/CancelHandlerA pins: the report's own run, data item and request page OnOpenPage triggers of
 //! the run that is running now. Everywhere else it keeps the answer it had before that pin (what the next Run does): the
 //! request page's OnInit and OnClosePage, also when the run starts inside another report's trigger or a page's OnOpenPage,
 //! a reportextension's triggers, and a Print run as an Execute (review of runner PR 7815; none of these is pinned).
@@ -168,7 +168,7 @@ fn request_page_init_and_close_answer_the_same_wherever_the_execute_starts() {
 }
 
 /// A reportextension's triggers keep the answer they had before the pin, all three alike; the base report's OnPreReport
-/// answers from the run (UseRequestPageReadInTriggers.al:396-410, Execute with empty parameters).
+/// answers from the run (corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute, Execute with empty parameters).
 #[test]
 fn reportextension_triggers_answer_alike() {
     assert_eq!(

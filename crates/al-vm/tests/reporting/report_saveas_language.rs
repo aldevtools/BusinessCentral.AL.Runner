@@ -1,4 +1,4 @@
-//! `CurrReport.Language` and `CurrReport.FormatRegion` in a report run by `SaveAs` (reports/W3ReportObjectIdPreviewLanguage.al:
+//! `CurrReport.Language` and `CurrReport.FormatRegion` in a report run by `SaveAs` (corpus:"W3 ObjId Probe":
 //! 513-583): each run starts with no language set; the formats of another language or region are not built there and refused.
 
 use al_builtins::native::Signal;
@@ -333,8 +333,8 @@ fn assert_refused(routine: &str, needle: &str) {
 }
 
 /// W3ReportObjectIdPreviewLanguage.al:546-570: a SaveAs in another language changes its formats and dataset, which is not built
-/// and stays refused. The region setter in a SaveAs is built (reports/runtime/BdRegionTests.al:582-925 BdSetter_*): the
-/// run goes on and the log reads `before=1033`. The language itself is kept (streams/TestReportCurrReportLanguage.al:44-69 reads
+/// and stays refused. The region setter in a SaveAs is built (corpus:"BD Region Tests"/BdSetter_EnGB, corpus:"BD Region Tests"/BdSetter_JaJP, corpus:"BD Region Tests"/BdSetter_NlNL, corpus:"BD Region Tests"/BdSetter_DeCH, corpus:"BD Region Tests"/BdSetter_ItIT, corpus:"BD Region Tests"/BdSetter_SvSE, corpus:"BD Region Tests"/BdSetter_EnUS, corpus:"BD Region Tests"/BdSetter_EnUS_Run, corpus:"BD Region Tests"/BdSetter_ZzZZ, corpus:"BD Region Tests"/BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_DeDE, corpus:"BD Region Tests"/BdSetter_FrFR, corpus:"BD Region Tests"/BdSetter_DaDK, corpus:"BD Region Tests"/BdSetter_Lower, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_*): the
+/// run goes on and the log reads `before=1033`. The language itself is kept (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack reads
 /// 1031 back).
 #[test]
 fn another_language_in_a_saveas_is_refused_and_a_region_is_accepted() {
@@ -362,9 +362,9 @@ fn each_saveas_starts_with_no_language_set() {
     );
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:893 RB_SaveAs_ReportVariableLanguage1031: `Language := 1031` on the variable reads back,
+/// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 RB_SaveAs_ReportVariableLanguage1031: `Language := 1031` on the variable reads back,
 /// the run reads it as CurrReport.Language while GlobalLanguage stays 1033, Format writes German (`Ja`), the column values stay
-/// en-US, and the dataset says `language="de-DE" formatRegion="en-US"` (BdRegionTests.al:928 for the header).
+/// en-US, and the dataset says `language="de-DE" formatRegion="en-US"` (corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS for the header).
 #[test]
 fn a_language_set_on_the_variable_carries_into_the_saveas() {
     assert_eq!(
@@ -376,7 +376,7 @@ fn a_language_set_on_the_variable_carries_into_the_saveas() {
     );
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:870 RB_SaveAs_AfterGlobalLanguage1031: the same after GlobalLanguage(1031), which the run
+/// corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031 RB_SaveAs_AfterGlobalLanguage1031: the same after GlobalLanguage(1031), which the run
 /// reads as its language too.
 #[test]
 fn a_saveas_after_global_language_1031() {
@@ -389,9 +389,9 @@ fn a_saveas_after_global_language_1031() {
     );
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:912 RB_SaveAs_ReportVariableFormatRegionDeDE: `FormatRegion := 'de-DE'` on the variable
+/// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE RB_SaveAs_ReportVariableFormatRegionDeDE: `FormatRegion := 'de-DE'` on the variable
 /// reads back and is the region of the run: German columns and Format (a negative decimal, a Time and a one-digit day and hour as
-/// :912 pins them), `formatRegion="de-DE"` (BdRegionTests.al:809 for the header).
+/// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE pins them), `formatRegion="de-DE"` (corpus:"BD Region Tests"/BdSetter_DeDE for the header).
 #[test]
 fn a_region_set_on_the_variable_carries_into_the_saveas() {
     assert_eq!(
@@ -414,7 +414,7 @@ fn unpinned_variable_cultures_are_refused() {
     assert_refused("GlobalLanguageLabels", "Labels");
 }
 
-/// W3ReportObjectIdPreviewLanguage.al:605 Language_Set1031_FormatAndColumns and BdRegionTests.al:928: `CurrReport.Language := 1031`
+/// corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns Language_Set1031_FormatAndColumns and corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS: `CurrReport.Language := 1031`
 /// in a trigger of a SaveAs makes the dataset's language de-DE, on the data items and in the header. Another language there is
 /// refused when the dataset is written.
 #[test]
@@ -442,7 +442,7 @@ fn a_language_a_trigger_sets_is_the_language_of_the_dataset() {
     }
 }
 
-/// streams/TestReportCurrReportLanguage.al:44: the same language set again in every row changes nothing; another language after
+/// corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack: the same language set again in every row changes nothing; another language after
 /// the first data item was written is refused when the dataset is written.
 #[test]
 fn the_same_language_set_in_every_row_keeps_the_dataset() {

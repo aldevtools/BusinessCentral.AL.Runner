@@ -1,5 +1,5 @@
-//! The Printer system table (2000000039) has no rows (metadata/platform-tables/Y21EnvColumns.al:30-40 Y21_Printer_NoRows;
-//! al-runner issue 6916). RecordRef.Open stays refused in a Cloud app (Y21EnvColumns.al:42-50 Y21_Printer_RecordRefRefused).
+//! The Printer system table (2000000039) has no rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows Y21_Printer_NoRows;
+//! al-runner issue 6916). RecordRef.Open stays refused in a Cloud app (corpus:"LT Y21 Env Columns"/Y21_Printer_RecordRefRefused Y21_Printer_RecordRefRefused).
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -27,7 +27,7 @@ fn printer_is_an_empty_table() {
 }
 
 /// An OnPrem server can list real printers and no corpus test under tests/al-language-onprem pins the table, so a read
-/// under `--environment onprem` is refused (Y21EnvColumns.al:30 pins "no rows" for the Cloud suite only).
+/// under `--environment onprem` is refused (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows pins "no rows" for the Cloud suite only).
 #[test]
 fn printer_read_is_refused_on_an_onprem_server() {
     use al_sema::workspace::{AppKind, AppSource};

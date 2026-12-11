@@ -208,6 +208,7 @@ mod tests {
             n: 3,
             form: SqlForm::Delta,
             ty: SqlType::BigInteger,
+            assumed: Default::default(),
         });
         let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
         for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
@@ -231,7 +232,6 @@ mod tests {
             company: "C".into(),
             object: 7,
             pk_storage: Default::default(),
-            assumed: Vec::new(),
             rows: (rows.into_iter().enumerate())
                 .map(|(i, r)| (vec![Value::Integer(i as i32)], r))
                 .collect(),

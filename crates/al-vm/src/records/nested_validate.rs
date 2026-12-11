@@ -17,6 +17,7 @@
 //! `validate_before_image`, `nested_validate_xrec`, `while_validating` (by the Validate arm of `records/op_inner.rs`),
 //! `table_proc_xrec` and `ProcXrec` (by `call_site` in `interp.rs`).
 
+use super::whole_write_cells::WholeWrite;
 use crate::records::Rec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{self, Assumption};
@@ -464,24 +465,23 @@ impl Session {
     /// that is no record method (those note `Session::note_record_op_under_validate`): an assignment and a write-back
     /// (`interp.rs` `write_as_general`), `RecordRef.SetTable` (`refs.rs`), `Page.GetRecord` (`page_get_record.rs`) and
     /// `Page.SetSelectionFilter` (`pageops.rs`). It also notes the write on a running `Insert(true)` or `Delete(true)` of `rec`
-    /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. The
-    /// buffer joins the reach marks of `src`, the record whose fields or state decide the new ones, and the running
-    /// instruction's (`exec::reach::fields_written`). Returns the fields it replaced.
+    /// (`Session::note_ext_before_touch`). An assignment then puts its source's version in place of the marked one. Returns
+    /// the fields it replaced.
     pub(crate) fn replace_record_fields(
         &mut self,
         rec: &Rec,
         d: &mut RecordState,
-        (fields, src): (Fields, &Rec),
-        writer: WholeWriter,
+        fields: Fields,
+        write: WholeWrite,
     ) -> Fields {
-        self.note_fields_from_other_record(rec, d, writer);
+        let writer = write.writer();
+        self.note_fields_from_other_record(rec, d, write);
         self.end_codeunit_read_in(None, d);
         self.note_record_touch(None, rec, &[]);
         // `TransferFields(Src, false)` leaves xRec the copy of the call (act 13, XRecRecMethodsSObjects.al:54).
         if writer != WholeWriter::TransferFields {
             self.note_write_call_touch(None, rec);
         }
-        crate::exec::reach::fields_written(rec, src);
         std::mem::replace(&mut d.fields, fields)
     }
 
@@ -489,7 +489,10 @@ impl Session {
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
-    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
+    /// A write that is none of the measured writes of `whole_write_cells.rs` also sets `RecordState::whole_write_unmeasured`.
+    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, whole: WholeWrite) {
+        let writer = whole.writer();
+        d.whole_write_unmeasured |= !self.whole_write_measured(rec, d, whole);
         let write = self.touch_here(None, None);
         self.for_each_validate_of(rec, |v, innermost| {
             v.whole_write = true;

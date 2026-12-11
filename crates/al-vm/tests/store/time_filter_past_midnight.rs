@@ -1,5 +1,5 @@
 //! A Time of 23:59:59.999 in a database table rounds past the day in SQL: a row of the field shape
-//! record/filters/TimeRolledPastMidnight.al:11-25 measures reads 00:00:00 but filters, counts and deletes after every time of the
+//! corpus:table:"LT TRM Row" measures reads 00:00:00 but filters, counts and deletes after every time of the
 //! day, and so does a filter value of 23:59:59.999. Other field shapes keep main's rounding to 00:00:00.
 
 use al_builtins::native::Signal;
@@ -447,7 +447,7 @@ fn run(routine: &str) -> Result<al_builtins::value::Value, Signal> {
     al_testkit::run_in(SRC, "C", routine)
 }
 
-// TimeRolledPastMidnight.al:99-158 without row 4: 23:59:59.999 as a filter value compares after the day.
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay without row 4: 23:59:59.999 as a filter value compares after the day.
 #[test]
 fn time_filter_rounded_past_midnight_stays_after_the_day() {
     assert_eq!(
@@ -457,7 +457,7 @@ fn time_filter_rounded_past_midnight_stays_after_the_day() {
     );
 }
 
-// TimeRolledPastMidnight.al:99-158: row 4 holds 23:59:59.999 and is filtered after the other rows.
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay: row 4 holds 23:59:59.999 and is filtered after the other rows.
 #[test]
 fn time_filter_rounded_past_midnight_selects_a_stored_rollover() {
     assert_eq!(
@@ -467,7 +467,7 @@ fn time_filter_rounded_past_midnight_selects_a_stored_rollover() {
     );
 }
 
-// TimeRolledPastMidnight.al:142 `read`, :150 `eq0`, :186-199 DeleteAll: the row reads 00:00:00 and is not midnight.
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay `read`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay `eq0`, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_DeleteAllBelowKeepsIt DeleteAll: the row reads 00:00:00 and is not midnight.
 #[test]
 fn a_stored_rollover_reads_midnight_and_counts_after_the_day() {
     assert_eq!(
@@ -476,7 +476,7 @@ fn a_stored_rollover_reads_midnight_and_counts_after_the_day() {
     );
 }
 
-// TimeRolledPastMidnight.al:202-254: a Modify that leaves the field as read keeps the rollover.
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField: a Modify that leaves the field as read keeps the rollover.
 #[test]
 fn a_modify_keeps_a_stored_rollover_it_did_not_change() {
     assert_eq!(
@@ -485,19 +485,19 @@ fn a_modify_keeps_a_stored_rollover_it_did_not_change() {
     );
 }
 
-// TimeRolledPastMidnight.al:362-364: max, min and lookup read 00:00:00.
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_FlowFieldAndFieldRefReadMidnight: max, min and lookup read 00:00:00.
 #[test]
 fn flowfields_over_a_stored_rollover_read_midnight() {
     assert_eq!(text(run("FlowFields")), "00:00:00;00:00:00;00:00:00");
 }
 
-// TimeRolledPastMidnight.al:289-292: a temporary table keeps 23:59:59.999.
+// corpus:"LT TRM Time Rolled Over"/Time_Temporary_KeepsTheMilliseconds: a temporary table keeps 23:59:59.999.
 #[test]
 fn a_temporary_table_keeps_the_milliseconds() {
     assert_eq!(text(run("Temporary")), "23:59:59.999;eq0=1;eq999=4");
 }
 
-// P130DateFilters.al:614-616 and TimeRolledPastMidnight.al:331-332: a primary key keeps main's behavior.
+// corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet and corpus:"LT TRM Time Rolled Over"/Time_PrimaryKeyRolledOver_GetFindsItFilterOnMidnightDoesNot: a primary key keeps main's behavior.
 #[test]
 fn a_primary_key_rollover_is_found_by_both_values() {
     assert_eq!(text(run("PrimaryKey")), "Yes;Yes;1");
@@ -512,19 +512,19 @@ fn unmodelled_rollover_shapes_are_refused() {
     }
 }
 
-// TimeRolledPastMidnight.al:17, :23: a Time field without a secondary key of its own keeps main's rounding to 00:00:00.
+// corpus:table:"LT TRM Row": a Time field without a secondary key of its own keeps main's rounding to 00:00:00.
 #[test]
 fn a_time_field_without_a_key_of_its_own_keeps_main_rounding() {
     assert_eq!(text(run("PlainFields")), "tm_eq0=2;tm_lt999=0;tm2_eq0=2;tm2_lt999=0");
 }
 
-// TimeRolledPastMidnight.al:17: a Time field a table extension declares keeps main's rounding to 00:00:00.
+// corpus:table:"LT TRM Row": a Time field a table extension declares keeps main's rounding to 00:00:00.
 #[test]
 fn a_table_extension_time_field_keeps_main_rounding() {
     assert_eq!(text(run("ExtensionField")), "eq0=2;lt999=0");
 }
 
-// TimeRolledPastMidnight.al:12-25, :203-262 measure a Modify with no trigger code or subscriber around it.
+// corpus:table:"LT TRM Row", corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField measure a Modify with no trigger code or subscriber around it.
 #[test]
 fn a_modify_of_a_rolled_row_with_trigger_code_or_a_subscriber_is_refused() {
     for routine in ["ModifyTrueWithTrigger", "ModifyWithSubscriber"] {
@@ -536,7 +536,7 @@ fn a_modify_of_a_rolled_row_with_trigger_code_or_a_subscriber_is_refused() {
     }
 }
 
-// The same row and trigger with Modify(false): no code runs, as at TimeRolledPastMidnight.al:212, and the row keeps the rollover.
+// The same row and trigger with Modify(false): no code runs, as at corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField, and the row keeps the rollover.
 #[test]
 fn a_modify_false_of_a_rolled_row_runs_as_pinned() {
     assert_eq!(text(run("ModifyFalseWithTrigger")), "1");
@@ -550,7 +550,7 @@ fn refused(routine: &str, why: &str) {
     );
 }
 
-// TimeRolledPastMidnight.al:210-212, :221-223 keep the rollover only after a Get of the same row. A Modify of 00:00:00 over it by a
+// corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField keep the rollover only after a Get of the same row. A Modify of 00:00:00 over it by a
 // record that did not read the row since (Init, a copy of another row's or of another variable's read, a second Modify, a builtin
 // that wrote the buffer, a by-value copy) is not measured.
 #[test]
@@ -574,7 +574,7 @@ fn a_modify_without_a_read_that_writes_another_time_keeps_main() {
     assert_eq!(text(run("ModifyWithoutReadWritesAnotherTime")), "24");
 }
 
-// The pin measures the record's own filters and FieldRef filters (TimeRolledPastMidnight.al:99-159, :369-376), not a query's
+// The pin measures the record's own filters and FieldRef filters (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ReadsMidnight_FiltersAfterTheDay, corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_FlowFieldAndFieldRefReadMidnight), not a query's
 // filters, a CalcFormula const or a FlowFilter on the field.
 #[test]
 fn a_query_or_calcformula_filter_on_the_field_over_a_rolled_row_is_refused() {
@@ -595,7 +595,7 @@ fn a_query_or_calcformula_filter_on_another_field_keeps_main() {
     assert_eq!(text(run("CalcFormulaOnId")), "3");
 }
 
-// The pin measures the rollover written by Insert, Modify and ModifyAll (TimeRolledPastMidnight.al:203-262), not by a Rename.
+// The pin measures the rollover written by Insert, Modify and ModifyAll (corpus:"LT TRM Time Rolled Over"/Time_StoredRolledOver_ModifyKeepsUnchangedField), not by a Rename.
 #[test]
 fn a_rename_that_writes_a_rollover_is_refused() {
     refused("RenameWrites999", "a Rename that writes a Time of 23:59:59.999");
@@ -607,7 +607,7 @@ fn a_rename_that_writes_another_time_keeps_main() {
     assert_eq!(text(run("RenameWritesAnotherTime")), "20");
 }
 
-// TimeRolledPastMidnight.al:23: the key on the field is the table's own and has no properties. A key a table extension adds, or
+// corpus:table:"LT TRM Row": the key on the field is the table's own and has no properties. A key a table extension adds, or
 // one with properties, keeps main's rounding to 00:00:00.
 #[test]
 fn a_key_of_a_table_extension_or_with_properties_keeps_main_rounding() {

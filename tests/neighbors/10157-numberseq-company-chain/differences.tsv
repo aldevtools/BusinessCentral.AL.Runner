@@ -1,0 +1,50 @@
+# key	entry
+# Served on BC 27, 28 and 29 (corpus PR 1884 measured 27.5, 28.5, 29.0): every row is the same on the three majors.
+# Not in this table, same on main and head (refused at the later test): NQ CL, NQ NR, NQ FT, NQ OR, NQ OC, NQ OV, NQ SK; NQ IS (a Commit() inside an isolated
+# subscriber) and NQ GB (a guarded run before the Next) at test C.
+# Commits after the Next (NQ CN, CM, GR, IE, UR, RR, CF): corpus PR 1884 SeqCompanyBoundaryFunction.al route F. The B tests that main flagged
+# runner-function-no-commit carry the new id (rename map). NQ OG (a guarded run in OnRun): main's result kept, only the id moves
+# (docs/probes-needed.md row "Commit kinds inside OnRun before the first Next").
+NQ CC Company Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CC Company Chain::C_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CC Company Chain::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ EC Every Company Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ EC Every Company Chain::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ LF Later First Next::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ MN Many Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::C_Next	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RB Read Between::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::B_Next	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::C_ExistsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RX Reader Exists::D_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ TC Try Chain::B_ReadsNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ TC Try Chain::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CF Commits After First Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CM Commit After Next::B_NextCommit	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CM Commit After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ CN Next Then Commit::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GB Guarded Run Before Next::B_GuardedRunNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GR Guarded Run After Next::B_NextGuardedRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GR Guarded Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IE Isolated Event Then Read::B_NextIsolatedEvent	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IE Isolated Event Then Read::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IS Isolated Subscr Commit::B_NextSubscriberCommit	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ OG OnRun Guarded Run::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RR Report Run After Next::B_NextReportRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RR Report Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UR Unguarded Run After Next::B_NextUnguardedRun	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UR Unguarded Run After Next::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+# Position P (kind, then the first Next of the first test): NQ GP, IP, UP measured by corpus PR 1884 SeqCompanyBoundaryFunction.al
+# route F and SqCommitKindFunction.al on 27.5, 28.5, 29.0. NQ GA (kinds around the Nexts, Commit() after): newly served, same cells.
+# NQ RP (report world commit before the Next), NQ SP (an isolated subscriber's own guarded run), NQ GL (a guarded run before the
+# Next of the second test, C1c): main's count of AL Commit() kept (docs/probes-needed.md row "Commit kinds before a Next that no
+# cell measures"); only the id moves. NQ RL (report world commit before the Next, Commit() after): refused on both.
+NQ GP Guarded Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ IP Isolated Event Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ UP Unguarded Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GA Kinds Around First Nexts::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ RP Report Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ SP Subscriber Run Then Next::B_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GL Guarded Run Second Test::B_GuardedRunNext	ASSUMED runner-function-next-kept (corpus PR 1884)
+NQ GL Guarded Run Second Test::C_Reads	ASSUMED runner-function-next-kept (corpus PR 1884)

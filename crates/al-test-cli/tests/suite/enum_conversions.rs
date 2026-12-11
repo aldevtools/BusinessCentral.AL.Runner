@@ -1,5 +1,5 @@
 //! An Enum from an enum of another type, and from an Integer, as the probe of corpus
-//! tests/al-language/types/PXEnumRecordRef.al (codeunit 69185, corpus at
+//! corpus:"PX Enum Probe" (codeunit 69185, corpus at
 //! ae3fe88, written against a real BC 27.5 service tier) pins it. The procedures below are those probes with the observer replaced
 //! by `Error` on a difference; each cites its probe lines. The compile errors (AL0122) are tested in
 //! `al-sema/src/alcodes.rs`.
@@ -49,7 +49,7 @@ fn all_pass(tests: &str) {
     }
 }
 
-// PXEnumRecordRef.al:74-108 (EnumToEnum_TargetAllowsAssignment_Ordinals).
+// corpus:"PX Enum Probe"/EnumToEnum_TargetAllowsAssignment_Ordinals (EnumToEnum_TargetAllowsAssignment_Ordinals).
 #[test]
 fn an_enum_of_another_type_converts_by_its_ordinal() {
     all_pass(
@@ -67,7 +67,7 @@ fn an_enum_of_another_type_converts_by_its_ordinal() {
     );
 }
 
-// PXEnumRecordRef.al:110-135 (EnumToEnum_InFieldAssignmentAndKey).
+// corpus:"PX Enum Probe"/EnumToEnum_InFieldAssignmentAndKey (EnumToEnum_InFieldAssignmentAndKey).
 #[test]
 fn an_enum_of_another_type_in_a_field_a_key_and_a_filter() {
     all_pass(
@@ -83,7 +83,7 @@ fn an_enum_of_another_type_in_a_field_a_key_and_a_filter() {
     );
 }
 
-// PXEnumRecordRef.al:137-196 (IntegerToEnum_AssignmentKeyAndSetRange).
+// corpus:"PX Enum Probe"/IntegerToEnum_AssignmentKeyAndSetRange (IntegerToEnum_AssignmentKeyAndSetRange).
 #[test]
 fn an_integer_converts_to_the_enum_value_of_that_ordinal() {
     all_pass(
@@ -108,7 +108,7 @@ fn an_integer_converts_to_the_enum_value_of_that_ordinal() {
 }
 
 // The not-found error of a Get keyed by an enum of another type names the caller's value, keyed by an Integer the key's
-// enum value (the number for an ordinal it lacks): errors/P138EnumGetNotFound.al:103, :126-128.
+// enum value (the number for an ordinal it lacks): corpus:"LT P138 Enum Get Tests"/P138_Get_OtherEnum_MissingRow_LackingOrdinal, corpus:"LT P138 Enum Get Tests"/P138_Get_Integer_MissingRow.
 #[test]
 fn the_not_found_error_of_a_get_keyed_by_another_enum_or_an_integer_names_the_pinned_value() {
     let outcomes = run(

@@ -1,7 +1,7 @@
 //! A static ColumnFilter on a Sum, Average, Min or Max column of an outer-joined data item filters the groups after the
 //! join (HAVING), and a parent without a child meets it with an aggregate of 0; GetFilter and GetFilters read the static
-//! filter back (queries/flowfields-filters/Y78QueryOuterAggFilter.al:1353-1394 for a LeftOuterJoin, :1397 RightOuterJoin,
-//! :1441 FullOuterJoin). Issue 6675: Microsoft's query "Sales Reserv. From Item Ledger" (page "O365 Activities").
+//! filter back (corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates for a LeftOuterJoin, corpus:"LT Y78 Query Agg Outer"/Y78_Right_StaticColumnFilterOnAggregates RightOuterJoin,
+//! corpus:"LT Y78 Query Agg Outer"/Y78_Full_StaticColumnFilterOnAggregates FullOuterJoin). Issue 6675: Microsoft's query "Sales Reserv. From Item Ledger" (page "O365 Activities").
 
 const SRC: &str = r#"
 table 68961 "Probe OAgg Par"
@@ -120,7 +120,7 @@ codeunit 50100 C
 
 #[test]
 fn a_sum_column_filter_drops_the_groups_after_a_left_outer_join() {
-    // Y78QueryOuterAggFilter.al:1380.
+    // corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "SumRows")),
         "[P1/30/2][P2/30/1]"
@@ -129,7 +129,7 @@ fn a_sum_column_filter_drops_the_groups_after_a_left_outer_join() {
 
 #[test]
 fn a_parent_without_a_child_meets_a_min_column_filter_with_0() {
-    // Y78QueryOuterAggFilter.al:1386.
+    // corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "MinRows")),
         "[P3/0/0][P4/0/1][P5/-5/2]"
@@ -138,7 +138,7 @@ fn a_parent_without_a_child_meets_a_min_column_filter_with_0() {
 
 #[test]
 fn get_filter_and_get_filters_read_the_static_filter_of_an_aggregate_column() {
-    // Y78QueryOuterAggFilter.al:1378-1379, :1384-1385.
+    // corpus:"LT Y78 Query Agg Outer"/Y78_Left_StaticColumnFilterOnAggregates.
     assert_eq!(
         al_testkit::text(al_testkit::run_in(SRC, "C", "Filters")),
         "SumQ: >0|>0|MinQ: <10|<10"

@@ -3,10 +3,10 @@
 //! PR 7800).
 //!
 //! Measured after a rollback: after `asserterror Error('literal')`, nothing, or a Get and Modify of the row
-//! (StaleRuleMatrix.al:206 Rollback); after a failed guarded `Codeunit.Run` whose body is the pinned one (Rec.Modify(), Commit(),
-//! Error('literal') on the record passed to the static call), the buffer's Modify() after nothing or after one Get of the row (record/crud/CodeunitRunTableNoWrites.al:205, :267).
+//! (corpus:"REC StaleMx Ops"/Step Rollback); after a failed guarded `Codeunit.Run` whose body is the pinned one (Rec.Modify(), Commit(),
+//! Error('literal') on the record passed to the static call), the buffer's Modify() after nothing or after one Get of the row (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
 //! Measured with a locking read: the cells of `LOCKING_READ_CELLS` in al-vm `records/locking_read_cells.rs`
-//! (CodeunitRunTableNoWrites.al:446-541, :629-740), and the four-Commit case of record/WbStaleUpdLockTests.al:16-25
+//! (corpus:"CRT Stale ReadIsolation Tests", corpus:"CRT Stale Other Row Tests"), and the four-Commit case of corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged
 //! (`stale_updlock_read.rs`).
 //!
 //! Each shape runs in its own codeunit: a refusal in one test of a codeunit stops the rest of it.
@@ -190,7 +190,7 @@ fn check(shapes: &[(&str, &str, &str)]) {
 #[test]
 fn the_rollback_kind_decides_what_runs_after_it() {
     check(&[
-        // asserterror: nothing after it, or a Get and Modify of the row (StaleRuleMatrix.al:206 rm_rb_*, rm_rb_rm_2c).
+        // asserterror: nothing after it, or a Get and Modify of the row (corpus:"REC StaleMx Ops"/Step rm_rb_*, rm_rb_rm_2c).
         (
             "AssertNothing",
             "asserterror Error('x'); H.Finish(Row, 'DB:RecordChanged');",
@@ -208,7 +208,7 @@ fn the_rollback_kind_decides_what_runs_after_it() {
             "refused",
         ),
         // A failed guarded run with the pinned body (Rec.Modify(), Commit(), Error('literal') on the record passed to a static
-        // Codeunit.Run): the buffer's Modify() after nothing, or after one Get of the row (CodeunitRunTableNoWrites.al:205, :267).
+        // Codeunit.Run): the buffer's Modify() after nothing, or after one Get of the row (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
         (
             "GuardedPinned",
             "H.Seed(Row); Cfg.Set(''); if Codeunit.Run(Codeunit::\"P Run\", Row) then; H.Finish(Row, 'DB:RecordChanged');",
@@ -405,7 +405,7 @@ fn the_rollback_kind_decides_what_runs_after_it() {
 fn only_the_pinned_locking_read_cells_run() {
     check(&[
         // The pinned cells, two Commits after the own write, Modify(): one locking read of another row, nothing else
-        // (CodeunitRunTableNoWrites.al:446, :457, :468, :512, :523, :534).
+        // (corpus:"CRT Stale ReadIsolation Tests"/OwnModify_UpdLock_GetOtherRow, corpus:"CRT Stale ReadIsolation Tests"/OwnModify_UpdLock_FindSetOtherRow, corpus:"CRT Stale ReadIsolation Tests"/OwnModify_RepeatableRead_GetOtherRow, corpus:"CRT Stale ReadIsolation Tests"/OwnInsert_UpdLock_GetOtherRow, corpus:"CRT Stale ReadIsolation Tests"/OwnInsert_UpdLock_FindSetOtherRow, corpus:"CRT Stale ReadIsolation Tests"/OwnInsert_RepeatableRead_GetOtherRow).
         (
             "TwoCommitsUpdLockGetOtherRow",
             "R.ReadIsolation := IsolationLevel::UpdLock; R.Get('B'); H.Finish(Row, 'DB:RecordChanged');",

@@ -25,8 +25,10 @@ mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod delete_all;
+mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_order;
+mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod filter_error;
@@ -49,18 +51,19 @@ pub(crate) mod insert_delete_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
-mod validate_event_xrec;
+pub(crate) mod transfer_removed;
+pub(crate) mod validate_event_xrec;
+pub(crate) mod whole_write_cells;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
-use insert_delete_xrec::{ByStatement, CallKind, XREC_OF_INSERT_DELETE_CALL};
-pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, WholeWriter, XREC_OF_RUNNING_CALL};
+use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
+pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
-pub(crate) use validate_event_xrec::ValidateEvent;
 mod by_value_view;
 mod codeunit_read;
-pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, by_value_mark, primary_view};
+pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
 mod own_rolled_back_modify;
@@ -653,6 +656,19 @@ impl Session {
         facts.unknown.get(&(object as usize)).map(String::as_str)
     }
 
+    /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code.
+    pub(crate) fn install_assumed(&self, object: u32) {
+        if self.install_scope {
+            return;
+        }
+        let Some(facts) = self.engine.install_facts.get() else {
+            return;
+        };
+        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
+            al_builtins::assumptions::assume(a);
+        }
+    }
+
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
     /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and the order of
     /// the install routines that write the table is not known (ADR-046 amendment 1, A2 item d; the row version orders
@@ -1110,8 +1126,8 @@ impl Session {
     }
 
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
-    /// `delete_all`: the caller's record when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`).
-    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<&Rec>) -> Result<Value, Signal> {
+    /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
+    fn delete_row(&mut self, t: &TableDef, rec: &Rec, run: bool, delete_all: Option<RowOf>) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let cx = self.cx_for(rec, t)?;
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
@@ -1185,8 +1201,8 @@ impl Session {
             }
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
-        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all);
-        self.table_event(t, "onbeforedeleteevent", rec, None, run, None)?;
+        let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
+        self.before_delete_event(t, rec, run, &call)?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
@@ -1916,19 +1932,7 @@ impl Session {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
-            let mut r = rec.borrow_mut();
-            r.load.buffer = Some(al_builtins::value::Buffer {
-                have: al_builtins::value::FieldSet::All,
-                unsure: al_builtins::value::FieldSet::Of(Vec::new()),
-                row: None,
-                cleared: false,
-                assigned: Vec::new(),
-                missing_loaded: false,
-                fetched: Default::default(),
-                init: false,
-                row_cache: Default::default(),
-            });
-            r.load.partial = false;
+            crate::partial::note_full_fetch(&mut rec.borrow_mut());
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
@@ -2046,6 +2050,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
@@ -2083,7 +2088,7 @@ impl Session {
                         let (src, buf) = (src.borrow(), buf.borrow());
                         match (&buf.written_base, buf.written) {
                             (_, false) => src.bytes != buf.bytes,
-                            (Some(base), true) => src.bytes != *base && src.bytes != buf.bytes,
+                            (Some(_), true) => al_builtins::stream_self_copy::write_is_gone(&src, &buf),
                             (None, true) => false,
                         }
                     }
@@ -2121,25 +2126,24 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, inserted, marks) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, false, al_builtins::assumptions::HitSet::NONE)
+                    (Vec::new(), None, false)
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
-                    (src.bytes.clone(), src.render_pending.clone(), src.inserted, src.marks)
+                    (src.bytes.clone(), src.render_pending.clone(), src.inserted)
                 }
-                _ => (Vec::new(), None, false, al_builtins::assumptions::HitSet::NONE),
+                _ => (Vec::new(), None, false),
             };
             let mut b = buf.borrow_mut();
             b.inserted = inserted;
-            b.marks = marks;
-            b.bytes = bytes;
+            al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
             b.written_base = None;
@@ -2150,6 +2154,8 @@ impl Session {
             b.render_pending = pending;
             b.loaded = true;
             b.refetch = false;
+            drop(b);
+            al_builtins::stream_self_copy::reseat(&buf, seat, temporary);
         }
         Ok(())
     }

@@ -502,7 +502,12 @@ fn get_resource(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out 
     }
     match a.get(1) {
         Some(Value::Library(_, cell)) => {
-            *cell.borrow_mut() = LibraryValue::InStream(crate::stream::InState::snapshot(data, enc));
+            // The ImageHandler constructor reads a stream of the two measured forms (no encoding, UTF8): ImageHandlerResourceStreams.al.
+            let made = match a.get(2) {
+                None | Some(Value::Option(1, _)) => crate::stream::Made::Resource,
+                Some(_) => crate::stream::Made::Other,
+            };
+            *cell.borrow_mut() = LibraryValue::InStream(crate::stream::InState::snapshot(data, enc).made_by(made));
             Ok(Value::Null)
         }
         other => unsupported(format!("GetResource into {}", other.describe())),

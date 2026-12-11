@@ -1,6 +1,6 @@
 //! The `with` statement: AL source → compile → run as a test codeunit. Each test mirrors a corpus test (the
-//! scenarios of events/platform-triggers/P114WithStatement.al and
-//! events/binding-senders/WithStatementAmbiguous.al and WithStatementNested.al), with `Check` in place
+//! scenarios of corpus:"LT P114 With Statement" and
+//! corpus:"LT WithAmb" and corpus:"LT WithN"), with `Check` in place
 //! of the Probe Observer fixture.
 
 use al_test_cli::report::Outcome;

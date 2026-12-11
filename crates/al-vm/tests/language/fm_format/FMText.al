@@ -1,4 +1,4 @@
-// The helpers of corpus master format-evaluate/format-matrix/FMText.al (corpus PRs 1249, 1250, 1256), for fm_format_matrix.rs.
+// The helpers of corpus master corpus:"LT FM Text" (corpus PRs 1249, 1250, 1256), for fm_format_matrix.rs.
     [TryFunction]
     local procedure TryN(V: Text; N: Integer; var R: Text)
     begin

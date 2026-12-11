@@ -1,6 +1,6 @@
 //! A quoted empty text alone as a filter value on a DateTime field shows in GetFilters as the range `''..''`; after an operator, as a
 //! range end and given as %1 it shows as `''`. Real BC's values: corpus master 3eb812ed,
-//! record/filters/TimeFilterEmptyText.al:153-173 (SetFilter_DateTimeField_QuotedEmptyText), BC 27.5, 28.5 and 29.0.
+//! corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText (SetFilter_DateTimeField_QuotedEmptyText), BC 27.5, 28.5 and 29.0.
 
 use al_testkit::text;
 

@@ -1,5 +1,5 @@
 //! `E.Add(E)` and `E.Remove()` of an element made by `XmlElement.Create(Name)` that never had a parent (corpus
-//! xml/XmlElement.al:455-466 Add_Self_Error, :653-656 Remove_Root_Lone). Only the pinned element shape runs; an element
+//! corpus:"LT XmT Element"/Add_Self_Error Add_Self_Error, corpus:"LT XmT Element"/Remove_Root_Lone Remove_Root_Lone). Only the pinned element shape runs; an element
 //! with content, an attribute or a namespace, one taken off a parent, and another call form keep the refusal.
 
 use al_builtins::native::Signal;

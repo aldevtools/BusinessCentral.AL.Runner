@@ -1,6 +1,6 @@
 //! `Report.SaveAs` of a report whose rendering layout is `Type = Custom`: the platform's `CustomDocumentMergerEx` is raised
 //! with the layout file, and a subscriber that reads the ObjectPayload is refused (corpus topic #176). The raise itself
-//! is the assumption custom-layout-merger; streams/TestReportLayoutByNameMergerCapture.al pins the subscriber's shape.
+//! is the assumption custom-layout-merger; corpus:"Report Layout ByName Capture" pins the subscriber's shape.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

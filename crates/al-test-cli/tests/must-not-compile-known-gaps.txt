@@ -74,13 +74,10 @@
 27 0960-record-isdirty
 28 0960-record-isdirty
 # corpus bump 27: new cases the front end does not decide yet (Media/MediaSet file and HttpClient Windows
-# authentication members from a Cloud app, CurrPage.PromptMode = Lookup, a group without ApplicationArea).
+# authentication members from a Cloud app, CurrPage.PromptMode = Lookup).
 27 1090-currpage-promptmode-lookup
-27 1091-group-applicationarea
 28 1090-currpage-promptmode-lookup
-28 1091-group-applicationarea
 29 1090-currpage-promptmode-lookup
-29 1091-group-applicationarea
 # corpus bump 28: new cases the front end does not decide yet (conversions in assignments and ternaries, duplicate
 # procedures and names, Cloud-scope File and Database members, test page and request page members, unknown members).
 27 1120-testrequestpage-dataitem-setrange
@@ -370,10 +367,6 @@
 27 2793-loadpackagedata-used-as-value
 28 2793-loadpackagedata-used-as-value
 29 2793-loadpackagedata-used-as-value
-# corpus bump 1102f: new case the front end does not decide yet (AccessByPermission on a group)
-27 2785-accessbypermission-group
-28 2785-accessbypermission-group
-29 2785-accessbypermission-group
 # corpus bump 1104a: new cases the front end does not decide yet (Permissions property on an object)
 # corpus bump 1105a (pin c9aac994): a new protected-variable case the front end does not decide yet
 # (2952 wants AL0118 and gets none)
@@ -436,3 +429,12 @@
 29 0339-page-layout-without-area
 29 1379-braces-and-nested-block-comments
 29 1445-internal-interface-keyword
+# The pinned cases hold the AL 30 compiler's AL0926 on every major. BC 27's and 28's own compilers (AL 16.4, AL
+# 17.0) give AL0104 and AL0198 at the section, as the front end does: corpus PR 1982 gates both to BC 29 and twins
+# them (4886, 4887).
+# Corpus issue 2011 reports the two cases; the owner accepted their BC 29 gate in corpus PR 1982 (2026-12-07), which
+# is what lets these rows stand. Delete them at the bump that pins corpus PR 1982.
+27 1376-table-metadata-after-procedure
+28 1376-table-metadata-after-procedure
+27 1500-table-fieldgroups-before-keys
+28 1500-table-fieldgroups-before-keys

@@ -487,38 +487,38 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 /// property of its type in the AL language, so valid code assigns it. Listed by name, not by
 /// shape: a method with one optional parameter is not a property (`Rec.Find(Which)`).
 ///
-/// - `FieldRef.Value`: corpus recordref-fieldref/recordref/TestRecordRefCRUD.al:20-23.
-/// - `Page.Editable`, `Page.PromptMode`: ui-handlers/TestPageModalNewRowLine_Objects.al:69;
-///   `Page.Caption`: testpage/TestPageCaption_Page.al:44; `Page.LookupMode`: the property of the
+/// - `FieldRef.Value`: corpus:"Test RecordRef CRUD"/RecordRef_Insert_NewRecord_RecordExists.
+/// - `Page.Editable`, `Page.PromptMode`: corpus:page:"Test Modal NRL ReEditable"/OnOpenPage;
+///   `Page.Caption`: corpus:page:"TP Dynamic Caption Card"/OnOpenPage; `Page.LookupMode`: the property of the
 ///   same name on a page.
-/// - `Notification.Id`, `.Message`, `.Scope`: ui-handlers/TestNotificationHandler.al:21 and :55.
+/// - `Notification.Id`, `.Message`, `.Scope`: corpus:"Test Notification Handler"/Notification_Send_WithMessage_HandlerCaptures, corpus:"Test Notification Handler"/Notification_Id_SetGet.
 /// - `Record.ReadIsolation`, `RecordRef.ReadIsolation` and `.SecurityFiltering`: Base
 ///   Application (`Item.ReadIsolation := IsolationLevel::ReadUncommitted`).
 /// - `ErrorInfo.Message`, `.DetailedMessage`, `.Title`, `.ControlName`, `.FieldNo`, `.PageNo`,
 ///   `.TableId`, `.Verbosity`, `.DataClassification`, `.Collectible`, `.ErrorType`,
-///   `.CustomDimensions`: the call form pins getter and storage (errors/errorinfo/TestErrorInfoType.al:
-///   249-271, :284-307, :313-345; TestErrorInfoErrorType.al:25-45). Nothing sets `RecordId` in
+///   `.CustomDimensions`: the call form pins getter and storage (corpus:"Test ErrorInfo Type":
+///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; TestErrorInfoErrorType.al:25-45). Nothing sets `RecordId` in
 ///   the corpus (only `Create(.., Record)` does, :360-377): its native raises `Unsupported` when
 ///   run, so the assignment is refused when it is reached, not before. `SystemId` assigns and reads
-///   back (errors/errorinfo/EnTErrorInfoProps.al:106-115, :259-262).
-/// - `Record.Ascending`, `.Mark`, `.MarkedOnly`: record/TestRecordFind.al:237-284 (`Mark`,
-///   `MarkedOnly`), testpage/TestPartOwnSortVsSubPageView.al:187 and :300 (`Ascending(false)`),
-///   testpage/TestPageActionRunPageView.al:134 (`Ascending()`).
+///   back (corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).
+/// - `Record.Ascending`, `.Mark`, `.MarkedOnly`: corpus:"Test Record Find"/Record_Mark_MarkTrue_MarksRecord, corpus:"Test Record Find"/Record_Mark_MarkFalse_UnmarksRecord, corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll (`Mark`,
+///   `MarkedOnly`), corpus:page:"SPO Desc Part"/OnOpenPage, corpus:page:"SPO Key Asc False List"/OnOpenPage (`Ascending(false)`),
+///   corpus:page:"ARPV Target"/OnOpenPage (`Ascending()`).
 /// - `Report.Language`, `.FormatRegion`: streams/TestReportCurrReportLanguage.al:58-103.
-/// - `Report.UseRequestPage`: reports/TestReportGetFilterInTriggers.al:66 and
-///   codeunits/TestWriteTxTestBoundary.al:272 (`UseRequestPage(false)`).
-/// - `System.WorkDate`: session-system/TestSessionFunctions.al:63-65 (`WorkDate(20240101D)`).
-/// - `HttpRequestMessage.Method`: http/TestHttpRequestMessage.al:23; `.Content`: :39.
+/// - `Report.UseRequestPage`: corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem and
+///   corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone (`UseRequestPage(false)`).
+/// - `System.WorkDate`: corpus:"Test Session Functions"/Session_SetWorkDate_ChangesWorkDate (`WorkDate(20240101D)`).
+/// - `HttpRequestMessage.Method`: corpus:"Test HttpRequestMessage"/HttpRequestMessage_Construction_SetMethod_DoesNotThrow; `.Content`: corpus:"Test HttpRequestMessage"/HttpRequestMessage_SetContentAndHeaders_DoesNotThrow.
 /// - `TestHttpResponseMessage.HttpStatusCode`, `.ReasonPhrase`, `.IsBlockedByEnvironment`, `.IsSuccessfulRequest` and
-///   `HttpClient.Timeout`: the HTTP probes (PZHttpHandler.al; http/HttpClient.al, TestHttpMessages.al).
+///   `HttpClient.Timeout`: the HTTP probes (corpus:"PZ Http Handler"; corpus:"LT HtT Client", corpus:"LT HtT Test Messages").
 /// - `HttpClient.UseServerCertificateValidation`, `.UseResponseCookies` (`Client.UseResponseCookies := false`):
-///   http/client/HttpClientPropertyAssign.al:16-74.
+///   corpus:"LT SC HttpClient Prop Assign"/UseServerCertificateValidation_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/UseResponseCookies_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField.
 /// - `File.TextMode`, `File.WriteMode`: Base Application's "Export Consolidation" report.
-/// - `FilterPageBuilder.PageCaption`: the call form is pinned by pages/filterpagebuilder/TestFilterPageBuilder.al:600.
+/// - `FilterPageBuilder.PageCaption`: the call form is pinned by corpus:"Test Filter Page Builder"/FilterPageBuilder_PageCaption_Assigned_ReplacesTheDefault.
 /// - `XmlReadOptions.PreserveWhitespace`, `XmlWriteOptions.PreserveWhitespace` (al-runner issue 5647): the call form is
-///   pinned by xml/XmlDocReadWrite.al:215-217 and :399-406, what `ReadFrom` then reads by json/W4XmlJsonHttp.al:18-19
+///   pinned by xml/XmlDocReadWrite.al:215-217 and :399-406, what `ReadFrom` then reads by corpus:"W4 Xml Options Tests"/Read
 ///   (ReadFrom_InnerWhitespace, _WhitespaceAroundTheRoot, _TextContentWhitespace), what `WriteTo` writes by
-///   xml/TestXmlDocumentWriteToOutStreamContracts.al.
+///   corpus:"Probe XmlDoc WriteTo OutStream".
 pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
     matches!(
         (receiver, name),
@@ -556,18 +556,18 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             )
             | ("System", "WorkDate")
             // `ApplicationArea := <text>` is the call form (al-runner issue 7597): pinned by
-            // pages/application-area/ApplicationAreaAssignForm.al:36-107 (literal, append, blank, in another codeunit).
+            // corpus:"LT AA Assign Form" (literal, append, blank, in another codeunit).
             | ("Session", "ApplicationArea")
             | ("HttpRequestMessage", "Method" | "Content")
             | (
                 "TestHttpResponseMessage",
                 "HttpStatusCode" | "ReasonPhrase" | "IsBlockedByEnvironment" | "IsSuccessfulRequest"
             )
-            // http/client/HttpClientPropertyAssign.al:24-33,51-53,71
+            // corpus:"LT SC HttpClient Prop Assign"/UseServerCertificateValidation_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/UseResponseCookies_PropertyAssign, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField
             | ("HttpClient", "Timeout" | "UseServerCertificateValidation" | "UseResponseCookies")
             | ("File", "TextMode" | "WriteMode")
             | ("DataTransfer", "UpdateAuditFields")
-            // `currXMLport.FieldSeparator := ';'` (xmlports/shapes-properties/Y67XpSeparators.al:85-145; an Integer
+            // `currXMLport.FieldSeparator := ';'` (corpus:xmlport:"LT Y67 Sep Export"/Apply; an Integer
             // value is AL0133, must-not-compile 2650 and 2651).
             | (
                 "Xmlport",
@@ -575,9 +575,9 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             )
             | ("XmlReadOptions" | "XmlWriteOptions", "PreserveWhitespace")
             // `NsMgr.NameTable := Doc.NameTable` (al-runner issue 6526; assumption `nametable-assign-is-call` until corpus
-            // writer Y29's pin lands, xml/XmlXPathNamespaces.al Y29_NameTable_AssignForm_SelectsLikeCallForm).
+            // writer Y29's pin lands, corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm).
             | ("XmlNamespaceManager", "NameTable")
-            // `S.Company := ''` (metadata/platform-tables/PlTSessionSettings.al:103-131 Properties_EdgeValues,
+            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues Properties_EdgeValues,
             // SettingsAreCopies).
             | (
                 "SessionSettings",
@@ -588,7 +588,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
 
 /// The builtin methods whose assignment form `X.M := v` is the call `X.M(v)` though M is no property: alc accepts
 /// `X.M := v` where M has one form that takes one value. Pinned by corpus writer Y29 on the SaaS sandbox
-/// (record/ProbePropertyAssignmentForms.al on branch al-runtime-rs-staging-y29, al-runner issue 6526): the result is the
+/// (corpus:"Probe Property Assign Forms" on branch al-runtime-rs-staging-y29, al-runner issue 6526): the result is the
 /// one of the call form, for TextBuilder.Append, List.Add, Dictionary.Remove, Text.Contains (the text is unchanged),
 /// XmlElement.Add, HttpClient.SetBaseAddress, HttpRequestMessage.SetRequestUri, RecordRef.CurrentKeyIndex and
 /// Dialog.HideSubsequentDialogs (tests Y29_TextBuilder_AssignForms, Y29_Collections_Text_Sleep_AssignForms,
@@ -611,11 +611,11 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
             | ("RecordRef", "ChangeCompany")
             | ("FieldRef", "Validate")
             | ("Dialog", "HideSubsequentDialogs")
-            // `Sleep := 1` is `Sleep(1)` (record/ProbePropertyAssignmentForms.al:564 Y29_Collections_Text_Sleep_AssignForms).
+            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
             | ("System", "Sleep")
             // `currXMLport.Filename := 'probe.txt'` in OnPreXmlPort and `Xp.Filename := 'var.txt'` on an XmlPort variable are
-            // `Filename(v)` (codeunits/procedures/AssignIsCallRule.al:902-934 AssignCall_XmlPortFilename_ExportToStream, :938
-            // AssignCall_XmlPortFilename_Variable; xmlports/shapes-properties/XpRootTableNestedVariants.al:1114 RTV_Filename_OnPre_*;
+            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
+            // AssignCall_XmlPortFilename_Variable; corpus:xmlport:"XP RTV Filename"/OnPreXmlPort RTV_Filename_OnPre_*;
             // al-runner issue 7714).
             | ("Xmlport", "Filename")
     )

@@ -1,5 +1,5 @@
 //! Pins of the corpus writer Y17 for pages that need test codeunits with handlers: a Page-typed PageHandler for Page.Run with
-//! a record and for a Page variable that was set up (pages/page-handler-with-record/Y17PageHandlerRecord.al).
+//! a record and for a Page variable that was set up (corpus:"LT Y17 PH Tests").
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -186,7 +186,7 @@ codeunit 69724 T
 }
 "#;
 
-/// Y17PageHandlerRecord.al:218 (GetRecord), :273 (page procedure), :403-476 (set-up variable), and the neighbours between.
+/// corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_GetRecord (GetRecord), corpus:"LT Y17 PH Tests"/PageTypedHandler_RunWithRecord_PageProcedure (page procedure), corpus:"LT Y17 PH Tests"/PageTypedHandler_SetUpVariable_Run, corpus:"LT Y17 PH Tests"/TagHandler, corpus:"LT Y17 PH Tests"/PageTypedHandler_SetUpVariable_SetTableView_Run, corpus:"LT Y17 PH Tests"/PageTypedHandler_SetUpVariable_RunTwice, corpus:"LT Y17 PH Tests"/TryRunAgain (set-up variable), and the neighbours between.
 #[test]
 fn y17_page_typed_page_handler_with_record() {
     let out = outcomes_in(PAGE_HANDLER_RECORD, "T");
@@ -361,8 +361,8 @@ codeunit 69735 T
 }
 "#;
 
-/// Y17ActivateNewHost.al:382 (Activate, read No., OK), :408 (then part First), :442 (then SetValue), :473 (the key control),
-/// :573 and :602 (host Next and Last).
+/// corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField (Activate, read No., OK), corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_ThenReadPart (then part First), corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_ThenSetValue (then SetValue), corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl (the key control),
+/// corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast (host Next and Last).
 #[test]
 fn y17_activate_new_host_with_blank_key_part() {
     let out = outcomes_in(ACTIVATE_NEW_HOST, "T");

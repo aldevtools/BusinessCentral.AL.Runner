@@ -1,0 +1,5 @@
+# key	entry
+CBT Test Bound Tests::Bind_B_TestBindsTableEventSubscriber	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+CBT Test Bound Tests::Bind_C_TestBindsAnsweringCaptionSubscriber	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+CBT Test Bound Tests::Bind_D_TestBindsSilentCaptionSubscriber	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)
+CBT Test Bound Tests::Bind_E_AnsweringSubscriberOtherArea	ASSUMED own-area-caption-bound-subscriber (corpus PR 1942, open)

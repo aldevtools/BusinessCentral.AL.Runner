@@ -38,7 +38,8 @@ pub(crate) struct StoredRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Cell {
     Value(String),
-    Blob(BlobBuf),
+    /// Boxed: a Blob buffer is much larger than a String (clippy large_enum_variant).
+    Blob(Box<BlobBuf>),
 }
 
 impl StoredRow {
@@ -52,7 +53,7 @@ impl StoredRow {
 /// The rows of `tables`, in their order: company, table object and the row with its system fields.
 pub(crate) fn stored_rows(tables: &[al_data::memory::ExportedTable]) -> Vec<StoredRow> {
     let cell = |v: &Value| match v {
-        Value::Blob(b) => Cell::Blob(b.borrow().clone()),
+        Value::Blob(b) => Cell::Blob(Box::new(b.borrow().clone())),
         v => Cell::Value(format!("{v:?}")),
     };
     (tables.iter())
@@ -178,7 +179,7 @@ mod tests {
             15,
             vec![
                 Cell::Value("Integer(1)".into()),
-                Cell::Blob(edited),
+                Cell::Blob(Box::new(edited)),
                 Cell::Value("a".into()),
             ],
         );
@@ -186,7 +187,7 @@ mod tests {
             15,
             vec![
                 Cell::Value("Integer(1)".into()),
-                Cell::Blob(blob),
+                Cell::Blob(Box::new(blob)),
                 Cell::Value("b".into()),
             ],
         );

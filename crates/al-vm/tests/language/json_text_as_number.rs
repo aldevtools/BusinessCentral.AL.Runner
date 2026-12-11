@@ -1,4 +1,4 @@
-//! JsonValue getters on a JSON string that is not a plain number (al-runner issue 6676; json/JsonValueGetters.al
+//! JsonValue getters on a JSON string that is not a plain number (al-runner issue 6676; corpus:"LT JsT Value Getters"
 //! Y65_NotANumberText_EveryGetter, Y65_DecimalShapedText_AsDecimal, _2 on the corpus branch of writer Y65).
 
 use al_testkit::text;

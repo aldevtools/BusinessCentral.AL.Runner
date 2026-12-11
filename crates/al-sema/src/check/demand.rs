@@ -240,10 +240,10 @@ pub(super) const RENDERING: u8 = 2;
 pub(super) const CUSTOM: u8 = 4;
 pub(super) const SAVE_AS: u8 = 8;
 pub(super) const SET_FILTER: u8 = 16;
-/// `Report.GetSubstituteReportId` raises `SubstituteReport` when it has a subscriber (P91Unsure.al:112).
+/// `Report.GetSubstituteReportId` raises `SubstituteReport` when it has a subscriber (corpus:"LT P91 Unsure Tests"/Sq_GetSubstituteReportId_LoggingSubscriber).
 pub(super) const SUBSTITUTE: u8 = 32;
 /// The static `Report.Run`, `RunModal`, `Execute` and `RunRequestPage` raise `SubstituteReport`, and `RunRequestPage`
-/// `SetupPrinters` (reports/Y14ReportSubstitute.al, events/platform-triggers/PeVTests.al:450, :665).
+/// `SetupPrinters` (corpus:"LT Y14 Rep Tests", corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_ProcessingOnlyRuns).
 pub(super) const REPORT: u8 = 64;
 /// The object's text has been searched.
 const SCANNED: u8 = 128;
@@ -480,7 +480,7 @@ impl Checker<'_> {
             V::PageAction => &[ObjKind::Page, ObjKind::Table, ObjKind::Codeunit],
             V::EventSubscription => &[ObjKind::Codeunit],
             // The Metadata of a query's row feeds Microsoft's QueryMetadataReader, which reads the query's columns and
-            // their tables (dotnet/dotnet/ReQueryMetadataShapes.al:171, Base Application's query 51 by id).
+            // their tables (corpus:"LT RE Query Metadata Shapes"/RJ_QueryMetadataReader_AggregateMethods, Base Application's query 51 by id).
             V::ApplicationObjectMetadata => &[ObjKind::Query],
             _ => return,
         };
@@ -781,7 +781,7 @@ impl Checker<'_> {
         match kind {
             // A field's CaptionClass expression runs when code reads the field's caption (FieldCaption, a FieldRef's
             // Caption, a page control over the field): `pages::expand` made it a `__captionclass_N` routine of the table or
-            // table extension that writes it (pages/extensions/TableExtCaptionClass.al:56-74).
+            // table extension that writes it (corpus:tableextension:"LT BP CCBase Ext"/BP_GetCaptionClass, corpus:tableextension:"LT BP CCBase Ext"/BP_GetCaptionClass82554).
             ObjKind::Table => {
                 self.activate_table(i, level);
                 if level >= READ {
@@ -934,7 +934,7 @@ impl Checker<'_> {
     /// Writes (`ops`) raise the events of the platform codeunit `Global Triggers`: reach the
     /// subscribers in dependency apps. The setup events are asked for every table; the others
     /// are those the runtime raises for the operation (the global events of Insert, Modify and
-    /// Delete are not published by BC, record/TestTriggerDispatchOrder.al).
+    /// Delete are not published by BC, corpus:"Test Trigger Dispatch Order").
     fn activate_global(&mut self, ops: u8) {
         let mut events: Vec<&str> = vec!["getglobaltabletriggermask", "getdatabasetabletriggersetup"];
         for (op, names) in [
@@ -1107,8 +1107,8 @@ impl Checker<'_> {
     }
 
     /// Object `i` calls `SaveAs`: an Xml `SaveAs` raises the platform's `SubstituteReport` and `OnDocumentReady`
-    /// (events/platform-triggers/PeVTests.al:432), so their subscribers are reached. So does `Report.GetSubstituteReportId`,
-    /// which raises `SubstituteReport` (reports/request-page/P91Unsure.al:112).
+    /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), so their subscribers are reached. So does `Report.GetSubstituteReportId`,
+    /// which raises `SubstituteReport` (corpus:"LT P91 Unsure Tests"/Sq_GetSubstituteReportId_LoggingSubscriber).
     pub(super) fn reach_save_as_events_if_used(&self, i: usize) {
         if !self.pending(|st| st.save_as_events) || self.mentions(i) & (SAVE_AS | SUBSTITUTE | REPORT) == 0 {
             return;
@@ -1148,7 +1148,7 @@ impl Checker<'_> {
     }
 
     /// Object `i` sets filters from text: a Date text with a piece that does not read raises the platform's
-    /// `MakeDateFilter`, so its subscribers are reached (events/platform-triggers/PtObserve.al:157).
+    /// `MakeDateFilter`, so its subscribers are reached (corpus:"LT W Pt Observe"/Filter_Date).
     pub(super) fn reach_filter_helper_if_used(&self, i: usize) {
         if !self.pending(|st| st.filter_helper) || self.mentions(i) & SET_FILTER == 0 {
             return;
@@ -1212,7 +1212,7 @@ impl Checker<'_> {
                 if matches!(self.ws.objects[i].kind, ObjKind::Page | ObjKind::PageExtension) {
                     self.touch_ops(t, ALL_OPS);
                     // A lookup on a control the page gives no OnLookup runs the table field's
-                    // (corpus testpage/TestPageFieldTableLookup.al:55).
+                    // (corpus:"TFL Tests"/Lookup_ControlWithoutTrigger_RunsTheTableFieldsOnLookup).
                     if self.ws.is_dependency(t) && self.ws.usable(t) {
                         for o in std::iter::once(t).chain(self.ws.extensions_of(t).iter().copied()) {
                             if !self.ws.usable(o) {
@@ -1925,7 +1925,7 @@ pub fn uncompiled_subscriber_sites(ws: &Workspace, active: &dyn Fn(usize) -> boo
         }
     }
     // The `CaptionClassTranslate` statement and every caption class the client translates raise it
-    // (events/platform-triggers/P114GlobalTriggerEvents.al:301-330), so a subscriber nothing compiled is listed whatever code
+    // (corpus:"LT P114 Global Events"/P114_CaptionClassOnPage, corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall), so a subscriber nothing compiled is listed whatever code
     // is reached, and al-vm refuses the translation for it. The System Application's Caption Class Impl. is the one the
     // runtime stands in for (al-vm `pages/ui_caption_translate`).
     for (so, si) in ws.ui_helper_triggers_subscribers() {

@@ -114,7 +114,7 @@ fn observed(name: &str) -> String {
 }
 
 /// The measured source: a local record of a codeunit procedure, written and passed by value, keeps its Blob (corpus PR 1375,
-/// streams/BlobCopyStates.al:1165 ByValue_Mem at c33cc186).
+/// corpus:"LT BC3 Record Moves"/ByValue_Mem ByValue_Mem at c33cc186).
 #[test]
 fn a_written_local_record_by_value_keeps_its_blob() {
     assert_eq!(observed("F00_Baseline_WrittenByValue"), "OBS hv:alpha");

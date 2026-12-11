@@ -1,6 +1,6 @@
 //! al-runner issue 6716: a permission set that names a table BC 29 ships twice under one id, the Base Application's
 //! `ObsoleteState = Moved` copy and its Business Foundation target. The moved copy is not in the runtime app
-//! (metadata/platform-tables/AwTests.al:426-442), and a permission row is keyed on (object type, id), so the name
+//! (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite, corpus:"LT AW Moved Tests"/MovedTable_BaseApp_NoSeries_AllObjRows), and a permission row is keyed on (object type, id), so the name
 //! names one table and the set composes in full.
 
 use al_sema::workspace::AppKind;
@@ -86,7 +86,7 @@ fn apps() -> Vec<AppSource> {
     ]
 }
 
-/// The set composes in full, so the Insert it does not grant raises BC's permission error (TestMockBasics.al:72-73)
+/// The set composes in full, so the Insert it does not grant raises BC's permission error (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet)
 /// instead of being refused as "not fully composed".
 #[test]
 fn a_set_naming_a_moved_table_and_its_target_composes() {

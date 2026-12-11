@@ -107,6 +107,7 @@ impl Session {
         if self.is_request_page(st) {
             self.mirror_saved_row(st, &saved, by_ok);
         }
+        self.pages.test_end_values.note_stored(object);
         self.pages.saved_values.insert(object, saved);
         Ok(())
     }
@@ -123,6 +124,7 @@ impl Session {
         if self.is_request_page(st) {
             saved = self.saved_through_row(st, saved)?;
         }
+        self.note_put_back_open(object);
         let Some(saved) = saved else {
             return Ok(());
         };

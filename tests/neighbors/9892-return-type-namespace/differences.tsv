@@ -1,0 +1,5 @@
+# key	entry
+# A compile refusal stops the whole app: the fixed shape (a member of the returned record, read in a namespace that has a
+# table of the same name) does not compile on main, so it is not here. It is in al-sema src/lower/tests/return_type_namespace.rs
+# and corpus PR 1791 ("LT NS Return Type Tests"). The neighbors here (a caller that finds no table by the name, and one that
+# uses the declaring namespace) keep main's result: no difference.

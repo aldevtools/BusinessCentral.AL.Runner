@@ -1,4 +1,4 @@
-//! `XmlElement.IsEmpty` of an element parsed from `<a></a>` (corpus xml/XmlElement.al:692-711 IsEmpty_States pins No)
+//! `XmlElement.IsEmpty` of an element parsed from `<a></a>` (corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States pins No)
 //! after a child was added to it: not measured, so it keeps the answer of an element without children.
 
 use al_testkit::text;
@@ -12,7 +12,7 @@ fn run(body: &str) -> String {
 
 #[test]
 fn a_parsed_open_element_is_not_empty() {
-    // xml/XmlElement.al:692-711 IsEmpty_States.
+    // corpus:"LT XmT Element"/IsEmpty_States IsEmpty_States.
     let r = run("XmlDocument.ReadFrom('<a></a>', Doc); Doc.GetRoot(E); exit(Format(E.IsEmpty()));");
     assert_eq!(r, "No");
 }

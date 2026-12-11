@@ -8,6 +8,8 @@
 //! whose InnerException is the .NET exception (corpus:"DnExc Outcome"). corpus:"LT DD Stream Leads"/Item72_Base64OddInput pins the same text for
 //! `Convert.FromBase64String` (BC 27.5; from 28.5 the System Application decodes without that call, corpus:"LT DD Stream Leads"/Item72_Base64OddInput). Y58AzureKeyVault.al:
 //! 317-325 pins that ArgumentException of the X509Certificate2 constructor is an error a TryFunction catches, not its text.
+//! Corpus PR 1893 (assumption dotnet-one-accessor-override, OneAccessorOverride.al:241) measures the text and code, under
+//! asserterror, of one more binding: the setter of the declaration a getter-only override overrides (`Shape::BaseSetter`).
 //!
 //! The exceptions whose text an older pin covers are raised by `pinned_exceptions::signal` first; this module answers what is
 //! left, only for the calls in `MEASURED_CALLS` and `CERTIFICATE_CONSTRUCTOR`, sent with no stream. Everything else keeps the
@@ -27,7 +29,7 @@ use crate::Session;
 use al_builtins::dotnet_sigs::{DOTNET_INVOKE_INNER_EXCEPTION, NCL_DOTNET_INVOKE_EXCEPTION, RUNTIME_TYPE};
 use al_builtins::native::{AlError, EXC_CODE, EXC_MESSAGE, ExceptionKind, Signal, unpinned_error_for, unsupported};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
-use al_host::dotnet::DotNetException;
+use al_host::dotnet::{Accessor, DotNetException};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -41,7 +43,8 @@ const MEASURED: [(&str, &str); 4] = [
 ];
 
 /// The bindings of the pinned calls, each by the request kind, what it was made on and what the sidecar says threw. `None` for
-/// any other (a setter, an indexer, a property reached through a call, a call on a boxed value, a static property).
+/// any other (a setter the type declares, an indexer, a property reached through a call, a call on a boxed value, a static
+/// property).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
     /// :66, `Base.IsBaseOf(Other)` on an object.
@@ -52,10 +55,17 @@ enum Shape {
     InstanceGet,
     /// :79, `Builder.StringBuilder(-1)`.
     Constructor,
+    /// A property write, in property or call form, on an object whose type overrides the property with a getter only: the
+    /// setter of the declaration it overrides (`one_accessor`; corpus PR 1893, OneAccessorOverride.al:241).
+    BaseSetter,
 }
 
-fn shape(kind: MemberKind, target: &Target, bound: &str) -> Option<Shape> {
-    match (kind, target, bound) {
+fn shape(kind: MemberKind, target: &Target, e: &DotNetException) -> Option<Shape> {
+    if e.walked == Some(Accessor::Set) {
+        return matches!((kind, target), (MemberKind::Set | MemberKind::Call, Target::Host(..)))
+            .then_some(Shape::BaseSetter);
+    }
+    match (kind, target, e.bound.as_str()) {
         (MemberKind::Call, Target::Host(..), "method") => Some(Shape::InstanceMethod),
         (MemberKind::Call, Target::Static(_), "method") => Some(Shape::StaticMethod),
         (MemberKind::Get, Target::Host(..), "property") => Some(Shape::InstanceGet),
@@ -66,7 +76,7 @@ fn shape(kind: MemberKind, target: &Target, bound: &str) -> Option<Shape> {
 
 /// The calls whose error text and code are pinned: (type, member as .NET spells it, binding, exception class). A constructor has
 /// no member. The member must be written in that letter case and the exception must have no inner one, as in the pinned calls.
-const MEASURED_CALLS: [(&str, &str, Shape, &str); 5] = [
+const MEASURED_CALLS: [(&str, &str, Shape, &str); 6] = [
     // corpus:"DnExc Raiser"/Raise, corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_UriConvert.
     (
         "System.Uri",
@@ -102,6 +112,13 @@ const MEASURED_CALLS: [(&str, &str, Shape, &str); 5] = [
         Shape::StaticMethod,
         "System.FormatException",
     ),
+    // Corpus PR 1893, OneAccessorOverride.al:241 (assumption dotnet-one-accessor-override).
+    (
+        "System.Collections.SortedList+SyncSortedList",
+        "Capacity",
+        Shape::BaseSetter,
+        "System.ArgumentOutOfRangeException",
+    ),
 ];
 
 /// The constructor whose ArgumentException is an AL error with a text that is not pinned (corpus:"LT Y58 Azure Key Vault"/KeyVault_Certificates).
@@ -123,7 +140,7 @@ pub(super) fn signal(
     // The pinned calls send no InStream or OutStream: an object, a Text, nothing, an Integer (corpus:"DnExc Raiser"/Raise,
     // corpus:"DnExc Raiser"/Raise). What .NET read from or wrote to a stream before it threw is not in the reply of a failed call. A member
     // with a ref or out parameter has no `bound` (the sidecar's `PlainParameters`), so `shape` answers `None` for it.
-    let shape = (streams == 0).then(|| shape(kind, target, &e.bound)).flatten()?;
+    let shape = (streams == 0).then(|| shape(kind, target, e)).flatten()?;
     let pinned_call = !e.folded
         && e.inner.is_empty()
         && MEASURED_CALLS.iter().any(|&(ty, m, s, class)| {

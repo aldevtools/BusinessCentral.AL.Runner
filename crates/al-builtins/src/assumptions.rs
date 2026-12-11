@@ -128,7 +128,7 @@ include!(concat!(env!("OUT_DIR"), "/assumption_registry.rs"));
 const HIT_WORDS: usize = Assumption::ALL.len().div_ceil(64);
 
 /// The assumption marks as a bit set: bit `a as u32` for assumption `a`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HitBits(pub [u64; HIT_WORDS]);
 
 impl HitBits {
@@ -151,11 +151,6 @@ impl HitBits {
         self.0[i / 64] & (1u64 << (i % 64)) != 0
     }
 
-    /// The assumptions whose marks are set, in registry order.
-    pub fn assumptions(self) -> impl Iterator<Item = Assumption> {
-        Assumption::ALL.iter().copied().filter(move |a| self.has(*a))
-    }
-
     /// The bit set with the marks of `o` taken out.
     #[inline]
     pub fn without(self, o: HitBits) -> HitBits {
@@ -176,282 +171,13 @@ impl std::ops::BitOr for HitBits {
 
 thread_local! {
     static HITS: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
-    /// While [`carrying`] runs: per open scope, the marks the enclosing scopes carry.
-    static CARRYING: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// While [`value_scope`] runs: per open scope, the marks of the marked values used in it (ADR-086 stage 1).
-    static VALUE_SCOPES: std::cell::RefCell<Vec<HitBits>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// While an AL routine runs (al-vm `exec/reach.rs`): the uses of marked values are collected here for the running
-    /// instruction, not set on the thread (ADR-086 step 3, the middle path).
-    static COLLECT: Cell<bool> = const { Cell::new(false) };
-    static REACHED: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
-    /// The marks of the running AL instruction's operands and its routine's context (al-vm `exec/reach.rs`): a row
-    /// written now stores them ([`carried`]).
-    static WRITE: Cell<HitSet> = const { Cell::new(HitSet::NONE) };
-    /// The marks of the rows install code wrote ([`HitSet::installed`]) that were read since [`clear_install_rows_read`].
-    static INSTALL_ROWS_READ: Cell<HitBits> = const { Cell::new(HitBits::EMPTY) };
-    /// While [`every_use_flags`] runs: how many scopes are open.
-    static EVERY_USE: Cell<u32> = const { Cell::new(0) };
-}
-
-/// Runs `run` with every use of a marked value flagging this thread, as in ADR-086 stage 1, also inside AL routines: the
-/// test codeunit's OnRun, whose marks every test of the codeunit gets (al-testrun `run.rs`; OnRun scoping is a later
-/// slice).
-pub fn every_use_flags<T>(run: impl FnOnce() -> T) -> T {
-    /// Closes the scope also when `run` unwinds.
-    struct Close;
-    impl Drop for Close {
-        fn drop(&mut self) {
-            EVERY_USE.with(|n| n.set(n.get() - 1));
-        }
-    }
-    EVERY_USE.with(|n| n.set(n.get() + 1));
-    let _close = Close;
-    run()
-}
-
-/// al-vm `exec/reach.rs` starts (`true`) or ends collecting the uses of marked values for the AL instructions it follows.
-pub fn reach_collect(on: bool) {
-    COLLECT.with(|c| c.set(on));
-}
-
-/// The marks of the uses collected since the last call ([`marks_reach`] while al-vm collects); resets them.
-#[inline]
-pub fn take_reached() -> HitBits {
-    REACHED.with(|r| r.replace(HitBits::EMPTY))
-}
-
-/// The marks a row written now stores besides those of [`carried`]'s scopes (al-vm `exec/reach.rs`).
-#[inline]
-pub fn set_write_marks(m: HitSet) {
-    WRITE.with(|w| w.set(m));
-}
-
-/// A value that carries `bits` reached a sink (al-vm `exec/reach.rs`): inside a [`value_scope`] the innermost scope gets
-/// them (its results carry them, as they carry the marked values it used); outside every scope this thread's marks (the
-/// test's).
-pub fn flag(bits: HitBits) {
-    if !add_to_scope(bits) {
-        set_hits(bits);
-    }
-}
-
-/// Adds `bits` to the innermost open [`value_scope`]; false when none is open.
-fn add_to_scope(bits: HitBits) -> bool {
-    VALUE_SCOPES.with(|v| match v.borrow_mut().last_mut() {
-        Some(top) => {
-            *top = *top | bits;
-            true
-        }
-        None => false,
-    })
-}
-
-/// Runs `run` as a scope whose results are values that keep the marks of what it used (ADR-086 stage 1, the login
-/// slice): a marked value used inside it ([`marks_reach`]: a marked row read, a marked WorkDate or global) adds its marks
-/// to the scope, not to the thread. Gives the scope's marks; the caller puts them on the values the scope left.
-pub fn value_scope<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
-    /// Closes the scope also when `run` unwinds.
-    struct Close;
-    impl Drop for Close {
-        fn drop(&mut self) {
-            VALUE_SCOPES.with(|v| v.borrow_mut().pop());
-        }
-    }
-    VALUE_SCOPES.with(|v| v.borrow_mut().push(HitBits::EMPTY));
-    let close = Close;
-    let ran = run();
-    let marks = VALUE_SCOPES.with(|v| v.borrow().last().copied().unwrap_or(HitBits::EMPTY));
-    drop(close);
-    (ran, marks)
-}
-
-/// A value that carries `bits` is used here (ADR-086): inside a [`value_scope`] its marks go to the innermost scope;
-/// while al-vm follows an AL instruction outside install code ([`reach_collect`], [`carrying`]) and outside
-/// [`every_use_flags`], to that instruction,
-/// whose written values then carry them (step 3, the middle path); else to this thread's marks (the test's).
-#[inline]
-pub fn marks_reach(bits: HitBits) {
-    if bits == HitBits::EMPTY || add_to_scope(bits) {
-        return;
-    }
-    if COLLECT.with(Cell::get) && CARRYING.with(|c| c.borrow().is_empty()) && EVERY_USE.with(Cell::get) == 0 {
-        REACHED.with(|r| r.set(r.get() | bits));
-    } else {
-        set_hits(bits);
-    }
-}
-
-/// A stored row that rests on `set` is read (al-data `memory/row_writes.rs`): a use of its marks ([`marks_reach`]). A row
-/// install code wrote ([`HitSet::installed`]) is also noted for [`install_rows_read`].
-#[inline]
-pub fn row_marks_reach(set: HitSet) {
-    if set.is_none() {
-        return;
-    }
-    let bits = set.bits();
-    if set.is_installed() {
-        INSTALL_ROWS_READ.with(|r| r.set(r.get() | bits));
-    }
-    marks_reach(bits);
-}
-
-/// The marks of the rows install code wrote that this thread read since [`clear_install_rows_read`]: the code that ran
-/// since then read what the assumed install code left itself (al-vm `exec/reach.rs`, the refusal).
-pub fn install_rows_read() -> HitBits {
-    INSTALL_ROWS_READ.with(Cell::get)
-}
-
-/// A test starts (al-vm `exec/reach.rs` `start_test`): it has read no row yet.
-pub fn clear_install_rows_read() {
-    INSTALL_ROWS_READ.with(|r| r.set(HitBits::EMPTY));
-}
-
-/// The set a row written now rests on ([`carried`]); [`HitSet::installed`] when an install routine that hit an
-/// assumption writes it ([`carrying`]).
-pub fn carried_set() -> HitSet {
-    let routine = CARRYING.with(|c| {
-        c.borrow()
-            .last()
-            .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
-    });
-    let set = HitSet::of(carried());
-    if routine == HitBits::EMPTY {
-        set
-    } else {
-        set.installed()
-    }
-}
-
-/// Sets the marks `bits` on this thread.
-#[inline]
-fn set_hits(bits: HitBits) {
-    HITS.with(|h| h.set(h.get() | bits));
-}
-
-/// Runs `run` (one install routine) as a scope whose writes carry its hits ([`carried`]): it starts with none of its
-/// own, and on exit the thread holds the marks it held before and the routine's. Gives the routine's hits.
-pub fn carrying<T>(run: impl FnOnce() -> T) -> (T, HitBits) {
-    /// Closes the scope also when `run` unwinds.
-    struct Close(HitBits);
-    impl Drop for Close {
-        fn drop(&mut self) {
-            CARRYING.with(|c| c.borrow_mut().pop());
-            let hits = take_hit_bits();
-            set_hits(self.0 | hits);
-        }
-    }
-    let outer = carried();
-    let close = Close(take_hit_bits());
-    CARRYING.with(|c| c.borrow_mut().push(outer));
-    let ran = run();
-    let hits = HITS.with(Cell::get);
-    drop(close);
-    (ran, hits)
-}
-
-/// The marks a row written now carries: inside [`carrying`], the routine's hits so far and those of the routines it
-/// runs in; inside [`value_scope`], the marks every open scope used so far (the written values may come from them); and
-/// the marks of the running AL instruction's operands and routine context ([`set_write_marks`]).
-#[inline]
-pub fn carried() -> HitBits {
-    let routine = CARRYING.with(|c| {
-        c.borrow()
-            .last()
-            .map_or(HitBits::EMPTY, |&outer| outer | HITS.with(Cell::get))
-    });
-    let routine = routine | WRITE.with(Cell::get).bits();
-    VALUE_SCOPES.with(|v| v.borrow().iter().fold(routine, |m, &s| m | s))
-}
-
-/// A set of marks as a small number (0 is none), so a stored row can hold one: [`HitSet::of`] interns the bits for the
-/// process's lifetime, [`HitSet::bits`] reads them back. `Copy + Send + Sync`. A set also says whether install code wrote
-/// the row that holds it ([`HitSet::installed`]): only a stored row's set does, and a join keeps it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct HitSet(u32);
-
-/// The interned sets: `HitSet(i)` is `sets[i - 1]`; append-only.
-#[derive(Default)]
-struct HitSets {
-    sets: Vec<(HitBits, bool)>,
-    index: std::collections::HashMap<(HitBits, bool), u32>,
-}
-
-static HIT_SETS: std::sync::LazyLock<std::sync::RwLock<HitSets>> = std::sync::LazyLock::new(Default::default);
-
-impl HitSet {
-    /// No marks.
-    pub const NONE: HitSet = HitSet(0);
-
-    /// The set of `bits`.
-    pub fn of(bits: HitBits) -> HitSet {
-        HitSet::intern((bits, false))
-    }
-
-    fn intern(key: (HitBits, bool)) -> HitSet {
-        if key.0 == HitBits::EMPTY {
-            return HitSet::NONE;
-        }
-        if let Some(&i) = HIT_SETS.read().expect("hit sets").index.get(&key) {
-            return HitSet(i);
-        }
-        let mut w = HIT_SETS.write().expect("hit sets");
-        if let Some(&i) = w.index.get(&key) {
-            return HitSet(i);
-        }
-        w.sets.push(key);
-        let i = u32::try_from(w.sets.len()).expect("fewer than 2^32 hit sets");
-        w.index.insert(key, i);
-        HitSet(i)
-    }
-
-    fn key(self) -> (HitBits, bool) {
-        match self.0 {
-            0 => (HitBits::EMPTY, false),
-            i => HIT_SETS.read().expect("hit sets").sets[i as usize - 1],
-        }
-    }
-
-    /// The same marks as the set of a row install code wrote ([`carried_set`]).
-    pub fn installed(self) -> HitSet {
-        HitSet::intern((self.bits(), true))
-    }
-
-    /// Whether install code wrote the row that holds the set ([`HitSet::installed`]).
-    pub fn is_installed(self) -> bool {
-        self.key().1
-    }
-
-    /// The marks of the set.
-    pub fn bits(self) -> HitBits {
-        self.key().0
-    }
-
-    /// Whether the set holds no mark.
-    #[inline]
-    pub fn is_none(self) -> bool {
-        self.0 == 0
-    }
-}
-
-impl std::ops::BitOr for HitSet {
-    type Output = HitSet;
-    fn bitor(self, o: HitSet) -> HitSet {
-        match (self, o) {
-            (a, b) if a == b || b.is_none() => a,
-            (a, b) if a.is_none() => b,
-            (a, b) => {
-                let ((x, i), (y, j)) = (a.key(), b.key());
-                HitSet::intern((x | y, i || j))
-            }
-        }
-    }
 }
 
 /// Notes that the code path of `a` ran. Cheap: one thread-local read and write. The runner collects the
 /// marks of each test with [`take_hits`].
 #[inline]
 pub fn assume(a: Assumption) {
-    set_hits(HitBits::EMPTY.with(a));
+    HITS.with(|h| h.set(h.get().with(a)));
 }
 
 /// [`assume`] that answers true, for a match guard that decides to take the assumed path.
@@ -474,12 +200,13 @@ pub fn take_hit_bits() -> HitBits {
 
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
-    set_hits(bits);
+    HITS.with(|h| h.set(h.get() | bits));
 }
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
 pub fn take_hits() -> Vec<Assumption> {
-    take_hit_bits().assumptions().collect()
+    let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
+    Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 
 pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};
@@ -578,109 +305,6 @@ mod tests {
         // Current text comes back unchanged.
         assert_eq!(probes_needed_doc(&new).unwrap(), new);
         assert!(probes_needed_doc("no markers here").is_err());
-    }
-
-    // ADR-086 stage 1: a marked value used inside a value scope marks the innermost scope, not the thread; rows written
-    // inside carry every open scope's marks; outside every scope the use marks the thread. Path hits stay the thread's.
-    #[test]
-    fn a_marked_use_in_a_value_scope_marks_the_scope_and_what_it_writes() {
-        let (a, b, c) = (
-            Assumption::CodeCoverageSnapshotWhileLogging,
-            Assumption::FeatureKeyEnabledModify,
-            Assumption::ALL[2],
-        );
-        clear_hits();
-        let ((), outer) = value_scope(|| {
-            marks_reach(HitBits::EMPTY.with(a));
-            assume(c);
-            let ((), inner) = value_scope(|| {
-                marks_reach(HitBits::EMPTY.with(b));
-                assert_eq!(
-                    carried(),
-                    HitBits::EMPTY.with(a).with(b),
-                    "a write carries every open scope's marks"
-                );
-            });
-            assert_eq!(inner, HitBits::EMPTY.with(b));
-            assert_eq!(
-                carried(),
-                HitBits::EMPTY.with(a),
-                "the inner scope's marks stay with its caller"
-            );
-        });
-        assert_eq!(outer, HitBits::EMPTY.with(a));
-        assert_eq!(carried(), HitBits::EMPTY);
-        assert_eq!(
-            take_hit_bits(),
-            HitBits::EMPTY.with(c),
-            "only the path hit reached the thread"
-        );
-        marks_reach(HitBits::EMPTY.with(b));
-        assert_eq!(
-            take_hit_bits(),
-            HitBits::EMPTY.with(b),
-            "outside every scope a use marks the thread"
-        );
-    }
-
-    // Outside a scope nothing is carried. Inside, the marks the routine hit so far; a nested scope also carries the outer
-    // routine's; a scope after another carries none of the first one's. On exit the thread holds `before | hits`.
-    #[test]
-    fn carried_hits_are_the_routines_and_the_enclosing_routines() {
-        let (a, b, c) = (
-            Assumption::CodeCoverageSnapshotWhileLogging,
-            Assumption::FeatureKeyEnabledModify,
-            Assumption::ALL[2],
-        );
-        clear_hits();
-        assume(c);
-        assert_eq!(carried(), HitBits::EMPTY);
-        let ((), hits) = carrying(|| {
-            assert_eq!(carried(), HitBits::EMPTY, "the routine starts with none of its own");
-            assume(a);
-            assert_eq!(carried(), HitBits::EMPTY.with(a));
-            let ((), inner) = carrying(|| {
-                assert_eq!(
-                    carried(),
-                    HitBits::EMPTY.with(a),
-                    "a nested routine carries the outer one's"
-                );
-                assume(b);
-                assert_eq!(carried(), HitBits::EMPTY.with(a).with(b));
-            });
-            assert_eq!(inner, HitBits::EMPTY.with(b));
-            assert_eq!(
-                carried(),
-                HitBits::EMPTY.with(a).with(b),
-                "the outer routine holds the inner one's hits"
-            );
-        });
-        assert_eq!(hits, HitBits::EMPTY.with(a).with(b));
-        assert_eq!(carried(), HitBits::EMPTY);
-        let (inside, second) = carrying(carried);
-        assert_eq!(
-            (inside, second),
-            (HitBits::EMPTY, HitBits::EMPTY),
-            "a routine after another carries none of its hits"
-        );
-        assert_eq!(take_hit_bits(), HitBits::EMPTY.with(a).with(b).with(c));
-    }
-
-    #[test]
-    fn a_hit_set_reads_back_its_bits() {
-        let b = HitBits::EMPTY.with(Assumption::FeatureKeyEnabledModify);
-        assert_eq!(HitSet::of(b).bits(), b);
-        assert_eq!(HitSet::of(b), HitSet::of(b));
-        assert_eq!(HitSet::of(HitBits::EMPTY), HitSet::NONE);
-        assert_eq!(HitSet::NONE.bits(), HitBits::EMPTY);
-        let both = b.with(Assumption::CodeCoverageSnapshotWhileLogging);
-        assert_eq!((HitSet::of(b) | HitSet::of(both)).bits(), both);
-        // A row install code wrote: the same marks, a set of its own, kept by a join.
-        let row = HitSet::of(b).installed();
-        assert_eq!(row.bits(), b);
-        assert!(row.is_installed() && !HitSet::of(b).is_installed() && !HitSet::NONE.installed().is_installed());
-        assert!((row | HitSet::of(both)).is_installed() && (HitSet::of(both) | row).is_installed());
-        assert!(!(HitSet::of(b) | HitSet::of(both)).is_installed());
     }
 
     #[test]

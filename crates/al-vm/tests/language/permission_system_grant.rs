@@ -97,7 +97,7 @@ fn insert_under(set: &str) -> Result<al_builtins::value::Value, al_builtins::nat
         .map(|(v, _)| v)
 }
 
-/// The set's tabledata grant composes: the Insert it does not grant raises BC's error (TestMockBasics.al:72-73).
+/// The set's tabledata grant composes: the Insert it does not grant raises BC's error (corpus:"LT P116 Mock Basics"/P116_ReadOnlySet).
 #[test]
 fn a_named_system_grant_leaves_the_sets_tabledata_grants_composed() {
     let msg = al_testkit::error_message(insert_under("PS SYSTEM"));
@@ -119,7 +119,7 @@ fn a_named_system_grant_keeps_the_included_sets() {
 }
 
 /// An excluded set with a named system grant takes its tabledata grants away as any excluded set does (Full minus R
-/// keeps Insert, CpPermLeads.al:191-212).
+/// keeps Insert, corpus:"LT CP Permission Leads"/Excluded_FullSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetInsert, corpus:"LT CP Permission Leads"/Excluded_EmptySetCount).
 #[test]
 fn an_excluded_set_with_a_named_system_grant_takes_its_tabledata_grants() {
     assert_eq!(al_testkit::text(insert_under("PS FULL EXCL SYSTEM")), "inserted");

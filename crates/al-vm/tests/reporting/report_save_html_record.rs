@@ -1,5 +1,5 @@
 //! `Report.SaveAsHtml(Number, FileName, Record)`. Pinned only for a report with an RDLC layout, the answer used: false,
-//! `ReportUnsupportedFormat`, no file (al-language-onprem/reports/layouts-saveas/AMRdlcSaveAs.al:454-469 `static html
+//! `ReportUnsupportedFormat`, no file (corpus:"LT AM OP SaveAs Tests"/Static_SaveAsHtml_IsRefused `static html
 //! filtered`). Every other shape is refused before the report runs, because what the record filters is not pinned.
 
 use al_builtins::native::Signal;

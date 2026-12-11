@@ -1,6 +1,6 @@
 //! GoToKey and GoToRecord of a row an action inserted while a Worksheet list is open find it whatever the number of rows, before
 //! every row, after every row and in the middle, with and without `CurrPage.Update()`, with both row triggers and with neither
-//! (corpus pages/long-list-open/Y7344ListFirstWindow.al, al-runner issue 7344). The source is the corpus file without its
+//! (corpus:"LT FW Tests", al-runner issue 7344). The source is the corpus file without its
 //! observer; `RunBoth`/`RunNone` take the row count, the action (1 InsA, 2 InsANoUpdate, 3 InsZ, 4 InsM) and GoToRecord or GoToKey.
 
 use al_builtins::value::Value;
@@ -327,7 +327,7 @@ fn expect(routine: &str, counts: &[i32], action: i32, row: &str) {
 
 #[test]
 fn both_triggers_insert_before_every_row_with_update() {
-    // Y7344ListFirstWindow.al Y7344_Both_InsertBeforeAll_Update.
+    // corpus:"LT FW Tests" Y7344_Both_InsertBeforeAll_Update.
     expect("RunBoth", &[1, 19, 20, 21, 60], 1, "A");
 }
 

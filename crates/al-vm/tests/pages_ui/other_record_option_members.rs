@@ -1,5 +1,5 @@
 //! A List page control bound to a field of another record variable of the page (al-runner issue 7005; corpus
-//! pages/controls/OtherRecordOptionMembers.al, measured on the CI legs 27.5, 28.5 and 29.0; the reporter's Windows BC 28.5 run
+//! corpus:"PAG OtherRecOpt Tests", measured on the CI legs 27.5, 28.5 and 29.0; the reporter's Windows BC 28.5 run
 //! agrees): an Option field with OptionCaption shows its member name before BC 29 and its caption from BC 29; every such control
 //! reads blank while the list shows no row.
 
@@ -87,7 +87,7 @@ fn run_on(bc: &str, routine: &str) -> Result<Value, Signal> {
     s.call(oi, ri, inst, vec![]).map(|(v, _)| v)
 }
 
-// OtherRecordOptionMembers.al OtherRecordOption_OneRow_Values: `[Short]` on 28.5 (also the reporter's Windows run), the enum's
+// corpus:"PAG OtherRecOpt Tests" OtherRecordOption_OneRow_Values: `[Short]` on 28.5 (also the reporter's Windows run), the enum's
 // caption on every version.
 #[test]
 fn before_29_the_option_control_of_another_record_shows_the_member_name() {

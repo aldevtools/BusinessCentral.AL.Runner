@@ -1,5 +1,5 @@
 //! A row that page code changed and stored itself (Rec.Modify) on a page whose ModifyAllowed is false (pages/draft.rs). Each test
-//! names the corpus test of testpage/Y61ModifyDeniedSave.al that pins it.
+//! names the corpus test of corpus:"LT Y61 Modify Denied Save" that pins it.
 
 const SRC: &str = r#"
 table 69940 "MD Row"
@@ -143,7 +143,7 @@ fn an_action_that_modifies_rec_on_a_list_that_denies_modify() {
 
 /// The shape of Microsoft's Error Messages with Recommendations Tests (ErrorMessageExtensibilityTests
 /// MessageStatusIsFailedToFixDrillDownScenarioUI): the drill-down stores the row, then calls CurrPage.Update(); the row it stored
-/// leaves nothing to save (Y61ModifyDeniedSave.al:164 and :281: a row page code stored is no change to save).
+/// leaves nothing to save (corpus:page:"LT Y61 MD Temp List"/OnAfterGetRecord, corpus:"LT Y61 Modify Denied Save"/Stored: a row page code stored is no change to save).
 #[test]
 fn a_drill_down_that_modifies_rec_then_updates_the_page() {
     let mut built = al_testkit::Built::from_source(SRC);

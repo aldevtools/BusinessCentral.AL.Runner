@@ -359,7 +359,7 @@ end;
 local procedure Count(M: Text[50]): Integer var L: Record \"RQ Log\"; begin exit(L.MarkerCount(M)); end;
 local procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual then Error('expected <%1> got <%2>', Expected, Actual); end;";
 
-// reports/TestReportRunWithRequestPage.al:Report_Run_OpensTheRequestPageAndRunsTheBodyWhenTheHandlerConfirms
+// corpus:"Test Report Run RequestPage"/Report_Run_OpensTheRequestPageAndRunsTheBodyWhenTheHandlerConfirms
 #[test]
 fn run_opens_the_request_page_and_confirming_runs_the_body() {
     passes(&format!(
@@ -373,7 +373,7 @@ fn run_opens_the_request_page_and_confirming_runs_the_body() {
     ));
 }
 
-// reports/TestReportRunWithRequestPage.al:Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError
+// corpus:"Test Report Run RequestPage"/Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError
 #[test]
 fn a_cancelled_request_page_stops_the_run_without_an_error() {
     passes(&format!(
@@ -387,7 +387,7 @@ fn a_cancelled_request_page_stops_the_run_without_an_error() {
     ));
 }
 
-// reports/TestReportRunRequestPage.al:TestReport_RunRequestPage_RunsTheHandlerAndReturnsTheFilterItSet,
+// corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_RunsTheHandlerAndReturnsTheFilterItSet,
 // ..._CancelledHandlerReturnsNoParameters
 #[test]
 fn run_request_page_returns_the_parameters_with_the_filter_the_handler_set() {
@@ -411,7 +411,7 @@ fn run_request_page_returns_the_parameters_with_the_filter_the_handler_set() {
     ));
 }
 
-// reports/TestReportRunWithRequestPage.al: what the handler filters is what the run reads
+// corpus:"Test Report Run RequestPage": what the handler filters is what the run reads
 #[test]
 fn a_filter_the_handler_sets_narrows_the_run() {
     passes(&format!(
@@ -424,7 +424,7 @@ fn a_filter_the_handler_sets_narrows_the_run() {
     ));
 }
 
-// reports/TestReportRequestPageControl.al (four tests)
+// corpus:"Test Report ReqPage Control" (four tests)
 #[test]
 fn request_page_controls_are_the_reports_variables() {
     passes(&format!(
@@ -455,7 +455,7 @@ fn request_page_controls_are_the_reports_variables() {
     ));
 }
 
-// reports/TestRequestPageControlErrorName.al:SourceReport_BooleanControl_SetValue_Refusal_NamesTheControlAndTheCaption,
+// corpus:"RPN Request Page Control Name"/SourceReport_BooleanControl_SetValue_Refusal_NamesTheControlAndTheCaption,
 // ..._AssertEquals_Mismatch_NamesTheControl
 #[test]
 fn control_errors_name_the_control_and_its_caption() {
@@ -473,7 +473,7 @@ fn control_errors_name_the_control_and_its_caption() {
     ));
 }
 
-// reports/TestReportInstanceRunReqPage.al: the instance form leaves the control value on the instance
+// corpus:"Test Report Inst RunReqPage": the instance form leaves the control value on the instance
 #[test]
 fn instance_run_request_page_leaves_the_control_value_on_the_instance() {
     passes(&format!(
@@ -488,7 +488,7 @@ fn instance_run_request_page_leaves_the_control_value_on_the_instance() {
     ));
 }
 
-// reports/TestRequestPageOnInit.al
+// corpus:"RPI OnInit Tests"
 #[test]
 fn the_request_pages_init_and_open_triggers_run_before_the_handler() {
     passes(&format!(
@@ -502,7 +502,7 @@ fn the_request_pages_init_and_open_triggers_run_before_the_handler() {
     ));
 }
 
-// reports/TestReportRequestPageAction.al (the three tests)
+// corpus:"Test Report ReqPage Action" (the three tests)
 #[test]
 fn invoking_a_request_page_action_is_refused_with_its_id() {
     passes(&format!(
@@ -520,7 +520,7 @@ fn invoking_a_request_page_action_is_refused_with_its_id() {
     ));
 }
 
-// reports/TestReportRequestPageSaveValues.al:SourceReport_SaveValues_NextRunShowsTheConfirmedValue,
+// corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_NextRunShowsTheConfirmedValue,
 // ..._NoSaveValues_NextRunShowsTheDefault, ..._RunRequestPageReturnsTheValueWithoutSavingIt
 #[test]
 fn save_values_reopens_on_the_confirmed_value() {
@@ -563,7 +563,7 @@ fn save_values_reopens_on_the_confirmed_value() {
     ));
 }
 
-// reports/TestReportRequestPageCaption.al
+// corpus:"Rpt RequestPage Caption"
 #[test]
 fn the_reports_caption_wins_over_the_request_pages() {
     passes(&format!(
@@ -596,7 +596,7 @@ fn visible_and_editable_follow_the_reports_variables() {
     ));
 }
 
-// testpage/lifecycle/TestPageClosingActions.al:RequestPage_OK_ClosesThePage_AndASecondActionCannotChangeTheResult
+// corpus:"TPC Closing Action Tests"/RequestPage_OK_ClosesThePage_AndASecondActionCannotChangeTheResult
 #[test]
 fn a_request_page_closes_at_its_first_action() {
     passes(&format!(
@@ -639,7 +639,7 @@ fn a_report_without_a_requestpage_section_opens_a_page_of_data_item_filters() {
 }
 
 // UseRequestPage = false: the page never opens, and a run needs no handler
-// (record/TestTxModelReportRun.al:60-61)
+// (corpus:"Test TxModel Report Run"/BaseExists)
 #[test]
 fn a_report_that_does_not_use_its_request_page_runs_without_one() {
     passes(&format!(
@@ -661,7 +661,7 @@ fn a_request_page_with_no_handler_raises_unhandled_ui() {
     ));
 }
 
-// reports/TestReportInstanceRunReqPage.al:TestReport_InstanceRunRequestPage_SeededWithParameters_StillRunsTheHandler
+// corpus:"Test Report Inst RunReqPage"/TestReport_InstanceRunRequestPage_SeededWithParameters_StillRunsTheHandler
 // (the corpus pins that the handler runs and the filter comes back; that the page opens on the
 // seed is this runtime's reading, docs/probes-needed.md)
 #[test]
@@ -698,9 +698,9 @@ fn a_foreign_seed_is_refused() {
 }
 
 // reports/TestRequestPageControlErrorName.al:SourceReportExtension_Control_AssertEquals_*,
-// pages/application-area/TestReqPageApplicationAreaReportExtension.al:ExtField_SetValue_RunsItsOnValidate,
-// pages/extensions/TestPageExtensionModifyCaption_Tests.al:SameAppReport_ModifiedRequestPageCaptions;
-// the parameters name a field by its variable, not by its control (reports/TestProbeReportContracts.al)
+// corpus:"PAA RExt ReqPage Tests"/ExtField_SetValue_RunsItsOnValidate,
+// corpus:"TP Ext Modify Caption"/SameAppReport_ModifiedRequestPageCaptions;
+// the parameters name a field by its variable, not by its control (corpus:"PA Report Contracts")
 #[test]
 fn a_reportextension_adds_controls_and_modifies_captions_of_the_request_page() {
     passes(&format!(
@@ -724,7 +724,7 @@ fn a_reportextension_adds_controls_and_modifies_captions_of_the_request_page() {
     ));
 }
 
-// reports/TestReportRunWithRequestPage.al:Report_Run_NonProcessingOnlyRequestPageHasNoOKAction:
+// corpus:"Test Report Run RequestPage"/Report_Run_NonProcessingOnlyRequestPageHasNoOKAction:
 // a report that is not ProcessingOnly offers no plain OK, and Cancel stops its run
 #[test]
 fn the_request_page_of_a_report_that_renders_has_no_ok_action() {
@@ -745,7 +745,7 @@ fn the_request_page_of_a_report_that_renders_has_no_ok_action() {
 }
 
 // A run of a report with an RDLC layout runs and writes no output (ADR-040 amendment 2026-11-11; reports/runtime/
-// LtTkShowPrintStatus.al:960-984 Layout_T_Run). Until then this test expected a refusal.
+// corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run, corpus:"LT TK ShowPrintStatus Test"/Layout_T_RunModal, corpus:"LT TK ShowPrintStatus Test"/Layout_T_Execute Layout_T_Run). Until then this test expected a refusal.
 #[test]
 fn a_run_that_would_render_runs_without_output() {
     passes(&format!(
@@ -802,7 +802,7 @@ fn a_report_that_shows_its_request_page_follows_the_transaction_rules() {
     ));
 }
 
-// reports/TestRequestPageControlErrorName.al:PrecompiledReportExtension_BooleanControl_AssertEquals_Mismatch_NamesTheControl,
+// corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_BooleanControl_AssertEquals_Mismatch_NamesTheControl,
 // _TextControl_AssertEquals_Mismatch_..., _BooleanControl_SetValue_Refusal_..., _AssertEquals_Match_RaisesNothing
 #[test]
 fn a_reportextension_that_only_adds_controls_bound_to_protected_base_variables_opens() {
@@ -875,7 +875,7 @@ fn save_as_xml_writes_the_parameters_file_in_its_raw_form() {
 }
 
 /// Lane T8: a request page with two actions out of reach, a seeded control and a caption set in OnOpenPage
-/// (reports/AqFixtures.al:172-205, :550-610).
+/// (corpus:report:"LT AQ Caption", corpus:report:"LT AQ Req Page").
 const LANE_T8: &str = r#"
 table 61404 "T8 Row" { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
 codeunit 61400 "T8 Log"
@@ -978,7 +978,7 @@ codeunit 61403 T
 }
 "#;
 
-// reports/AqTests.al:313-330 (caption set in OnOpenPage), :334-358 (actions out of reach), :362-381 (seed after OnInit).
+// corpus:"LT AQ Req Page Tests"/Caption_SetInOnOpenPage_TestRequestPageCaption, corpus:"LT AQ Req Page Tests"/CaptionHandler (caption set in OnOpenPage), corpus:"LT AQ Req Page Tests"/Actions_DisabledAndHidden_Invoke, corpus:"LT AQ Req Page Tests"/ActionsHandler (actions out of reach), corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads (seed after OnInit).
 #[test]
 fn lane_t8_request_page_caption_actions_and_seed() {
     let o = al_testkit::outcomes_in(LANE_T8, "T");
@@ -989,7 +989,7 @@ fn lane_t8_request_page_caption_actions_and_seed() {
 }
 
 // Review of lane T8: a parameters string that sets a data item view, on a report whose request page has OnInit (or
-// whose report has OnInitReport). The view now loads after OnInit (reports/AqTests.al:362-381 pins only a control
+// whose report has OnInitReport). The view now loads after OnInit (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads pins only a control
 // value); whether a view set in OnInit is replaced by the seed is not pinned: refused.
 #[test]
 fn a_seeded_data_item_view_on_a_request_page_with_on_init_is_refused() {
@@ -1072,7 +1072,7 @@ local procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual 
     if Mode = 'ok' then RP.OK().Invoke() else RP.Cancel().Invoke();
 end;";
 
-// reports/request-page/RptRequestPage.al:1243 RI_HandlerSetValue_OnValidateError_ReachesRun and :1264
+// corpus:"LT RpT Request Page"/RI_HandlerSetValue_OnValidateError_ReachesRun RI_HandlerSetValue_OnValidateError_ReachesRun and corpus:"LT RpT Request Page"/RI_HandlerSetValue_NotEvaluable_ReachesRun
 // RI_HandlerSetValue_NotEvaluable_ReachesRun: the error leaves Report.Run as the TestValidation error, the page closes with
 // Cancel (the refused value is not kept), OnPreReport does not run, and the next run is a normal one.
 #[test]
@@ -1136,8 +1136,8 @@ codeunit 61301 "RQ Substitute"
 }
 "#;
 
-// events/platform-triggers/PeVTests.al:465, :660: the static Report.RunRequestPage raises SubstituteReport with RunMode
-// ParametersOnly before the page opens. A subscriber that sets another report swaps it (reports/Y14ReportSubstitute.al,
+// corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RequestPage: the static Report.RunRequestPage raises SubstituteReport with RunMode
+// ParametersOnly before the page opens. A subscriber that sets another report swaps it (corpus:"LT Y14 Rep Tests",
 // corpus master; `y14_pins.rs`); an id no report has is refused, as the error text for it is not pinned.
 #[test]
 fn static_run_request_page_raises_substitute_report_and_refuses_another_report() {

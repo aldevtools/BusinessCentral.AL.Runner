@@ -1,6 +1,6 @@
 //! `GetLastErrorText(true)` answers a text that depends on how the error was raised. Each expectation cites the corpus line
-//! that pins it (format-evaluate/P86LastError.al, errors/last-error/P70_02LastErrFlag.al,
-//! errors/PnF01LastErrorFlag.al). An origin the corpus does not pin is refused.
+//! that pins it (corpus:"LT P86 Last Error", corpus:"LT P70 LastErr Flag Rt",
+//! corpus:"LT PnF LastErr Flag"). An origin the corpus does not pin is refused.
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -212,17 +212,17 @@ fn the_pinned_origins_answer_the_pinned_texts() {
     // P86LastError.al:410 (cleared), :189/:192 (empty Error text).
     assert_eq!(flag("NoError"), "");
     assert_eq!(flag("EmptyLiteral"), "");
-    // P86LastError.al:54 and the other ErrorInfo cases.
+    // corpus:"LT P86 Last Error"/ErrorInfo_CustomerContent and the other ErrorInfo cases.
     assert_eq!(
         flag("Info"),
         "This message had personal data removed. The original may still be in transient telemetry. Find it using the transientTelemetryId."
     );
-    // P86LastError.al:189, PnF01LastErrorFlag.al:85, :103.
+    // corpus:"LT P86 Last Error"/PlainError_Exclude, corpus:"LT PnF LastErr Flag"/Flag_ErrorWithArgument, corpus:"LT PnF LastErr Flag"/Flag_ErrorPlain.
     assert_eq!(
         flag("Literal"),
         "Use ERROR with a text constant to improve telemetry details"
     );
-    // P86LastError.al:225 (blank), :233 (value), P70_02LastErrFlag.al:123, :135.
+    // corpus:"LT P86 Last Error"/TestField_Exclude (blank), corpus:"LT P86 Last Error"/TestField_Exclude (value), corpus:"LT P70 LastErr Flag Rt"/Flag_TestFieldForms.
     assert_eq!(
         flag("TestFieldBlank"),
         "Name must have a value in LO Row: <redacted>. It cannot be zero or empty."
@@ -231,28 +231,28 @@ fn the_pinned_origins_answer_the_pinned_texts() {
         flag("TestFieldValue"),
         "Name must be equal to '<redacted>'  in LO Row: <redacted>. Current value is '<redacted>'."
     );
-    // P86LastError.al:270.
+    // corpus:"LT P86 Last Error"/FieldError_Exclude.
     assert_eq!(flag("FieldErr"), "FieldError for incorrect value of LO Row.Name");
-    // P86LastError.al:309, P70_02LastErrFlag.al:88.
+    // corpus:"LT P86 Last Error"/RuntimeError_NotFound, corpus:"LT P70 LastErr Flag Rt"/Flag_ModifyDeleteGetMissing.
     assert_eq!(
         flag("Missing"),
         "The LO Row does not exist. Identification fields and values: <redacted>"
     );
-    // P86LastError.al:340.
+    // corpus:"LT P86 Last Error"/RuntimeError_Other.
     assert_eq!(flag("Divide"), "Attempted to divide by zero.");
 }
 
 #[test]
 fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
-    // errors/last-error/LastErrorTextExcludeLabel.al:136, :155 (a global Label, before substitution).
+    // corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelNoArgs, corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs (a global Label, before substitution).
     assert_eq!(flag("FromLabel"), "a label text");
     assert_eq!(flag("FromLabelArgs"), "label with %1");
-    // lt-last-error-text-forms/LastErrorTextExcludeTextVariable.al:134, :140; LastErrorTextExcludeLabel.al:163.
+    // corpus:"LT LET TextVar"/ErrorTextVariable_Asserterror_ExcludeFlag; corpus:"LT Err Text Exclude Label"/ExcludeFlag_LabelWithArgs.
     let use_error = "Use ERROR with a text constant to improve telemetry details";
     assert_eq!(flag("FromLocalText"), use_error);
     assert_eq!(flag("FromConcat"), use_error);
     assert_eq!(flag("FromStrSubstNo"), use_error);
-    // LastErrorTextExcludeLabel.al:246; P86LastError.al:273; FieldErrorTextVariable.al:106.
+    // corpus:"LT Err Text Exclude Label"/ExcludeFlag_FieldErrorWithLabelAndValue; corpus:"LT P86 Last Error"/FieldError_Exclude; corpus:"LT FET FieldError Text"/FieldErrorBlank_NoMessage_ExcludeFlag.
     assert_eq!(
         flag("FieldErrLabel"),
         "FieldError on field LO Row.Name, message: a label text"
@@ -262,12 +262,12 @@ fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
         "FieldError on field LO Row.Name, message: Use FIELDERROR with a text constant to improve Telemetry details."
     );
     assert_eq!(flag("FieldErrBlank"), "FieldError for unspecified value of LO Row.Name");
-    // TestFieldOptionEnumExcludeFlag.al:83.
+    // corpus:"LT TFE TestField Flag"/TestFieldOption_ZeroAndMismatch_ExcludeFlag.
     assert_eq!(
         flag("TestFieldZeroOption"),
         "Kind must not be Zero in LO Row: <redacted>"
     );
-    // InsertDuplicateKeyExcludeFlag.al:68, :121.
+    // corpus:"LT DUP Insert Flag"/InsertDuplicate_SingleKey_ExcludeFlag, corpus:"LT DUP Insert Flag"/InsertDuplicate_UniqueSecondaryKey_ExcludeFlag.
     assert_eq!(
         flag("InsertDuplicate"),
         "The record in table LO Blob already exists. Identification fields and values: <redacted>"
@@ -276,7 +276,7 @@ fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
         flag("InsertDuplicateUnique"),
         "There is already a record in table LO Blob that has the same values in a unique index for the following fields: <redacted>"
     );
-    // FindEmptyTableExcludeFlag.al:148.
+    // corpus:"LT FND Find Flag"/FindNothingInFilter_NonEmptyTable_ExcludeFlag.
     assert_eq!(
         flag("NothingInFilter"),
         "There is no LO Row within the filter.\\\\Filters: <redacted>"
@@ -286,7 +286,7 @@ fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
 #[test]
 fn an_error_text_of_an_unpinned_form_is_refused() {
     // FieldError(Field, ErrorInfo) is pinned only on a Text field that holds a value, with a message that is not collectible
-    // or with no message (errors/last-error/SnLastErrorTextMoreForms.al:121-133, :161, :164): an Option field, a collectible
+    // or with no message (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag): an Option field, a collectible
     // ErrorInfo with a message and a blank Text field keep the refusal.
     for routine in [
         "FromGlobalText",
@@ -327,7 +327,7 @@ fn info_after(create: &str, after: &str) -> Result<al_builtins::value::Value, Si
 
 #[test]
 fn a_fielderror_errorinfo_answers_only_when_nothing_was_set_after_create() {
-    // The pin sets nothing after Create (errors/last-error/SnLastErrorTextMoreForms.al:121-133, :161, :164).
+    // The pin sets nothing after Create (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
     let pinned = [
         (
             "ErrorInfo.Create('not allowed')",

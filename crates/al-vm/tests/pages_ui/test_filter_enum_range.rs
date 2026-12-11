@@ -1,6 +1,6 @@
 //! TestFilter.GetFilter of an Enum field filtered to a range of two values reads as the two ordinals
 //! (testpage/CdTestPageLeads.al:923 SH_TestPageFilter_GetFilter_EnumRangeAndList), a range over more values
-//! and the forms around it read as pages/view-filters/Y76TestFilterEnum.al pins them.
+//! and the forms around it read as corpus:"LT Y76 TF Tests" pins them.
 
 const SRC: &str = r#"
 enum 51530 "EF Kind" { value(0; First) { } value(1; Second) { } value(2; Third) { } }
@@ -57,7 +57,7 @@ fn with_filter(call: &str) -> String {
     )
 }
 
-// Y76_SetRange_ThreeAndMoreMembers (Y76TestFilterEnum.al:122): a range over more than two values reads as the two ordinals.
+// Y76_SetRange_ThreeAndMoreMembers (corpus:"LT Y76 TF Tests"/Y76_SetRange_ThreeAndMoreMembers): a range over more than two values reads as the two ordinals.
 #[test]
 fn a_range_over_three_values_reads_as_ordinals() {
     let src = with_filter("Row.SetRange(Kind, Row.Kind::First, Row.Kind::Third); s := Show(Row);");

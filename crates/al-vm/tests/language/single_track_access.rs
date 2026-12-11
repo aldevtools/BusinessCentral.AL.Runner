@@ -250,7 +250,7 @@ fn an_assignment_of_a_value_made_without_the_global_after_a_guard_is_the_refill(
 #[test]
 fn a_dictionary_checked_then_filled_is_not_guarded() {
     // `Set` keeps the other entries, which an earlier test codeunit may have left and this one may read (corpus
-    // al-language-xhandler-lib/XhLog.al, read by BiTestHandlerCrossApp.al:87-103): no refill.
+    // corpus:"XH Log", read by corpus:"LT BI XH Reader"/BiXh_Plain_Final, corpus:"LT BI XH Reader"/BiXh_Own_Final): no refill.
     let (out, b) = notes("AreasIt");
     let k = key(&b, "GlobalDict");
     assert!(

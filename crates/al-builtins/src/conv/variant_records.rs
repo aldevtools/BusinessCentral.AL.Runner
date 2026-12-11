@@ -74,6 +74,12 @@ pub fn record_slot_code(t: &RtType) -> Option<i32> {
     }
 }
 
+/// Whether `code`, the second argument of `Variant.Into#1`, is the one of a Record slot at an assignment (al-vm
+/// `Op::StoreRecordOfVariant`).
+pub fn assigned_record_slot(code: i32) -> bool {
+    code == RECORD | super::AT_ASSIGNMENT
+}
+
 fn type_conversion(nav: &str) -> Result<Value, Signal> {
     raise(
         format!(

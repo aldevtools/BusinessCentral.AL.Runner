@@ -1,0 +1,23 @@
+# key	entry
+# The ListPart of a ListPlus or Card host, over a temporary table with OnFindRecord, OnNextRecord and OnAfterGetRecord, asked
+# CurrPage.Update in the OnValidate of a host control over a page variable (Base App 99000887 "Work Center Load", issue
+# 10401): main kept the rows of the old length; the head reads the part's rows again as BC does (corpus PR 2007).
+NB10401 Tests::RunModal_SetTen_PartShowsNextStart	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Tests::RunModal_SetTenThenNext_PartMovesInItsRows	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Tests::OpenEdit_SetTen_PartShowsNextStart	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+# The shapes next to it that corpus PR 2007 measures (runner PR 10406 review): BC's values on the head.
+NB10401 Next To It::OpenEdit_UpdateTrue_RefillsAsUpdateFalse	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_TwoUpdates_RefillsOnce	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_PartNextBeforeSet_RefillReadsTheRowItStandsOn	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_FindForwardFindsNothing_FindsAsTheOpenRead	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_FindFindsNothing_PartShowsNoRow	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_NextTwiceAfterSet_MovesInTheRowsRead	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_HostReadAfterSet_ReadsNothing	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_CardHost_LengthTen_PartShowsNextStart	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+NB10401 Next To It::OpenEdit_QueryCloseHost_LengthTen_ReadsAtTheClose	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+# Main refuses this Last; after the refill it moves in the rows read, as BC does.
+NB10401 Last::OpenEdit_LastAfterSet_MovesToTheLastRowRead	ASSUMED part-refill-from-host-variable (corpus PR 2007, merged, not yet in the pin)
+# NB10401 Next To It::OpenEdit_PartPreviousBeforeSet_MainsPath, _ThreeUpdates_MainsPath, _SaveThenRefresh_MainsPath,
+# _TwoPartsAsk_MainsPath and NB10401 Tests::RunModal_CurrPart_SetTen_MainsPath: shapes the probe does not measure, main's
+# path on both sides. NB10401 Field::OpenEdit_FieldControl (a host control bound to a
+# field of Rec) is refused on both sides.

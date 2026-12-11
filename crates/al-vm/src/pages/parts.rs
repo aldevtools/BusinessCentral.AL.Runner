@@ -52,6 +52,7 @@ impl Session {
         st.borrow_mut().factbox_line = Default::default();
         st.borrow_mut().factbox_blank_landing = false;
         st.borrow_mut().left_view_test_filter = Default::default();
+        st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().part_first_fill = None;
         st.borrow_mut().test_writes = Vec::new();
@@ -914,7 +915,9 @@ impl Session {
                 // before (crates/al-test-cli/tests/suite/list_read_order.rs, Microsoft's ERM Base Calendar 134233).
                 if skipped_unlinked && !hidden && !linked {
                     child.borrow_mut().refresh.cancel();
-                    self.sync_part(st, i, &child)?;
+                    if !self.refill_part_after_host_next(st, i, &child)? {
+                        self.sync_part(st, i, &child)?;
+                    }
                 }
                 continue;
             }
@@ -2445,6 +2448,11 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
+        // A new host whose typed SetValue inserted it: the first Visible() of a part without a link saves the edit
+        // (`typed_new_host_part_visible.rs`, corpus PR 2053).
+        if !other_reached && self.save_typed_new_host_at_part_visible(&host, child, m, target.is_none())? {
+            return Ok(());
+        }
         if !field_read {
             // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_

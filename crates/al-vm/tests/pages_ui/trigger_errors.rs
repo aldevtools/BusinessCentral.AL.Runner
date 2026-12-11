@@ -1,5 +1,5 @@
 //! An error in a page trigger while a TestPage opens, moves, starts a new row, inserts or modifies a row, or closes
-//! (corpus testpage/CcPageLeads.al:453-633, the TriggerError_* tests, on the card of CcFixtures.al:336-421).
+//! (corpus testpage/CcPageLeads.al:453-633, the TriggerError_* tests, on the card of corpus:page:"LT CC Err Card").
 
 use al_builtins::native::Signal;
 use al_testkit::text;
@@ -293,7 +293,7 @@ fn the_page_after_a_swallowed_on_modify_record_error_is_refused() {
 
 // CcPageLeads.al:611-621 (OnQueryClosePage) needs a test method for the unhandled message: al-test-cli tests/page_trigger_errors.rs.
 
-// CcPageLeads.al:624-634: wrapped, code TestWrapped, then the page is closed; the two CR LF show as backslashes.
+// corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage, corpus:"LT CC Page Leads"/TriggerError_OnClosePage: wrapped, code TestWrapped, then the page is closed; the two CR LF show as backslashes.
 #[test]
 fn an_error_in_on_close_page_is_wrapped() {
     assert_eq!(

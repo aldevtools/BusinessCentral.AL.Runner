@@ -148,13 +148,21 @@ impl CellReads {
 }
 
 impl Session {
-    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application, by app id (the cells run
-    /// Base Application's own tables; a table of the same id in another app is not one, recurring-findings item 25).
-    pub(super) fn of_1829(&self, table: usize) -> bool {
+    /// The id of table object `table` when it is a table of Microsoft's Base Application, by app id (the cells of corpus PRs
+    /// 1829 and 2010 run Base Application's own tables; a table of the same id in another app is not one, recurring-findings
+    /// item 25).
+    pub(super) fn base_application_table_id(&self, table: usize) -> Option<u32> {
         let o = &self.engine.program.objects[table];
-        self.of_microsoft_app(o.app)
-            && self.of_base_application(o.app)
-            && o.id.is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
+        (self.of_microsoft_app(o.app) && self.of_base_application(o.app))
+            .then_some(o.id)
+            .flatten()
+    }
+
+    /// Table object `table` is one of [`MEASURED_1829_TABLES`] in Microsoft's Base Application
+    /// ([`Self::base_application_table_id`]).
+    pub(super) fn of_1829(&self, table: usize) -> bool {
+        self.base_application_table_id(table)
+            .is_some_and(|id| MEASURED_1829_TABLES.contains(&id))
     }
 
     /// The call of `kind` on table object `table` stands where a measured cell's statement stands: in a `[Test]` method or a

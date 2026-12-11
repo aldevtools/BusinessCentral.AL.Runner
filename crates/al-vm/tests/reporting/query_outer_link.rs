@@ -253,7 +253,7 @@ fn rows(q: &str, cols: &[&str]) -> Result<String, Signal> {
 #[test]
 fn a_link_to_the_grandparent_joins_on_its_row() {
     let three = ["GrandId", "ParentId", "LeafId"];
-    // PXQueryOuterLink.al:274-290 (Inner), :290-305 (LeftOuter), :306-321 (CrossJoin), :322-337 (parent link).
+    // corpus:"PX Query Probe"/Link_ToGrandparent_Inner, corpus:"PX Query Probe"/Link_ToGrandparent_LeftOuter (Inner), corpus:"PX Query Probe"/Link_ToGrandparent_LeftOuter, corpus:"PX Query Probe"/Link_ToGrandparent_UnderCrossJoin (LeftOuter), corpus:"PX Query Probe"/Link_ToGrandparent_UnderCrossJoin, corpus:"PX Query Probe"/Link_ToParent_Control (CrossJoin), corpus:"PX Query Probe"/Link_ToParent_Control, corpus:"PX Query Probe"/Link_ToGrandparent_SumColumn (parent link).
     assert_eq!(
         rows("PX Outer Inner", &three).unwrap(),
         "[1,11,101] [1,11,102] [1,12,101] [1,12,102] [2,21,103] [2,21,104]"
@@ -274,7 +274,7 @@ fn a_link_to_the_grandparent_joins_on_its_row() {
 
 #[test]
 fn a_sum_over_a_leaf_linked_to_the_grandparent_sums_the_pairs() {
-    // PXQueryOuterLink.al:338-349.
+    // corpus:"PX Query Probe"/Link_ToGrandparent_SumColumn.
     assert_eq!(rows("PX Outer Sum", &["GrandId", "LeafSum"]).unwrap(), "[1,6] [2,12]");
 }
 

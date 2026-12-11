@@ -8,7 +8,7 @@ fn text(vars: &str, body: &str) -> String {
     }
 }
 
-// types/date-time/VariantTextTimeEnumFilter.al:Variant_Text_ToDecimal
+// corpus:"LT Variant Time Enum"/Variant_Text_ToDecimal
 #[test]
 fn a_text_variant_converts_into_a_decimal_by_the_pinned_forms() {
     for (input, want) in [
@@ -40,7 +40,7 @@ fn a_text_variant_that_is_no_number_raises_the_type_conversion() {
     }
 }
 
-// types/date-time/VariantTextTimeEnumFilter.al:Variant_CodeAndOtherTypes_ToDecimal `boolean`
+// corpus:"LT Variant Time Enum"/Variant_CodeAndOtherTypes_ToDecimal `boolean`
 #[test]
 fn a_true_variant_converts_into_a_decimal_as_one() {
     let r = text(
@@ -50,7 +50,7 @@ fn a_true_variant_converts_into_a_decimal_as_one() {
     assert_eq!(r, "1");
 }
 
-// json/JsonValueGetters.al:NumericTextGetters `numtext_asdecimal`, TextGetters `text_asdecimal`
+// corpus:"LT JsT Value Getters"/NumericTextGetters `numtext_asdecimal`, TextGetters `text_asdecimal`
 #[test]
 fn a_json_text_value_reads_as_a_decimal_when_it_is_digits() {
     let r = text(

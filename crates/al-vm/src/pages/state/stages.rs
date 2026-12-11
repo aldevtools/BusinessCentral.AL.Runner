@@ -79,6 +79,11 @@ pub struct HeldAbove {
     pub rows: usize,
     /// The step back stopped at a window of rows above; rows above them may be unread.
     pub stopped: bool,
+    /// The page's `PageState::triggers_run` when the step back of the open read ended (`Session::read_rows_before_the_first`,
+    /// which sets this state). Equal at Close: no trigger ran since that step back, so the page read no row since (the moves
+    /// over the rows held read nothing; a trigger the open runs after it counts as a read and ends the quiet Close read,
+    /// `Session::cursor_row_read_at_test_close`, al-runner issue 10494).
+    pub triggers_at_open: u64,
     /// First stepped up from the top row held to the first row of the view.
     pub stepped_up: bool,
     /// A read-on of Next onto the last row held reached the last row of the view: its OnNextRecord(1) answered 0
@@ -90,6 +95,9 @@ pub struct HeldAbove {
     /// What Previous on the top row held left (`Session::move_from_rows_held_above`); the moves after it and the read at Close
     /// follow it.
     pub previous_on_top_row: Option<PreviousOnTopRow>,
+    /// The page's own `CurrPage.Update` asked for a refresh after the open read took these rows
+    /// (`Session::note_update_asked_on_rows_held`): BC reads the page again, so the rows held are no longer the ones it holds.
+    pub update_asked: bool,
 }
 
 /// What Previous on the top row a list holds after its open read stepped back left (al-runner issue 10338). Each state keeps

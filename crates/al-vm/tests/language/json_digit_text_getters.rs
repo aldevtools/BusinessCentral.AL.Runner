@@ -1,4 +1,4 @@
-//! AsBigInteger, AsByte and AsOption of a JSON string of digits (json/JsonValueGetters.al Sq_DigitText_BigIntegerByteOption): the
+//! AsBigInteger, AsByte and AsOption of a JSON string of digits (corpus:"LT JsT Value Getters" Sq_DigitText_BigIntegerByteOption): the
 //! number, or the conversion error where the number does not fit the type or is no whole number.
 
 fn row(json: &str) -> String {

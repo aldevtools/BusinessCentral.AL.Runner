@@ -1,7 +1,7 @@
 //! GetUrl of a service client type (SOAP, OData, ODataV4, Api) with five arguments: an object and a record, no UseFilters
-//! (al-runner issue 7586 item 5). The pinned shapes answer the empty text (GetUrlServiceClientRecord.al:166-182); their
+//! (al-runner issue 7586 item 5). The pinned shapes answer the empty text (corpus:"SS UrlSvc Record Tests"/ClientCases); their
 //! neighbors refuse. An object a Web Service or Tenant Web Service row names refuses with every argument list: BC gives an
-//! address with the service name there (GetUrlServiceClientRecord.al:311-317), which is not built.
+//! address with the service name there (corpus:"SS UrlSvc Record Tests"/GetUrl_ServiceClients_PagePublishedAsTenantWebService), which is not built.
 
 use super::y48_platform_probes::outcomes;
 use al_test_cli::report::Outcome;
@@ -59,10 +59,10 @@ fn five_argument_service_forms() {
     };
     assert_eq!(get("Pinned"), Outcome::Pass);
     assert_eq!(get("CodeunitObject"), Outcome::Pass);
-    // A List page with an open RecordRef is measured (GetUrlServiceClientRecord.al:181-183).
+    // A List page with an open RecordRef is measured (corpus:"SS UrlSvc Record Tests"/ClientCases).
     assert_eq!(get("ListPageRecordRef"), Outcome::Pass);
-    // An API page or a Card page, and a codeunit id no app has: not measured (GetUrlServiceClientRecord.al:36-38 is a List
-    // page, :176 an existing codeunit).
+    // An API page or a Card page, and a codeunit id no app has: not measured (corpus:page:"SS UrlSvc List" is a List
+    // page, corpus:"SS UrlSvc Record Tests"/ClientCases an existing codeunit).
     for name in [
         "Temporary",
         "OtherTable",
@@ -71,7 +71,7 @@ fn five_argument_service_forms() {
         "ApiPageODataV4",
         "CardPage",
         "UnknownCodeunit",
-        // A codeunit is measured with a Record only (GetUrlServiceClientRecord.al:177), not with a RecordRef.
+        // A codeunit is measured with a Record only (corpus:"SS UrlSvc Record Tests"/ClientCases), not with a RecordRef.
         "CodeunitRecordRef",
     ] {
         match get(name) {
@@ -79,7 +79,7 @@ fn five_argument_service_forms() {
             other => panic!("{name}: {other:?}"),
         }
     }
-    // A RecordRef that is not open: its error is pinned for ClientType::Web only (PGetUrl.al:198-209).
+    // A RecordRef that is not open: its error is pinned for ClientType::Web only (corpus:"LT P109 GetUrl"/TryClosed, corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
     match get("ClosedRecordRef") {
         Outcome::NotRun(why) => assert!(why.contains("RecordRef that is not open"), "{why}"),
         other => panic!("ClosedRecordRef: {other:?}"),

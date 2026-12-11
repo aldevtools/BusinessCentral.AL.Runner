@@ -1,0 +1,4 @@
+# The tests write Sales Header, Purchase Header, Job, G/L Budget Entry and Standard Text: compile the Microsoft apps on
+# demand, only what the tests reach. A complete compile of the Base Application layer does not fit the neighbor check's
+# 3 GB memory cap.
+--no-compile-cache

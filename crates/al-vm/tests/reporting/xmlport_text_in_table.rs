@@ -1,6 +1,6 @@
 //! A text element right below a table element: only text attributes below it, or attributes and leaf elements, with its
 //! triggers and text (assumption `xmlport-text-in-table`; corpus branch al-runtime-rs-staging-pub-to,
-//! xmlports/shapes-properties/QrXpContainerOccurs.al TO_AttrItem_*, TO_TextContent_*).
+//! corpus:"LT QR XP Container Tests" TO_AttrItem_*, TO_TextContent_*).
 
 use al_testkit::text;
 
@@ -169,7 +169,7 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-// QrXpContainerOccurs.al TO_AttrItem_Trigger_Export: the element's trigger before its attribute's, its text after the
+// corpus:"LT QR XP Container Tests" TO_AttrItem_Trigger_Export: the element's trigger before its attribute's, its text after the
 // attributes, an empty text leaves the element empty.
 #[test]
 fn a_text_element_with_text_attributes_below_a_table_element_exports_its_text_after_them() {

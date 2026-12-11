@@ -1,7 +1,7 @@
-//! A guarded `XmlPort.Import` that fails keeps the error as the last error (xmlports/TestXmlPortImportWriteTx.al:
+//! A guarded `XmlPort.Import` that fails keeps the error as the last error (corpus:"Test XmlPort Import Write Tx":
 //! StaticGuardedImport_FailingSecondElement_ReturnsFalse_AndRollsBackTheFirstRow). When the error is the SQL range error of a
 //! Rename and the renamed record still lives (here a global of the XmlPort variable), what that record holds is not measured
-//! (record/filters/SqlDateFloor1753.al:2468-2600 reads only the stored row): the import refuses, as `asserterror` does
+//! (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row): the import refuses, as `asserterror` does
 //! (crates/al-vm/tests/store/sql_date_floor.rs `a_record_alive_where_its_failed_rename_is_caught_refuses`).
 
 use al_builtins::native::Signal;

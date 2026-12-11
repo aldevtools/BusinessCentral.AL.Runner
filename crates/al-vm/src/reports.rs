@@ -783,23 +783,13 @@ impl Session {
             || ["RDLCLayout", "WordLayout", "ExcelLayout", "DefaultRenderingLayout"]
                 .iter()
                 .any(|p| prop(p).is_some());
-        // As a statement, RdlcLayout of a report whose DefaultRenderingLayout is an RDLC layout with a file gives the file
-        // (reports/runtime/Y6TenantReportLayoutRows.al:35-89, corpus master: Layout.ImportStream of it has a
-        // value, and Tenant Report Layout takes it as the report's layout).
-        if kind == "RDLC" && !self.ret_used && r.extensions.is_empty() {
-            if let Some(bytes) = self.default_rdlc_layout_file(object) {
-                let Some(stream) = stream else {
-                    return unsupported("Report.RdlcLayout without a stream");
-                };
-                if !al_builtins::stream::create_in_of(stream, self.rdlc_layout_stream(object, bytes)?) {
-                    return unsupported(
-                        "Report.RdlcLayout into a stream that was created (what it does to the stream is not pinned)",
-                    );
-                }
-                return Ok(Value::Boolean(true));
-            }
+        if let Some(done) = self.default_rdlc_layout_stream(object, kind, stream) {
+            return done;
         }
         if let Some(done) = self.rendering_layout_stream(object, kind, stream) {
+            return done;
+        }
+        if let Some(done) = self.legacy_layout_stream(object, kind, stream) {
             return done;
         }
         if declares_file {
@@ -1437,7 +1427,7 @@ impl Session {
                     // A world that is entered commits its own writes when the run returns
                     // (corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, Test07). That `RunRequestPage` does
                     // the same is docs/probes-needed.md.
-                    self.commit_transaction();
+                    self.commit_world();
                 }
                 self.settle_saved_row(false)?;
                 Ok(v)

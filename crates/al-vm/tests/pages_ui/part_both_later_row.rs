@@ -1,6 +1,6 @@
 //! al-runner issue 6877 (follow-up of 6038): a ListPart with UpdatePropagation = Both that stands on a stored row other than
 //! its first and runs CurrPage.Update(false) in a control's OnValidate stays on its row, on a Document, Card and ListPlus host,
-//! with and without a change of the host's stored row before (probe pages/lt-th-part-update-cursor/R6877PartBothLaterRow.al on
+//! with and without a change of the host's stored row before (probe corpus:"LT R6877 Probe" on
 //! branch al-runtime-rs-staging-r6877, BC 28.5 on Windows: all 18 combinations). The objects are copied from the probe; the
 //! procedure returns what the probe observes.
 
@@ -147,7 +147,7 @@ fn run(host: &str, nav: u8, ctl: u8) -> String {
     al_testkit::text(b.call(oi, ri, args).map(|(v, _)| v))
 }
 
-// R6877PartBothLaterRow.al R_<host>_Nav<n>_Ctl<c>: Nav 1 = line 2 by Next, 2 = line 3 by Next and the part action's Rec.Next(),
+// corpus:"LT R6877 Probe" R_<host>_Nav<n>_Ctl<c>: Nav 1 = line 2 by Next, 2 = line 3 by Next and the part action's Rec.Next(),
 // 3 = line 2 by the action from line 1; Ctl 1 = Note (Update(false)), 2 = Qty. to Ship (changes the host's stored row first).
 fn expect(host: &str, nav: u8, ctl: u8, line: &str, read: &str) {
     let (trigger, info, stored) = if ctl == 1 {

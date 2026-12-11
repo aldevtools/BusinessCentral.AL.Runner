@@ -104,11 +104,7 @@ fn not_a_day(date: &str) -> bool {
         .nth(1)
         .and_then(|d| d.parse::<u32>().ok())
         .is_some_and(|d| (1..=31).contains(&d));
-    day_measured
-        && matches!(
-            super::date(date, 0, None, super::NO_WORK_DATE, true),
-            Ok(Parsed::Rejected)
-        )
+    day_measured && matches!(super::date(date, 0, None, None, true), Ok(Parsed::Rejected))
 }
 
 /// What a measured text does; `None`: the readers of `evaluate.rs` answer it.
@@ -190,7 +186,7 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
     match cell {
         Cell::DateOnly => {
             assume(Assumption::EvaluateDateVariableTimeDropped);
-            match date(s.date, 0, c.today_day(), &|| c.work_date_day(), true)? {
+            match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
                 Parsed::Value(Value::Date(d, false)) if datetime => Ok(Parsed::Value(super::date_start(d))),
                 p @ Parsed::Value(Value::Date(_, false)) => Ok(p),
                 _ => unsupported(format!("Evaluate of `{text}`: a date part not measured")),

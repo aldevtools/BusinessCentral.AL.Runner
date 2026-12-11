@@ -54,7 +54,7 @@ fn a_field_in_a_disabled_group_of_a_document_is_the_assumption() {
 
 #[test]
 fn a_card_field_without_enabled_in_a_disabled_group_is_pinned() {
-    // testpage/ApTestPageTests.al:895 Ap16_GroupEnabledFalse_Card: no assumption on this path.
+    // corpus:"LT AP TestPage Tests"/Ap16_GroupEnabledFalse_Card Ap16_GroupEnabledFalse_Card: no assumption on this path.
     let src = SRC.replace("ApplicationArea = All; Enabled = true;", "ApplicationArea = All;");
     clear_hits();
     assert_eq!(al_testkit::text(al_testkit::run_in(&src, "C", "F")), "No,Yes");

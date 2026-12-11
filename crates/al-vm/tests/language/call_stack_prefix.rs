@@ -3,7 +3,7 @@
 //! the lines of the tracked frames. Whatever depends on the tail stays refused. The prefix of a collected error's stack is
 //! `"C"(CodeUnit 50100).<routine> line N`, a CR LF after each line, then the mark (a frame of a procedure with a hyphen in its
 //! name stands below the raising routine; its format is not measured, so the text ends there with the mark)
-//! (errors/PnBErrorsCollections.al:282-306 pins the lines of the corpus app's own frames).
+//! (corpus:"LT PnB ErrorInfo"/RoObserveInfo pins the lines of the corpus app's own frames).
 
 use al_builtins::native::Signal;
 use al_testkit::{boolean, int, run_in, text};

@@ -1,5 +1,5 @@
 //! `TestField.Lookup()` over a TableRelation with several arms: the arm whose condition holds for the page's row opens its
-//! table's lookup page; no arm, no page (testpage/P133RelationLookups.al:262-356; al-runner issue 7454).
+//! table's lookup page; no arm, no page (corpus:"LT P133 Relation Lookups"; al-runner issue 7454).
 
 const SRC: &str = r#"
 table 69975 "RA A" { LookupPageId = "RA A List"; fields { field(1; "Code"; Code[10]) { } } keys { key(PK; "Code") { } } }
@@ -151,7 +151,7 @@ fn the_arm_whose_condition_holds_opens_its_lookup_page() {
     };
     assert_eq!(of("ArmsByTheRow"), Outcome::Pass);
     assert_eq!(of("NoArmNoPage"), Outcome::Pass);
-    // The handler walks the rows of the lookup page: the same rows for a plain relation and for an arm (P133RelationLookups.al:271).
+    // The handler walks the rows of the lookup page: the same rows for a plain relation and for an arm (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches).
     assert_eq!(of("WalkPlain"), Outcome::Pass);
     assert_eq!(of("WalkArm"), Outcome::Pass);
     // An arm with a where() stays refused: the filter of the lookup page is not pinned.

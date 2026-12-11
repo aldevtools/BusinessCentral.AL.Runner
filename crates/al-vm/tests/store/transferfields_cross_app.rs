@@ -1,5 +1,5 @@
 //! Gap C3-16: TransferFields between fields of one number and different types, from a table of this app into a table of
-//! another app and into one of this app (record/transferfields-cross-app/Y38TransferXApp.al, corpus writer Y38, measured on BC 27.5,
+//! another app and into one of this app (corpus:"LT Y38 TF XApp Tests", corpus writer Y38, measured on BC 27.5,
 //! 28.5, 29.0).
 
 use al_testkit::AppSource;
@@ -165,7 +165,7 @@ fn args(mode: i32, flag: bool, cod: &str) -> Vec<al_builtins::value::Value> {
     vec![Value::Integer(mode), Value::Boolean(flag), Value::Code(cod.into())]
 }
 
-// Y38TransferXApp.al:449-512, X1-X4 and XA_TF_LongCode: across apps every field of another kind is skipped, whatever
+// corpus:"LT Y38 TF XApp Tests", X1-X4 and XA_TF_LongCode: across apps every field of another kind is skipped, whatever
 // SkipFieldsWithoutCheck says (the target keeps its value); Code moves into Text and Text into Code; a Code value too long for the
 // Text field is skipped too.
 #[test]
@@ -184,7 +184,7 @@ fn across_apps_fields_of_another_kind_are_skipped() {
     assert_eq!(call(&mut b, "Xa", args(3, true, "ABCDEFG")), long);
 }
 
-// Y38TransferXApp.al:517-534 (S1, S2) and :539-595 (p41, p41_long, p42): within one app a field of another kind fails with
+// corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal, corpus:"LT Y38 TF XApp Tests"/SA_TF_Kinds_Skip (S1, S2) and corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_Skip (p41, p41_long, p42): within one app a field of another kind fails with
 // DB:TypeMisMatch and the fields before it stay copied; a Code too long for the Text field fails with the size error.
 #[test]
 fn within_one_app_fields_of_another_kind_fail() {

@@ -2,7 +2,7 @@
 //! CurrPage.SaveRecord, sets the batch filter in filter group 2, moves Rec with Find('-') and calls CurrPage.Update(false) (the
 //! General Journal shape). A batch with rows reads as the pinned refresh after a filter change; an empty batch shows the new-row
 //! line, OnNewRecord and OnAfterGetCurrRecord twice (corpus master 97c29f86, pages/journal-batch-switch/
-//! Y17JournalBatchSwitch.al:466 UpdWs_BatchSwitch_ToBatchWithRows, :485 UpdWs_BatchSwitch_ToEmptyBatch).
+//! corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToBatchWithRows UpdWs_BatchSwitch_ToBatchWithRows, corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToEmptyBatch UpdWs_BatchSwitch_ToEmptyBatch).
 
 const SRC: &str = r#"
 table 51530 "JB Line"
@@ -112,9 +112,9 @@ fn a_switch_to_an_empty_batch_shows_the_new_row_line() {
 
 /// From the untouched new-row line of an empty batch to another empty batch: the page shows the new-row line of the new batch,
 /// OnNewRecord and OnAfterGetCurrRecord twice with the batch of the new filter (measured by corpus pull request 1282,
-/// pages/journal-batch-switch/EmptyToEmptyBatchSwitch.al JournalWs_EmptyToEmpty_ThenAction `V:start;V:done;N:T1/B/L2;C:B/L2;
+/// corpus:"LT EE Batch Switch Tests" JournalWs_EmptyToEmpty_ThenAction `V:start;V:done;N:T1/B/L2;C:B/L2;
 /// N:T1/B/L2;C:B/L2;`, current `T1/B/L2/0`; al-runner issue 6924). The probe does not log BelowxRec: `below=Yes` is what the
-/// pinned switch from a stored row gives (Y17JournalBatchSwitch.al:485).
+/// pinned switch from a stored row gives (corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_ToEmptyBatch).
 #[test]
 fn a_switch_from_the_new_row_line_of_an_empty_batch_to_another_empty_batch_shows_the_new_row_line_of_that_batch() {
     assert_eq!(

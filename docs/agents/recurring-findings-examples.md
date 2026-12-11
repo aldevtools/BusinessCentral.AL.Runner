@@ -443,15 +443,3 @@ State the pin's lines (`pinned_body::page_lines`, `table_lines`) and require the
   `RecordRefGetNoTableErrorObject.al:131-132` named "Test Runner - Mgt" on BC 27.
 - Corpus PR 1906 then measured the caller unscrubbed: the test runner decides it, not the BC version ("Test Runner -
   Mgt" under runner 130450, the test codeunit on the TestRunnerHub).
-
-## 47. A replace rule on a write that keeps part of the target (al-runner PR 10360 rounds 2 to 4)
-
-- Round 2 H2 asked for whole record stores and `Clear` to replace the buffer's marks, to stop a false flag. Round 3 B1
-  found `RecordRef.SetTable` writing a by-value record outside that rule. Round 4 found two false cleans of the same
-  kind: H1, `Target.SetRange(Num, Marked); Target := Source; if Target.GetFilter(Num) <> ''` was clean, because `:=`
-  copies only the fields and the target keeps its filters (codeunits/procedures/P69ProcResultField.al:389); H2,
-  `Page.RunModal(Id, Target)` handed a marked row back into `Target` through `pages/open/close.rs`
-  `hand_back_selection`, which no replace rule saw.
-- Fix: every write joins (`exec/reach.rs` `set`), and a builtin joins every by-value argument except the sources it
-  only reads. `Clear` and `Copy` join too, since each keeps part of the target. The false flags this adds were
-  measured against the owner's limits.

@@ -1,5 +1,5 @@
 //! Format(FieldRef, Length, FormatNumber) with a format number other than 0 formats the field's value as
-//! Format(FieldRef.Value, Length, FormatNumber) does (corpus recordref-fieldref/P129FormatFieldRef.al).
+//! Format(FieldRef.Value, Length, FormatNumber) does (corpus:"LT P129 Format FieldRef").
 
 use al_testkit::text;
 
@@ -72,7 +72,7 @@ codeunit 69802 C
 
 #[test]
 fn a_field_ref_with_a_format_number_formats_its_value() {
-    // P129FormatFieldRef.al:P129_FormatFieldRef_Numbers, _BooleanOptionCodeTextEnum, BT_FormatFieldRef_AgainstFormatValue(_BlobOptionEnum).
+    // corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_Numbers, corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_BooleanOptionCodeTextEnum, BT_FormatFieldRef_AgainstFormatValue(_BlobOptionEnum).
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Filled")),
         "1234|1234|1234.5|1234.5|1234.5|1 day 1 hour 1 minute 1 second|1 0 1 2 1 4 1 6|P1DT1H1M1.0S|\
@@ -82,7 +82,7 @@ fn a_field_ref_with_a_format_number_formats_its_value() {
 
 #[test]
 fn a_field_ref_with_a_length_is_cut_or_padded() {
-    // P129FormatFieldRef.al:P129_FormatFieldRef_WithLength (:214-237).
+    // corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_WithLength (corpus:"LT P129 Format FieldRef"/P129_FormatFieldRef_WithLength).
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "WithLength")),
         "ABC  |12|    1234|1,23|Do|03/05|"

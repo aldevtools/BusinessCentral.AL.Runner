@@ -1,6 +1,6 @@
 //! A parameters string with the XML declaration whose `<ReportParameters>` root has no `name` and `id`: what BC does with it
 //! under Report.SaveAs, Execute and RunRequestPage, and with a string without the declaration, is pinned by
-//! reports/request-page/ReportParametersBareRoot.al (al-runner issue 7590). Here: the reporter's repro, and the refusals the
+//! corpus:"LT RPB Bare Root" (al-runner issue 7590). Here: the reporter's repro, and the refusals the
 //! corpus cannot reach (Options the parser cannot read, an unknown data item under SaveAs, a string without the declaration
 //! in a form the corpus does not show).
 
@@ -244,7 +244,7 @@ fn refused(routine: &str, part: &str) {
     assert!(hits.is_empty(), "{routine}: {hits:?}");
 }
 
-// Only an Execute skips an unknown data item name (ExecuteParamsTwiceAndViews.al:217).
+// Only an Execute skips an unknown data item name (corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_DataItemView_Forms).
 #[test]
 fn an_unknown_data_item_under_saveas_stays_refused() {
     refused("UnknownDataItem", "NoSuchItem");
@@ -259,7 +259,7 @@ fn options_in_a_form_this_runtime_cannot_read_are_refused() {
     refused("EmptyRoot", "exactly one Options");
 }
 
-// A string without the declaration fails with BC's filter error only in the forms ReportParametersBareRoot.al:294-376 shows:
+// A string without the declaration fails with BC's filter error only in the forms corpus:"LT RPB Bare Root" shows:
 // another root, or a named root given to Execute, is refused (which character the error names is not pinned).
 #[test]
 fn a_string_without_the_declaration_in_another_form_is_refused() {

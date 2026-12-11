@@ -1,0 +1,13 @@
+{
+  "id": "6924a003-5d3e-4b6d-9d8e-692400000003",
+  "name": "Neighbors 6924 xmlport root Once with lines, shapes of corpus PR 2076",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 88400, "to": 88499 }
+  ],
+  "dependencies": []
+}

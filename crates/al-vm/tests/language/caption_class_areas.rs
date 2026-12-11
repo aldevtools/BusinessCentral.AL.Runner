@@ -1,4 +1,4 @@
-//! CaptionClass areas other than 3 on table fields and page controls (record/captions/QdCaptionClassAreas.al,
+//! CaptionClass areas other than 3 on table fields and page controls (corpus:"LT QD CaptionClass Areas",
 //! writer QD, corpus bump 34). The subscriber stands in for Base Application's VAT resolver (area 2).
 
 use al_testkit::text;
@@ -109,7 +109,7 @@ fn run(body: &str) -> String {
     text(al_testkit::run_in(&src, "T", "F"))
 }
 
-/// QdCaptionClassAreas.al:233-258 Literals_FieldCaption (`lit20`): a literal area 2 goes to OnResolveCaptionClass; P84Captions.al
+/// QdCaptionClassAreas.al:233-258 Literals_FieldCaption (`lit20`): a literal area 2 goes to OnResolveCaptionClass; corpus:"LT P84 Cap Tests"
 /// (Table_Log_A after Table_NoSubscriber): a text the session translated raises no event again; a text nobody resolves stays.
 #[test]
 fn a_literal_numeric_area_is_translated_once_per_session() {
@@ -149,7 +149,7 @@ fn an_expression_runs_per_read_and_its_result_is_resolved() {
 }
 
 /// An expression result whose area is not a number, and that no subscriber resolves, stays as written
-/// (record/captions/CaptionExpressionPlainText.al:238 `nonnumeric=Zed,some text`).
+/// (corpus:"HC CaptionClass Plain Tests"/FieldCaption_PlainExpressions_KindItem `nonnumeric=Zed,some text`).
 #[test]
 fn an_expression_result_with_an_area_that_is_not_a_number_stays_as_written() {
     let src = format!(
@@ -224,7 +224,7 @@ fn a_list_runs_the_expressions_for_its_first_row_only_and_next_and_close_run_not
     }
 }
 
-/// QdCaptionClassAreas.al QF_Card_Next (corpus bump 37): Next on a card opened with OpenView runs nothing and Caption() keeps
+/// corpus:"LT QD CaptionClass Areas" QF_Card_Next (corpus bump 37): Next on a card opened with OpenView runs nothing and Caption() keeps
 /// the open's value.
 #[test]
 fn next_on_a_card_runs_no_expression_and_keeps_the_caption() {
@@ -251,7 +251,7 @@ fn next_on_a_card_runs_no_expression_and_keeps_the_caption() {
     );
 }
 
-/// QdCaptionClassAreas.al QF_ListPart_OnCard (corpus bump 37): a ListPart on a card opened with OpenView runs the expressions
+/// corpus:"LT QD CaptionClass Areas" QF_ListPart_OnCard (corpus bump 37): a ListPart on a card opened with OpenView runs the expressions
 /// for its first row; Next on the part runs nothing and Caption() keeps the open's value.
 #[test]
 fn a_list_part_on_a_card_runs_the_expressions_for_its_first_row_and_next_runs_nothing() {

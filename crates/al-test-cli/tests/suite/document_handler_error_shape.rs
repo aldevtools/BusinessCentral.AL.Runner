@@ -1,6 +1,6 @@
 //! The close of a Document with hidden parts after its ModalPageHandler raised an error (al-runner issue 7473) runs only in
-//! the shape of pages/close-errors/CemDocumentTests.al (crates/al-vm/src/pages/document_handler_error.rs
-//! `document_close_pinned`). "D Doc" is page CEM Doc of CemFixtures.al:348-424 with other names: it closes as the corpus
+//! the shape of corpus:"CEM Document Tests" (crates/al-vm/src/pages/document_handler_error.rs
+//! `document_close_pinned`). "D Doc" is page CEM Doc of corpus:page:"CEM Doc" with other names: it closes as the corpus
 //! pins it. Every page that differs from it in one fact (no part, one part, `Editable = false`, `ModifyAllowed = false`,
 //! `CurrPage.Update(false)`, an OnValidate that raises, one more trigger) and every handler outside the pinned modes
 //! (al-runner PR 7816 review, round 3) keeps main's behavior: main's result where main ran it, else a refusal.
@@ -227,7 +227,7 @@ fn a_handler_outside_the_pinned_modes_keeps_mains_refusal() {
 /// CemHandlerCaughtErrors.al:398-:433: asserterror, a TryFunction, ClearLastError after the catch, `Codeunit.Run` and
 /// `JsonObject.ReadFrom` with their result used, a procedure that catches); before a failed SetValue (mode 45, as mode 8) and
 /// OK whose OnQueryClosePage message nobody handled (47, as 46; corpus PR 1531, CemDocumentCaughtTests.al, every test of
-/// CemDocumentTests.al with a caught error first). A value typed before the handler's own error (30) keeps the refusal it
+/// corpus:"CEM Document Tests" with a caught error first). A value typed before the handler's own error (30) keeps the refusal it
 /// has with nothing caught.
 #[test]
 fn a_handler_that_caught_an_error_first_closes_as_one_that_caught_none() {
@@ -244,7 +244,7 @@ fn a_handler_that_caught_an_error_first_closes_as_one_that_caught_none() {
 }
 
 /// A handler that caught nothing keeps the pinned result: a last error from before RunModal that the handler clears, and
-/// OK whose OnQueryClosePage message nobody handled (CemDocumentTests.al:349 HandlerOk_QueryCloseError).
+/// OK whose OnQueryClosePage message nobody handled (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerOk_QueryCloseError HandlerOk_QueryCloseError).
 #[test]
 fn a_handler_that_caught_nothing_keeps_the_pinned_result() {
     assert_eq!(
@@ -259,7 +259,7 @@ fn a_handler_that_caught_nothing_keeps_the_pinned_result() {
 
 /// The two refusals of the pinned shape: OnQueryClosePage vetoes the close the platform asks after the handler's error
 /// (document_handler_error.rs `close_document_after_handler_error`), and OK in the handler after the ListPart line's save
-/// failed (`document_part_save_error`, CemDocumentTests.al:293 HandlerLineRefusesOk_NoError answers None without an error).
+/// failed (`document_part_save_error`, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError HandlerLineRefusesOk_NoError answers None without an error).
 #[test]
 fn the_pinned_shape_refuses_what_the_corpus_does_not_pin() {
     assert_refused("Doc", "veto", 7, "whose close then failed or was refused");

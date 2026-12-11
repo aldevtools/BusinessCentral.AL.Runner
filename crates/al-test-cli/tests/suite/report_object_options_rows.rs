@@ -1,6 +1,6 @@
 //! al-runner issue 8250: a request page with SaveValues keeps what an OK confirmed in an "Object Options" row, so deleting the
 //! report's rows makes the next run show a blank field. Pinned by corpus tests/al-language/reports/
-//! ReportObjectOptionsSaveValues.al, in the shapes it measures; the others keep main's result or refuse.
+//! corpus:"OBO Object Options Tests", in the shapes it measures; the others keep main's result or refuse.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -413,7 +413,7 @@ fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
     }
 }
 
-/// The reporter's repro (issue 8250, BC 29 sandbox: both pass) and the cells of ReportObjectOptionsSaveValues.al.
+/// The reporter's repro (issue 8250, BC 29 sandbox: both pass) and the cells of corpus:"OBO Object Options Tests".
 #[test]
 fn issue_8250_saved_values_live_in_object_options_rows() {
     let o = run_tests(
@@ -592,7 +592,7 @@ fn issue_8250_saved_values_live_in_object_options_rows() {
     );
 }
 
-/// The shapes ReportObjectOptionsSaveValues.al does not measure: a Report.Run that would read a deleted row, a delete still pending under
+/// The shapes corpus:"OBO Object Options Tests" does not measure: a Report.Run that would read a deleted row, a delete still pending under
 /// AutoRollback, and a save the runtime keeps outside the rows (a SaveValues page with a non-Text field) whose report's
 /// rows AL changed after. A save outside the measured shapes without any later change to the rows keeps main's result.
 #[test]
@@ -729,8 +729,8 @@ fn issue_8250_option_data_edit_of_another_form_refuses() {
     assert_refused(&o, &["R1_EditChangesTheForm"]);
 }
 
-/// Issue 8250: only that Option Data holds the value is pinned (ReportObjectOptionsSaveValues.al:197), not its text, so every
-/// look at the Option Data the runtime wrote refuses: a read, and the edit of :294, which reads it first.
+/// Issue 8250: only that Option Data holds the value is pinned (corpus:"OBO Object Options Tests"/SavedRun_WritesOneRow), not its text, so every
+/// look at the Option Data the runtime wrote refuses: a read, and the edit of corpus:"OBO Object Options Tests"/EditOptionData_NextRunShowsTheEditedValue, which reads it first.
 #[test]
 fn issue_8250_option_data_read_refuses() {
     let o = run_tests(

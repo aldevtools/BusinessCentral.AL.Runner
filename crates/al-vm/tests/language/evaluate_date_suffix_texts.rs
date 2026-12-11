@@ -1,5 +1,5 @@
 //! Evaluate into a Date of a date text with a trailing D (al-runner issue 7363), of filter texts with an operator (issue 7364),
-//! and into a DateTime of a date-only text (issue 7384): corpus master format-evaluate/Y71EvaluateDashedDates.al (corpus PR 1247),
+//! and into a DateTime of a date-only text (issue 7384): corpus master corpus:"LT Y71 Evaluate Dashed Dates" (corpus PR 1247),
 //! Evaluate_Date_TrailingD_En, _De, Evaluate_Date_FilterOperatorTexts, _De, Evaluate_DateTime_DateOnlyText_En, _De and
 //! Evaluate_DateTime_DateAndTimeText_En.
 

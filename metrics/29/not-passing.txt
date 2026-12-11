@@ -1080,8 +1080,6 @@
 75114 Enqueued_3_AfterCommittedDelete
 75171 EmptyPart_CardOpenEdit_ConstField_OnAfterGetCurrRecordReadsRec
 75171 EmptyPart_CardOpenEdit_FieldOnly_OnAfterGetCurrRecordReadsRec
-75190 NMO_LinkedMinMax_Export
-75190 NMO_LinkedMin_Export
 75190 NMO_UnlinkedMin_Export
 75191 TSDC_Delete
 75191 TSDC_DeleteAll
@@ -2647,7 +2645,6 @@
 97733 Assign_Old_OtherVarClearsBlob_ThenCalcFields
 97733 Assign_ThenOutStreamWrite_ThenCalcFields
 97733 Control_OutStreamWrite_GetEmpty_ThenCalcFields
-97733 Control_OutStreamWrite_OldCalc_ThenCalcFields
 97733 FieldRefValueSet_ThenCalcField
 97764 Validate_IntoComp_Calc
 97764 Validate_IntoComp_Empty

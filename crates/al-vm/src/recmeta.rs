@@ -7,8 +7,7 @@
 //! runs of `pages/caption_runs.rs`) and refuses a read of the field's caption while its own
 //! expression is on the call stack (al-runner issue 8329). TransferFields: `transfer_fields` walks
 //! the target's fields; `transfer_field` decides a field declared ObsoleteState = Removed on either
-//! side (`removed_pair_measured`, assumptions `transferfields-removed-field`, corpus PR 1486, and
-//! `transferfields-removed-source`, corpus PR 1743) and
+//! side (the measured cells: `records/transfer_removed.rs`) and
 //! `move_field` moves a live field.
 
 use crate::Session;
@@ -16,6 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
+use crate::records::transfer_removed::{AppRel, Layout, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1682,7 +1682,12 @@ impl Session {
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
-        self.note_fields_from_other_record(rec, &mut r, crate::records::WholeWriter::TransferFields);
+        let write = crate::records::whole_write_cells::WholeWrite::TransferFields {
+            same_table: src_table == t.object as usize,
+            args: args.len(),
+            source_temporary: src.borrow().temporary,
+        };
+        self.note_fields_from_other_record(rec, &mut r, write);
         // The row version taken with the key is a copy of a field: the buffer neither read nor wrote that row, so the
         // Modify after a failed Insert keeps its raise (corpus PR 1523,
         // record/crud/TestRecordFailedInsertMovedKey.al:844 R8).
@@ -1723,12 +1728,12 @@ impl Session {
 
     /// The value TransferFields moves into field `dp` of the target from field `sp` of the source, or `None` when the field
     /// keeps its value. A field declared ObsoleteState = Removed on either side is no field of its table at run time (to
-    /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence,
-    /// Counts_AndExistence). For the cells `removed_pair_measured` names,
-    /// source and target fields of one app, the field keeps its value on the assumption
-    /// transferfields-removed-field (corpus PR 1486) or transferfields-removed-source (corpus PR 1743). Any other shape with a removed field keeps main's answer where that
-    /// answer cannot depend on the removed field (a skip, or a copy into a removed target field, which no reader sees) and
-    /// is refused where main would copy a removed source field or raise an error.
+    /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
+    /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
+    /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
+    /// (corpus PR 2026). Any other shape with a removed field keeps main's answer where that answer cannot depend on the
+    /// removed field (a skip, or a copy into a removed target field, which no reader sees) and is refused where main would
+    /// copy a removed source field or raise an error.
     fn transfer_field(
         &mut self,
         cx: &TransferCall<'_>,
@@ -1741,15 +1746,44 @@ impl Session {
             return self.move_field(cx, (dp, sp), updates);
         }
         let objects = &self.engine.program.objects;
-        let same_app = objects[t.object as usize].app == objects[from.object as usize].app
-            && self.field_app(t, dp) == self.field_app(from, sp);
+        let tables = (objects[t.object as usize].app, objects[from.object as usize].app);
+        let fields = (self.field_app(t, dp), self.field_app(from, sp));
+        let one_app = tables.0 == tables.1 && fields.0 == fields.1;
+        // Asked only for a cell that reads it: an answer that rests on an implied dependency flags the test (`app_graph.rs`).
+        let rel = |(target, source): (u32, u32)| {
+            if target == source {
+                AppRel::Same
+            } else if self
+                .engine
+                .events
+                .apps
+                .answer(|g| g.depends(target as usize, source as usize))
+            {
+                AppRel::TargetDependsOnSource
+            } else if self
+                .engine
+                .events
+                .apps
+                .answer(|g| g.depends(source as usize, target as usize))
+            {
+                AppRel::SourceDependsOnTarget
+            } else {
+                AppRel::Unrelated
+            }
+        };
+        let apps = TransferApps {
+            one: one_app,
+            table_apps: tables,
+            layout: &|| Layout {
+                tables: rel(tables),
+                fields: rel(fields),
+                target_own: fields.0 == tables.0,
+                source_own: fields.1 == tables.1,
+            },
+        };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        let app = objects[t.object as usize].app;
-        if let Some(entry) = same_app
-            .then(|| removed_pair_measured(removed, types, args, |e| closed_own_enum(objects, e, app)))
-            .flatten()
-        {
+        if let Some(entry) = removed_pair_measured(removed, types, args, apps, |e, app| enum_facts(objects, e, app)) {
             assume(entry);
             return Ok(None);
         }
@@ -2428,6 +2462,7 @@ impl Session {
                     own_read: Default::default(),
                     rolled_read: al_builtins::value::RolledRead(rolled_read),
                     probed_source: Default::default(),
+                    by_value_ref_source: Default::default(),
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),
@@ -2874,113 +2909,6 @@ struct TransferCall<'a> {
     init_pk: bool,
     /// The two tables belong to different apps.
     cross_app: bool,
-}
-
-/// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
-/// Removed (`(source removed, target removed)`), source and target fields of one app, or `None` for a cell no probe
-/// measured. Each cell is the type pair (with its Code lengths, Option members or Enum) and its SkipFieldsNotMatchingType
-/// and InitPrimaryKeyFields, as measured, identical on BC 27.5, 28.5 and 29.0: nothing raises and the field keeps its value.
-fn removed_pair_measured(
-    removed: (bool, bool),
-    (from, to): (&RtType, &RtType),
-    args: (bool, bool),
-    measured_enum: impl Fn(u32) -> bool,
-) -> Option<Assumption> {
-    if removed_pair_pr1486(removed, from, to, args) {
-        Some(Assumption::TransferFieldsRemovedField)
-    } else if removed == (true, false) && removed_source_pr1743(from, to, args, measured_enum) {
-        Some(Assumption::TransferFieldsRemovedSource)
-    } else {
-        None
-    }
-}
-
-/// The cells corpus PR 1486 measured (record/TransferFieldsRemovedField.al on corpus master d66ff75b).
-fn removed_pair_pr1486(
-    (source_removed, target_removed): (bool, bool),
-    from: &RtType,
-    to: &RtType,
-    (skip, init_pk): (bool, bool),
-) -> bool {
-    use RtType as T;
-    match (source_removed, target_removed) {
-        // A removed target field: Boolean into Code[5], any Skip, InitPk true (:428, :468) and false (:448, :488), two table
-        // extension fields :870-891; Integer into Integer, Skip false, InitPk true (:508) and false (:528); Text into Integer,
-        // InitPk true, Skip false and true (:548, :568); Code[20] into Code[5], InitPk true, a value that fits and one too
-        // long (:588, :608, :629).
-        (false, true) => matches!(
-            (from, to, skip, init_pk),
-            (T::Boolean, T::Code(Some(5)), _, _)
-                | (T::Integer, T::Integer, false, _)
-                | (T::Text(_), T::Integer, _, true)
-                | (T::Code(Some(20)), T::Code(Some(5)), _, true)
-        ),
-        // Both removed: Boolean into Code[5], InitPk true (:650, :670, :690).
-        (true, true) => matches!((from, to, init_pk), (T::Boolean, T::Code(Some(5)), true)),
-        // A removed source field: Boolean into a live Integer, InitPk true, or false with Skip true (:710, :733, :756);
-        // Integer into a live Integer, InitPk true (:779, :802).
-        (true, false) => matches!(
-            (from, to, skip, init_pk),
-            (T::Boolean, T::Integer, _, true)
-                | (T::Boolean, T::Integer, true, false)
-                | (T::Integer, T::Integer, _, true)
-        ),
-        (false, false) => false,
-    }
-}
-
-/// The cells corpus PR 1743 measured with a removed source field and a live target field
-/// (record/TransferFieldsRemovedOption.al, assumption transferfields-removed-source). `(Skip, InitPk)` as measured:
-/// default (false, true), InitPk false (false, false), Skip (true, true), both (true, false).
-fn removed_source_pr1743(
-    from: &RtType,
-    to: &RtType,
-    (skip, init_pk): (bool, bool),
-    measured_enum: impl Fn(u32) -> bool,
-) -> bool {
-    use RtType as T;
-    let args = (skip, init_pk);
-    match (from, to) {
-        // The same members: every form (:347, :374, :401, :428, :455, :482).
-        (T::Option(a), T::Option(b)) if a[..] == b[..] => true,
-        // The source's members and one more: default, InitPk false, both (:509, :533, :557).
-        (T::Option(a), T::Option(b)) if b.len() == a.len() + 1 && b[..a.len()] == a[..] => {
-            matches!(args, (false, true) | (false, false) | (true, false))
-        }
-        // As many members, the first the same and every other of a name the source lacks (`None,Alpha,Beta` into
-        // `None,Red,Blue`): default, InitPk false (:820, :844).
-        (T::Option(a), T::Option(b)) if b.len() == a.len() && a.first() == b.first() && new_names(a, &b[1..]) => {
-            matches!(args, (false, true) | (false, false))
-        }
-        // Into a Code[10]: default, InitPk false, both (:868, :892, :916).
-        (T::Option(_), T::Code(Some(10))) => matches!(args, (false, true) | (false, false) | (true, false)),
-        // The same Enum, as the probe's (`closed_own_enum`): every form (next to the Option, :347, :374, :401, :428;
-        // alone, :766, :793).
-        (T::Enum(a), T::Enum(b)) => a == b && measured_enum(*a),
-        // Integer into Integer (:581) and Boolean into Integer (:605), InitPk false.
-        (T::Integer | T::Boolean, T::Integer) => args == (false, false),
-        _ => false,
-    }
-}
-
-/// Whether each of `names` matches no member of `members` (names compare without case).
-fn new_names(members: &[String], names: &[String]) -> bool {
-    names
-        .iter()
-        .all(|n| members.iter().filter(|m| m.eq_ignore_ascii_case(n)).count() == 0)
-}
-
-/// The enum facts of PR 1743's "TFO Kind" (TransferFieldsRemovedOption.al:16-18): declared `Extensible = false`, of the
-/// tables' app `app`, and no enumextension of the run extends it.
-fn closed_own_enum(objects: &al_ir::Objects, e: u32, app: u32) -> bool {
-    let head = &objects.heads()[e as usize];
-    let extensible = head
-        .properties
-        .iter()
-        .find(|(n, _)| n.eq_ignore_ascii_case("Extensible"));
-    extensible.map(|(_, v)| v.trim().to_ascii_lowercase()) == Some("false".into())
-        && head.app == app
-        && !objects.enum_extended(e as usize)
 }
 
 /// The error of an Option key value `v` that is no member: `'<v>' is not an option. The existing options are: <captions>`

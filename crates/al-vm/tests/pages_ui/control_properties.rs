@@ -53,14 +53,14 @@ codeunit 69992 C
 }
 "#;
 
-/// testpage/CdTestPageLeads.al:93-95 (Item49_LockCard_OpenView): the page and its Rec controls read No,
+/// corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenView (Item49_LockCard_OpenView): the page and its Rec controls read No,
 /// a page-variable control stays editable.
 #[test]
 fn editable_false_in_on_open_page_of_a_view_card_leaves_a_variable_control_editable() {
     assert_eq!(text(al_testkit::run_in(LOCK, "C", "View")), "No No Yes");
 }
 
-/// testpage/CdTestPageLeads.al:117-118 (Item49_LockCard_OpenNew): the page reads Yes, a Rec control No.
+/// corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenNew (Item49_LockCard_OpenNew): the page reads Yes, a Rec control No.
 #[test]
 fn editable_false_in_on_open_page_of_a_new_card_keeps_the_page_editable_and_locks_rec_controls() {
     assert_eq!(text(al_testkit::run_in(LOCK, "C", "New")), "Yes No");
@@ -75,7 +75,7 @@ fn a_variable_control_of_a_new_card_after_editable_false_is_refused() {
     }
 }
 
-/// testpage/TestPageControlEditableRoutes.al:553 (CurrPageEditableFalse_OpenEdit): everything reads No.
+/// corpus:"CER Tests"/CurrPageEditableFalse_OpenEdit (CurrPageEditableFalse_OpenEdit): everything reads No.
 #[test]
 fn editable_false_in_on_open_page_of_an_edit_card_locks_every_control() {
     assert_eq!(text(al_testkit::run_in(LOCK, "C", "Edit")), "No No No");
@@ -131,7 +131,7 @@ codeunit 69995 C
 }
 "#;
 
-/// testpage/CdTestPageLeads.al:251-253 (Item51_VisibleVariables_ActionWithoutUpdate): a field keeps its
+/// corpus:"LT CD TestPage Leads"/Item51_VisibleVariables_ActionWithoutUpdate (Item51_VisibleVariables_ActionWithoutUpdate): a field keeps its
 /// open-time Visible, a group and an action follow the variable.
 #[test]
 fn an_action_visible_variable_follows_an_action_that_changed_it() {
@@ -141,7 +141,7 @@ fn an_action_visible_variable_follows_an_action_that_changed_it() {
     );
 }
 
-/// testpage/CdTestPageLeads.al:267 (Item51_VisibleVariables_ActionWithUpdate).
+/// corpus:"LT CD TestPage Leads"/Item51_VisibleVariables_ActionWithUpdate (Item51_VisibleVariables_ActionWithUpdate).
 #[test]
 fn an_action_visible_variable_follows_an_action_that_updated_the_page() {
     assert_eq!(text(al_testkit::run_in(VIS, "C", "Update")), "Yes No No");
@@ -201,7 +201,7 @@ codeunit 69989 C
 }
 "#;
 
-/// testpage/CcPageLeads.al:722-723 (FlowField_VisibleFalse_OnOpenView): a card opened for viewing does not
+/// corpus:"LT CC Page Leads"/FlowField_VisibleFalse_OnOpenView (FlowField_VisibleFalse_OnOpenView): a card opened for viewing does not
 /// calculate a FlowField whose control says `Visible = false`.
 #[test]
 fn a_view_card_does_not_calculate_a_hidden_flowfield() {
@@ -209,7 +209,7 @@ fn a_view_card_does_not_calculate_a_hidden_flowfield() {
 }
 
 /// Whether another open mode calculates it is not pinned (docs/probes-needed.md); it keeps calculating it, as before
-/// (kept for testpage/TestPartSubPageViewPrecompiled.al:104).
+/// (kept for corpus:"SPVP Tests"/PrecompiledHostPartSubPageViewSortsTheRows).
 #[test]
 fn an_edit_card_still_calculates_a_hidden_flowfield() {
     assert_eq!(text(al_testkit::run_in(FLOW, "C", "Edit")), "shown=5 hidden=5;");
@@ -234,8 +234,8 @@ codeunit 69988 C
 }
 "#;
 
-/// testpage/N582TestPageEdges.al:400 (BR_Editable_FlowFilterControl): an unset Decimal FlowFilter control shows nothing;
-/// :428 (BR_SetValue_FlowFilterControl) after SetValue('7') it shows 7.00.
+/// corpus:"LT N582 Test Page Edges"/BR_Editable_FlowFilterControl (BR_Editable_FlowFilterControl): an unset Decimal FlowFilter control shows nothing;
+/// corpus:"LT N582 Test Page Edges"/BR_SetValue_FlowFilterControl (BR_SetValue_FlowFilterControl) after SetValue('7') it shows 7.00.
 #[test]
 fn an_unset_decimal_flowfilter_control_shows_nothing() {
     assert_eq!(text(al_testkit::run_in(FILTER, "C", "FilterText")), "[][7.00]");
@@ -273,7 +273,7 @@ fn refused(prop: &str) -> String {
     }
 }
 
-/// testpage/CcPageLeads.al:764 and :846 and :880: BC compiles these control expressions when the page opens
+/// corpus:"LT CC Page Leads"/Expr_RecordReturningProcedure_Editable, corpus:"LT CC Page Leads"/Expr_DateEqualsZeroDate_Editable, corpus:"LT CC Page Leads"/Expr_GlobalRecord_ActionEnabled: BC compiles these control expressions when the page opens
 /// and fails there. Neither the grammar nor the error index rule is pinned beyond these cases, so the page is refused.
 #[test]
 fn control_expressions_bc_fails_to_compile_are_refused() {
@@ -324,7 +324,7 @@ codeunit 69988 C
     )
 }
 
-/// testpage/CcPageLeads.al:1051 (VisibleExpr_V1): an Enum value through an Enum field of a global Record runs on the
+/// corpus:"LT CC Page Leads"/VisibleExpr_V1_MemberEnumValue (VisibleExpr_V1): an Enum value through an Enum field of a global Record runs on the
 /// page's own control with no assumption. On a control an extension adds, through the extension's own global, it runs
 /// too but marks `control-expr-member-enum-in-extension` (al-runner issue 6924; not pinned).
 #[test]
@@ -414,7 +414,7 @@ fn run_on(bc: &str, src: &str) -> Result<Value, Signal> {
     s.call(oi, ri, inst, vec![]).map(|(v, _)| v)
 }
 
-/// testpage/CcPageLeads.al:801-808 (Expr_BigIntegerLiteral_Enabled): BC 27 fails to compile `0L <> Rec.Big`
+/// corpus:"LT CC Page Leads"/Expr_BigIntegerLiteral_Enabled (Expr_BigIntegerLiteral_Enabled): BC 27 fails to compile `0L <> Rec.Big`
 /// when the page opens (refused: the error's index rule is not pinned); BC 28 and 29 run it.
 #[test]
 fn a_big_integer_literal_in_a_control_expression_is_refused_on_bc_27_only() {
@@ -448,7 +448,7 @@ codeunit 69972 C
 "#;
 
 /// CurrPage.Editable() read from page code on an OpenNew page after CurrPage.Editable(false): not pinned
-/// (CdTestPageLeads.al:117 pins TestPage.Editable() only), refused.
+/// (corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenNew pins TestPage.Editable() only), refused.
 #[test]
 fn curr_page_editable_read_on_a_new_page_after_editable_false_is_refused() {
     match al_testkit::run_in(READ_LOCK, "C", "New") {
@@ -474,7 +474,7 @@ codeunit 69975 C
 }
 "#;
 
-/// A Decimal FlowFilter control given an explicit zero: only the unset field is pinned (N582TestPageEdges.al:400), refused.
+/// A Decimal FlowFilter control given an explicit zero: only the unset field is pinned (corpus:"LT N582 Test Page Edges"/BR_Editable_FlowFilterControl), refused.
 #[test]
 fn a_decimal_flowfilter_control_set_to_zero_is_refused() {
     match al_testkit::run_in(FILTER_ZERO, "C", "Zero") {

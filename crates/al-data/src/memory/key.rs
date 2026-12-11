@@ -24,7 +24,7 @@ pub(super) struct Key(pub(super) Vec<Value>, PkStorage);
 
 impl Key {
     /// The key of the primary key values `pk` of table `t`. Values of Code fields the database stores as a number order
-    /// by number (Y82PkTests.al `PkInt_NumericOrder`).
+    /// by number (corpus:"LT Y82 Pk Tests" `PkInt_NumericOrder`).
     pub(super) fn of(t: &TableDef, pk: Vec<Value>) -> Key {
         Key(pk, crate::code_storage::pk_storage(t))
     }

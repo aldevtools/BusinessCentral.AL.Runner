@@ -1,5 +1,5 @@
 //! The blank-captioned Enum member typed on the rows of a list (`blank_enum_rows.rs`, al-runner issue 7380). The pinned shapes
-//! run; each neighbor flips one pinned fact of pages/enum-setvalue-blank/EnumBlankCaptionListRows.al and keeps main's refusal.
+//! run; each neighbor flips one pinned fact of corpus:"ENB Enum Blank List Tests" and keeps main's refusal.
 
 use al_testkit::outcomes_in;
 

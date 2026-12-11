@@ -1,6 +1,6 @@
 //! A page procedure that calls the bare `RunModal()` runs the page instance it belongs to modally, after the bare `Caption`
 //! and `LookupMode(true)`; the ModalPageHandler picks the first row and OK answers `Action::LookupOK` (corpus
-//! ui-handlers/WbBareRunModal.al:35-43 and :49-71, PageProcedureRunsItselfModal, corpus branch al-runtime-rs-staging-wb
+//! corpus:page:"LT WB PS Templates"/Lookup, corpus:"LT WB PS Tests"/PageProcedureRunsItselfModal, corpus:"LT WB PS Tests"/PickFirstHandler, PageProcedureRunsItselfModal, corpus branch al-runtime-rs-staging-wb
 //! at a07787b2, not yet on master; al-runner issue 6283).
 
 use al_testkit::outcomes_in;

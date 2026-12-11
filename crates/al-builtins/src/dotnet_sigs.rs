@@ -174,6 +174,8 @@ pub const VSCODE_REQUEST_HELPER: &str = "Microsoft.Dynamics.Nav.Runtime.VSCodeRe
 pub const AL_SEARCH: &str = "Microsoft.Dynamics.Nav.DataSearch.AL.ALSearch";
 /// The server class behind System Application's "Type Helper".NewLine (al-vm `dotnet/system_environment.rs`).
 pub const SYSTEM_ENVIRONMENT: &str = "Microsoft.Dynamics.Nav.SystemEnvironment.SystemEnvironment";
+/// The server class behind Base Application's "Image Handler Management" (al-vm `dotnet/image_handler.rs`).
+pub const IMAGE_HANDLER: &str = "Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler";
 
 pub const SIGS: &[(&str, &str, Ret)] = &[
     (GRAPH_QUERY, "GraphQuery", Ret::Object),
@@ -376,6 +378,10 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     (SYSTEM_ENVIRONMENT, "NewLine", Ret::Text),
     (SYSTEM_ENVIRONMENT, "ToString", Ret::Text),
     (SYSTEM_ENVIRONMENT, "Equals", Ret::Boolean),
+    (IMAGE_HANDLER, "ImageHandler", Ret::Object),
+    (IMAGE_HANDLER, "Width", Ret::Integer),
+    (IMAGE_HANDLER, "Height", Ret::Integer),
+    (IMAGE_HANDLER, "ResizeImage", Ret::Object),
 ];
 
 /// The declared result of `member` on `clr_type`, if the runtime provides that member.

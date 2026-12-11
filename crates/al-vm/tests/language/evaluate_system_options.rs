@@ -37,7 +37,7 @@ fn statement(ty: &str, start: &str, text: &str) -> String {
 
 #[test]
 fn object_type_reads_names_prefixes_and_ordinals_with_the_members_al_cannot_name() {
-    // SoEvaluateSystemOptions.al:64 Names, :88 NameForms, :114 Numbers.
+    // corpus:"LT SO Eval ObjectType"/Names Names, corpus:"LT SO Eval ObjectType"/NameForms NameForms, corpus:"LT SO Eval ObjectType"/Numbers Numbers.
     assert_eq!(
         evals(
             "ObjectType",
@@ -196,7 +196,7 @@ fn the_statement_form_raises_the_list_of_every_member() {
 
 #[test]
 fn web_service_action_result_codes_read_their_http_numbers() {
-    // SoEvaluateSystemOptionsHidden.al:1519 HttpNumbers and :1538 HttpNumberForms: 200, 201 and 204 read with a plus sign,
+    // corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_HttpNumbers HttpNumbers and corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_HttpNumberForms HttpNumberForms: 200, 201 and 204 read with a plus sign,
     // blanks, a leading zero or a TAB; the numbers between and around them, a decimal point and a minus are rejected.
     assert_eq!(
         evals(
@@ -215,8 +215,8 @@ fn web_service_action_result_codes_read_their_http_numbers() {
 
 #[test]
 fn the_names_of_members_al_cannot_name_are_read_in_any_case_and_as_a_prefix() {
-    // SoEvaluateSystemOptionsHidden.al:120 ObjectType_UnnamableNames1, :144 (Enum), :640-806 (ReportFormat), :1286
-    // (ExecutionContext), :1722 (FieldClass, BC 28 and later; a context with no target has every gate).
+    // corpus:"LT SO Eval Hidden Members"/ObjectType_UnnamableNames1 ObjectType_UnnamableNames1, corpus:"LT SO Eval Hidden Members"/ObjectType_UnnamableNames2 (Enum), corpus:"LT SO Eval Hidden Members"/ReportFormat_StatementBlanksNumber, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames1, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames2, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames3, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames4, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames5, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames6, corpus:"LT SO Eval Hidden Members"/ReportFormat_UnnamableNames7 (ReportFormat), corpus:"LT SO Eval Hidden Members"/ExecutionContext_UnnamableNames1
+    // (ExecutionContext), corpus:"LT SO Eval Hidden Members"/FieldClass_UnnamableNames1 (FieldClass, BC 28 and later; a context with no target has every gate).
     assert_eq!(
         evals(
             "ObjectType",
@@ -248,7 +248,7 @@ fn the_names_of_members_al_cannot_name_are_read_in_any_case_and_as_a_prefix() {
 
 #[test]
 fn a_rejected_text_with_blanks_around_it_names_the_text_without_them() {
-    // SoEvaluateSystemOptionsHidden.al:68 ObjectType_StatementBlanksText, :96 _StatementBlanksNumber (all 14 types alike).
+    // corpus:"LT SO Eval Hidden Members"/ObjectType_StatementBlanksText ObjectType_StatementBlanksText, corpus:"LT SO Eval Hidden Members"/ObjectType_StatementBlanksNumber _StatementBlanksNumber (all 14 types alike).
     for text in [" zzz", "zzz ", " zzz ", "\tzzz", "zzz\t"] {
         assert_eq!(
             statement("Verbosity", "Verbose", text),
@@ -264,7 +264,7 @@ fn a_rejected_text_with_blanks_around_it_names_the_text_without_them() {
 
 #[test]
 fn web_service_action_result_code_updated_formats_as_get() {
-    // SoEvaluateSystemOptionsHidden.al:1576 WebServiceActionResultCode_FormatOfMembers `Updated` `Get/Get/200/200`.
+    // corpus:"LT SO Eval Hidden Members"/WebServiceActionResultCode_FormatOfMembers WebServiceActionResultCode_FormatOfMembers `Updated` `Get/Get/200/200`.
     let src = "codeunit 50100 C { procedure F(): Text var V: WebServiceActionResultCode; begin V := WebServiceActionResultCode::Updated; \
                exit(Format(V) + '/' + Format(V, 0, 1) + '/' + Format(V, 0, 2) + '/' + Format(V, 0, 9)); end; }";
     assert_eq!(run(src), "Get/Get/200/200");

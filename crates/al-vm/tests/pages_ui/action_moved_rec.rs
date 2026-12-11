@@ -1,8 +1,8 @@
 //! An action that puts another row (another primary key) into Rec: the client saves nothing (no OnModifyRecord, no OnModify, not
 //! after the action, not on Next, not on Close), reads the list again and shows the other row with its stored values; xRec of the
 //! next OnAfterGetCurrRecord is the row shown before. CurrPage.Close() in that action puts the shown row back into Rec.
-//! Pinned by testpage/PnGRefresh.al:387 QL_RecAssign_OtherChanged_ThenClose, :416 _OtherChangedUpdate_ThenClose,
-//! :445 _TempChanged_ThenClose, :532 _OtherChanged_StaysOpen_Next, :608 _OtherChanged_CloseInAction (corpus bump 42).
+//! Pinned by corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose QL_RecAssign_OtherChanged_ThenClose, corpus:"LT PnG Refresh"/QL_RecAssign_OtherChangedUpdate_ThenClose _OtherChangedUpdate_ThenClose,
+//! corpus:"LT PnG Refresh"/QL_RecAssign_TempChanged_ThenClose _TempChanged_ThenClose, corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_StaysOpen_Next _OtherChanged_StaysOpen_Next, corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction _OtherChanged_CloseInAction (corpus bump 42).
 //! Tests-ERM 134918 CustApplyAndPostPaymentInv: Apply Customer Entries' Post Application sets `Rec := TempApplyingCustLedgEntry`.
 
 const SRC: &str = r#"
@@ -172,9 +172,9 @@ fn an_action_that_changes_the_shown_row_reads_it_first_then_saves_it_then_reads_
     );
 }
 
-// The same list with OnQueryClosePage and OnClosePage (corpus bump 44, testpage/PnGRefresh.al:865
-// QN_CloseQ_Sheet_OtherChanged_CloseInAction, :931 _OwnRowChanged_CloseInAction, :953 _NoChange_CloseInAction, and the List page at
-// :1026, :1048, :1070): CurrPage.Close() reads the shown row back first, then the close triggers see it as Rec and xRec; nothing is
+// The same list with OnQueryClosePage and OnClosePage (corpus bump 44, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction
+// QN_CloseQ_Sheet_OtherChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OwnRowChanged_CloseInAction _OwnRowChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_NoChange_CloseInAction _NoChange_CloseInAction, and the List page at
+// corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OwnRowChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_NoChange_CloseInAction): CurrPage.Close() reads the shown row back first, then the close triggers see it as Rec and xRec; nothing is
 // stored; one more OnAfterGetRecord follows the action.
 const CLOSE_SRC: &str = r#"
 table 51494 "MC Row"

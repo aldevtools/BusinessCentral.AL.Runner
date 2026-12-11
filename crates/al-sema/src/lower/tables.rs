@@ -26,8 +26,8 @@ impl Lowerer<'_> {
     }
 
     /// The arms of a field whose relation a table extension's `modify` extended: the base's arms, then the extension's
-    /// (table-objects/extensions/TestTableExtFieldTableRelation.al:241-298). Pinned when every relation is one unconditional arm
-    /// (the first decides, :241-268) or every arm has a condition (:270-298). Any other combination is not understood
+    /// (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Pinned when every relation is one unconditional arm
+    /// (the first decides, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable) or every arm has a condition (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Any other combination is not understood
     /// (no arms), so validating the field is refused.
     fn joined_relation_arms(
         &self,
@@ -51,7 +51,7 @@ impl Lowerer<'_> {
     }
 
     /// The table numbers of an arm condition `const(Database::"X")` or `filter(Database::A | Database::B)` on an Integer field,
-    /// joined by `|` (al-runner issue 7365; record/table-relation/RelationIfDatabaseConst.al: an own table and one of another app,
+    /// joined by `|` (al-runner issue 7365; corpus:"REC IfDb Tests": an own table and one of another app,
     /// an if / else if chain, a plain else, the table form without a field, a where() beside it). `None` for any other text or
     /// field type.
     fn database_condition_text(&self, file: usize, raw: &str, ty: &Ty) -> Option<String> {
@@ -65,9 +65,9 @@ impl Lowerer<'_> {
     }
 
     /// The filter text of a where() value written with `::`. `Database::"X"` / `Report::"X"` etc. is the object's id, as for a
-    /// CalcFormula const (corpus record/CdcOwner.Table.al:67,79); `"Enum"::Member` on a field of that enum names the member as
+    /// CalcFormula const (corpus:table:"CDC Owner"); `"Enum"::Member` on a field of that enum names the member as
     /// `const(Member)` does; `filter(A | B)` of such terms is each term joined by `|` (al-runner issue 6999,
-    /// record/table-relation/RelationWhereQualifiedConst.al). `None` for any other text, so the where() is not understood.
+    /// corpus:"LT R6 Rel Qualified Const"). `None` for any other text, so the where() is not understood.
     fn where_qualified_text(&self, file: usize, text: &str, ty: &Ty) -> Option<String> {
         let terms: Vec<&str> = text.split('|').collect();
         let mut out = Vec::with_capacity(terms.len());
@@ -134,7 +134,7 @@ impl Lowerer<'_> {
                 let raw_text = a.condition_raw.get(k).map(String::as_str).unwrap_or_default();
                 let table_numbers = self.database_condition_text(file, raw_text, &own.fields[pos].ty);
                 if a.filter_conditions.get(k).copied().unwrap_or(false) {
-                    // `filter(Database::A | Database::B)` on an Integer field: the table numbers (RelationIfDatabaseConst.al:69).
+                    // `filter(Database::A | Database::B)` on an Integer field: the table numbers (corpus:table:"REC IfDb Line").
                     if let Some(numbers) = table_numbers {
                         conditions.push(ir::RelationCond {
                             field: pos,
@@ -147,7 +147,7 @@ impl Lowerer<'_> {
                     // The filter text as written; AL quotes an identifier with `"`, the filter grammar with `'`.
                     let raw = raw_text.to_string();
                     // `filter(Type::Parent)`, one member qualified with the condition's own field, is `filter(Parent)`
-                    // (record/table-relation/Y65RenameConstRelation.al RefFilter).
+                    // (corpus:"LT Y65 Rename Const Relation" RefFilter).
                     let raw = match field_qualified_member(&raw, name) {
                         // A member that is not a plain name keeps its AL quotes, which the next step turns into filter quotes.
                         Some(member) if member.chars().all(|c| c.is_alphanumeric() || c == '_') => member,
@@ -164,7 +164,7 @@ impl Lowerer<'_> {
                     continue;
                 }
                 // `const(" ")` on an Option names its blank member, pinned for a blank FIRST member (OptionMembers = " ",A:
-                // record/table-relation/TableRelationArms.al, the arm of the blank member and of A). A blank member
+                // corpus:"LT TR Arms", the arm of the blank member and of A). A blank member
                 // elsewhere is not pinned: the relation is not understood.
                 if let Ty::Option(members) = &own.fields[pos].ty {
                     if value.trim().trim_matches('"').trim().is_empty()
@@ -174,12 +174,12 @@ impl Lowerer<'_> {
                     }
                 }
                 // `const("Enum"::Value)` on an Enum field of that enum names the member as `const(Value)` does
-                // (record/table-relation/ScEnumConstRelation.al:52-53, :101-140). Another enum is not pinned.
+                // (corpus:table:"LT SC Rel Host", corpus:"LT SC Enum Const Relation"/Validate_FirstBranch_StandardIsA, corpus:"LT SC Enum Const Relation"/Validate_SecondBranch_StandardNotA_KindIsB, corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies). Another enum is not pinned.
                 let raw = a.condition_raw.get(k).map(String::as_str).unwrap_or_default();
                 let qualified = match (&own.fields[pos].ty, raw.split_once("::")) {
                     // `const(Type::Parent)` on an Enum field and `const(Kind::Parent)` on an Option field, the member qualified with
                     // the condition's own field, name the member as `const(Parent)` does (record/table-relation/
-                    // Y65RenameConstRelation.al RefQualified, RefOptionQualified).
+                    // corpus:"LT Y65 Rename Const Relation" RefQualified, RefOptionQualified).
                     (Ty::Enum(_) | Ty::Option(_), Some(_)) if field_qualified_member(raw, name).is_some() => {
                         field_qualified_member(raw, name)
                     }
@@ -203,7 +203,7 @@ impl Lowerer<'_> {
                     }
                     _ => None,
                 };
-                // `const(Database::"X")` on an Integer field is the table's number (RelationIfDatabaseConst.al:60, :79, :84, :89).
+                // `const(Database::"X")` on an Integer field is the table's number (corpus:table:"REC IfDb Line").
                 let value = match (&table_numbers, raw_text.contains('|')) {
                     (Some(number), false) => number.as_str(),
                     _ => qualified.as_deref().unwrap_or(value),
@@ -235,7 +235,7 @@ impl Lowerer<'_> {
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes
-            // the field as id 0): corpus record/TestCalcFormulaSystemFieldsTests.Codeunit.al:229-260.
+            // the field as id 0): corpus:"CFSF Tests"/Record_Validate_TableRelationOntoSystemRowVersion.
             let field = match (table, field) {
                 (Some(t), Some(p)) if self.members[t].fields[p].id == 2_000_000_005 => None,
                 (_, f) => f,
@@ -248,10 +248,10 @@ impl Lowerer<'_> {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
-                            // CalcFormula const (corpus record/CdcOwner.Table.al:67,79).
+                            // CalcFormula const (corpus:table:"CDC Owner").
                             // `filter(0D)` and `filter(<> 0D)` on a Date field select the empty date or the others, as `''` and `<>''`
-                            // do (al-runner issue 7459; record/table-relation/RelationWhereEmptyValueFilter.al:232-239). `const(0D)`
-                            // raises an Evaluate error on BC (:252-255): not built, it stays refused.
+                            // do (al-runner issue 7459; corpus:"REC WhEmpty Tests"/WhereDate_OtherEmptyForms_RecordValidate). `const(0D)`
+                            // raises an Evaluate error on BC (corpus:"REC WhEmpty Tests"/WhereDate_ConstAndTwoConditions_RecordValidate): not built, it stays refused.
                             let zero_date = date && *filter && text.trim() == "0D";
                             let not_zero_date =
                                 date && *filter && text.trim().strip_prefix("<>").is_some_and(|r| r.trim() == "0D");
@@ -264,12 +264,12 @@ impl Lowerer<'_> {
                             } else if text.contains('"') {
                                 // `filter(Inventory | "Non-Inventory")`: AL quotes an identifier with `"`,
                                 // the filter grammar with `'` (corpus
-                                // record/TestCalcFormulaQuotedFilterTests.Codeunit.al:9 pins it for a
+                                // the file header of corpus:"CFQ Quoted Filter Tests" pins it for a
                                 // CalcFormula filter; docs/probes-needed.md for the TableRelation).
                                 rewrite_quotes(text)
                             } else if text.is_empty() {
                                 // `const('')` / `filter('')` select the blank value (corpus record/table-relation/
-                                // RelationWhereEmptyTerm.al:Relation_ErrorTextOfFailedValidate, CalcFormula_CountWhereEmptyTerms).
+                                // corpus:"LT Relation Where Empty"/Relation_ErrorTextOfFailedValidate, CalcFormula_CountWhereEmptyTerms).
                                 "''".to_string()
                             } else if !text.is_empty() && text.trim().is_empty() {
                                 // `filter(" ")` / `const(" ")` name the member or value of one blank; the unquoted text would be an
@@ -289,12 +289,12 @@ impl Lowerer<'_> {
                         // `filter('''''')` is `''` (the empty value) and `filter('=''''')` is `=''` (equal to the empty value),
                         // each read as a SetFilter text on the related field's type: Date, Time, DateTime, Code, Text, Duration
                         // and DateFormula select the empty value or the others, Integer, Decimal, Guid and Option raise the filter
-                        // error of that type (al-runner issue 7459; record/table-relation/RelationWhereEmptyValueFilter.al:47-79,
-                        // :203-214, :278-473, :488-494). `filter('<>''')` raises InvalidFilterExpression on BC and every other
+                        // error of that type (al-runner issue 7459; corpus:table:"REC WhEmpty Response",
+                        // corpus:"REC WhEmpty Tests"/WhereDate_EmptyQuotesFilter_RecordValidate, corpus:"REC WhEmpty Tests", corpus:"REC WhEmpty Tests"/WhereOpt_EmptyQuotesFilter_FieldRefValidate). `filter('<>''')` raises InvalidFilterExpression on BC and every other
                         // content is not measured, so both stay refused (al-runner issue 6924;
                         // record/table-relation/TableRelationQuotes.al:1188-1189 conditional arm, :1203-1204 extension and
-                        // own field, :1225 `''`, :1221 `<>'''`; objects TableRelationExtFieldFilter.Objects.al:57-66).
-                        // `=''` is built only on the types RelationWhereEmptyValueFilter.al:47-79 pins it for; on any other type
+                        // own field, :1225 `''`, :1221 `<>'''`; objects corpus:table:"LT TRX Src").
+                        // `=''` is built only on the types corpus:table:"REC WhEmpty Response" pins it for; on any other type
                         // (Enum, an Option with a blank first member, RecordId, ...) it stays refused.
                         crate::relation::ParsedWhere::QuotedFilter { related, text }
                             if matches!(text.as_str(), "<>''" | "''" | "=''") =>
@@ -329,8 +329,8 @@ impl Lowerer<'_> {
             // A filter text with an AL-quoted identifier read as a filter text. Pinned for an Enum or Option field of the
             // related table when the text is members joined by `|`, a quoted one alone, or `<>` and a quoted one
             // (record/table-relation/TableRelationQuotes.al:41-46, :126-207; misc/lt-probes-needed-6/
-            // PnF03RelationQuotedFilter.al:40-48; queries/joins-links/RelQuotedOption.al:27,
-            // RelQuotedEnum.al:36, :235), and the ranges and `&` forms of `quoted_relation_text_pinned`
+            // corpus:table:"LT PnF Rel Source"; corpus:table:"LT P100 Rel Op",
+            // corpus:table:"LT P100 Rel En", corpus:table:"LT BN3 Rel En2"), and the ranges and `&` forms of `quoted_relation_text_pinned`
             // (TableRelationQuotes.al:279-397). Any other form stays under the assumption.
             let quoted = a.wheres.iter().flatten().any(|w| {
                 matches!(w, crate::relation::ParsedWhere::Value { related, text, .. }
@@ -393,10 +393,10 @@ impl Lowerer<'_> {
                 let is_filter = a.filter_conditions.get(k).copied().unwrap_or(false);
                 filters.push(is_filter);
                 // The value the table lists: the ordinal of an option member, the ordinals of an alternative
-                // `A | B` of members joined by `|` (session-system/PWPlatformTables.al:109-123). Any other
+                // `A | B` of members joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition). Any other
                 // shape of a filter is not pinned.
                 // An enum field's members are its values' names when every value is its position, as the
-                // ordinals of an option (json/PnE09Platform.al:122, :125: `filter(Alpha | Beta)`
+                // ordinals of an option (corpus:"LT PnE Platform Probes"/TableRelations_FilterConditions: `filter(Alpha | Beta)`
                 // is `0|1`, `const(Beta)` is `1`). An enum whose values are not its positions is not pinned.
                 let enum_members: Option<Vec<String>> = match &own.fields[pos].ty {
                     Ty::Enum(name) => {
@@ -430,7 +430,7 @@ impl Lowerer<'_> {
                 };
                 values.push(if is_filter && members.is_some() {
                     // Members by ordinal, with the alternatives `|` and ranges `..` kept: `A .. B` is `0..1`
-                    // (metadata/W6TableRelations.al:Relations_ConditionOnTheSourceField, BC 27.5 and 29.0).
+                    // (corpus:"W6 Table Relations Meta"/Relations_ConditionOnTheSourceField, BC 27.5 and 29.0).
                     text.split('|')
                         .map(|alt| {
                             alt.split("..")
@@ -444,7 +444,7 @@ impl Lowerer<'_> {
                     // A filter on a field that is no option shows its text as written, without the quotes of a
                     // quoted literal: `filter('X|Y')` is `X|Y`, `filter('<>X')` is `<>X`.
                     // Alternatives lose the spaces around `|` and their quotes: `filter(5 | 7)` is `5|7`,
-                    // `filter('A' | 'B')` is `A|B` (json/PnE09Platform.al:122-123).
+                    // `filter('A' | 'B')` is `A|B` (corpus:"LT PnE Platform Probes"/TableRelations_FilterConditions).
                     Some(
                         split_unquoted_bars(text)
                             .iter()
@@ -491,7 +491,7 @@ impl Lowerer<'_> {
     /// The constant of the `const(x)` condition on field `pos` of table `oi`, in a relation that object `setter` set (the table
     /// or one of its extensions), with the assumption it rests on. An Enum member is a value of the field's own enum, the one
     /// [`Self::field_rt`] gives. How the setter's file names that enum decides whether that is pinned:
-    /// * the file names the field's enum: pinned (record/table-relation/TableRelationArms.al and the rest of that folder);
+    /// * the file names the field's enum: pinned (corpus:"LT TR Arms" and the rest of that folder);
     /// * a table extension's file that cannot name it (no `using` of its namespace: Base Application's "Mfg. Item Journal
     ///   Line" on Item Journal Line."Order Type", al-runner issue 8297), or whose own namespace declares another enum of that
     ///   name, on a field the table declares: the member is still the field's enum's (corpus PR 1437, merged,
@@ -930,9 +930,9 @@ impl Lowerer<'_> {
                         }
                         init_const(v, &f.ty).or_else(|| match f.ty {
                             // A member of the field's enum, by name; a blank-named member too
-                            // (types/TestBlankEnumInitTests.Codeunit.al).
+                            // (corpus:"BEI Blank Enum Init Tests").
                             // A member named in single quotes, `InitValue = 'G/L Account';` (al-runner issue 6585;
-                            // record/crud/Y47EnumInitQuoted.al:146-209, :332, :458).
+                            // corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_AfterInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_FreshVariable, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_InsertGet, corpus:"LT Y47 Enum Init Quoted"/CountGl, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_RecordRefInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Lower, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Space).
                             Ty::Enum(_) => {
                                 let file = self.ws.objects[f.declared_in.unwrap_or(oi)].file;
                                 let v = v.trim();
@@ -942,8 +942,8 @@ impl Lowerer<'_> {
                                     .filter(|x| !x.contains('\''));
                                 match named {
                                     // A member's name, in any case and with spaces around it
-                                    // (record/crud/Y47EnumInitQuoted.al:332,
-                                    // :458). A number and an unknown name stay refused.
+                                    // (corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Lower,
+                                    // corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Space). A number and an unknown name stay refused.
                                     Some(n) => {
                                         self.calc_const(file, &format!("\"{}\"", n.trim()), &f.ty)
                                             .ok()
@@ -1007,7 +1007,7 @@ impl Lowerer<'_> {
             {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
-                    // (corpus recordref-fieldref/recordref/TestKeyMetadataRowVersionRemoved.al:10-20, :150-170).
+                    // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
                     if k.properties().any(|p| {
                         p.name().eq_ignore_ascii_case("ObsoleteState")
                             && p.value_text().trim().eq_ignore_ascii_case("Removed")
@@ -1103,7 +1103,7 @@ impl Lowerer<'_> {
                 CondValue::Const(raw) => {
                     let raw = &unqualified(raw);
                     // `Database::"X"` names an object where the formula was written, not where the target
-                    // field is declared (corpus record/TestCalcFormulaDatabaseConst.Codeunit.al:7-30; al-runner
+                    // field is declared (corpus the file header of corpus:"CDC Tests"; al-runner
                     // issue 6882). The members of an enum field are the target field's enum's.
                     let scope = if raw.contains("::") { file } else { decl };
                     ir::CalcValue::Const(self.calc_const(scope, raw, &src_fields[pos].ty)?)
@@ -1118,12 +1118,12 @@ impl Lowerer<'_> {
                             raw.trim()
                         ));
                     }
-                    // One quoted literal is read as the filter its content spells (record/flowfields/W4CalcFields.al:396
+                    // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
                     // QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al): `'<>'''''` is `<>''`,
                     // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
-                    // unquoted form does: on a Code or Text field the ranges compare as text (W4CalcFields.al:455
-                    // RO_CalcFormula_QuotedRangesAndUnions, :508 RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
+                    // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
+                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
                     // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
                     // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).
@@ -1224,7 +1224,7 @@ impl Lowerer<'_> {
 
 /// Whether a `filter(...)` or `const(...)` text of a TableRelation with a `"`-quoted member has a pinned form: on an Enum
 /// or Option field, terms joined by `|`, each a plain member name or a quoted one, or `<>` and one quoted member
-/// (record/table-relation/TableRelationQuotes.al:41-46), and the ranges and `&` forms below.
+/// (corpus:table:"LT TQ Src"), and the ranges and `&` forms below.
 /// Whether the filter(...) text of an arm's if (...) condition that quotes a member with `"` is a pinned form: on an Option
 /// field, two `<>` terms joined by `&`, one quoted and one plain (`filter(<> "B C" & <> D)`), and members joined by `|`, quoted
 /// or plain, the quoted blank member included (`filter(" " | A)`): record/table-relation/TableRelationQuotes.al:76-123
@@ -1269,7 +1269,7 @@ const Y76_WHERE_FORMS: &[(&str, &str)] = &[
 ];
 
 /// The forms of an arm's if (...) condition writer Y76 measured on an Option field whose first member is blank
-/// (TableRelationQuotes.al:177-199).
+/// (corpus:table:"LT Y76 TQ Blank Src").
 const Y76_ARM_FORMS: &[(&str, &str)] = &[("O", "<>B"), ("O", "..Q"), ("O", "Q.."), ("O", "B..Q")];
 
 /// Whether `text` on a field of type `ty` has one of `forms` (see [`Y76_WHERE_FORMS`]). `Q..Q=` is a range whose two quoted bounds
@@ -1370,7 +1370,7 @@ pub(crate) fn option_init_ordinal(text: &str, members: &[String]) -> Option<Opti
     let t = text.trim().trim_matches('"').trim();
     let n: usize = t.parse().ok()?;
     // A member named by these digits wins over the ordinal, quoted or bare (al-runner issue 6859; corpus
-    // record/crud/R6859NumericOptionInit.al, Windows BC 27.5).
+    // corpus:"LT R6859 Numeric Init", Windows BC 27.5).
     let named = members.iter().position(|m| m.trim().eq_ignore_ascii_case(t));
     Some(match named {
         Some(p) => Some(ir::Const::Option(p as i32, members.to_vec())),

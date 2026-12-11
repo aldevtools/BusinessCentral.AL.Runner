@@ -15,8 +15,8 @@ pub struct Token {
 const BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
 /// The byte length of a Unicode space separator at the start of `s` that is white space between tokens, or 0. alc reads
-/// these as white space (corpus language/UfNbsp.al:31-42 for U+00A0 as indentation, between tokens, after `begin`,
-/// before `;` and after `//`; :102-160 for U+2003, U+3000, U+202F, U+2009, U+2002, U+2007 and U+1680; al-runner issue 6152).
+/// these as white space (corpus:"LT UF Nbsp"/NbspIndentation for U+00A0 as indentation, between tokens, after `begin`,
+/// before `;` and after `//`; corpus:"LT UF Nbsp Zs" for U+2003, U+3000, U+202F, U+2009, U+2002, U+2007 and U+1680; al-runner issue 6152).
 /// The other separators of category Zs (U+2000, U+2001, U+2004-U+2006, U+2008, U+200A, U+205F) are not pinned and stay
 /// an error.
 fn unicode_space_len(s: &[u8]) -> usize {
@@ -392,7 +392,7 @@ mod tests {
 
     // A multiline text literal `@'...'` (BC 26 and later) is one string token that may span lines, with the
     // line ends of the source kept (al-language/language/PLiteralExpressions.al:152-158,
-    // al-language/text/text-methods/BuMultilineCrlf.al:23-27).
+    // corpus:"LT BU Multiline CRLF"/LT_BU_Literal_MultilineTextCrlfSource).
     #[test]
     fn multiline_text_literal_is_one_string_token() {
         assert_eq!(significant("@'a\nb' x"), vec![(StringLit, "@'a\nb'"), (Ident, "x")]);
@@ -542,8 +542,8 @@ mod tests {
     }
 
     // NO-BREAK SPACE and the other Unicode space separators the corpus pins are white space between tokens, as in
-    // alc, and stay one character inside a string: corpus language/UfNbsp.al:31-42 (U+00A0 as indentation,
-    // between tokens, after `begin`, before `;`, inside a string literal) and :102-160 (U+2003, U+3000, U+202F, U+2009,
+    // alc, and stay one character inside a string: corpus:"LT UF Nbsp"/NbspIndentation (U+00A0 as indentation,
+    // between tokens, after `begin`, before `;`, inside a string literal) and corpus:"LT UF Nbsp Zs" (U+2003, U+3000, U+202F, U+2009,
     // U+2002, U+2007, U+1680).
     #[test]
     fn pinned_unicode_space_separators_are_white_space() {

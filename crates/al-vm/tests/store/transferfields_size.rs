@@ -31,7 +31,7 @@ fn a_text_too_long_for_the_target_fails_with_type_mismatch_after_the_key() {
     );
 }
 
-// A Boolean and a Text field of the same number, either way (record/crud/PnF07TransferEnumOption.al:185-206).
+// A Boolean and a Text field of the same number, either way (corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText).
 const BOOL_TEXT: &str = r#"
 table 50942 "Tf Bool" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { } } keys { key(PK; Id) { } } }
 table 50943 "Tf Text" { fields { field(1; Id; Integer) { } field(2; Flag; Text[30]) { } } keys { key(PK; Id) { } } }

@@ -132,7 +132,7 @@ codeunit 69998 D
 }
 "#;
 
-/// Y47ValidateFieldRef.al Y47_SetRangeFieldRef (filter `Hello`, count 1, `>42`) and Y47_ValidateFieldRef_Matrix `bool_to_int` and `int_to_text`.
+/// corpus:"LT Y47 Validate FieldRef" Y47_SetRangeFieldRef (filter `Hello`, count 1, `>42`) and Y47_ValidateFieldRef_Matrix `bool_to_int` and `int_to_text`.
 #[test]
 fn a_fieldref_as_a_filter_value_and_a_boolean_into_an_integer() {
     assert_eq!(al_testkit::text(al_testkit::run_in(MORE, "D", "F")), "Hello|1|>42|1|42");

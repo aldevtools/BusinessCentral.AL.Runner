@@ -1,9 +1,9 @@
 //! CurrPage.Update(true) or Update() called by a procedure of a Page variable that never ran, after the procedure set the fields
 //! of a new record (the Base Application "Table Filter" page fills its lines this way; al-runner issue 6951). On BC it inserts
 //! the record (OnInsertRecord, the table's OnInsert, AutoSplitKey numbers 10000, 20000): corpus branch
-//! al-runtime-rs-staging-r6951 format-evaluate/tablefilter-neutral/TableFilterEnumForms.al
+//! al-runtime-rs-staging-r6951 corpus:"LT R6951 Tests"
 //! UpdateNeverRunPage_NewRecord_UpdateTrue, _UpdateNoArgument. Update(false) and no Update insert nothing (_UpdateFalse,
-//! _NoUpdate); with a blank record Update(true) does nothing (pages/currpage/UnopenedCurrPage.al Direct_Part_UpdateTrue).
+//! _NoUpdate); with a blank record Update(true) does nothing (corpus:"LT BL Unopened CurrPage" Direct_Part_UpdateTrue).
 //! Implemented on the assumption `never-run-update-inserts-new-record` until corpus PR 1133 is in the pin.
 
 use al_testkit::outcomes_in;
@@ -76,7 +76,7 @@ codeunit 62972 T
 const TWO_LINES: &str =
     "A := Log.Take(); P.AddLineOf('MODE', 4, '<>XYZ'); B := Log.Take(); Error('%1 %2 %3', A, B, P.RowsText());";
 
-/// TableFilterEnumForms.al UpdateNeverRunPage_NewRecord_UpdateTrue and _UpdateNoArgument: `[P.OnInsertRecord:10000/1 below=No |
+/// corpus:"LT R6951 Tests" UpdateNeverRunPage_NewRecord_UpdateTrue and _UpdateNoArgument: `[P.OnInsertRecord:10000/1 below=No |
 /// T.OnInsert:10000/1]`, `[P.OnInsertRecord:20000/4 below=Yes | T.OnInsert:20000/4]`, rows `[10000:1=A..B;20000:4=<>XYZ;]`.
 #[test]
 fn update_true_or_without_argument_inserts_the_new_record() {

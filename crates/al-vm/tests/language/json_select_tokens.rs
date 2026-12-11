@@ -1,6 +1,6 @@
 //! `SelectTokens(Path, var List of [JsonToken])` on JsonObject, JsonArray and JsonToken, the forms
-//! json/json/SelectTokensList.al, json/AyJsonTokenSelectTokens.al and
-//! json/DcJsonLeads.al:412 pin.
+//! json/json/SelectTokensList.al, corpus:"LT AY JsonToken SelectTokens" and
+//! corpus:"LT DC Token SelectTokens"/Item59_TokenSelectTokens pin.
 
 fn run(decl: &str, body: &str) -> String {
     let src = format!(

@@ -1,7 +1,7 @@
 //! A SQL counter value given to a record filter or kept in a collection (al-runner issue 7859). The corpus pins only that a
-//! counter is not negative and the sign of its change (session-system/session/SqlCounters.al): a filter matcher or a
+//! counter is not negative and the sign of its change (corpus:"LT BL Sql Counters"): a filter matcher or a
 //! collection that compares the value with its own code would read the model's number, so every such use refuses. A List
-//! value holds it unread (SqlCounters.al P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference) and Get gives it
+//! value holds it unread (corpus:"LT BL Sql Counters" P6924_Counters_DictionaryOfGuidInteger_AddGetAndLaterDifference) and Get gives it
 //! back.
 
 use al_builtins::native::Signal;

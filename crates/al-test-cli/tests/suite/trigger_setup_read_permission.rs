@@ -1,6 +1,6 @@
 //! The read Base Application's "API Webhook Notification Mgt." (codeunit 6153) makes while it answers
 //! `Global Triggers.GetDatabaseTableTriggerSetup` under a restricted set: `IsEmpty` of "API Webhook Subscription" with no row
-//! passes (permissions/SysFlowFieldPerm.al:489-499). Every neighbor keeps main's refusal: a table with a row, another
+//! passes (corpus:"SFP SysFlow Perm"/RunCase, corpus:"SFP SysFlow Perm"/Op). Every neighbor keeps main's refusal: a table with a row, another
 //! method, another caller, and a codeunit 6153 of an app that is not Base Application.
 
 use super::y48_platform_probes::outcomes_with_hits_app;

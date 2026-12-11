@@ -1,0 +1,10 @@
+{
+  "id": "5b0e7d3a-2c41-4f6e-8a19-104070000001",
+  "name": "Neighbors 10407 trapped run part refill",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79070, "to": 79099 }]
+}

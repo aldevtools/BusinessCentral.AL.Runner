@@ -1,8 +1,8 @@
 //! al-runner issue 7143: `--allow-write-in-try-functions` (the service-tier setting DisableWriteInsideTryFunctions off, as on
 //! Business Central online). With the setting off a write of a TryFunction whose result is used runs: the TryFunction returns
 //! true, or false with the error's last error text and code when an error follows the write, and the write stays
-//! (corpus tests/al-language-trywrite-allowed/TryWriteAllowed.al:44-144, run by the corpus CI job "BC TryWrites"). The
-//! default stays the denied mode the corpus pins (errors/CuTryTests.al:83-150).
+//! (corpus:"LT TW Allowed Tests"/TryWrite, corpus:"LT TW Allowed Tests"/Probe, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_ErrorAfter, run by the corpus CI job "BC TryWrites"). The
+//! default stays the denied mode the corpus pins (corpus:"LT CU Try Tests").
 
 use al_builtins::native::Signal;
 use al_testkit::{Built, blocked, compile, text};
@@ -148,7 +148,7 @@ fn probe(op: &str, fail_after: bool) -> Result<al_builtins::value::Value, Signal
 
 /// Each write kind runs inside a TryFunction whose result is used: the TryFunction returns true and the write stays; with an
 /// error after the write it returns false, the last error is the error's text and code 'Dialog', and the write stays, also
-/// after a Commit (TryWriteAllowed.al:85-144: Insert, Modify, Delete, DeleteAll, ModifyAll, Rename, and Commit).
+/// after a Commit (corpus:"LT TW Allowed Tests"/Probe, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Insert_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Modify_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Delete_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/DeleteAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/ModifyAll_InTryFunction_ErrorAfter, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_Succeeds, corpus:"LT TW Allowed Tests"/Rename_InTryFunction_ErrorAfter: Insert, Modify, Delete, DeleteAll, ModifyAll, Rename, and Commit).
 #[test]
 fn writes_in_try_function_run_with_writes_allowed() {
     let cases = [
@@ -224,7 +224,7 @@ codeunit 51711 "WD Writer"
 "#;
 
 /// Delete, DeleteAll, ModifyAll and Rename in a TryFunction whose result is used raise TryFunctionWrite named after the
-/// method, and no row changes (corpus R7143TryWriteDeny.al:94-176).
+/// method, and no row changes (corpus:"LT R7143 Try Write Deny").
 #[test]
 fn delete_deleteall_modifyall_and_rename_raise_try_function_write() {
     for (kind, name) in [(1, "DELETE"), (2, "DELETEALL"), (3, "MODIFYALL"), (4, "RENAME")] {

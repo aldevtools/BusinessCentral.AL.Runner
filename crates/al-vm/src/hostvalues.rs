@@ -342,15 +342,8 @@ impl Session {
     /// `WorkDate()` answers the date set, or today until AL sets one; `WorkDate(Date)` sets it
     /// (session-system/TestSessionFunctions.al:53-65, session-system/TestDateTimeContracts.al:150-158). The
     /// date is the session's, so a new session starts at today again (ADR-001).
-    /// The work date as a day number, read by AL code: the date set, or today. The marks the login gave it reach the
-    /// reader (`login_marks.rs`).
+    /// The work date as a day number: the date set, or today.
     pub(crate) fn work_date_day(&self) -> Option<i32> {
-        al_builtins::assumptions::marks_reach(self.login_marks.work_date);
-        self.work_date_unmarked()
-    }
-
-    /// [`Session::work_date_day`] for the runner's own comparisons (`work_date`, `state_stamp`): no mark reaches them.
-    pub(crate) fn work_date_unmarked(&self) -> Option<i32> {
         // `--no-client`: the date nothing set is the one the skipped login code would have replaced (`clientless.rs`).
         if self.work_date.is_none() {
             self.clientless_work_date_read();
@@ -367,14 +360,14 @@ impl Session {
             // The call returns the work date it set, so it is usable as an expression
             // (corpus:"LT R6862 WorkDate Tests", BC 28.5 and 29.0).
             Some(Value::Date(d, false)) if *d > 0 => {
-                (self.work_date, self.login_marks.work_date) = (Some(*d), Default::default());
+                self.work_date = Some(*d);
                 Ok(Value::Date(*d, false))
             }
             // The undefined date sets the work date back to today (corpus:"PA Misc Contracts":
             // WorkDate_SetUndefined).
             // The call returns that date (corpus:"LT R6862 WorkDate Tests": `empty: result = Today`).
             Some(Value::Date(0, false)) => {
-                (self.work_date, self.login_marks.work_date) = (None, Default::default());
+                self.work_date = None;
                 Ok(Value::Date(self.work_date_day().expect("always a date"), false))
             }
             Some(other) => unsupported(format!(

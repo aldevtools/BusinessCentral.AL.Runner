@@ -22,6 +22,8 @@ public sealed class Server
         marshal.BeginRequest();
         foldedCase = false;
         textAsGuid = false;
+        walked = null;
+        walk = req["walk"]?.GetValue<string>();
         bound = null;
         switch (req["op"]!.GetValue<string>())
         {
@@ -171,8 +173,8 @@ public sealed class Server
                 {
                     // AL lets a property be written as a call: `Encoding.UTF8()`.
                     var p = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                    if (p != null && p.GetMethod != null)
-                        return Done(p.GetValue(p.GetMethod.IsStatic ? null : target), null, null, null, p.PropertyType);
+                    if (p != null && Getter(p) is { } pg)
+                        return Done(pg.Invoke(pg.IsStatic ? null : target, null), null, null, null, p.PropertyType);
                     var fld = type.GetField(name, flags);
                     if (fld != null)
                         return Done(fld.GetValue(fld.IsStatic ? null : target), null, null, null, fld.FieldType);
@@ -182,10 +184,10 @@ public sealed class Server
                     // AL lets a property be assigned as a call with the value as the one argument:
                     // `XmlNode.InnerText(Text)` (System Application, XML DOM Management.XMLEscape).
                     var sp = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                    if (sp != null && sp.SetMethod != null && sp.SetMethod.IsPublic)
+                    if (sp != null && Setter(sp) is { IsPublic: true } ss)
                     {
                         var cv = Coerce(args[0], sp.PropertyType) ?? throw new Refusal($"cannot assign {Describe(args[0])} to {type.FullName}.{name} ({sp.PropertyType.FullName})");
-                        sp.SetValue(sp.SetMethod.IsStatic ? null : target, cv.Value);
+                        ss.Invoke(ss.IsStatic ? null : target, new[] { cv.Value });
                         return Done(null, null, null, null);
                     }
                 }
@@ -251,10 +253,11 @@ public sealed class Server
                 var flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy | (target != null ? BindingFlags.Instance : 0);
                 string name = BindName(type, flags, req["member"]!.GetValue<string>());
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                if (prop != null && prop.GetMethod != null)
+                if (prop != null && Getter(prop) is { } getter)
                 {
-                    bound = "property";
-                    return Done(prop.GetValue(prop.GetMethod.IsStatic ? null : target), null, null, null, prop.PropertyType);
+                    // A walked getter throws unbound: no pin covers its exception, the host keeps it refused.
+                    if (walked == null) bound = "property";
+                    return Done(getter.Invoke(getter.IsStatic ? null : target, null), null, null, null, prop.PropertyType);
                 }
                 var field = type.GetField(name, flags);
                 if (field != null)
@@ -275,10 +278,10 @@ public sealed class Server
                 var flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy | (target != null ? BindingFlags.Instance : 0);
                 string name = BindName(type, flags, req["member"]!.GetValue<string>());
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
-                if (prop != null && prop.SetMethod != null)
+                if (prop != null && Setter(prop) is { } setter)
                 {
                     var v = Coerce(value, prop.PropertyType) ?? throw new Refusal($"cannot assign {Describe(value)} to {type.FullName}.{name} ({prop.PropertyType.FullName})");
-                    prop.SetValue(prop.SetMethod.IsStatic ? null : target, v.Value);
+                    setter.Invoke(setter.IsStatic ? null : target, new[] { v.Value });
                     // After the setter, which clears it ([Bridge.AlPositionZero]).
                     if (target is Bridge b && name == "Position" && v.Value is 0L) b.AlPositionZero = true;
                     return Done(null, null, null, null);
@@ -307,6 +310,11 @@ public sealed class Server
     bool foldedCase;
     // The call bound an AL Text argument to a System.Guid parameter (see PickTextAsGuid); the host marks its assumption.
     bool textAsGuid;
+    // The accessor of a base declaration the request may use ("get" or "set", see [Getter]): the host permits only measured
+    // cells, before the call, so an unmeasured accessor never runs.
+    string? walk;
+    // The request used it; the host marks it.
+    string? walked;
     // What the request called when the called code threw (the "bound" of an exception reply): "constructor", "method" (a
     // method called as a method), "property" (a property get of the get op), each only with [PlainParameters]. Null for every
     // other binding (an indexer, a setter, a property or field reached through another op): the host keeps those refused.
@@ -369,6 +377,7 @@ public sealed class Server
         {
             if (bound != null && marshal.BridgesUnwritten()) reply["bound"] = bound;
             if (foldedCase) reply["folded"] = true;
+            if (walked != null) reply["walked"] = walked;
         }
         return reply;
     }
@@ -403,6 +412,7 @@ public sealed class Server
         var reply = Ok(result == null && declared == typeof(string) ? new JsonObject { ["t"] = "ns" } : marshal.Encode(result));
         if (foldedCase) reply["folded"] = true;
         if (textAsGuid) reply["textAsGuid"] = true;
+        if (walked != null) reply["walked"] = walked;
         // New values of by-reference parameters, by argument position.
         if (method != null && coerced != null)
         {
@@ -453,6 +463,33 @@ public sealed class Server
     }
 
     // ---- targets, arguments, overloads ----
+
+    // The accessors of a property. A property that a subclass overrides with one accessor only has no other accessor on
+    // the derived declaration, which is what reflection returns; main refused it as not found. The runner then takes the
+    // public accessor of the declaration the present one overrides (its base definition) and invokes it on the instance, a
+    // virtual call, and says so in the reply ("walked"), only when the request permits that accessor ("walk"): the host
+    // permits only the cells corpus PR 1893 measured (al-vm dotnet/one_accessor.rs, assumption dotnet-one-accessor-override);
+    // every other cell stays not found, as on main. A property that hides
+    // another (`new`) overrides nothing: its base definition is itself, and the missing accessor stays null. Indexers keep
+    // their own accessors only: no indexer with one overridden accessor is reachable from AL (the probe's scan).
+    MethodInfo? Getter(PropertyInfo p) => p.GetMethod ?? Walked("get", PublicOnly(Overridden(p.SetMethod)?.GetMethod));
+    MethodInfo? Setter(PropertyInfo p) => p.SetMethod ?? Walked("set", PublicOnly(Overridden(p.GetMethod)?.SetMethod));
+    MethodInfo? Walked(string accessor, MethodInfo? m)
+    {
+        if (m == null || walk != accessor) return null;
+        walked = accessor;
+        return m;
+    }
+    static MethodInfo? PublicOnly(MethodInfo? m) => m is { IsPublic: true } ? m : null;
+
+    // The property that declares the base definition of this accessor (the first declaration of its virtual slot).
+    static PropertyInfo? Overridden(MethodInfo? accessor)
+    {
+        var root = accessor?.GetBaseDefinition();
+        return root?.DeclaringType?
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .FirstOrDefault(q => q.GetMethod?.HasSameMetadataDefinitionAs(root) == true || q.SetMethod?.HasSameMetadataDefinitionAs(root) == true);
+    }
 
     Type DeclaredType(JsonNode t)
     {

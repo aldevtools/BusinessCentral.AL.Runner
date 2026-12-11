@@ -8,7 +8,7 @@ fn outcome(o: &[(String, al_testrun::Outcome)], n: &str) -> String {
 }
 
 // The ASSIGNMENT of UpdLock or RepeatableRead opens the write transaction, the read does not
-// (format-evaluate/Np4Misc.al Y9_UpdLock_SetBeforeCommit_FirstRead, Y9_RepeatableRead_SetAfterCommit_FirstRead,
+// (corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetBeforeCommit_FirstRead, Y9_RepeatableRead_SetAfterCommit_FirstRead,
 // Y9_ReadIsolation_ValueAcrossCommit, Y9_ReadIsolation_SetAgainAfterCommit).
 const ISOLATION: &str = r#"
 table 50690 "N69 Row"
@@ -100,7 +100,7 @@ fn the_assignment_of_a_locking_read_isolation_opens_the_write_transaction_not_th
     assert!(g.contains("NotRun"), "{g}");
 }
 
-// Error('') in a control's OnValidate on a ListPart inside a Card ends SetValue quietly (Np4EmptyError.al
+// Error('') in a control's OnValidate on a ListPart inside a Card ends SetValue quietly (corpus:"LT NP4 EE Tests"
 // Y9_EE_ControlValidate_ListPartInCard, corpus PR 896): the test goes on, the control shows the old value.
 const EMPTY_ERROR: &str = r#"
 table 50693 "N69 Head" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -147,7 +147,7 @@ fn an_empty_error_out_of_a_list_part_control_validate_in_a_card_ends_set_value_q
 }
 
 // OK on the lookup list of a static Page.RunModal(Id, Rec) that shows no row fails with TestActionNotFound, and the record
-// comes back without its filters (pages/run-modal/Y9LookupNoRow.al Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok,
+// comes back without its filters (corpus:"LT Y9 Lookup No Row" Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok,
 // corpus PR 896).
 const LOOKUP: &str = r#"
 table 50698 "N69 Item" { fields { field(1; Id; Integer) { } field(2; Grp; Code[10]) { } } keys { key(PK; Id) { } } }
@@ -180,7 +180,7 @@ fn ok_on_a_static_lookup_that_shows_no_row_is_not_found() {
 }
 
 // XmlPort import white space: without PreserveWhiteSpace each run is one space and the ends are trimmed, with it the value is
-// kept; a value of spaces only is empty (Np4XmlPort.al Y9_XmlPort_Import_*, corpus PR 896). Export: LF, CR LF and a lone CR
+// kept; a value of spaces only is empty (corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_Import_*, corpus PR 896). Export: LF, CR LF and a lone CR
 // in a value are written as CR LF (Y9_XmlPort_Export_LineFeed_Plain).
 const XMLPORT: &str = r#"
 table 50701 "N69 XRow" { fields { field(1; Id; Integer) { } field(2; Txt; Text[50]) { } } keys { key(PK; Id) { } } }

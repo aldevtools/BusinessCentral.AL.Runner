@@ -1,6 +1,6 @@
 //! A control bound to a field of another record variable of the page (`Settings."Avail. Filter"`, al-runner issue 5822): it takes
 //! the field's OptionCaption (BC 29), DecimalPlaces and AutoFormat, in a group and in a repeater, but not BlankZero
-//! (pages/controls/SaOtherRecordControl.al:9-15). OptionCaptionML there is refused.
+//! (the file header of corpus:"LT SA OR Tests"). OptionCaptionML there is refused.
 
 use al_builtins::assumptions::take_hits;
 use al_builtins::native::Signal;
@@ -167,14 +167,14 @@ fn an_option_field_of_another_record_shows_its_option_caption() {
     take_hits();
     assert_eq!(text(run_in(SRC, "T", "Blank")), "All");
     assert_eq!(text(run_in(SRC, "T", "Named")), "None available");
-    // In a repeater too (SaOtherRecordControl.al SA_Option_EveryMember `R1`, `R2`).
+    // In a repeater too (corpus:"LT SA OR Tests" SA_Option_EveryMember `R1`, `R2`).
     assert_eq!(text(run_in(SRC, "T", "InRepeater")), "All");
     assert!(take_hits().is_empty());
     // Without an OptionCaption the member names show, as before.
     assert_eq!(text(run_in(SRC, "T", "BareMembers")), "Two");
 }
 
-// SaOtherRecordControl.al SA_Decimal_Zero `zGBZ` (BlankZero is not taken), SA_Decimal_Currency `aGA1` (the record's currency).
+// corpus:"LT SA OR Tests" SA_Decimal_Zero `zGBZ` (BlankZero is not taken), SA_Decimal_Currency `aGA1` (the record's currency).
 #[test]
 fn decimal_places_and_auto_format_of_another_records_field_are_taken() {
     assert_eq!(text(run_in(SRC, "T", "DecimalPlaces")), "0.000");
@@ -187,7 +187,7 @@ fn option_caption_ml_of_another_records_field_is_refused() {
     assert!(matches!(&r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-/// format-evaluate/AutoFormatCurrencyPlaces.al Currency_AmountPlacesOnly_DefaultSetup and
+/// corpus:"LT P166 AutoFormat" Currency_AmountPlacesOnly_DefaultSetup and
 /// Currency_UnitPlacesOnly_DefaultSetup (also under other setup places): a currency with one of the two places empty shows two
 /// places for the empty one (the Amount of type 1 with `'', '4:4'` is 1,234.50) and the places it has for the other.
 #[test]

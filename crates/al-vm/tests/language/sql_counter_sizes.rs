@@ -1,6 +1,6 @@
 //! Exact sizes of the change of `SessionInformation.SqlStatementsExecuted()` and `SqlRowsRead()` (al-runner issue 5761).
 //! The corpus pins them for nine shapes of record methods on a two-field table, each measured right after a Commit that
-//! left the table empty or with N rows, for N = 1, 2, 5, 10, 20 (session-system/session/SqlCounters.al:204-395).
+//! left the table empty or with N rows, for N = 1, 2, 5, 10, 20 (corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure, corpus:"LT BL Sql Counters"/RoRepeat, corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads, corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes).
 //! Any other shape, N, table or precondition keeps only the sign of the change, or refuses.
 
 use al_builtins::native::Signal;
@@ -8,7 +8,7 @@ use al_testkit::{run, run_in, run_with, text};
 
 const TABLE: &str = "table 50100 Row { fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }";
 
-/// The corpus's RoReset and RoMeasure (SqlCounters.al:206-276), on table `Row`.
+/// The corpus's RoReset and RoMeasure (corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure), on table `Row`.
 fn src(extra: &str) -> String {
     format!(
         "{TABLE}
@@ -84,14 +84,14 @@ fn twice(values: [&str; 5]) -> String {
     values.map(|v| format!("{v},{v}")).join(" ")
 }
 
-/// SqlCounters.al:323-334: inserts are buffered; a Count after them flushes.
+/// corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Inserts: inserts are buffered; a Count after them flushes.
 #[test]
 fn inserts_and_inserts_with_count_give_the_measured_sizes() {
     assert_eq!(series(1), twice(["0/0", "0/0", "1/0", "2/0", "4/0"]));
     assert_eq!(series(2), twice(["2/1", "3/1", "2/1", "3/1", "5/1"]));
 }
 
-/// SqlCounters.al:345-359: Get of distinct rows, Get of the same row, a FindSet loop.
+/// corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Reads: Get of distinct rows, Get of the same row, a FindSet loop.
 #[test]
 fn reads_give_the_measured_sizes() {
     assert_eq!(series(3), twice(["1/1", "2/2", "5/5", "10/10", "20/20"]));
@@ -99,7 +99,7 @@ fn reads_give_the_measured_sizes() {
     assert_eq!(series(5), twice(["1/2", "1/3", "1/6", "1/11", "1/21"]));
 }
 
-/// SqlCounters.al:371-390: Get and Modify, Get and Delete, DeleteAll, Count.
+/// corpus:"LT BL Sql Counters"/RO_Counters_Sizes_Writes: Get and Modify, Get and Delete, DeleteAll, Count.
 #[test]
 fn writes_and_count_give_the_measured_sizes() {
     assert_eq!(series(6), twice(["2/2", "4/4", "10/10", "20/20", "40/40"]));
@@ -108,7 +108,7 @@ fn writes_and_count_give_the_measured_sizes() {
     assert_eq!(series(9), twice(["1/1"; 5]));
 }
 
-/// The reporter's shape (SqlCounters.al:282-305): 10 inserts and a Count right after a Commit of the emptied table.
+/// The reporter's shape (corpus:"LT BL Sql Counters"/RoSeries, corpus:"LT BL Sql Counters"/RO_Counters_StatementBudget_Repro): 10 inserts and a Count right after a Commit of the emptied table.
 #[test]
 fn the_statement_budget_repro_passes() {
     let s = src("procedure F(): Text var Row: Record Row; Before: BigInteger; After: BigInteger; Executed: BigInteger; I: Integer;
@@ -220,7 +220,7 @@ fn an_unmeasured_shape_or_n_costs_as_measured_and_is_flagged() {
     }
 }
 
-/// Nothing between two reads: the change is 0 (SqlCounters.al:105-119), a plain number.
+/// Nothing between two reads: the change is 0 (corpus:"LT BL Sql Counters"/Counters_NothingBetween), a plain number.
 #[test]
 fn nothing_between_two_reads_is_a_change_of_zero() {
     let s = src("procedure F(): Text var X: Integer; begin Mark(); X := 1 + 2; exit(Measured()); end;");
@@ -399,7 +399,7 @@ codeunit 50113 C
 }
 "#;
 
-/// SkSqlBudget.al:405-449 (SZ_FirstInsert_TriggerSetupRunsAl): the first Insert into a table adds one statement when its
+/// corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, corpus:"LT SZ Sql Budget"/Buffered (SZ_FirstInsert_TriggerSetupRunsAl): the first Insert into a table adds one statement when its
 /// Global Triggers setup enables nothing, and at least two when it enables OnDatabaseInsert; later Inserts are buffered, and
 /// a Count sends the three buffered rows one by one.
 #[test]
@@ -410,14 +410,14 @@ fn the_first_insert_into_a_table_and_the_buffered_ones_after_it() {
     );
 }
 
-/// Only the lower bound of the first Insert into a table whose setup enables OnDatabaseInsert is pinned (SkSqlBudget.al:400-402).
+/// Only the lower bound of the first Insert into a table whose setup enables OnDatabaseInsert is pinned (corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl).
 #[test]
 fn the_first_insert_with_a_database_trigger_has_only_a_lower_bound() {
     refused(run_in(BUFFER_SRC, "C", "GtFirstShown"));
     refused(run_in(BUFFER_SRC, "C", "GtFirstAtMost"));
 }
 
-/// SkSqlBudget.al:476-499 (SZ_CopyLoop_WhileInsertsBuffered): every fifth buffered Insert sends one statement, also across the
+/// corpus:"LT SZ Sql Budget"/Buffered, corpus:"LT SZ Sql Budget"/SZ_CopyLoop_WhileInsertsBuffered (SZ_CopyLoop_WhileInsertsBuffered): every fifth buffered Insert sends one statement, also across the
 /// copy loop; a Count sends what is left.
 #[test]
 fn a_copy_loop_while_inserts_are_buffered() {
@@ -427,7 +427,7 @@ fn a_copy_loop_while_inserts_are_buffered() {
     );
 }
 
-/// SkSqlBudget.al:146-166 (SK_Repro_StatementBudget): the reporter's first test, with the table's first Insert in the
+/// corpus:"LT SK Sql Budget"/Series, corpus:"LT SK Sql Budget"/SK_Repro_StatementBudget (SK_Repro_StatementBudget): the reporter's first test, with the table's first Insert in the
 /// measurement.
 #[test]
 fn the_reporters_budget_with_the_first_insert() {
@@ -437,7 +437,7 @@ fn the_reporters_budget_with_the_first_insert() {
     );
 }
 
-/// SkSqlBudget.al:259-279 (SK_Sizes_CopyOnly): without a Commit, Inserts left buffered by one measurement count in the next.
+/// corpus:"LT SK Sql Budget"/SK_Sizes_CopyAndCount_Commit, corpus:"LT SK Sql Budget"/SK_Sizes_CopyOnly (SK_Sizes_CopyOnly): without a Commit, Inserts left buffered by one measurement count in the next.
 #[test]
 fn copies_without_a_count_carry_the_buffer_over() {
     assert_eq!(

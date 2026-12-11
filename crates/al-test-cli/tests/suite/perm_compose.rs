@@ -1,5 +1,5 @@
 //! The Expanded Permission rows of tenant permission sets (crates/al-vm/src/platform/tenant_compose.rs). Each test names the
-//! corpus test of permissions/permission-sets/Y67PermCompose.al that pins it.
+//! corpus test of corpus:"LT Y67 Perm Compose" that pins it.
 
 use super::y48_platform_probes::outcomes;
 use al_test_cli::report::Outcome;
@@ -43,8 +43,8 @@ fn failed_with(o: &[(String, Outcome)], name: &str) -> String {
     }
 }
 
-/// Y67PermCompose.al:88 Compose_OwnAndIncluded, :110 Compose_ExcludedSet, :139 Compose_ExcludePermissionRow, :161
-/// Compose_OverlapAndDiamond, :191 Compose_IncludedSetMissing_And_Cycle (Delete is Yes by its InitValue).
+/// corpus:"LT Y67 Perm Compose"/Compose_OwnAndIncluded Compose_OwnAndIncluded, corpus:"LT Y67 Perm Compose"/Compose_ExcludedSet Compose_ExcludedSet, corpus:"LT Y67 Perm Compose"/Compose_ExcludePermissionRow Compose_ExcludePermissionRow, corpus:"LT Y67 Perm Compose"/Compose_OverlapAndDiamond
+/// Compose_OverlapAndDiamond, corpus:"LT Y67 Perm Compose"/Compose_IncludedSetMissing_And_Cycle Compose_IncludedSetMissing_And_Cycle (Delete is Yes by its InitValue).
 #[test]
 fn tenant_sets_compose_includes_and_excludes() {
     let o = run(r#"
@@ -93,7 +93,7 @@ fn tenant_sets_compose_includes_and_excludes() {
     );
 }
 
-/// Not pinned: an Indirect right, and a set read again after a grant was added (TestMetadataExpandedPermission.al:196-207 pins
+/// Not pinned: an Indirect right, and a set read again after a grant was added (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_OpenVariable_SeesATenantSetInsertedAfterItsFirstRead pins
 /// that BC answers the old composition) are refused.
 #[test]
 fn unpinned_tenant_shapes_are_refused() {
@@ -131,7 +131,7 @@ const OBJECT_GRANT: &str = r#"
   end;
 "#;
 
-/// tests/al-language/permissions/testpermissions/Y19PermExtAndCompose.al:432-453 (PC_D_ExpandedPermissionOfTenantObjectGrants):
+/// corpus:"LT PC Probes"/PC_D_ExpandedPermissionOfTenantObjectGrants (PC_D_ExpandedPermissionOfTenantObjectGrants):
 /// object rows with every column Yes are listed as stored. A System id
 /// other than 1350, a column left blank, an object row of an included or excluded set, and a set that another set includes or
 /// excludes are not measured and keep the refusal.

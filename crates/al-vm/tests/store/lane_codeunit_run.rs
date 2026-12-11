@@ -30,8 +30,8 @@ fn run(body: &str, routine: &str) -> Result<al_builtins::value::Value, Signal> {
     run_in(&format!("{FIXTURES}\ncodeunit 51310 C {{ {body} }}"), "C", routine)
 }
 
-/// session-system/isolated-storage/CuWriteTxTests.al:203-233 (CodeunitRun_TableNo_RecordOfAnotherTable and _Guarded),
-/// codeunits/TestCodeunitRunErrorTextsAndModels.al:273-300: the error is raised before the run and the Boolean result
+/// corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable, corpus:"LT CU Write Tx Tests"/CodeunitRun_TableNo_RecordOfAnotherTable_Guarded (CodeunitRun_TableNo_RecordOfAnotherTable and _Guarded),
+/// corpus:"Probe Codeunit Run Texts"/CodeunitRun_TableNoCodeunit_RecordOfAnotherTable_BP: the error is raised before the run and the Boolean result
 /// does not trap it.
 #[test]
 fn codeunit_run_of_a_tableno_codeunit_with_a_record_of_another_table_fails() {
@@ -80,10 +80,10 @@ fn an_argument_error_of_a_used_try_call_is_trapped_by_the_try() {
     );
 }
 
-/// errors/CuTryTests.al:83-150: an Insert inside a TryFunction whose result is used fails with
+/// corpus:"LT CU Try Tests": an Insert inside a TryFunction whose result is used fails with
 /// TryFunctionWrite, which the try does not trap; the statement form writes and fails with the try's own error.
 /// The scope named is the caller of the procedure that uses the result: the test method for a helper
-/// (:105-121 TryInsertThenError_IfNotForm), the runner's root scope when the test method uses it itself (:236-238).
+/// (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm TryInsertThenError_IfNotForm), the runner's root scope when the test method uses it itself (corpus:"LT CU Try Tests"/MaskRunnerScope).
 #[test]
 fn an_insert_inside_a_used_try_function_fails_with_try_function_write() {
     let body = r#"
@@ -131,9 +131,9 @@ fn an_insert_inside_a_used_try_function_fails_with_try_function_write() {
     }
 }
 
-/// errors/CuTryTests.al:56-70 and :153-171 (TryTemporaryWrites_ExpressionForm): writes to a temporary
+/// corpus:"LT CU Try Tests"/TryTempWrites, corpus:"LT CU Try Tests"/TryInsertOnly_ExpressionForm, corpus:"LT CU Try Tests"/TryTemporaryWrites_ExpressionForm (TryTemporaryWrites_ExpressionForm): writes to a temporary
 /// record are allowed. ModifyAll of a database table raises TryFunctionWrite (errors/lt-r7143-try-write/
-/// R7143TryWriteDeny.al:145-160, al-runner issue 7143).
+/// corpus:"LT R7143 Try Write Deny"/R7143_ModifyAll_InTryFunction_ResultUsed, al-runner issue 7143).
 #[test]
 fn temporary_writes_are_allowed_and_other_writes_are_refused_in_a_used_try() {
     let body = r#"
@@ -154,8 +154,8 @@ fn temporary_writes_are_allowed_and_other_writes_are_refused_in_a_used_try() {
     }
 }
 
-/// errors/CuCommitTests.al:301-381 (Commit_InTryFunction): Commit inside a TryFunction whose result is
-/// used fails with TryFunctionWrite and the try does not trap it; :203-264 (TryFunction_WithCommitBehavior): a
+/// corpus:"LT CU Commit Tests"/TryCommit, corpus:"LT CU Commit Tests"/Commit_InOnInsertTrigger, corpus:"LT CU Commit Tests"/Commit_InOnModifyTrigger, corpus:"LT CU Commit Tests"/Commit_InTableEventSubscriber, corpus:"LT CU Commit Tests"/Commit_InTryFunction (Commit_InTryFunction): Commit inside a TryFunction whose result is
+/// used fails with TryFunctionWrite and the try does not trap it; corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner, corpus:"LT CU Commit Tests"/TryFunction_WithCommitBehavior (TryFunction_WithCommitBehavior): a
 /// `[CommitBehavior]` on the try function decides first.
 #[test]
 fn a_commit_inside_a_used_try_function_fails_with_try_function_write() {
@@ -178,7 +178,7 @@ fn a_commit_inside_a_used_try_function_fails_with_try_function_write() {
     );
 }
 
-/// errors/CuCommitTests.al:163-245 (Nested_ErrorOuter_IgnoreInner, Nested_IgnoreOuter_ErrorInner): an
+/// corpus:"LT CU Commit Tests"/OuterErrorInnerIgnore, corpus:"LT CU Commit Tests"/InnerIgnoreCommit, corpus:"LT CU Commit Tests"/OuterIgnoreInnerError, corpus:"LT CU Commit Tests"/InnerErrorCommit, corpus:"LT CU Commit Tests"/OuterErrorInnerIgnoreThenFail, corpus:"LT CU Commit Tests"/OuterIgnoreInnerErrorThenFail, corpus:"LT CU Commit Tests"/TryCommitUnderError, corpus:"LT CU Commit Tests"/TryCommitUnderIgnore, corpus:"LT CU Commit Tests"/Nested_ErrorOuter_IgnoreInner, corpus:"LT CU Commit Tests"/Nested_IgnoreOuter_ErrorInner (Nested_ErrorOuter_IgnoreInner, Nested_IgnoreOuter_ErrorInner): an
 /// inner `[CommitBehavior(Ignore)]` does not lift an outer `Error`.
 #[test]
 fn an_inner_commit_behavior_ignore_does_not_override_an_outer_error() {
@@ -205,7 +205,7 @@ fn an_inner_commit_behavior_ignore_does_not_override_an_outer_error() {
     );
 }
 
-/// errors/CuCommitTests.al:382-433 (Consistent_False_ThenCommit, Consistent_FalseThenTrue_ThenCommit).
+/// corpus:"LT CU Commit Tests"/InconsistentInsertCommit, corpus:"LT CU Commit Tests"/InconsistentThenConsistentCommit, corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, corpus:"LT CU Commit Tests"/Consistent_FalseThenTrue_ThenCommit (Consistent_False_ThenCommit, Consistent_FalseThenTrue_ThenCommit).
 #[test]
 fn a_commit_after_consistent_false_fails_and_consistent_true_clears_it() {
     let body = r#"

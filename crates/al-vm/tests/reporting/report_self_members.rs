@@ -1,6 +1,6 @@
 //! A report's own members called without a receiver inside the report (`UseRequestPage(false); RunModal();` in a
 //! procedure of the report). The receiver form `Rep.UseRequestPage(false)` is pinned by
-//! codeunits/TestWriteTxTestBoundary.al:272; AL resolves a bare member name inside an object to the object itself, so
+//! corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test11_AReportMayWriteUnderNone; AL resolves a bare member name inside an object to the object itself, so
 //! the call without the receiver is the same call. BC compiles it (never reject code BC accepts, ADR-009).
 
 use al_testkit::{boolean, error_message, run_in};
@@ -112,7 +112,7 @@ fn a_bare_run_modal_in_a_trigger_of_the_report_is_refused() {
 }
 
 /// The bare report methods are the `CurrReport.` form, also on a report variable never run and from a report extension
-/// (reports/bare-report-member/Y36BareReportMember.al:191-342): UseRequestPage is No for `UseRequestPage = false`,
+/// (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, corpus:"LT Y36 BRM Tests"/WithoutRows, corpus:"LT Y36 BRM Tests"/Y36_BareSetter_ThenRun, corpus:"LT Y36 BRM Tests"/Y36_ExtBareSetter_ThenRun, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_AfterVariableSetter, corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun): UseRequestPage is No for `UseRequestPage = false`,
 /// a variable setter is seen by the bare getter, the bare setter in an extension is seen by the variable, ObjectId names
 /// the report, and a bare SetTableView filters the next run.
 const BARE: &str = r#"
@@ -216,8 +216,8 @@ fn bare_report_methods_are_the_currreport_form() {
 }
 
 /// The bare `UseRequestPage()` read in the OnPreReport trigger itself (al-runner issue 7413): the setting of the instance, as
-/// the bare form in a procedure OnPreReport calls (reports/bare-report-member/Y36BareReportMember.al:220-282) and the
-/// `CurrReport.` form in the trigger (reports/request-page/P147UseRequestPagePreGet.al:65-131, also for the static
+/// the bare form in a procedure OnPreReport calls (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow, corpus:"LT Y36 BRM Tests"/WithoutRows, corpus:"LT Y36 BRM Tests"/Y36_BareSetter_ThenRun) and the
+/// `CurrReport.` form in the trigger (corpus:"LT P147 Urp PreGet Test"/P147_Urp_PreGet_RunWithoutRequestPage, corpus:"LT P147 Urp PreGet Test"/PwTryRunModalId, corpus:"LT P147 Urp PreGet Test"/PwTryRunVarNoRp, corpus:"LT P147 Urp PreGet Test"/PW_Urp_PreGet_RunModalWithoutRequestPage, also for the static
 /// `RunModal(id, false)`). The corpus has no bare read in the trigger body itself.
 const PRE_READ: &str = r#"
 table 50970 "RSM Row4" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -265,7 +265,7 @@ fn a_bare_use_request_page_read_in_on_pre_report_reads_the_instance_setting() {
 }
 
 /// The bare read in a data item trigger of a run without its request page answers false (reports/bare-report-member/
-/// UseRequestPageReadInTriggers.al:244-305, `predataitem cond=first`).
+/// corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_Run, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, `predataitem cond=first`).
 #[test]
 fn a_bare_use_request_page_read_in_a_data_item_trigger_answers_the_run() {
     let item = "trigger OnPreDataItem() begin if not UseRequestPage() then L.Add('x'); end;";

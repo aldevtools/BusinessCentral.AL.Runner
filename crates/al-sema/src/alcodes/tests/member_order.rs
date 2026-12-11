@@ -14,7 +14,7 @@ fn order(src: &str) -> Vec<(String, usize)> {
     let ws = load(&[src]);
     check_workspace(&ws)
         .into_iter()
-        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104"].contains(&d.code))
+        .filter(|d| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&d.code))
         .map(|d| (d.code.to_string(), d.offset))
         .collect()
 }
@@ -219,6 +219,116 @@ fn table_extension_keys_before_fields() {
     let bad = "tableextension 50000 E extends T { keys { } fields { } }";
     assert_eq!(order(bad), vec![al0926(bad, "fields", 0)]);
     assert!(order("tableextension 50000 E extends T { keys { } procedure A() begin end; }").is_empty());
+}
+
+/// The AL0926, AL0198, AL0107, AL0104 and AL0519 of `src` compiled for BC `major`.
+fn order_on(src: &str, major: u16) -> Vec<(String, usize)> {
+    in_source(src, major)
+        .into_iter()
+        .filter(|(code, _)| ["AL0926", "AL0198", "AL0107", "AL0104", "AL0519"].contains(&code.as_str()))
+        .collect()
+}
+
+/// The codes and offsets of a compile of `src` on `major`, each offset in the author's text: the workspace's parse
+/// holds the routines it adds, which the diagnostics' offsets count.
+fn in_source(src: &str, major: u16) -> Vec<(String, usize)> {
+    let mut ws = load(&[src]);
+    ws.set_bc_major(Some(major));
+    let added = ws.synthetic(0).to_vec();
+    check_workspace(&ws)
+        .into_iter()
+        .map(|d| {
+            let shift: usize = added
+                .iter()
+                .filter(|&&(_, end)| end <= d.offset)
+                .map(|&(a, b)| b - a)
+                .sum();
+            (d.code.to_string(), d.offset - shift)
+        })
+        .collect()
+}
+
+// Corpus PR 1982 cases 4780-4885: the compilers of BC 27 and 28 have no AL0926. The first section out of its place, in
+// the object body or in a request page (4809), is the pair at its keyword and ends the object; the table AL0104 of a
+// missing `fields` come first (4821). BC 29 gives AL0926 there (4200).
+#[test]
+fn before_bc_29_a_section_out_of_its_place_ends_the_object() {
+    let page = "page 50000 P { actions { } layout { } Caption = 'A'; views { } }";
+    let request = "report 50000 R { dataset { } requestpage { actions { } layout { } } rendering { } dataset { } }";
+    let table = "table 50000 T { keys { } fields { } }";
+    for major in [27, 28] {
+        assert_eq!(order_on(page, major), pair(at(page, "layout", 0)), "{major}");
+        assert_eq!(order_on(request, major), pair(at(request, "layout", 0)), "{major}");
+        let mut missing = order_on(table, major);
+        assert_eq!(missing.split_off(3), pair(at(table, "fields", 0)), "{major}");
+    }
+    assert_eq!(
+        order_on(page, 29),
+        vec![al0926(page, "layout", 0), al0926(page, "views", 0)]
+    );
+}
+
+// Where `var_recovery` serves no reading of a section after a var section (a `[` there, which no case reaches),
+// AL0926 stays on BC 27 and 28 too, and the object is still rejected.
+#[test]
+fn an_unserved_reading_after_var_keeps_al0926() {
+    let unserved = "page 50000 P { var X: Integer; layout { [ } }";
+    for major in [27, 28, 29] {
+        assert_eq!(
+            order_on(unserved, major),
+            vec![al0926(unserved, "layout", 0)],
+            "{major}"
+        );
+    }
+}
+
+// The positions the corpus check does not compare, as AL 16.4 (BC 27) and AL 17.0 (BC 28) give them for these sources
+// (columns of one line, measured 2026-12-08). In a request page's own var section the first `}` ends the request page
+// and the next one the object (5023-5046); a report column's routine the workspace adds is no token alc reads (4957);
+// BC 27 reads `analysisviews` with content as a property up to the first `}` (5047-5049).
+#[test]
+fn the_readings_after_var_and_of_analysisviews_give_alcs_positions() {
+    let request = "report 50000 R { requestpage { var X: Integer; layout { area(Content) { } } } }";
+    let dataset = "table 50001 T { fields { field(1; Id; Integer) { } } }\nreport 50000 R { var X: Integer; dataset { dataitem(D; T) { column(C; Id) { } } } }";
+    let views = "page 50000 P { analysisviews { analysisview(X) { } } analysisviews { } }";
+    let line2 = dataset.find('\n').unwrap() + 1;
+    // Each site: its codes in order at one column of the line that starts at `base`.
+    let sites = |base: usize, sites: &[(&[&str], usize)]| -> Vec<(String, usize)> {
+        sites
+            .iter()
+            .flat_map(|&(codes, col)| codes.iter().map(move |c| (c.to_string(), base + col - 1)))
+            .collect()
+    };
+    let three: &[&str] = &["AL0104", "AL0107", "AL0104"];
+    let two = &three[..2];
+    let request_want = sites(0, &[(three, 55), (three, 69), (&["AL0198"], 77)]);
+    let dataset_want = sites(
+        line2,
+        &[
+            (three, 42),
+            (three, 52),
+            (two, 54),
+            (three, 57),
+            (three, 67),
+            (two, 69),
+            (three, 73),
+            (&["AL0198"], 79),
+        ],
+    );
+    for major in [27, 28] {
+        assert_eq!(in_source(request, major), request_want, "{major}");
+        assert_eq!(in_source(dataset, major), dataset_want, "{major}");
+    }
+    let views_want = sites(
+        0,
+        &[
+            (&["AL0124"], 16),
+            (&["AL0104"], 30),
+            (&["AL0104"], 50),
+            (&["AL0198"], 52),
+        ],
+    );
+    assert_eq!(in_source(views, 27), views_want);
 }
 
 /// AL0104 `'}' expected` and AL0198 at `offset`.

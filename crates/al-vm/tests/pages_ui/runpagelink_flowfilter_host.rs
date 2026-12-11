@@ -1,5 +1,5 @@
 //! RunPageLink `field()` of a host FlowFilter: the target takes the host's filter as it is (a Code FlowFilter with a value or an
-//! expression), and no filter when the host has none (corpus testpage/Y72RunPageLinkFlowFilter.al).
+//! expression), and no filter when the host has none (corpus:"LT Y72 RunPageLink FlowFilter").
 
 use al_testkit::text;
 
@@ -62,7 +62,7 @@ codeunit 69979 C
 
 #[test]
 fn a_host_flowfilter_link_copies_the_host_filter_or_adds_none() {
-    // Y72RunPageLinkFlowFilter.al Link_CodeFlowFilter_HostUnfiltered `Code: P1`, Link_CodeFlowFilter_HostExpression `D1|D2`.
+    // corpus:"LT Y72 RunPageLink FlowFilter" Link_CodeFlowFilter_HostUnfiltered `Code: P1`, Link_CodeFlowFilter_HostExpression `D1|D2`.
     assert_eq!(
         text(al_testkit::run_in(SRC, "C", "Links")),
         "Code: P1 Yes|Code: P1, Dim Filter: D1|D2 Yes"

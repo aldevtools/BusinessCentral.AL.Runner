@@ -1,7 +1,7 @@
 //! `Other.<protected var>` in a table extension: a protected variable of the table or of another extension of it, named
 //! through another record variable of the same table (al-runner issue 6984), here across apps as well. Probe: corpus PR 1126 (branch al-runtime-rs-staging-r6983),
-//! tests/al-language/table-objects/extensions/ProtectedVarCrossApp.al with fixtures xapp-a/R6983XaProtectedVars.al and
-//! xapp-b/R6983XbProtectedVars.al; must-not-compile 2952 and 2953.
+//! corpus:"TBL ProtVar Cross App" with fixtures xapp-a/R6983XaProtectedVars.al and
+//! corpus:tableextension:"TBL ProtVar XB Ext"; must-not-compile 2952 and 2953.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -174,7 +174,7 @@ fn run(routine: &str) -> String {
     out(b.run_in("T", routine))
 }
 
-/// ProtectedVarCrossApp.al ProtVar_OtherRecordVariable_MemberForm_OtherApp and ProtVar_LocalRecordVariable_MemberForm (issue 6984).
+/// corpus:"TBL ProtVar Cross App" ProtVar_OtherRecordVariable_MemberForm_OtherApp and ProtVar_LocalRecordVariable_MemberForm (issue 6984).
 #[test]
 fn the_member_form_reads_and_writes_the_other_record_variables_var() {
     assert_eq!(run("Member"), "Yes|No|No|other||other|local|rec");
@@ -238,13 +238,13 @@ codeunit 50572 T
 }
 "#;
 
-/// ProtectedVarCrossApp.al ProtVar_OtherRecordVariable_MemberFormRead_SameAppTable: a read in the same app works.
+/// corpus:"TBL ProtVar Cross App" ProtVar_OtherRecordVariable_MemberFormRead_SameAppTable: a read in the same app works.
 #[test]
 fn the_member_form_reads_a_same_app_var() {
     assert_eq!(out(al_testkit::run_in(SAME_APP, "T", "Read")), "m|");
 }
 
-/// ProtectedVarCrossApp.al, the comment at table 95533: a write in the same app makes real BC fail to compile the extension's
+/// corpus:"TBL ProtVar Cross App", the comment at table 95533: a write in the same app makes real BC fail to compile the extension's
 /// C# (CS0131), so it is refused.
 #[test]
 fn the_member_form_write_of_a_same_app_var_is_refused() {

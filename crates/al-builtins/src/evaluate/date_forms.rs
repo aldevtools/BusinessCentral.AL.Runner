@@ -50,7 +50,7 @@ fn dropped_suffix(rest: &str) -> bool {
 }
 
 /// A Date text with a form of this module: `None` when it has none of them. `month_first` is the Evaluate reader.
-pub(super) fn date_text(t: &str, today: Option<i32>, work: super::WorkDate) -> Option<Result<Parsed, Signal>> {
+pub(super) fn date_text(t: &str, today: Option<i32>, work: Option<i32>) -> Option<Result<Parsed, Signal>> {
     if rejected_text(t) {
         return Some(Ok(Parsed::Rejected));
     }
@@ -103,7 +103,7 @@ fn letters_between(t: &str, today: Option<i32>) -> Option<Result<Parsed, Signal>
         4 => format!("{m}/{}/{}", &n[..2], &n[2..]),
         _ => return None,
     };
-    Some(date(&text, 0, today, super::NO_WORK_DATE, true))
+    Some(date(&text, 0, today, None, true))
 }
 
 /// A DateTime text with a form of this module, `t` without blanks around it: a month-first date alone, with a dropped suffix (`D`,
@@ -147,9 +147,9 @@ pub(super) fn datetime_text(t: &str, today: Option<i32>) -> Option<Result<Parsed
     if !date_shaped(core) && letters_between(day_text, today).is_none() {
         return None;
     }
-    let day = match date_text(day_text, today, super::NO_WORK_DATE) {
+    let day = match date_text(day_text, today, None) {
         Some(r) => r,
-        None if day_text == core => date(core, 0, today, super::NO_WORK_DATE, true),
+        None if day_text == core => date(core, 0, today, None, true),
         None => return None,
     };
     let day = match day {

@@ -1,6 +1,6 @@
 //! `Evaluate` into a TableFilter field whose condition is on an Enum field, or a list, `<>` or range on an Option field
 //! (al-runner issue 6951). Pinned by corpus branch al-runtime-rs-staging-r6951
-//! format-evaluate/tablefilter-neutral/TableFilterEnumForms.al (BC 29 Linux CI): TableFilterEvaluate_EnumMemberForms,
+//! corpus:"LT R6951 Tests" (BC 29 Linux CI): TableFilterEvaluate_EnumMemberForms,
 //! _EnumExpressions, _OptionExpressions, _EnumRoundTrip. Every member is stored by its caption.
 
 use al_builtins::native::Signal;

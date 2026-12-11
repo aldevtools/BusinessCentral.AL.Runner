@@ -488,7 +488,7 @@ impl Session {
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
                 let before_ins = before_insert(&t, rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
-                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None);
+                let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
                 self.assign_system_id(&t, rec, keep_id);
                 let id_slot = t.fields.iter().position(|f| f.id == 2_000_000_000);
                 // The id the platform gave the row, before any event or trigger could change it.
@@ -2275,6 +2275,7 @@ impl Session {
         r.fields = fresh;
         r.assigned = false;
         r.fields_from_other = false;
+        r.whole_write_unmeasured = false;
         r.copied_in = false;
         r.forget_copied_row_version();
         r.inserted = false;

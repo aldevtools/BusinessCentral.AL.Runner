@@ -1,5 +1,5 @@
 //! AutoSplitKey on a ListPart read in another order than the primary key (crates/al-vm/src/pages/split_key_view.rs): the shapes
-//! pages/parts/PartSplitKeyOtherSortKey.al does not pin stay refused.
+//! corpus:"PG SK Split Key Other Order" does not pin stay refused.
 
 use al_testrun::Outcome;
 

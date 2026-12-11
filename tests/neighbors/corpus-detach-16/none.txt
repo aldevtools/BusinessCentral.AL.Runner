@@ -1,0 +1,1 @@
+Citation form only: gates.rs evidence by citation token (the completeness test reads the guard through the token, moved to al-test-cli); no runtime behavior changes. Twelve neighbor folders of merged fixes whose rows pinned corpus cases cover are deleted (owner rule 2026-11-27).

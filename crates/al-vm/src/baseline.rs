@@ -86,7 +86,7 @@ fn new_origin() -> u64 {
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
 /// Layout 12: the tables marked as written (`MemStore::written_tables`) follow the deleted companies (al-runner issue 8981).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0c";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -127,7 +127,6 @@ impl Baseline {
                     return None;
                 }
             }
-            put_assumed(&mut out, &t.assumed);
         }
         let emptied = self.store.committed_emptied();
         put_u32(&mut out, emptied.len() as u32);
@@ -239,13 +238,11 @@ impl Baseline {
                 let row = decode_row(&mut r)?;
                 rows.push((key, row));
             }
-            let assumed = read_assumed(&mut r)?;
             tables.push(al_data::memory::ExportedTable {
                 company,
                 object,
                 pk_storage,
                 rows,
-                assumed,
             });
         }
         let mut emptied = Vec::new();
@@ -624,27 +621,6 @@ impl Session {
 #[cfg(test)]
 mod blob_tests;
 
-/// The rows of a table that rest on install assumptions (al-data `ExportedTable::assumed`): their count, then per row its
-/// position and its marks (`value_codec::put_marks`).
-fn put_assumed(out: &mut Vec<u8>, assumed: &[(u32, al_builtins::assumptions::HitSet)]) {
-    use al_builtins::value_codec::{put_marks, put_u32};
-    put_u32(out, assumed.len() as u32);
-    for (at, set) in assumed {
-        put_u32(out, *at);
-        put_marks(out, *set);
-    }
-}
-
-/// [`put_assumed`] read back; `None` for an id this build does not know (the baseline is built again).
-fn read_assumed(r: &mut al_builtins::value_codec::Reader) -> Option<Vec<(u32, al_builtins::assumptions::HitSet)>> {
-    let mut assumed = Vec::new();
-    for _ in 0..r.u32()? {
-        let at = r.u32()?;
-        assumed.push((at, r.marks()?));
-    }
-    Some(assumed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -662,7 +638,6 @@ mod tests {
                     al_builtins::value::Value::Integer(7),
                 ],
             )],
-            assumed: vec![(0, marked())],
         };
         Baseline {
             store: al_data::memory::MemStore::from_exported(vec![table], &[], &[]),
@@ -706,28 +681,6 @@ mod tests {
             install_rows: None,
             origin: new_origin(),
         }
-    }
-
-    /// The set of the first registry entry: the sample's row rests on it.
-    fn marked() -> al_builtins::assumptions::HitSet {
-        use al_builtins::assumptions::{Assumption, HitBits, HitSet};
-        HitSet::of(HitBits::EMPTY.with(Assumption::ALL[0]))
-    }
-
-    // A row's install assumptions travel as ids; an id this build does not know gives no baseline (it is built again).
-    #[test]
-    fn a_rows_install_assumptions_survive_the_bytes_and_an_unknown_id_gives_none() {
-        let bytes = sample().to_bytes().unwrap();
-        let back = Baseline::from_bytes(&bytes).unwrap();
-        assert_eq!(back.store.export_committed().unwrap()[0].assumed, vec![(0, marked())]);
-        let id = al_builtins::assumptions::Assumption::ALL[0].info().id.as_bytes();
-        let at = bytes
-            .windows(id.len())
-            .position(|w| w == id)
-            .expect("the id is in the bytes");
-        let mut unknown = bytes.clone();
-        unknown[at] = b'Z';
-        assert!(Baseline::from_bytes(&unknown).is_none());
     }
 
     /// Everything a session takes from a baseline, as text.

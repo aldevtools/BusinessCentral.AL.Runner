@@ -2,13 +2,13 @@
 //! Report.WordXmlPart).
 //!
 //! Pinned:
-//! - one app: object id order (corpus reports/extensions/TestReportExtensionBaseMembersContracts.al:256, ADR-025);
+//! - one app: object id order (corpus:"Probe Report Ext Base Members"/Extensions_ShareTheBaseReportsInstance_AndRunInObjectIdOrder, ADR-025);
 //! - apps that a dependency path orders: dependency order, where the object ids rise along the path (al-runner issue 6653;
-//!   reports/extensions/Y64XappRunOrder.al: A <- B <- C <- the test app);
+//!   corpus:"LT Y64 Xapp Run Order": A <- B <- C <- the test app);
 //! - two apps with no dependency path between them: app B before app D, whatever their extensions' object ids and names
-//!   (reports/extensions/IndependentAppsReportExtensions.al:92-101 and :122-131, al-runner issue 7358; the two reports swap
+//!   (corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_DatasetAndTriggerOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_DatasetAndTriggerOrder, al-runner issue 7358; the two reports swap
 //!   the order of the extension ids and names). The request page triggers of the same pair run in that order too
-//!   (IndependentAppsReportExtensions.al:105-111, :135-141; `ext_request_page.rs` admits the shape).
+//!   (corpus:"RPT Indep Ext Tests"/IndependentApps_ReportOne_RequestPageOrder, corpus:"RPT Indep Ext Tests"/IndependentApps_ReportTwo_RequestPageOrder; `ext_request_page.rs` admits the shape).
 //!
 //! Assumed (assumption `report-ext-independent-app-order`, a flagged pass until the corpus probe lands): two apps with no
 //! dependency path apply by app id where the app name sorts the same way. The one measured pair does not tell that rule
@@ -36,7 +36,7 @@ pub(crate) struct ExtOrder {
     pub(crate) exts: Vec<usize>,
     pub(crate) assumes: Vec<Assumption>,
     /// Exactly two extensions, of two apps with no dependency path between them: the shape of
-    /// IndependentAppsReportExtensions.al (one extension in app B, one in app D).
+    /// corpus:"RPT Indep Ext Tests" (one extension in app B, one in app D).
     pub(crate) independent_pair: bool,
 }
 
@@ -94,8 +94,8 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
 }
 
 /// A consumer with a lower object ID than the owner whose item it modifies runs after the owner: pinned at
-/// reports/extensions/TestReportDependencyDataItems.al:12 and :46 (consumer 61124 in
-/// al-language-xapp-c/ReportDependencyC.ReportExt.al:7, owner 61144 in al-language-xapp-b/ReportDependencyB.ReportExt.al:7).
+/// corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset (consumer 61124 in
+/// corpus:reportextension:"RPT Dependency Uses Added Rows", owner 61144 in corpus:reportextension:"RPT Dependency Adds Rows").
 fn modifies_dependency_item(ws: &Workspace, base: usize, consumer: usize, owner: usize) -> bool {
     // `dependency_dataset_items` gives the owner's items only when the consumer modifies one as pinned.
     crate::reports::dependency_dataset_items(ws, consumer, base)
@@ -114,7 +114,7 @@ fn independent_app_order(ws: &Workspace, a: usize, b: usize) -> Option<Ordering>
 
 /// The order page extensions (and the request page extensions of a report) apply in: dependencies first, then by object id,
 /// then by place in the file. When two modify one property, the later one wins (corpus pages/extensions/
-/// TestPageExtensionModifyCaption_Tests.al: a higher object id wins within an app, `Twice2Ctl`; the app that depends on the
+/// corpus:"TP Ext Modify Caption": a higher object id wins within an app, `Twice2Ctl`; the app that depends on the
 /// other wins whatever the ids, `FxBoth2Ctl`). The one owner of that order: the merge in `assemble.rs` and the join order of
 /// the linked page both read it.
 pub(crate) fn page_extension_key(ws: &Workspace, e: usize) -> (u32, u32, u32) {

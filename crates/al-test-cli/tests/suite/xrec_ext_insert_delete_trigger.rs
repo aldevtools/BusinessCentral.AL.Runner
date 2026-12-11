@@ -3,7 +3,7 @@
 //! (`records/ext_trigger_xrec.rs`); main once gave `OnAfterInsert` the blank xRec of a plain call, a wrong value. The unmeasured
 //! shape here is an `Insert(true)` on a record with a key that is not declared (`SetCurrentKey(Serial)`; the probe sets only declared
 //! keys, XRecInsDelTests.al:881). Each test reaches one reader of the mark (`Get` and `Count` too); the triggers that do not read
-//! xRec, and the pinned `OnAfterModify` (table-objects/extensions/TestTableExtensionTableTriggers_Tests.al:183), still run, and so do
+//! xRec, and the pinned `OnAfterModify` (corpus:"TXT Table Trigger Tests"/TableExt_Procedure_RecIsTheExtendedRow_PassedOnAndXRec), still run, and so do
 //! the methods that read neither its buffer nor its view (`TableCaption`, `FieldNo`, `FieldCaption`). In the measured call the
 //! reads the probe runs (a field, `Get`, `Count`) run and the rest refuse.
 use al_testrun::Outcome;
@@ -122,7 +122,7 @@ fn every_reader_of_the_ext_trigger_xrec_refuses() {
 /// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
-/// OnValidate gets the procedure's xRec (record/validate/XRecTableProcThroughCodeunit.al:587 `OnInsert_RecProcValidates`); a
+/// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
 /// copy, a field write and a table procedure called through a codeunit refuse.
 #[test]
 fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {

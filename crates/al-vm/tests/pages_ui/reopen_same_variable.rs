@@ -1,5 +1,5 @@
 //! A TestPage variable closed and opened again (al-runner issue 7645): the objects and test bodies of open corpus PR 1367
-//! testpage/lifecycle/ReopenSameVariableState.al (codeunit 75375, group G8), with the probe observer replaced by a text the driver
+//! corpus:"PG6 FL Reopen State" (codeunit 75375, group G8), with the probe observer replaced by a text the driver
 //! returns. The expected values are the file's `Observer.Expect` lines, compared as a set like the observer does.
 
 use al_builtins::assumptions::{Assumption, take_hits};
@@ -602,7 +602,7 @@ fn second_open_of_the_same_variable_starts_without_the_first_opens_state() {
         }
         let seen: Vec<(String, String)> = all.into_iter().filter(|(n, _)| keep(n)).collect();
         assert_eq!(seen, want, "{routine}");
-        // The reopen runs on pinned facts only (ReopenSameVariableState.al): no assumption is taken.
+        // The reopen runs on pinned facts only (corpus:"PG6 FL Reopen State"): no assumption is taken.
         assert!(hits.is_empty(), "{routine}: {hits:?}");
     }
 }

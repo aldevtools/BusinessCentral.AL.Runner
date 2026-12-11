@@ -1,5 +1,5 @@
 //! `XmlElement.AsXmlNode()` on an XmlElement nothing assigned (al-runner issue 8157): it returns, `IsXmlElement` of the node
-//! answers Yes (xml/xml/UhAsXmlNodeUnassignedElement.al:95-101) and `WriteTo(Text)` of it raises (xml/UhUnassignedXmlElement.al:134). Every other use of that
+//! answers Yes (corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_IsXmlElement) and `WriteTo(Text)` of it raises (corpus:"LT UH Unassigned XmlElement"/Unassigned_AsXmlNode). Every other use of that
 //! node is refused. Neighbors keep main's outcome.
 
 use al_builtins::native::Signal;
@@ -33,7 +33,7 @@ fn as_xml_node_of_an_unassigned_element_returns() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// A cleared element is an unassigned one (xml/xml/UlClearXmlRef.al:90-102).
+/// A cleared element is an unassigned one (corpus:"LT UL Clear Xml Ref"/ClearXmlElement_NeverAssigned).
 #[test]
 fn as_xml_node_of_a_cleared_element_returns() {
     let (out, hits) = run(
@@ -44,7 +44,7 @@ fn as_xml_node_of_a_cleared_element_returns() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// The probe's step: WriteTo(Text) on the node raises (xml/UhUnassignedXmlElement.al:134), also on a copy of it.
+/// The probe's step: WriteTo(Text) on the node raises (corpus:"LT UH Unassigned XmlElement"/Unassigned_AsXmlNode), also on a copy of it.
 #[test]
 fn write_to_text_of_the_node_raises_not_initialized() {
     let (out, _) = run(
@@ -78,8 +78,8 @@ fn other_uses_of_the_node_are_refused() {
     }
 }
 
-/// `N.IsXmlElement()` with its result used answers Yes on the node (xml/xml/UhAsXmlNodeUnassignedElement.al:33-37, test
-/// :95-101), with no assumption; also on a copy.
+/// `N.IsXmlElement()` with its result used answers Yes on the node (corpus:"LT UH AsXmlNode Unassigned"/Try, test
+/// corpus:"LT UH AsXmlNode Unassigned"/AsXmlNode_Unassigned_IsXmlElement), with no assumption; also on a copy.
 #[test]
 fn is_xml_element_of_the_node_answers_yes() {
     let (out, hits) = run(
@@ -96,7 +96,7 @@ fn is_xml_element_of_the_node_answers_yes() {
 }
 
 /// The Variant Is* checks on the node are refused: not measured (a real element node in a Variant answers IsXmlElement,
-/// types/variant/LTP89IsXmlNodes.al, but this node is not measured there).
+/// corpus:"LT P89 Is Xml Nodes", but this node is not measured there).
 #[test]
 fn variant_is_checks_on_the_node_are_refused() {
     for check in ["IsXmlNode", "IsXmlElement", "IsXmlText", "IsJsonObject"] {

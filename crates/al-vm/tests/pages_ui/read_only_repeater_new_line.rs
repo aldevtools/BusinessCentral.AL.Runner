@@ -1,7 +1,7 @@
 //! A list whose repeater says `Editable`: the value decides whether the blank new-row line shows. A repeater with `Editable =
 //! false`, or a page variable that is false, has no line (Next on the last row answers false and stays there), on a List, a
 //! Worksheet and a ListPart in a Card; a page variable that is true keeps the line; OpenView has none; New() raises nothing
-//! (corpus branch al-runtime-rs-staging-y65 eefaf01b, pages/readonly-repeater/Y65ReadOnlyRepeater.al:247-471, al-runner
+//! (corpus branch al-runtime-rs-staging-y65 eefaf01b, corpus:"LT Y65 RO Tests"/Y65_RO_List, corpus:"LT Y65 RO Tests"/TryNewListVarFalse, corpus:"LT Y65 RO Tests"/WalkListVarFalse, corpus:"LT Y65 RO Tests"/Y65_RO_ListVarFalse, corpus:"LT Y65 RO Tests"/TryNewListVarTrue, corpus:"LT Y65 RO Tests"/WalkListVarTrue, corpus:"LT Y65 RO Tests"/Y65_RO_ListVarTrue, corpus:"LT Y65 RO Tests"/TryNewListFields, corpus:"LT Y65 RO Tests"/WalkListFields, corpus:"LT Y65 RO Tests"/Y65_RO_ListFields, corpus:"LT Y65 RO Tests"/TryNewWorksheet, corpus:"LT Y65 RO Tests"/WalkWorksheet, corpus:"LT Y65 RO Tests"/Y65_RO_Worksheet, corpus:"LT Y65 RO Tests"/Y65_RO_ListPartInCard, corpus:"LT Y65 RO Tests"/Y65_RO_Reporter_PageRun, al-runner
 //! issue 6674). Any other expression (a procedure call) is not pinned and stays refused.
 
 use al_testkit::{run_in, text};
@@ -145,7 +145,7 @@ fn walk_of(name: &str, rows: i32, view: bool) -> Result<al_builtins::value::Valu
     .map(|(v, _)| v)
 }
 
-// Y65ReadOnlyRepeater.al:255-257 (List), :297-299 (variable false), :463 (Worksheet `view` Editable() Yes).
+// corpus:"LT Y65 RO Tests"/Y65_RO_List (List), corpus:"LT Y65 RO Tests"/Y65_RO_ListVarFalse (variable false), corpus:"LT Y65 RO Tests"/Y65_RO_ListPartInCard (Worksheet `view` Editable() Yes).
 const NO_LINE_EDIT: &str = "open=First first=Yes:First next=Yes:Second next=No:Second:2 next=No:Second last=Yes:Second prev=Yes:First editable=No/Yes new=ok: rows=2";
 const NO_LINE_VIEW: &str = "open=First first=Yes:First next=Yes:Second next=No:Second:2 next=No:Second last=Yes:Second prev=Yes:First editable=No/No new=ok: rows=2";
 const NO_LINE_EMPTY: &str =
@@ -167,7 +167,7 @@ fn a_repeater_whose_editable_variable_is_false_has_no_new_row_line() {
 
 #[test]
 fn a_repeater_whose_editable_variable_is_true_keeps_the_new_row_line() {
-    // Y65ReadOnlyRepeater.al:339-341.
+    // corpus:"LT Y65 RO Tests"/Y65_RO_ListVarTrue.
     assert_eq!(
         text(walk_of("VarTrue", 2, false)),
         "open=First first=Yes:First next=Yes:Second next=Yes::0 next=No: last=Yes:Second prev=Yes:First editable=Yes/Yes new=ok: rows=2"
@@ -181,16 +181,16 @@ fn a_repeater_whose_editable_variable_is_true_keeps_the_new_row_line() {
 
 #[test]
 fn a_worksheet_whose_repeater_says_editable_false_has_no_new_row_line() {
-    // Y65ReadOnlyRepeater.al:422-424.
+    // corpus:"LT Y65 RO Tests"/WalkWorksheet.
     assert_eq!(text(walk_of("Worksheet", 2, false)), NO_LINE_EDIT);
-    // A Worksheet opened for view answers Editable() Yes (:423).
+    // A Worksheet opened for view answers Editable() Yes (corpus:"LT Y65 RO Tests"/WalkWorksheet).
     assert_eq!(text(walk_of("Worksheet", 2, true)), NO_LINE_EDIT);
     assert_eq!(text(walk_of("Worksheet", 0, false)), NO_LINE_EMPTY);
 }
 
 #[test]
 fn a_list_part_whose_repeater_says_editable_false_has_no_new_row_line() {
-    // Y65ReadOnlyRepeater.al:443.
+    // corpus:"LT Y65 RO Tests"/Y65_RO_Worksheet.
     assert_eq!(
         text(run_in(&src(), "C", "Part")),
         "open=First first=Yes:First next=Yes:Second next=No:Second last=Yes:Second editable=No/Yes"

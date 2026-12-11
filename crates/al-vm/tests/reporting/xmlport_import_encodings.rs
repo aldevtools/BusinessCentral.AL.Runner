@@ -1,6 +1,6 @@
 //! An import of a source that is no UTF-8 or UTF-16 text: a document that declares iso-8859-1 is read as Latin-1 (corpus
-//! xmlports/import/XpTEncoding.al:235 Encoding_ImportXmlDeclaredLatin1: `Mü` imports), and a text port
-//! whose root is a table element fails with the root error before the bytes are decoded (:165 Encoding_ImportCsvWindows, :179
+//! corpus:"LT XpT Encoding"/Encoding_ImportXmlDeclaredLatin1 Encoding_ImportXmlDeclaredLatin1: `Mü` imports), and a text port
+//! whose root is a table element fails with the root error before the bytes are decoded (corpus:"LT XpT Encoding"/Encoding_ImportCsvWindows Encoding_ImportCsvWindows, corpus:"LT XpT Encoding"/Encoding_ImportCsvUtf16
 //! Encoding_ImportCsvUtf16).
 
 use al_builtins::native::Signal;

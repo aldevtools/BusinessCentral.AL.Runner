@@ -136,7 +136,7 @@ fn a_writer_refuses_a_pinned_type_on_a_page_in_code_and_in_a_report_column() {
     }
 }
 
-/// Type 0 has no new refusal: Format of a plain field raises nothing (events/platform-triggers/P114GlobalTriggerEvents.al:341-347).
+/// Type 0 has no new refusal: Format of a plain field raises nothing (corpus:"LT P114 Global Events"/P114_ApplicationLanguageReads).
 #[test]
 fn a_writer_leaves_type_0_as_main_shows_it() {
     assert_eq!(
@@ -145,8 +145,8 @@ fn a_writer_leaves_type_0_as_main_shows_it() {
     );
 }
 
-/// A subscriber that only reads its arguments (the corpus fixtures events/platform-triggers/P114GlobalTriggerEvents.al:104-109,
-/// P118SysEvents.al:163-168 log and never write Translation) keeps main's text.
+/// A subscriber that only reads its arguments (the corpus fixtures corpus:"LT P114 Glob Subs"/AutoFormatTranslate,
+/// corpus:"LT P118 Sys Subs"/AutoFormatTranslate log and never write Translation) keeps main's text.
 #[test]
 fn a_subscriber_that_never_writes_its_result_keeps_main_text() {
     let reader = r#"

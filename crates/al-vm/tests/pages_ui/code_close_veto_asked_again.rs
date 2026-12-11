@@ -75,8 +75,8 @@ fn refused(routine: &str) -> String {
 
 #[test]
 fn a_close_vetoed_in_an_action_is_asked_again_when_the_action_returns() {
-    // Y37PartAfterClose.al:913 `PARENT.ACTION;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;...;PARENT.QUERY:OK;`, then the page is
-    // still open (:917 follow.parent.ok T) and TestPage.Close asks once more (:926 follow.trace, follow.queries 3).
+    // corpus:"LT Y37 PC Tests"/ClpExpect `PARENT.ACTION;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;...;PARENT.QUERY:OK;`, then the page is
+    // still open (corpus:"LT Y37 PC Tests"/ClpExpect follow.parent.ok T) and TestPage.Close asks once more (corpus:"LT Y37 PC Tests"/ClpExpect follow.trace, follow.queries 3).
     assert_eq!(
         text(run_in(SRC, "C", "ActionVeto")),
         "ACTION;Q:OK;AFTER;Q:OK;RETURNED:1;Q:OK;"
@@ -85,7 +85,7 @@ fn a_close_vetoed_in_an_action_is_asked_again_when_the_action_returns() {
 
 #[test]
 fn a_close_vetoed_in_on_after_get_curr_record_at_open_view_is_asked_again() {
-    // Y37PartAfterClose.al:861 `PARENT.AGCR;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;...;PARENT.QUERY:OK;` at OpenView.
+    // corpus:"LT Y37 PC Tests"/ClpExpect `PARENT.AGCR;BEFORE.CLOSE;PARENT.QUERY:OK;AFTER.CLOSE;...;PARENT.QUERY:OK;` at OpenView.
     assert_eq!(text(run_in(SRC, "C", "AgcrVeto")), "AGCR;Q:OK;AFTER;Q:OK;OPENED;Q:OK;");
 }
 
@@ -101,7 +101,7 @@ fn a_close_vetoed_in_on_validate_is_refused() {
 
 #[test]
 fn after_a_veto_at_open_view_the_hosts_integer_control_reads_zero() {
-    // Y37PartAfterClose.al:870 `follow.parent.id` 0 after the vetoed close in OnAfterGetCurrRecord (1 after an action's, :922).
+    // corpus:"LT Y37 PC Tests"/ClpExpect `follow.parent.id` 0 after the vetoed close in OnAfterGetCurrRecord (1 after an action's, corpus:"LT Y37 PC Tests"/ClpExpect).
     assert_eq!(
         text(run_in(SRC, "C", "AgcrVetoReadId")),
         "AGCR;Q:OK;AFTER;Q:OK;ID:0;Q:OK;"

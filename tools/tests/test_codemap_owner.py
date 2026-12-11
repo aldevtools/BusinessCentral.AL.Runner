@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Test of tools/codemap-owner.py on a hand-made codemap: python3 tools/tests/test_codemap_owner.py"""
+import importlib.util
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+spec = importlib.util.spec_from_file_location("codemap_owner", os.path.join(HERE, "..", "codemap-owner.py"))
+co = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(co)
+
+MAP = """# Code map
+## Crates and modules
+### al-one
+
+- `lib.rs`: The root. Entry: `Root`.
+- `json/`: Parsing. Entry: `parse`. Files: `parse.rs`, `yaml.rs`
+
+### al-two
+
+- `lib.rs`: Another root. Entry: `Other`.
+- `parse.rs`: Not the json one. Entry: `p`.
+"""
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.entries = co.parse(MAP)
+
+    def test_file_of_a_crate_matches_its_own_entry(self):
+        hits = co.owners(self.entries, "crates/al-two/src/lib.rs")
+        self.assertEqual([(h[1], h[2]) for h in hits], [("al-two", "lib.rs")])
+
+    def test_file_listed_in_a_directory_entry(self):
+        hits = co.owners(self.entries, "crates/al-one/src/json/yaml.rs")
+        self.assertEqual([(h[1], h[2]) for h in hits], [("al-one", "json/")])
+
+    def test_unlisted_file_has_no_owner(self):
+        self.assertEqual(co.owners(self.entries, "crates/al-one/src/json/other.rs"), [])
+
+    def test_crate_decides_between_equal_names(self):
+        hits = co.owners(self.entries, "crates/al-two/src/parse.rs")
+        self.assertEqual([(h[1], h[2]) for h in hits], [("al-two", "parse.rs")])
+
+
+if __name__ == "__main__":
+    unittest.main()

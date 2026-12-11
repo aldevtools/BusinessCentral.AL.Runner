@@ -1,6 +1,6 @@
 //! The session's application areas set again while a TestPage is open (al-runner issue 7001; Base Application's
 //! RefreshExperienceTierCurrentCompany ends in ApplicationArea(Text)): the open page keeps the controls it had when it opened, until
-//! it is closed and opened again (corpus branch al-runtime-rs-staging-r6962, pages/application-area/AreasChangedWhilePageOpen.al).
+//! it is closed and opened again (corpus branch al-runtime-rs-staging-r6962, corpus:"LT ACW Tests").
 
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
@@ -60,7 +60,7 @@ codeunit 50772 T
 }
 "#;
 
-/// AreasChangedWhilePageOpen.al: _FewerTags `after` `a;b;s;`, `reopened` `a;b;ERR`; _OtherTags `a;b;ERR` before and after, `a;ERR;s;`
+/// corpus:"LT ACW Tests": _FewerTags `after` `a;b;s;`, `reopened` `a;b;ERR`; _OtherTags `a;b;ERR` before and after, `a;ERR;s;`
 /// reopened; _FromEmpty and _InTest_ `a;b;s;`.
 #[test]
 fn an_open_page_keeps_the_controls_it_opened_with() {

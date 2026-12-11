@@ -2,7 +2,7 @@
 //! 6924, the reporter's performance-telemetry helper): a SingleInstance codeunit stores the first read in a
 //! `Dictionary of [Guid, Integer]`, real business logic runs, and the second read minus the stored one goes, formatted with
 //! `Format(x, 0, 9)`, into a telemetry custom dimension. The difference is a tainted value of unknown size: it may be
-//! stored, passed on, formatted and logged (SqlCounters.al P6924_Counters_FormattedInTelemetryDimension_NoError), and every
+//! stored, passed on, formatted and logged (corpus:"LT BL Sql Counters" P6924_Counters_FormattedInTelemetryDimension_NoError), and every
 //! use that would read it (a comparison, more arithmetic, the digits) stays refused.
 
 use al_builtins::native::Signal;

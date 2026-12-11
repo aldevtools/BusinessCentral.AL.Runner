@@ -1,8 +1,8 @@
 //! al-runner issue 6924, the reporter's List host with page triggers: what Rec holds in a ListPart that shows no row when the
 //! host has OnOpenPage (CurrPage.Editable from a value read at run time, a notification) and OnAfterGetCurrRecord (the same
-//! notification). The objects and tests are pages/parts/EmptyPartRecListHostTriggers.al as corpus pull request 1378 merged it,
+//! notification). The objects and tests are corpus:"PG EPT Tests" as corpus pull request 1378 merged it,
 //! with the corpus's Probe Observer. The host triggers are pinned there, and the List-host cells by
-//! tests/al-language/pages/parts/EmptyPartRecLinkList.al.
+//! corpus:"PG EPL Tests".
 
 use crate::corpus_file::probe_observer;
 use al_builtins::assumptions::Assumption;
@@ -44,7 +44,7 @@ fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, bool)> {
         .collect()
 }
 
-/// pages/parts/EmptyPartRecListHostTriggers.al of corpus pull request 1378 (merge commit 2e8dd762).
+/// corpus:"PG EPT Tests" of corpus pull request 1378 (merge commit 2e8dd762).
 const PROBE: &str = r##"
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/properties/devenv-subpagelink-property
 // Scope: in-scope
@@ -2429,7 +2429,7 @@ codeunit 76872 "PG EPT Tests"
 }
 "##;
 
-/// Every cell passes through no assumption (EmptyPartRecLinkList.al and EmptyPartRecListHostTriggers.al are pinned): the action of the part reads BC's Rec (observation 1), TestPage.Editable is BC's
+/// Every cell passes through no assumption (corpus:"PG EPL Tests" and corpus:"PG EPT Tests" are pinned): the action of the part reads BC's Rec (observation 1), TestPage.Editable is BC's
 /// (observation 2), and the trigger order is BC's (observation 3, `seq`), the part's OnAfterGetCurrRecord included: on a part
 /// in edit mode, at the row a GoToRecord passes on the reporter's form, and again after the part's action.
 #[test]
@@ -2773,7 +2773,7 @@ fn empty_list_part_rec_trigger_hosts_neighbors_refuse() {
 /// Neighbors of the rows a GoToRecord passes on the reporter's form (`walk_parts.rs`): a GoToKey in place of the GoToRecord, a
 /// GoToRecord to a row the host does not have, and a host of four rows (the passed rows have other rows around them than RB of
 /// three). The part reads nothing at a passed row there, as before this change; with three rows and GoToRecord it does
-/// (EmptyPartRecListHostTriggers.al:2080). Each test fails with the trigger order it logged.
+/// (corpus:"PG EPT Tests"/EmptyPart_RepOpenOnly_Editable_OpenEdit_GoToLastRow_ActionReadsRec). Each test fails with the trigger order it logged.
 const WALK_NEIGHBORS: &str = r##"
 codeunit 76894 "PG EPTW Tests"
 {

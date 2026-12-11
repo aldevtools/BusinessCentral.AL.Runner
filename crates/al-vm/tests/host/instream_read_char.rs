@@ -1,6 +1,6 @@
 //! InStream.Read into a Char: a stream of the default or MS-DOS encoding reads one byte and gives the Char the Byte to Char table
 //! maps it to; a Windows stream gives the byte as it is; a UTF-8 or UTF-16 stream reads two bytes as one little-endian code
-//! unit, and one byte left is read as 1 with the Char 0 (corpus xmlports/shapes-properties/AyXmlPortAttributeWidth.al:295-420
+//! unit, and one byte left is read as 1 with the Char 0 (corpus:"LT AY Width Tests"
 //! ReadChar_*; set 1 = FF FE 41 00 E9 00 0D 00 0A 00 42, set 2 = 41 C3 A9 42 0A 43).
 
 use al_testkit::text;
@@ -59,7 +59,7 @@ fn a_unicode_stream_reads_two_bytes_as_one_code_unit() {
     }
 }
 
-// StTStreams.al:235 ReadPastEnd: a Char read after the data ended raises like the other types.
+// corpus:"LT StT Streams"/ReadPastEnd ReadPastEnd: a Char read after the data ended raises like the other types.
 #[test]
 fn a_char_read_past_the_end_raises_the_stream_data_error() {
     let src = r#"

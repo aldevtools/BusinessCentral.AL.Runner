@@ -1,7 +1,7 @@
 //! A modal lookup (Page.RunModal with a blank record) over a list that sorts descending on a key other than the primary key and
 //! declares OnAfterGetRecord and OnAfterGetCurrRecord (the shape of Base App page 143 "Posted Sales Invoices", al-runner issue
 //! 6363): the open reads the last row and the rows above it, GoToKey reads from the top row held up to the first and then moves
-//! down row by row. Mirrors corpus master 930653fe, testpage/WdModalGoToKeyDescSecondary.al.
+//! down row by row. Mirrors corpus master 930653fe, corpus:"LT WD Modal GoToKey Desc".
 
 use al_test_cli::report::Outcome;
 
@@ -81,7 +81,7 @@ fn rows(from: usize, to: usize, times: usize, current: bool) -> Vec<String> {
 
 #[test]
 fn five_rows_open_on_the_last_and_gotokey_walks_down_from_the_first() {
-    // WdModalGoToKeyDescSecondary.al WD_ModalGoToKey_Descending_FiveRows.
+    // corpus:"LT WD Modal GoToKey Desc" WD_ModalGoToKey_Descending_FiveRows.
     let opening = [rows(1, 5, 1, false), rows(1, 1, 3, true)].concat().join(",");
     let walk = rows(5, 2, 3, true).join(",");
     let o = outcomes(&format!(
@@ -98,7 +98,7 @@ fn five_rows_open_on_the_last_and_gotokey_walks_down_from_the_first() {
 
 #[test]
 fn thirty_rows_read_the_rows_above_the_window_before_the_walk() {
-    // WdModalGoToKeyDescSecondary.al WD_ModalGoToKey_Descending_Last.
+    // corpus:"LT WD Modal GoToKey Desc" WD_ModalGoToKey_Descending_Last.
     let opening = [rows(1, 21, 1, false), rows(1, 1, 3, true)].concat().join(",");
     let walk = [rows(21, 29, 1, false), rows(30, 1, 3, true)].concat().join(",");
     let o = outcomes(&format!(

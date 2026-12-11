@@ -332,7 +332,7 @@ fn refusal(body: &str) -> String {
 const SEED: &str = "R.\"No.\" := 'A'; R.Name := 'Alpha'; R.Other := 'o1'; R.Insert();
     R.\"No.\" := 'B'; R.Name := 'Bravo'; R.Other := 'o2'; R.Insert();";
 
-// pages/extensions/TestPageExtensionPageTriggers_Tests.al:
+// corpus:"PXT Page Trigger Tests":
 // PageextensionOnOpenPageRunsOnceWhenTheExtendedPageOpens, ...OnAfterGetRecordRunsForEachRowTheTestPageVisits,
 // ...OnOpenPageIsRaisedBeforeTheFirstOnAfterGetRecord
 #[test]
@@ -348,11 +348,11 @@ fn an_extension_trigger_runs_in_the_pages_context_for_each_row() {
         "F",
     );
     // A list with OnAfterGetRecord alone reads its window and then the current row once more, whether the view ends inside the window
-    // or not (testpage/TestPageRuntimeContracts.al:121-136; testpage/ListRowsOpenAG.al:OpenView_OnlyRec5Rows_ReadsAtOpen).
+    // or not (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows; corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen).
     assert_eq!(text(r), "ext-open;ext-agr:A;ext-agr:B;ext-agr:A;");
 }
 
-// pages/extensions/TestPageExtensionControlTrapped_Tests.al: TrappedPageRun_ExtExpressionControl_ReadsTheCurrentRow,
+// corpus:"PXR Tests": TrappedPageRun_ExtExpressionControl_ReadsTheCurrentRow,
 // _ExtGlobalControl_ReadsTheValueItsOnOpenPageAssigned, _ExtControlOnValidate_UpdatesTheGlobalTheControlShows;
 // pages/extensions/TestPageExtensionControlBinding_Tests.al (a control bound to Rec from the extension)
 #[test]
@@ -433,8 +433,8 @@ fn an_extension_controls_on_validate_runs_on_the_extensions_instance() {
     assert_eq!(text(r), "TYPED!");
 }
 
-// testpage/TestPageExtensionActionInvoke_Tests.al: ExtActionInvokeRunsAgainstThePagesCurrentRow,
-// ExtActionInvokePropagatesAnErrorRaisedInsideOnAction; testpage/TestPageSpacedActionName_Tests.al: SpacedExtActionInvokeRunsItsTrigger
+// corpus:"TPX Action Invoke Tests": ExtActionInvokeRunsAgainstThePagesCurrentRow,
+// ExtActionInvokePropagatesAnErrorRaisedInsideOnAction; corpus:"Spaced Action Name Tests": SpacedExtActionInvokeRunsItsTrigger
 #[test]
 fn an_extension_action_runs_its_trigger_against_the_current_row() {
     let r = run(
@@ -454,12 +454,12 @@ fn an_extension_action_runs_its_trigger_against_the_current_row() {
     assert_eq!(
         text(r),
         // The page reads the current row again after an action (corpus handlers/
-        // TestPageExtensionBaseMembersContracts.al:195-218), so the extension's OnAfterGetRecord runs.
+        // corpus:"Probe Page Ext Base Members"/Extensions_ShareTheBasePagesInstance_AndRunInObjectIdOrder), so the extension's OnAfterGetRecord runs.
         "ext-open;ext-agr:A;ext-agr:B;ext-agr:A;stamp:B;ext-agr:B;|ext action refused"
     );
 }
 
-// pages/extensions/TestModifiedControlValidateTriggers_Tests.al:
+// corpus:"MCV Validate Trigger Tests":
 // ModifiedControlBeforeAndAfterValidateWrapTheBaseControlsOwnOnValidate, TheOtherControlsOwnModifyBlockWrapsItsOwnBaseTrigger,
 // AModifyBlockOnAnotherControlIsNotRaisedForThisOne
 #[test]
@@ -483,7 +483,7 @@ fn modify_before_and_after_validate_wrap_the_base_controls_on_validate() {
     );
 }
 
-// TestModifiedControlValidateTriggers_Tests.al: AnErrorInOnBeforeValidateDiscardsThatTriggersOwnRecMutation,
+// corpus:"MCV Validate Trigger Tests": AnErrorInOnBeforeValidateDiscardsThatTriggersOwnRecMutation,
 // TheRaisingTriggerDidRunEvenThoughItsMutationIsDiscarded, AWriteAfterARefusedOneTracesFromTheRestoredBuffer
 #[test]
 fn an_error_in_on_before_validate_discards_its_mutation_and_the_next_write_traces_cleanly() {
@@ -505,7 +505,7 @@ fn an_error_in_on_before_validate_discards_its_mutation_and_the_next_write_trace
     assert!(t.ends_with("|before;page;after;"), "{t}");
 }
 
-// TestModifiedControlValidateTriggers_Tests.al: AModifyBlocksOnDrillDownRunsForTheModifiedControl,
+// corpus:"MCV Validate Trigger Tests": AModifyBlocksOnDrillDownRunsForTheModifiedControl,
 // AModifyBlocksOnLookupRunsForTheModifiedControl, ABaseControlsOwnOnAssistEditRuns, AModifyBlocksOnAssistEditRunsForTheModifiedControl,
 // OnAssistEditIsRaisedOnlyForTheControlItWasCalledOn, OnAssistEditRunsOncePerCall
 #[test]
@@ -528,8 +528,8 @@ fn drill_down_lookup_and_assist_edit_run_the_triggers_of_the_control_they_are_ca
     assert_eq!(text(r), "extdrill;extlookup;baseassist;baseassist;extassist;");
 }
 
-// pages/extensions/TestPageExtensionModifyCaption_Tests.al: SamePage_ModifiedCaption_OnRecordControl_WinsOverFieldCaption;
-// pages/extensions/TestPageExtensionControlCaption_Tests.al: ExtRecordFieldControl_DeclaredCaption_WinsOverFieldCaption
+// corpus:"TP Ext Modify Caption": SamePage_ModifiedCaption_OnRecordControl_WinsOverFieldCaption;
+// corpus:"TP Ext Control Caption": ExtRecordFieldControl_DeclaredCaption_WinsOverFieldCaption
 #[test]
 fn a_modified_or_declared_caption_wins_over_the_field_caption() {
     let r = run(
@@ -547,7 +547,7 @@ fn a_modified_or_declared_caption_wins_over_the_field_caption() {
     assert_eq!(text(r), "Modified Plain|Ext Other");
 }
 
-// pages/extensions/TestPageExtensionModifyEditable_Tests.al:
+// corpus:"PXMS Tests":
 // SourcePageExtModifyEditable_SourcePage_FollowsTheExtensionsVariablePerRow, ..._ExtensionReplacesTheBase
 #[test]
 fn a_modified_editable_or_enabled_follows_the_extensions_variable_and_replaces_the_base() {
@@ -568,7 +568,7 @@ fn a_modified_editable_or_enabled_follows_the_extensions_variable_and_replaces_t
     assert_eq!(text(r), "YesNoNo|YesYesYesYes");
 }
 
-// testpage/TestPagePromotedActionref_Tests.al: PromotedActionrefInvokeRunsItsTargetsTrigger, PromotedActionrefInsideAGroupRunsItsTargetsTrigger,
+// corpus:"Test Page Promoted Actionref": PromotedActionrefInvokeRunsItsTargetsTrigger, PromotedActionrefInsideAGroupRunsItsTargetsTrigger,
 // PageExtensionPromotedActionrefRunsItsOwnExtensionActionsTrigger, PageExtensionPromotedActionrefRunsABasePageActionsTrigger
 #[test]
 fn an_actionref_invokes_its_targets_trigger_whether_base_or_extension_declares_either() {
@@ -587,7 +587,7 @@ fn an_actionref_invokes_its_targets_trigger_whether_base_or_extension_declares_e
     assert_eq!(text(r), "base-open;doit;doit;ext:;base-via-ext;");
 }
 
-// pages/extensions/TestPageExtensionPart.al: SourceHost_ExtensionPart_OpensWithTheHost, SourceHost_ExtensionPartVisibleFalse_IsNotOnThePage
+// corpus:"PXP Extension Part Tests": SourceHost_ExtensionPart_OpensWithTheHost, SourceHost_ExtensionPartVisibleFalse_IsNotOnThePage
 #[test]
 fn a_part_an_extension_adds_opens_with_its_host_and_hides_when_not_visible() {
     let r = run(
@@ -606,7 +606,7 @@ fn a_part_an_extension_adds_opens_with_its_host_and_hides_when_not_visible() {
     assert!(t.contains("was not found on the page"), "{t}");
 }
 
-// pages/extensions/TestPageExtQualifiedExtends_Tests.al: ImportedAndQualifiedExtendsBothRunForAUniquelyNamedPage
+// corpus:"PXQ Qualified Extends Tests": ImportedAndQualifiedExtendsBothRunForAUniquelyNamedPage
 // (two extensions declare OnOpenPage; both run once, the test states no order between them).
 #[test]
 fn two_extensions_declaring_the_same_page_trigger_both_run_in_application_order() {
@@ -618,7 +618,7 @@ fn two_extensions_declaring_the_same_page_trigger_both_run_in_application_order(
 }
 
 // OnFindRecord is page-only in BC: an extension that declares it is not called for it, so it is refused. (OnQueryClosePage is
-// pinned: testpage/TestPageCloseTriggersSelectionCardPageContracts.al; OnInsertRecord and OnModifyRecord: pageext_leads.rs.)
+// pinned: corpus:"Probe Page Close Selection"; OnInsertRecord and OnModifyRecord: pageext_leads.rs.)
 #[test]
 fn an_extension_trigger_the_page_alone_runs_is_refused() {
     let why = refusal("procedure F() var P: TestPage \"PX Closing\"; begin P.OpenView(); end;");
@@ -675,7 +675,7 @@ codeunit 52301 C
 }
 "#;
 
-// pages/extensions/TestPageExtensionModifyCaption_Tests.al: DependencyPage_ModifiedByBothApps_ThisAppWins_EvenWithTheLowerId (FxBoth2Ctl),
+// corpus:"TP Ext Modify Caption": DependencyPage_ModifiedByBothApps_ThisAppWins_EvenWithTheLowerId (FxBoth2Ctl),
 // DependencyPage_ModifiedCaption_FromItsOwnApp, SamePage_TwoExtensionsOfOneApp_HigherIdWins_WhateverTheOrder (Twice2Ctl)
 #[test]
 fn the_app_that_depends_on_the_other_wins_a_modify_and_within_an_app_the_higher_id_does() {
@@ -689,8 +689,8 @@ fn the_app_that_depends_on_the_other_wins_a_modify_and_within_an_app_the_higher_
     assert_eq!(text(r), "Main Both|High Id Twice|Dependency Own");
 }
 
-// pages/extensions/TestPageExtensionControlTrapped_Tests.al: TrappedPageRun_UndeclaredControlId_IsNotFound;
-// format-evaluate/autoformat/TestAutoFormat.al:135 AutoFormat_GetFieldByTableFieldNo_Errors
+// corpus:"PXR Tests": TrappedPageRun_UndeclaredControlId_IsNotFound;
+// corpus:"ALT AutoFormat Tests"/AutoFormat_GetFieldByTableFieldNo_Errors AutoFormat_GetFieldByTableFieldNo_Errors
 #[test]
 fn get_field_of_an_id_the_page_does_not_declare_is_not_found() {
     let r = run(
@@ -704,8 +704,8 @@ fn get_field_of_an_id_the_page_does_not_declare_is_not_found() {
     assert_eq!(text(r), "The field with ID = 12345 is not found on the page.");
 }
 
-// testpage/TestPageExtensionActionInvoke_Tests.al (the extension's code runs in the page's context) with
-// testpage/TestPageControlEditableRoutes.al (CurrPage.Editable(false) in OnOpenPage): an extension reaches the page through CurrPage.
+// corpus:"TPX Action Invoke Tests" (the extension's code runs in the page's context) with
+// corpus:"CER Tests" (CurrPage.Editable(false) in OnOpenPage): an extension reaches the page through CurrPage.
 #[test]
 fn an_extensions_code_reaches_the_page_through_curr_page() {
     let r = run(
@@ -739,7 +739,7 @@ fn found(ctl: &str, areas_set: &str) -> bool {
     }
 }
 
-// pages/application-area/TestPageApplicationAreaControlRemoval.al: AreaNotEnabled_ControlIsNotFound,
+// corpus:"PAA Area Control Tests": AreaNotEnabled_ControlIsNotFound,
 // AreaNotEnabled_EnabledControlIsStillFoundAndWrites, AreaEnabled_ControlIsFoundAndWrites, EmptyAreaString_EveryControlIsFound
 #[test]
 fn a_control_whose_area_is_not_enabled_is_not_on_the_page() {
@@ -749,7 +749,7 @@ fn a_control_whose_area_is_not_enabled_is_not_on_the_page() {
     assert!(found("ServiceCtl", ""));
 }
 
-// pages/application-area/TestPageApplicationAreaExtensionControlRemoval.al: ExtNoArea_DoesNotInheritPageArea_IsNotFound
+// corpus:"PAA Ext Area Control Tests": ExtNoArea_DoesNotInheritPageArea_IsNotFound
 // (the page's own control without an area inherits the page's), ExtOwnArea_NotEnabled_IsNotFound,
 // ModifiedArea_ModifyValueEnabled_IsFoundAndWrites, ModifiedArea_BaseValueNoLongerApplies_IsNotFound,
 // ExtNoArea_EmptyAreaString_IsFoundAndWrites
@@ -766,7 +766,7 @@ fn extension_controls_inherit_no_page_area_and_a_modify_replaces_the_area() {
     assert!(found("EveryCtl", "#Basic"));
 }
 
-// pages/application-area/TestPageApplicationAreaActionRemoval.al, ...ExtensionActionPartRemoval.al:
+// corpus:"PAA Area Action Tests", ...ExtensionActionPartRemoval.al:
 // an action is removed like a control; an actionref follows its target unless it states an area of its own.
 #[test]
 fn actions_and_actionrefs_follow_the_areas_and_parts_are_removed() {
@@ -801,7 +801,7 @@ fn actions_and_actionrefs_follow_the_areas_and_parts_are_removed() {
     );
 }
 
-// pages/application-area/TestPageDiscardedFieldValueCall.al: RemovedControl_DiscardedValueCall_RaisesNothing,
+// corpus:"PDV Discarded Value Tests": RemovedControl_DiscardedValueCall_RaisesNothing,
 // FoundControl_DiscardedValueCall_RaisesNothing
 #[test]
 fn a_discarded_value_call_is_not_evaluated() {
@@ -820,7 +820,7 @@ fn a_discarded_value_call_is_not_evaluated() {
 }
 
 // The areas changing under an open page do not reach it: it keeps the controls it opened with (corpus branch
-// al-runtime-rs-staging-r6962, pages/application-area/AreasChangedWhilePageOpen.al AreasSetInTest_FewerTags_FieldsRead; issue 7001).
+// al-runtime-rs-staging-r6962, corpus:"LT ACW Tests" AreasSetInTest_FewerTags_FieldsRead; issue 7001).
 #[test]
 fn changing_the_areas_while_a_page_is_open_does_not_reach_it() {
     let r = run(
@@ -834,7 +834,7 @@ fn changing_the_areas_while_a_page_is_open_does_not_reach_it() {
     assert!(r.is_ok(), "{r:?}");
 }
 
-// testpage/TestPagePartAgcr_Tests.al (a host reaches its part's page through CurrPage.<Part>.Page) with
+// corpus:"Test Page Part Agcr Tests" (a host reaches its part's page through CurrPage.<Part>.Page) with
 // pages/extensions/TestPageExtensionControlBinding_Page.al (a procedure of the part page's extension runs on the
 // extension's own instance, where its variables live).
 #[test]

@@ -1,6 +1,6 @@
 //! `Other.<protected var>` in a table extension: a protected variable of the extended table or of another extension of it
 //! (the ones the extension sees by bare name), named through another record variable of the same table (al-runner issue
-//! 6984). Probe: corpus PR 1126 (branch al-runtime-rs-staging-r6983), table-objects/extensions/ProtectedVarCrossApp.al
+//! 6984). Probe: corpus PR 1126 (branch al-runtime-rs-staging-r6983), corpus:"TBL ProtVar Cross App"
 //! (ProtVar_OtherRecordVariable_MemberForm_OtherApp, ProtVar_LocalRecordVariable_MemberForm,
 //! ProtVar_OtherRecordVariable_MemberForm_SameApp, ProtVar_SalesLineStatusCheckSuspended_MemberForm): it reads and writes
 //! Other's variable, not Rec's. A codeunit does not see the variable (must-not-compile 2953, AL0161).

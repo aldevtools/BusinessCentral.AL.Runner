@@ -1,5 +1,5 @@
-//! `Evaluate` into an Option field that declares no OptionCaption: record/filters/P68I_TransferEnumOption.al:303-332,
-//! errors/P137OptionEvaluate.al:155-231 (field Three) and format-evaluate/AxFormatOption.al:187-212 (fields OptSpace, OptEmpty).
+//! `Evaluate` into an Option field that declares no OptionCaption: corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate,
+//! corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused (field Three) and corpus:"LT AX Format Option"/BlankFirstMember_Evaluate (fields OptSpace, OptEmpty).
 
 fn run(src: &str) -> String {
     al_testkit::text(al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v))
@@ -41,8 +41,8 @@ codeunit 50103 C
     ))
 }
 
-// P137OptionEvaluate.al:171-179: a member name in any case, an ordinal of any size from 0 up; a negative number, an unknown name
-// and the empty text are rejected and keep the value. P68I_TransferEnumOption.al:326-329: `16` and `6` of six members.
+// corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption: a member name in any case, an ordinal of any size from 0 up; a negative number, an unknown name
+// and the empty text are rejected and keep the value. corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate: `16` and `6` of six members.
 #[test]
 fn a_field_without_captions_takes_names_and_ordinals_of_any_size() {
     assert_eq!(
@@ -51,7 +51,7 @@ fn a_field_without_captions_takes_names_and_ordinals_of_any_size() {
     );
 }
 
-// P137OptionEvaluate.al:228 and P68I_TransferEnumOption.al:330: with the result unused the error names the members.
+// corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused and corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate: with the result unused the error names the members.
 #[test]
 fn a_rejected_text_with_the_result_unused_names_the_members() {
     let r = al_testkit::run_with(
@@ -78,7 +78,7 @@ codeunit 50103 C
     );
 }
 
-// AxFormatOption.al:208-211: the empty text and a blank name a member declared as " ", not one declared as "".
+// corpus:"LT AX Format Option"/BlankFirstMember_Evaluate: the empty text and a blank name a member declared as " ", not one declared as "".
 #[test]
 fn the_empty_text_names_a_blank_member_but_not_an_empty_one() {
     let got = run(&format!(

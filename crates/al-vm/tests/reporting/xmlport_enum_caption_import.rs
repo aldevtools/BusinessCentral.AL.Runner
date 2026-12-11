@@ -1,5 +1,5 @@
 //! An import without FormatEvaluate reads the caption of an Enum or Option member as that member, for Format = Xml and
-//! VariableText (xmlports/import/XpEnumOptionRoundTrip.al:221-257, al-runner issue 7781). The shapes the corpus did not measure keep
+//! VariableText (corpus:"XP EOR Tests", al-runner issue 7781). The shapes the corpus did not measure keep
 //! the error they had before: FixedText, a caption in another case, a port that declares FormatEvaluate = Legacy, a caption two
 //! members share, the caption of an enumextension member, another GlobalLanguage, and a field whose captions the member list
 //! cannot give (CaptionML, OptionCaptionML).

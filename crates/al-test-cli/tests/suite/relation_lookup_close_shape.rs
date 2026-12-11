@@ -1,4 +1,4 @@
-//! The closes of a TableRelation lookup's list page that pages/close-errors/CemLookupTests.al pins (al-runner issue 7479) run
+//! The closes of a TableRelation lookup's list page that corpus:"CEM Lookup Tests" pins (al-runner issue 7479) run
 //! only in the pinned shape: an origin page opened with OpenEdit, a looked-up control and table field without triggers, a
 //! lookup page that is a List with Editable = false, OnQueryClosePage and OnClosePage only, no action, no part, no subscriber,
 //! a handler that calls only GoToKey, OK, Cancel or Close(), and a close nobody vetoes. Every other shape keeps main's

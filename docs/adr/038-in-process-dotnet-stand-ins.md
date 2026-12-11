@@ -281,3 +281,27 @@ largest mantissa, the smallest step, halves, texts the stand-in does not read) a
 pair both ways, equal values in different scales, `FromTicks` at the `Int64` limits, and `Regex` constructions repeated
 three times with valid, invalid and case-insensitive patterns, matches, replaces, splits, null input, a start past the
 end, and the members that build the object for real. Each answer must equal the bare sidecar's.
+
+## Amendment 2026-12-05: the ImageProcessing ImageHandler server class
+
+- Status: Accepted (owner, 2026-12-05). Scope: the image size and the error texts corpus PR 1848 measures, nothing
+  else; every unmeasured shape refuses; no new crate.
+- Reason: Base Application's "Image Handler Management" (codeunit 5080) builds
+  `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` from `Add-ins/ImageProcessing/` of the service tier. That
+  assembly targets .NET Standard 2.0 and draws with `System.Drawing.Common`, which needs GDI+. On a Linux .NET host the
+  first constructor call fails: `System.TypeInitializationException: The type initializer for
+  'Windows.Win32.PInvokeGdiPlus' threw an exception`, inner `DllNotFoundException: Unable to load shared library
+  'gdiplus.dll'` (measured 2026-12-05 with the BC 29.0 assembly on .NET 10.0.13). The policy already refuses
+  `System.Drawing.` off Windows for the same reason (ADR-027 row 14).
+
+### Members added to the closed set
+
+| Type | Member | Served in process |
+|---|---|---|
+| `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` | constructor (InStream), `Width`, `Height` | yes, for the image headers corpus PR 1848 measures; the size is read from the header, no image is decoded |
+| `Microsoft.Dynamics.Nav.ImageProcessing.ImageHandler` | `ResizeImage(Int32, Int32, Int32)` | only its argument errors; a successful resize refuses (the resized bytes are not measured) |
+
+The type is served on every host, Windows included, because the registry is consulted before the sidecar (as for the
+`System.Drawing` members of ADR-044). The difference from ADR-044: there tests never read the drawn bitmap, here
+the tests read values (the size, the error texts) that corpus PR 1848 measured. No crate was added: the header reader is about 60 lines in
+`al-vm/src/dotnet/image_handler.rs`. Every other header and every successful resize refuses until a probe measures it.

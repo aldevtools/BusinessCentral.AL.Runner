@@ -203,6 +203,9 @@ pub(crate) enum Store {
     /// operator (`Op::StorePlace` `own`). The explicit `Rec.Field := Rec.Field op x` is `Assign`. It writes as `Assign` does; only the Decimal field range check
     /// (`Session::write_record_field`) tells them apart.
     AssignCompound(al_ir::BinOp),
+    /// `Target := V`, `V` a Variant, into a record variable, when the Variant holds a record (`Op::StoreRecordOfVariant`). It
+    /// writes as `Assign` does; only the whole write it notes tells them apart (`records/whole_write_cells.rs`).
+    AssignRecordOfVariant,
     /// `A[i] := x`, `x` a variable of the running routine's `var` section, into an element of an array of memberless Options
     /// (al-sema marks it: `ir::Expr::VarSectionValue`, `Session::store_var_section`).
     AssignVarSection,

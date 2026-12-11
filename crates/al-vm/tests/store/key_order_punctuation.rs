@@ -1,6 +1,6 @@
 //! The key order of Code values with a hyphen or a dot inside (al-runner issue 6980): a hyphen does not count first, so
 //! `TTS.001` comes before `TTS-HD.001`; ranges and comparisons on the Code field follow the same order (record/keys-sorting/
-//! KeyPunctuationOrder.al, staging r6980, measured on a normal record).
+//! corpus:"LT R6 Key Punctuation", staging r6980, measured on a normal record).
 
 use al_testkit::text;
 
@@ -55,7 +55,7 @@ fn a_hyphen_does_not_count_first_in_the_key_order() {
     );
 }
 
-/// A temporary record uses the normal record's order (record/keys-sorting/KeyPunctuationOrder.al:199-296, codeunit 95572,
+/// A temporary record uses the normal record's order (corpus:"LT R6 Key Punctuation"/Order_Leading, corpus:"LT R6 Key Punctuation"/Order_Interior, corpus:"LT R6 Key Punctuation"/Order_Trailing, corpus:"LT R6 Key Punctuation"/Order_IssueValues, corpus:"LT R6 Key Punctuation"/ObserveIssueFilters, corpus:"LT R6 Key Punctuation"/IssueValues_CodeFilters, codeunit 95572,
 /// the Expect lines of each temporary value): a pass through it relies on no assumption.
 mod temporary_order_is_pinned {
     use al_builtins::assumptions::take_hits;

@@ -12,7 +12,7 @@ fn refused(r: Result<Value, Signal>, needle: &str) {
 }
 
 /// `Format(RecordId, 0, 1)` names the table by its caption; no number, 0, 2 and 9 name it by its name
-/// (record/crud/RcBMeta.al:556-579).
+/// (corpus:"LT RcB Meta Test"/BT_RecordId_Format_CaptionedTable).
 #[test]
 fn format_1_of_a_record_id_names_the_table_caption() {
     let src = "table 50100 \"LT Meta\" { Caption = 'Meta Caption'; fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } \
@@ -25,7 +25,7 @@ fn format_1_of_a_record_id_names_the_table_caption() {
 }
 
 /// `Format(RecordId, 0, 9)` of a table in a namespace writes `[<namespace>.<name>]`, and Evaluate reads that text back; the
-/// other numbers write the plain name (language/namespaces/P69NsConsumers.al:194-217).
+/// other numbers write the plain name (corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format).
 #[test]
 fn format_9_of_a_record_id_of_a_namespaced_table_names_it_qualified() {
     let src = "namespace LT.Data; table 50100 \"LT Ns Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } \
@@ -40,7 +40,7 @@ fn format_9_of_a_record_id_of_a_namespaced_table_names_it_qualified() {
 
 /// Format 9 brackets every namespaced table name, a one-word name too; a name with a dot is quoted inside the brackets, a name
 /// with an underscore, a hyphen or a slash is not (corpus branch al-runtime-rs-staging-r6985,
-/// tests/al-language/language/namespaces/R7003RecordIdFormat9.al: Format9_NamespacedOwnTables, al-runner issue 7003).
+/// corpus:"R7003 RecordId Format 9": Format9_NamespacedOwnTables, al-runner issue 7003).
 #[test]
 fn format_9_of_a_record_id_of_a_namespaced_one_word_table_brackets_it() {
     let src = "namespace LT.Data; table 50100 LTRow { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } \
@@ -54,7 +54,7 @@ fn format_9_of_a_record_id_of_a_namespaced_one_word_table_brackets_it() {
     );
 }
 
-/// A namespaced table name with a character R7003RecordIdFormat9.al does not cover is refused for format 9.
+/// A namespaced table name with a character corpus:"R7003 RecordId Format 9" does not cover is refused for format 9.
 #[test]
 fn format_9_of_a_record_id_of_a_namespaced_table_with_another_character_is_refused() {
     let src = "namespace LT.Data; table 50100 \"LT&Row\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } \
@@ -63,7 +63,7 @@ fn format_9_of_a_record_id_of_a_namespaced_table_with_another_character_is_refus
 }
 
 /// A tableextension's Caption is the caption of the table it extends when that table declares none
-/// (table-objects/extensions/TestTableExtFieldModify.al:168-178).
+/// (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata).
 #[test]
 fn a_table_extension_caption_is_the_table_caption() {
     let src = "table 50100 Base { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } \
@@ -73,7 +73,7 @@ fn a_table_extension_caption_is_the_table_caption() {
 }
 
 /// One extension's Caption over the table's own wins (corpus writer Y5, branch al-runtime-rs-staging-y5,
-/// recordref-fieldref/Y5TestFieldExtCaption.al, al-runner issue 6378). Which one wins when two extensions set one is not
+/// corpus:"LT Y5 MC Caption Tests", al-runner issue 6378). Which one wins when two extensions set one is not
 /// pinned: refused.
 #[test]
 fn a_table_extension_caption_over_another_caption_is_refused() {
@@ -177,7 +177,7 @@ fn a_caption_class_expression_with_another_area_reads_as_a_literal() {
     assert_eq!(text(al_testkit::run_in(src, "C", "G")), "Empty");
     assert_eq!(text(al_testkit::run_in(src, "C", "H")), "Id");
     let other = src.replace("exit('2,0,Amount')", "exit('AB,Amount')");
-    // CaptionExpressionPlainText.al:238 `nonnumeric=Zed,some text`.
+    // corpus:"HC CaptionClass Plain Tests"/FieldCaption_PlainExpressions_KindItem `nonnumeric=Zed,some text`.
     assert_eq!(text(al_testkit::run_in(&other, "C", "F")), "AB,Amount");
 }
 
@@ -218,7 +218,7 @@ fn a_caption_class_set_twice_with_an_expression_is_refused() {
 /// FieldCaption and FieldRef.Caption of a field whose literal CaptionClass has an area that is not a number raise
 /// OnResolveCaptionClass and give the caption a subscriber resolves, else the whole CaptionClass text (also with a Caption
 /// property); the session keeps the result, shared with CaptionClassTranslate, so a second read raises no event (corpus
-/// branch al-runtime-rs-staging-r6985, record/captions/R6985FieldCaptionArea.al, al-runner issue 6985).
+/// branch al-runtime-rs-staging-r6985, corpus:"R6985 FieldCaption Area", al-runner issue 6985).
 #[test]
 fn field_caption_of_a_non_numeric_caption_area_raises_on_resolve_caption_class() {
     let src = format!(

@@ -1,6 +1,6 @@
 //! A duplicate-key Insert is pending until the table's insert queue is sent: with its 5th row, a Commit or the next access
 //! (al-runner issue 7407). Measured on BC 27.5, 28.5 and 29.0, corpus pull request 1279,
-//! record/duplicate-insert/Y7407DuplicateInsertBuffer.al: Dup_2ndInsert_OfFirstRow to Dup_4thInsert_OfFirstRow (pending),
+//! corpus:"LT DB Duplicate Buffer": Dup_2ndInsert_OfFirstRow to Dup_4thInsert_OfFirstRow (pending),
 //! Dup_5thInsert_OfFirstRow (raises at the Insert), Dup_6thInsert_OfFirstRow and Dup_7thInsert_* (pending),
 //! Dup_5thInsert_OfCommittedRow_CommitAfter4 (pending), Report_FourRowsTwice_NoRead and Report_FiveRowsTwice_NoRead (raise inside the
 //! asserterror), Report_FourRowsTwice_CommitBetween (nothing raises before the next read).
@@ -200,7 +200,7 @@ fn a_valid_row_that_sends_the_queue_with_a_duplicate_pending_is_refused() {
 }
 
 // The probe measured the Insert statements of AL code. An XmlPort import saves its rows itself: its duplicate stays pending
-// as before the queue (xmlports/import/XpTImportBasic.al Import_DuplicateKeyWithinInput: it comes out when the guarded run
+// as before the queue (corpus:"LT XpT Import Basic" Import_DuplicateKeyWithinInput: it comes out when the guarded run
 // ends), and every row's trigger runs.
 #[test]
 fn an_xmlport_import_is_not_queued() {

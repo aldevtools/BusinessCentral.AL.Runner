@@ -875,7 +875,7 @@ impl Session {
             Ok(_) => {
                 if began_world {
                     self.refuse_inconsistent_end("Codeunit.Run")?;
-                    self.commit_transaction();
+                    self.commit_as(crate::CommitBy::Other);
                 }
                 Ok(Value::Null)
             }
@@ -949,7 +949,7 @@ impl Session {
         self.tx.tx_world -= 1;
         if began_world && r.is_ok() {
             self.refuse_inconsistent_end("A TestPage operation")?;
-            self.commit_transaction();
+            self.commit_world();
         }
         r
     }
@@ -972,6 +972,11 @@ impl Session {
         self.tx.committed_row_version = self.next_row_version;
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
         self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
+        self.tx.last_commit = Some(crate::state::LastCommit {
+            ended: self.tx.ended + 1,
+            statement: false,
+            writes: std::mem::take(&mut self.tx.open.writes),
+        });
         self.end_open_transaction();
         self.tx.runner_tx_rolled_back = false;
         self.tx.rolled_back = false;

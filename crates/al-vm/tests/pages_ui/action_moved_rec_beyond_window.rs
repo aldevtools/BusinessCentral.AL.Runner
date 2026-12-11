@@ -1,7 +1,7 @@
 //! An action that puts another stored row into Rec with Rec.Get, without CurrPage.Update, on a list of thirty rows (more than the
 //! client's window of twenty) with OnAfterGetRecord and OnAfterGetCurrRecord and without OnFindRecord or OnNextRecord. How far the
 //! list was walked with Next before the action makes no difference: the list reads its rows again from the row the action left
-//! (corpus testpage/PnGRefresh.al, the BW_ tests of al-runner issue 7288, measured on BC 29.0).
+//! (corpus:"LT PnG Refresh", the BW_ tests of al-runner issue 7288, measured on BC 29.0).
 const SRC: &str = r#"
 table 51520 "BW Row"
 {
@@ -89,7 +89,7 @@ fn run(routine: &str, arg: i32) -> String {
     al_testkit::text(al_testkit::run_with(SRC, "BW Test", routine, args).map(|(v, _)| v))
 }
 
-/// The reads after the action that leaves R2, and the steps after it (testpage/PnGRefresh.al BW_GetRow2_FromRow3_InsideFirstWindow,
+/// The reads after the action that leaves R2, and the steps after it (corpus:"LT PnG Refresh" BW_GetRow2_FromRow3_InsideFirstWindow,
 /// _FromRow20_LastRowOfFirstWindow, _FromRow21_FirstRowPastFirstWindow, _FromRow25_BeyondFirstWindow, _FromRow30_LastRowOfView).
 fn row2_from(n: i32) -> String {
     format!(
@@ -111,7 +111,7 @@ fn the_same_from_a_row_past_the_first_window() {
 }
 
 /// The shapes the runtime does not build stay refused: a row near the end of the view, read back 20 rows only
-/// (testpage/PnGRefresh.al BW_GetRow24_FromRow25_RowAboveInWindow, BW_GetRow28_FromRow25_RowBelowInView), a row past the first window
+/// (corpus:"LT PnG Refresh" BW_GetRow24_FromRow25_RowAboveInWindow, BW_GetRow28_FromRow25_RowBelowInView), a row past the first window
 /// left from inside it, read twice (BW_GetRow28_FromRow3_RowPastFirstWindow: refused at the Next after it), and a row outside the
 /// filter (BW_Filtered_GetRow2_FromRow25_RowOutsideFilter).
 #[test]

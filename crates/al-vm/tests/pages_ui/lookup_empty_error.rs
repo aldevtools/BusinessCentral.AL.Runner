@@ -2,7 +2,7 @@
 //! has the empty text and code Dialog, the value stays empty, the rows the OnLookup wrote before the error stay, and a later
 //! SetValue is saved. This holds for the table field's OnLookup that ran a modal lookup page cancelled by the handler, for a control's
 //! OnLookup, and for one that raises it with no page at all
-//! (pages/empty-error-text/WcLookupEmptyError.al, WcTableFieldLookup_CancelEmptyError_NoAsserterror,
+//! (corpus:"LT WC Lookup Empty Error", WcTableFieldLookup_CancelEmptyError_NoAsserterror,
 //! WcControlLookup_CancelEmptyError_NoAsserterror, WcControlLookup_DirectEmptyError_NoAsserterror; BC 27.5).
 //! A non-empty text keeps raising, with the code wrapped as TestWrapped:Dialog (WcTableFieldLookup_CancelTextError_Asserterror).
 

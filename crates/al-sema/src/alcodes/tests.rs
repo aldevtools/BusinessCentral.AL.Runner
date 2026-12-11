@@ -82,7 +82,7 @@ fn ext(body: &str) -> String {
 
 /// The platform table Integer lives in namespace System.Utilities: code in a namespace names it bare only through
 /// `using System.Utilities;` (must-not-compile 2081, 2082: AL0185 `Table 'Integer' is missing`; misc/lt-inferred-behaviors/
-/// RiNsPlatformTable.al:19 compiles with the using; al-runner issue 5694).
+/// corpus:"LT RI Ns Platform Table"/UsingSystemUtilities_RecordInteger_BareAndQualified compiles with the using; al-runner issue 5694).
 #[test]
 fn al0185_integer_from_a_namespace_without_its_using() {
     const PLATFORM: &str =
@@ -379,7 +379,7 @@ fn messages_with_platform(files: &[&str], platform: &str) -> Vec<String> {
 }
 
 /// must-not-compile 2514-currreport-requestoptionspage.al: `CurrReport.RequestOptionsPage` is AL0161; the bare
-/// `RequestOptionsPage` compiles (reports/runtime/Y40BareReportRun.al:156-166).
+/// `RequestOptionsPage` compiles (corpus:report:"LT Y40 BRR Finder"/State, corpus:report:"LT Y40 BRR Finder"/OptionsCaptionText, corpus:report:"LT Y40 BRR Finder"/SetOptionsCaption).
 #[test]
 fn al0161_currreport_request_options_page() {
     let src = |body: &str| {
@@ -399,7 +399,7 @@ fn al0161_currreport_request_options_page() {
 /// al-runner #6631: real BC compiles `CurrReport.RequestOptionsPage.Update(false)` in all request page code (control,
 /// action and request page triggers, a procedure of the requestpage) and gives AL0161 everywhere else in the report: its
 /// triggers, its data item triggers (must-not-compile 2580-2584) and its procedures (2514). Pin:
-/// reports/request-page/RequestOptionsPageAccess.al.
+/// corpus:"LT ROP Access Compiles".
 #[test]
 fn currreport_request_options_page_by_location() {
     let src = |field_trigger: &str, page_trigger: &str, report_trigger: &str, item_trigger: &str| {
@@ -557,7 +557,7 @@ fn al0322_and_al0208_of_control_visible_expressions() {
     let int = "page 50000 P { PageType = CardPart; SourceTable = T; layout { area(Content) { cuegroup(Cues) { Visible = 5; \
                    field(CueA; Rec.CueA) { } } } } }";
     assert_eq!(codes(&[t, int]), vec!["AL0208"]);
-    // A cuegroup takes an array element, a method call and a procedure call (pages/cue-visible/Y65CueVisible.al).
+    // A cuegroup takes an array element, a method call and a procedure call (corpus:"LT Y65 Cue Visible Tests").
     let ok = "page 50000 P { PageType = CardPart; SourceTable = T; layout { area(Content) { \
                   cuegroup(A) { Visible = ShowArr[2]; field(CueA; Rec.CueA) { Visible = Rec.CueA <> 0; } } \
                   cuegroup(B) { Visible = not Rec.IsEmpty(); } cuegroup(C) { Visible = IsShown(); } } } \
@@ -719,7 +719,7 @@ fn messages(src: &str) -> Vec<String> {
 
 // must-not-compile 0074 (only the source states AssignmentCompatibility) and 0075 (neither does):
 // AL0122. A target that states it compiles whatever the source says
-// (types/PXEnumRecordRef.al:7-10, :74-108); so does an Integer into any enum (:11-12, :137-196).
+// (the file header of corpus:"PX Enum Probe", corpus:"PX Enum Probe"/EnumToEnum_TargetAllowsAssignment_Ordinals); so does an Integer into any enum (the file header of corpus:"PX Enum Probe", corpus:"PX Enum Probe"/IntegerToEnum_AssignmentKeyAndSetRange).
 #[test]
 fn al0122_an_enum_of_another_type_into_a_target_without_assignment_compatibility() {
     let want = vec!["AL0122 Cannot implicitly convert type 'Enum \"MNC Src\"' to 'Enum \"MNC Dst\"'".to_string()];
@@ -739,7 +739,7 @@ fn al0122_an_enum_of_another_type_into_a_target_without_assignment_compatibility
 }
 
 // must-not-compile 2291 (corpus PR 808 at branch commit 910da83e; al-runner issue 6215): a codeunit true branch and an
-// interface false branch is AL0122; the other order compiles (types/operators-expressions/UpTernary.al:60, :70, :81).
+// interface false branch is AL0122; the other order compiles (corpus:"LT UP Factory"/ViaCast, corpus:"LT UP Factory"/ViaVariable, corpus:"LT UP Factory"/AssignToInterfaceVariable).
 #[test]
 fn al0122_ternary_codeunit_true_branch_interface_false_branch() {
     let src = |ternary: &str| {
@@ -929,7 +929,7 @@ fn al0122_text_into_decimal() {
 
 // Writer TL's must-not-compile 2249-2251 (branch al-runtime-rs-staging-pub-tl, al-runner issue 6060): an Enum variable,
 // an enum value and an Enum field into a Decimal are AL0122; an Option into a Decimal compiles
-// (types/operators-expressions/P79OptionDecimal.al on the same branch).
+// (corpus:"LT TL Option To Decimal" on the same branch).
 #[test]
 fn al0122_enum_into_decimal() {
     let src = |body: &str| {
@@ -967,6 +967,26 @@ fn al0169_query_read_state_value() {
     );
     for ok in ["ReadUncommitted", "ReadCommitted", "ReadShared"] {
         assert!(messages(&src(ok)).is_empty(), "{ok}");
+    }
+}
+
+// alc reports AL0169 at the value, not at the property's name: `app\Repro.al(3,16)` for this page, compiled against the
+// System app of each supported major (al-runner issue 10409); the must-not-compile corpus compares the code and the text
+// only (0313-pagetype-bad-value.al:1). The same with CRLF line endings.
+#[test]
+fn al0169_is_reported_at_the_value() {
+    let page = "page 50100 \"Repro Page\"\n{\n    PageType = Sideways;\n}\n";
+    for src in [page.to_string(), page.replace('\n', "\r\n")] {
+        let at: Vec<(usize, usize)> = check_workspace(&load(&[&src]))
+            .iter()
+            .filter(|d| d.code == "AL0169")
+            .map(|d| {
+                let before = &src[..d.offset];
+                let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+                (before.matches('\n').count() + 1, d.offset - line_start + 1)
+            })
+            .collect();
+        assert_eq!(at, vec![(3, 16)], "{src:?}");
     }
 }
 
@@ -1127,7 +1147,7 @@ fn al0305_every_pinned_object_type() {
 }
 
 // al-runner issue 6445: the 20-character permission set limit holds only with `Assignable = true` (case 2131). Every
-// other permission set has the limit of 30 (cases 2333, 2334; Y12PermSetNames.al compiles 21 to 30).
+// other permission set has the limit of 30 (cases 2333, 2334; corpus:"LT Y12 PermSet Name Length" compiles 21 to 30).
 #[test]
 fn al0305_permission_set_limit_only_when_assignable_true() {
     for ok in [
@@ -1386,7 +1406,7 @@ fn al0135_assignment_form_of_a_two_parameter_builtin() {
 
 // must-not-compile 2359 (corpus writer Y20, al-runner issue 6488): an alias the app declares outside a namespace, with the
 // name of one a dependency declares in namespace System, is ambiguous when named bare. `DotNet System.String` and the
-// dependency's alias alone compile (al-language-onprem-dotnet/dotnet/dotnet-fullname/Y20DotNetFullTypeName.al:27-58).
+// dependency's alias alone compile (corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemString, corpus:"LT Y20 DotNet Full Type Name"/Y20_DotNet_SystemDateTime_AndBareAlias).
 #[test]
 fn al0275_bare_dotnet_alias_declared_by_the_app_and_in_namespace_system() {
     const SYSTEM: &str = "namespace System;\ndotnet { assembly(mscorlib) { type(\"System.String\"; String) { } type(\"System.DateTime\"; DateTime) { } } }";
@@ -1471,7 +1491,7 @@ fn al0133_assignment_form_with_a_value_of_another_xml_type() {
 }
 
 // The assignment forms real BC compiles: record/ProbePropertyAssignmentForms.al:375-660 (corpus writer Y29) and
-// xml/XmlXPathNamespaces.al (`Mgr.NameTable := NT`).
+// corpus:"LT XmT XPath Namespaces" (`Mgr.NameTable := NT`).
 #[test]
 fn assignment_forms_bc_compiles_report_nothing() {
     let src = "codeunit 50000 C {
@@ -1525,7 +1545,7 @@ fn al0365_crossjoin_with_a_data_item_link() {
 }
 
 // must-not-compile 2010: a global variable is no named field; a field written with a data item name compiles
-// (streams/P138ColCaptionQualified.al, QS_*).
+// (corpus:"LT P138 Col Caption Tests", QS_*).
 #[test]
 fn al0385_include_caption_on_a_global_variable_column() {
     let r =
@@ -2162,7 +2182,7 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     );
     let ok = "codeunit 50001 C { local procedure One(): Integer begin exit(1); end; procedure Run1(): Text var I: Integer; begin I := One(); exit('a'); end; procedure Run2(): Integer begin exit(One()); end; }";
     assert!(codes(&[ok]).is_empty(), "{:?}", messages(ok));
-    // A TryFunction returns a Boolean without declaring one (corpus errors/error-texts/ErTTryBasics.al:81).
+    // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
     let try_fn = "codeunit 50001 C { [TryFunction] local procedure TryOk() begin end; procedure Run1() var Ok: Boolean; begin Ok := TryOk(); end; }";
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
 }
@@ -2261,7 +2281,7 @@ fn al0162_a_trigger_the_object_does_not_have() {
             "codeunit 50001 C { Subtype = Install; trigger OnInstallAppPerCompany() begin end; trigger OnInstallAppPerDatabase() begin end; }",
             "codeunit 50001 C { Subtype = \"Install\"; trigger OnInstallAppPerCompany() begin end; }",
             "codeunit 50001 C { Subtype = Upgrade; trigger OnUpgradePerCompany() begin end; trigger OnValidateUpgradePerDatabase() begin end; }",
-            // The triggers of a test runner codeunit (corpus events/platform-triggers/PTestRunnerTriggers.al:107, :116).
+            // The triggers of a test runner codeunit (corpus:"LT P Runner With Triggers"/OnBeforeTestRun, corpus:"LT P Runner With Triggers"/OnAfterTestRun).
             "codeunit 50001 C { Subtype = TestRunner; trigger OnBeforeTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions): Boolean begin exit(true); end;
                trigger OnAfterTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; FunctionTestPermissions: TestPermissions; IsSuccess: Boolean) begin end; }",
             "table 50001 T { fields { field(1; Id; Integer) { } } trigger OnInsert() begin end; trigger OnModify() begin end; trigger OnDelete() begin end; trigger OnRename() begin end; }",
@@ -2561,7 +2581,7 @@ fn an_object_permissions_property_takes_named_table_data_only() {
 }
 
 // Must-not-compile case 2970 (al-runner issue 6986, corpus branch al-runtime-rs-staging-r6961): count() into a Decimal FlowField is
-// AL0202; into an Integer or a BigInteger FlowField it compiles (record/flowfields/R6986BigIntegerCount.al).
+// AL0202; into an Integer or a BigInteger FlowField it compiles (corpus:"LT R6986 BigInteger Count").
 #[test]
 fn count_into_a_decimal_flowfield_is_al0202_and_into_a_biginteger_compiles() {
     let doc = r#"table 50000 "MNC Count Doc" { fields { field(1; "No."; Code[20]) { } field(2; "Type No."; Code[20]) { } } keys { key(PK; "No.") { } } }"#;
@@ -2679,7 +2699,7 @@ fn al0132_blank_member_names_after_the_scope_operator() {
 
 // Must-not-compile case 3113 (al-runner issue 7519): a subscriber of OnBeforeActionEvent or OnAfterActionEvent for an action the
 // page does not have is AL0271; an action of the page, of a page extension, or a subscriber for every action compiles
-// (corpus events/page-events/PageActionEventsWithoutTrigger.al).
+// (corpus:"LT PAN Action Events").
 #[test]
 fn an_action_event_subscriber_for_an_unknown_action_is_al0271() {
     let page = r#"table 50000 "AS T" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -2727,6 +2747,7 @@ mod member_order;
 mod scope;
 mod scope_verbatim;
 mod subscriber_var_param;
+mod views_and_layout_properties;
 
 // al-runner issue 7803, alc 18.0.39.10160: `::In` (the keyword `in`, unquoted) after an option field, an option variable
 // or an enum type is AL0107 at `In`, the first of alc's syntax errors there; `::"In"` compiles.

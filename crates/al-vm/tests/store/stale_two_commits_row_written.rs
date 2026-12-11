@@ -1,6 +1,6 @@
 //! A stale buffer from the variable's own Insert, made stale by another variable's Modify and Commit in a later transaction,
 //! is written whole (the other variable's change is lost) when the new transaction modified that same row through another
-//! variable (al-runner issue 6522; record/crud/Y27StaleOtherVarTests.al).
+//! variable (al-runner issue 6522; corpus:"LT Y27 Stale Other Var").
 
 use al_builtins::assumptions::{clear_hits, take_hits};
 use al_builtins::native::Signal;
@@ -226,7 +226,7 @@ fn run(routine: &str, commits: Option<i64>) -> Result<al_builtins::value::Value,
     }
 }
 
-/// Y27StaleOtherVarTests.al Y27_2C_* and Y27_3C_*: the whole stale copy is written, triggers once, xRec the buffer itself.
+/// corpus:"LT Y27 Stale Other Var" Y27_2C_* and Y27_3C_*: the whole stale copy is written, triggers once, xRec the buffer itself.
 #[test]
 fn the_stale_insert_copy_is_written_whole_after_another_variable_modified_the_row() {
     for n in [2, 3] {
@@ -295,7 +295,7 @@ fn a_modify_of_the_row_beside_an_insert_of_another_row_writes_the_buffer() {
 }
 
 /// Row contact writes whatever else the open transaction did and however many Commits came before
-/// (record/crud/StaleRuleMatrix.al Beside_InsertModify_D `rm_lk`, RowContact_History `two_back_empty`, RowContact_CommitCount `4c`).
+/// (corpus:"REC StaleMx Probe" Beside_InsertModify_D `rm_lk`, RowContact_History `two_back_empty`, RowContact_CommitCount `4c`).
 #[test]
 fn row_contact_writes_beside_a_lock_and_after_more_commits() {
     for p in [

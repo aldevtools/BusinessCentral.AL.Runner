@@ -61,7 +61,7 @@ fn yn(b: &str) -> String {
 
 #[test]
 fn an_empty_media_and_media_set_answer_a_null_media_id() {
-    // streams/media/TestMediaEmptyMediaId.al:22-120: Init without Insert, after Insert, and read back by
+    // corpus:"Test Media Empty MediaId": Init without Insert, after Insert, and read back by
     // Get into two variables.
     let body = format!(
         "Rec.Init(); Rec.Code := 'E0'; {} {}
@@ -80,7 +80,7 @@ fn an_empty_media_and_media_set_answer_a_null_media_id() {
 
 #[test]
 fn a_media_set_nothing_was_added_to_counts_zero_and_removes_nothing() {
-    // streams/media/TestMediaSetPersistence.al:59-70 (Count) and :251-262 (Remove of an id never inserted).
+    // corpus:"Test MediaSet Persistence"/MediaSet_Count_NeverTouched_ReturnsZero (Count) and corpus:"Test MediaSet Persistence"/MediaSet_Remove_NeverInserted_ReturnsFalse, corpus:"Test MediaSet Persistence"/MediaSet_Temporary_ImportStream_Get_CountIsOne (Remove of an id never inserted).
     let body = format!(
         "Rec.Code := 'C1'; Rec.Insert(); a += Format(Rec.Images.Count()); {} exit(a);",
         yn("Rec.Images.Remove(CreateGuid())")
@@ -90,7 +90,7 @@ fn a_media_set_nothing_was_added_to_counts_zero_and_removes_nothing() {
 
 #[test]
 fn an_imported_media_survives_modify_and_get() {
-    // streams/media/TestMediaSetPersistence.al:30-54 (Media_ImportStream_ModifyThenGet_HasValueTrue).
+    // corpus:"Test MediaSet Persistence"/Media_ImportStream_ModifyThenGet_HasValueTrue (Media_ImportStream_ModifyThenGet_HasValueTrue).
     let body = format!(
         "Rec.Code := 'M1'; Rec.Insert(); {} id := Rec.Picture.ImportStream(ins, 'a picture'); Rec.Modify();
          {} Rec.Get('M1'); {} exit(a);",
@@ -107,7 +107,7 @@ fn an_import_with_a_file_name_fills_the_field_like_the_other_forms() {
     // ("description and mime-type are set empty and will be automatically set by platform code from
     // the filename"). What the file name changes is visible only in the Tenant Media row, which this
     // runtime does not read (ADR-017); the field and the bytes behave as in the three argument form
-    // (streams/media/TestMediaSetPersistence.al:30-54).
+    // (corpus:"Test MediaSet Persistence"/Media_ImportStream_ModifyThenGet_HasValueTrue).
     let body = format!(
         "Rec.Code := 'F1'; Rec.Insert(); {} id := Rec.Picture.ImportStream(ins, '', '', 'doc.pdf'); Rec.Modify();
          {} Rec.Get('F1'); {} exit(a);",
@@ -121,7 +121,7 @@ fn an_import_with_a_file_name_fills_the_field_like_the_other_forms() {
 #[test]
 fn an_import_is_not_saved_until_the_record_is() {
     // The field holds the media's id only once Modify wrote it: a second Get without it reads an
-    // empty field (streams/media/TestMediaEmptyMediaId.al:80-98 reads an empty field after Insert).
+    // empty field (corpus:"Test Media Empty MediaId"/Media_MediaId_EmptyField_GetIntoTwoVariables_IsNullAndEqual reads an empty field after Insert).
     let body = format!(
         "Rec.Code := 'M2'; Rec.Insert(); {} id := Rec.Picture.ImportStream(ins, 'x'); {} Rec2.Get('M2'); {} exit(a);",
         feed("Rec", "bytes"),
@@ -133,8 +133,8 @@ fn an_import_is_not_saved_until_the_record_is() {
 
 #[test]
 fn an_imported_media_set_has_one_item_whose_id_differs_from_the_set_id() {
-    // streams/media/TestMediaSetPersistence.al:73-155 (CountIsOne, MediaId_EqualsReturnedId, Item_DiffersFromMediaId)
-    // and :100-124 (read through a second record variable).
+    // corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_ModifyThenGet_CountIsOne, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_ModifyThenGetSecondVariable_CountIsOne, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId (CountIsOne, MediaId_EqualsReturnedId, Item_DiffersFromMediaId)
+    // and corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_ModifyThenGetSecondVariable_CountIsOne (read through a second record variable).
     let body = format!(
         "Rec.Code := 'MS1'; Rec.Insert(); {} id := Rec.Images.ImportStream(ins, 'sample image'); Rec.Modify();
          {} Rec2.Get('MS1'); a += Format(Rec2.Images.Count()); {} {} {} exit(a);",
@@ -149,7 +149,7 @@ fn an_imported_media_set_has_one_item_whose_id_differs_from_the_set_id() {
 
 #[test]
 fn removing_an_item_empties_the_set_after_modify_and_get() {
-    // streams/media/TestMediaSetPersistence.al:221-248 (MediaSet_Remove_ModifyThenGet_CountIsZero).
+    // corpus:"Test MediaSet Persistence"/MediaSet_Remove_ModifyThenGet_CountIsZero, corpus:"Test MediaSet Persistence"/MediaSet_Remove_NeverInserted_ReturnsFalse (MediaSet_Remove_ModifyThenGet_CountIsZero).
     let body = format!(
         "Rec.Code := 'MS6'; Rec.Insert(); {} Rec.Images.ImportStream(ins, 'to be removed'); Rec.Modify();
          Rec.Get('MS6'); id := Rec.Images.Item(1); {} Rec.Modify(); Rec.Get('MS6'); a += Format(Rec.Images.Count()); exit(a);",
@@ -173,8 +173,8 @@ fn a_temporary_record_keeps_its_media_set() {
 
 #[test]
 fn a_look_at_the_exported_bytes_is_refused() {
-    // types/W7Media.al:141-145 (corpus bump 34): BC re-encodes an imported PNG on every major, into bytes the corpus does not
-    // pin, so reading what ExportStream wrote is refused (streams/media/TestMediaPngImport.al:99-168 asserts only the signature and
+    // corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture (corpus bump 34): BC re-encodes an imported PNG on every major, into bytes the corpus does not
+    // pin, so reading what ExportStream wrote is refused (corpus:"Test Media Png Import"/Media_ExportStream_ValidPng_RoundTripsPreservingDimensions asserts only the signature and
     // the dimensions, which the runtime cannot produce without the encoder).
     let body = format!(
         "Rec.Code := 'PNG2'; Rec.Insert(); {} Rec.Picture.ImportStream(ins, 'png', 'image/png'); Rec.Modify(); Rec.Get('PNG2');
@@ -193,14 +193,14 @@ fn what_the_corpus_does_not_pin_is_refused() {
             "{body}: {r:?}"
         );
     };
-    // A MediaSet that already has members takes another (streams/StTMedia.al:MediaSetImportTwiceAdds `count` 2).
+    // A MediaSet that already has members takes another (corpus:"LT StT Media"/MediaSetImportTwiceAdds `count` 2).
     let body = format!(
         "Rec.Code := 'R2'; Rec.Insert(); {} Rec.Images.ImportStream(ins, 'a'); {} Rec.Images.ImportStream(ins, 'b'); exit(Format(Rec.Images.Count()));",
         feed("Rec", "x"),
         feed("Rec", "y")
     );
     assert_eq!(text("", &body).unwrap(), "2");
-    // An item index past the members of an empty set raises (streams/StTMedia.al:MediaSetEmpty `item1`); a negative one is not
+    // An item index past the members of an empty set raises (corpus:"LT StT Media"/MediaSetEmpty `item1`); a negative one is not
     // pinned.
     let r = text(
         "",
@@ -216,7 +216,7 @@ fn what_the_corpus_does_not_pin_is_refused() {
     );
 }
 
-// al-runner issue 5993: ExportStream of an empty Media field answers false and writes nothing (streams/StTMedia.al
+// al-runner issue 5993: ExportStream of an empty Media field answers false and writes nothing (corpus:"LT StT Media"
 // SO_MediaExportStream_InitNotInserted, SO_MediaExportStream_InsertedEmpty).
 #[test]
 fn export_of_an_empty_field_answers_false() {
@@ -246,7 +246,7 @@ fn export_of_a_report_layout_list_layout_is_refused() {
     );
 }
 
-// al-runner issue 5993. streams/StTMedia.al:177-192 MediaExportStreamEmpty and types/W7Media.al:155-171 ExportStream_OfAnEmptyField:
+// al-runner issue 5993. corpus:"LT StT Media"/MediaExportStreamEmpty MediaExportStreamEmpty and corpus:"W7 Media Probes"/ExportStream_OfAnEmptyField ExportStream_OfAnEmptyField:
 // ExportStream of an empty Media field raises no error and writes nothing.
 #[test]
 fn export_of_an_empty_field_writes_nothing() {
@@ -256,8 +256,8 @@ fn export_of_an_empty_field_writes_nothing() {
     assert_eq!(text("", body).unwrap(), "0|No");
 }
 
-// streams/media/PXMediaFileName.al: importing into a Media field that already holds a value replaces it. The exported bytes cannot
-// show it any more (they are refused, types/W7Media.al:141-145); the second import still runs.
+// corpus:"PX Media Probe": importing into a Media field that already holds a value replaces it. The exported bytes cannot
+// show it any more (they are refused, corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture); the second import still runs.
 #[test]
 fn importing_into_a_media_that_holds_a_value_replaces_it() {
     let body = format!(
@@ -314,7 +314,7 @@ fn import_file(body: &str) -> Result<String, Signal> {
 }
 
 /// The 911-byte Word package every cell of corpus PR 1469 imports (onprem streams/media/MediaDocxRezip.al:46-57 DocxBase64, the
-/// RdDocxBase64 of MediaFiles.al): `[Content_Types].xml`, `_rels/.rels` and `word/document.xml`, deflated.
+/// RdDocxBase64 of corpus:"LT S Media Files"): `[Content_Types].xml`, `_rels/.rels` and `word/document.xml`, deflated.
 pub(crate) fn word_package() -> Vec<u8> {
     al_host::inproc::from_base64(WORD_PACKAGE_BASE64).unwrap()
 }
@@ -379,7 +379,7 @@ pub(crate) fn import_with_files(bc: Option<&str>, extra: &[(&str, Vec<u8>)], bod
 const DESCRIBE: &str = "Rec.Code := 'A'; Rec.Insert(); T.Get(id); exit(Format(Rec.Picture.HasValue()) + '|' + T.Description + '|' + \
                         T.\"Mime Type\" + '|' + Format(T.Width) + 'x' + Format(T.Height) + '|' + T.\"File Name\");";
 
-// onprem streams/media/MediaFiles.al:293-340 QX_MediaAndMediaSet_ImportFile_Jpeg: the returned id is the media's, image/jpeg from a
+// onprem corpus:"LT S Media Files"/QX_MediaAndMediaSet_ImportFile_Jpeg QX_MediaAndMediaSet_ImportFile_Jpeg: the returned id is the media's, image/jpeg from a
 // .jpg (and .JPG) file, the picture's size, and the File Name is the path as given ('<tmp><name>').
 #[test]
 fn import_file_of_a_jpeg_file_fills_the_tenant_media_row() {
@@ -402,7 +402,7 @@ fn import_file_of_a_png_file_takes_its_assumption() {
     assert!(take_hits().contains(&Assumption::MediaImportFilePng));
 }
 
-// onprem streams/media/ReMediaJpgHoldingPng.al:108 RE_MediaAndMediaSet_ImportFile_JpgHoldingPng: a .jpg file holding a PNG is
+// onprem corpus:"LT RE Media Jpg Holding Png"/RE_MediaAndMediaSet_ImportFile_JpgHoldingPng RE_MediaAndMediaSet_ImportFile_JpgHoldingPng: a .jpg file holding a PNG is
 // image/jpeg (the name decides) with the PNG's size, in a Media and in a MediaSet. BC stores re-encoded content (not
 // pinned): a look at the Tenant Media Content is refused.
 #[test]
@@ -490,9 +490,9 @@ fn media_set_import_file_third_member_is_refused() {
     );
 }
 
-// onprem streams/media/MediaFiles.al:470-530 RD_Media_ImportFile_Docx pins the import of a .docx file (HasValue Yes). What BC stores is
-// a re-zipped package (on BC 27 and 28 neither the Tenant Media content nor the export is the file, :525-527; BC 29 ignores both cells,
-// :515-519; corpus PR 1469, MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, measured on Windows BC 27.5, 28.5 and 29.0): a look at the
+// onprem corpus:"LT S Media Files"/RD_Media_ImportFile_Docx RD_Media_ImportFile_Docx pins the import of a .docx file (HasValue Yes). What BC stores is
+// a re-zipped package (on BC 27 and 28 neither the Tenant Media content nor the export is the file, corpus:"LT S Media Files"/RD_Media_ImportFile_Docx; BC 29 ignores both cells,
+// corpus:"LT S Media Files"/RD_Media_ImportFile_Docx; corpus PR 1469, MediaDocxRezip.al:392 Docx_MediaImportFile_Stored, measured on Windows BC 27.5, 28.5 and 29.0): a look at the
 // row or at the export is refused on every major.
 const DOCX_ROW: &str =
     "Rec.Code := 'A'; Rec.Insert(); T.Get(id); T.CalcFields(Content); exit(Format(T.Content.Length()));";
@@ -523,7 +523,7 @@ fn import_file_of_a_docx_file_refuses_a_look_at_its_bytes_on_every_major() {
     }
 }
 
-// onprem streams/media/MediaFiles.al:500-502 RD_Media_ImportFile_Docx: ExportStream of the imported .docx runs without an error, as
+// onprem corpus:"LT S Media Files"/RD_Media_ImportFile_Docx RD_Media_ImportFile_Docx: ExportStream of the imported .docx runs without an error, as
 // Config. XML Exchange.ExportMedia needs it in the DemoTool company build (ConfigXMLExchange.Codeunit.al:1486). The stream is marked:
 // a look at what it holds stays refused.
 // Windows BC 29.0 probe (winprobe-wc6 cu 61288 SC_DemoTool_Media_ExportStream, case JD): Media.ExportStream of a JPEG that
@@ -662,7 +662,7 @@ fn media_set_export_file_of_one_jpeg_writes_prefix_dash_1() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-// MediaFiles.al:776: file -n holds the n-th Tenant Media Set row in primary key order (ID, Media ID); how BC orders the Media
+// corpus:"LT S Media Files"/RjTryList: file -n holds the n-th Tenant Media Set row in primary key order (ID, Media ID); how BC orders the Media
 // ID Guids is not pinned, so a set of two items is refused.
 #[test]
 fn media_set_export_file_of_two_items_is_refused() {
@@ -676,7 +676,7 @@ fn media_set_export_file_of_two_items_is_refused() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
-// MediaFiles.al:776: a PNG item is re-encoded (W7Media.al:141-145, every major), a JPEG on BC 27 and 28 (corpus bump 61):
+// corpus:"LT S Media Files"/RjTryList: a PNG item is re-encoded (corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture, every major), a JPEG on BC 27 and 28 (corpus bump 61):
 // the count and the name are pinned, the bytes are not, so the file is written with a mark and any look at it is refused.
 #[test]
 fn media_set_export_file_of_a_re_encoded_item_counts_it_and_refuses_a_look_at_the_file() {
@@ -759,7 +759,7 @@ fn media_set_export_file_that_is_not_pinned_is_refused() {
     }
 }
 
-// streams/media/TestMediaPngImport.al:340-378 MediaSet_Remove_KeepsTheTenantMediaRow: the Delete of a row removes the Tenant Media rows of
+// corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow MediaSet_Remove_KeepsTheTenantMediaRow: the Delete of a row removes the Tenant Media rows of
 // the items still in its MediaSet ('kept_item_after_delete' No) and keeps an item removed from the set earlier
 // ('removed_item_after_delete' Yes).
 #[test]
@@ -773,7 +773,7 @@ fn delete_of_a_row_removes_the_tenant_media_rows_of_the_items_still_in_its_media
     assert_eq!(r.unwrap(), "Yes|No");
 }
 
-// streams/StTMedia.al TR_MediaImportStream_TextContent_ExportStream (writer TR, corpus branch al-runtime-rs-staging-tr, real BC 29):
+// corpus:"LT StT Media" TR_MediaImportStream_TextContent_ExportStream (writer TR, corpus branch al-runtime-rs-staging-tr, real BC 29):
 // UTF-8 text imported with the two argument ImportStream exports as the same bytes, and ReadText gives the text back.
 #[test]
 fn text_imported_into_a_media_exports_the_same_bytes() {

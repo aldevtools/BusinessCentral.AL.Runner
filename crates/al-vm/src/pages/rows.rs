@@ -1007,8 +1007,13 @@ impl Session {
         full: bool,
     ) -> Result<(), Signal> {
         // A ListPart with a full first window reads as a page of its own (corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart
-        // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887).
-        if st.borrow().host.is_some() && !full {
+        // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887); so does the read of a part's refill from its host's control,
+        // whatever its window (`part_refill_from_host.rs`).
+        let refill = matches!(
+            st.borrow().host_refill,
+            crate::pages::part_refill_from_host::HostRefill::Reading
+        );
+        if st.borrow().host.is_some() && !full && !refill {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
@@ -1017,7 +1022,7 @@ impl Session {
         let mut before = Vec::new();
         let mut stopped = false;
         loop {
-            if !full && before.len() + forward.len() >= Self::WINDOW {
+            if !full && !refill && before.len() + forward.len() >= Self::WINDOW {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
                 );
@@ -1030,8 +1035,10 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if full && before.len() == Self::WINDOW {
-                if st.borrow().host.is_some() {
+            // The refill's step back stops there after a short first window too (PartRefillFromHostVariable.al
+            // RunModal_LengthTwoOnDayHundredOf120_FewRowsAfterFullWindowBefore: 10 rows, then 20 back, `...;R61;`).
+            if (full || refill) && before.len() == Self::WINDOW {
+                if st.borrow().host.is_some() && !refill {
                     al_builtins::assumptions::assume(
                         al_builtins::assumptions::Assumption::ListOpenFullWindowRowsBefore,
                     );
@@ -1049,13 +1056,16 @@ impl Session {
         self.set_xrec_fields(st, first.stored);
         before.extend(forward);
         let mut s = st.borrow_mut();
+        let triggers_at_open = s.triggers_run;
         s.window_held_above = full.then_some(HeldAbove {
             rows: before.len(),
             stopped,
+            triggers_at_open,
             stepped_up: false,
             at_end: false,
             top_read_last: true,
             previous_on_top_row: None,
+            update_asked: false,
         });
         s.window = before;
         Ok(())
@@ -2478,7 +2488,7 @@ impl Session {
                          CurrPage.Update(false) (not pinned)"
                             .into()
                     } else {
-                        String::new()
+                        Self::held_above_close_scope_end(&page).unwrap_or_default().into()
                     }
                 });
                 return Some(format!("an open TestPage goes out of scope: {why}"));

@@ -1,5 +1,5 @@
-//! Neighbors of the cells the corpus measures on handles nobody opened or assigned (recordref-fieldref/UhUnopenedRecordRef.al,
-//! xml/UhUnassignedXmlElement.al, streams/instream-outstream/UhUntouchedStreams.al): a shape the probe did not measure keeps the
+//! Neighbors of the cells the corpus measures on handles nobody opened or assigned (corpus:"LT UH Unopened RecordRef",
+//! corpus:"LT UH Unassigned XmlElement", corpus:"LT UH Untouched Streams"): a shape the probe did not measure keeps the
 //! answer it had before (a refusal), and a RecordRef closed after it was open keeps the answers main gave a RecordRef not open.
 //! The measured cells themselves are the corpus cases.
 
@@ -309,7 +309,7 @@ fn the_states_after_open_zero_and_clear_answer_as_measured() {
 }
 
 /// Members UhUntouchedStreamsAfter.al does not measure after Clear and after Open(0), and the sequences around them it did not use, keep their
-/// answer before the probe (a refusal): the members UhUnopenedRecordRef.al measured on a RecordRef never opened and closed, FieldCount
+/// answer before the probe (a refusal): the members corpus:"LT UH Unopened RecordRef" measured on a RecordRef never opened and closed, FieldCount
 /// after Clear, Clear of a RecordRef never opened, Open(0) after Clear, and a failed Open after Clear.
 #[test]
 fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
@@ -346,7 +346,7 @@ fn recordref_members_not_measured_after_clear_or_open_zero_refuse() {
 }
 
 /// After Clear and after Open(0) a RecordRef keeps the answers main gave a RecordRef not open: Number, Format and the members of
-/// RfTOpen.al Closed_Errors. FieldCount after Open(0) is pinned (RfTOpen.al:630) and runs clean.
+/// corpus:"LT RfT Open" Closed_Errors. FieldCount after Open(0) is pinned (corpus:"LT RfT Open"/Open_Zero_Members) and runs clean.
 #[test]
 fn recordref_after_clear_or_open_zero_keeps_the_answers_of_one_not_open() {
     for setup in ["RR.Open(0);", "RR.Open(50100); Clear(RR);"] {
@@ -421,7 +421,7 @@ fn gettable_of_a_variant_after_clear_or_open_zero_refuses() {
     }
 }
 
-/// GetTable of a Variant that holds a value GetTableVariantKinds.al:133-148 did not hand over keeps main's refusal: false, another
+/// GetTable of a Variant that holds a value corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction did not hand over keeps main's refusal: false, another
 /// date, a RecordId of another table, and the measured values on a RecordRef that was opened.
 #[test]
 fn gettable_of_a_variant_with_an_unmeasured_value_refuses() {
@@ -438,7 +438,7 @@ fn gettable_of_a_variant_with_an_unmeasured_value_refuses() {
 }
 
 /// GetTable of a Variant that holds the RecordId of table 60000 with key 1 raises the Conversion error where the probe's row
-/// exists (GetTableVariantKinds.al:127-128, :139); with no such row it keeps main's refusal.
+/// exists (corpus:"RRF GetTable Variant Kinds"/GetTable_VariantWithAValue_TryFunction); with no such row it keeps main's refusal.
 #[test]
 fn gettable_of_a_variant_record_id_needs_the_row() {
     let src = |insert: &str| {

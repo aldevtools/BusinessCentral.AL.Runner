@@ -1,5 +1,5 @@
 //! A second Open on a query that was read from while rows were left, with no filter change between (al-runner issue 7827).
-//! Pinned by corpus queries/read-lifecycle/QueryClosedAfterLastRow.al:162-182 (Query_RowsLeft_OpenAgainAndSetRange): on a
+//! Pinned by corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange (Query_RowsLeft_OpenAgainAndSetRange): on a
 //! global query variable of a codeunit, cleared, then Open, one Read whose result is used and one read of the Integer column,
 //! the second Open as a statement raises nothing, and one SetRange on the Code column and an Open read the new filter. Each
 //! test below is one neighbor of that shape: it runs to the pinned rows, refuses after the second Open, or keeps main's
@@ -127,7 +127,7 @@ fn the_pinned_shape_and_its_value_neighbors_run() {
         "",
         &[
             case("Pinned", format!("{PRE} Q.Open(); {END}"), Want::Pass),
-            // Read with its result used in another form, then the column read (QueryClosedAfterLastRow.al:69-70).
+            // Read with its result used in another form, then the column read (corpus:"LT Query Closed After Last Row"/TryReadOne).
             case(
                 "ReadUsedOtherForm",
                 format!("Seed(); Q.Open(); if not Q.Read() then Error('r1'); Rows := Format(Q.Id); Q.Open(); {END}"),

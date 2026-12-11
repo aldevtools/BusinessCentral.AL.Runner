@@ -1,4 +1,4 @@
-//! Single pins of format-evaluate/Y14Small.al (corpus master, writer Y14): RecordId of a one-field Text key (Format and
+//! Single pins of corpus:"LT Y14 SM Tests" (corpus master, writer Y14): RecordId of a one-field Text key (Format and
 //! Evaluate), SetValue of a Decimal on a text control, and XmlPort import into a temporary table element whose table has
 //! insert and modify triggers.
 
@@ -91,13 +91,13 @@ codeunit 50744 C
 
 #[test]
 fn format_of_a_recordid_quotes_a_text_key_that_starts_with_a_blank() {
-    // Y14Small.al:173 `format [ lead]`.
+    // corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey `format [ lead]`.
     assert_eq!(text(run_in(SRC, "C", "FormatLead")), "Y Key: \" lead\"");
 }
 
 #[test]
 fn evaluate_recordid_of_a_one_field_text_key_trims_and_accepts_an_empty_key() {
-    // Y14Small.al:205 `eval empty key`, `eval leading blank`, `eval trailing blank`, `eval empty quoted`.
+    // corpus:"LT Y14 SM Tests"/Evaluate_RecordId_TextKey_Forms `eval empty key`, `eval leading blank`, `eval trailing blank`, `eval empty quoted`.
     assert_eq!(
         text(run_in(SRC, "C", "EvalForms")),
         "Yes=Y Key|Yes=Y Key: lead|Yes=Y Key: a b|Yes=Y Key: \"\""
@@ -106,6 +106,6 @@ fn evaluate_recordid_of_a_one_field_text_key_trims_and_accepts_an_empty_key() {
 
 #[test]
 fn xmlport_import_into_a_temporary_table_element_runs_no_insert_trigger() {
-    // Y14Small.al:419 `temp log` '', `temp table rows` 0, `temp seen` 2.
+    // corpus:"LT Y14 SM Tests"/XmlPortImport_TemporaryTableElement_Triggers `temp log` '', `temp table rows` 0, `temp seen` 2.
     assert_eq!(text(run_in(SRC, "C", "ImportTemp")), "|0|2");
 }

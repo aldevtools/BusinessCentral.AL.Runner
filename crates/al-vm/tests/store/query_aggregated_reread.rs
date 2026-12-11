@@ -1,5 +1,5 @@
 //! Read on an open aggregated query after a write to its table: the pinned shapes read the groups again and go on after the
-//! last group returned (corpus queries/read-lifecycle/QueryAggregatedWriteInLoop.al, QueryLiveWrite.al); the shapes the corpus
+//! last group returned (corpus:"LT QAW Aggregated Write Loop", corpus:"LT P160 Query Live Write"); the shapes the corpus
 //! has not measured keep main's refusal.
 
 use al_builtins::native::Signal;
@@ -124,7 +124,7 @@ fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
 }
 
 /// The pinned shape: a Count and a Sum grouped by one Code column, OrderBy on it. The group already read is not handed out
-/// again, the groups after it are read with the rows as they are now (QueryLiveWrite.al:108-111).
+/// again, the groups after it are read with the rows as they are now (corpus:"LT P160 Query Live Write"/Aggregated_InsertIntoReadGroupAndNewGroups).
 #[test]
 fn a_pinned_aggregated_query_reads_the_groups_after_the_last_one_again() {
     assert_eq!(text(al_testkit::run(SRC, "CountSum")), "B=1/10 C=1/7 ");
@@ -335,7 +335,7 @@ codeunit 50295 K
 }
 "#;
 
-/// The 75082 cell: the rows after the last line returned, with the inserted lines (QueryAggregatedWriteInLoop.al:254-433).
+/// The 75082 cell: the rows after the last line returned, with the inserted lines (corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_NoWrite_Control, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFieldOutsideTheQuery, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_ModifyOfFilterAndGroupFields, corpus:"LT QAW Aggregated Write Loop"/Aggregated_NoOrderBy_InsertAndDelete, corpus:"LT QAW Aggregated Write Loop"/RunDescending, corpus:"LT QAW Aggregated Write Loop"/Aggregated_OrderByDescending_WritesInLoop, corpus:"LT QAW Aggregated Write Loop"/RunSums, corpus:"LT QAW Aggregated Write Loop"/AggregatedSum_NoOrderBy_NoFilter_WritesInLoop).
 #[test]
 fn the_filtered_cell_reads_the_lines_after_the_last_one_again() {
     assert_eq!(text(al_testkit::run(KEYS, "Pinned")), "10 15 20 25 ");

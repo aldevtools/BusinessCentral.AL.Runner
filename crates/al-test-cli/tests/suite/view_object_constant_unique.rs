@@ -1,5 +1,5 @@
 //! An object constant in a page's SourceTableView (`const(Database::"Name")`, crates/al-vm/src/views_cross_enum.rs
-//! view_qualified_operands; pages/view-filters/ViewConstBlankCode.al:719) resolves at run time only when exactly one table
+//! view_qualified_operands; corpus:"PG VwBlank Tests"/SourceTableView_TableConst_RowsAndFilters) resolves at run time only when exactly one table
 //! has the name. A name two tables share (two apps, two namespaces) is not resolved to either of them: it keeps the behavior
 //! from before the resolver, the text goes on to the filter unchanged and is refused.
 

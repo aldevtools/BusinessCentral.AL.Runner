@@ -1,6 +1,6 @@
 //! A text element (MinOccurs = Zero, MaxOccurs = Once) right below a temporary table element, holding a temporary table element
 //! without LinkTable (assumption `xmlport-unlinked-temp-in-text`; corpus branch al-runtime-rs-staging-pub-tp,
-//! xmlports/shapes-properties/QrXpContainerOccurs.al TP_Unlinked_*).
+//! corpus:"LT QR XP Container Tests" TP_Unlinked_*).
 
 use al_testkit::text;
 
@@ -193,7 +193,7 @@ fn run(routine: &str) -> String {
     text(al_testkit::run_in(SRC, "C", routine))
 }
 
-// QrXpContainerOccurs.al TP_Unlinked_Export: every outer row writes all the inner records.
+// corpus:"LT QR XP Container Tests" TP_Unlinked_Export: every outer row writes all the inner records.
 #[test]
 fn an_unlinked_temporary_table_element_in_a_text_element_exports_all_its_rows_under_every_row() {
     assert_eq!(

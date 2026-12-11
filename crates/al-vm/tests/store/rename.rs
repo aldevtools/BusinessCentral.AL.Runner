@@ -58,7 +58,7 @@ fn run(body: &str) -> Result<Value, Signal> {
 
 #[test]
 fn a_validated_relation_follows_the_rename_unvalidated_and_soft_fields_do_not() {
-    // corpus record/TestRenamePropagation.al:20-85
+    // corpus:"Test Rename Propagation"/Record_Rename_ValidatedRelation_PropagatesToReferencingRecords, corpus:"Test Rename Propagation"/Record_Rename_UnvalidatedRelation_DoesNotPropagate, corpus:"Test Rename Propagation"/Record_Rename_NoTableRelation_DoesNotPropagate, corpus:"Test Rename Propagation"/Initialize
     let r = run(
         "procedure F(): Text var P: Record \"RN Parent\"; C: Record \"RN Child\"; begin
             P.Code := 'OLD'; P.Insert();
@@ -73,7 +73,7 @@ fn a_validated_relation_follows_the_rename_unvalidated_and_soft_fields_do_not() 
 
 #[test]
 fn conditional_arms_decide_which_rows_follow() {
-    // corpus record/TestRenamePropagationConditional.al:22-160
+    // corpus:"Test Rename Propagation Cond"
     let r = run(
         "procedure F(): Text var P: Record \"RN Parent\"; B: Record \"RN Parent B\"; C: Record \"RN Child\"; s: Text; begin
             P.Code := 'OLD'; P.Insert();
@@ -99,7 +99,7 @@ fn conditional_arms_decide_which_rows_follow() {
 
 #[test]
 fn a_where_filter_on_the_related_row_gates_the_propagation() {
-    // corpus record/TestRenamePropagationConditional.al:162-215
+    // corpus:"Test Rename Propagation Cond"/Record_Rename_SingleArmConditional_NoMatch_Untouched, corpus:"Test Rename Propagation Cond"/Record_Rename_FilteredRelation_ParentInFilter_Propagates, corpus:"Test Rename Propagation Cond"/Record_Rename_FilteredRelation_ParentOutsideFilter_Untouched, corpus:"Test Rename Propagation Cond"/Initialize
     let r = run(
         "procedure F(): Text var P: Record \"RN Parent\"; Q: Record \"RN Parent\"; C: Record \"RN Child\"; s: Text; begin
             P.Code := 'OPEN'; P.Insert();
@@ -118,7 +118,7 @@ fn a_where_filter_on_the_related_row_gates_the_propagation() {
 
 #[test]
 fn a_key_field_relation_re_keys_the_children_without_running_their_on_rename() {
-    // corpus record/TestRenameKeyRelation.al:23-95
+    // corpus:"Test Rename Key Relation"/Rename_KeyFieldRelation_ChildIsReKeyed, corpus:"Test Rename Key Relation"/Rename_KeyFieldRelation_ChildWithRenameTrigger_IsReKeyedWithoutRunningIt, corpus:"Test Rename Key Relation"/Rename_PerTenantParent_PerCompanyChildFollows
     let r = run(
         "procedure F(): Text var P: Record \"RN Parent\"; K: Record \"RN Key Child\"; s: Text; i: Integer; begin
             P.Code := 'OLD'; P.Insert(); P.Code := 'OTHER'; P.Insert();

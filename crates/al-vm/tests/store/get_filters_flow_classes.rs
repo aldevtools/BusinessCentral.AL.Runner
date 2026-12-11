@@ -1,5 +1,5 @@
 //! GetFilters of a filter on a FlowField and a filter on a FlowFilter field (al-runner issue 8296). In the one shape the
-//! corpus pins (tests/al-language/record/filters/ByValueRecordView.al:569-600: the FlowFilter, field 6, set first, then the
+//! corpus pins (corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit, corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_LocalProcedure: the FlowFilter, field 6, set first, then the
 //! FlowField, field 5, both declared by the table in number order) BC lists the FlowFilter first. Every other shape where
 //! the FlowField comes first by declaration position or by field number refuses: fields declared out of number order, a FlowFilter of a table extension, MarkedOnly,
 //! RecordRef.GetFilters and the filter list of a Find error. Without that pair GetFilters keeps declaration order.

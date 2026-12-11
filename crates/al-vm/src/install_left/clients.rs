@@ -48,6 +48,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         action_tally,
         saved_values,
         saved_values_committed,
+        test_end_values,
         saved_rows,
         saved_row_pending,
         traps,
@@ -90,6 +91,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     action_tally.is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
+        && test_end_values.is_as_new()
         && saved_rows.is_empty()
         && saved_row_pending.is_empty()
         && traps.is_empty()
@@ -162,6 +164,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        login_bindings: _,
         page_held,
         pages_with_instance,
         page_var_runs,

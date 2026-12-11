@@ -1,18 +1,34 @@
 //! The reads of a part, or of a column of a part, that a TestPage may make on a ListPlus page before it sets a control bound to
-//! a page variable that a pageextension's `modify()` gives an OnBeforeValidate or OnAfterValidate trigger (al-runner issue
-//! 10400; the rule of the SetValue itself is `Session::ext_validate_on_variable_assumed` in `controls.rs`). Corpus PR 2006
-//! (pages/extensions/ModifyVariableControlPartReads.al, the tests ModifyVariableControl_AfterPartReads_*) measures them: the
-//! read runs no trigger, and the SetValue after it runs what it runs without the read. They run through assumption
-//! `ext-validate-variable-control-after-part-reads`.
+//! a page variable that a pageextension's `modify()` gives an OnBeforeValidate or OnAfterValidate trigger (al-runner issues
+//! 10400 and 10470; the rule of the SetValue itself is `Session::ext_validate_on_variable_assumed` in `controls.rs`). Two probes
+//! measure them, each on parts of its own: the read runs no trigger, of the host or of a part, and the SetValue after it runs
+//! what it runs without the read. `part_read_measured` names the probe whose parts the read is on (`PartProbe`); each runs
+//! through an assumption of its own.
 //!
-//! Every fact of the probe's parts is compared by equality (`part_read_measured`): the page's own ListPart (no
-//! `Visible` or `Editable` of its own, no SubPageLink, no code) and an extension's CardPart that SourceTableTemporary makes
-//! temporary (no `Visible`, or `Visible` from the extension's code: ExtCard's variable, false, and ExtExpr's expression of
-//! it, true), both over a normal table (TableType absent or Normal), each read with `Visible()` or `Editable()`; and of the ListPart, a column in its repeater bound to a field of Rec that declares no
-//! property but ApplicationArea, read with `Visible()` or `Editable()`. A read that raised, a read of another part or column,
-//! and a read of any other property keep main's refusal. So does a part read on a page the test opened with OpenNew
-//! (`ext_validate_on_variable_assumed`): BC inserts the new host at any one such read (..._ListPlus_OpenNew_VisibleOfPart
-//! `rows after read = 2`), the test client here does not.
+//! - Corpus PR 2006 (pages/extensions/ModifyVariableControlPartReads.al, the tests ModifyVariableControl_AfterPartReads_*;
+//!   assumption `ext-validate-variable-control-after-part-reads`): parts with no code. The page's own ListPart (no `Visible`
+//!   or `Editable` of its own, no SubPageLink, no code) and an extension's CardPart that SourceTableTemporary makes temporary
+//!   (no `Visible`, or `Visible` from the extension's code: ExtCard's variable, false, and ExtExpr's expression of it, true),
+//!   both over a normal table (TableType absent or Normal), each read with `Visible()` or `Editable()`; and of the ListPart, a
+//!   column in its repeater bound to a field of Rec that declares no property but ApplicationArea.
+//! - Corpus PR 2039 (pages/extensions/ModifyVariableControlLoadPartReads.al, the tests ModifyVariableControl_AfterLoadPartReads_*;
+//!   assumption `ext-validate-variable-control-after-load-part-reads`): the parts of Base Application's load pages (page
+//!   99000887 "Work Center Load" and 99000889 "Machine Center Load"). The page's own ListPart with the facts of their lines
+//!   (`LOAD_LINES`: properties, the four triggers, a repeater of fields of Rec), never extended or extended as another app
+//!   extends them (`lines_extension_measured`); and a ListPart that a page extension of the host adds, with no code
+//!   (`part_page_measured` of the own ListPart above) or with the lines' facts and no extension. A read is `Visible()` or
+//!   `Editable()` of the part, and of the lines also of a column. The pages of the part are in the host's app, the lines'
+//!   extension in another app, and an extension's ListPart in that extension's app, as the probe has them.
+//!
+//! A read that raised, a read of another part or column, and a read of any other property keep main's refusal. So does a part
+//! read on a page the test opened with OpenNew (`ext_validate_on_variable_assumed`): BC inserts the new host at any one such
+//! read (..._ListPlus_OpenNew_VisibleOfPart `rows after read = 2`), the test client here does not.
+//!
+//! The load lines' triggers are compared by name only, not by body: the probe logs every trigger of the parts and of the lines'
+//! extension, and none runs at a read, at the SetValue after it or at the close (`parts at read`, `parts at set month` and
+//! `parts at close` are empty in every cell); here none runs at those steps either. The `Visible` the extensions give from their
+//! code is measured both ways: the probe's FlagTrue cells show the columns and parts its other cells hide, and hide the one they
+//! show (..._FlagTrue_OpenEdit_AllReads, ..._FlagTrue_ReportedSequence_SetViewAs).
 
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
@@ -24,45 +40,105 @@ const LIST_PART_PROPERTIES: [&str; 2] = ["pagetype", "sourcetable"];
 /// The same of the probe's CardPart (77680): its table is temporary.
 const CARD_PART_PROPERTIES: [&str; 3] = ["pagetype", "sourcetable", "sourcetabletemporary"];
 
+/// The facts of the load lines (XApp A's "XA ModVarLP Lines" 78822 and "XA ModVarLP Bare Lines" 78823, the main app's "PAG
+/// ModVarLP Coded Chart" 78834; Base Application's 99000888 "Work Center Load Lines" and 99000890 "Machine Center Load Lines").
+struct LoadLines {
+    /// The page properties after the ones that only name or file the page, sorted, with their values (`None`: any, the page type
+    /// and the table are read apart).
+    properties: [(&'static str, Option<&'static str>); 8],
+    /// The page triggers, sorted.
+    triggers: [&'static str; 4],
+    /// The properties of the repeater.
+    repeater: [(&'static str, &'static str); 1],
+    /// The properties a column may declare (the probe's columns declare these in several subsets).
+    column_properties: [&'static str; 5],
+    /// The triggers a column may have.
+    column_triggers: [&'static str; 1],
+}
+
+const LOAD_LINES: LoadLines = LoadLines {
+    properties: [
+        ("deleteallowed", Some("false")),
+        ("editable", Some("false")),
+        ("insertallowed", Some("false")),
+        ("linksallowed", Some("false")),
+        ("pagetype", None),
+        ("savevalues", Some("true")),
+        ("sourcetable", None),
+        ("sourcetabletemporary", Some("true")),
+    ],
+    triggers: ["onaftergetrecord", "onfindrecord", "onnextrecord", "onopenpage"],
+    repeater: [("showcaption", "false")],
+    column_properties: [
+        "applicationarea",
+        "autoformattype",
+        "caption",
+        "decimalplaces",
+        "tooltip",
+    ],
+    column_triggers: ["ondrilldown"],
+};
+
+/// The extension of the load lines (the main app's "PAG ModVarLP Lines Ext" 78831): its page triggers, sorted, and the
+/// properties a column it adds may declare (`Visible` from the extension's code).
+const LOAD_LINES_EXTENSION_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onopenpage"];
+const LOAD_LINES_ADDED_COLUMN_PROPERTIES: [&str; 5] =
+    ["applicationarea", "caption", "decimalplaces", "tooltip", "visible"];
+
+/// The probe that measures a part read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum PartProbe {
+    /// Corpus PR 2006: parts with no code.
+    NoCodeParts,
+    /// Corpus PR 2039: the parts of the load pages.
+    LoadParts,
+}
+
 impl Session {
-    /// Whether `c`, a call on a part of `page` (a ListPlus page), is a read the probe measures before the SetValue: `Visible()`
-    /// or `Editable()` of the part itself, or of a column of the page's own ListPart.
-    pub(super) fn part_read_measured(&self, page: &ir::Page, c: &TreeCall) -> bool {
-        let Some(part) = c.part.map(|p| &page.controls[p]) else {
-            return false;
-        };
+    /// Which probe measures `c`, a call on a part of `page` (a ListPlus page, object `host`), as a read before the SetValue:
+    /// `Visible()` or `Editable()` of the part itself, or of a column of the page's own ListPart. `None`: no probe does.
+    pub(super) fn part_read_measured(&self, host: usize, page: &ir::Page, c: &TreeCall) -> Option<PartProbe> {
+        let part = &page.controls[c.part?];
+        let part_page = part.part_page.filter(|_| part.kind == ir::ControlKind::Part)?;
         let read = |m: PageMethod| matches!(m, PageMethod::Visible | PageMethod::Editable);
         let engine = self.engine();
-        let Some(part_page) = part.part_page.filter(|_| part.kind == ir::ControlKind::Part) else {
-            return false;
-        };
         let own = part.owner.is_none();
+        if c.failed || !part_declaration_measured(part) {
+            return None;
+        }
+        // `None`: the part itself; `Some`: a column of the page's own ListPart.
+        let column = match (c.call, c.control) {
+            (TestCall::Page(m), None) if read(m) => None,
+            (TestCall::Other(m), Some(i)) if read(m) && own => Some(i),
+            _ => return None,
+        };
         let shape = if own {
             PartShape::OwnListPart
         } else {
             PartShape::ExtensionCardPart
         };
-        if c.failed || !part_declaration_measured(part) || !part_page_measured(&engine, part_page, shape) {
-            return false;
+        // Corpus PR 2006's parts declare no Caption (the load probe's CodedChart does).
+        if part.prop("caption").is_none()
+            && part_page_measured(&engine, part_page, shape)
+            && column.is_none_or(|i| column_measured(&engine, part_page, i))
+        {
+            return Some(PartProbe::NoCodeParts);
         }
-        match (c.call, c.control) {
-            (TestCall::Page(m), None) => read(m),
-            (TestCall::Other(m), Some(i)) => read(m) && own && column_measured(&engine, part_page, i),
-            _ => false,
-        }
+        load_part_read_measured(&engine, host, part, part_page, column).then_some(PartProbe::LoadParts)
     }
 }
 
-/// The two parts the probe reads: the page's own ListPart, and a CardPart a page extension adds.
+/// The two parts the probe of corpus PR 2006 reads: the page's own ListPart, and a CardPart a page extension adds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PartShape {
     OwnListPart,
     ExtensionCardPart,
 }
 
-/// The `part(...)` declaration on the host: no property but ApplicationArea, and on an extension's part a `Visible` from the
-/// extension's code (ExtCard: `Visible = ShowExtCard`, an extension variable that is false); no SubPageLink, SubPageView or
-/// Provider (the link is absent or empty), no trigger, and no `modify()` of the part.
+/// The `part(...)` declaration on the host: no property but ApplicationArea and Caption, and on an extension's part a `Visible`
+/// from the extension's code (ExtCard: `Visible = ShowExtCard`, an extension variable that is false; the load probe's Chart and
+/// CodedChart: `Visible = Flag`); no SubPageLink, SubPageView or Provider (the link is absent or empty), no trigger, and no
+/// `modify()` of the part.
 fn part_declaration_measured(part: &ir::Control) -> bool {
     part.part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
         && part.triggers.is_empty()
@@ -70,16 +146,185 @@ fn part_declaration_measured(part: &ir::Control) -> bool {
         && part.ext_replaced.is_empty()
         && part.props.iter().all(|(name, value)| match name.as_str() {
             "applicationarea" => true,
+            "caption" => part.owner.is_some(),
             "visible" => part.owner.is_some() && matches!(value, ir::PropVal::Routine(_)),
             _ => false,
         })
 }
 
-/// The part's page: a ListPart over a table (the page's own part) or a CardPart over a temporary table (the extension's), with
-/// no code of its own, no extension and no action, and only fields bound to Rec that declare no property but ApplicationArea
-/// (the ListPart's in one repeater). The table itself is a normal one in both (77676 "XA ModVarPR Line" declares no
-/// TableType, and `TableType = Normal` is the same type): the CardPart's records are temporary through the page's
-/// SourceTableTemporary only.
+/// Corpus PR 2039: a read of the load probe's parts. The page's own ListPart with the load lines' facts in the host's app,
+/// unextended or extended as `lines_extension_measured` says, read itself or at a column of its repeater; or a ListPart that a
+/// page extension of the host adds, from that extension's app, with no code (corpus PR 2006's own ListPart) or with the load
+/// lines' facts and no extension, read itself.
+fn load_part_read_measured(
+    engine: &Engine,
+    host: usize,
+    part: &ir::Control,
+    part_page: usize,
+    column: Option<usize>,
+) -> bool {
+    let objects = &engine.program.objects;
+    let Some(page) = objects[part_page].page.as_ref() else {
+        return false;
+    };
+    match part.owner {
+        None => {
+            objects[part_page].app == objects[host].app
+                && load_lines_measured(engine, part_page)
+                && lines_extension_measured(engine, part_page)
+                && column.is_none_or(|i| {
+                    page.controls.get(i).is_some_and(|c| {
+                        c.kind == ir::ControlKind::Field
+                            && c.parent
+                                .is_some_and(|p| page.controls[p].kind == ir::ControlKind::Repeater)
+                    })
+                })
+        }
+        Some(extension) => {
+            column.is_none()
+                && objects[part_page].app == objects[extension].app
+                && (part_page_measured(engine, part_page, PartShape::OwnListPart)
+                    || load_lines_measured(engine, part_page) && page.extensions.is_empty())
+        }
+    }
+}
+
+/// The page `object` has the load lines' facts (`LOAD_LINES`), every one by equality: a ListPart over a normal table that
+/// SourceTableTemporary makes temporary, with exactly those properties and triggers and no action, one repeater at the top that
+/// declares ShowCaption = false, and in it only fields of Rec that declare no other property than the measured ones and no
+/// other trigger than OnDrillDown. The columns an extension adds or modifies are `lines_extension_measured`'s.
+fn load_lines_measured(engine: &Engine, object: usize) -> bool {
+    let obj = &engine.program.objects[object];
+    let Some(page) = obj.page.as_ref() else {
+        return false;
+    };
+    let mut properties: Vec<(String, String)> = obj
+        .properties
+        .iter()
+        .map(|(n, v)| (n.to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
+        .filter(|(n, _)| !matches!(n.as_str(), "applicationarea" | "caption" | "usagecategory"))
+        .collect();
+    properties.sort_unstable();
+    let properties_measured = properties.len() == LOAD_LINES.properties.len()
+        && properties
+            .iter()
+            .zip(LOAD_LINES.properties.iter())
+            .all(|((n, v), (name, value))| n == name && value.is_none_or(|value| v == value));
+    let mut triggers: Vec<&str> = page.triggers.iter().map(|(n, _)| n.as_str()).collect();
+    triggers.sort_unstable();
+    let repeaters: Vec<usize> = (0..page.controls.len())
+        .filter(|&i| page.controls[i].kind == ir::ControlKind::Repeater)
+        .collect();
+    let repeater_measured = match repeaters.as_slice() {
+        [r] => {
+            let c = &page.controls[*r];
+            c.parent.is_none()
+                && c.owner.is_none()
+                && c.props.len() == LOAD_LINES.repeater.len()
+                && c.props
+                    .iter()
+                    .zip(LOAD_LINES.repeater.iter())
+                    .all(|((n, v), (name, value))| {
+                        n == name && matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case(value))
+                    })
+        }
+        _ => false,
+    };
+    let columns_measured = page.controls.iter().all(|c| match (&c.kind, c.owner) {
+        (ir::ControlKind::Repeater, _) => true,
+        (ir::ControlKind::Field, None) => {
+            c.parent == repeaters.first().copied()
+                && matches!(c.binding, ir::Binding::Field(_))
+                && c.ext_triggers.is_empty()
+                && c.caption_modifies.is_empty()
+                && c.triggers
+                    .iter()
+                    .all(|(n, _)| LOAD_LINES.column_triggers.contains(&n.as_str()))
+                && c.props.iter().all(|(n, v)| {
+                    LOAD_LINES.column_properties.contains(&n.as_str())
+                        || n == "visible"
+                            && matches!(v, ir::PropVal::Ext(..))
+                            && !c.ext_replaced.iter().any(|r| r == "visible")
+                })
+        }
+        // A column an extension adds: `lines_extension_measured`.
+        (ir::ControlKind::Field, Some(_)) => true,
+        _ => false,
+    });
+    let normal_table = obj
+        .rec_slot
+        .and_then(|s| obj.globals.get(s))
+        .is_some_and(|g| match g.ty {
+            al_builtins::value::RtType::Record(t, _) => {
+                matches!(
+                    engine.object_facts[t as usize].table_type,
+                    None | Some(al_ir::TableType::Normal)
+                )
+            }
+            _ => false,
+        });
+    engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("listpart"))
+        && normal_table
+        && properties_measured
+        && triggers == LOAD_LINES.triggers
+        && page.action_areas.is_empty()
+        && repeater_measured
+        && columns_measured
+}
+
+/// The extensions of the load lines `object`: none, or one of another app than the lines' with exactly OnOpenPage and
+/// OnAfterGetRecord, which gives columns of the lines a `Visible` of its own (a property they did not declare) and adds fields
+/// to the repeater, each bound to a variable of the extension or to a field of Rec, with no trigger and no other property than
+/// `LOAD_LINES_ADDED_COLUMN_PROPERTIES`, the `Visible` from the extension's code. The probe's extension adds no action and no
+/// part.
+fn lines_extension_measured(engine: &Engine, object: usize) -> bool {
+    let objects = &engine.program.objects;
+    let Some(page) = objects[object].page.as_ref() else {
+        return false;
+    };
+    match page.extensions.as_slice() {
+        [] => page.ext_triggers.is_empty() && page.controls.iter().all(|c| c.owner.is_none()),
+        [extension] => {
+            let mut triggers: Vec<&str> = page
+                .ext_triggers
+                .iter()
+                .filter(|(_, e, _)| e == extension)
+                .map(|(n, _, _)| n.as_str())
+                .collect();
+            triggers.sort_unstable();
+            let repeater = page.controls.iter().position(|c| c.kind == ir::ControlKind::Repeater);
+            objects[*extension].app != objects[object].app
+                && page.ext_triggers.len() == triggers.len()
+                && triggers == LOAD_LINES_EXTENSION_TRIGGERS
+                && page.controls.iter().all(|c| match c.owner {
+                    None => c.props.iter().all(|(_, v)| match v {
+                        ir::PropVal::Ext(e, _) => e == extension,
+                        _ => true,
+                    }),
+                    Some(owner) => {
+                        owner == *extension
+                            && c.kind == ir::ControlKind::Field
+                            && c.parent.is_some()
+                            && c.parent == repeater
+                            && matches!(c.binding, ir::Binding::Var(_) | ir::Binding::Field(_))
+                            && c.triggers.is_empty()
+                            && c.ext_triggers.is_empty()
+                            && c.props.iter().all(|(n, v)| {
+                                LOAD_LINES_ADDED_COLUMN_PROPERTIES.contains(&n.as_str())
+                                    && (n != "visible" || matches!(v, ir::PropVal::Routine(_)))
+                            })
+                    }
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The part's page in corpus PR 2006: a ListPart over a table (the page's own part) or a CardPart over a temporary table (the
+/// extension's), with no code of its own, no extension and no action, and only fields bound to Rec that declare no property but
+/// ApplicationArea (the ListPart's in one repeater). The table itself is a normal one in both (77676 "XA ModVarPR Line" declares
+/// no TableType, and `TableType = Normal` is the same type): the CardPart's records are temporary through the page's
+/// SourceTableTemporary only. The load probe's plain Chart (78833) is this ListPart, added by an extension.
 fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool {
     let obj = &engine.program.objects[object];
     let Some(page) = obj.page.as_ref() else {
@@ -137,7 +382,7 @@ fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool 
         && fields_measured
 }
 
-/// A field of the probe's parts: bound to a field of Rec, no property but ApplicationArea, no trigger.
+/// A field of corpus PR 2006's parts: bound to a field of Rec, no property but ApplicationArea, no trigger.
 fn field_measured(c: &ir::Control) -> bool {
     matches!(c.binding, ir::Binding::Field(_))
         && c.triggers.is_empty()
@@ -145,7 +390,7 @@ fn field_measured(c: &ir::Control) -> bool {
         && c.props.iter().all(|(name, _)| name == "applicationarea")
 }
 
-/// Whether control `idx` of the ListPart `object` is a column the probe reads (Capacity: a field of its repeater,
+/// Whether control `idx` of the ListPart `object` is a column corpus PR 2006 reads (Capacity: a field of its repeater,
 /// `part_page_measured` holds for the rest).
 fn column_measured(engine: &Engine, object: usize, idx: usize) -> bool {
     engine.program.objects[object]

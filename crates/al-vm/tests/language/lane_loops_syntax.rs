@@ -68,7 +68,7 @@ fn for_big_with(end: i64) -> String {
     }
 }
 
-// corpus language/ControlFlow.al:779-830, LT_BU_ForLoop_BigIntegerEndBoundOnInteger.
+// corpus:"LT SyT Exit Recursion"/LT_BU_ForLoop_BigIntegerEndBoundOnInteger, corpus:"LT SyT Exit Recursion"/TryLoopToBig, corpus:"LT SyT Exit Recursion"/TryLoopToIntMax, LT_BU_ForLoop_BigIntegerEndBoundOnInteger.
 #[test]
 fn a_big_integer_end_bound_beyond_integer_on_an_integer_counter_fails_after_the_counter_takes_the_start() {
     assert_eq!(
@@ -289,7 +289,7 @@ codeunit 69906 CE
 }
 "#;
 
-// corpus types/PUContinue.al:182-218, Continue_ForeachInFor_IfContinueElse: BC skips the else branch in the nested shape
+// corpus:"PU Continue Probe"/Continue_ForeachInFor_IfContinueElse, Continue_ForeachInFor_IfContinueElse: BC skips the else branch in the nested shape
 // (microsoft/AL issue 8339), which nothing explains yet, so the shape is refused; the block in a foreach that is not nested
 // behaves as continue does elsewhere (`A.C.`).
 #[test]
@@ -300,7 +300,7 @@ fn continue_else_in_a_foreach_nested_in_a_loop_is_refused() {
 }
 
 // `#undef x` after `#define X`: preprocessor symbols are case-sensitive in `#if`
-// (permissions/BmPreprocessorDefine.al:83), but whether `#undef` matches the other case is not pinned:
+// (corpus:"LT BM Pp Define"/CaseOfSymbol), but whether `#undef` matches the other case is not pinned:
 // the file is refused (docs/probes-needed.md, "Loops, continue and MaxStrLen").
 #[test]
 fn undef_of_a_symbol_defined_only_in_another_case_is_refused() {

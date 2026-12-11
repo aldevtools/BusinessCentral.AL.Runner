@@ -1,5 +1,5 @@
-//! XmlAttributeCollection.Get by a plain name when SetAttribute set the attribute with a namespace and no prefix (xml/XmlAttributes.al:220
-//! with :230 SetGet_Attribute_Namespace `get_no_ns`: the answer is No). The statement form is not pinned and refuses; an
+//! XmlAttributeCollection.Get by a plain name when SetAttribute set the attribute with a namespace and no prefix (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace
+//! with corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_no_ns' SetGet_Attribute_Namespace `get_no_ns`: the answer is No). The statement form is not pinned and refuses; an
 //! attribute without a namespace is still found.
 
 use al_builtins::native::Signal;
@@ -80,7 +80,7 @@ fn a_namespaced_attribute_is_not_found_by_its_plain_name() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Plain")), "2");
 }
 
-/// A default namespace declaration has no prefix and is found by `xmlns` (xml/XmlAttributes.al:493 `get_xmlns`: Yes).
+/// A default namespace declaration has no prefix and is found by `xmlns` (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling `get_xmlns`: Yes).
 #[test]
 fn a_default_namespace_declaration_is_found_by_xmlns() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "DefaultDecl")), "urn:d");

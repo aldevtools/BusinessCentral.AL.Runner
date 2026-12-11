@@ -1,0 +1,2 @@
+{ "id": "9892d000-0000-4000-8000-000000000001", "name": "Return Type Lib", "publisher": "Neighbor 9892", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "16.0", "target": "Cloud", "idRanges": [ { "from": 50100, "to": 50109 } ] }

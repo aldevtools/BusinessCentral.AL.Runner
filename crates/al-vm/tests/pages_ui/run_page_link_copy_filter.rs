@@ -1,5 +1,5 @@
 //! The filter reads and copies of Rec itself in the OnOpenPage of a page an action opens through RunPageLink (run_page_link_open.rs,
-//! pages/runobject.rs). Each test names the corpus test of testpage/Y61RunPageLinkCopyFilter.al that pins it.
+//! pages/runobject.rs). Each test names the corpus test of corpus:"LT Y61 RunPageLink CopyFilter" that pins it.
 
 const SRC: &str = r#"
 codeunit 69950 "RC Log"
@@ -131,19 +131,19 @@ fn run(proc_name: &str) -> String {
     al_testkit::text(built.run_in("C", proc_name))
 }
 
-/// Y61RunPageLinkCopyFilter.al:302 G616_CopyFilter_LinkedField_ToOther: the link filter replaces the target's own filter.
+/// corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_LinkedField_ToOther G616_CopyFilter_LinkedField_ToOther: the link filter replaces the target's own filter.
 #[test]
 fn copy_filter_of_the_linked_field() {
     assert_eq!(run("Code"), "open=P1;P1 Yes 2");
 }
 
-/// Y61RunPageLinkCopyFilter.al:315 G616_CopyFilter_FlowFilterNotLinked_ToOther: a FlowFilter the link does not set clears the target's.
+/// corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_FlowFilterNotLinked_ToOther G616_CopyFilter_FlowFilterNotLinked_ToOther: a FlowFilter the link does not set clears the target's.
 #[test]
 fn copy_filter_of_a_flow_filter_outside_the_link_clears_it() {
     assert_eq!(run("Date"), "open=P1;[] No");
 }
 
-/// Y61RunPageLinkCopyFilter.al:394 G616_HasFilter_GetView_FilterGroup_Count_FindFirst.
+/// corpus:"LT Y61 RunPageLink CopyFilter"/G616_HasFilter_GetView_FilterGroup_Count_FindFirst G616_HasFilter_GetView_FilterGroup_Count_FindFirst.
 #[test]
 fn the_filter_reads_of_rec_see_the_link() {
     assert_eq!(
@@ -152,13 +152,13 @@ fn the_filter_reads_of_rec_see_the_link() {
     );
 }
 
-/// Y61RunPageLinkCopyFilter.al:407 G616_FlowFilterLink_CopyFilter: a FlowFilter in the link is Rec's filter, and CopyFilter hands it.
+/// corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter G616_FlowFilterLink_CopyFilter: a FlowFilter in the link is Rec's filter, and CopyFilter hands it.
 #[test]
 fn a_flow_filter_in_the_link_is_copied() {
     assert_eq!(run("Flow"), "open=P1;03/01/24..03/31/24;Yes P1");
 }
 
-/// Y61RunPageLinkCopyFilter.al:328 G616_PartUpdateForm_VarRec: the part reads Rec's filters through its var parameter, and the filter it
+/// corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec G616_PartUpdateForm_VarRec: the part reads Rec's filters through its var parameter, and the filter it
 /// sets on its own Rec in the host's OnOpenPage does not narrow the rows it shows.
 #[test]
 fn a_part_handed_rec_by_var_in_on_open_page() {

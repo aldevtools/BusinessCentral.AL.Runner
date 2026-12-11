@@ -166,7 +166,7 @@ fn are_fields_loaded_of_a_flow_field_on_an_unfetched_record() {
 /// RecordRef.Get of a RecordId fetches the whole row whatever SetLoadFields asked for: codeunit 94655
 /// `LoadFields_*_AfterGetUnderSetLoadFieldsName_*` loaded=YesYesYesYesYesYes, codeunit 94656 Ref_SetLoadFieldsNameThenGet and
 /// Ref_SetLoadFieldsCntThenGet `YesYesYesYesYesYes` (the Record form keeps Qty unloaded: Rec_SetLoadFieldsNameThenGet
-/// `YesYesNoYesYesYes`); record/W4PlatformAndMeta.al:497-516 PartialRecords_RecordRefLoadFields `recref_loaded_txt` Yes.
+/// `YesYesNoYesYesYes`); corpus:"W4 Platform Tests"/PartialRecords_RecordRefLoadFields PartialRecords_RecordRefLoadFields `recref_loaded_txt` Yes.
 #[test]
 fn recordref_get_fetches_the_whole_row_under_set_load_fields() {
     assert_eq!(

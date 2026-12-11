@@ -1,5 +1,5 @@
 //! The control captions of a page extended by an app with an nl-NL file, under 1043, that
-//! localization/app-xliff/BaseAppPageExtCaption.al:205-219 does not pin: each stays refused, as on main. One control the
+//! corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch does not pin: each stays refused, as on main. One control the
 //! pin covers (a single extension's `modify` caption with a unit) shows the fixture reaches the translated path.
 
 use al_builtins::native::Signal;

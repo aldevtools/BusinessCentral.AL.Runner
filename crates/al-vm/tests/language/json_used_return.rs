@@ -1,7 +1,7 @@
 //! JsonObject.Add with a key that exists, and JsonArray.Insert, Set and RemoveAt with an index outside the array, with the
-//! return value used: false, no error, nothing changed (AL Runner issue 6924; pinned by json/json/JsonObjectUsedReturn.al and
-//! JsonArrayTokenUsedReturn.al).
-//! As a statement they raise (json/JsonObjectBasics.al:35-55, json/JsonArrayBasics.al:96-99, :155-158, :186-195).
+//! return value used: false, no error, nothing changed (AL Runner issue 6924; pinned by corpus:"JSON Object Used Return" and
+//! corpus:"JSON Array Used Return").
+//! As a statement they raise (corpus:"LT JsT Object Basics"/AddAndGet, corpus:"LT JsT Array Basics"/InsertAt, corpus:"LT JsT Array Basics"/SetAtIndex, corpus:"LT JsT Array Basics"/RemoveAtAndRemove).
 
 fn run(body: &str) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     let src = format!(
@@ -41,7 +41,7 @@ fn add_of_a_key_that_exists_answers_false_when_the_result_is_used() {
 
 #[test]
 fn add_of_a_key_that_exists_still_raises_as_a_statement() {
-    // json/JsonObjectBasics.al:35-36, :51-52
+    // corpus:"LT JsT Object Basics"/AddAndGet
     assert_eq!(
         al_testkit::error_message(run("O.Add('a', 2);")),
         "The JSON object already contains the key 'a'."
@@ -63,7 +63,7 @@ fn array_calls_outside_the_array_answer_false_when_the_result_is_used() {
             format!("No{UNCHANGED}"),
             "{call}"
         );
-        // json/JsonArrayBasics.al:96-99, :155-158, :186-195
+        // corpus:"LT JsT Array Basics"/InsertAt, corpus:"LT JsT Array Basics"/SetAtIndex, corpus:"LT JsT Array Basics"/RemoveAtAndRemove
         assert_eq!(
             al_testkit::error_message(run(&format!("{call};"))),
             "Index out of bounds.",

@@ -2,8 +2,8 @@
 //!
 //! The mechanism (checker scope, `Place::BaseGlobal`, `Expr::BaseInstance`, the instance link) with
 //! the probes pinned in `base_access::PINNED`. Each case names its probe and the corpus test that
-//! pins it (tests/al-language/pages/extensions/TestPageExtensionBaseAccessContracts.al and
-//! reports/extensions/TestReportExtensionBaseMembersContracts.al). `base_access_refused.rs` checks that an unpinned case is refused.
+//! pins it (corpus:"Probe Page Ext Base Access" and
+//! corpus:"Probe Report Ext Base Members"). `base_access_refused.rs` checks that an unpinned case is refused.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -252,7 +252,7 @@ pageextension 53004 "BA Local" extends "BA Card"
 }
 
 // Probe R3: a Dialog, a Record and a List that the base report declares `protected`.
-// Probe R2 (TestReportExtensionBaseMembersContracts.al, PubProc): a public procedure of the base report
+// Probe R2 (corpus:"Probe Report Ext Base Members", PubProc): a public procedure of the base report
 // is callable from the extension; a non-protected variable is AL0161.
 #[test]
 fn a_public_procedure_of_the_base_report_is_callable_and_an_unprotected_variable_is_refused() {

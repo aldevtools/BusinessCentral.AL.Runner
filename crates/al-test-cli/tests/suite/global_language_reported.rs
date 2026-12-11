@@ -324,7 +324,7 @@ fn date_formula_letters_measured_by_the_reporter() {
     let mut bodies: Vec<(&str, &str)> = cells.iter().map(|(n, b, _)| (*n, b.as_str())).collect();
     let (n1, n2) = (ev(1031, "LM+1T"), ev(1030, "2K+1D"));
     // The reporter measured `NU` under 1030 too, but the corpus pin does not hold it
-    // (localization/global-language/GlobalLanguageDateFormula.al:95-96 lists the texts): it refuses.
+    // (corpus:"LT GL Date Formula"/EvaluateTexts lists the texts): it refuses.
     let n4 = ev(1030, "NU");
     // A single local letter in brackets is measured since (global_language_probe.rs); two terms are not.
     let n3 =
@@ -519,8 +519,8 @@ fn option_non_member_neighbors() {
     }
     src += "}\n";
     let o = run(&src);
-    // The `|` and `<>` forms are pinned (record/filters/FilterNonMemberOptionEnum.al:138, :140); a caption names its member
-    // (:172-174), so `First` raises no error; the blank-first field and FieldRef.SetFilter rest on `option-caption-filter`
+    // The `|` and `<>` forms are pinned (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033); a caption names its member
+    // (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033), so `First` raises no error; the blank-first field and FieldRef.SetFilter rest on `option-caption-filter`
     // (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:991, :1016).
     let outcome = |name: &str| get(&o, name);
     assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));

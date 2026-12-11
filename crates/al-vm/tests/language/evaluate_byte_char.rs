@@ -1,5 +1,5 @@
 //! `Evaluate` into a Byte and a Char reads one character as its code; a number of two or more characters is rejected
-//! (types/decimal-integer/ScT70055.al:205-249, EvaluateByte_Char; format-evaluate/EvalLastError.al:342-343).
+//! (corpus:"LT ScT Evaluate Num"/EvaluateByte_Char, EvaluateByte_Char; corpus:"LT SyT Evaluate"/Evaluate_Text_Code_Option_Other).
 
 use al_builtins::native::Signal;
 
@@ -19,7 +19,7 @@ fn byte_and_char_read_one_character_as_its_code() {
 
 #[test]
 fn the_unpinned_byte_and_char_texts_are_refused() {
-    // A Char reads `ab` as rejected since the matrix pinned it (format-evaluate/format-matrix/FMEvalChar.al:73 `AB`).
+    // A Char reads `ab` as rejected since the matrix pinned it (corpus:"LT FM Eval Char"/Evaluate_Char_1 `AB`).
     for (ty, text) in [("Byte", "ab"), ("Byte", ""), ("Byte", "é")] {
         let src = format!(
             "codeunit 50100 C {{ procedure F(): Boolean var V: {ty}; begin exit(Evaluate(V, '{text}')); end; }}"

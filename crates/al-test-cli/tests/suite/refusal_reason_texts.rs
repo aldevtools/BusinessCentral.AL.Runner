@@ -4,7 +4,7 @@
 use al_test_cli::report::Outcome;
 
 /// Issue 7400: the list saves the row the ModalPageHandler edited as the platform closes it, and OnModifyRecord raises. It was
-/// refused with a reason naming OnQueryClosePage; corpus PR 1323 pins it (pages/close-errors/ModalCloseSaveErrorShapes.al:250):
+/// refused with a reason naming OnQueryClosePage; corpus PR 1323 pins it (corpus:"MCS Modal Close Save Tests"/List_CodeunitTestField_HandlerEditReturns):
 /// RunModal fails with the TestField error, so the test passes with no assumption.
 #[test]
 fn issue_7400_error_of_the_save_at_modal_close_runs() {
@@ -49,7 +49,7 @@ codeunit 50403 "RR Save Tests"
 
 /// Issue 7414: a bare read of `UseRequestPage` in a report trigger is a read, not an assignment. It is no longer refused:
 /// in a running report it answers whether that run showed its request page (corpus
-/// reports/bare-report-member/UseRequestPageReadInTriggers.al:244-475, PR 7815), so after `UseRequestPage(false)` the
+/// corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_Run, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetFalse_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalFalse, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_Run_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_StaticRunModalTrue_RequestPageOk, corpus:"RPT UseRp Read Tests"/UseRp_Read_VariableDefault_RunModal_RequestPageCancel, corpus:"RPT UseRp Read Tests"/UseRp_Read_ExecuteEmptyParameters, corpus:"RPT UseRp Read Tests"/UseRp_Read_RunRequestPageThenExecute, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableDefault_RunModal, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_StaticRunTrue, corpus:"RPT UseRp Read Tests"/UseRp_Read_PropertyFalse_VariableSetTrue_RunModal_RequestPageOk, corpus:"RPT UseRp Read Tests"/OkHandlerA, corpus:"RPT UseRp Read Tests"/CancelHandlerA, PR 7815), so after `UseRequestPage(false)` the
 /// report's own `Error` ends the test.
 #[test]
 fn issue_7414_bare_use_request_page_read_is_not_called_unassignable() {
@@ -132,7 +132,7 @@ codeunit 50427 "RR Provider Tests"
     end;
 }
 "#;
-    // Parts hidden by a Visible expression follow their Provider now (ProviderLinkedPartsMatrix.al), so the test runs to its
+    // Parts hidden by a Visible expression follow their Provider now (corpus:"LT PV Provider Matrix"), so the test runs to its
     // own Error('stop'); whatever it ends as, no refusal may blame a missing source table.
     for (test, outcome) in al_testkit::outcomes_in(src, "RR Provider Tests") {
         if let Outcome::NotRun(r) = outcome {

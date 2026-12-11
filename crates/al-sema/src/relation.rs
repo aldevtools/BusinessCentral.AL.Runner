@@ -296,7 +296,7 @@ mod tests {
             Some(vec![arm(&[], &["ALT Rel Where Parent", "Code"], Some(vec![]))])
         );
         assert_eq!(parse("Location"), Some(vec![arm(&[], &["Location"], Some(vec![]))]));
-        // recordref-fieldref/fieldref/TestFieldRefRelation.al:270-325: namespace-qualified targets keep every part
+        // corpus:"Test FieldRef Relation"/Validate_RelationWithWhereFieldLink_NarrowsToTheReferencingRowsOwnGroup, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTarget_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTargetNamingAField_ReturnsRelatedTableId, corpus:"Test FieldRef Relation"/FieldRef_Relation_NamespaceQualifiedTargetWithWhere_ReturnsRelatedTableId: namespace-qualified targets keep every part
         assert_eq!(
             parse("Microsoft.Manufacturing.Forecast.\"Production Forecast Name\".Name"),
             Some(vec![arm(
@@ -333,7 +333,7 @@ mod tests {
                 arm(&[], &["ALT Relation Parent B", "Code"], Some(vec![])),
             ])
         );
-        // else-if chains (_fixtures/tables/ALTRelationFieldClass.al `Cond On Filter Ref`)
+        // else-if chains (corpus:table:"ALT Rel Field Class" `Cond On Filter Ref`)
         let chain = "if (\"Kind Filter\" = const(A)) X.Code else if (\"Kind Filter\" = const(B)) Y.Code";
         let arms = parse(chain).unwrap();
         assert_eq!(arms.len(), 2);
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn constants_filters_and_object_references_in_where() {
-        // record/CdcOwner.Table.al:67: `where("Table ID" = const(Database::"CDC Owner"))`, DvtFlowRow: `const(Date)`
+        // corpus:table:"CDC Owner": `where("Table ID" = const(Database::"CDC Owner"))`, DvtFlowRow: `const(Date)`
         let a = &parse("\"CDC Ref Row\".\"Code\" where(\"Table ID\" = const(Database::\"CDC Owner\"))").unwrap()[0];
         assert_eq!(
             a.wheres,

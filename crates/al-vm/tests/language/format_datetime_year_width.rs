@@ -67,8 +67,8 @@ codeunit 50779 D {
 }
 "#;
 
-/// Format 0 and 9 of a DateFormula are pinned (format-evaluate/RandomFormat.al:484-505); format 2 shows the angle
-/// brackets and format 1 in English none (format-evaluate/Y62DateFormulaFormat.al:DateFormulaFormat_Std1_English,
+/// Format 0 and 9 of a DateFormula are pinned (corpus:"LT SyT Format Basic"/Format_OtherTypes); format 2 shows the angle
+/// brackets and format 1 in English none (corpus:"LT Y62 DateFormula Format"/DateFormulaFormat_Std1_English,
 /// _Std2_English).
 #[test]
 fn format_2_of_a_date_formula_is_bracketed() {

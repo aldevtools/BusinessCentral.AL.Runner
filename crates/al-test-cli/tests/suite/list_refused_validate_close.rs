@@ -1,5 +1,5 @@
 //! A list row whose OnValidate refused an entry: Close and Next store nothing of the row
-//! (testpage/PwCloseRevalidate.al, codeunit 86157).
+//! (corpus:"LT PW Close Revalidate", codeunit 86157).
 
 use al_test_cli::report::Outcome;
 

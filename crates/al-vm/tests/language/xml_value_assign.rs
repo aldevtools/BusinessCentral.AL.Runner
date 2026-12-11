@@ -1,5 +1,5 @@
 //! The assignment form of the Xml node properties (al-runner issue 6045): `Text.Value := x` is the call `Text.Value(x)`,
-//! on a variable and on the result of `AsXmlText()`, as `Attr.Value := x` is (xml/XmlAttributes.al:549). alc compiles the
+//! on a variable and on the result of `AsXmlText()`, as `Attr.Value := x` is (corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment). alc compiles the
 //! assignment form for XmlText, XmlCData and XmlComment `Value` and XmlDeclaration `Version`, `Encoding` and `Standalone`;
 //! the call forms are pinned (XmlDocReadWrite.al:622-624 for the declaration).
 

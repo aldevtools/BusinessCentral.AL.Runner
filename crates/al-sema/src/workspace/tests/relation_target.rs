@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn run_time_resolution_only_trusts_tiers_no_absent_app_could_shadow() {
-    // corpus recordref-fieldref/fieldref/TestRelationOwnNamespaceDependency.al, TestRelationTargetNamespaceScope.al:
+    // corpus:"Test Relation Own NS Dep", corpus:"Test Relation Target NS Scope":
     // a workspace table must not stand in for a Base Application one that is not here.
     let ws = load(vec![app(
         "a",
@@ -64,7 +64,7 @@ fn run_time_resolution_only_trusts_tiers_no_absent_app_could_shadow() {
 
 #[test]
 fn with_base_application_loaded_a_using_resolves_a_relation_target() {
-    // corpus recordref-fieldref/fieldref/TestRelationTargetNamespaceScope.al RelationScope_Usings_*: a table in a
+    // corpus:"Test Relation Target NS Scope" RelationScope_Usings_*: a table in a
     // file with a namespace, naming "Shipping Agent" with `using Microsoft.Foundation.Shipping`,
     // relates to Base Application's table 291. Base Application is here, so the tiers above the
     // using can be told to hold nothing (the same holds for the name written in Base
@@ -132,7 +132,7 @@ fn with_base_application_loaded_a_using_resolves_a_relation_target() {
 fn with_every_dependency_loaded_a_using_resolves_a_relation_target() {
     // al-runner issues 8191 and 8181: an app with no dependency names a table of its own in another namespace through a
     // using, and a table of another namespace from a file with neither namespace nor using (the "Table Metadata" shape). No app is absent, so the name means what it means to
-    // the compiler (TestRelationTargetNamespaceScope.al:235, a table of the app reached through a using).
+    // the compiler (corpus:"Test Relation Target NS Scope"/RelationScope_Third_RelationAnswersTheLocalTableThroughUsing, a table of the app reached through a using).
     let ws = load(vec![
         app(PLATFORM_APP_ID, &[], &[]),
         app(

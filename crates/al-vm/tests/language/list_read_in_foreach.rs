@@ -1,8 +1,8 @@
 //! A List read inside a `foreach` over the same list. `IndexOf` there does not count as a change: the corpus calls
-//! `Ordinals.IndexOf(Index)` inside `foreach Index in Ordinals` (language/obsolete-pending/UObsoletePending.al:35-36) and
-//! passes on real BC. The methods that change a list raise "Collection was modified" (collections/RefSemantics.al:343, :365,
-//! :387, :408). Count, Get, Get(i, var), Contains, LastIndexOf and GetRange do not either (collections/RefSemantics.al:566
-//! PW_Foreach_ListReadsWhileIterating), also through a by-value List parameter (:594 RW_Foreach_ReadAndAddThroughByValueParam).
+//! `Ordinals.IndexOf(Index)` inside `foreach Index in Ordinals` (corpus:"LT U Obsolete Pending Tests"/Pending_CodeunitInterfaceEnum_StillRun) and
+//! passes on real BC. The methods that change a list raise "Collection was modified" (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, corpus:"LT ClT Ref Semantics"/Foreach_ListRemoveWhileIterating,
+//! corpus:"LT ClT Ref Semantics"/Foreach_ListSetWhileIterating, corpus:"LT ClT Ref Semantics"/Foreach_ListInsertWhileIterating). Count, Get, Get(i, var), Contains, LastIndexOf and GetRange do not either (corpus:"LT ClT Ref Semantics"/PW_Foreach_ListReadsWhileIterating
+//! PW_Foreach_ListReadsWhileIterating), also through a by-value List parameter (corpus:"LT ClT Ref Semantics"/RW_Foreach_ReadAndAddThroughByValueParam RW_Foreach_ReadAndAddThroughByValueParam).
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

@@ -1,5 +1,5 @@
 //! `TestPage.Close()` in the handler of a TableRelation lookup's list page (al-runner issue 7479): allowed from the places
-//! pages/close-errors/CemLookupTests.al pins (a field of a top-level Card, a field of a ListPart on a Document; the corpus
+//! corpus:"CEM Lookup Tests" pins (a field of a top-level Card, a field of a ListPart on a Document; the corpus
 //! cases are the tests of that), refused from every other place, here a ListPart on a ListPlus host, the reporter's shape
 //! (crates/al-vm/src/pages/relation_lookup_close.rs `relation_origin`).
 

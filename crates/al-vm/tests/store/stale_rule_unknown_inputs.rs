@@ -1,4 +1,4 @@
-//! The stale-buffer rule (`records/stale_rule.rs`) decides only what record/crud/StaleRuleMatrix.al and the earlier pins
+//! The stale-buffer rule (`records/stale_rule.rs`) decides only what corpus:"REC StaleMx Probe" and the earlier pins
 //! measured. Every other input refuses the write; these shapes wait for corpus PR 1313 (record/crud/StaleRuleEdges.al).
 
 use al_builtins::native::Signal;
@@ -165,11 +165,11 @@ codeunit 50190 C
 
 #[test]
 fn row_contact_writes_the_stale_buffer() {
-    // StaleRuleMatrix.al RowContact_CommitCount `base_2c`.
+    // corpus:"REC StaleMx Probe" RowContact_CommitCount `base_2c`.
     assert_eq!(text(al_testkit::run_in(SRC, "C", "Matrix")), "start|5");
 }
 
-// StaleRuleMatrix.al Rollback `rm_rb_rm_2c`: after `asserterror Error('literal')`, a Get and Modify of the row writes the buffer.
+// corpus:"REC StaleMx Probe" Rollback `rm_rb_rm_2c`: after `asserterror Error('literal')`, a Get and Modify of the row writes the buffer.
 #[test]
 fn a_get_and_modify_of_the_row_after_a_literal_error_rollback_writes_the_stale_buffer() {
     assert_eq!(

@@ -1,6 +1,6 @@
 //! SetFilter with a placeholder and no argument for it (al-runner issue 6997): on a Code and a Text field the placeholder is the text
 //! `%1`, so `<>%1` keeps the blank row; on a Decimal field BC raises "The variable "%1" was not understood."
-//! (record/filters/PlaceholderWithoutArgument.al, staging r6980).
+//! (corpus:"LT R6 Placeholder No Arg", staging r6980).
 
 use al_testkit::{error_message, text};
 

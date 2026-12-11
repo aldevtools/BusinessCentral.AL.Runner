@@ -9,7 +9,6 @@
 //! encoded keys. The tables a DeleteAll without filters emptied are the image's marks, and every other table keeps its
 //! rows and stamp.
 
-use al_builtins::assumptions::HitSet;
 use al_builtins::value::Value;
 use al_builtins::value_codec::{Reader, decode_row, encode_row, put_u32};
 use al_data::memory::{ExportedTable, MemStore, PkStorage};
@@ -27,8 +26,6 @@ struct TableRows {
     pk_storage: PkStorage,
     /// The rows to put: count, then key and row of each.
     put: Vec<u8>,
-    /// The rows of `put` that rest on install assumptions: position and set (al-data `TableRows::put_assumed`).
-    put_assumed: Vec<(u32, HitSet)>,
     /// The keys of the rows that are gone: count, then each key.
     gone: Vec<u8>,
 }
@@ -73,7 +70,6 @@ impl LoginRows {
                 object: t.object,
                 pk_storage: t.pk_storage,
                 put,
-                put_assumed: t.put_assumed,
                 gone,
             });
         }
@@ -93,13 +89,12 @@ impl LoginRows {
         let mut touched: BTreeSet<Slot> = self.gone.iter().cloned().collect();
         for t in &self.tables {
             let slot = (t.company.clone(), t.object);
-            let (rows, assumed) = t.rows_on(store)?;
+            let rows = t.rows_on(store)?;
             let table = ExportedTable {
                 company: t.company.clone(),
                 object: t.object,
                 pk_storage: t.pk_storage.clone(),
                 rows,
-                assumed,
             };
             tables.push((table, emptied.contains(&slot)));
             touched.insert(slot);
@@ -118,10 +113,8 @@ impl LoginRows {
 impl TableRows {
     /// The table's rows once the login's changes are put on `store`'s: every row of a `whole` table, else `store`'s
     /// rows without the keys that are gone and with the rows put in place of those with the same key. `None` when the bytes
-    /// do not read back, a key has no bytes form, or `store` holds no entry for the table. Each row keeps the install
-    /// assumptions it rests on (`ExportedTable::assumed`).
-    #[allow(clippy::type_complexity)]
-    fn rows_on(&self, store: &MemStore) -> Option<(Vec<(Vec<Value>, Vec<Value>)>, Vec<(u32, HitSet)>)> {
+    /// do not read back, a key has no bytes form, or `store` holds no entry for the table.
+    fn rows_on(&self, store: &MemStore) -> Option<Vec<(Vec<Value>, Vec<Value>)>> {
         let mut r = Reader::new(&self.put);
         let mut put = Vec::new();
         for _ in 0..r.u32()? {
@@ -132,7 +125,7 @@ impl TableRows {
             return None;
         }
         if self.whole {
-            return Some((put, self.put_assumed.clone()));
+            return Some(put);
         }
         let mut r = Reader::new(&self.gone);
         let mut gone = BTreeSet::new();
@@ -144,25 +137,16 @@ impl TableRows {
         }
         let (current, _) = store.committed_table(&self.company, self.object)?;
         let mut rows = BTreeMap::new();
-        for ((k, row), set) in current.rows.into_iter().zip(sets(&current.assumed)) {
+        for (k, row) in current.rows {
             let at = key_bytes(&k)?;
             if !gone.contains(&at) {
-                rows.insert(at, (k, row, set));
+                rows.insert(at, (k, row));
             }
         }
-        for ((k, row), set) in put.into_iter().zip(sets(&self.put_assumed)) {
-            rows.insert(key_bytes(&k)?, (k, row, set));
+        for (k, row) in put {
+            rows.insert(key_bytes(&k)?, (k, row));
         }
-        let mut assumed = Vec::new();
-        let rows = (rows.into_values().enumerate())
-            .map(|(i, (k, row, set))| {
-                if !set.is_none() {
-                    assumed.push((i as u32, set));
-                }
-                (k, row)
-            })
-            .collect();
-        Some((rows, assumed))
+        Some(rows.into_values().collect())
     }
 }
 
@@ -186,12 +170,6 @@ pub(super) fn marked_as(
         out.push((table, want.contains(slot)));
     }
     Some(out)
-}
-
-/// The set of each row in turn, from the positions and sets of the rows that rest on install assumptions.
-fn sets(assumed: &[(u32, HitSet)]) -> impl Iterator<Item = HitSet> + '_ {
-    let mut at = assumed.iter().peekable();
-    (0u32..).map(move |i| at.next_if(|(p, _)| *p == i).map_or(HitSet::NONE, |&(_, s)| s))
 }
 
 /// The bytes of a row (or key) in `buf`; `false` when it holds a value that is not plain.
@@ -240,36 +218,5 @@ mod tests {
         let mut target = base.clone();
         rows.put_on(&mut target).expect("puts");
         assert_eq!(target.count(&cx("C"), &table(), &[]).unwrap(), 4);
-    }
-
-    /// The install assumptions a row rests on survive a login image: on a row the login left alone in a table it changed
-    /// (rebuilt from the target's rows), and on a row the login modified (put from the image).
-    #[test]
-    fn a_rows_install_assumptions_survive_the_login_image() {
-        use al_builtins::assumptions::{self as a, Assumption, HitBits};
-        let (c, t) = (cx("C"), table());
-        let mut base = MemStore::default();
-        a::carrying(|| {
-            a::assume(Assumption::ALL[0]);
-            for no in ["A", "B"] {
-                base.insert(&c, &t, row(no, 1, 1)).unwrap();
-            }
-        });
-        base.commit();
-        let mut store = base.clone();
-        store.modify(&c, &t, row("B", 2, 1)).unwrap();
-        store.insert(&c, &t, row("D", 4, 1)).unwrap();
-        store.commit();
-        let held = [("C".to_string(), t.object, 2)];
-        let rows = LoginRows::take(&store, &base, &held).expect("plain rows");
-        let mut target = base.clone();
-        rows.put_on(&mut target).expect("puts");
-        let marks = |no: &str| {
-            a::clear_hits();
-            target.get(&c, &t, &[Value::Code(no.into())]).unwrap();
-            a::take_hit_bits()
-        };
-        let x = HitBits::EMPTY.with(Assumption::ALL[0]);
-        assert_eq!((marks("A"), marks("B"), marks("D")), (x, x, HitBits::EMPTY));
     }
 }

@@ -1,5 +1,5 @@
 //! ModifyAll(Field, Value, false) over a row that has the value already
-//! (record/crud/ModifyWithoutChange.al:286-365, writer QD; record/crud/RcBTriggers.al:682-722).
+//! (record/crud/ModifyWithoutChange.al:286-365, writer QD; corpus:"LT RcB Triggers"/ModifyAll_Equal_Value_Rows_BQ).
 
 use al_testkit::text;
 
@@ -50,7 +50,7 @@ fn modify_all_keeps_an_unchanged_row_when_a_manual_subscriber_is_declared_but_no
 
 /// Without any declared modify-event subscriber ModifyAll writes in bulk: the row that has the value already gets a new
 /// SystemModifiedAt (RcBTriggers.al:720 `row1StampChangedFalse = Yes`) and a new SystemRowVersion, with or without an OnModify
-/// trigger, and no trigger runs (ModifyWithoutChange.al:375-448 QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger and
+/// trigger, and no trigger runs (corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger, corpus:"LT Modify Without Change"/QF_ModifyAll_SameValue_NoSubscriberDeclared_OnModifyTrigger QF_ModifyAll_SameValue_NoSubscriberDeclared_NoTrigger and
 /// _OnModifyTrigger, `row1_version_changed = Yes`, corpus bump 37). Pinned, so no assumption is marked.
 #[test]
 fn bulk_modify_all_gives_an_unchanged_row_a_new_row_version() {

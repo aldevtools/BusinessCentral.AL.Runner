@@ -1,4 +1,4 @@
-//! `Unbound = true` on a text element (corpus xmlports/shapes-properties/Y60XpUnboundText.al, xmlports 93220-93223):
+//! `Unbound = true` on a text element (corpus:"LT Y60 UT Tests", xmlports 93220-93223):
 //! on a VariableText import the unbound text element takes every further column of the line, OnAfterAssignVariable once per
 //! column (empty ones included), all in one record; without Unbound the columns after the next are left out without an error.
 //! In an Xml port it imports like a plain text element; BC's export of it does not end, so the export is refused.
@@ -55,7 +55,7 @@ const UNBOUND: &str = "Unbound = true;";
 
 #[test]
 fn an_unbound_text_element_takes_every_further_column() {
-    // Y60XpUnboundText.al Unbound_Text_Import_ManyColumns.
+    // corpus:"LT Y60 UT Tests" Unbound_Text_Import_ManyColumns.
     assert_eq!(
         al_testkit::text(run(&src(UNBOUND, "a,b,c,d#e,f,g,h#"), "F")),
         "init;c1=a;cx=b;cx=c;cx=d;ins;init;c1=e;cx=f;cx=g;cx=h;ins;post col1=[e] colx=[];"

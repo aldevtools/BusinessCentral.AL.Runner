@@ -1,6 +1,6 @@
 //! AL0202 for a FlowField of a table whose CalcFormula is a `count(...)` and whose type is Decimal (must-not-compile 2970 on
 //! corpus branch al-runtime-rs-staging-r6961, al-runner issue 6986). An Integer or a BigInteger FlowField takes a count
-//! (record/flowfields/R6986BigIntegerCount.al). Only the Decimal shape of a table field is measured; other types and table
+//! (corpus:"LT R6986 BigInteger Count"). Only the Decimal shape of a table field is measured; other types and table
 //! extension fields are left alone.
 
 use super::{offset_of, push};

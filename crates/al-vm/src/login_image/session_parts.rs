@@ -95,7 +95,6 @@ impl SessionParts {
             carried: crate::CarriedState {
                 language: s.global_language(),
                 work_date: s.work_date,
-                work_date_marks: Default::default(),
             },
             tx: TxPart::take(&s.tx),
             sent_notifications: s.ui_state.sent_notifications.clone(),
