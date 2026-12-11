@@ -1782,7 +1782,7 @@ impl Session {
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
         let state = MoveState {
-            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx),
+            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
             target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
         };
         if let Some(entry) =

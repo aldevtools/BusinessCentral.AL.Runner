@@ -365,6 +365,74 @@ codeunit 50481 "NRC Neighbors"
             Error('got %1, want %2', Got, Want);
     end;
 
+    local procedure MakeSrcWithParent()
+    var Maker: Record "NRC Src"; P: Record "NRC Parent";
+    begin
+        Maker.DeleteAll(); P.DeleteAll();
+        P."No." := 'P1'; P.Insert();
+        Maker."No." := 'A'; Maker.Keep := 5; Maker.Parent := 'P1'; Maker.Insert();
+    end;
+
+    local procedure RenameParent()
+    var P: Record "NRC Parent";
+    begin
+        P.Get('P1'); P.Rename('P2');
+    end;
+
+    // A Rename of the parent rewrites the source row (its Parent field) after its Insert; the write log holds no entry for it.
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_ParentRenamedAfterInsert()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrcWithParent(); RenameParent();
+        Src.Get('A'); Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarFindFirst_ParentRenamedAfterInsert()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrcWithParent(); RenameParent();
+        Src.SetRange("No.", 'A'); Src.FindFirst(); Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_StoredByGet_ParentRenamedAfterInsert()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5"; P: Record "NRC Parent"; Del: Record "NRC Src";
+    begin
+        Del.DeleteAll(); P.DeleteAll();
+        P."No." := 'P1'; P.Insert();
+        Src."No." := 'A'; Src.Keep := 5; Src.Parent := 'P1'; Src.Insert();
+        RenameParent();
+        Clear(Src); Src.Get('A'); Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_ParentRenamedBeforeCommit()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrcWithParent(); RenameParent(); Commit();
+        Src.Get('A'); Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
+    [Test]
+    procedure Code10_IntoCode5_OtherVarGet_ParentRenamedAfterCommit()
+    var Src: Record "NRC Src"; Tgt: Record "NRC T11 C5";
+    begin
+        MakeSrcWithParent(); Commit(); RenameParent();
+        Src.Get('A'); Tgt."No." := 'T'; Tgt.F := 'KEEP';
+        Tgt.TransferFields(Src);
+        Check(Tgt."No." + Format(Tgt.Keep) + Tgt.F, 'A5KEEP');
+    end;
+
     [Test]
     procedure Code10_IntoLiveText2048_NotPending()
     var Src: Record "NRC Src"; Tgt: Record "NRC T11 Text2048";

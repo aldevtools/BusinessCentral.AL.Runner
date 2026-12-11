@@ -9,9 +9,13 @@ table 50460 "NRC Src"
         field(13; T30; Text[30]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
         field(14; T140; Text[140]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
         field(15; T50; Text[50]) { ObsoleteState = Removed; ObsoleteReason = 'x'; ObsoleteTag = '1.0'; }
+        field(20; Parent; Code[20]) { TableRelation = "NRC Parent"; }
     }
     keys { key(PK; "No.") { } }
 }
+
+// A parent whose Rename rewrites the referencing rows of NRC Src (`propagate_rename`), which the write log does not hold.
+table 50475 "NRC Parent" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { } } }
 
 table 50461 "NRC T11 C5" { fields { field(1; "No."; Code[20]) { } field(9; Keep; Integer) { } field(11; F; Code[5]) {  } } keys { key(PK; "No.") { } } }
 table 50462 "NRC T12 C250" { fields { field(1; "No."; Code[20]) { } field(9; Keep; Integer) { } field(12; F; Code[250]) {  } } keys { key(PK; "No.") { } } }

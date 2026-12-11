@@ -11,6 +11,7 @@ use al_builtins::record_op::{MethodTrail, RecordOp};
 use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType};
 
 use crate::state::{TxState, TxWrite, TxWriteKind};
+use al_data::memory::MemStore;
 
 /// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,7 +116,7 @@ impl Rows {
     /// exact methods the variable ran (its [`MethodTrail`]): no origin says nothing of a record that read or wrote a row and
     /// lost the origin (GetBySystemId, Insert and Commit then Modify, Rename, a TransferFields from a record that only
     /// inserted), so a record built in memory is the one that ran no method at all.
-    pub(crate) fn of(src: &RecordState, target: &RecordState, tx: &TxState) -> Rows {
+    pub(crate) fn of(src: &RecordState, target: &RecordState, tx: &TxState, store: &MemStore) -> Rows {
         // `:=`, `RecordRef.SetTable` and `Page.GetRecord` put another record's fields into a variable with no method of its own
         // (`Session::replace_record_fields` sets `fields_from_other`): such a buffer is not one built in memory.
         if target.temporary
@@ -128,11 +129,11 @@ impl Rows {
         }
         match Self::source(src.temporary, src.row_origin.as_ref(), &src.methods) {
             Rows::StoredByGet | Rows::StoredByFindFirst | Rows::OtherVarGet | Rows::OtherVarFindFirst
-                if !row_inserted_last(tx, src, false) =>
+                if !row_inserted_last(tx, store, src, false) =>
             {
                 Rows::Other
             }
-            Rows::OtherVarCommitGet if !row_inserted_last(tx, src, true) => Rows::Other,
+            Rows::OtherVarCommitGet if !row_inserted_last(tx, store, src, true) => Rows::Other,
             rows => rows,
         }
     }
@@ -196,7 +197,10 @@ impl Rows {
 /// read (the cells ran no Commit or rollback after the read). `committed`: the Insert is in the last Commit, which an AL
 /// `Commit()` statement made (not a guarded run, a test boundary or a transaction world; `LastCommit::statement`), and the
 /// open transaction holds no write of the table; else the Insert is the last write of the table in the open transaction.
-fn row_inserted_last(tx: &TxState, src: &RecordState, committed: bool) -> bool {
+/// The log holds the writes of Record calls only: a Rename of a related record rewrites the referencing rows
+/// (`rename.rs` `propagate_rename`) and logs none, so the store is asked too whether the table changed after the Insert
+/// (`MemStore::tables_changed_since`). The write log is not changed to hold those writes: 84 other places read it.
+fn row_inserted_last(tx: &TxState, store: &MemStore, src: &RecordState, committed: bool) -> bool {
     let (Some(mark), Some(pos)) = (src.row_origin.and_then(|o| o.read_at), src.position.as_deref()) else {
         return false;
     };
@@ -206,13 +210,17 @@ fn row_inserted_last(tx: &TxState, src: &RecordState, committed: bool) -> bool {
     let of_table = |w: &&TxWrite| w.table == src.table && w.company == src.company;
     let insert_of_row =
         |w: &TxWrite| w.kind == TxWriteKind::Insert && al_builtins::ops::compare_keys(&w.pk, pos).unwrap_or(false);
-    if !committed {
-        return tx.open.writes.iter().rev().find(of_table).is_some_and(insert_of_row);
-    }
-    tx.open.writes.iter().all(|w| !of_table(&w))
-        && tx.last_commit.as_ref().is_some_and(|c| {
-            c.statement && c.ended == tx.ended && c.writes.iter().rev().find(of_table).is_some_and(insert_of_row)
-        })
+    let insert = if committed {
+        tx.open.writes.iter().all(|w| !of_table(&w)).then_some(()).and(
+            tx.last_commit
+                .as_ref()
+                .filter(|c| c.statement && c.ended == tx.ended)
+                .and_then(|c| c.writes.iter().rev().find(of_table)),
+        )
+    } else {
+        tx.open.writes.iter().rev().find(of_table)
+    };
+    insert.is_some_and(|w| insert_of_row(w) && !store.tables_changed_since(w.after).contains(&src.table))
 }
 
 /// The assumption entry under which TransferFields leaves the target field as it was, with a field declared ObsoleteState =
