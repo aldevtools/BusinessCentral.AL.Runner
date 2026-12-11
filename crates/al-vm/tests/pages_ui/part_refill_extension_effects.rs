@@ -268,3 +268,67 @@ fn an_extension_trigger_with_an_unmeasured_call_refuses_at_the_refill_and_at_the
         }
     }
 }
+
+/// A host action that logs `A` and leaves the host open, and a codeunit that invokes it after the refill on the Trap route.
+const HOST_ACTION: &str = r##"    actions
+    {
+        area(Processing)
+        {
+            action(LogOnly)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    ActionLog.Add('A');
+                end;
+            }
+        }
+    }
+
+    var
+        ActionLog: Codeunit "Wide Day Log";
+
+    // Asks mode 0 (the cells)"##;
+
+const INVOKE_AFTER_REFILL: &str = r##"
+codeunit 50173 T7
+{
+    procedure InvokeAfterRefill()
+    var
+        HostRow: Record "Wide Day Host";
+        Host: TestPage "Wide Day Ext Refill Host";
+        Walker: Codeunit "Wide Day Walker";
+    begin
+        Walker.SetDays(60, 30);
+        HostRow.DeleteAll();
+        HostRow.Code := 'A';
+        HostRow.Insert();
+        HostRow.SetRange(Code, 'A');
+        Host.Trap();
+        Page.Run(Page::"Wide Day Ext Refill Host", HostRow);
+        Host.RefillCode.SetValue('R');
+        Host.LogOnly.Invoke();
+    end;
+}
+"##;
+
+// Review round 6 of al-runner PR 10521, LOW 1: every action of the host after the refill refuses, also one that leaves the host
+// open. Probe PR 2155's `WD_DayEffectHost_*_ErrorOnce_AtClose_ByCloseAction` cells measure only the host's own
+// `CurrPage.Close()` action, where BC reads no row of the host before it (`refuse_action_after_extension_refill`).
+#[test]
+fn a_host_action_after_the_refill_refuses_also_one_that_leaves_the_host_open() {
+    let src = with_part_extension(EFFECT_TRIGGER).replacen("    // Asks mode 0 (the cells)", HOST_ACTION, 1);
+    assert!(src.contains("action(LogOnly)"));
+    let mut b = Built::from_source(&format!("{src}{EFFECTS}{INVOKE_AFTER_REFILL}"));
+    let (oi, ri) = b.routine_in("T7", "InvokeAfterRefill");
+    match b.call(oi, ri, vec![]) {
+        Err(Signal::Unsupported(why)) => {
+            let why = why.to_string();
+            assert!(
+                why.contains("an action of a page whose ListPart with a page extension's OnAfterGetRecord it refilled"),
+                "{why}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}

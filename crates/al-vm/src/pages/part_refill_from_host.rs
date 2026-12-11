@@ -599,7 +599,8 @@ impl Session {
     /// raises the handler's error (probe PR 2155 `WD_DayEffectHost_RunModal_NoEffect_AtClose_ByCancel` `R30;XE;`,
     /// `..._NoEffect_AtClose_ByHandlerError` `R30;XE;` with `WD handler error`, `..._MessageOnce_AtClose_ByCancel`
     /// `R30;M(WD effect message on day 30);XE;`). Measured on a part with a page extension's OnAfterGetRecord; a part without
-    /// one refuses.
+    /// one keeps main's path there and reads nothing, as no cell measures it (neighbor
+    /// `NBX Guards::HandlerError_PlainPart_MainsResult`).
     pub(super) fn read_refilled_parts_after_handler_error(&mut self, host: &St) -> Result<(), Signal> {
         self.read_refilled_parts(host, ReadsAt::AfterHandlerError)
     }
@@ -622,12 +623,7 @@ impl Session {
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);
             if !page_of(&self.engine(), &part).extensions.is_empty() {
                 self.extension_reads_watched(&part, at, read)?;
-            } else if at == ReadsAt::AfterHandlerError {
-                return unsupported(
-                    "a ListPart its host refilled after CurrPage.Update, read again after the host's ModalPageHandler raised an \
-                     error (measured only for a part with a page extension's OnAfterGetRecord, al-runner issue 10515)",
-                );
-            } else {
+            } else if at != ReadsAt::AfterHandlerError {
                 read(self)?;
             }
         }

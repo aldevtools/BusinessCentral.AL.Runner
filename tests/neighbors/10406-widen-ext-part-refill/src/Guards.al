@@ -163,6 +163,30 @@ codeunit 51536 "NBX Guards"
         Host.Close();
         Error('%1 close=%2', Seen, Log.Take());
     end;
+
+    // Review round 6, HIGH 4: the plain part "NBX Plain Host" refilled by the SetValue in a ModalPageHandler that then raises an
+    // error. No cell measures what BC reads then for a part without a page extension, so the head keeps main's result.
+    [Test]
+    [HandlerFunctions('PlainHandlerErrorHandler')]
+    procedure HandlerError_PlainPart_MainsResult()
+    var
+        HostRow: Record "NBX Host Row";
+    begin
+        Seed();
+        Walker.SetHostAsks(3);
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Plain Host", HostRow);
+        Walker.SetHostAsks(0);
+        Error('runmodal=%1 log=%2', GetLastErrorText(), Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure PlainHandlerErrorHandler(var Host: TestPage "NBX Plain Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Log.Take();
+        Error('NBX plain handler error');
+    end;
 }
 // Review round 2 of al-runner PR 10521, HIGH 2: a host of the measured part whose OnAfterGetCurrRecord, not its
 // OnAfterGetRecord, asks the part's Update(false) when the walker says so.
