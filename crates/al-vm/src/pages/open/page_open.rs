@@ -1617,29 +1617,19 @@ impl Session {
     /// Before page `s` takes the open `now` (opened by the test, mode): on a second open (`!first_run`), binds the built-in View and
     /// Edit actions taken on the earlier open to it (`ModeActions::page_reopens`, with the mode and the close it left and the test
     /// method it opened in) and clears the flags of the first open that `forget_earlier_open_flags` names. Every open records the
-    /// test method it opens in (`PageState::opened_in_test_method`), the mode it starts in (`PageState::opened_mode`) and the
-    /// open before it (`PageState::prior_open`), and forgets the field computed at the earlier open
-    /// (`PageState::field_run_at_open`).
-    fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+    /// test method it opens in (`PageState::opened_in_test_method`) and counts the open of its page object in the session
+    /// (`PageClients::object_opens`).
+    fn forget_flags_at_reopen(&mut self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+        *self.pages.object_opens.entry(s.object).or_default() += 1;
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
-        let earlier_mode = std::mem::replace(&mut s.opened_mode, now.1);
-        s.field_run_at_open = None;
         if first_run {
-            s.prior_open = None;
             return;
         }
-        let earlier = crate::pages::state::EarlierOpen {
+        s.mode_actions.page_reopens(crate::pages::state::EarlierOpen {
             mode: s.mode,
             test_close: s.closed_by == Some(crate::pages::ClosedBy::TestClose),
             test_method: earlier_test_method,
-        };
-        s.prior_open = Some(crate::pages::state::PriorOpen {
-            closed: earlier,
-            opened_by_test: s.opened_by_test.then_some(earlier_mode),
-            mode_action_taken: s.mode_actions.taken_on_open_page(),
-            first: s.prior_open.is_none(),
         });
-        s.mode_actions.page_reopens(earlier);
         let page_type = self.engine.object_facts[s.object as usize].page_type.clone();
         let reopen = Reopen {
             earlier: (s.opened_by_test, s.mode),

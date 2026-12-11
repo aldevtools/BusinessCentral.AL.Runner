@@ -644,6 +644,11 @@ pub(crate) struct PageClients {
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
     /// (`PageState::opened_in_test_method`).
     pub(crate) test_methods_started: u32,
+    /// How many times each page object opened in this session (`open_page_as_inner`).
+    pub(crate) object_opens: std::collections::HashMap<u32, u32>,
+    /// For each host page of `pages/part_find_again_at_open.rs`, how many of its opens in this session closed as the opens
+    /// the corpus measures before the part's second read (`Session::note_probe_host_closed`).
+    pub(crate) measured_host_opens: std::collections::HashMap<u32, u32>,
     /// Set by a FindFirst or FindLast that found a row on Rec in the OnOpenPage of a page an action opened through
     /// RunPageLink (`records.rs`); taken by `open_page_as` into `PageState::run_page_link_open_moved`.
     pub(crate) run_page_link_open_moved: bool,

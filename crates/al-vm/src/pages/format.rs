@@ -97,7 +97,9 @@ impl Session {
             }
             ir::Binding::Var(_) | ir::Binding::BaseVar(_) => unreachable!("read above as a page variable"),
             ir::Binding::Expr(r) => {
-                self.refuse_read_of_field_run_at_open(st, idx)?;
+                if let Some(v) = self.field_value_run_at_open(st, idx)? {
+                    return Ok(v);
+                }
                 if let Some(v) = self.row_expr_value(st, idx)? {
                     return Ok(v);
                 }

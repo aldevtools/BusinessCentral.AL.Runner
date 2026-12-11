@@ -30,7 +30,7 @@ pub use close::CloseOutcome;
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
-pub use mode_actions::{EarlierOpen, ModeActions, PriorOpen};
+pub use mode_actions::{EarlierOpen, ModeActions};
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
@@ -874,13 +874,11 @@ pub struct PageState {
     pub mode_actions: ModeActions,
     /// The test method the page last opened in (`PageClients::test_methods_started` at the open).
     pub opened_in_test_method: u32,
-    /// The mode the variable's last open started in (`forget_flags_at_reopen`).
-    pub opened_mode: PageMode,
-    /// The open before this one of the same variable, as it went (`forget_flags_at_reopen`); `None` on the variable's first
-    /// open. Read by `part_find_again_at_open.rs`, whose cells reopen the host they opened and closed first.
-    pub prior_open: Option<PriorOpen>,
-    /// The expression control whose source `part_find_again_at_open.rs` computed at this open (`None` at every other open).
-    pub field_run_at_open: Option<usize>,
+    /// The expression control whose source `part_find_again_at_open.rs` computed at this open, with the value it gave
+    /// (`None` at every other open).
+    pub field_run_at_open: Option<(usize, Value)>,
+    /// This open ended in the state `part_find_again_at_open.rs` serves the next open of its page from (read when it closes).
+    pub open_ended_pinned: bool,
     /// A list with the new-row line lost its only row to an action and stands on that line: its fields show the blank Rec's
     /// values, an Integer key 0 (corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `shown after action = 0|`).
     pub gone_blank_shows_line: bool,
@@ -1439,6 +1437,8 @@ impl PageState {
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
     pub(crate) fn forget_pinned_scenario(&mut self) {
+        self.field_run_at_open = None;
+        self.open_ended_pinned = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;

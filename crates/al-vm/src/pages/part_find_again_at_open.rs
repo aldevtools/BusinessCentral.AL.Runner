@@ -19,30 +19,46 @@
 //! The second read starts with the find. It is not the refill of `part_refill_from_host.rs` (`refill_part`), which first runs
 //! the part's OnAfterGetRecord on the row it stands on (`R30;F(=>)`, corpus PR 2007): there the part's read ended with Rec
 //! on another row than the one it shows; here Rec is still on the row shown, R1, after `N:-1=0`.
-//! Which Which the part's first read asks (`=>` on BC, `=><` in the runner) is `open/first_row_which.rs`'s (al-runner issue
-//! 10481), not this module's.
+//! The Which the part's first read asks (`=>` on BC, `=><` in the runner) is not this module's: al-runner issue 10481 owns it.
 //!
-//! Served for those two cells only, under assumption `host-open-read-part-finds-again` until the probe is pinned: the host
-//! page, the part page, their one table (the same object) and the whole log codeunit (its globals, signatures and attributes
-//! too: a `Text[5]` log, a by-value `Row` or an `[EventSubscriber]` on `Add` would run otherwise) read line for line as the
-//! probe's (`pinned_body`), they call no other object, and none has an extension or subscriber; the test's own OpenView of
-//! the host, still as opened, on its one row, after the variable's first open, an OpenView in the same test method with no
-//! built-in View or Edit taken, that the test closed (the cells observe that second open); the part its only part, open on
-//! a row, its view plain and holding three rows, Rec on the first, which its first read showed (the log codeunit in mode
-//! FirstRow); its refresh asked by `Update(false)` from the host's read and none waiting before it. Every other shape
-//! keeps main's path: the part is not read again, and a host field is computed when the test reads it. A host of the field
-//! cell whose field this module computed and whose part then is not in the measured state is refused, and so is a read of
-//! that field after the open. The log keeps the second read's entries after the test, so its instance carries the entry
-//! (`mark_single_assumed`): every later read of it is flagged, until the session drops it.
+//! Corpus PR 2157 (not merged; head 4cb87147, the same on BC 27.5, 28.5 and 29.0) measures the neighbors, same file, cells
+//! after :1188 of its head, on both hosts:
+//! - every open of the host after the earlier opens of it in the codeunit reads the part twice, also the variable's first
+//!   open (each cell's `first`), and whatever step that earlier open made: a part Next (`_FirstOpenPartNext_Reopen`, :1198
+//!   and :1290), a part filter (`_FirstOpenPartFilter_Reopen`, :1221 and :1313), a read of a host field
+//!   (`_FirstOpenHostRead_Reopen`, :1244 and :1336; `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`, :1382), or log mode
+//!   OneRow (`_FirstOpenOneRow_Reopen`, :1268 and :1360), whose first open reads its one row twice;
+//! - a read of the field after the open gives the value computed at the open and does not run its source again
+//!   (`HostFieldUpdatesPart_Reopen_FieldReadOnce` :1407 and `_FieldReadTwice` :1436: `U`, each read's log empty).
+//!
+//! Served for those cells only, under assumption `host-open-read-part-finds-again` until the probes are pinned:
+//! - the code: the host page, the part page, their one table (the same object) and the whole log codeunit (its globals,
+//!   signatures and attributes too: a `Text[5]` log, a by-value `Row` or an `[EventSubscriber]` on `Add` would run
+//!   otherwise) read line for line as the probe's (`pinned_body`); they call no other object, and none has an extension or
+//!   subscriber (`probe_host`);
+//! - the open: the test's own OpenView of the host, still as opened, on its one row, of a page the session opened before,
+//!   each earlier open of it a measured one: the test's OpenView, ending in this state, with no step but field reads, the
+//!   part's Next and its filter, closed by TestPage.Close() (`warm_by_measured_opens`, `note_probe_host_closed`);
+//! - the part: its only part, open on a row, its view plain and holding the rows of the log codeunit's mode (R1, R2 and R3
+//!   in mode FirstRow, R1 in mode OneRow), Rec on the first, which its first read showed; its refresh asked by
+//!   `Update(false)` from the host's read and none waiting before it;
+//! - the field: its value computed at the open, read after reads only (`field_value_run_at_open`).
+//!
+//! Every other shape keeps main's path: the part is not read again, and a host field is computed when the test reads it.
+//! No cell observes the first open of a host in the session. A host of the field cell whose field this module computed and
+//! whose part then is not in the measured state is refused, and so is a read of that field after another call. The log
+//! keeps the second read's entries after the test, so its instance carries the entry (`mark_single_assumed`): every later
+//! read of it is flagged, until the session drops it.
 //!
 //! Entry points: `compute_host_field_asking_part` (by `list_factbox_new_line.rs` `sync_parts_at_list_open`, before the
 //! parts read at the open), `find_part_again_at_open` (by `fn_controls.rs` `refresh_parts_then_fn_tail`, at the end of the
 //! open).
 
 use super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
-use super::state::{EarlierOpen, PriorOpen};
+use super::pinned_shape::{TestCall, TreeCall, tree_calls_all_kept};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 const ENTRY: Assumption = Assumption::HostOpenReadPartFindsAgain;
 
@@ -128,7 +144,8 @@ const TABLE: [&str; 4] = [
     "key \"No.\" {Clustered=true}",
 ];
 
-/// The rows the part's OnOpenPage inserts in mode FirstRow, by their primary key (OpenFirstRowWhich.al:105-107).
+/// The rows the part's OnOpenPage inserts in mode FirstRow, by their primary key (OpenFirstRowWhich.al:123-125); in mode
+/// OneRow the first alone (:114-115).
 const PART_ROWS: [&str; 3] = ["R1", "R2", "R3"];
 
 /// Which of the two cells' hosts a page is.
@@ -142,11 +159,10 @@ enum ProbeHost {
 
 impl Session {
     /// Before the parts of host `st` read at its open: on the field cell's host, the field whose source asks the part's
-    /// `Update` is computed, as BC computes it there (the module; `HostFieldUpdatesPart_OpenView_PartFirstRow` `P:Update`
-    /// before the part's first find). Its value is not kept, and a later read of the field at this open is refused
-    /// (`refuse_read_of_field_run_at_open`): the cells never read it.
+    /// `Update` is computed, as BC computes it there (the module; `P:Update` before the part's first find), and its value is
+    /// kept for the reads of the test (`field_value_run_at_open`).
     pub(super) fn compute_host_field_asking_part(&mut self, st: &St) -> Result<(), Signal> {
-        if self.probe_host(st) != Some(ProbeHost::Field) || !self.probe_state(st, false)? {
+        if self.probe_host(st) != Some(ProbeHost::Field) || !self.probe_state_before_read(st)? {
             return Ok(());
         }
         let (idx, r) = {
@@ -163,22 +179,32 @@ impl Session {
             found
         };
         assume(ENTRY);
-        self.control_routine(st, idx, r)?;
-        st.borrow_mut().field_run_at_open = Some(idx);
+        let value = self.control_routine(st, idx, r)?;
+        st.borrow_mut().field_run_at_open = Some((idx, value));
         Ok(())
     }
 
-    /// A read of control `idx` of `st` (`format.rs` `control_value`): refused when it is the field this module computed at
-    /// the open. No case measures whether BC shows the value it computed then or runs the source again (the field cell
-    /// reads `H.Lines.NoCtl.Value()` only, OpenFirstRowWhich.al:1178).
-    pub(super) fn refuse_read_of_field_run_at_open(&self, st: &St, idx: usize) -> Result<(), Signal> {
-        if st.borrow().field_run_at_open == Some(idx) {
+    /// A read of control `idx` of `st` (`format.rs` `control_value`) when it is the field this module computed at the open:
+    /// the value computed then, with no new run of its source (corpus PR 2157 `HostFieldUpdatesPart_Reopen_FieldReadOnce`
+    /// and `_FieldReadTwice`: `U` each time, the log of each read empty, the part still on R1;
+    /// `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`: the same at the open the test read it in). The cells read it
+    /// after reads only: after any other call since the open it is refused. `None` for every other control.
+    pub(super) fn field_value_run_at_open(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
+        let s = st.borrow();
+        let Some((_, value)) = s.field_run_at_open.as_ref().filter(|(i, _)| *i == idx) else {
+            return Ok(None);
+        };
+        let reads_only = !s.tree_calls_unknown
+            && tree_calls_all_kept(&s)
+            && s.tree_calls.iter().all(|c| c.call == TestCall::Read && !c.failed);
+        if !reads_only {
             return unsupported(
-                "reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open (corpus PR 2072 \
-                 measures that run, not a later read; al-runner issue 10668)",
+                "reading a TestPage field whose source asked its part's CurrPage.Update(false) at the open, after a call \
+                 other than a read (corpus PR 2157 measures reads only; al-runner issue 10668)",
             );
         }
-        Ok(())
+        assume(ENTRY);
+        Ok(Some(value.clone()))
     }
 
     /// At the end of the open of `st`, before main's refresh of the parts its code asked (`refresh_parts_asked_by_host`):
@@ -190,7 +216,13 @@ impl Session {
         let Some(host) = self.probe_host(st) else {
             return Ok(());
         };
-        if !waiting.is_empty() || !self.probe_state(st, true)? {
+        // Whether this open ends in the probe's state: when the test closes it with measured steps only, it counts as a
+        // measured earlier open of the page (`note_probe_host_closed`).
+        let host_ok = waiting.is_empty() && Self::host_as_opened(&st.borrow());
+        let ended = host_ok && self.shows_probe_rows(st, true)?;
+        st.borrow_mut().open_ended_pinned = ended;
+        let asked = st.borrow().parts[0].1.borrow().refresh.asked_by_update_false();
+        if !ended || !asked || !self.warm_by_measured_opens(st) {
             // On the field cell's host only the field `compute_host_field_asking_part` computed asks the part's Update (the
             // pinned code has no other caller of `UpdateNoSave`): an ask means that field ran at this open.
             let asked = st.borrow().parts[0].1.borrow().refresh.asked_by_update();
@@ -203,16 +235,18 @@ impl Session {
             return Ok(());
         }
         let part = st.borrow().parts[0].1.clone();
+        let rows = part.borrow().window.len();
         assume(ENTRY);
         // The log keeps what the second read adds after this test (SingleInstance): a later read of it carries the entry.
         if let Some(log) = self.part_log(&part) {
             self.mark_single_assumed(log, ENTRY);
         }
         part.borrow_mut().refresh.cancel();
-        // Three rows and a plain view: `=>` finds R1, which Rec stands on.
+        // A plain view of one or three rows: `=>` finds R1, which Rec stands on.
         if !self.nav_find(&part, "=>")? {
             return unsupported(
-                "the second read at the open of a part whose host asked its Update found no row (corpus PR 2072 measures R1)",
+                "the second read at the open of a part whose host asked its Update found no row (corpus PRs 2072 and 2157 \
+                 measure R1)",
             );
         }
         {
@@ -225,6 +259,11 @@ impl Session {
         let mut p = part.borrow_mut();
         p.landing_first = false;
         p.window_from_start = true;
+        if r.is_ok() && p.window.len() != rows {
+            return unsupported(
+                "the second read at the open of a part showed other rows than its first read (not measured)",
+            );
+        }
         r
     }
 
@@ -286,82 +325,113 @@ impl Session {
         .map(|(host, _, _, _)| host)
     }
 
-    /// The state of the cells' open: the test's own OpenView of host `st`, still as opened, on its one row, after an earlier
-    /// OpenView of the same variable in the same test method that the test closed; the log codeunit
-    /// in mode FirstRow; the part open, its view plain (`rec_view_is`) and holding R1, R2 and R3, Rec on R1. Without `read`,
-    /// before the part's first read: the part stands on no row yet. With `read`, after it: the part stands on a row, showed
-    /// those three rows, and its refresh was asked by `Update(false)`.
-    fn probe_state(&mut self, st: &St, read: bool) -> Result<bool, Signal> {
-        let part = st.borrow().parts[0].1.clone();
-        let host_ok = {
-            let h = st.borrow();
-            // The cells open, close and open again the same variable in one test method, and observe the second open
-            // (OpenFirstRowWhich.al:1052-1056): the first open of a page in the session can read otherwise (the file's
-            // header), and its log here is not observed. That first open was the variable's first, the test's own OpenView,
-            // with no built-in View or Edit taken, closed by TestPage.Close(); a third open is not measured.
-            let prior = PriorOpen {
-                closed: EarlierOpen {
-                    mode: PageMode::View,
-                    test_close: true,
-                    test_method: h.opened_in_test_method,
-                },
-                opened_by_test: Some(PageMode::View),
-                mode_action_taken: false,
-                first: true,
-            };
-            h.test_open_view()
-                && h.prior_open == Some(prior)
-                && h.still_as_opened()
-                && h.cursor == Cursor::Row
-                && !h.draft
-                && !h.dirty
+    /// Host `st` closed: an open that ended in the probe's state (`open_ended_pinned`), that the test closed with
+    /// TestPage.Close() and in which the test made measured steps only (`measured_steps`) counts as a measured earlier
+    /// open of its page (`warm_by_measured_opens`).
+    pub(super) fn note_probe_host_closed(&mut self, st: &St) {
+        let (object, measured) = {
+            let mut s = st.borrow_mut();
+            let ended = std::mem::take(&mut s.open_ended_pinned);
+            (
+                s.object,
+                ended && s.closed_by == Some(ClosedBy::TestClose) && measured_steps(&s),
+            )
         };
+        if measured {
+            *self.pages.measured_host_opens.entry(object).or_default() += 1;
+        }
+    }
+
+    /// Whether host `st` opened before in this session, and every earlier open of it was a measured one
+    /// (`note_probe_host_closed`). Corpus PR 2157 measures the second read on such an open, whether it is the variable's
+    /// first open (each cell's `first`) or its second (`open`), and corpus PR 2072 on the second open of its two cells,
+    /// whose first open is the page's first in the session (unobserved). No cell observes the page's first open in the session
+    /// (the file's header): it keeps main's path, and so does an open after any earlier open the corpus does not measure
+    /// (another route, mode, step or close, or one still open).
+    fn warm_by_measured_opens(&self, st: &St) -> bool {
+        let object = st.borrow().object;
+        let earlier = self
+            .pages
+            .object_opens
+            .get(&object)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(1);
+        earlier > 0 && self.pages.measured_host_opens.get(&object).copied().unwrap_or(0) == earlier
+    }
+
+    /// The state of the cells' open before the part's first read: the test's own OpenView of host `st`, on a page the
+    /// session opened before with measured opens only (`warm_by_measured_opens`), with the part's rows as the probe has them
+    /// and no row read yet (`shows_probe_rows`).
+    fn probe_state_before_read(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(
+            Self::host_as_opened(&st.borrow())
+                && self.warm_by_measured_opens(st)
+                && self.shows_probe_rows(st, false)?,
+        )
+    }
+
+    /// Host `h` is the test's own OpenView, still as opened, on a row, with no draft and nothing typed.
+    fn host_as_opened(h: &PageState) -> bool {
+        h.test_open_view() && h.still_as_opened() && h.cursor == Cursor::Row && !h.draft && !h.dirty
+    }
+
+    /// The rows of the probe: host `st` holds one row, and its part is open, its view plain (`rec_view_is`) and holding the
+    /// rows of the log codeunit's mode (`log_mode_rows`), Rec on the first. Without `read`, before the part's first read:
+    /// the part stands on no row yet. With `read`, after it: the part stands on a row and showed those rows.
+    fn shows_probe_rows(&mut self, st: &St, read: bool) -> Result<bool, Signal> {
+        let part = st.borrow().parts[0].1.clone();
         let part_ok = {
             let p = part.borrow();
             let cursor = if read { Cursor::Row } else { Cursor::None };
             p.open && p.cursor == cursor && !p.draft && !p.dirty
         };
-        if !host_ok || !part_ok || !self.log_in_first_row_mode(&part) || !self.rec_view_is(&part, 0) {
+        let Some(want) = self.log_mode_rows(&part) else {
             return Ok(false);
-        }
-        if self.view_row_count(st)? != 1 {
+        };
+        if !part_ok || !self.rec_view_is(&part, 0) || self.view_row_count(st)? != 1 {
             return Ok(false);
         }
         let rec = self.page_rec(&part);
-        let rows = self.view_rows(&rec, PART_ROWS.len() + 1)?;
+        let rows = self.view_rows(&rec, want.len() + 1)?;
         let table = self.table(&rec)?;
         let keys: Vec<Vec<Value>> = rows.iter().map(|r| table.primary_key(r)).collect();
-        let rows_measured = keys.len() == PART_ROWS.len()
+        let rows_measured = keys.len() == want.len()
             && keys
                 .iter()
-                .zip(PART_ROWS)
-                .all(|(k, want)| matches!(&k[..], [Value::Code(c)] if c.as_str() == want));
+                .zip(want)
+                .all(|(k, want)| matches!(&k[..], [Value::Code(c)] if c.as_str() == *want));
         if !rows_measured || !Self::same_key(&self.row_key(&rec)?, &keys[0]) {
             return Ok(false);
         }
-        if !read {
-            return Ok(true);
-        }
         let p = part.borrow();
-        Ok(p.refresh.asked_by_update_false()
-            && p.window.len() == PART_ROWS.len()
-            && p.window.iter().zip(&keys).all(|(w, k)| Self::same_key(&w.key, k)))
+        Ok(!read
+            || (p.window.len() == want.len() && p.window.iter().zip(&keys).all(|(w, k)| Self::same_key(&w.key, k))))
     }
 
-    /// The log codeunit the part's triggers call holds mode FirstRow in its global `Mode` (the cells' `Log.SetMode(Mode::FirstRow)`,
-    /// OpenFirstRowWhich.al:1052 and :1173): its OnOpenPage then ends with `Rec.FindFirst()`.
-    fn log_in_first_row_mode(&self, part: &St) -> bool {
+    /// The rows of the log codeunit's mode, held in its global `Mode` (the cells' `Log.SetMode`): FirstRow, whose OnOpenPage
+    /// inserts R1, R2 and R3 and ends with `Rec.FindFirst()` (OpenFirstRowWhich.al:1052 and :1173), and OneRow, which
+    /// inserts R1 alone (corpus PR 2157 `HostUpdatesPart_FirstOpenOneRow_Reopen` and `HostFieldUpdatesPart_FirstOpenOneRow_Reopen`
+    /// `first`). `None` in every other mode.
+    fn log_mode_rows(&self, part: &St) -> Option<&'static [&'static str]> {
         let engine = self.engine();
         let program = &engine.program;
-        let Some(log) = self.part_log(part) else {
-            return false;
+        let log = self.part_log(part)?;
+        let slot = program.objects[log].globals.iter().position(|g| g.name == "Mode")?;
+        let instance = self.singletons.get(&log)?;
+        let globals = &instance.borrow().globals;
+        let Some(Value::Option(n, members)) = globals.get(slot) else {
+            return None;
         };
-        let Some(slot) = program.objects[log].globals.iter().position(|g| g.name == "Mode") else {
-            return false;
-        };
-        self.singletons.get(&log).is_some_and(|i| {
-            matches!(i.borrow().globals.get(slot), Some(Value::Option(0, members)) if members.first().is_some_and(|m| m == "FirstRow"))
-        })
+        match usize::try_from(*n)
+            .ok()
+            .and_then(|n| members.get(n))
+            .map(String::as_str)
+        {
+            Some("FirstRow") => Some(&PART_ROWS[..]),
+            Some("OneRow") => Some(&PART_ROWS[..1]),
+            _ => None,
+        }
     }
 
     /// The log codeunit the triggers of `part` call: the type of their local `Log`.
@@ -377,6 +447,26 @@ impl Session {
                 _ => None,
             })
     }
+}
+
+/// The test's calls on a host while it was open, the Close that ended it last, are the steps corpus PR 2157 measures in an
+/// earlier open, each answered and raising nothing, with no write by the test between two calls: reads of the host's and
+/// the part's fields, the part's Next and the part's filter (its cells `_FirstOpenHostRead_`, `_FirstOpenFieldRead_`,
+/// `_FirstOpenPartNext_` and `_FirstOpenPartFilter_`, and the reads of each cell's `current`, before the next cell opens the
+/// page).
+fn measured_steps(s: &PageState) -> bool {
+    let close = |c: &TreeCall| c.part.is_none() && c.call == TestCall::Page(PageMethod::Close);
+    let part_step = [
+        TestCall::Page(PageMethod::Next),
+        TestCall::Page(PageMethod::Filter),
+        TestCall::Other(PageMethod::SetFilter),
+    ];
+    let step = |c: &TreeCall| c.call == TestCall::Read || (c.part.is_some() && part_step.contains(&c.call));
+    !s.tree_calls_unknown
+        && tree_calls_all_kept(s)
+        && s.tree_calls
+            .split_last()
+            .is_some_and(|(last, steps)| close(last) && steps.iter().all(|c| !c.no && !c.failed && step(c)))
 }
 
 /// Whether no field of table `object` declares a property, as none of the probe's does (OpenFirstRowWhich.al:52-65):
