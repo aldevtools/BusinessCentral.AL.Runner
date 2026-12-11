@@ -148,7 +148,7 @@ impl Session {
         );
         Ok(matches!(self.cells_host(st), Some(CellsHost::List | CellsHost::Card))
             && self.host_filters_are(st, filtered.then_some(2))
-            && self.cells_rows(st, false)?)
+            && self.cells_rows(st)?)
     }
 
     /// The host's record has no filter but, with `entry`, the one `Filter.SetFilter("Entry No.", '<entry>')` sets on its
@@ -245,7 +245,7 @@ impl Session {
             return Ok(false);
         }
         let on_first = key_is(&self.row_key(&self.page_rec(st))?, 1) && self.host_filters_are(st, None);
-        if !on_first || !self.parts_untouched(st, None) || !self.cells_rows(st, false)? {
+        if !on_first || !self.parts_untouched(st, None) || !self.cells_rows(st)? {
             return Ok(false);
         }
         assume(Assumption::HostMoveUnlinkedPartsKeep);
@@ -295,7 +295,7 @@ impl Session {
         {
             return Ok(false);
         }
-        self.cells_rows(st, false)
+        self.cells_rows(st)
     }
 
     /// Each part of `st` is open, not changed, holding no part and no kept view of its own, and untouched by the test but for

@@ -1,9 +1,8 @@
 //! The pages, tables and stored rows of the cells of probe testpage/parts/FirstStayParts.al (corpus pull request 2005,
-//! merged, not pinned yet; al-runner issue 10448) that `host_moves_quiet_parts.rs` and `open_new_parts.rs` serve (and the
-//! First `first_last_stays.rs` serves between their moves), line for
-//! line as `pinned_body.rs` renders them (al-runner PR 10684 review: a rule that checks names or a subset also runs on pages
-//! the cells do not show). The hosts are "TP FSP List Host", "TP FSP Card Host", "TP FSP Doc Host", "TP FSP ListPlus Host"
-//! and "TP FSP Wks Host" (FirstStayPartsPages.al:127-439) over ALT Parent. Their parts are "TP FSP Info Part" with its one
+//! merged, not pinned yet; al-runner issue 10448) that `host_moves_quiet_parts.rs` serves (and the First
+//! `first_last_stays.rs` serves between its moves), line for line as `pinned_body.rs` renders them (al-runner PR 10684
+//! review: a rule that checks names or a subset also runs on pages the cells do not show). The hosts are "TP FSP List Host",
+//! "TP FSP Card Host" and "TP FSP Wks Host" (FirstStayPartsPages.al:127-272, :385-439) over ALT Parent. Their parts are "TP FSP Info Part" with its one
 //! subscriber "TP FSP Info Sub", "TP FSP Linked Part" over ALT Child and "TP FSP Free Part" (:14-125, :726). The log
 //! codeunit is "TP FSP Log" (:698), and the rows are those `Seed(3)` stores (FirstStayParts.al:107). Any other page, table
 //! or row keeps main's answer.
@@ -25,8 +24,6 @@ use al_builtins::value::RtType;
 pub(super) enum CellsHost {
     List,
     Card,
-    Document,
-    ListPlus,
     Worksheet,
 }
 
@@ -63,7 +60,7 @@ const FACTBOXES: [&str; 3] = [
     "factbox part Free in - page «F» {applicationarea=All}",
 ];
 
-/// The two sourced parts in Content and the FactBox, on the Card, Document and ListPlus hosts.
+/// The two sourced parts in Content and the FactBox, on the Card host.
 const CONTENT_PARTS: [&str; 3] = [
     "part Linked in - page «K» link Parent Entry No. = field(Entry No.) {applicationarea=All; subpagelink=\"Parent Entry \
      No.\" = field(\"Entry No.\")}",
@@ -169,20 +166,6 @@ fn host_lines(host: CellsHost) -> (Vec<&'static str>, [CellsPart; 3]) {
         CellsHost::List => ("PageType = List", &ROWS, &FACTBOXES, true, [Info, Linked, Free]),
         CellsHost::Worksheet => ("PageType = Worksheet", &ROWS, &FACTBOXES, false, [Info, Linked, Free]),
         CellsHost::Card => ("PageType = Card", &GENERAL, &CONTENT_PARTS, true, [Linked, Free, Info]),
-        CellsHost::Document => (
-            "PageType = Document",
-            &GENERAL,
-            &CONTENT_PARTS,
-            false,
-            [Linked, Free, Info],
-        ),
-        CellsHost::ListPlus => (
-            "PageType = ListPlus",
-            &GENERAL,
-            &CONTENT_PARTS,
-            false,
-            [Linked, Free, Info],
-        ),
     };
     let mut lines = vec![page_type];
     lines.extend(HEAD);
@@ -280,15 +263,9 @@ impl Session {
     pub(super) fn cells_host(&self, st: &St) -> Option<CellsHost> {
         let object = st.borrow().object as usize;
         let engine = self.engine();
-        [
-            CellsHost::List,
-            CellsHost::Card,
-            CellsHost::Document,
-            CellsHost::ListPlus,
-            CellsHost::Worksheet,
-        ]
-        .into_iter()
-        .find(|&h| reads_as(&engine, object, h))
+        [CellsHost::List, CellsHost::Card, CellsHost::Worksheet]
+            .into_iter()
+            .find(|&h| reads_as(&engine, object, h))
     }
 
     /// Which of the cells' parts `child` is on host `host`, by its control; for a host `cells_host` accepts.
@@ -304,9 +281,8 @@ impl Session {
     }
 
     /// The stored rows of the tables of the cells' host `st` (`cells_host`) and its parts are the rows `Seed(3)` stores: the
-    /// parents 1 to 3, the children 10 * parent + 1 and + 2 linked to their parent, and the free rows 1 and 2. With
-    /// `new_row`, the parents also hold the blank key 0, the row the host stands on (its OpenNew row, stored).
-    pub(super) fn cells_rows(&mut self, st: &St, new_row: bool) -> Result<bool, Signal> {
+    /// parents 1 to 3, the children 10 * parent + 1 and + 2 linked to their parent, and the free rows 1 and 2.
+    pub(super) fn cells_rows(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(tables) = self.cells_tables(st) else {
             return Ok(false);
         };
@@ -314,7 +290,7 @@ impl Session {
             Some(Value::Integer(n)) => Some(*n),
             _ => None,
         };
-        let parents: Vec<i32> = (new_row.then_some(0)).into_iter().chain(1..=PARENTS).collect();
+        let parents: Vec<i32> = (1..=PARENTS).collect();
         let children: Vec<(i32, i32)> = (1..=PARENTS).flat_map(|p| [(10 * p + 1, p), (10 * p + 2, p)]).collect();
         let CellsTables {
             parent,
@@ -336,9 +312,7 @@ impl Session {
                     && t.fields[free_key].name == "Entry No."
             })
         };
-        let new_row_ok = !new_row || key_is(&self.row_key(&self.page_rec(st))?, 0);
         Ok(free_key_integer
-            && new_row_ok
             && have_parents
                 .iter()
                 .map(|r| int(r, parent_key))

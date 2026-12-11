@@ -295,7 +295,6 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
-        Self::refuse_off_open_new_path(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
         self.refuse_off_factbox_row(st, call, None)?;
@@ -397,7 +396,6 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
-        Self::refuse_off_open_new_path(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
         let control = match c.target {

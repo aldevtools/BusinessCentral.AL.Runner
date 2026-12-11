@@ -76,7 +76,7 @@ codeunit 62640 "NB HM Tests"
         Host: TestPage "NB HM Card Host";
         Seen: Text;
     begin
-        // FSP_Card_NewLastStays (cell 39)
+        // FSP_Card_NewLastStays (cell 39): not served, OpenNew keeps main's answer
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
@@ -1147,7 +1147,7 @@ codeunit 62662 "NB HM Copy Tests"
         Host: TestPage "NB HM Doc Host";
         Seen: Text;
     begin
-        // FSP_Doc_NewLastStays (cell 40)
+        // FSP_Doc_NewLastStays (cell 40): not served, OpenNew keeps main's answer
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
@@ -1166,7 +1166,7 @@ codeunit 62662 "NB HM Copy Tests"
         Host: TestPage "NB HM ListPlus Host";
         Seen: Text;
     begin
-        // FSP_ListPlus_NewLastStays (cell 41)
+        // FSP_ListPlus_NewLastStays (cell 41): not served, OpenNew keeps main's answer
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take() + '|' + Host.ParentNo.Value;
@@ -1756,8 +1756,7 @@ codeunit 62669 "NB HM OpenNew Path Tests"
         Log: Codeunit "NB HM Log";
         Data: Codeunit "NB HM Data";
 
-    // After the served first Last, a call off the cells' path is refused (sanity check of PR 10684, MED 1): a codeunit of its
-    // own, so no other test runs after the refusal.
+    // Cell 39 without the read of a part field (sanity check of PR 10684, MED 1); OpenNew keeps main's answer.
     [Test]
     procedure Card_NewLastLastFirstUnread()
     var
@@ -1765,7 +1764,7 @@ codeunit 62669 "NB HM OpenNew Path Tests"
         Host: TestPage "NB HM Card Host";
         Seen: Text;
     begin
-        // Cell 39 without the read of a part field: the second Last is off the cells' path and refused.
+        // Cell 39 without the read of a part field: OpenNew is not served, so the whole sequence keeps main's answer.
         Data.Seed(3, 2);
         Host.OpenNew();
         Log.Take();

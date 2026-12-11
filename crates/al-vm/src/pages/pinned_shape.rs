@@ -170,11 +170,6 @@ pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> 
         .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
 }
 
-/// The test made no call on `s` but reads (and kept every call it made).
-pub(super) fn test_calls_only_reads(s: &PageState) -> bool {
-    test_calls_but_reads(s).is_some_and(|c| c.is_empty())
-}
-
 /// `test_calls_but_reads` without the opens (OpenView, OpenEdit) and `Host.Filter`, which is noted as a call of its own before
 /// the SetFilter on it: the host's moves and changes as `first_last_stays.rs` and `host_moves_quiet_parts.rs` read them.
 pub(super) fn test_moves(s: &PageState) -> Option<Vec<TestCall>> {
