@@ -66,6 +66,10 @@ enum ValidateCaller {
     TestRecordValidate,
     /// `Record.Validate` in the OnAction of a page action.
     PageAction,
+    /// `Record.Validate` in a subscriber of the OnAfterModifyEvent of the table. Only the pinned kind serves it (main's cell).
+    AfterModifySubscriber,
+    /// `FieldRef.Validate` from a test codeunit's own procedures. Only the pinned kind serves it (main's cell).
+    FieldRef,
     /// The write of a TestPage control.
     TestPageControl,
 }
@@ -306,7 +310,7 @@ impl Session {
         let holds_rec = matches!(f.locals.first(), Some(Value::Record(p)) if Rc::ptr_eq(p, rc));
         let run = self.sole_validate_run(*handle)?;
         let untouched = self.untouched_since(run, rc);
-        let caller = self.validate_caller(*handle, *depth);
+        let caller = self.validate_caller(*handle, *depth, table);
         // The subscriber calls the procedure itself (`n == depth + 1`, frame `f` is the subscriber's), or, from an
         // OnAfterValidateEvent, through one helper procedure of its codeunit (`through_helper`, assumed).
         // `shape`: `Some(None)` for the pinned cells, the assumption of the row of `MEASURED_SHAPES` for the assumed kinds.
@@ -467,18 +471,21 @@ impl Session {
 
     /// Whether the one Validate of the record at `handle` that runs now came from a caller the cells measured; the code that
     /// called it runs in the frames below `depth`:
-    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument) or from a
-    ///   page action's OnAction (:1192);
-    /// - the write of a TestPage control (:1215 SetValue; not on the line a trapped static card's `New()` started) from a test
-    ///   codeunit's own procedures.
+    /// - `Record.Validate` from a test codeunit's own procedures (:633 and the other cells, :1238 with one argument), from a
+    ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
+    /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
+    ///   card's `New()` started) from a test codeunit's own procedures.
     ///
-    /// Not served, as main: `FieldRef.Validate` and a Validate in a subscriber of the OnAfterModifyEvent (their cells hold a
-    /// record after more than its Insert, see `own_history.rs`).
-    fn validate_caller(&self, handle: usize, depth: usize) -> Option<ValidateCaller> {
+    /// The pinned kind serves each of them (main's result); a row of `MEASURED_SHAPES` names only the callers its cell has.
+    fn validate_caller(&self, handle: usize, depth: usize, table: usize) -> Option<ValidateCaller> {
         let test_code = || depth > 0 && self.xrec_test_codeunit_frames(0, self.frames.len() - depth);
         match self.sole_validate_site(handle) {
             Some(ValidateSite::AlRecordValidate) if test_code() => Some(ValidateCaller::TestRecordValidate),
             Some(ValidateSite::AlRecordValidate) if self.page_action_at(depth - 1) => Some(ValidateCaller::PageAction),
+            Some(ValidateSite::AlRecordValidate) if self.after_modify_subscriber_at(depth - 1, table) => {
+                Some(ValidateCaller::AfterModifySubscriber)
+            }
+            Some(ValidateSite::FieldRef) if test_code() => Some(ValidateCaller::FieldRef),
             Some(ValidateSite::TestPageControl {
                 new_line_of_trapped_static_card: false,
                 ..
@@ -497,6 +504,18 @@ impl Session {
             && r.is_trigger
             && r.name.eq_ignore_ascii_case("OnAction")
             && r.container.as_ref().is_some_and(|(sec, _)| sec == "action")
+    }
+
+    /// Whether frame `i` runs a subscriber of the OnAfterModifyEvent of table `table`, and of nothing else, in a codeunit that is
+    /// neither bound manually nor SingleInstance.
+    fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
+        let (o, cf) = (self.frames[i], self.call_stack[i]);
+        let facts = &self.engine.object_facts[o];
+        self.engine.program.objects[o].kind == ObjKind::Codeunit
+            && !cf.event
+            && !facts.manual_subscriber
+            && !facts.single_instance
+            && self.engine.events.subscriptions_of(o, cf.routine) == [(table, "onaftermodifyevent")]
     }
 
     /// The xRec the innermost validate event of `rc` being raised hands its subscribers, if one is. Every procedure called on
