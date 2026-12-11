@@ -1,0 +1,19 @@
+{
+  "id": "bbded439-caad-443f-8d81-767a1865f483",
+  "name": "Neighbor saved OpenNew CardPart AssistEdit",
+  "publisher": "Repro",
+  "version": "1.0.0.2",
+  "application": "27.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    {
+      "from": 51724,
+      "to": 51739
+    },
+    {
+      "from": 59060,
+      "to": 59071
+    }
+  ]
+}
