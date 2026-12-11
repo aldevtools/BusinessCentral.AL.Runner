@@ -8968,7 +8968,6 @@
 98480 G1S_Main_InstallSession
 98480 G1S_PerCompany_AllSessions
 98480 G1S_TestSession
-98484 PlB_T1_FirstRead_SecondCodeunit
 99520 CardNew_Close_PageInsertRecordError
 99520 Card_Close_AfterEdit_ClosePageConfirmUnhandled
 99520 Card_Close_NoEdit_ClosePageConfirmUnhandled
