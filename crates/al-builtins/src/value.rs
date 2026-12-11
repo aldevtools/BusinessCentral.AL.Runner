@@ -435,8 +435,6 @@ struct TempToken {
     /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
     /// the table.
     rows_unmeasured: std::cell::Cell<bool>,
-    /// What every record that shares the table wrote to it, in order (`TemporaryWrites`); a Clear leaves it, as the rows stay.
-    writes: std::cell::Cell<TemporaryWrites>,
     /// The records that got the table as the target of `Record.Copy(x, true)`, each with the record it copied (al-vm
     /// `clear_shared_codeunit.rs` counts them apart from the table's other sharers).
     copy_targets: RefCell<Vec<CopyShare>>,
@@ -456,8 +454,6 @@ pub struct TempTokenParts {
     pub empty_blob_inserter: Option<Rc<RefCell<RecordState>>>,
     /// [`TempId::rows_unmeasured`].
     pub rows_unmeasured: bool,
-    /// [`TempId::writes`].
-    pub writes: TemporaryWrites,
     /// The live copy targets that still hold the table ([`TempId::copy_targets`]), as records.
     pub copy_targets: Vec<CopyPair>,
 }
@@ -483,7 +479,6 @@ impl TempId {
             empty_blob_insert_key: RefCell::new(None),
             empty_blob_inserter: RefCell::new(None),
             rows_unmeasured: Default::default(),
-            writes: Default::default(),
             copy_targets: Default::default(),
         }))
     }
@@ -497,8 +492,6 @@ impl TempId {
             empty_blob_insert_key: RefCell::new(None),
             empty_blob_inserter: RefCell::new(None),
             rows_unmeasured: Default::default(),
-            // The rows came from the caller's table: the log tells nothing of them.
-            writes: std::cell::Cell::new(TemporaryWrites::Other),
             copy_targets: Default::default(),
         }))
     }
@@ -525,22 +518,6 @@ impl TempId {
             .borrow()
             .as_ref()
             .and_then(std::rc::Weak::upgrade)
-    }
-
-    /// What the records that share the table wrote to it ([`TempId::note_write`]).
-    pub fn writes(&self) -> TemporaryWrites {
-        self.0.writes.get()
-    }
-
-    /// A write of a record that shares the table is about to run: appended to the table's log. Every sharer (`Copy(x, true)`,
-    /// a var parameter, a record state clone) writes the one log.
-    pub fn note_write(&self, write: TemporaryWrite) {
-        self.0.writes.set(self.0.writes.get().then(write));
-    }
-
-    /// The log of a thawn table (al-vm `login_image`).
-    pub fn set_writes(&self, writes: TemporaryWrites) {
-        self.0.writes.set(writes);
     }
 
     /// Whether [`TempId::mark_rows_unmeasured`] marked the table.
@@ -648,7 +625,6 @@ impl TempId {
             empty_blob_insert_key,
             empty_blob_inserter,
             rows_unmeasured,
-            writes,
             copy_targets: _,
         } = &*self.0;
         TempTokenParts {
@@ -657,7 +633,6 @@ impl TempId {
             empty_blob_insert_key: empty_blob_insert_key.borrow().clone(),
             empty_blob_inserter: empty_blob_inserter.borrow().as_ref().and_then(std::rc::Weak::upgrade),
             rows_unmeasured: rows_unmeasured.get(),
-            writes: writes.get(),
             copy_targets: self.live_copy_targets(),
         }
     }
@@ -1158,69 +1133,6 @@ pub struct RowOrigin {
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
     /// (al-vm `records/xrec_buffer_cells.rs`).
     pub read_at: Option<WriteLogMark>,
-}
-
-/// The writes made to a temporary table, in order, by every record that shares it, as the Validate cells of corpus PR 1870
-/// (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`, `State_*_Temporary*`) measure them: only the sequences below are
-/// measured, every other log is `Other`. A temporary record keeps no row version, so its writes show on no other fact of its
-/// origin. Kept in the table's token (`TempId::writes`), fed by al-vm `records/write_notes.rs` `note_record_write` from the one
-/// place every write of a record passes (`record_op_inner`). Read only by al-vm `records/running_call_xrec.rs`
-/// `measured_validate_state`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TemporaryWrites {
-    /// No write yet.
-    #[default]
-    Empty,
-    /// One Insert, then nothing.
-    InsertOnly,
-    /// An Insert and one Rename of the key to another key, then nothing.
-    Renamed,
-    /// An Insert and two Renames of the key to other keys, then nothing.
-    RenamedTwice,
-    /// An Insert and one Modify, then nothing.
-    Modified,
-    /// Any other write or sequence of writes.
-    Other,
-}
-
-/// A write of a record through a Record variable (`TemporaryWrites::then`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TemporaryWrite {
-    Insert,
-    /// A Rename to another key.
-    Rename,
-    Modify,
-    /// A write no cell measures (ModifyAll, Delete, DeleteAll, Truncate, a Rename to the key the record has, any write through a
-    /// RecordRef).
-    Other,
-}
-
-impl TemporaryWrite {
-    /// The write of the record method `method`; `None` for a method that writes no row.
-    pub fn of(method: crate::record_op::RecordOp) -> Option<TemporaryWrite> {
-        use crate::record_op::RecordOp;
-        match method {
-            RecordOp::Insert => Some(TemporaryWrite::Insert),
-            RecordOp::Rename => Some(TemporaryWrite::Rename),
-            RecordOp::Modify => Some(TemporaryWrite::Modify),
-            m if m.writes() => Some(TemporaryWrite::Other),
-            _ => None,
-        }
-    }
-}
-
-impl TemporaryWrites {
-    /// The log after `write` followed it.
-    pub fn then(self, write: TemporaryWrite) -> TemporaryWrites {
-        use {TemporaryWrite::*, TemporaryWrites::*};
-        match (self, write) {
-            (Empty, Insert) => InsertOnly,
-            (InsertOnly, Rename) => Renamed,
-            (Renamed, Rename) => RenamedTwice,
-            (InsertOnly, Modify) => Modified,
-            _ => TemporaryWrites::Other,
-        }
-    }
 }
 
 /// A position in the open transaction's write log (al-vm `OpenTx::writes`), with how many transactions had ended then: the
@@ -2850,35 +2762,5 @@ mod version_entry_tests {
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;
         assert!(!before(&clean.carried(VersionVia::Assigned)));
-    }
-}
-
-#[cfg(test)]
-mod temporary_writes_tests {
-    use super::{TemporaryWrite as W, TemporaryWrites as S};
-
-    /// The sequences the Validate cells of corpus PR 1870 (`State_*_Temporary*`) measure are the only ones that stay measured.
-    #[test]
-    fn only_the_measured_sequences_stay_measured() {
-        assert_eq!(S::Empty.then(W::Insert), S::InsertOnly);
-        assert_eq!(S::InsertOnly.then(W::Rename), S::Renamed);
-        assert_eq!(S::Renamed.then(W::Rename), S::RenamedTwice);
-        assert_eq!(S::InsertOnly.then(W::Modify), S::Modified);
-        for other in [
-            S::RenamedTwice.then(W::Rename),
-            S::Renamed.then(W::Modify),
-            S::Modified.then(W::Rename),
-            S::Modified.then(W::Modify),
-            S::InsertOnly.then(W::Other),
-            S::Other.then(W::Rename),
-            S::Empty.then(W::Modify),
-            S::Empty.then(W::Other),
-            S::InsertOnly.then(W::Insert),
-            S::Renamed.then(W::Insert),
-            S::Modified.then(W::Insert),
-            S::InsertOnly.then(W::Other),
-        ] {
-            assert_eq!(other, S::Other);
-        }
     }
 }

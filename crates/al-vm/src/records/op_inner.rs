@@ -122,10 +122,11 @@ impl Session {
             ));
         }
         self.table_op_checks(&t, rec, method, args)?;
-        self.note_record_op(t.object, method, rec);
+        self.note_table(t.object, method.writes());
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
+        self.note_row_code_record_op(method, rec);
         self.read_checks(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
@@ -2070,9 +2071,9 @@ impl Session {
                         // The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
                         // write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin
                         // is left behind, as before.
-                        if rec.borrow().temporary {
-                            self.note_temporary_same_key_rename(rec, same_key);
-                        } else if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
+                        if !rec.borrow().temporary
+                            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005)
+                        {
                             let mut r = rec.borrow_mut();
                             let (was, now) = match (&old[i], &r.fields[i]) {
                                 (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),
@@ -2132,7 +2133,6 @@ impl Session {
                         }
                         if !same_key {
                             self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
-                            self.note_related_rows_rewritten(&t, &refs, rename_note.0);
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).

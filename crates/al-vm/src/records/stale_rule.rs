@@ -272,30 +272,17 @@ impl Session {
     /// Whether every write to the database store since the last Commit or rollback is in `tx.open.writes`, a DeleteAll the store did in
     /// one step counting as its own note (`TxWrite::bulk`).
     pub(crate) fn stale_writes_noted(&self) -> bool {
-        self.writes_chain(false)
-    }
-
-    /// `stale_writes_noted`, except that the rows a Rename rewrote in other tables (`TxWrite::related_rows`, which nothing notes
-    /// row by row) are no break of the chain: the Rename cells with a related row (corpus PR 1870
-    /// `XRecRouteMatrixFieldKindsCallersStates.al` :757) read the log of their own table (`own_write_log`).
-    pub(crate) fn writes_noted_past_related_rows(&self) -> bool {
-        self.writes_chain(true)
-    }
-
-    fn writes_chain(&self, past_related_rows: bool) -> bool {
         let mut at = self.tx.commit_counter;
-        let mut rewrote_rows = false;
         for w in &self.tx.open.writes {
-            if w.before != at && !(rewrote_rows && w.before > at) {
+            if w.before != at {
                 return false;
             }
             at = match w.bulk {
                 Some(end) if w.kind == TxWriteKind::DeleteAll && end.entries == 0 => end.counter,
                 _ => w.after,
             };
-            rewrote_rows = past_related_rows && w.related_rows;
         }
-        at == self.store.change_counter() || (rewrote_rows && at < self.store.change_counter())
+        at == self.store.change_counter()
     }
 
     /// The open transaction began at a rollback of `Error('literal')` in a transaction that held no lock; `row` is the buffer's

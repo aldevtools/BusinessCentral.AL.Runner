@@ -2525,7 +2525,6 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
-        self.note_record_write_result(method, rec, &r);
         self.end_record_op_for_query_cache();
         r
     }
