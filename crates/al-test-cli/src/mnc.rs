@@ -1,7 +1,8 @@
 //! The must-not-compile corpus: `tests/must-not-compile/cases/NNNN-name.al` of the corpus repo.
 //! Each case is a small AL file the real AL compiler rejects. Its header records the diagnostics
 //! (`// @expect AL0161 | text`). The runtime has to refuse the case, and its first error code has to be
-//! the case's first expected code; the later expected codes are BC's follow-up diagnostics, reported as a note
+//! one of the case's expected codes (`FirstCodeRule`; the first `@expect` line once the corpus records BC's order,
+//! issue 10723); the other expected codes are BC's follow-up diagnostics, reported as a note
 //! (ADR-009 Amendment 1, owner decision of 2026-12-11; `CLAUDE.md` rule 6).
 //!
 //! The format is the corpus's `tests/must-not-compile/README.md`. A case is compiled alone, in a
@@ -149,9 +150,9 @@ fn read_case_file(cases: &Path, p: &Path) -> Result<Case, String> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verdict {
-    /// We reject the case and our first error code is the first expected code (ADR-009 Amendment 1).
+    /// We reject the case and our first error code is accepted by `FirstCodeRule` (ADR-009 Amendment 1).
     Match,
-    /// We accept the case, or our first error code is not the first expected one.
+    /// We accept the case, or our first error code is not accepted by `FirstCodeRule`.
     Mismatch(String),
     /// A code of the case is one the front end cannot decide (`alcodes::NOT_CHECKED`), or is not
     /// implemented yet. The reason says which.
@@ -173,6 +174,32 @@ pub struct Outcome {
 
 /// Compiles `case` alone and compares the AL diagnostics with the expected ones.
 pub fn run_case(case: &Case, bc_major: u16) -> Outcome {
+    run_case_with(case, bc_major, FIRST_CODE_RULE)
+}
+
+/// Which expected code our first error code has to be (ADR-009 Amendment 1). The one place to change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FirstCodeRule {
+    /// Our first error code is any one of the expected codes. The corpus checker compares the codes as a multiset, so
+    /// the order of the `@expect` lines is the case writer's, not BC's (62 of 286 multi-code cases are unsorted).
+    InExpectedSet,
+    /// Our first error code is the first `@expect` line. Valid once the corpus records BC's order (issue 10723).
+    FirstExpectedLine,
+}
+
+/// The rule in force: the set, until issue 10723's probe pins BC's order (owner decision via the supervisor, 2026-12-11).
+const FIRST_CODE_RULE: FirstCodeRule = FirstCodeRule::InExpectedSet;
+
+impl FirstCodeRule {
+    fn accepts(self, first_got: &Option<String>, expect: &[(String, String)]) -> bool {
+        match self {
+            Self::InExpectedSet => first_got.as_ref().is_some_and(|g| expect.iter().any(|(c, _)| c == g)),
+            Self::FirstExpectedLine => *first_got == expect.first().map(|(c, _)| c.clone()),
+        }
+    }
+}
+
+fn run_case_with(case: &Case, bc_major: u16, rule: FirstCodeRule) -> Outcome {
     let major = u32::from(bc_major);
     let mut out = Outcome {
         name: case.name.clone(),
@@ -196,11 +223,10 @@ pub fn run_case(case: &Case, bc_major: u16) -> Outcome {
     let mut got: Vec<(String, String)> = diags.iter().map(|d| (d.code.to_string(), d.message.clone())).collect();
     got.sort();
     out.got = got.clone();
-    let first_want = case.expect.first().map(|(c, _)| c.clone());
     let mut want = case.expect.clone();
     want.sort();
     let codes = |v: &[(String, String)]| v.iter().map(|(c, _)| c.clone()).collect::<Vec<_>>();
-    if first_got != first_want {
+    if !rule.accepts(&first_got, &case.expect) {
         // A code we cannot decide in general (AL0175 is reported only for Char - Text) makes the case "not
         // checked" when it was not found, even when another code of it is found: the verdict is about all of
         // the expected diagnostics.
@@ -489,46 +515,53 @@ mod tests {
         assert_eq!(o.text_notes.len(), 1, "{:?}", o.text_notes);
     }
 
-    /// Only the first error code decides (ADR-009 Amendment 1): later expected codes are follow-up diagnostics.
+    /// `FirstExpectedLine`: only the first error code decides, later expected codes are follow-up diagnostics
+    /// (ADR-009 Amendment 1).
     #[test]
-    fn the_first_error_code_decides_and_follow_up_codes_are_a_note() {
+    fn first_expected_line_rule_the_first_error_code_decides_and_follow_up_codes_are_a_note() {
         let src = "codeunit 50000 C { }\ncodeunit 50001 C { }";
         let dup = "// @expect AL0197 | t\n";
+        let run = |header: &str, src: &str| {
+            run_case_with(
+                &parse_case("x", &format!("{header}{src}")).unwrap(),
+                27,
+                FirstCodeRule::FirstExpectedLine,
+            )
+        };
         // The first code is ours: a follow-up code we do not report is a note.
-        let o = run_case(
-            &parse_case("x", &format!("{dup}// @expect AL0162 | follow-up\n{src}")).unwrap(),
-            27,
-        );
+        let o = run(&format!("{dup}// @expect AL0162 | follow-up\n"), src);
         assert_eq!(o.verdict, Verdict::Match, "{:?}", o.got);
         assert_eq!(o.text_notes.len(), 1, "{:?}", o.text_notes);
         // The follow-up code comes first: our first code is not it.
-        let o = run_case(
-            &parse_case("x", &format!("// @expect AL0162 | t\n{dup}{src}")).unwrap(),
-            27,
-        );
+        let o = run(&format!("// @expect AL0162 | t\n{dup}"), src);
         assert!(matches!(o.verdict, Verdict::Mismatch(_)), "{:?}", o.verdict);
         // A program we accept is a mismatch whatever the codes.
-        let o = run_case(
-            &parse_case("x", "// @expect AL0162 | t\ncodeunit 50000 C { }").unwrap(),
-            27,
-        );
-        assert!(matches!(o.verdict, Verdict::Mismatch(_)));
+        assert!(matches!(
+            run("// @expect AL0162 | t\n", "codeunit 50000 C { }").verdict,
+            Verdict::Mismatch(_)
+        ));
     }
 
-    /// The order of the expected lines decides which code is first (ADR-009 Amendment 1): a case whose codes we all
-    /// report is a mismatch when ours is not the first expected one. The corpus checker compares the codes as a
-    /// multiset, so the order of the lines is the case writer's (case 0024 lists AL0161 before AL0296, we report
-    /// AL0296 first). Red with the earlier "all expected codes found" shortcut: both orders matched.
+    /// Case 0024's source (BC 27): we report AL0161 and AL0296, AL0296 first. The corpus lists AL0161 first, but its
+    /// order is not measured (the checker compares a multiset; issue 10723), so the set rule matches both orders and
+    /// the first-line rule matches only the order that starts with our first code.
     #[test]
-    fn all_codes_reported_but_the_first_one_differs_is_a_mismatch() {
+    fn the_set_rule_matches_both_orders_of_cases_0023_and_0024() {
         let src = "codeunit 50000 C { procedure P(): Integer var R: Record \"Agent Troubleshoot Info Data\"; begin exit(R.Count()); end; }";
         let a = "// @expect AL0161 | t\n// @expect AL0296 | t\n";
         let b = "// @expect AL0296 | t\n// @expect AL0161 | t\n";
-        let ours = |h: &str| run_case(&parse_case("x", &format!("{h}{src}")).unwrap(), 27);
-        let (oa, ob) = (ours(a), ours(b));
-        assert_eq!(oa.got.len(), 2, "both codes reported: {:?}", oa.got);
-        let matches = [&oa, &ob].iter().filter(|o| o.verdict == Verdict::Match).count();
-        assert_eq!(matches, 1, "{:?} / {:?}", oa.verdict, ob.verdict);
+        let ours = |h: &str, rule| run_case_with(&parse_case("x", &format!("{h}{src}")).unwrap(), 27, rule);
+        for h in [a, b] {
+            let o = ours(h, FirstCodeRule::InExpectedSet);
+            assert_eq!(o.got.len(), 2, "both codes reported: {:?}", o.got);
+            assert_eq!(o.verdict, Verdict::Match, "{h}");
+            assert_eq!(
+                run_case(&parse_case("x", &format!("{h}{src}")).unwrap(), 27).verdict,
+                Verdict::Match
+            );
+        }
+        let first_line = [a, b].map(|h| ours(h, FirstCodeRule::FirstExpectedLine).verdict == Verdict::Match);
+        assert_eq!(first_line.iter().filter(|m| **m).count(), 1, "{first_line:?}");
     }
 
     /// `@depends` may name corpus apps (the cross-app fixtures: corpus CONTRIBUTING.md "Multi-app fixtures",
