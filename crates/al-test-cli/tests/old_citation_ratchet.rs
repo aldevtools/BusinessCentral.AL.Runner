@@ -55,7 +55,9 @@ fn raises(base: &BTreeMap<String, usize>, head: &BTreeMap<String, usize>) -> Vec
             None => out.push(format!(
                 "{area}: a new row in {TABLE} (cap {cap}); an area without a row holds no old citation."
             )),
-            Some(b) if cap > b => out.push(format!("{area}: the cap goes from {b} up to {cap}; a cap only goes down.")),
+            Some(b) if cap > b => out.push(format!(
+                "{area}: the cap goes from {b} up to {cap}; a cap only goes down."
+            )),
             Some(_) => {}
         }
     }
