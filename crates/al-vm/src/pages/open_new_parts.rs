@@ -175,7 +175,8 @@ impl Session {
     }
 
     /// `st` is a top-level List, Card, Document or ListPlus page with the cells' host code and part controls, over a table that
-    /// runs no code when a row is stored, that the test opened with OpenNew and did not make read-only.
+    /// runs no code when a row is stored and has no property but ALT Parent's, that the test opened with OpenNew and did not
+    /// make read-only.
     fn open_new_host(&self, st: &St) -> bool {
         let s = st.borrow();
         let object = s.object as usize;
@@ -194,13 +195,13 @@ impl Session {
             )
             && self.measured_part_controls(object)
             && self.has_source(st)
-            && self.source_table_runs_no_code(st)
+            && self.source_table_plain_runs_no_code(st)
     }
 
     /// The source table of `st` is as ALT Parent of the cells is when its new row is stored: no table trigger, no table
     /// extension, no subscriber (field triggers run only when a field is validated), and no property on the table or a stored
     /// field but DataClassification and Caption (so no AutoIncrement, InitValue or NotBlank field; FlowFields are not stored).
-    fn source_table_runs_no_code(&self, st: &St) -> bool {
+    fn source_table_plain_runs_no_code(&self, st: &St) -> bool {
         let table = self.page_rec(st).borrow().table as usize;
         // No field has this position, so every field trigger is allowed and every table trigger is not.
         if !self.table_runs_no_code_for(table, usize::MAX) {

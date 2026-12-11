@@ -813,6 +813,7 @@ codeunit 62647 "NB HM Table Tests"
     [Test]
     procedure InsCard_NewLastStays()
     var
+        Parent: Record "NB HM Ins Parent";
         Host: TestPage "NB HM Ins Card";
         Seen: Text;
     begin
@@ -820,10 +821,12 @@ codeunit 62647 "NB HM Table Tests"
         Data.Seed(3, 2);
         Data.SeedCodedParents();
         Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
     end;
 
@@ -864,6 +867,7 @@ codeunit 62647 "NB HM Table Tests"
     [Test]
     procedure ExtCard_NewLastStays()
     var
+        Parent: Record "NB HM Ext Parent";
         Host: TestPage "NB HM Ext Card";
         Seen: Text;
     begin
@@ -871,10 +875,12 @@ codeunit 62647 "NB HM Table Tests"
         Data.Seed(3, 2);
         Data.SeedCodedParents();
         Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
     end;
 
@@ -949,6 +955,7 @@ codeunit 62647 "NB HM Table Tests"
     [Test]
     procedure AutoIncCard_NewLastStays()
     var
+        Parent: Record "NB HM AutoInc Parent";
         Host: TestPage "NB HM AutoInc Card";
         Seen: Text;
     begin
@@ -956,16 +963,19 @@ codeunit 62647 "NB HM Table Tests"
         Data.Seed(3, 2);
         Data.SeedCodedParents();
         Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
     end;
 
     [Test]
     procedure InitVCard_NewLastStays()
     var
+        Parent: Record "NB HM InitV Parent";
         Host: TestPage "NB HM InitV Card";
         Seen: Text;
     begin
@@ -973,16 +983,19 @@ codeunit 62647 "NB HM Table Tests"
         Data.Seed(3, 2);
         Data.SeedCodedParents();
         Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
     end;
 
     [Test]
     procedure NotBlankCard_NewLastStays()
     var
+        Parent: Record "NB HM NotBlank Parent";
         Host: TestPage "NB HM NotBlank Card";
         Seen: Text;
     begin
@@ -990,10 +1003,12 @@ codeunit 62647 "NB HM Table Tests"
         Data.Seed(3, 2);
         Data.SeedCodedParents();
         Host.OpenNew();
-        Log.Take();
-        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen := Log.Take() + '|' + Host.ParentNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
         Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Host.Close();
+        Seen += '|' + Format(Parent.Count());
         Error('new %1', Seen);
     end;
 }

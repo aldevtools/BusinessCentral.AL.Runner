@@ -162,8 +162,8 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
-/// Whether every property of `props` is one of `allowed` (by name): the allow-list the pinned shapes check pages, tables and
-/// fields with (`temp_navigate_new.rs` `measured_table`, `open_new_parts.rs` `source_table_runs_no_code`).
+/// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
+/// or fields it covers with.
 pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
     props
         .iter()
