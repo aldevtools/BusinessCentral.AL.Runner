@@ -1,0 +1,4 @@
+# key	entry
+NB 5 Ask Tests::FirstInsertStatements	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:439 plain first)
+NB 5 Ask Tests::FirstInsertWithInsertTriggerAtLeastTwo	PINNED corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl (SkSqlBudget.al:439 gt first >= 2)
+NB 5 Ask Tests::FirstAutoIncrementInsertBothCounters	PINNED sum 11/5 corpus:"LT SZ Sql Budget"/TW_FindFirstOrInsert_Counts (SkSqlBudget.al:600); the split is ASSUMED sql-autoincrement-insert-cost
