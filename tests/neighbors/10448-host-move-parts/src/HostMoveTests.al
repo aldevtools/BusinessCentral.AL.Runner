@@ -95,7 +95,7 @@ codeunit 62640 "NB HM Tests"
         Host: TestPage "NB HM List Host";
         Seen: Text;
     begin
-        // FSP_List_NewDirtyFirst (cell 51)
+        // FSP_List_NewDirtyFirst (cell 51): not served, the List host's OpenNew keeps main's answer
         Data.Seed(3, 2);
         Host.OpenNew();
         Seen := Log.Take();

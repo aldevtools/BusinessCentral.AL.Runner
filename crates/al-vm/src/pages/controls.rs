@@ -201,12 +201,9 @@ impl Session {
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
     /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
-    /// `value` is the SetValue's, recorded with the control in `PageState::last_set_value` first.
-    fn activate_for_set_value(&mut self, st: &St, idx: usize, value: Option<&Value>) -> Result<(), Signal> {
+    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
-        // A store of the new row during the activation runs before the write (`open_new_parts.rs` `measured_write`).
-        st.borrow_mut().last_set_value = value.map(|v| (idx, v.clone()));
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
         if inserted_by_trigger {
             return Err(self.insert_of_trigger_inserted_row(st, idx, activated)?);
@@ -337,7 +334,7 @@ impl Session {
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
             self.reset_table_globals(&self.page_rec(st));
         }
-        self.activate_for_set_value(st, idx, args.first())?;
+        self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
         st.borrow_mut().refresh.cancel();
         let engine = self.engine();

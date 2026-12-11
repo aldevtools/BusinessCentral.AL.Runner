@@ -539,10 +539,6 @@ impl Session {
         st.borrow_mut().stay_answered = false;
         match self.open_new_answer(st, method.method())? {
             Some(OpenNewAnswer::No) => return Ok(Value::Boolean(false)),
-            Some(OpenNewAnswer::Yes) => {
-                st.borrow_mut().stay_answered = true;
-                return Ok(Value::Boolean(true));
-            }
             Some(OpenNewAnswer::HostMoves) => {
                 st.borrow_mut().stay_answered = true;
                 return self.test_page_op_inner(method, st, args);
