@@ -188,7 +188,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
 
 /// The lines of table `object`: its properties, each field (`field 2 "Line No.": Integer`), each key (`key "Batch Name",
 /// "Line No."`) and each routine (`trigger OnModify: ...`, `trigger "Name".OnValidate: ...`, `procedure X: ...`); an
-/// AutoIncrement field ends in ` AutoIncrement`, a field with properties in them (`{NotBlank=true; ...}`).
+/// AutoIncrement field ends in ` AutoIncrement`, a field with a TableRelation in its properties (`{NotBlank=true; ...}`).
 /// `None` for a table with an extension or a refusal, or a field with an initial value.
 pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
     let o = &program.objects[object];
@@ -206,17 +206,15 @@ pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Ca
             return None;
         }
         let auto = if f.auto_increment { " AutoIncrement" } else { "" };
-        // A field is written with its properties as written: a TableRelation (al-runner issue 8434), and any other, such
-        // as `NotBlank` (review of al-runner PR 10673, 2026-12-11). AutoIncrement and OptionMembers are written already
-        // (` AutoIncrement`, the type `Option Day,Week`).
-        let props: Vec<String> = f
-            .properties
-            .iter()
-            .filter(|(k, _)| !k.eq_ignore_ascii_case("autoincrement") && !k.eq_ignore_ascii_case("optionmembers"))
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
+        // A field with a TableRelation is written with its properties as written (al-runner issue 8434).
         let relation = f.relation || f.relation_table.is_some() || !f.relation_tables.is_empty();
-        let props = if relation || !props.is_empty() {
+        let props = if relation {
+            let props: Vec<String> = f
+                .properties
+                .iter()
+                .filter(|(k, _)| !k.eq_ignore_ascii_case("autoincrement"))
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect();
             format!(" {{{}}}", props.join("; "))
         } else {
             String::new()

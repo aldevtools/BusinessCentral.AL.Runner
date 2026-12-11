@@ -280,6 +280,7 @@ impl Session {
                 && names.line_is(&program.objects[part].name, "«P»")
                 && names.line_is(&program.objects[table].name, "«T»")
                 && table_is(&engine, table, &TABLE, &mut callees, &mut names)
+                && fields_declare_nothing(program, table)
                 && log_is(&engine, &callees, [object, part], &mut names)
         })
         .map(|(host, _, _, _)| host)
@@ -376,6 +377,19 @@ impl Session {
                 _ => None,
             })
     }
+}
+
+/// Whether no field of table `object` declares a property, as none of the probe's does (OpenFirstRowWhich.al:52-65):
+/// `pinned_body::table_lines` writes a field's properties only with a TableRelation, and one such as `NotBlank` changes what
+/// the table does (review of al-runner PR 10673, 2026-12-11).
+fn fields_declare_nothing(program: &ir::Program, object: usize) -> bool {
+    program.objects[object].table.as_ref().is_some_and(|t| {
+        // The platform's own fields (SystemId and the audit fields) every table has.
+        t.fields
+            .iter()
+            .filter(|f| f.id < 2_000_000_000)
+            .all(|f| f.properties.is_empty())
+    })
 }
 
 /// Whether page `object` declares exactly the page triggers `want` (lower-case names, sorted), with no extension trigger.
