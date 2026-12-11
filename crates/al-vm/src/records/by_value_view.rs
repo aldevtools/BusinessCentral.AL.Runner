@@ -963,9 +963,7 @@ impl Session {
         };
         match (call.dispatch, callee.kind) {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
-                if own_table
-                    && call.origin(index) == ArgOrigin::OwnLocal
-                    && self.own_table_view_measured(&source.borrow()) =>
+                if own_table && call.origin(index) == ArgOrigin::OwnLocal && self.own_table_view_measured(source) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
             }
@@ -1248,10 +1246,11 @@ impl Session {
     /// with a filter in group 4 (:884). Not measured, so the call keeps main's answer: a filter in group 1, 3, 5, 6 or
     /// 7 (no cell's caller sets one there; the copy reading every group empty says nothing of them) or on a FlowField,
     /// the caller in another group, a field sorted descending by SetAscending, marks with MarkedOnly off, MarkedOnly on
-    /// without marks, SetAutoCalcFields or ReadIsolation ([`plain_state`]), and a SetLoadFields, which the cells :758
-    /// and :779 cannot tell apart (the caller read the row fully first, and a plain caller's AreFieldsLoaded depends on
-    /// that, codeunit 73794).
-    fn own_table_view_measured(&self, s: &RecordState) -> bool {
+    /// without marks, SetAutoCalcFields or ReadIsolation ([`plain_state`]), and a SetLoadFields other than the one of
+    /// the cells :758 and :779: no filter, and a Get whose row a full read of the session served (the caller holds the row cache,
+    /// `Buffer::row_cache`; a plain caller's AreFieldsLoaded depends on that, codeunit 73794). `source` is the caller's record.
+    fn own_table_view_measured(&self, source: &Rec) -> bool {
+        let s = &*source.borrow();
         let fields = self.engine.program.objects[s.table as usize]
             .table
             .as_ref()
@@ -1263,7 +1262,12 @@ impl Session {
             && matches!(s.filter_group, 0 | 2)
             && s.field_descending == 0
             && s.marks.is_empty() != s.marked_only
-            && s.load.list.request().is_none()
+            && (s.load.list.request().is_none()
+                || (s.filters.is_empty()
+                    && s.load
+                        .buffer
+                        .as_ref()
+                        .is_some_and(|b| b.row_cache.held_by(source).is_some())))
             && plain_state(s)
     }
 
@@ -1383,6 +1387,16 @@ impl Session {
         if auto_calc_dropped {
             c.auto_calc.clear();
             c.auto_calc_dropped = true;
+        }
+        // A SetLoadFields and a Get of a row the session read fully before, handed to a procedure of the table
+        // (corpus record/filters/ByValueOwnTableViewFacts.al:758 and :779, `AreFieldsLoaded(Kind)=Yes` in the copy): the copy
+        // holds the row cache the caller's Get got.
+        if measured == Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
+            && let Some(b) = c.load.buffer.as_mut()
+            && b.row_cache.held_by(source).is_some()
+            && let Some((_, request)) = b.row_cache.0.take()
+        {
+            b.row_cache.0 = Some((Rc::downgrade(copy), request));
         }
         match s.unpinned_buffer {
             None if plain_view && no_filter && pinned_key && !load_dropped && !(unmeasured_report && load_pending) => {
