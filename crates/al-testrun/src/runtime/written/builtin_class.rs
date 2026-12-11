@@ -212,6 +212,7 @@ const NEUTRAL_RECORD: &[&str] = &[
     "SetFilter",
     "SetFilterFieldRefValue",
     "SetFilterText",
+    "SetFilterLabel",
     "SetFilterTyped",
     "SetFilterVariant",
     "SetLoadFields",

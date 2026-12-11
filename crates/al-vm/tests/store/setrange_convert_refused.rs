@@ -415,6 +415,58 @@ codeunit 50291 T
         exit(R.GetFilter(G));
     end;
 
+    procedure GuidRecFilterPaddedLabel(): Text
+    var R: Record SRC; L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', Locked = true;
+    begin
+        R.SetFilter(G, '<>%1', L);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairPadded(): Text
+    var R: Record SRC; T: Text; G1: Guid;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairLowerNoBraces(): Text
+    var R: Record SRC; T: Text; G1: Guid;
+    begin
+        T := '1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairXyVariable(): Text
+    var R: Record SRC; C: Code[50]; G1: Guid;
+    begin
+        C := 'XY';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, C);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterFourLetters(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := 'ABCD';
+        R.SetFilter(G, '%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidFieldRefFilterHex32Lower(): Text
+    var R: RecordRef; F: FieldRef; T: Text;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(7);
+        T := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
+        F.SetFilter('%1', T);
+        exit(F.GetFilter());
+    end;
+
     procedure GuidRecFilterNotEqualMeasured(): Text
     var R: Record SRC; T: Text;
     begin
@@ -738,6 +790,23 @@ fn a_padded_text_into_a_guid_field_runs_through_the_entry_of_corpus_pr_1985() {
         "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
     );
     assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
+}
+
+/// Corpus PR 1985 measures a Text, Code and literal source, not a Label or a padded text next to a Guid, not a Guid text without
+/// braces or in lower case in `%1|%2`, not a Text or Code variable of `XY` in `%1|%2`, not four letters (`ABC` is a cell of corpus PR 2022), not 32 lower-case
+/// hexadecimal characters in `FieldRef.SetFilter('%1')`: each refuses (review of PR 10374, rounds 1 to 3).
+#[test]
+fn a_source_or_value_no_cell_of_corpus_pr_1985_measures_is_refused() {
+    for routine in [
+        "GuidRecFilterPaddedLabel",
+        "GuidRecFilterPairPadded",
+        "GuidRecFilterPairLowerNoBraces",
+        "GuidRecFilterPairXyVariable",
+        "GuidRecFilterFourLetters",
+        "GuidFieldRefFilterHex32Lower",
+    ] {
+        refused(routine);
+    }
 }
 
 /// GuidFieldTextFilterMore.al (corpus PR 2022): one `FieldRef.Value()` of a Text or Code field, and a temporary record, in each

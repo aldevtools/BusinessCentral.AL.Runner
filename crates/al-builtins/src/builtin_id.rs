@@ -123,6 +123,7 @@ impl BuiltinId {
             ids::RECORD_SETFILTERVARIANT_1
             | ids::RECORD_SETFILTERTYPED_1
             | ids::RECORD_SETFILTERFIELDREFVALUE_1
+            | ids::RECORD_SETFILTERLABEL_1
             | ids::RECORD_SETFILTERTEXT_1 => ids::RECORD_SETFILTER_1,
             ids::SYSTEM_FORMATRECORDID_1 => ids::SYSTEM_FORMAT_1,
             ids::FIELDREF_VALUEINTEGER_1 => ids::FIELDREF_VALUE_1,

@@ -115,7 +115,9 @@ impl Lowerer<'_> {
             ("Record.SetFilter#1", 3..) => match self.values_written(&args[2..]) {
                 Written::Variant => Some("Record.SetFilterVariant#1"),
                 Written::FieldRefValue => Some("Record.SetFilterFieldRefValue#1"),
-                // One Text, Code or Label value is main's (corpus PR 2022); `Record.SetFilterTyped#1` takes every other typed value.
+                // One Text or Code value is main's (corpus PR 2022); a Label keeps its own id, since corpus PR 1985 measures no Label
+                // into a Guid field next to a padded text; `Record.SetFilterTyped#1` takes every other typed value.
+                _ if args.len() == 3 && matches!(self.ty_of(&args[2]), Ty::Label) => Some("Record.SetFilterLabel#1"),
                 _ if args.len() == 3 && self.is_text_value(&args[2]) => Some("Record.SetFilterText#1"),
                 Written::Typed => Some("Record.SetFilterTyped#1"),
                 _ => None,

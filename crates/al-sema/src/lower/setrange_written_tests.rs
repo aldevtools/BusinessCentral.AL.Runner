@@ -179,7 +179,7 @@ fn record_setfilter_with_typed_values_takes_its_id() {
     }
 }
 
-/// A Text, Code or Label value of `Record.SetRange` and `Record.SetFilter`, and one `FieldRef.Value()` of `Record.SetFilter`
+/// A Text, Code or Label value of `Record.SetRange`, a Text or Code value of `Record.SetFilter` (a Label has its own id), and one `FieldRef.Value()` of `Record.SetFilter`
 /// and `FieldRef.SetFilter` (al-runner issue 9656, corpus PR 2022: GuidFieldTextFilter.al, GuidFieldTextFilterMore.al).
 #[test]
 fn a_text_value_and_a_fieldref_value_take_their_ids() {
@@ -202,7 +202,7 @@ fn a_text_value_and_a_fieldref_value_take_their_ids() {
         (
             "L: Label 'x', Locked = true;",
             "Rec.SetFilter(D, '<>%1', L);",
-            "Record.SetFilterText#1",
+            "Record.SetFilterLabel#1",
         ),
         (
             "",

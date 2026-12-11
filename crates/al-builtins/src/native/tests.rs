@@ -239,6 +239,7 @@ fn every_registered_id_is_in_the_catalog() {
         "Record.SetFilterTyped#1",
         "Record.SetRangeText#1",
         "Record.SetFilterText#1",
+        "Record.SetFilterLabel#1",
         "Record.SetFilterFieldRefValue#1",
         "FieldRef.SetFilterFieldRefValue#1",
         "TestField.SetValueVariant#1",
