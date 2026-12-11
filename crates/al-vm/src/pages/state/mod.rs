@@ -812,6 +812,11 @@ pub struct PageState {
     pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
+    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
+    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
+    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
+    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
     pub empty_list_landing: Option<crate::pages::empty_part_rec::EmptyListLanding>,
@@ -1262,6 +1267,11 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
     /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
     pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
@@ -1445,6 +1455,8 @@ impl PageState {
         self.tree_call_end = None;
         self.tree_call_running = false;
         self.tree_gap = Default::default();
+        self.tree_call_kinds = Vec::new();
+        self.tree_calls_eventful = false;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();
