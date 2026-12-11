@@ -406,9 +406,7 @@ impl Session {
                 _ => false,
             };
             self.tx.open.locks.db_reads += 1;
-            if self.tx.open.locks.failed_insert_hook_get.is_some() {
-                self.note_failed_insert_hook_get(&t, &rec.borrow(), method, args);
-            }
+            self.note_failed_insert_hook_get(&t, rec, method, args);
             let locks = &mut self.tx.open.locks;
             match rec.borrow().read_isolation {
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
