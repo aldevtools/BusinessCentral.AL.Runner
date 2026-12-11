@@ -141,12 +141,18 @@ impl Session {
         self.report_start_gate(inst, schema, ReportStart::save(served))
     }
 
-    /// A SubstituteReport that replaced report id `asked` by `replacement`, for any static start (Run, RunModal, Execute, SaveAs,
-    /// the request page): refused when either report declares InherentPermissions or InherentEntitlements, in a session whose permissions
-    /// a test lowered. The probe (corpus PR 2075) has no subscriber, and which report BC checks first is not measured. Decided here,
-    /// before the replacement runs a trigger, and not through the Execute check of either report: that check lets a call of the
-    /// same object through (`permission_caller_object`).
+    /// A static SaveAs after a SubstituteReport that replaced report id `asked` by `replacement`: refused when either report declares
+    /// InherentPermissions or InherentEntitlements, in a session whose permissions a test lowered. A SaveAs resolves the original before
+    /// the substitution, so main refuses its property too; which report BC checks is not measured (corpus PR 2075 has no subscriber).
+    /// Decided before the replacement runs a trigger, and not through the Execute check of either report, which lets a call of the same
+    /// object through (`permission_caller_object`). Run, RunModal, Execute and the ID lookup do not come here: main keeps its answer.
+    /// With the runner's shadow permissions the refusal is a diagnostic and the run goes on, as for every other gate (`shadow_unit`).
     pub(super) fn substituted_start_admitted(&mut self, asked: i32, replacement: i32) -> Result<(), Signal> {
+        let r = self.substituted_start_decided(asked, replacement);
+        self.shadow_unit("substituted start", r)
+    }
+
+    fn substituted_start_decided(&self, asked: i32, replacement: i32) -> Result<(), Signal> {
         if self.permissions.is_none() {
             return Ok(());
         }
@@ -176,7 +182,7 @@ impl Session {
     /// - every start with an event subscriber on the call stack, and every start whose Execute verdict is not known (sets not fully
     ///   composed) refuses, whichever arm, before the verdict is read;
     /// - every other start refuses: another start form, another value of either property, a report outside the probe's
-    ///   shape, and every static start after a SubstituteReport when either the asked-for or the substituted report declares one (`substituted_start_admitted`).
+    ///   shape, and a static SaveAs after a SubstituteReport when either the asked-for or the substituted report declares one (`substituted_start_admitted`).
     fn report_start_gate(&mut self, inst: &Inst, schema: &Schema, start: ReportStart) -> Result<(), Signal> {
         if self.permissions.is_none() || !inst.borrow().born.0 {
             return Ok(());

@@ -682,22 +682,30 @@ codeunit 51772 "RX Z2" { Subtype = Test; TestPermissions = Disabled; [Test] proc
 codeunit 51773 "RX Z3" { Subtype = Test; TestPermissions = Disabled; [Test] procedure SelfSub_Run_TestCode() var Cell: Codeunit "RX Cell"; begin Cell.Lowered(4); end; }
 "#;
 
-/// A SubstituteReport that replaces a report which declares either property, or is replaced by one, refuses at the substitution for
-/// every static start, whoever calls (the test code, or a procedure of the original report's own variable, which the routine-call
-/// Execute shortcut would let through). The set grants Execute on the replacement only.
+/// A static SaveAs that a SubstituteReport redirects, from the test code or from a procedure of the original report's own variable
+/// (which the routine-call Execute shortcut would let through), is refused when either report declares a property. Run, RunModal and
+/// Execute keep main's answer: the plain replacement runs, and no refusal names the original. The set grants Execute on the
+/// replacement only.
 #[test]
-fn a_substituted_start_of_a_report_with_a_property_is_refused_for_every_caller() {
+fn a_substituted_saveas_of_a_report_with_a_property_is_refused_for_every_caller() {
     let rt = run_app(SELFSUB);
-    for (name, id) in [
-        ("SelfSub_Save_OwnProcedure", 51621),
-        ("SelfSub_Run_OwnProcedure", 51621),
-        ("SelfSub_Save_TestCode", 51621),
-        ("SelfSub_Run_TestCode", 51621),
-    ] {
-        let r = rt.results().iter().find(|r| r.test == name).expect("ran");
-        match &r.outcome {
-            Outcome::NotRun(why) => assert!(why.contains(&format!("id {id}")), "{name}: {why}"),
+    let outcome = |name: &str| {
+        rt.results()
+            .iter()
+            .find(|r| r.test == name)
+            .expect("ran")
+            .outcome
+            .clone()
+    };
+    for name in ["SelfSub_Save_OwnProcedure", "SelfSub_Save_TestCode"] {
+        match outcome(name) {
+            Outcome::NotRun(why) => assert!(why.contains("id 51621"), "{name}: {why}"),
             o => panic!("{name}: {o:?}"),
+        }
+    }
+    for name in ["SelfSub_Run_OwnProcedure", "SelfSub_Run_TestCode"] {
+        if let Outcome::NotRun(why) = outcome(name) {
+            assert!(!why.contains("id 51621"), "{name}: {why}");
         }
     }
 }

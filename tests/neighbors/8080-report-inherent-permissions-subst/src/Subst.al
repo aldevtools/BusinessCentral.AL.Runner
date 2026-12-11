@@ -1613,3 +1613,583 @@ codeunit 50907 "RSU Tests 77"
         Error(Cells.Observe('RSU D', 74));
     end;
 }
+
+// Substitution cells whose caller has no report variable (main accepts the codeunit): GetSubstituteReportId and Run, RunModal and
+// Execute by id, the property on the original only, the replacement only, or neither. A replacement logs and quits in OnInitReport.
+report 50908 "RSU IdOrigX"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('origX init');
+    end;
+}
+
+report 50909 "RSU IdReplPlain"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('replPlain init');
+        CurrReport.Quit();
+    end;
+}
+
+report 50910 "RSU IdOrigPlain"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('origPlain init');
+    end;
+}
+
+report 50911 "RSU IdReplX"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+    InherentPermissions = X;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('replX init');
+        CurrReport.Quit();
+    end;
+}
+
+report 50912 "RSU IdOrigNone"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('origNone init');
+    end;
+}
+
+report 50913 "RSU IdReplNone"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = L;
+
+    dataset
+    {
+        dataitem(Row; "RSU Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(L)
+        {
+            Type = RDLC;
+            LayoutFile = './src/RsuLayout.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Obs: Codeunit "RSU Obs";
+    begin
+        Obs.Add('replNone init');
+        CurrReport.Quit();
+    end;
+}
+
+codeunit 50914 "RSU Id Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    begin
+        if ReportId = Report::"RSU IdOrigX" then
+            NewReportId := Report::"RSU IdReplPlain";
+        if ReportId = Report::"RSU IdOrigPlain" then
+            NewReportId := Report::"RSU IdReplX";
+        if ReportId = Report::"RSU IdOrigNone" then
+            NewReportId := Report::"RSU IdReplNone";
+    end;
+}
+
+permissionset 50916 "RSU I"
+{
+    Assignable = true;
+    Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X, report "RSU IdReplPlain" = X, report "RSU IdReplNone" = X;
+}
+
+permissionset 50917 "RSU J"
+{
+    Assignable = true;
+    Permissions = tabledata "RSU Row" = RIMD, tabledata "RSU Log" = RIMD, codeunit * = X, report * = X;
+}
+
+codeunit 50915 "RSU Id Cells"
+{
+    var
+        Lower: Codeunit "RSU Lower";
+
+    // Which: 1 original with the property on it only, 2 replacement only, 3 neither. Role '' leaves the session unlowered.
+    procedure Observe(Role: Code[20]; Which: Integer; Start: Integer): Text
+    var
+        Seeded: Record "RSU Row";
+        Obs: Codeunit "RSU Obs";
+        ErrorText: Text;
+        ErrorCode: Text;
+        Id: Integer;
+    begin
+        Seeded.DeleteAll();
+        Seeded.Id := 1;
+        Seeded.Insert();
+        Commit();
+        Obs.Reset();
+        Obs.SetQuit(true);
+        case Which of
+            1:
+                Id := Report::"RSU IdOrigX";
+            2:
+                Id := Report::"RSU IdOrigPlain";
+            3:
+                Id := Report::"RSU IdOrigNone";
+        end;
+        if Role <> '' then
+            Lower.SetExact(Role);
+        asserterror Op(Start, Id);
+        ErrorText := GetLastErrorText();
+        ErrorCode := GetLastErrorCode();
+        if Role <> '' then
+            Lower.Restore();
+        ClearLastError();
+        exit(ErrorText + '|' + ErrorCode + '|triggers=' + Obs.Triggers());
+    end;
+
+    local procedure Op(Start: Integer; Id: Integer)
+    var
+        Answer: Integer;
+    begin
+        case Start of
+            0:
+                begin
+                    Answer := Report.GetSubstituteReportId(Id);
+                    Error('id=%1', Answer);
+                end;
+            1:
+                Report.Run(Id);
+            2:
+                Report.RunModal(Id);
+            3:
+                Report.Execute(Id, '');
+        end;
+        Commit();
+        Error('RSU ran');
+    end;
+}
+
+codeunit 50918 "RSU Id Tests 50918"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetSubstituteId_PropOnOriginal_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 1, 0));
+    end;
+
+    [Test]
+    procedure GetSubstituteId_PropOnReplacement_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 2, 0));
+    end;
+
+    [Test]
+    procedure GetSubstituteId_NoProp_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 3, 0));
+    end;
+}
+
+codeunit 50919 "RSU Id Tests 50919"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetSubstituteId_PropOnOriginal_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 1, 0));
+    end;
+
+    [Test]
+    procedure GetSubstituteId_PropOnReplacement_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 2, 0));
+    end;
+
+    [Test]
+    procedure GetSubstituteId_NoProp_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 3, 0));
+    end;
+}
+
+codeunit 50949 "RSU Id Tests 50949"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnOriginal_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 1, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnOriginal_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 1, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnOriginal_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 1, 3));
+    end;
+}
+
+codeunit 50956 "RSU Id Tests 50956"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnOriginal_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 1, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnOriginal_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 1, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnOriginal_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 1, 3));
+    end;
+}
+
+codeunit 50957 "RSU Id Tests 50957"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnOriginal_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 1, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnOriginal_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 1, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnOriginal_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 1, 3));
+    end;
+}
+
+codeunit 50958 "RSU Id Tests 50958"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnReplacement_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 2, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnReplacement_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 2, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnReplacement_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 2, 3));
+    end;
+}
+
+codeunit 50992 "RSU Id Tests 50992"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnReplacement_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 2, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnReplacement_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 2, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnReplacement_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 2, 3));
+    end;
+}
+
+codeunit 50993 "RSU Id Tests 50993"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_PropOnReplacement_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 2, 1));
+    end;
+
+    [Test]
+    procedure RunModal_PropOnReplacement_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 2, 2));
+    end;
+
+    [Test]
+    procedure Execute_PropOnReplacement_Unlowered()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('', 2, 3));
+    end;
+}
+
+codeunit 50994 "RSU Id Tests 50994"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_NoProp_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 3, 1));
+    end;
+
+    [Test]
+    procedure RunModal_NoProp_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 3, 2));
+    end;
+
+    [Test]
+    procedure Execute_NoProp_ReplGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU I', 3, 3));
+    end;
+}
+
+codeunit 50995 "RSU Id Tests 50995"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run_NoProp_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 3, 1));
+    end;
+
+    [Test]
+    procedure RunModal_NoProp_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 3, 2));
+    end;
+
+    [Test]
+    procedure Execute_NoProp_AllReportsGranted()
+    var
+        Cells: Codeunit "RSU Id Cells";
+    begin
+        Error(Cells.Observe('RSU J', 3, 3));
+    end;
+}

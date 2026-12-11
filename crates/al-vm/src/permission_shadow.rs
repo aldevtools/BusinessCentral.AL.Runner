@@ -75,7 +75,7 @@ impl Session {
         }
     }
 
-    fn shadow_unit(&self, site: &str, r: Result<(), Signal>) -> Result<(), Signal> {
+    pub(crate) fn shadow_unit(&self, site: &str, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
             Err(e) if self.shadow_active => {
                 self.shadow_signal(site, &e);

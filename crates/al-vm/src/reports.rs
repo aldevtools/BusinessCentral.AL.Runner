@@ -2639,7 +2639,7 @@ impl Session {
         let report_id = self.object_id_of(schema.object as u32)? as i32;
         match self.raise_substitute(report_id, 4, request_page_xml)? {
             n if n == -1 || n == report_id => Ok(None),
-            n => Ok(Some(n)),
+            n => self.substituted_start_admitted(report_id, n).map(|()| Some(n)),
         }
     }
 
@@ -2688,7 +2688,11 @@ impl Session {
             return Ok(None);
         }
         let new = self.raise_substitute(*n, run_mode, Value::Text(xml.to_string().into()))?;
-        Ok((new != -1 && new != *n).then_some(Value::Integer(new)))
+        let replaced = new != -1 && new != *n;
+        if replaced && run_mode == 4 {
+            self.substituted_start_admitted(*n, new)?;
+        }
+        Ok(replaced.then_some(Value::Integer(new)))
     }
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
@@ -2722,9 +2726,7 @@ impl Session {
         };
         self.raise(&call, &mut args)?;
         match args[4] {
-            Value::Integer(n) if n == -1 || n == report_id => Ok(n),
-            // Every substitution, whichever start raised it, is admitted before the replacement runs a trigger.
-            Value::Integer(n) => self.substituted_start_admitted(report_id, n).map(|()| n),
+            Value::Integer(n) => Ok(n),
             ref other => unsupported(format!("SubstituteReport set NewReportId to {}", other.describe())),
         }
     }

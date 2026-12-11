@@ -20,10 +20,16 @@ RSU Tests 65::Run_SelfLog_SameReportCaller_Incomplete	REFUSED the test runner co
 RSU Tests 66::Run_SelfQuit_TestCodeCaller_Incomplete	REFUSED the test runner codeunit 130450
 RSU Tests 67::Run_SelfLog_TestCodeCaller_Incomplete	REFUSED the test runner codeunit 130450
 RSU Tests 70::Run_SubSaveOwnProcedure_ReplacementGranted	REFUSED the test runner codeunit 130450
-RSU Tests 71::Run_SubRunOwnProcedure_ReplacementGranted	REFUSED the test runner codeunit 130450
 RSU Tests 72::Run_SubSaveTestCode_ReplacementGranted	REFUSED the test runner codeunit 130450
-RSU Tests 73::Run_SubRunTestCode_ReplacementGranted	REFUSED the test runner codeunit 130450
 RSU Tests 74::Run_SubSaveOwnProcedure_NothingGranted	REFUSED the test runner codeunit 130450
-RSU Tests 75::Run_SubRunOwnProcedure_NothingGranted	REFUSED the test runner codeunit 130450
 RSU Tests 76::Run_SubSaveTestCode_NothingGranted	REFUSED the test runner codeunit 130450
-RSU Tests 77::Run_SubRunTestCode_NothingGranted	REFUSED the test runner codeunit 130450
+RSU Id Tests 50992::Execute_PropOnReplacement_AllReportsGranted	ASSUMED error-text-procedure-result (a replacement that declares the property under a set granting Execute on every report runs and logs; main leaves the session lowered after an earlier refusal; the replacement answers its own start)
+RSU Id Tests 50992::RunModal_PropOnReplacement_AllReportsGranted	ASSUMED error-text-procedure-result (a replacement that declares the property under a set granting Execute on every report runs and logs; main leaves the session lowered after an earlier refusal; the replacement answers its own start)
+RSU Id Tests 50992::Run_PropOnReplacement_AllReportsGranted	ASSUMED error-text-procedure-result (a replacement that declares the property under a set granting Execute on every report runs and logs; main leaves the session lowered after an earlier refusal; the replacement answers its own start)
+RSU Id Tests 50993::Execute_PropOnReplacement_Unlowered	ASSUMED error-text-procedure-result (a replacement that declares the property, started unlowered, runs and its OnInitReport logs; main refuses the report property; the replacement answers its own start, as main selects the replacement before any schema)
+RSU Id Tests 50993::RunModal_PropOnReplacement_Unlowered	ASSUMED error-text-procedure-result (a replacement that declares the property, started unlowered, runs and its OnInitReport logs; main refuses the report property; the replacement answers its own start, as main selects the replacement before any schema)
+RSU Id Tests 50993::Run_PropOnReplacement_Unlowered	ASSUMED error-text-procedure-result (a replacement that declares the property, started unlowered, runs and its OnInitReport logs; main refuses the report property; the replacement answers its own start, as main selects the replacement before any schema)
+RSU Tests 71::Run_SubRunOwnProcedure_ReplacementGranted	ASSUMED error-text-procedure-result (Run after a SubstituteReport keeps main answer on the replacement: the plain replacement runs and its OnInitReport logs, or its own Execute denial; main refuses the codeunit for its report global)
+RSU Tests 73::Run_SubRunTestCode_ReplacementGranted	ASSUMED error-text-procedure-result (Run after a SubstituteReport keeps main answer on the replacement: the plain replacement runs and its OnInitReport logs, or its own Execute denial; main refuses the codeunit for its report global)
+RSU Tests 75::Run_SubRunOwnProcedure_NothingGranted	ASSUMED error-text-procedure-result (Run after a SubstituteReport keeps main answer on the replacement: the plain replacement runs and its OnInitReport logs, or its own Execute denial; main refuses the codeunit for its report global)
+RSU Tests 77::Run_SubRunTestCode_NothingGranted	ASSUMED error-text-procedure-result (Run after a SubstituteReport keeps main answer on the replacement: the plain replacement runs and its OnInitReport logs, or its own Execute denial; main refuses the codeunit for its report global)
