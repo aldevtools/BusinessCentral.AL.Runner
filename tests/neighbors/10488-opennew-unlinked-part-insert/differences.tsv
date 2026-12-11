@@ -164,3 +164,11 @@ NB NUT NoSourceSiblingBounds::ElevenFieldSibling_LinesVisible	ASSUMED new-host-u
 # mix Text, Integer, Boolean and Date. The head inserts where BC does; main does not insert.
 NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesFirst	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Lines_Mixes)
 NB NUT NoSourceSiblingCombos::ThreeTenFieldSiblings_LinesLast	ASSUMED new-host-unlinked-part-read (corpus PR 2162: Multi_MixTenLines_Mixes_Lines)
+
+# Beside the line part, a part without a SourceTable of a kind corpus PR 2162 does not measure (an Option field, no field, a
+# page trigger, a ListPart with a field): the line part's first Visible() refuses. Main does not insert; each test expects
+# the insert BC shows beside every measured kind, so main fails them too.
+NB NUT NoSourceSiblingKinds::OptionSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::NoFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::TriggerSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)
+NB NUT NoSourceSiblingKinds::ListPartFieldSibling_LinesVisible	REFUSED Visible() of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record, on pages other than the measured ones (not pinned)

@@ -5594,3 +5594,210 @@ codeunit 79789 "NB NUT NoSourceSiblingCombos"
         P.Close();
     end;
 }
+
+page 79790 "NB NU NoSource Option Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Kind; KindValue) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        KindValue: Option First,Second;
+}
+
+page 79791 "NB NU NoSource Bare Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+}
+
+page 79792 "NB NU NoSource Trigger Part"
+{
+    PageType = CardPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Info; InfoText) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        InfoText := '';
+    end;
+
+    var
+        InfoText: Text[30];
+}
+
+page 79793 "NB NU NoSource Field ListPart"
+{
+    PageType = ListPart;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Info; InfoText) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        InfoText: Text[30];
+}
+
+page 79794 "NB NU NoSource Opt ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Other; "NB NU NoSource Option Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79795 "NB NU NoSource Bare ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Other; "NB NU NoSource Bare Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79796 "NB NU NoSource Trg ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Other; "NB NU NoSource Trigger Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79797 "NB NU NoSource LPF ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB NU Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB NU Lines") { ApplicationArea = All; }
+            part(Other; "NB NU NoSource Field ListPart") { ApplicationArea = All; }
+        }
+    }
+}
+
+// The line part's first Visible() beside a part without a SourceTable of a kind corpus PR 2162 does not measure: a
+// CardPart with an Option field, a CardPart with no field, a CardPart with a page trigger, a ListPart with a field. The call
+// refuses. Each test expects the insert BC shows beside every measured kind (NewHostNoSourcePartSiblings.al Multi_*), the
+// same expectation as the other refused neighbors; no cell measures these kinds.
+codeunit 79798 "NB NUT NoSourceSiblingKinds"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "NB NU Library";
+
+    [Test]
+    procedure OptionSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Opt ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+
+    [Test]
+    procedure NoFieldSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Bare ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+
+    [Test]
+    procedure TriggerSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource Trg ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+
+    [Test]
+    procedure ListPartFieldSibling_LinesVisible()
+    var
+        P: TestPage "NB NU NoSource LPF ListPlus";
+    begin
+        Lib.Initialize();
+        P.OpenNew();
+        P.Lines.Visible();
+        Lib.CheckInserted();
+        P.Close();
+    end;
+}
