@@ -1,0 +1,8 @@
+# key	entry
+RPX Tests::IsMatch_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
+RPX Tests::IsMatch_InvalidPattern_TryFunction	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
+RPX Tests::IsMatch_InvalidPattern_Uncaught	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
+RPX Tests::Replace_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, open)
+RPX Direct Tests::Ctor_OneArgument_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, Ctor_Regex_InvalidPattern)
+RPX Direct Tests::Ctor_OneArgument_InvalidPattern_TryFunction	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057; TryFunction boundary from Regex_InvalidPattern_TryFunctionAndCodeunitRun)
+RPX Direct Tests::Ctor_ThreeArguments_InvalidPattern_AssertError	ASSUMED dotnet-regex-parse-exception (corpus pull request 2057, through System Application)

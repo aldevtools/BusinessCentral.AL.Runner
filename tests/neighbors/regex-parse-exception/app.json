@@ -1,0 +1,11 @@
+{
+  "id": "5c1e2f3a-7b4d-4e6f-8a9b-0c1d2e3f4a50",
+  "name": "Neighbors Regex parse exception",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 50820, "to": 50829 }],
+  "dependencies": [{ "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f", "name": "System Application", "publisher": "Microsoft", "version": "27.0.0.0" }]
+}

@@ -162,6 +162,27 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
+/// or fields it covers with.
+pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
+    props
+        .iter()
+        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
+}
+
+/// `test_calls_but_reads` without the opens (OpenView, OpenEdit) and `Host.Filter`, which is noted as a call of its own before
+/// the SetFilter on it: the host's moves and changes as `first_last_stays.rs` and `host_moves_quiet_parts.rs` read them.
+pub(super) fn test_moves(s: &PageState) -> Option<Vec<TestCall>> {
+    let mut calls = test_calls_but_reads(s)?;
+    calls.retain(|c| {
+        !matches!(
+            c,
+            TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Filter)
+        )
+    });
+    Some(calls)
+}
+
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
 /// the pages asked may declare nothing outside it.
 pub(super) struct PinnedPart<'a> {

@@ -912,7 +912,13 @@ impl Session {
             // same log for every page type there); for another page type it is not pinned and stays as it was.
             st.borrow_mut().cursor = Cursor::Row;
             self.populate_expressions(st)?;
-            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) {
+            // A ConfirmationDialog the test opened with OpenView or OpenNew runs none either (corpus PR 2041,
+            // corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and _OpenNew_EventLog: the log has no OnAfterGetRecord).
+            let confirm = self.no_source_confirm_shape(st);
+            if confirm && self.declares(st, "onaftergetrecord") {
+                super::super::no_source_events::mark_no_source_confirm();
+            }
+            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
