@@ -343,6 +343,12 @@ impl Session {
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let mut r = root.borrow_mut();
+        if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
+            r.tree_calls_eventful = true;
+        }
+        if part.is_none() && !r.tree_call_kinds.contains(&call) {
+            r.tree_call_kinds.push(call);
+        }
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             let inserts_only = r
                 .tree_call_end
@@ -377,6 +383,9 @@ impl Session {
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
+        if result.is_err() || matches!(result, Ok(Value::Boolean(false))) {
+            r.tree_calls_eventful = true;
+        }
         if result.is_err()
             && let Some(last) = r.tree_calls.last_mut()
         {
@@ -570,6 +579,14 @@ impl Session {
     pub(super) fn test_calls(st: &St) -> Option<Vec<TestCall>> {
         let s = st.borrow();
         (!s.test_calls_overflow).then(|| s.test_calls.clone())
+    }
+
+    /// Whether every call the test client made on `st` since it opened is one of `kinds`, made on the page itself, answered
+    /// Yes or nothing (the running one is not ended yet), with no write by the test between two calls. Unlike `tree_calls` it
+    /// holds for any number of calls: a count of calls is no shape (CLAUDE.md rule 3).
+    pub(super) fn test_calls_since_open_only(st: &St, kinds: &[TestCall]) -> bool {
+        let s = st.borrow();
+        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_kinds.iter().all(|c| kinds.contains(c))
     }
 
     /// The calls the test made on the top-level page `st` since it opened, the running one last, when every call before the
