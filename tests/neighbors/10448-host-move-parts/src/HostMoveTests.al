@@ -198,6 +198,82 @@ codeunit 62640 "NB HM Tests"
     end;
 
     [Test]
+    procedure Wks_TwoRowsLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 (three rows) on 2 rows.
+        Data.Seed(2, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure Wks_TenRowsLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 (three rows) on 10 rows.
+        Data.Seed(10, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure Wks_NineteenRowsLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 (three rows) on 19 rows.
+        Data.Seed(19, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Error('last %1', Seen);
+    end;
+
+    [Test]
+    procedure List_GoToKeyThenFirstThenRow3()
+    var
+        Host: TestPage "NB HM List Host";
+    begin
+        // Cell 10 with the second GoToKey onto row 3, not the next row.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Host.GoToKey(1);
+        Host.First();
+        Log.Take();
+        Host.GoToKey(3);
+        Error('gotokey %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Card_FilterToRow3()
+    var
+        Host: TestPage "NB HM Card Host";
+    begin
+        // Cell 13 with the filter leaving row 3, not the next row.
+        Data.Seed(3, 2);
+        Host.OpenView();
+        Log.Take();
+        Host.Filter.SetFilter("Entry No.", '3');
+        Error('filter %1|%2', Log.Take(), Host.ParentNo.Value);
+    end;
+
+    [Test]
     procedure WksRoRows_ViewLast()
     var
         Host: TestPage "NB HM Wks RO Rows Host";
@@ -869,6 +945,57 @@ codeunit 62647 "NB HM Table Tests"
         Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
         Error('new %1', Seen);
     end;
+
+    [Test]
+    procedure AutoIncCard_NewLastStays()
+    var
+        Host: TestPage "NB HM AutoInc Card";
+        Seen: Text;
+    begin
+        // Cell 39 over a table with an AutoIncrement key.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure InitVCard_NewLastStays()
+    var
+        Host: TestPage "NB HM InitV Card";
+        Seen: Text;
+    begin
+        // Cell 39 over a table with an InitValue on a shown field.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
+
+    [Test]
+    procedure NotBlankCard_NewLastStays()
+    var
+        Host: TestPage "NB HM NotBlank Card";
+        Seen: Text;
+    begin
+        // Cell 39 over a table with a NotBlank key.
+        Data.Seed(3, 2);
+        Data.SeedCodedParents();
+        Host.OpenNew();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take() + '|' + Host.Linked.RowNo.Value;
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take() + '|' + Host.ParentNo.Value;
+        Error('new %1', Seen);
+    end;
 }
 
 // Main and head panic on the first-call GoToKey here too ("page with a source table"); a codeunit of its own.
@@ -894,5 +1021,32 @@ codeunit 62648 "NB HM Panic Tests 3"
         Seen := Format(Host.GoToKey(3)) + '|' + Log.Take();
         Seen += '|' + Format(Host.Previous()) + '|' + Log.Take();
         Error('moves %1', Seen);
+    end;
+}
+
+// Twenty rows is exactly one window, which main refuses; a codeunit of its own so the refusal flags no other test.
+codeunit 62655 "NB HM Window Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB HM Log";
+        Data: Codeunit "NB HM Data";
+
+    [Test]
+    procedure Wks_TwentyRowsLast()
+    var
+        Host: TestPage "NB HM Wks Host";
+        Seen: Text;
+    begin
+        // Cell 32 (three rows) on 20 rows.
+        Data.Seed(20, 2);
+        Host.OpenView();
+        Log.Take();
+        Seen := Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.Last()) + '|' + Log.Take();
+        Seen += '|' + Format(Host.First()) + '|' + Log.Take();
+        Error('last %1', Seen);
     end;
 }

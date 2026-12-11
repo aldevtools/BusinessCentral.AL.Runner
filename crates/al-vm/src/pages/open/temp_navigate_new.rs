@@ -9,6 +9,7 @@
 //! `controls.rs`).
 
 use super::*;
+use crate::pages::pinned_shape::props_in;
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
 
@@ -353,13 +354,6 @@ fn measured_table(program: &ir::Program, object: usize) -> bool {
                 )
         })
         && !o.routines.iter().any(|r| r.is_trigger)
-}
-
-/// Whether every property of `props` is one of `allowed` (by name).
-fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
-    props
-        .iter()
-        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
 }
 
 /// The statements of a body without the position marks.

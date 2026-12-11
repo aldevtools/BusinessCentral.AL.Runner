@@ -162,6 +162,14 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether every property of `props` is one of `allowed` (by name): the allow-list the pinned shapes check pages, tables and
+/// fields with (`temp_navigate_new.rs` `measured_table`, `open_new_parts.rs` `source_table_runs_no_code`).
+pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
+    props
+        .iter()
+        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
+}
+
 /// The test made no call on `s` but reads (and kept every call it made).
 pub(super) fn test_calls_only_reads(s: &PageState) -> bool {
     test_calls_but_reads(s).is_some_and(|c| c.is_empty())

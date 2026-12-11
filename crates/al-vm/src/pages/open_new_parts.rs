@@ -197,12 +197,25 @@ impl Session {
             && self.source_table_runs_no_code(st)
     }
 
-    /// The source table of `st` runs no code when its new row is stored: no table trigger, no table extension, no subscriber
-    /// (field triggers run only when a field is validated), as ALT Parent of the cells has none.
+    /// The source table of `st` is as ALT Parent of the cells is when its new row is stored: no table trigger, no table
+    /// extension, no subscriber (field triggers run only when a field is validated), and no property on the table or a stored
+    /// field but DataClassification and Caption (so no AutoIncrement, InitValue or NotBlank field; FlowFields are not stored).
     fn source_table_runs_no_code(&self, st: &St) -> bool {
         let table = self.page_rec(st).borrow().table as usize;
         // No field has this position, so every field trigger is allowed and every table trigger is not.
-        self.table_runs_no_code_for(table, usize::MAX)
+        if !self.table_runs_no_code_for(table, usize::MAX) {
+            return false;
+        }
+        let engine = self.engine();
+        let object = &engine.program.objects[table];
+        let plain =
+            |props: &[(String, String)]| super::pinned_shape::props_in(props, &["DataClassification", "Caption"]);
+        plain(&object.properties)
+            && object.table.as_ref().is_some_and(|t| {
+                t.fields
+                    .iter()
+                    .all(|f| !f.stored || (!f.auto_increment && plain(&f.properties)))
+            })
     }
 
     /// The new row the measured OpenNew host `st` (`open_new_host`) started is stored at the point the cells store it: only

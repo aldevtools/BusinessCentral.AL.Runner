@@ -95,9 +95,10 @@ impl Session {
             // FSP_List_GoToKeyFirst, FSP_Card_GoToKeyFirst `gotokey1 log`: the host's first call, from its first row.
             first_call.then_some(QuietParts::None)
         } else {
-            // `gotokey2 log`: after GoToKey and First, from row 1 to row 2, `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the
-            // order of a Next. A first-call GoToKey onto another row is not measured.
-            (after_go_to_key_first && self.old_row_before_new(st, before)?)
+            // `gotokey2 log`: after GoToKey and First, from row 1 to row 2, the first two rows of the view,
+            // `L.AGR21;L.AGR22;L.AGR21;L.AGR21;L.AGCR21;`, the order of a Next. A first-call GoToKey onto another row, and one
+            // onto a row further on, are not measured.
+            (after_go_to_key_first && self.first_two_rows_are(st, false, before, &now)?)
                 .then_some(QuietParts::Linked { backward: false })
         };
         if answer.is_some() {
@@ -128,11 +129,13 @@ impl Session {
         if !self.quiet_parts_shape(st)? {
             return Ok(None);
         }
+        let now = self.row_key(&self.page_rec(st))?;
+        // The cells' rows: from row 1 to row 2 and back, the first two rows of the view without its filters.
         let measured = match backward {
             false => {
                 !self.gate_read(|s| s.view_holds(st, before))?
-                    && self.old_row_before_new(st, before)?
                     && self.gate_read(|s| s.view_row_count(st))? == 1
+                    && self.first_two_rows_are(st, true, before, &now)?
             }
             true => {
                 let cleared = {
@@ -140,8 +143,7 @@ impl Session {
                     let r = rec.borrow();
                     r.filters.is_empty() && !r.marked_only
                 };
-                let now = self.row_key(&self.page_rec(st))?;
-                cleared && al_builtins::filter::key_cmp(&now, before) == std::cmp::Ordering::Less
+                cleared && self.first_two_rows_are(st, false, &now, before)?
             }
         };
         if !measured {
@@ -346,8 +348,7 @@ impl Session {
 
     /// Before the test's call `call` on `st`: the measured Worksheet opened with OpenView (`worksheet_view_new_line`) gets its
     /// new line for the calls the cells measure with it, and only for them, as BC offers it there: a Last as the first call
-    /// that moves off the first of several rows passes through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`, cell
-    /// 32), and the Next from its only row after one First and one Last goes onto it (FSP_Wks_SingleRow `next ok` Yes, cell
+    /// on a view of three rows passes through it (FSP_Wks_LastStays `last log` `H.AGCR0;H.AGR3;...`, cell 32), and the Next from its only row after one First and one Last goes onto it (FSP_Wks_SingleRow `next ok` Yes, cell
     /// 35). Every other call runs as on main, without the line. Returns whether the line was lent (`end_view_line_step`).
     pub(super) fn lend_view_line(&mut self, st: &St, call: Option<TestCall>) -> Result<bool, Signal> {
         if call.is_none() || st.borrow().new_line || !self.worksheet_view_new_line(st) {
@@ -369,9 +370,9 @@ impl Session {
             return Ok(false);
         }
         let rows = self.gate_read(|s| s.view_row_count(st))? as usize;
-        // Three rows (cell 32) and one row (cell 35), within one window of rows.
+        // Three rows (cell 32) and one row (cell 35); other row counts are not measured.
         let lend = match moves.as_deref() {
-            Some([Page(Last)]) => (2..Self::WINDOW).contains(&rows),
+            Some([Page(Last)]) => rows == 3,
             _ => rows == 1,
         };
         if lend {
@@ -532,6 +533,26 @@ impl Session {
         r
     }
 
+    /// The first two rows of the view `st` shows (`unfiltered`: without its filters) are `first` and `second` (their keys).
+    /// The cells move between rows 1 and 2.
+    fn first_two_rows_are(
+        &mut self,
+        st: &St,
+        unfiltered: bool,
+        first: &[Value],
+        second: &[Value],
+    ) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        if unfiltered {
+            probe.borrow_mut().filters.clear();
+        }
+        let positions = self.table(&rec)?.keys[0].clone();
+        let rows = self.gate_read(|s| s.view_rows(&probe, 2))?;
+        let key = |r: &Vec<Value>| positions.iter().map(|&p| r[p].clone()).collect::<Vec<Value>>();
+        Ok(matches!(rows.as_slice(), [a, b] if Self::same_key(&key(a), first) && Self::same_key(&key(b), second)))
+    }
+
     /// The stored row `key` passes the filters of the view `st` shows now.
     fn view_holds(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -545,15 +566,6 @@ impl Session {
         let row = probe.borrow().fields.to_vec();
         let filters = rec.borrow().filters.clone();
         al_builtins::filter::row_passes(&row, &filters)
-    }
-
-    /// The row `old` comes before the row `st` stands on now, in a view sorted by the primary key, ascending, with no ad hoc
-    /// sort (as the cells' hosts are).
-    fn old_row_before_new(&mut self, st: &St, old: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
-        let primary_ascending = sorted_by_primary_key(&rec.borrow());
-        let now = self.row_key(&rec)?;
-        Ok(primary_ascending && al_builtins::filter::key_cmp(old, &now) == std::cmp::Ordering::Less)
     }
 }
 
