@@ -60,6 +60,7 @@ codeunit 51503 "NBX Walker"
         Gone: Boolean;
         HostAsksKind: Integer;
         EffectKind: Integer;
+        CurrAsks: Boolean;
 
     // Also ends Gone.
     procedure SetLastDay(NewLastDayNo: Integer)
@@ -85,8 +86,20 @@ codeunit 51503 "NBX Walker"
         exit(HostAsksKind);
     end;
 
+    // Whether the OnAfterGetCurrRecord of "NBX Curr Host" asks its part's Refill(0) (false by default).
+    procedure SetCurrAsks(NewCurrAsks: Boolean)
+    begin
+        CurrAsks := NewCurrAsks;
+    end;
+
+    procedure CurrAsksRefill(): Boolean
+    begin
+        exit(CurrAsks);
+    end;
+
     // What the OnAfterGetRecord of page extension "NBX Part Reads" also does: 0 nothing, 1 changes the shared Rec, 2 writes a
-    // stored row.
+    // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
+    // a Message.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -259,7 +272,7 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
     {
         addlast(Rows)
         {
-            field(ExtDay; ExtDay) { ApplicationArea = All; }
+            field(ExtDay; ExtDay) { ApplicationArea = All; Caption = 'Ext Day'; }
         }
     }
 
@@ -277,8 +290,24 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored."Day No." := Rec."Day No.";
                     Stored.Insert();
                 end;
+            3:
+                Error('Ext error on day %1', Rec."Day No.");
+            4:
+                Commit();
+            5:
+                CurrPage.Update(false);
+            6:
+                if TryFail() then;
+            7:
+                Message('Ext message on day %1', Rec."Day No.");
         end;
         Log.Add('XR');
+    end;
+
+    [TryFunction]
+    local procedure TryFail()
+    begin
+        Error('Caught');
     end;
 
     var

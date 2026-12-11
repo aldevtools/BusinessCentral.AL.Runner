@@ -671,6 +671,11 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// How many calls of AL code BC's client answers ran in the session: dialogs (`ui.rs` `dispatch_ui_returning`), page
+    /// methods (`pages/pageops.rs` `page_op`) and report runs (`reports/transaction_world.rs` `report_enter_world`). Read as a
+    /// stamp around a run whose calls of the client are not measured (`pages/part_refill_from_host.rs`
+    /// `extension_reads_watched`).
+    pub(crate) client_calls: u64,
     /// How many TestPage calls run now, nested (`pages/code_close_veto.rs`).
     pub(crate) client_depth: u32,
     /// Vetoed `CurrPage.Close()` calls waiting for the end of their TestPage call (`pages/code_close_veto.rs`).

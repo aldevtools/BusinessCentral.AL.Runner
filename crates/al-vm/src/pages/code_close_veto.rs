@@ -27,6 +27,9 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TriggerKind {
     AfterGetCurrRecord,
+    /// OnAfterGetRecord: a part's `CurrPage.Update` asked in its host's is counted for the host's Next
+    /// (`part_refill_from_host.rs` `note_part_update_after_refill`).
+    AfterGetRecord,
     Action,
     /// OnOpenPage: a report's `UseRequestPage()` read there is pinned (`reports/running.rs`, `use_request_page_getter`).
     OpenPage,
@@ -61,6 +64,7 @@ impl Session {
     ) -> Result<T, Signal> {
         let kind = match name {
             "onaftergetcurrrecord" => TriggerKind::AfterGetCurrRecord,
+            "onaftergetrecord" => TriggerKind::AfterGetRecord,
             "onaction" => TriggerKind::Action,
             "onopenpage" => TriggerKind::OpenPage,
             _ => TriggerKind::Other,
@@ -172,7 +176,7 @@ impl Session {
             && match veto.kind {
                 TriggerKind::Action => method.method() == PageMethod::Invoke,
                 TriggerKind::AfterGetCurrRecord => method.method() == PageMethod::OpenView && !page.borrow().modal,
-                TriggerKind::OpenPage | TriggerKind::Other => false,
+                TriggerKind::AfterGetRecord | TriggerKind::OpenPage | TriggerKind::Other => false,
             };
         if !pinned {
             return unsupported(format!(

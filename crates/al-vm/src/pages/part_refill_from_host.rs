@@ -24,8 +24,8 @@
 //! extension's validate triggers of the control are measured. Every other shape keeps main's path: the part is not read
 //! again. After a refill the test's calls run as they do after the open read (the cells read nothing at value reads and
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
-//! exactly one `Update(false)` of the part in that Next refills it again (`refill_part_after_host_next`; the asks are counted
-//! by `note_part_update_after_refill`), and the host's close reads the row the part stands on (`read_refilled_parts_on_close`).
+//! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
+//! stands on (`read_refilled_parts_on_close`).
 //!
 //! A part whose one page extension adds OnAfterGetRecord (and field controls over its own variables) refills the same way, its
 //! extension's trigger running after each read of the part (corpus PR 2038, merged as effc1f4, testpage/PnF06FindListMoves.al
@@ -34,8 +34,11 @@
 //! `Update(false)`, opened by OpenEdit, trapped at `Page.Run(Id, Rec)` or run by `Page.RunModal(Id, Rec)` (probe PR 2064 for the
 //! moves and the close after it, an added field control, the host's Next, and a `=>` that finds nothing with a `=><` that
 //! finds a row; probe PR 2117 for that find on the Trap route, `=>` and `=><` that both find nothing, both at the host's Next,
-//! and an OnAfterGetRecord of the extension that changes the shared Rec or writes a stored row). The extension may modify no
-//! control (`ir::Control::ext_modifies`).
+//! and an OnAfterGetRecord of the extension that changes the shared Rec or writes a stored row). The extension may set no page
+//! property and modify no control (`ir::Control::ext_modifies`), and adds only fields as the cells' (`extension_reads_only`).
+//! Its trigger's body is not read: a refill or close read in which the part's triggers raise an error, commit, catch an
+//! error or call BC's client refuses (`extension_reads_watched`). At the host's Next only the host's own OnAfterGetRecord
+//! asking exactly one `Update(false)` of the part refills it (the asks are counted by `note_part_update_after_refill`).
 //!
 //! Entry points: `note_part_update_in_host_validate` and `note_part_update_after_refill` (by `pageops.rs`
 //! `ask_update_refresh`), `part_updates_in_validate`
@@ -73,14 +76,17 @@ pub enum HostRefill {
 }
 
 /// The `CurrPage.Update` asks of a refilled part during one test call on its host (`note_part_update_after_refill`): the host's
-/// Next refills the part again only when its OnAfterGetRecord asked exactly one `Update(false)` in that Next
-/// (`refill_part_after_host_next`).
+/// Next refills a part with an extension's OnAfterGetRecord again only when the host's own OnAfterGetRecord asked exactly one
+/// `Update(false)` in that Next and nothing else asked (`refill_part_after_host_next`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AsksInHostCall {
     /// The number of the host's test calls when the asks were made (its `tree_calls.len()`, the running call last).
     call: usize,
+    /// Asked while the host's own OnAfterGetRecord was the page trigger running innermost.
     falses: u8,
     trues: u8,
+    /// Asked anywhere else: another trigger of the host (OnAfterGetCurrRecord), a subscriber, a trigger of the part.
+    others: u8,
 }
 
 impl Session {
@@ -104,13 +110,20 @@ impl Session {
     }
 
     /// Part `st`, refilled by its host before, asked for `CurrPage.Update(save)` while a test call on the host runs: the refill
-    /// counts the ask against that call. An ask outside a call on the host is not counted.
-    pub(super) fn note_part_update_after_refill(st: &St, save: bool) {
+    /// counts the ask against that call, apart by whether the host's own OnAfterGetRecord is the page trigger running innermost
+    /// (the cells' `SetLength('G', Length)` there; a page extension of the host runs its OnAfterGetRecord inside the same trigger,
+    /// `refill_part_after_host_next` leaves such a host to main's path). An ask outside a call on the host is not counted.
+    pub(super) fn note_part_update_after_refill(&self, st: &St, save: bool) {
         if !matches!(st.borrow().host_refill, HostRefill::Done(_)) || Self::running_host_call(st).is_none() {
             return;
         }
         let (host, _) = Self::tree_root(st);
         let call = host.borrow().tree_calls.len();
+        let in_host_read = self
+            .pages
+            .trigger_kinds
+            .last()
+            .is_some_and(|t| t.kind == TriggerKind::AfterGetRecord && std::ptr::eq(t.page, Rc::as_ptr(&host)));
         let mut s = st.borrow_mut();
         if let HostRefill::Done(asks) = &mut s.host_refill {
             if asks.call != call {
@@ -119,7 +132,11 @@ impl Session {
                     ..AsksInHostCall::default()
                 };
             }
-            let count = if save { &mut asks.trues } else { &mut asks.falses };
+            let count = match (in_host_read, save) {
+                (false, _) => &mut asks.others,
+                (true, true) => &mut asks.trues,
+                (true, false) => &mut asks.falses,
+            };
             *count = count.saturating_add(1);
         }
     }
@@ -200,7 +217,10 @@ impl Session {
             .is_some_and(|t| t.lower() == "listpart");
         let extensions = match page.extensions.as_slice() {
             [] if page.ext_triggers.is_empty() => Some(RefillPart::Plain),
-            [ext] if Self::extension_reads_only(page, *ext) && !engine.events.any_subscriber_of(*ext) => {
+            [ext]
+                if Self::extension_reads_only(&engine.program, page, *ext)
+                    && !engine.events.any_subscriber_of(*ext) =>
+            {
                 Some(RefillPart::ExtensionReads)
             }
             _ => None,
@@ -234,30 +254,49 @@ impl Session {
         extensions.filter(|_| measured)
     }
 
-    /// Page extension `ext` of the part `page` has the measured shape: its one page trigger is OnAfterGetRecord, the controls it
-    /// adds are fields over its own variables with literal properties and no triggers, and no `modify` block of any extension
-    /// names a control of the part, whatever it sets (corpus PR 2038 page extension 89335 "TP FL Wide Day Read Part Ext",
-    /// OnAfterGetRecord alone; probe PR 2064 page extension 89348 "TP FL Wide Day Field Part Ext", which adds a Decimal field
-    /// its OnAfterGetRecord fills). The trigger's body is not read; the measured effects are logging, filling its own field, and
-    /// (probe PR 2117 page extension 89358 "TP FL Wide Day Effect Part Ext") changing the shared Rec or writing a stored row,
-    /// after which the part reads the same way. An Error, a Commit or a CurrPage.Update in it are not in the cells.
-    fn extension_reads_only(page: &ir::Page, ext: usize) -> bool {
+    /// Page extension `ext` of the part `page` has the measured shape: it sets no page property, its one page trigger is
+    /// OnAfterGetRecord, the controls it adds are fields as the cells' (`measured_extension_field`), and no `modify` block of
+    /// any extension names a control of the part, whatever it sets (corpus PR 2038 page extension 89335 "TP FL Wide Day Read
+    /// Part Ext", OnAfterGetRecord alone; probe PR 2064 page extension 89348 "TP FL Wide Day Field Part Ext", which adds a
+    /// field its OnAfterGetRecord fills). The trigger's body is not read here: what it may do while the part refills is watched
+    /// as it runs (`extension_reads_watched`). The measured effects are logging, filling its own field, and (probe PR 2117 page
+    /// extension 89358 "TP FL Wide Day Effect Part Ext") changing the shared Rec or writing a stored row.
+    fn extension_reads_only(program: &ir::Program, page: &ir::Page, ext: usize) -> bool {
         let trigger = matches!(page.ext_triggers.as_slice(), [(name, e, _)] if name == "onaftergetrecord" && *e == ext);
         let controls = page.controls.iter().all(|c| {
             let modifies = !c.ext_modifies.is_empty();
             let added = match c.owner {
-                Some(o) if o == ext => {
-                    c.kind == ir::ControlKind::Field
-                        && matches!(c.binding, ir::Binding::Var(_))
-                        && c.triggers.is_empty()
-                        && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
-                }
+                Some(o) if o == ext => Self::measured_extension_field(program, ext, c),
                 Some(_) => false,
                 None => true,
             };
             !modifies && added
         });
-        trigger && controls
+        program.objects[ext].properties.is_empty() && trigger && controls
+    }
+
+    /// Control `c` that page extension `ext` adds is the field the cells add (probe PR 2064 page extension 89348
+    /// `field(ExtDay; ExtDay) { ApplicationArea = All; Caption = 'Ext Day'; }` over `ExtDay: Decimal`): a field over a Decimal
+    /// variable of the extension, without triggers, whose properties are ApplicationArea `All` and a literal Caption.
+    fn measured_extension_field(program: &ir::Program, ext: usize, c: &ir::Control) -> bool {
+        let decimal = match c.binding {
+            ir::Binding::Var(slot) => program.objects[ext]
+                .globals
+                .get(slot)
+                .is_some_and(|g| g.ty == al_builtins::value::RtType::Decimal),
+            _ => false,
+        };
+        let mut names: Vec<&str> = c.props.iter().map(|(k, _)| k.as_str()).collect();
+        names.sort_unstable();
+        let literals = c.props.iter().all(|(k, v)| match v {
+            ir::PropVal::Lit(v) => k != "applicationarea" || v.trim().eq_ignore_ascii_case("all"),
+            _ => false,
+        });
+        c.kind == ir::ControlKind::Field
+            && decimal
+            && c.triggers.is_empty()
+            && names == ["applicationarea", "caption"]
+            && literals
     }
 
     /// The host routes the refill of a part with an extension's OnAfterGetRecord is measured on: a ListPlus host, still as it
@@ -315,9 +354,9 @@ impl Session {
     /// (`RunModal_HostNextAfterSet_HostReadRefillsThePart`, the same reads); `true` when it read. A part with an extension's
     /// OnAfterGetRecord reads the same way, the extension's trigger after each read (probe PR 2064
     /// `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_Close` and `WD_DayReadHost_RunModal_Refill_ThenHostNext_Ok`; probe PR 2117
-    /// `..._ThenHostNext_FindForwardFindsNothing_*` and `..._ThenHostNext_NoFindFinds_*`). The host's OnAfterGetRecord asked
-    /// exactly one `Update(false)` of the part in this Next, as in the cells. Every other host move or ask keeps main's path for
-    /// both part shapes.
+    /// `..._ThenHostNext_FindForwardFindsNothing_*` and `..._ThenHostNext_NoFindFinds_*`) when the host's own OnAfterGetRecord
+    /// asked exactly one `Update(false)` of the part in this Next and nothing else asked, as in the cells. Every other host move
+    /// keeps main's path for both part shapes, and every other ask for the part with the extension.
     pub(super) fn refill_part_after_host_next(
         &mut self,
         host: &St,
@@ -334,21 +373,32 @@ impl Session {
                     .last()
                     .is_some_and(|c| c.part.is_none() && c.call == TestCall::Page(PageMethod::Next))
         };
-        // The host's OnAfterGetRecord in this Next asked one `Update(false)` of the part (`SetLength('G', Length)` in the cells);
-        // a refresh left waiting from before the Next, `Update(true)` or a second ask are not measured.
-        let call = host.borrow().tree_calls.len();
-        let one_false = AsksInHostCall {
-            call,
-            falses: 1,
-            trues: 0,
-        };
-        if part.borrow().host_refill != HostRefill::Done(one_false) {
-            return Ok(false);
-        }
         // Outside the measured host Next, main's path answers for both part shapes (`sync_part` or the open read).
         let Some(shape) = self.refill_part_shape(host, part_idx, part).filter(|_| measured) else {
             return Ok(false);
         };
+        let asked = match shape {
+            // Main's rule for the part of corpus PR 2007: any refresh waiting after a refill.
+            RefillPart::Plain => matches!(part.borrow().host_refill, HostRefill::Done(_)),
+            // The host's own OnAfterGetRecord in this Next asked one `Update(false)` of the part (`SetLength('G', Length)` in
+            // the cells, host 89336 with no OnAfterGetRecord of its extension) and nothing else asked; a refresh left waiting
+            // from before the Next, `Update(true)`, a second ask or an ask of another trigger are not measured.
+            RefillPart::ExtensionReads => {
+                let one_false = AsksInHostCall {
+                    call: host.borrow().tree_calls.len(),
+                    falses: 1,
+                    ..AsksInHostCall::default()
+                };
+                let host_extension_reads = page_of(&self.engine(), host)
+                    .ext_triggers
+                    .iter()
+                    .any(|(name, _, _)| name == "onaftergetrecord");
+                part.borrow().host_refill == HostRefill::Done(one_false) && !host_extension_reads
+            }
+        };
+        if !asked {
+            return Ok(false);
+        }
         self.refill_part(part, shape)?;
         Ok(true)
     }
@@ -363,9 +413,17 @@ impl Session {
     /// find nothing (probe PR 2117 `..._NoFindFinds_*`).
     fn refill_part(&mut self, part: &St, shape: RefillPart) -> Result<(), Signal> {
         assume(ENTRY);
-        if shape == RefillPart::ExtensionReads {
-            assume(EXTENSION_READS);
+        match shape {
+            RefillPart::Plain => self.refill_part_reads(part),
+            RefillPart::ExtensionReads => {
+                assume(EXTENSION_READS);
+                self.extension_reads_watched(|s| s.refill_part_reads(part))
+            }
         }
+    }
+
+    /// The reads of `refill_part`.
+    fn refill_part_reads(&mut self, part: &St) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
         self.page_trigger(part, "onaftergetrecord", vec![])?;
         let found = self.nav_find(part, "=>")? || self.nav_find(part, "=><")?;
@@ -407,6 +465,29 @@ impl Session {
         r
     }
 
+    /// Runs `reads` of a part with an extension's OnAfterGetRecord, a refill or the close read after one. The cells' triggers raise
+    /// no error, commit nothing, catch no error and make no call BC's client answers (a dialog, a page method, a report run,
+    /// counted in `PageClients::client_calls`) while the part reads; where BC's client takes such a call or error during the
+    /// part's refresh is not measured, so a run that did any of them refuses (al-runner PR 10521 review round 2).
+    fn extension_reads_watched(&mut self, reads: impl FnOnce(&mut Self) -> Result<(), Signal>) -> Result<(), Signal> {
+        let (commits, caught, client_calls) = (self.commits, self.caught_errors(), self.pages.client_calls);
+        let r = reads(self);
+        let did = match &r {
+            Err(Signal::Error(_)) => "raised an error",
+            Err(_) => return r,
+            Ok(()) if self.commits != commits => "committed",
+            Ok(()) if self.caught_errors() != caught => "caught an error",
+            Ok(()) if self.pages.client_calls != client_calls => {
+                "made a call BC's client answers (a dialog, a page method, a report)"
+            }
+            Ok(()) => return r,
+        };
+        unsupported(format!(
+            "the triggers of a ListPart with a page extension's OnAfterGetRecord {did} while the part read its rows again after \
+             its host asked CurrPage.Update (not measured, al-runner issue 10515)"
+        ))
+    }
+
     /// Host `host` closes: a part it refilled reads the row it stands on when its OnAfterGetRecord ran for another row last
     /// (`agr_row`), as BC's client does at any close (`RunModal_LengthTenOnDayThirty_PartShowsNextStart` `after` `R31;`,
     /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
@@ -428,7 +509,12 @@ impl Session {
             {
                 continue;
             }
-            self.page_trigger(&part, "onaftergetrecord", vec![])?;
+            let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);
+            if page_of(&self.engine(), &part).extensions.is_empty() {
+                read(self)?;
+            } else {
+                self.extension_reads_watched(read)?;
+            }
         }
         Ok(())
     }

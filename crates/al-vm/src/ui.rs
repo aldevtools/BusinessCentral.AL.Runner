@@ -354,6 +354,7 @@ impl Session {
         shown: &str,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.pages.client_calls += 1;
         // A dialog of a CaptionClass run is measured only where `CaptionDialogs` lets it run (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, al-runner issue 7391).
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {

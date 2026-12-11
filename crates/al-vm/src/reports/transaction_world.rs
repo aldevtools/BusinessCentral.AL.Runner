@@ -218,6 +218,7 @@ impl Session {
         shows_page: bool,
         call: ReportCall,
     ) -> Result<bool, Signal> {
+        self.pages.client_calls += 1;
         // Every report run ends the moment it ran at; a run that enters no world keeps it, counted (`Moment::runs`).
         let moment = self.tx.open.moment.take();
         let (differs, update_report) = match schema.report().transaction_type.as_deref() {

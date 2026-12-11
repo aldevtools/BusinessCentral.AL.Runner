@@ -82,6 +82,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // A count only: install code's calls leave nothing a later run reads but the count's difference around it.
+        client_calls: _,
         client_depth,
         code_close_vetoes,
         open_vetoed,
