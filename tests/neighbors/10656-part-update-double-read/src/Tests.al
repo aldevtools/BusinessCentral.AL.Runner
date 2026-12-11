@@ -9,6 +9,7 @@ codeunit 70660 "NB10656 Tests"
 
     var
         Log: Codeunit "NB10656 Log";
+        LogWide: Codeunit "NB10656 Log Wide";
         Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
 
     local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
@@ -275,6 +276,22 @@ codeunit 70660 "NB10656 Tests"
         H.Lines.Next();
         if H.Lines.NoCtl.Value() <> 'R2' then
             Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The cells' shape, but the log codeunit declares `Entries: Text[1000]`: the gate pins the log whole, so main's one read.
+    [Test]
+    procedure Update_LogDeclaredOtherwise_ReadsOnce()
+    var
+        H: TestPage "NB10656 Host Wide";
+    begin
+        LogWide.Clear();
+        LogWide.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        LogWide.Clear();
+        H.OpenView();
+        Check(LogWide.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
         H.Close();
     end;
 }

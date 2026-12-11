@@ -554,23 +554,6 @@ pub(super) fn callees_with_calls_are(
     })
 }
 
-/// As `callees_with_calls_are`, at any depth: every procedure called, and every procedure those call, reads as one of `want`
-/// and its object has no subscriber (the field of pages/onopenpage-moves-rec/OpenFirstRowWhich.al:663 calls the page's
-/// `AskPartUpdate`, which calls the part's `UpdateNoSave`, which calls the log). A chain deeper than `want` holds lines, so
-/// a call cycle, reads as not pinned.
-pub(super) fn callee_tree_is(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
-    fn walk(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names, depth: usize) -> bool {
-        depth <= want.len()
-            && callees.iter().all(|&(o, r)| {
-                let mut inner = Vec::new();
-                callee_text(engine, o, r, &mut inner).is_some_and(|text| {
-                    !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w))
-                }) && walk(engine, &inner, want, names, depth + 1)
-            })
-    }
-    walk(engine, callees, want, names, 0)
-}
-
 /// Whether every procedure in `callees`, and every one those call (as `callees_with_calls_are`: one level), is declared as
 /// one of `signatures`, each written `"<object>".<signature>` (`signature_text`), and its object declares, line for line,
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
@@ -664,6 +647,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),

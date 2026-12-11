@@ -464,3 +464,222 @@ page 70659 "NB10656 Host Field Two Rows"
         exit('U');
     end;
 }
+
+// The cells' shape with a log that declares `Entries: Text[1000]` instead of `Text`: the same log for these opens, but the log
+// codeunit no longer reads as the probe's, so the part is read once, as on main (al-vm part_find_again_at_open.rs `log_is`).
+codeunit 70661 "NB10656 Log Wide"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text[1000];
+        FirstRowId: Guid;
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Mode := NewMode;
+    end;
+
+    procedure Clear()
+    begin
+        Entries := '';
+    end;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Dump(): Text
+    begin
+        exit(Entries);
+    end;
+
+    procedure FindsInOpen(): Boolean
+    begin
+        exit(Mode = Mode::FirstRow);
+    end;
+
+    procedure Fill(var Row: Record "NB10656 Row")
+    var
+        Buffer: Record "NB10656 Row" temporary;
+    begin
+        if Mode = Mode::CopyShared then begin
+            Insert(Buffer, 'R1', 'alpha');
+            Insert(Buffer, 'R2', 'bravo');
+            Insert(Buffer, 'R3', 'charlie');
+            Buffer.FindFirst();
+            Row.Copy(Buffer, true);
+            exit;
+        end;
+        case Mode of
+            Mode::OneRow, Mode::OneRowFirst:
+                Insert(Row, 'R1', 'alpha');
+            Mode::Reverse, Mode::ReverseFindEq:
+                begin
+                    Insert(Row, 'R3', 'charlie');
+                    Insert(Row, 'R2', 'bravo');
+                    Insert(Row, 'R1', 'alpha');
+                end;
+            else begin
+                Insert(Row, 'R1', 'alpha');
+                Insert(Row, 'R2', 'bravo');
+                Insert(Row, 'R3', 'charlie');
+            end;
+        end;
+        Position(Row);
+    end;
+
+    procedure Position(var Row: Record "NB10656 Row")
+    begin
+        case Mode of
+            Mode::FirstRow, Mode::OneRowFirst:
+                Row.FindFirst();
+            Mode::SecondRow:
+                Row.Get('R2');
+            Mode::GetFirst:
+                Row.Get('R1');
+            Mode::Filtered:
+                begin
+                    Row.SetRange("No.", 'R2', 'R3');
+                    Row.FindFirst();
+                end;
+            Mode::FindMinus:
+                Row.Find('-');
+            Mode::FindSetFirst:
+                Row.FindSet();
+            Mode::LastBack:
+                begin
+                    Row.FindLast();
+                    Row.Next(-1);
+                    Row.Next(-1);
+                end;
+            Mode::BySystemId:
+                Row.GetBySystemId(FirstRowId);
+            Mode::ReverseFindEq:
+                Row.Find('=');
+        end;
+    end;
+
+    procedure InsertRows(var Row: Record "NB10656 Row")
+    begin
+        Insert(Row, 'R1', 'alpha');
+        Insert(Row, 'R2', 'bravo');
+        Insert(Row, 'R3', 'charlie');
+    end;
+
+    local procedure Insert(var Row: Record "NB10656 Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+        if No = 'R1' then
+            FirstRowId := Row.SystemId;
+    end;
+
+    procedure Find(var Row: Record "NB10656 Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    procedure Next(var Row: Record "NB10656 Row"; Steps: Integer) Moved: Integer
+    begin
+        Moved := Row.Next(Steps);
+        Add('N:' + Format(Steps) + '=' + Format(Moved));
+    end;
+}
+page 70662 "NB10656 Part Wide"
+{
+    PageType = ListPart;
+    SourceTable = "NB10656 Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        Log.Fill(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    procedure MoveToSecond()
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        Log.Add('P:R2=' + Format(Rec.Get('R2')));
+    end;
+
+    procedure UpdateNoSave()
+    var
+        Log: Codeunit "NB10656 Log Wide";
+    begin
+        Log.Add('P:Update');
+        CurrPage.Update(false);
+    end;
+}
+page 70663 "NB10656 Host Wide"
+{
+    PageType = Card;
+    SourceTable = "NB10656 Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB10656 Part Wide") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.UpdateNoSave();
+    end;
+}
