@@ -204,6 +204,21 @@ pub(crate) fn runner_frames(program: &al_ir::Program, engine: &Engine, hub_leg: 
         .collect()
 }
 
+/// The last error a runner codeunit's OnAfterTestRun reads after a measured list's unexecuted-handler failure
+/// (al-vm `Unexecuted::last_error`), flagged. A listed test has a handler, so Microsoft's runner 130450 runs it: the call stack
+/// has no frame of the test, the runner's six ([`runner_frames`]).
+fn unexecuted_last_error(
+    unexecuted: &al_vm::Unexecuted,
+    lowered: &Lowered,
+    engine: &Engine,
+    hub_leg: bool,
+) -> Option<AlError> {
+    let mut e = unexecuted.last_error()?;
+    al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
+    e.call_stack = runner_frames(&lowered.program, engine, hub_leg);
+    Some(e)
+}
+
 /// [`run_codeunit_observed`] that also collects, for each test that failed with an AL error, the AL
 /// call stack of that error as `(test name, stack)` (`GetLastErrorCallStack` form, innermost first). The sessions read
 /// `clock`, the clock of the run `baseline` belongs to (ADR-045, amendment of 2026-11-22).
@@ -1290,14 +1305,7 @@ fn run_codeunit_inner(
                             // handler that never fires is a test failure (al-vm `Unexecuted::failure_text`).
                             Ok(_) => {
                                 session.rollback_transaction();
-                                // A measured list: the text and the last error the runner codeunit reads are the probe's.
-                                if let Some(mut e) = unexecuted.last_error() {
-                                    al_builtins::assumptions::assume(Assumption::ShadowedUiHandler);
-                                    // A listed test has a handler, so Microsoft's runner 130450 runs it: no frame of the test, the
-                                    // runner's six (`runner_frames`).
-                                    e.call_stack = runner_frames(&lowered.program, engine, scratch.hub_leg);
-                                    failure = Some(e);
-                                }
+                                failure = unexecuted_last_error(&unexecuted, lowered, engine, scratch.hub_leg);
                                 Outcome::Fail(unexecuted.failure_text())
                             }
                             // An uncaught error whose text is not pinned would put a made-up text in the result: the test is not run.
