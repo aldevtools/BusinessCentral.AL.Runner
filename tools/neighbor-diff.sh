@@ -67,6 +67,12 @@ cap() {
   fi
 }
 
+# The cap of one neighbor app run. The first run on a binary that depends on the Base Application builds the compile
+# cache of the dependency layers cold, which peaks at 2.9 to 3.3 GB resident (measured, issue 10692); a 3 GB scope stops
+# that run at 7/8 of the cap. Every later run reads the cache and holds about 0.45 GB, so the cap is only room for the cold
+# build. A ceiling on one run, not a ratchet.
+app_run_cap=6G
+
 # The rule (tests/neighbors/README.md): a change of a binary input, other than a pure rename, comes with a changed
 # folder tests/neighbors/<topic>/ that holds an app (app.json) or a none.txt with the reason. Sets `apps`.
 plan() {
@@ -251,7 +257,7 @@ for app in "${apps[@]}"; do
       # against the app, wherever the script runs from, and files a run writes there touch neither the repo nor the other run.
       cwd="$out/$name-$v.$side.cwd"
       rm -rf "$cwd" && cp -r "$app" "$cwd" || exit 2
-      (cd "$cwd" && cap 3G env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
+      (cd "$cwd" && cap "$app_run_cap" env "${side_env[@]}" timeout 900 "$bin" test "$run_app" "${dep_args[@]}" "${flag_args[@]}" --bc-version "${build:-$v}" \
         --seed 1 --junit "$out/$name-$v.$side.xml" --output-json="$out/$name-$v.$side.json") > "$out/$name-$v.$side.log" 2>&1
       [ -s "$out/$name-$v.$side.xml" ] || { echo "neighbor-diff: no JUnit file, see $out/$name-$v.$side.log" >&2; exit 2; }
     done
