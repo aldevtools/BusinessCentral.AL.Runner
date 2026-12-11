@@ -64,6 +64,12 @@ The runtime matches a case when:
 Expected codes after the first are compared and reported as a note, never as a mismatch. A program
 BC compiles must still compile (Limits).
 
+**Order of the expected codes (note, 2026-12-11).** The order of a case's `@expect` lines is not measured: the corpus
+checker compares the codes as a multiset, and 62 of 286 multi-code cases list them unsorted. Until the corpus records
+BC's order (issue 10723), the runner takes rule 2 as "its first error code is one of the case's expected codes"
+(`FirstCodeRule::InExpectedSet` in `mnc.rs`). When the corpus records the order, the same one-line switch to
+`FirstExpectedLine` gives rule 2 as written above.
+
 **Why the first code stays compared.** It keeps each case a check of why the program fails, so a
 case cannot pass because the runtime rejects it for an unrelated reason.
 
