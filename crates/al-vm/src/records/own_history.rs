@@ -52,8 +52,11 @@ impl Session {
     }
 
     /// Whether the table of `rec` holds no row, as the cells' table does when their Insert comes (`H.Stored` clears it first).
+    /// A temporary table also counts only while nothing was ever written to its store: rows inserted and deleted again
+    /// (`DeleteAll` of rows) are an unmeasured step (probe cell requested, see the assumption entries).
     pub(super) fn own_table_empty(&mut self, rec: &Rec, t: &TableDef, cx: &AccessContext) -> bool {
-        self.store_of(rec).0.holds_no_row(cx, t)
+        let never_written = !rec.borrow().temporary || self.store_changes(rec) == 0;
+        never_written && self.store_of(rec).0.holds_no_row(cx, t)
     }
 
     /// The Insert of `rec` stored its row: the variable's history of it starts (`was_empty`: `own_table_empty` before the

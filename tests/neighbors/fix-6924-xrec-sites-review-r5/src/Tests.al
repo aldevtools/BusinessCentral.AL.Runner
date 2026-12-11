@@ -303,6 +303,6 @@ codeunit 56456 "NR5 Tests"
         InsertByValue(R);
         R.Code := 'A';
         Check(R);
-        H.Refused();
+        H.Served();
     end;
 }
