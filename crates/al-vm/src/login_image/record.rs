@@ -47,7 +47,7 @@ pub(crate) struct RecordNode {
     inserted: bool,
     fields_from_other: bool,
     copied_in: bool,
-    copied_row_version: Option<i64>,
+    copied_row_version: Option<(i64, i64)>,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,

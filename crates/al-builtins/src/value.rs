@@ -728,11 +728,12 @@ pub struct RecordState {
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
-    /// The SystemRowVersion that the last `Record.Copy(Source, false)` brought into this temporary buffer from another
-    /// temporary store (al-vm `recmeta.rs` `record_copy`); `None` after any other Copy and after `Clear`. Read only by
-    /// al-vm `pages/open/first_row_which.rs` `rec_holds_its_stored_row`: the buffer that still holds it is the measured
-    /// state of corpus PR 2141 List_OpenView_CopyNoShareFirstRow.
-    pub copied_row_version: Option<i64>,
+    /// After a `Record.Copy(Source, false)` into this temporary buffer from another temporary store whose buffer held its
+    /// stored row exactly (al-vm `pages/open/first_row_which.rs` `copied_row_versions`): the SystemRowVersion the Copy
+    /// brought in, and the version of the same row in this buffer's own store then. `None` after any other Copy, a
+    /// whole-buffer assignment (`note_fields_from_other_record`) and `Clear`. Read only by `rec_holds_its_stored_row`
+    /// there: the measured state of corpus PR 2141 List_OpenView_CopyNoShareFirstRow.
+    pub copied_row_version: Option<(i64, i64)>,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).

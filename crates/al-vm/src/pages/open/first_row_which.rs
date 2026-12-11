@@ -135,9 +135,11 @@ impl Session {
     /// system fields too: what every source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer,
     /// false)` (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715 RealList_OpenView_CopyNoShareFirstRow).
     /// One difference is measured: on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in
-    /// from another temporary store (:778 List_OpenView_CopyNoShareFirstRow), while the buffer still holds exactly that
-    /// value (`RecordState::copied_row_version`). A stale or assigned SystemRowVersion, a buffer changed since (a field
-    /// assigned, a FlowField calculated), or a primary key assigned with no read, is not measured.
+    /// from another temporary store whose Buffer held its stored row (:778 List_OpenView_CopyNoShareFirstRow), while the
+    /// buffer still holds exactly that value and the row of Rec's own store is not written since
+    /// (`RecordState::copied_row_version`, `copied_row_versions`). A stale or assigned SystemRowVersion, before or after
+    /// the Copy, a buffer changed since (a field assigned, a FlowField calculated, the record assigned), or a primary key
+    /// assigned with no read, is not measured.
     fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
@@ -149,14 +151,44 @@ impl Session {
         }
         let table = self.table(rec)?;
         let (stored, buffer) = (probe.borrow(), rec.borrow());
-        // The SystemRowVersion a Copy without sharing brought in from another temporary store, still held unchanged.
+        // The SystemRowVersion a Copy without sharing brought in, still held, over an own row not written since.
+        let version = |fields: &[Value]| crate::stale_rename::row_version(&table, fields);
         let carried = buffer.temporary
-            && buffer.copied_row_version.is_some()
-            && crate::stale_rename::row_version(&table, &buffer.fields) == buffer.copied_row_version;
+            && buffer
+                .copied_row_version
+                .is_some_and(|(v, own)| version(&buffer.fields) == Some(v) && version(&stored.fields) == Some(own));
         Ok(table.fields.iter().enumerate().all(|(i, f)| {
             (carried && f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
                 || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
         }))
+    }
+
+    /// What a `Copy(Source, false)` of record `s` into record `d` (before its fields move) keeps for
+    /// `rec_holds_its_stored_row`: with both temporary, in two stores, and `s` holding its stored row exactly (as the
+    /// FindFirst of :778 leaves it), the SystemRowVersion it brings in and the version of that row in `d`'s own store.
+    pub(crate) fn copied_row_versions(
+        &self,
+        t: &al_data::TableDef,
+        s: &RecordState,
+        d: &RecordState,
+        share: bool,
+    ) -> Option<(i64, i64)> {
+        use al_data::Store;
+        let (Some(from), Some(own)) = (s.temp_id.as_ref().map(|i| i.id()), d.temp_id.as_ref().map(|i| i.id())) else {
+            return None;
+        };
+        if share || from == own {
+            return None;
+        }
+        let pk = t.primary_key(&s.fields);
+        let stored = |id: u64| self.temps.get(&id).and_then(|m| m.get(&self.cx, t, &pk).ok().flatten());
+        let source_row = stored(from)?;
+        if !Self::same_values(&source_row, &s.fields) {
+            return None;
+        }
+        let own_row = stored(own)?;
+        let version = |fields: &[Value]| crate::stale_rename::row_version(t, fields);
+        Some((version(&s.fields)?, version(&own_row)?))
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
