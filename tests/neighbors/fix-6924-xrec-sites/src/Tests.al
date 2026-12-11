@@ -140,6 +140,42 @@ codeunit 56311 "NXS A Tests"
         H.Expect('V0/R0/n0////;');
     end;
 
+    // Two static subscribers, one leaving out the trailing parameter, and a codeunit bound manually that nothing binds: the
+    // shape of corpus PR 2020's cells :682 and :698. Served.
+    [Test]
+    procedure A_TwoSubscribers_LeadingReader_UnboundManualSubscriber()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(TwoUnbound, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    // The same event with the manual subscriber bound: it runs, so the shape is not measured.
+    [Test]
+    procedure A_TwoSubscribers_LeadingReader_BoundManualSubscriber()
+    var
+        R: Record "NXS Row";
+        Unbound: Codeunit "NXS Subs Unbound";
+    begin
+        H.Stored(R);
+        BindSubscription(Unbound);
+        R.Validate(TwoUnbound, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
+    // Subscribers that declare every parameter, with an unbound manual one: no leading one runs, main's answer.
+    [Test]
+    procedure A_TwoSubscribers_AllParams_UnboundManualSubscriber()
+    var
+        R: Record "NXS Row";
+    begin
+        H.Stored(R);
+        R.Validate(TwoUnboundFull, 'x1');
+        H.Expect('V0/R0/n0////;');
+    end;
+
     [Test]
     procedure A_ManualSubscriberDeclaresOnlyTheRecord()
     var

@@ -93,7 +93,12 @@ impl Session {
 
     /// The company `rec` reads and writes: its own (`ChangeCompany`), else the session's.
     fn company_of(&self, rec: &Rec) -> Option<String> {
-        Some(rec.borrow().company.clone().unwrap_or_else(|| self.cx.company.to_string()))
+        Some(
+            rec.borrow()
+                .company
+                .clone()
+                .unwrap_or_else(|| self.cx.company.to_string()),
+        )
     }
 }
 
@@ -114,7 +119,15 @@ mod tests {
     /// The step the history stands for when the transaction, company, key and counter are the given ones.
     fn holds_with(tx: u64, company: &str, key: i32, counter: u64) -> Option<OwnStep> {
         let (company, key) = (Some(company.to_string()), [Value::Integer(key)]);
-        holds(&at(), &Now { tx, company: &company, key: &key, counter })
+        holds(
+            &at(),
+            &Now {
+                tx,
+                company: &company,
+                key: &key,
+                counter,
+            },
+        )
     }
 
     /// Only an Insert into a table that held no row, by the variable itself, starts a history.
@@ -129,13 +142,18 @@ mod tests {
     #[test]
     fn the_history_ends_with_every_fact_it_was_born_with() {
         assert_eq!(holds_with(3, "C", 1, 40), Some(OwnStep::Insert));
-        assert_eq!(holds_with(4, "C", 1, 40), None, "a Commit or a rollback ended the transaction");
+        assert_eq!(
+            holds_with(4, "C", 1, 40),
+            None,
+            "a Commit or a rollback ended the transaction"
+        );
         assert_eq!(holds_with(3, "C", 1, 41), None, "something wrote to the store");
         assert_eq!(holds_with(3, "C", 2, 40), None, "the buffer holds another key");
         assert_eq!(holds_with(3, "D", 1, 40), None, "another company");
     }
 
-    const PROGRAM: &str = "table 50100 T { fields { field(1; K; Integer) { } field(2; V; Integer) { } } keys { key(PK; K) { } } }
+    const PROGRAM: &str =
+        "table 50100 T { fields { field(1; K; Integer) { } field(2; V; Integer) { } } keys { key(PK; K) { } } }
         codeunit 50101 P {
             procedure Insert(var R: Record T; k: Integer) begin R.K := k; R.Insert(); end;
             procedure InsertByValue(R: Record T; k: Integer) begin R.K := k; R.Insert(); end;
@@ -164,12 +182,25 @@ mod tests {
         }
 
         fn call(&mut self, routine: &str, recs: &[&Rec], key: Option<i32>) {
-            let o = self.s.engine.program.objects.iter().position(|o| o.name == "P").unwrap();
-            let r = self.s.engine.program.objects[o].routines.iter().position(|r| r.name == routine).unwrap();
+            let o = self
+                .s
+                .engine
+                .program
+                .objects
+                .iter()
+                .position(|o| o.name == "P")
+                .unwrap();
+            let r = self.s.engine.program.objects[o]
+                .routines
+                .iter()
+                .position(|r| r.name == routine)
+                .unwrap();
             let mut args: Vec<Value> = recs.iter().map(|r| Value::Record((*r).clone())).collect();
             args.extend(key.map(Value::Integer));
             let inst = self.s.codeunit_instance(o);
-            self.s.call(o, r, inst, args).unwrap_or_else(|e| panic!("{routine}: {e:?}"));
+            self.s
+                .call(o, r, inst, args)
+                .unwrap_or_else(|e| panic!("{routine}: {e:?}"));
         }
     }
 
@@ -184,7 +215,11 @@ mod tests {
         t.call("Find", &[&var], None);
         assert_eq!(t.s.own_step(&var), Some(OwnStep::Insert), "a read changes nothing");
         t.call("InsertByValue", &[&copy], Some(2));
-        assert_eq!(t.s.own_step(&copy), None, "the copy's Insert is not the caller's variable's");
+        assert_eq!(
+            t.s.own_step(&copy),
+            None,
+            "the copy's Insert is not the caller's variable's"
+        );
         t.call("Modify", &[&var], None);
         assert_eq!(t.s.own_step(&var), None, "a write ends it");
         let cloned = var.borrow().clone();
@@ -203,12 +238,20 @@ mod tests {
         t.call("Insert", &[&b], Some(1));
         t.call("Insert", &[&db], Some(1));
         assert_eq!(t.s.temps.len(), 2);
-        assert_eq!(t.s.own_step(&a), Some(OwnStep::Insert), "writes to other tables left it");
+        assert_eq!(
+            t.s.own_step(&a),
+            Some(OwnStep::Insert),
+            "writes to other tables left it"
+        );
         assert_eq!(t.s.own_step(&b), Some(OwnStep::Insert));
         assert_eq!(t.s.own_step(&db), Some(OwnStep::Insert));
         assert_ne!(t.s.store_changes(&a), t.s.store_changes(&db));
         t.call("Insert", &[&a], Some(2));
-        assert_eq!(t.s.own_step(&a), None, "its own second Insert: the table held a row, and the first history ended");
+        assert_eq!(
+            t.s.own_step(&a),
+            None,
+            "its own second Insert: the table held a row, and the first history ended"
+        );
     }
 
     /// A Commit or a rollback ends the transaction: the history of an Insert before it stands for nothing after it, and the

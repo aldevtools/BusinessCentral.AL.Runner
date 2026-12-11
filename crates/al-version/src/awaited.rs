@@ -340,6 +340,18 @@ mod tests {
     }
 
     #[test]
+    fn the_leading_parameter_cells_are_not_measured_on_27_and_inherit_nowhere() {
+        let at = |v: &str| xrec_leading_params_measured(Some(&target(v)));
+        for v in ["27.0", "27.5"] {
+            assert!(!at(v), "{v}");
+        }
+        for v in ["28.0", "28.5", "29.1", "30.0"] {
+            assert!(at(v), "{v}");
+        }
+        assert!(xrec_leading_params_measured(None));
+    }
+
+    #[test]
     fn the_system_table_reads_are_measured_on_27_28_and_29_and_others_inherit() {
         let at = |v: &str| is(system_table_reads_measured(Some(&target(v))));
         for v in ["27.5", "28.4", "28.5", "29.0", "29.1"] {

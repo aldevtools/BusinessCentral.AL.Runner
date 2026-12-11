@@ -1014,7 +1014,10 @@ fn the_change_counter_moves_with_every_kind_of_mutation_and_is_never_reused() {
     let committed = s.change_counter();
     s.insert(&c, &t, row("E", 1, 1)).unwrap();
     s.rollback();
-    assert!(s.change_counter() > committed, "a rollback does not give a counter back");
+    assert!(
+        s.change_counter() > committed,
+        "a rollback does not give a counter back"
+    );
     s.insert(&c, &t, row("E", 1, 1)).unwrap();
     assert!(
         !seen.contains(&s.change_counter()) && s.change_counter() > committed,

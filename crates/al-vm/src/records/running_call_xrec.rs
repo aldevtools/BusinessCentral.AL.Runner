@@ -1017,11 +1017,13 @@ impl Session {
     /// (events/xrec-manual-binding/XRecManualBindTrigObjects.al, codeunit 78163); one running subscriber composes from them
     /// (assumption `xrec-sites-composed`).
     fn sole_running_subscriber(&self, publisher_o: usize, publisher: &Routine) -> bool {
-        let runs = |s: &&crate::events::Subscriber| {
-            !self.engine.object_facts[s.object].manual_subscriber || self.is_bound_object(s.object)
-        };
         self.subscribers_of(publisher_o, publisher)
-            .is_some_and(|subs| subs.iter().filter(runs).count() == 1)
+            .is_some_and(|subs| subs.iter().filter(|s| self.subscriber_runs(s)).count() == 1)
+    }
+
+    /// Whether subscriber `s` receives the event: a static one, or one of a manual codeunit with a live binding.
+    fn subscriber_runs(&self, s: &crate::events::Subscriber) -> bool {
+        !self.engine.object_facts[s.object].manual_subscriber || self.is_bound_object(s.object)
     }
 
     /// Whether the event `publisher` of object `publisher_o` has the subscribers the cells measured: one (each event of
@@ -1049,9 +1051,13 @@ impl Session {
                 && (pinned_params(s) || leading(s))
                 && (0..r.params).all(|i| r.by_var.get(i) == Some(&true))
         };
-        match subscribers.len() {
+        // A codeunit bound manually with no binding receives no event; corpus PR 2020's cells :682 and :698 have two such
+        // subscribers of the event next to the two that run. Counted out only where a running subscriber is a leading one.
+        let running: Vec<_> = subscribers.iter().filter(|s| self.subscriber_runs(s)).collect();
+        match running.len() {
+            _ if running.len() != subscribers.len() && !running.iter().any(|s| leading(s)) => None,
             1 => Some((false, false)),
-            2 if subscribers.iter().all(measured) => Some((true, subscribers.iter().any(leading))),
+            2 if running.iter().all(|s| measured(s)) => Some((true, running.iter().any(|s| leading(s)))),
             _ => None,
         }
     }

@@ -54,6 +54,20 @@ table 56300 "NXS Row"
             end;
         }
         field(11; PlainSI; Code[20]) { }
+        field(12; TwoUnbound; Code[20])
+        {
+            trigger OnValidate()
+            begin
+                RaiseProc(12);
+            end;
+        }
+        field(13; TwoUnboundFull; Code[20])
+        {
+            trigger OnValidate()
+            begin
+                RaiseProc(13);
+            end;
+        }
         field(10; Man; Code[20])
         {
             trigger OnValidate()
@@ -98,6 +112,10 @@ table 56300 "NXS Row"
                 OnTwo(Rec, IsHandled, CurrFieldNo);
             10:
                 OnMan(Rec, IsHandled, CurrFieldNo);
+            12:
+                OnTwoUnbound(Rec, IsHandled, CurrFieldNo);
+            13:
+                OnTwoUnboundFull(Rec, IsHandled, CurrFieldNo);
         end;
     end;
 
@@ -130,6 +148,16 @@ table 56300 "NXS Row"
 
     [IntegrationEvent(false, false)]
     local procedure OnTwo(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnTwoUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnTwoUnboundFull(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
     begin
     end;
 
@@ -266,6 +294,18 @@ codeunit 56304 "NXS Subs"
         Row.HandOn();
     end;
 
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnbound', '', false, false)]
+    local procedure TwoUnbound(var Row: Record "NXS Row"; var IsHandled: Boolean)
+    begin
+        Row.HandOn();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnboundFull', '', false, false)]
+    local procedure TwoUnboundFull(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    begin
+        Row.HandOn();
+    end;
+
     [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnAfterValidateEvent', 'Ext Trig', false, false)]
     local procedure AfterExtTrig(var Rec: Record "NXS Row"; var xRec: Record "NXS Row"; CurrFieldNo: Integer)
     begin
@@ -398,6 +438,38 @@ codeunit 56306 "NXS Subs Other"
     [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwo', '', false, false)]
     local procedure Two(var Row: Record "NXS Row")
     begin
+    end;
+}
+
+// The second subscriber of OnTwoUnbound and of OnTwoUnboundFull.
+codeunit 56330 "NXS Subs Other Unbound"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnbound', '', false, false)]
+    local procedure TwoUnbound(var Row: Record "NXS Row")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnboundFull', '', false, false)]
+    local procedure TwoUnboundFull(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    begin
+    end;
+}
+
+// Manually bound subscribers of the same events, bound by no test but one.
+codeunit 56331 "NXS Subs Unbound"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnbound', '', false, false)]
+    local procedure TwoUnbound(var Row: Record "NXS Row")
+    begin
+        Row.ReadX();
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NXS Row", 'OnTwoUnboundFull', '', false, false)]
+    local procedure TwoUnboundFull(var Row: Record "NXS Row"; var IsHandled: Boolean; CallingFieldNo: Integer)
+    begin
+        Row.ReadX();
     end;
 }
 

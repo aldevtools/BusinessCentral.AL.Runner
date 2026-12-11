@@ -494,7 +494,10 @@ impl Session {
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         match self.store_slot(rec) {
-            StoreSlot::Crm(name) => (&mut self.crm_stores.get_mut(&name).expect("a connection with a store").store, false),
+            StoreSlot::Crm(name) => (
+                &mut self.crm_stores.get_mut(&name).expect("a connection with a store").store,
+                false,
+            ),
             StoreSlot::Temp(id, unmeasured) => {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
