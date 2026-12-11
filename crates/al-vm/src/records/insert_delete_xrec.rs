@@ -796,7 +796,7 @@ impl Session {
     /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
     /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
     /// ([`Self::run_insert_delete_ext_trigger`]).
-    fn placement_pinned(&self, t: &TableDef) -> bool {
+    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let role = |app: u32| app_role(&self.engine.program, app);

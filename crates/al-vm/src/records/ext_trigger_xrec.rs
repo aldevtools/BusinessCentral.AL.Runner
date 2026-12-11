@@ -176,7 +176,7 @@ pub(crate) const XREC_AFTER_EXT_BEFORE_UNMEASURED: &str = "xRec in a table's OnI
 
 /// Whether `why` is a mark of this module.
 pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
-    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
+    ExtXrecMiss::is_mark(why) || why == XREC_AFTER_EXT_BEFORE_UNMEASURED || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
 }
 
 /// Rec at an `Insert(true)` or `Delete(true)` call of the shape XebXRecAfterExtBeforeTrigger.al measures (`Start`,
@@ -371,8 +371,11 @@ impl Session {
         if !self.table_extended(t) {
             return Ok(());
         }
-        let x = Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec());
-        x.borrow_mut().unpinned_buffer = Some(miss.mark());
+        let x = self.page_insert_ext_xrec(name, rec, miss).unwrap_or_else(|| {
+            let x = Self::xrec_handle(rec, self.initial_fields(t.object as usize).to_vec());
+            x.borrow_mut().unpinned_buffer = Some(miss.mark());
+            x
+        });
         self.ext_xrec_triggers += 1;
         let r = self.run_ext_trigger(t, name, rec, Some(&x));
         self.ext_xrec_triggers -= 1;
@@ -392,7 +395,9 @@ impl Session {
             .iter()
             .find_map(|(_, x)| match x.borrow().unpinned_buffer {
                 Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
-                Some(w) if w == served => Some(ExtXrecMiss::ProcOfTrigger.mark()),
+                Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
+                    Some(ExtXrecMiss::ProcOfTrigger.mark())
+                }
                 _ => None,
             })
     }

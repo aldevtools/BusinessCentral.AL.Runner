@@ -48,6 +48,7 @@ pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
+pub(crate) mod page_insert_xrec;
 mod nested_validate;
 mod running_call_xrec;
 pub(crate) mod same_dep_cell;
@@ -59,6 +60,7 @@ pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
+use page_insert_xrec::{XREC_OF_PAGE_INSERT, served_page_xrec_read};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
@@ -233,6 +235,10 @@ pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
+        return None;
+    }
+    if why == Some(XREC_OF_PAGE_INSERT) {
+        served_page_xrec_read();
         return None;
     }
     why.filter(|w| !run_page_link_fields_read(w) && *w != HELD_PART_REC && !by_value_mark(w))

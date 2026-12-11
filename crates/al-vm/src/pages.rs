@@ -260,6 +260,7 @@ mod access_by_permission;
 mod action_blob_change;
 mod actions;
 mod blank_key_retyped;
+mod card_insert_xrec;
 mod caption_class;
 mod caption_expr_list;
 mod caption_relation;
