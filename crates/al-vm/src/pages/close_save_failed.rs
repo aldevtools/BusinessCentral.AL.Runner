@@ -281,8 +281,10 @@ impl Session {
     /// A_ConfirmDlg_* and A_Api_*): on a ConfirmationDialog after OpenEdit, GoToRecord and a SetValue of a field outside the
     /// key, or after New(), a SetValue of a field of the key and one outside it; on an API page that states DelayedInsert = true after OpenEdit, GoToRecord and
     /// a SetValue of a field outside the key. The writes are the measured ones (`measured_write`, `cell_of`); the page states no
-    /// DelayedInsert (an API page states it) and reads no temporary table; a new row is served only where neither the table
-    /// nor the page has an insert trigger but the probe's (`insert_could_fail`) and no value of the row hits their Error (`hits_probe_error_value`); anything else keeps the earlier behavior. In these states the SetValue that
+    /// DelayedInsert (an API page states it) and reads no temporary table; a new row is served only where the table has an
+    /// OnInsert and the page an OnInsertRecord, both with the probe's bodies (`insert_could_fail` refuses an absent trigger
+    /// and any other body) and no value of the row hits their Error (`hits_probe_error_value`); anything else keeps the
+    /// earlier behavior. In these states the SetValue that
     /// would insert the new row and the Close save nothing; an API page whose `New()` failed asks OnQueryClosePage with OK at
     /// the Close that follows (E_Api_CleanInsert_Close, `queryclose OK R1;close R1;`). Any other state of these page types
     /// keeps the earlier behavior. The answer is flagged.
