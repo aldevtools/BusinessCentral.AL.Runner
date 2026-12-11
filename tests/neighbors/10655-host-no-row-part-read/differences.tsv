@@ -14,3 +14,5 @@ NB OFR Refused Tests::Cell_ThenHostFilterThenPartFilter	REFUSED a test call afte
 NB OFR Refused Tests::Cell_ThenHostFilterName	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenHostFilterOtherText	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB OFR Refused Tests::Cell_ThenHostFilterCleared	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB OFR Tests::Cell_ThenReadOnly_Keeps	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; calls that only read run as on main)
+NB OFR Refused Tests::Cell_ThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

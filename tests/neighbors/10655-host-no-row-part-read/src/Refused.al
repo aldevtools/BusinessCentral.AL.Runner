@@ -133,4 +133,21 @@ codeunit 79679 "NB OFR Refused Tests"
         H.Close();
         Error('not refused');
     end;
+
+    // Next on the part after the served open.
+    [Test]
+    procedure Cell_ThenNext()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Next();
+        H.Close();
+        Error('not refused');
+    end;
 }
