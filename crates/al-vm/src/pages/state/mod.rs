@@ -798,7 +798,7 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
-    /// The test's calls on this page that `host_moves_quiet_parts.rs`, `open_new_parts.rs` and `first_last_stays.rs` (the
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `first_last_stays.rs` (the
     /// First between two served host moves) served as their cells measure them since it opened: a later call of a cell is
     /// served only after each one before it was.
     pub cells_calls_served: u8,
