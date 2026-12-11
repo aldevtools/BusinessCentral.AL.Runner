@@ -102,7 +102,7 @@ codeunit 51503 "NBX Walker"
     // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
     // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false),
     // 12 runs Report.Run(Id, false) of a report that renders (RDLC), 13 raises an error at its second read from SetEffect on,
-    // 14 runs a TestField that fails.
+    // 14 runs a TestField that fails, 15 runs it at its second read from SetEffect on, 16 modifies a stored row that does not exist.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -333,6 +333,18 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Init();
                     Stored.Id := 7;
                     Stored.TestField("Day No.");
+                end;
+            15:
+                if Walker.CountExtRead() = 2 then begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.TestField("Day No.");
+                end;
+            16:
+                begin
+                    Stored.Init();
+                    Stored.Id := -7;
+                    Stored.Modify();
                 end;
         end;
         Log.Add('XR');

@@ -70,6 +70,11 @@ NBX Effects::ExtError_AtHostNext	ASSUMED part-refill-from-host-variable,part-ref
 # Review round 5b: the modal handler raises after the refill; the head reads the part at the close as BC does and RunModal
 # raises the handler's error, the read's error dropped (probe PR 2155, the ByCancel and ByHandlerError cells).
 NBX Effects::ExtError_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 6: a Commit after the modal handler's own error, a TestField on the found row, a failed Modify at the close read
+# (probe PR 2155: ..._CommitOnce_AtClose_ByHandlerError, ..._TestFieldAtFoundRow_AtRefill_*, ..._FailedModifyOnce_AtClose_*).
+NBX Effects::ExtCommit_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtFoundRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtFailedModify_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
 # Review round 3 of PR 10521: a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at the refill or at the
 # host's close read: no cell measures them yet; the head refuses, main read nothing at the SetValue.
 NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm

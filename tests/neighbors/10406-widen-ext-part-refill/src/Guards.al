@@ -1107,6 +1107,64 @@ codeunit 51551 "NBX Effects"
     begin
         Log.Add('M');
     end;
+
+    // Review round 6, HIGH 1 to 3: a Commit at the close read after the modal handler's own error, a TestField on the row the
+    // refill's OnFindRecord('=>') found, and a Modify of a row that does not exist at the close read.
+    [Test]
+    [HandlerFunctions('CommitHandlerErrorHandler')]
+    procedure ExtCommit_AtClose_RunModal_ByHandlerError()
+    var
+        HostRow: Record "NBX Host Row";
+        Stored: Record "NBX Stored";
+    begin
+        Seed();
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Host", HostRow);
+        Walker.SetEffect(0);
+        Error('runmodal=%1 log=%2 stored=%3', GetLastErrorText(), Log.Take(), Stored.Count());
+    end;
+
+    [ModalPageHandler]
+    procedure CommitHandlerErrorHandler(var Host: TestPage "NBX Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Log.Take();
+        Walker.SetEffect(4);
+        Error('NBX handler error');
+    end;
+
+    [Test]
+    procedure ExtTestField_AtFoundRow_AtRefill()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.SetEffect(15);
+        Log.Take();
+        asserterror Host.RefillKind.SetValue(0);
+        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetEffect(0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    [Test]
+    procedure ExtFailedModify_AtClose()
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(16);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2', Seen, GetLastErrorText());
+    end;
 }
 
 // Review rounds 3 and 4: calls no cell measures (a Confirm, a static Report.RunModal), at

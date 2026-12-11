@@ -41,6 +41,9 @@ impl ClientCall {
     /// - `Report.Run(Id, false)` of a report without a TransactionType: processing-only (`..._ReportOnce_At{Refill,Close}_*`
     ///   `R30;XP;XE;`), or one that renders by an RDLC or Word layout, run without output as anywhere (assumption
     ///   `report-run-without-output`; `..._{Rdlc,Word}ReportOnce_At{Refill,Close}_*` `R30;XPR;XE;`, `R30;XPW;XE;`).
+    ///
+    /// Each kind is measured at every read the part makes: the refill, the close read, and the close read after a modal handler's
+    /// error (`..._{Message,Update,EditableRead,Report,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}`).
     fn measured(self) -> bool {
         match self {
             ClientCall::Dialog { kind, handled } => kind == UiKind::Message && handled,

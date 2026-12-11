@@ -96,11 +96,20 @@ pub struct AsksInHostCall {
 }
 
 /// Whether an AL error of code `code` that the part's triggers raised at `at` closes the host as the cells measure
-/// (`error_out_of_reads`): `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`) anywhere (probe PR
-/// 2155 `WD_DayEffectHost_*_{Error,TestField,FieldError}Once_*`), a failed `Get` (`DB:RecordNotFound`) only at the close read
-/// (`..._FailedGetOnce_AtClose_*`, `..._FailedGetOnce_AtClose_ByCancel`): at the refill BC leaves the host open after it and
-/// the part shows no row (`..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That is not served: main's path raises nothing there,
-/// which is no closer to BC, and serving it needs a rule for the part's rows after it that no cell measures.
+/// (`error_out_of_reads`): `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`) anywhere: at every
+/// read position of the refill, in the part's own triggers and at the host's Next (probe PR 2155
+/// `WD_DayEffectHost_*_{Error,TestField,FieldError}Once_*`, `..._{Error,TestField,FieldError}At{FoundRow,MiddleRow,
+/// LastForwardRow,FirstBackRow,PartFind,PartNext}_AtRefill_*`, `..._{TestField,FieldError}Once_AtHostNext_*`). A row, company or
+/// key not found (`DB:RecordNotFound`) only at the close read and after a modal handler's error, from every call al-runner
+/// raises it for: `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`, `Database.CopyCompany`,
+/// `IsolatedStorage.Delete`, a relation to the Field table and one whose where() names the whole key
+/// (`..._Failed{Get,Modify,Delete,Rename,GetBySystemId,ChangeCompany,CopyCompany,IsolatedStorageDelete,FieldRelation,
+/// KeyRelation}Once_AtClose_*`); a `Find` that misses in page code refuses before it (`records/op_inner.rs`). At the refill BC
+/// leaves the host open after a failed `Get` and the part shows no row (`..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That
+/// is not served: main's path raises nothing there, which is no closer to BC, and serving it needs a rule for the part's rows
+/// after it that no cell measures. `DB:NothingInsideFilter` (a failed `FindFirst`) and `DB:PrimRecordNotFound` (a plain
+/// relation) close the host the same way at the close read (`..._Failed{FindFirst,Relation}Once_AtClose_*`) but are not
+/// served: many other calls raise those codes, and no cell measures them.
 fn measured_error(code: &str, at: ReadsAt) -> bool {
     match code {
         "Dialog" | "TestField" | "NCLCSRTS:TableErrorStr" => true,
@@ -502,7 +511,8 @@ impl Session {
     /// Runs `reads` of `part`, a part with an extension's OnAfterGetRecord, at `at`. Its triggers' commits and caught errors
     /// are served as anywhere: a Commit stores the row it wrote (probe PR 2155
     /// `WD_DayEffectHost_{OpenEdit,Trap,RunModal}_CommitOnce_At{Refill,Close}_*`), a caught error goes on (`..._CaughtErrorOnce_*`
-    /// `R30;XT;XE;`). A call BC's client answers is served where the cells measure its kind (`watched_calls.rs`
+    /// `R30;XT;XE;`), also after a modal handler's error (`..._{Commit,CaughtError}Once_AtClose_By{Cancel,HandlerError}`). A call
+    /// BC's client answers is served where the cells measure its kind (`watched_calls.rs`
     /// `ClientCall::measured`); any other refuses, as where BC's client takes it during the part's refresh is not measured.
     /// An AL error of the measured kinds (`measured_error`) is served as the cells measure it, raised by any trigger of the part
     /// at any of its reads (`error_out_of_reads`); any other error refuses.
@@ -567,9 +577,10 @@ impl Session {
     /// reads no row of the host before the action there (probe PR 2155 `WD_DayEffectHost_*_ErrorOnce_AtClose_ByCloseAction`
     /// `R30;`, no `U(A):10;` of the host's OnAfterGetRecord), where a Card's client reads one (corpus PR 2168
     /// `Card_OpenEdit_InvokeLogOnly` `G;A;G;G;`, green on every BC major it ran). There an error of the close read comes out of
-    /// the `CurrPage.Close()` action as it is and leaves the host open (`#close=WD effect error on day 30 #after=`). Which part
-    /// of the shape decides the read is measured by corpus PR 2168's ListPlus cells; until then the action refuses (`actions.rs`
-    /// `action_invoke`).
+    /// the `CurrPage.Close()` action as it is and leaves the host open (`#close=WD effect error on day 30 #after=`). A ListPlus
+    /// host with a plain ListPart reads its row before an action too, also after a SetValue that asked the part's Update
+    /// (corpus PR 2168 `ListPlusWithPart_*`, `G;A;G;G;L;`, `G;U;A;X;B;G;U;`), so it is this refill's shape that skips the read;
+    /// no cell measures an action there other than `CurrPage.Close()`, so every action refuses (`actions.rs` `action_invoke`).
     pub(super) fn refuse_action_after_extension_refill(&self, host: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let refilled = host.borrow().parts.iter().any(|(_, part)| {
@@ -598,7 +609,9 @@ impl Session {
     /// (`modal_handler_error.rs`): BC's client still reads the row a refilled part stands on, as at any close, and RunModal
     /// raises the handler's error (probe PR 2155 `WD_DayEffectHost_RunModal_NoEffect_AtClose_ByCancel` `R30;XE;`,
     /// `..._NoEffect_AtClose_ByHandlerError` `R30;XE;` with `WD handler error`, `..._MessageOnce_AtClose_ByCancel`
-    /// `R30;M(WD effect message on day 30);XE;`). Measured on a part with a page extension's OnAfterGetRecord; a part without
+    /// `R30;M(WD effect message on day 30);XE;`; every other measured effect, `..._{Commit,Update,CaughtError,Report,
+    /// EditableRead,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}`). Measured on a part with a page extension's
+    /// OnAfterGetRecord; a part without
     /// one keeps main's path there and reads nothing, as no cell measures it (neighbor
     /// `NBX Guards::HandlerError_PlainPart_MainsResult`).
     pub(super) fn read_refilled_parts_after_handler_error(&mut self, host: &St) -> Result<(), Signal> {
