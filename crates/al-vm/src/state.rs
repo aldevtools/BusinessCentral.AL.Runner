@@ -671,6 +671,9 @@ pub(crate) struct PageClients {
     pub(crate) trigger_kinds: Vec<crate::pages::PageTrigger>,
     /// How many pages opened in the session; each open takes the next id (`consistent_marks/page_view.rs`).
     pub(crate) page_opens: u64,
+    /// The page objects opened in the session, as a page or as a part (`open_page_as`): each open notes whether it is its
+    /// object's first (`PageState::first_open_of_object`).
+    pub(crate) opened_page_objects: std::collections::HashSet<u32>,
     /// How many TestPage calls run now, nested (`pages/code_close_veto.rs`).
     pub(crate) client_depth: u32,
     /// Vetoed `CurrPage.Close()` calls waiting for the end of their TestPage call (`pages/code_close_veto.rs`).

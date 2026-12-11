@@ -925,6 +925,9 @@ pub struct PageState {
     /// same test method (`forget_flags_at_reopen`); false on the variable's first open. The measured cells of
     /// `pages/open/unlinked_part.rs` open their host so before the open they observe.
     pub reopened_after_test_view: bool,
+    /// This open is the first of the page's object in the session, as a page or as a part
+    /// (`PageClients::opened_page_objects`). The first-open cells of `pages/open/unlinked_part.rs` read so.
+    pub first_open_of_object: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the

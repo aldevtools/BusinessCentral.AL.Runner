@@ -1615,11 +1615,13 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
 
 impl Session {
     /// Before page `s` takes the open `now` (opened by the test, mode): notes whether the earlier open was the test's own
-    /// OpenView closed by its Close in the same test method (`PageState::reopened_after_test_view`). On a second open (`!first_run`), binds the built-in View and
+    /// OpenView closed by its Close in the same test method (`PageState::reopened_after_test_view`), and whether this open is
+    /// the first of the page's object in the session (`PageState::first_open_of_object`). On a second open (`!first_run`), binds the built-in View and
     /// Edit actions taken on the earlier open to it (`ModeActions::page_reopens`, with the mode and the close it left and the test
     /// method it opened in) and clears the flags of the first open that `forget_earlier_open_flags` names. Every open records the
     /// test method it opens in (`PageState::opened_in_test_method`).
-    fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+    fn forget_flags_at_reopen(&mut self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+        s.first_open_of_object = self.pages.opened_page_objects.insert(s.object);
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         s.reopened_after_test_view = !first_run
             && s.opened_by_test

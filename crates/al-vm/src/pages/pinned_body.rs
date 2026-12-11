@@ -332,7 +332,7 @@ pub(super) fn object_code_reads_as(
 
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
-/// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
+/// holds a statement or an expression the renderer does not write (a `while` loop, a `case` on a range, a try call, ...).
 pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
@@ -606,6 +606,22 @@ impl Writer<'_> {
                         "foreach {} in {} do begin {}end; ",
                         self.place(var)?,
                         self.expr(collection, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::For {
+                    var,
+                    from,
+                    to,
+                    down,
+                    body,
+                } => {
+                    s += &format!(
+                        "for {} := {} {} {} do begin {}end; ",
+                        self.place(var)?,
+                        self.expr(from, callees)?,
+                        if *down { "downto" } else { "to" },
+                        self.expr(to, callees)?,
                         self.stmts(body, callees)?
                     );
                 }

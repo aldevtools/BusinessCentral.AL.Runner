@@ -5,6 +5,7 @@ codeunit 80630 "NB NRH Tests"
     var
         Log: Codeunit "NB NRH Log";
         LogPlus: Codeunit "NB NRH Log Plus";
+        NrxLog: Codeunit "NB NRX Log";
 
     local procedure Initialize(Rows: Text)
     var
@@ -18,8 +19,17 @@ codeunit 80630 "NB NRH Tests"
             Row."No." := 'R1';
             Row.Insert();
         end;
+        if Rows = 'R1R2' then begin
+            Row.Init();
+            Row."No." := 'R1';
+            Row.Insert();
+            Row.Init();
+            Row."No." := 'R2';
+            Row.Insert();
+        end;
         Log.Clear();
         LogPlus.Clear();
+        NrxLog.Clear();
     end;
 
     // The first Which of a read (=> or =><) is the business of al-runner pull request 10506: it is written as *.
@@ -613,5 +623,214 @@ codeunit 80630 "NB NRH Tests"
         After := H.Lines.NoCtl.Value();
         H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+    end;
+
+    // PR 2151 (0b30e9ca) NoRowHostNeighborsMore.al:1612: the first open of the host and its part reads. Served.
+    [Test]
+    procedure NrxCard_FirstOpen_Reads()
+    var
+        H: TestPage "NB NRX Card Host First";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // PR 2151 :1865, its open: the open after the test's OpenView and Close reads. Served.
+    [Test]
+    procedure NrxCard_Again_Reads()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // The host's first open, its part opened before under another host (not measured): main.
+    [Test]
+    procedure NrxCard_PartOpenedBefore_NoRow()
+    var
+        H: TestPage "NB NRX Card Host Shared B";
+        A: TestPage "NB NRX Card Host Shared A";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        A.OpenView();
+        A.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // A Document host with no trigger, opened again (PR 2151 measures its first open only): main.
+    [Test]
+    procedure NrxDoc_Again_NoRow()
+    var
+        H: TestPage "NB NRX Doc Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // The stored part with two rows (measured: none, one, three, sixty): main.
+    [Test]
+    procedure NrxStored_TwoRows_NoRow()
+    var
+        H: TestPage "NB NRX Card Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R2');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
+    end;
+
+    // A filter on Name leaving R1 and R3 (measured: R2 and R3): the open reads, the filter keeps main.
+    [Test]
+    procedure NrxCard_SetFilterNameOther()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter(Name, 'alpha|charlie');
+        CallLog := NrxLog.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // First and Next before the filter (measured: First alone): the open reads, the filter keeps main.
+    [Test]
+    procedure NrxCard_FirstNextSetFilter()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.First();
+        H.Lines.Next();
+        NrxLog.Clear();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        CallLog := NrxLog.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
+    // PR 2151 :1917: a filter on Name lands at the view's start. Served.
+    [Test]
+    procedure NrxCard_SetFilterName_Reads()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter(Name, 'bravo|charlie');
+        CallLog := NrxLog.Take();
+        After := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
+    end;
+
+    // The part with OnAfterGetCurrRecord on a Document host with no row (measured on the Card host): main.
+    [Test]
+    procedure NrxDocCur_NoRow()
+    var
+        H: TestPage "NB NRX Doc Host Cur No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[C:;] cur=[] call=[] calllog=[] after=[]');
     end;
 }

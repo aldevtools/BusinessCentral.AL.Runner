@@ -349,7 +349,7 @@ page 80611 "NB NRH Card Host Stored Row"
     end;
 }
 
-// A Document host with no row whose only trigger is an empty OnOpenPage (measured on a Card host only).
+// A Document host with no row whose only trigger is an empty OnOpenPage (measured with this log on a Card host only).
 page 80612 "NB NRH Doc Host Open"
 {
     PageType = Document;
@@ -729,6 +729,454 @@ page 80622 "NB NRH Card Host LogPlus"
         {
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB NRH Part LogPlus") { ApplicationArea = All; }
+        }
+    }
+}
+
+// Objects of corpus PR 2151 tests/al-language/pages/onopenpage-moves-rec/NoRowHostNeighborsMore.al (0b30e9ca), renamed (log
+// 68582 as 80631, parts and hosts 80632..80643), each part and its first-open host used by one test only.
+
+codeunit 80631 "NB NRX Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+
+    procedure Clear()
+    begin
+        Entries := '';
+    end;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take() Taken: Text
+    begin
+        Taken := Entries;
+        Entries := '';
+    end;
+
+    procedure InsertRows(var Row: Record "NB NRH Row")
+    begin
+        Insert(Row, 'R1', 'alpha');
+        Insert(Row, 'R2', 'bravo');
+        Insert(Row, 'R3', 'charlie');
+    end;
+
+    procedure InsertOne(var Row: Record "NB NRH Row")
+    begin
+        Insert(Row, 'R1', 'alpha');
+    end;
+
+    procedure InsertSixty(var Row: Record "NB NRH Row")
+    var
+        i: Integer;
+    begin
+        for i := 1 to 60 do
+            Insert(Row, 'R' + Format(i, 0, '<Integer,2><Filler Character,0>'), 'n' + Format(i));
+    end;
+
+    local procedure Insert(var Row: Record "NB NRH Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+
+    procedure Find(var Row: Record "NB NRH Row"; Which: Text) Found: Boolean
+    begin
+        Found := Row.Find(Which);
+        Add('F:' + Which + '=' + Format(Found));
+    end;
+
+    procedure Next(var Row: Record "NB NRH Row"; Steps: Integer) Moved: Integer
+    begin
+        Moved := Row.Next(Steps);
+        Add('N:' + Format(Steps) + '=' + Format(Moved));
+    end;
+}
+
+page 80632 "NB NRX Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.InsertRows(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 80633 "NB NRX Card Host No Row"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80634 "NB NRX Part First"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.InsertRows(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 80635 "NB NRX Card Host First"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Part First") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80636 "NB NRX Part Shared"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.InsertRows(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 80637 "NB NRX Card Host Shared A"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Part Shared") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80638 "NB NRX Card Host Shared B"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Part Shared") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80639 "NB NRX Doc Host No Row"
+{
+    PageType = Document;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80640 "NB NRX Stored Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRH Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('W');
+    end;
+}
+
+page 80641 "NB NRX Card Host Stored"
+{
+    PageType = Card;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Stored Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 80642 "NB NRX Cur Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.InsertRows(Rec);
+        Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB NRX Log";
+    begin
+        Log.Add('C:' + Rec."No.");
+    end;
+}
+
+page 80643 "NB NRX Doc Host Cur No Row"
+{
+    PageType = Document;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRX Cur Part") { ApplicationArea = All; }
         }
     }
 }

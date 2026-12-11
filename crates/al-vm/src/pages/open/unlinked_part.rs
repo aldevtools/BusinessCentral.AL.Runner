@@ -16,14 +16,27 @@
 //! - The same file: the test's `Filter.SetFilter("No.", 'R2..R3')` on the part 68789, as its first call after the open, on
 //!   the Card host with no row (:569) and on the Document host with a row (:666): the new view is read from `-` with no step
 //!   back (`call_log` `F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;`, `after` `R2`). Assumption::UnlinkedPartFilterLandsAtStart.
+//! - Corpus PR 2151 (open; its cells (1) to (4) asserted at 0b30e9ca, the same on BC 27.5, 28.5 and 29.0),
+//!   tests/al-language/pages/onopenpage-moves-rec/NoRowHostNeighborsMore.al, the parts of PR 2107 with their own log 68582
+//!   (:54): the first open of a host and its part in the session reads as a later one, on a Document (:1580), ListPlus
+//!   (:1596) or Card (:1612) host with no trigger, a Card host with an empty OnOpenPage (:1628), and for the stored part with
+//!   R1, R2, R3 (:1644) or no row (:1662); a Document (:1729) and a ListPlus (:1747) host with no row and an empty
+//!   OnOpenPage read as the Card one (:1765); the stored part with one row (:1784, `F:=><=Yes;R:R1;N:1=0;N:-1=0;`) or sixty
+//!   (:1804, one window of twenty rows, R01 shown); the part 68591 with an OnAfterGetCurrRecord (:355) on the Card host
+//!   (:1941, the open ends `F:==Yes;R:R1;C:R1;`). Assumption::NoRowHostUnlinkedPartReadsMore.
+//! - The same file: on the Card host with no row (:1865) and the Document host with a row (:1965), the part's
+//!   `Filter.SetFilter` reads from `-` with no step back also after a First on the part (:1889, :1989; First answers Yes with
+//!   no read), on Name (:1917, :2017), and in the part with OnAfterGetCurrRecord (:1941, :2041, then
+//!   `R:R2;F:==Yes;R:R2;C:R2;`). Assumption::UnlinkedPartFilterLandsAtStartMore.
 //!
 //! Only the cells themselves are served (`CELLS`): their pages (with their globals and procedures), table and whole log
 //! codeunit line for line (`pinned_body.rs`), the host's open, the rows of the part's view, the test's calls. Every other
 //! part of a Document, Card or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a
 //! stored table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored
-//! table), and every other filter landing of a list part keeps `=><` and the step back (`filter_changed`). Entry points: `Session::unlinked_part_reads` (by
-//! `page_first_row_from`), `Session::unlinked_part_filter_lands_at_start` (by `filter_changed`).
+//! table), and every other filter landing of a list part keeps `=><` and the step back (`filter_changed`). Entry points:
+//! `Session::unlinked_part_reads` (by `page_first_row_from`), `Session::unlinked_part_filter_lands_at_start` (by
+//! `filter_changed`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::super::pinned_shape::{PartStep, PinnedPart, TestCall};
@@ -32,50 +45,24 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
-/// The structure `part_pages_are` checks next to a cell's lines, for a part over a temporary table that fills itself: both
-/// pages over temporary tables, the part unlinked, no mark on the part's Rec and no filter but the test's own (with
-/// `user_filter`), no extension or subscriber of the pages or the part's table.
-const fn self_filled(
-    host_type: ir::PageType,
-    host_triggers: &'static [&'static str],
-    user_filter: bool,
-) -> PinnedPart<'static> {
-    PinnedPart {
-        host_type,
-        host_triggers,
-        part_triggers: &["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"],
-        part_properties: &["sourcetabletemporary"],
-        part_variable_controls: false,
-        part_variable_validate: false,
-        part_field_validate_update: false,
-        part_expression_controls: false,
-        unlinked: true,
-        sibling_parts: false,
-        user_filter,
-        host_temporary: true,
-        part_temporary: true,
-    }
-}
+/// The triggers of the self-filled parts 68773, 68789 and 68583.
+const SELF_FILLED_TRIGGERS: &[&str] = &["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
 
-/// The same for the part 68793 over the stored table (NoRowHostNeighbors.al:211): no OnOpenPage, an OnNewRecord, no filter.
-const STORED: PinnedPart<'static> = PinnedPart {
-    host_type: ir::PageType::Card,
-    host_triggers: &[],
-    part_triggers: &["onfindrecord", "onnextrecord", "onaftergetrecord", "onnewrecord"],
-    part_properties: &[],
-    part_variable_controls: false,
-    part_variable_validate: false,
-    part_field_validate_update: false,
-    part_expression_controls: false,
-    unlinked: true,
-    sibling_parts: false,
-    user_filter: false,
-    host_temporary: true,
-    part_temporary: false,
-};
+/// The triggers of the part 68591 (NoRowHostNeighborsMore.al:355): the self-filled part's and an OnAfterGetCurrRecord.
+const CUR_TRIGGERS: &[&str] = &[
+    "onopenpage",
+    "onfindrecord",
+    "onnextrecord",
+    "onaftergetrecord",
+    "onaftergetcurrrecord",
+];
+
+/// The triggers of the stored parts 68793 and 68584 (NoRowHostNeighbors.al:211): no OnOpenPage, an OnNewRecord.
+const STORED_TRIGGERS: &[&str] = &["onfindrecord", "onnextrecord", "onaftergetrecord", "onnewrecord"];
 
 /// A Card host over a temporary table with no trigger, line for line: 68779 "LT OFR Host No Row" (OpenFirstRowWhich.al:480),
-/// 68792 "LT NRH Card Host No Row" (NoRowHostNeighbors.al:192), 68794 "LT NRH Card Host Stored" (:260).
+/// 68792 "LT NRH Card Host No Row" (NoRowHostNeighbors.al:192), 68794 "LT NRH Card Host Stored" (:260), 68585 "LT NRX Card
+/// Host No Row" (NoRowHostNeighborsMore.al:219) and its other Card hosts with no trigger.
 const CARD_HOST: &[&str] = &[
     "PageType = Card",
     "SourceTable = \"«T»\"",
@@ -86,7 +73,8 @@ const CARD_HOST: &[&str] = &[
     "part Lines in - page «P» {applicationarea=All}",
 ];
 
-/// 68790 "LT NRH Doc Host No Row" (NoRowHostNeighbors.al:154), line for line: a Document host with no trigger.
+/// 68790 "LT NRH Doc Host No Row" (NoRowHostNeighbors.al:154), 68624 "LT NRX CH DocNoRow" (NoRowHostNeighborsMore.al:532), line
+/// for line: a Document host with no trigger.
 const DOC_HOST: &[&str] = &[
     "PageType = Document",
     "SourceTable = \"«T»\"",
@@ -97,7 +85,8 @@ const DOC_HOST: &[&str] = &[
     "part Lines in - page «P» {applicationarea=All}",
 ];
 
-/// 68791 "LT NRH ListPlus Host No Row" (:173), line for line: a ListPlus host with no trigger.
+/// 68791 "LT NRH ListPlus Host No Row" (NoRowHostNeighbors.al:173), 68626 "LT NRX CH ListPlusNoRow"
+/// (NoRowHostNeighborsMore.al:602), line for line: a ListPlus host with no trigger.
 const LIST_PLUS_HOST: &[&str] = &[
     "PageType = ListPlus",
     "SourceTable = \"«T»\"",
@@ -108,7 +97,8 @@ const LIST_PLUS_HOST: &[&str] = &[
     "part Lines in - page «P» {applicationarea=All}",
 ];
 
-/// 68795 "LT NRH Card Host Open" (:279), line for line: a Card host whose only trigger is an empty OnOpenPage.
+/// 68795 "LT NRH Card Host Open" (NoRowHostNeighbors.al:279), 68594 "LT NRX Card Host Open" and 68630 "LT NRX CH
+/// CardOpenNoRow" (NoRowHostNeighborsMore.al:458, :742), line for line: a Card host whose only trigger is an empty OnOpenPage.
 const CARD_OPEN_HOST: &[&str] = &[
     "PageType = Card",
     "SourceTable = \"«T»\"",
@@ -120,7 +110,34 @@ const CARD_OPEN_HOST: &[&str] = &[
     "trigger onopenpage: begin end",
 ];
 
-/// 68796 "LT NRH Doc Host Row" (:302), line for line: a Document host whose OnOpenPage inserts the row H it stands on.
+/// 68589 "LT NRX Doc Host Open" (NoRowHostNeighborsMore.al:309), line for line: a Document host whose only trigger is an
+/// empty OnOpenPage.
+const DOC_OPEN_HOST: &[&str] = &[
+    "PageType = Document",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "ApplicationArea = All",
+    "UsageCategory = None",
+    "field HostNo in - = No. {applicationarea=All}",
+    "part Lines in - page «P» {applicationarea=All}",
+    "trigger onopenpage: begin end",
+];
+
+/// 68590 "LT NRX ListPlus Host Open" (NoRowHostNeighborsMore.al:332), line for line: a ListPlus host whose only trigger is an
+/// empty OnOpenPage.
+const LIST_PLUS_OPEN_HOST: &[&str] = &[
+    "PageType = ListPlus",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "ApplicationArea = All",
+    "UsageCategory = None",
+    "field HostNo in - = No. {applicationarea=All}",
+    "part Lines in - page «P» {applicationarea=All}",
+    "trigger onopenpage: begin end",
+];
+
+/// 68796 "LT NRH Doc Host Row" (NoRowHostNeighbors.al:302), 68586 "LT NRX Doc Host Row" and 68593 "LT NRX Doc Host Cur Row"
+/// (NoRowHostNeighborsMore.al:238, :432), line for line: a Document host whose OnOpenPage inserts the row H it stands on.
 const DOC_ROW_HOST: &[&str] = &[
     "PageType = Document",
     "SourceTable = \"«T»\"",
@@ -155,8 +172,8 @@ const OFR_PART_CODE: &[&str] = &[
     "procedure UpdateNoSave(): var Log: Codeunit \"«L»\"; begin Log.Add('P:Update'); CurrPage.Update(false); end",
 ];
 
-/// The table of both probes, line for line: no trigger (68770 "LT OFR Row", OpenFirstRowWhich.al:52; 68787 "LT NRH Row",
-/// NoRowHostNeighbors.al:31).
+/// The table of the probes, line for line: no trigger (68770 "LT OFR Row", OpenFirstRowWhich.al:52; 68787 "LT NRH Row",
+/// NoRowHostNeighbors.al:31; 68581 "LT NRX Row", NoRowHostNeighborsMore.al:39).
 const TABLE: &[&str] = &[
     "DataClassification = SystemMetadata",
     "field 1 \"No.\": Code[10]",
@@ -202,7 +219,8 @@ const OFR_LOG: &[&str] = &[
 ];
 
 /// The part 68789 "LT NRH Part" (NoRowHostNeighbors.al:103), line for line: its OnOpenPage inserts R1, R2, R3 through the log
-/// and leaves Rec on R1 by FindFirst (:123); its other triggers call the log.
+/// and leaves Rec on R1 by FindFirst (:123); its other triggers call the log. So do 68583 "LT NRX Part" and its copies
+/// 68623 - 68637 (NoRowHostNeighborsMore.al:119, :481).
 const NRH_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«T»\"",
@@ -218,7 +236,8 @@ const NRH_PART: &[&str] = &[
     "trigger onaftergetrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('R:' + Rec.\"No.\")); end",
 ];
 
-/// The part 68793 "LT NRH Stored Part" (:211), line for line: over the stored table, no OnOpenPage, an OnNewRecord that logs.
+/// The part 68793 "LT NRH Stored Part" (NoRowHostNeighbors.al:211), 68584 "LT NRX Stored Part" and its copies 68631 - 68639
+/// (NoRowHostNeighborsMore.al:170, :765), line for line: over the stored table, no OnOpenPage, an OnNewRecord that logs.
 const NRH_STORED_PART: &[&str] = &[
     "PageType = ListPart",
     "SourceTable = \"«T»\"",
@@ -252,19 +271,87 @@ const NRH_LOG: &[&str] = &[
      Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
 ];
 
+/// The part 68591 "LT NRX Cur Part" (NoRowHostNeighborsMore.al:355), line for line: the part 68583 with an
+/// OnAfterGetCurrRecord that logs.
+const NRX_CUR_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«T»\"",
+    "SourceTableTemporary = true",
+    "ApplicationArea = All",
+    "UsageCategory = None",
+    "repeater Rows in - {}",
+    "field NoCtl in Rows = No. {applicationarea=All}",
+    "field NameCtl in Rows = Name {applicationarea=All}",
+    "trigger onopenpage: var Log: Codeunit \"«L»\"; begin Log.InsertRows(Rec); Rec.FindFirst(); end",
+    "trigger onfindrecord: var Log: Codeunit \"«L»\"; begin exit(Log.Find(Rec, Which)); end",
+    "trigger onnextrecord: var Log: Codeunit \"«L»\"; begin exit(Log.Next(Rec, Steps)); end",
+    "trigger onaftergetrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('R:' + Rec.\"No.\")); end",
+    "trigger onaftergetcurrrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('C:' + Rec.\"No.\")); end",
+];
+
+/// The log codeunit 68582 "LT NRX Log" (NoRowHostNeighborsMore.al:54-:116), line for line as `object_code_lines` writes it:
+/// the NRH log without Dump, with InsertOne and InsertSixty.
+const NRX_LOG: &[&str] = &[
+    "SingleInstance = true",
+    "var Entries: Text",
+    "procedure Clear(): begin Entries := ''; end",
+    "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end",
+    "procedure Take(): Text: begin Taken := Entries; Entries := ''; end",
+    "procedure InsertRows(var Row: Record \"«T»\"): begin Insert(Row, 'R1', 'alpha'); Insert(Row, 'R2', 'bravo'); \
+     Insert(Row, 'R3', 'charlie'); end",
+    "procedure InsertOne(var Row: Record \"«T»\"): begin Insert(Row, 'R1', 'alpha'); end",
+    "procedure InsertSixty(var Row: Record \"«T»\"): var i: Integer; begin for i := 1 to 60 do begin Insert(Row, ('R' + \
+     Format(i, 0, '<Integer,2><Filler Character,0>')), ('n' + Format(i))); end; end",
+    "local procedure Insert(var Row: Record \"«T»\"; No: Code[10]; RowName: Text[30]): begin Row.Init(); Row.\"No.\" := No; \
+     Row.\"Name\" := RowName; Row.Insert(); end",
+    "procedure Find(var Row: Record \"«T»\"; Which: Text): Boolean: begin Found := Row.Find(Which); \
+     Add(((('F:' + Which) + '=') + Format(Found))); end",
+    "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
+     Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end",
+];
+
 /// Which landing of the part a cell measures.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Landing {
     /// The read as the host opens: the test made no call on the host or its parts yet.
     Open,
-    /// The read after the test's `Filter.SetFilter` on the part, its first call after the open.
-    Filter,
+    /// The read after the test's `Filter.SetFilter` on the part: its first call after the open, or its second after a First
+    /// on the part (`after_first`).
+    Filter { after_first: bool },
+}
+
+/// Which open of the host a cell observes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opens {
+    /// The test opened the host with OpenView and closed it once before, in the same test method
+    /// (`PageState::reopened_after_test_view`; OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406).
+    Again,
+    /// The first open of the host's object and of the part's in the session (`PageState::first_open_of_object`;
+    /// NoRowHostNeighborsMore.al:1580).
+    First,
+    /// Either of them.
+    Either,
+}
+
+/// The page type of a cell's host.
+#[derive(Clone, Copy)]
+enum HostType {
+    Card,
+    Document,
+    ListPlus,
 }
 
 /// One measured cell, every fact required.
+#[derive(Clone, Copy)]
 struct Cell {
     landing: Landing,
-    pages: PinnedPart<'static>,
+    opens: Opens,
+    /// The host's page type and triggers, and the part's triggers, as `part_pages_are` checks them (`Cell::pinned`).
+    host_type: HostType,
+    host_triggers: &'static [&'static str],
+    part_triggers: &'static [&'static str],
+    /// The part is over a temporary table and fills it itself; else over the stored table.
+    part_temporary: bool,
     host: &'static [&'static str],
     part: &'static [&'static str],
     /// The part's globals and procedures (`object_code_lines`); the host has none in every cell.
@@ -278,184 +365,319 @@ struct Cell {
     rec_on_first_row: bool,
     /// The log's `Mode` is FirstRow (the OFR log, `Log.SetMode(Mode::FirstRow)`, OpenFirstRowWhich.al:994).
     mode_first_row: bool,
-    /// The one filter of the part's Rec is the test's, in filter group 0 on the key field (`Filter.SetFilter("No.", ..)`).
-    test_filter: bool,
+    /// The one filter of the part's Rec is the test's, in filter group 0, on the field at this position of `TABLE` (0
+    /// `"No."`, `Filter.SetFilter("No.", 'R2..R3')`; 1 `Name`, `Filter.SetFilter(Name, 'bravo|charlie')`); `None`: no filter.
+    test_filter: Option<usize>,
     assumption: Assumption,
 }
 
 const R1_R3: &[&str] = &["R1", "R2", "R3"];
+const R2_R3: &[&str] = &["R2", "R3"];
+/// The sixty rows of NoRowHostNeighborsMore.al:1804 (`Log.InsertSixty`).
+const R01_R60: &[&str] = &[
+    "R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
+    "R17", "R18", "R19", "R20", "R21", "R22", "R23", "R24", "R25", "R26", "R27", "R28", "R29", "R30", "R31", "R32",
+    "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41", "R42", "R43", "R44", "R45", "R46", "R47", "R48",
+    "R49", "R50", "R51", "R52", "R53", "R54", "R55", "R56", "R57", "R58", "R59", "R60",
+];
+
+/// The cell of PR 2107 every other self-filled cell of the part 68789 differs from: :436 CardHostNoRow_OpenView_SelfFilledPart
+/// (and :569, :594, :618, :642 open the same way).
+const NRH_CARD: Cell = Cell {
+    landing: Landing::Open,
+    opens: Opens::Again,
+    host_type: HostType::Card,
+    host_triggers: &[],
+    part_triggers: SELF_FILLED_TRIGGERS,
+    part_temporary: true,
+    host: CARD_HOST,
+    part: NRH_PART,
+    part_code: &[],
+    log: NRH_LOG,
+    host_row: false,
+    views: &[R1_R3],
+    rec_on_first_row: true,
+    mode_first_row: false,
+    test_filter: None,
+    assumption: Assumption::NoRowHostUnlinkedPartReads,
+};
+
+/// The cell of PR 2151 every other open cell of the part 68583 differs from: the Card host with no row, opened first
+/// (NoRowHostNeighborsMore.al:1612) or again (:1865 and the other cells of (4) open so).
+const NRX_CARD: Cell = Cell {
+    opens: Opens::Either,
+    log: NRX_LOG,
+    assumption: Assumption::NoRowHostUnlinkedPartReadsMore,
+    ..NRH_CARD
+};
+
+/// The filter cell of PR 2151 every other one differs from: NoRowHostNeighborsMore.al:1865
+/// CardHostNoRow_OpenView_SelfFilledPart_ThenSetFilter.
+const NRX_CARD_FILTER: Cell = Cell {
+    landing: Landing::Filter { after_first: false },
+    opens: Opens::Again,
+    views: &[R2_R3],
+    rec_on_first_row: false,
+    test_filter: Some(0),
+    assumption: Assumption::UnlinkedPartFilterLandsAtStartMore,
+    ..NRX_CARD
+};
+
+/// The same on the Document host with a row: NoRowHostNeighborsMore.al:1965 DocHostRow_OpenView_SelfFilledPart_ThenSetFilter.
+const NRX_DOC_ROW_FILTER: Cell = Cell {
+    host_type: HostType::Document,
+    host_triggers: &["onopenpage"],
+    host: DOC_ROW_HOST,
+    host_row: true,
+    ..NRX_CARD_FILTER
+};
+
+/// The stored part 68793 on a Card host with no trigger and no row (PR 2107).
+const STORED_CARD: Cell = Cell {
+    part_triggers: STORED_TRIGGERS,
+    part_temporary: false,
+    part: NRH_STORED_PART,
+    views: &[R1_R3, &[]],
+    rec_on_first_row: false,
+    ..NRH_CARD
+};
 
 /// The measured cells (see the file header).
 const CELLS: &[Cell] = &[
     // OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow.
     Cell {
-        landing: Landing::Open,
-        pages: self_filled(ir::PageType::Card, &[], false),
-        host: CARD_HOST,
         part: OFR_PART,
         part_code: OFR_PART_CODE,
         log: OFR_LOG,
-        host_row: false,
-        views: &[R1_R3],
-        rec_on_first_row: true,
         mode_first_row: true,
-        test_filter: false,
         assumption: Assumption::HostNoRowSelfFilledPartReads,
+        ..NRH_CARD
     },
-    // NoRowHostNeighbors.al:436 CardHostNoRow_OpenView_SelfFilledPart (and :569, :594, :618, :642 open the same way).
-    Cell {
-        landing: Landing::Open,
-        pages: self_filled(ir::PageType::Card, &[], false),
-        host: CARD_HOST,
-        part: NRH_PART,
-        part_code: &[],
-        log: NRH_LOG,
-        host_row: false,
-        views: &[R1_R3],
-        rec_on_first_row: true,
-        mode_first_row: false,
-        test_filter: false,
-        assumption: Assumption::NoRowHostUnlinkedPartReads,
-    },
+    NRH_CARD,
     // :400 DocHostNoRow_OpenView_SelfFilledPart.
     Cell {
-        landing: Landing::Open,
-        pages: self_filled(ir::PageType::Document, &[], false),
+        host_type: HostType::Document,
         host: DOC_HOST,
-        part: NRH_PART,
-        part_code: &[],
-        log: NRH_LOG,
-        host_row: false,
-        views: &[R1_R3],
-        rec_on_first_row: true,
-        mode_first_row: false,
-        test_filter: false,
-        assumption: Assumption::NoRowHostUnlinkedPartReads,
+        ..NRH_CARD
     },
     // :418 ListPlusHostNoRow_OpenView_SelfFilledPart.
     Cell {
-        landing: Landing::Open,
-        pages: self_filled(ir::PageType::ListPlus, &[], false),
+        host_type: HostType::ListPlus,
         host: LIST_PLUS_HOST,
-        part: NRH_PART,
-        part_code: &[],
-        log: NRH_LOG,
-        host_row: false,
-        views: &[R1_R3],
-        rec_on_first_row: true,
-        mode_first_row: false,
-        test_filter: false,
-        assumption: Assumption::NoRowHostUnlinkedPartReads,
+        ..NRH_CARD
     },
     // :550 CardHostOpenPageNoRow_OpenView_SelfFilledPart.
     Cell {
-        landing: Landing::Open,
-        pages: self_filled(ir::PageType::Card, &["onopenpage"], false),
+        host_triggers: &["onopenpage"],
         host: CARD_OPEN_HOST,
-        part: NRH_PART,
-        part_code: &[],
-        log: NRH_LOG,
-        host_row: false,
-        views: &[R1_R3],
-        rec_on_first_row: true,
-        mode_first_row: false,
-        test_filter: false,
-        assumption: Assumption::NoRowHostUnlinkedPartReads,
+        ..NRH_CARD
     },
     // :491 CardHostNoRow_OpenView_StoredPartRows, :511 CardHostNoRow_OpenView_StoredPartEmpty.
-    Cell {
-        landing: Landing::Open,
-        pages: STORED,
-        host: CARD_HOST,
-        part: NRH_STORED_PART,
-        part_code: &[],
-        log: NRH_LOG,
-        host_row: false,
-        views: &[R1_R3, &[]],
-        rec_on_first_row: false,
-        mode_first_row: false,
-        test_filter: false,
-        assumption: Assumption::NoRowHostUnlinkedPartReads,
-    },
+    STORED_CARD,
     // :569 CardHostNoRow_OpenView_SelfFilledPart_ThenSetFilter.
     Cell {
-        landing: Landing::Filter,
-        pages: self_filled(ir::PageType::Card, &[], true),
-        host: CARD_HOST,
-        part: NRH_PART,
-        part_code: &[],
         log: NRH_LOG,
-        host_row: false,
-        views: &[&["R2", "R3"]],
-        rec_on_first_row: false,
-        mode_first_row: false,
-        test_filter: true,
         assumption: Assumption::UnlinkedPartFilterLandsAtStart,
+        ..NRX_CARD_FILTER
     },
     // :666 DocHostRow_OpenView_SelfFilledPart_ThenSetFilter.
     Cell {
-        landing: Landing::Filter,
-        pages: self_filled(ir::PageType::Document, &["onopenpage"], true),
-        host: DOC_ROW_HOST,
-        part: NRH_PART,
-        part_code: &[],
         log: NRH_LOG,
-        host_row: true,
-        views: &[&["R2", "R3"]],
-        rec_on_first_row: false,
-        mode_first_row: false,
-        test_filter: true,
         assumption: Assumption::UnlinkedPartFilterLandsAtStart,
+        ..NRX_DOC_ROW_FILTER
+    },
+    // NoRowHostNeighborsMore.al:1612 FirstOpen_CardHostNoRow_OpenView_SelfFilledPart (and the opens of :1865 - :1941).
+    NRX_CARD,
+    // :1580 FirstOpen_DocHostNoRow_OpenView_SelfFilledPart.
+    Cell {
+        opens: Opens::First,
+        host_type: HostType::Document,
+        host: DOC_HOST,
+        ..NRX_CARD
+    },
+    // :1596 FirstOpen_ListPlusHostNoRow_OpenView_SelfFilledPart.
+    Cell {
+        opens: Opens::First,
+        host_type: HostType::ListPlus,
+        host: LIST_PLUS_HOST,
+        ..NRX_CARD
+    },
+    // :1628 FirstOpen_CardHostOpenPageNoRow_OpenView_SelfFilledPart, :1765 CardHostOpenPageNoRow_OpenView_SelfFilledPart.
+    Cell {
+        host_triggers: &["onopenpage"],
+        host: CARD_OPEN_HOST,
+        ..NRX_CARD
+    },
+    // :1729 DocHostOpenPageNoRow_OpenView_SelfFilledPart.
+    Cell {
+        opens: Opens::Again,
+        host_type: HostType::Document,
+        host_triggers: &["onopenpage"],
+        host: DOC_OPEN_HOST,
+        ..NRX_CARD
+    },
+    // :1747 ListPlusHostOpenPageNoRow_OpenView_SelfFilledPart.
+    Cell {
+        opens: Opens::Again,
+        host_type: HostType::ListPlus,
+        host_triggers: &["onopenpage"],
+        host: LIST_PLUS_OPEN_HOST,
+        ..NRX_CARD
+    },
+    // :1941 CardHostNoRow_OpenView_CurrRecordPart_ThenSetFilter, its open.
+    Cell {
+        opens: Opens::Again,
+        part_triggers: CUR_TRIGGERS,
+        part: NRX_CUR_PART,
+        ..NRX_CARD
+    },
+    // :1644 FirstOpen_CardHostNoRow_OpenView_StoredPartRows, :1662 FirstOpen_CardHostNoRow_OpenView_StoredPartEmpty.
+    Cell {
+        opens: Opens::First,
+        log: NRX_LOG,
+        assumption: Assumption::NoRowHostUnlinkedPartReadsMore,
+        ..STORED_CARD
+    },
+    // :1784 CardHostNoRow_OpenView_StoredPartOneRow, :1804 CardHostNoRow_OpenView_StoredPartSixtyRows.
+    Cell {
+        views: &[&["R1"], R01_R60],
+        log: NRX_LOG,
+        assumption: Assumption::NoRowHostUnlinkedPartReadsMore,
+        ..STORED_CARD
+    },
+    // :1865 and :1965.
+    NRX_CARD_FILTER,
+    NRX_DOC_ROW_FILTER,
+    // :1889 CardHostNoRow_OpenView_SelfFilledPart_ThenFirstThenSetFilter, :1989 DocHostRow_..._ThenFirstThenSetFilter.
+    Cell {
+        landing: Landing::Filter { after_first: true },
+        ..NRX_CARD_FILTER
+    },
+    Cell {
+        landing: Landing::Filter { after_first: true },
+        ..NRX_DOC_ROW_FILTER
+    },
+    // :1917 CardHostNoRow_OpenView_SelfFilledPart_ThenSetFilterName, :2017 DocHostRow_..._ThenSetFilterName.
+    Cell {
+        test_filter: Some(1),
+        ..NRX_CARD_FILTER
+    },
+    Cell {
+        test_filter: Some(1),
+        ..NRX_DOC_ROW_FILTER
+    },
+    // :1941 CardHostNoRow_OpenView_CurrRecordPart_ThenSetFilter, :2041 DocHostRow_OpenView_CurrRecordPart_ThenSetFilter.
+    Cell {
+        part_triggers: CUR_TRIGGERS,
+        part: NRX_CUR_PART,
+        ..NRX_CARD_FILTER
+    },
+    Cell {
+        part_triggers: CUR_TRIGGERS,
+        part: NRX_CUR_PART,
+        ..NRX_DOC_ROW_FILTER
     },
 ];
+
+impl Cell {
+    /// The structure `part_pages_are` checks next to the cell's lines: the host's type and triggers, the part's triggers,
+    /// both pages over temporary tables but a stored part, the part unlinked, no mark on the part's Rec and no filter but
+    /// the test's own, no extension or subscriber of the pages or the part's table.
+    fn pinned(&self) -> PinnedPart<'static> {
+        PinnedPart {
+            host_type: match self.host_type {
+                HostType::Card => ir::PageType::Card,
+                HostType::Document => ir::PageType::Document,
+                HostType::ListPlus => ir::PageType::ListPlus,
+            },
+            host_triggers: self.host_triggers,
+            part_triggers: self.part_triggers,
+            part_properties: if self.part_temporary {
+                &["sourcetabletemporary"]
+            } else {
+                &[]
+            },
+            part_variable_controls: false,
+            part_variable_validate: false,
+            part_field_validate_update: false,
+            part_expression_controls: false,
+            unlinked: true,
+            sibling_parts: false,
+            user_filter: self.test_filter.is_some(),
+            host_temporary: true,
+            part_temporary: self.part_temporary,
+        }
+    }
+}
 
 impl Session {
     /// Whether part `st` reads its rows although its host shows no row, as a measured cell does (see the file header): the
     /// landing as the host opens, or the landing from `-` after the test's filter (`unlinked_part_filter_lands_at_start`).
     /// When it does, the cell's assumption is marked. Every other part keeps the no-row landing.
     pub(in crate::pages) fn unlinked_part_reads(&mut self, st: &St) -> Result<bool, Signal> {
-        let landing = match Self::part_steps(st).as_deref() {
-            Some([]) => Landing::Open,
-            Some([PartStep::Own(TestCall::Other(PageMethod::SetFilter))]) if st.borrow().landed_from_view_start => {
-                Landing::Filter
-            }
-            _ => return Ok(false),
+        let landing = match Self::cell_landing(st) {
+            Some(Landing::Filter { .. }) if !st.borrow().landed_from_view_start => return Ok(false),
+            Some(landing) => landing,
+            None => return Ok(false),
         };
         self.served_cell(st, landing)
     }
 
-    /// Whether the test's `Filter.SetFilter` on part `st`, its first call on the host or its parts since the open, lands
-    /// from `-` with no step back, as a measured cell does (see the file header). When it does, the cell's assumption is
-    /// marked. Every other filter landing keeps `=><` and the step back (`filter_changed`).
+    /// Whether the test's `Filter.SetFilter` on part `st`, its first call on the host or its parts since the open or its
+    /// second after a First on the part, lands from `-` with no step back, as a measured cell does (see the file header).
+    /// When it does, the cell's assumption is marked. Every other filter landing keeps `=><` and the step back
+    /// (`filter_changed`).
     pub(in crate::pages) fn unlinked_part_filter_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
-        if !matches!(
-            Self::part_steps(st).as_deref(),
-            Some([PartStep::Own(TestCall::Other(PageMethod::SetFilter))])
-        ) {
-            return Ok(false);
+        match Self::cell_landing(st) {
+            Some(landing @ Landing::Filter { .. }) => self.served_cell(st, landing),
+            _ => Ok(false),
         }
-        self.served_cell(st, Landing::Filter)
+    }
+
+    /// The landing of a cell the test's calls since the open make (`part_steps`): none, the part's `Filter.SetFilter`, or a
+    /// First on the part and then its `Filter.SetFilter`.
+    fn cell_landing(st: &St) -> Option<Landing> {
+        const SET_FILTER: PartStep = PartStep::Own(TestCall::Other(PageMethod::SetFilter));
+        const FIRST: PartStep = PartStep::Own(TestCall::Page(PageMethod::First));
+        match Self::part_steps(st).as_deref()? {
+            [] => Some(Landing::Open),
+            [SET_FILTER] => Some(Landing::Filter { after_first: false }),
+            [FIRST, SET_FILTER] => Some(Landing::Filter { after_first: true }),
+            _ => None,
+        }
     }
 
     /// Whether part `st` is a cell of `CELLS` at `landing`, every fact of the cell required, and marks its assumption:
-    /// - the host is the test's own OpenView (`test_open_view`), on its row or on no row as the cell's, and the test opened
-    ///   it with OpenView and closed it once before in the same test method (`reopened_after_test_view`; every cell does,
-    ///   OpenFirstRowWhich.al:995-996, NoRowHostNeighbors.al:405-406);
-    /// - the pages have the structure of the cell's `pages`, and the host and the part (layout and triggers, and globals
+    /// - the host is the test's own OpenView (`test_open_view`), on its row or on no row as the cell's, opened as the cell's
+    ///   (`Opens`): again after the test's OpenView and Close in the same test method, or first of its object and the part's
+    ///   in the session;
+    /// - the pages have the structure of `Cell::pinned`, and the host and the part (layout and triggers, and globals
     ///   and procedures), the part's table and the whole log codeunit the part's triggers call read line for line as the
     ///   cell's (under any object names), nothing subscribing to the table or the log;
-    /// - the part's Rec reads in its primary key, ascending, with the cell's filter (none, or the test's one on the key
+    /// - the part's Rec reads in its primary key, ascending, with the cell's filter (none, or the test's one on the cell's
     ///   field), its view holds the cell's rows, and Rec stands on the first of them where the cell's OnOpenPage left it;
     /// - the OFR log is in the cell's mode FirstRow.
     fn served_cell(&mut self, st: &St, landing: Landing) -> Result<bool, Signal> {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
         };
-        if !host.borrow().test_open_view() || !host.borrow().reopened_after_test_view {
-            return Ok(false);
-        }
+        let (again, first) = {
+            let h = host.borrow();
+            if !h.test_open_view() {
+                return Ok(false);
+            }
+            (
+                h.reopened_after_test_view,
+                h.first_open_of_object && st.borrow().first_open_of_object,
+            )
+        };
         for cell in CELLS.iter().filter(|c| c.landing == landing) {
-            let host_ok = {
+            let opens_ok = match cell.opens {
+                Opens::Again => again,
+                Opens::First => first,
+                Opens::Either => again || first,
+            };
+            let host_ok = opens_ok && {
                 let h = host.borrow();
                 if cell.host_row {
                     h.cursor == Cursor::Row && !h.draft
@@ -463,7 +685,7 @@ impl Session {
                     h.cursor == Cursor::None
                 }
             };
-            if !host_ok || !self.part_pages_are(st, &cell.pages)? || !self.cell_code_is(&host, st, cell)? {
+            if !host_ok || !self.part_pages_are(st, &cell.pinned())? || !self.cell_code_is(&host, st, cell)? {
                 continue;
             }
             if !self.part_rec_is(st, cell)? {
@@ -478,20 +700,19 @@ impl Session {
     /// Whether the part's Rec reads as the cell's (see `served_cell`).
     fn part_rec_is(&mut self, st: &St, cell: &Cell) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let key_field = self.table(&rec)?.keys[0].first().copied();
         let order_and_filter = {
             let r = rec.borrow();
-            let filter_ok = if cell.test_filter {
-                matches!(r.filters.as_slice(), [f] if f.group == 0 && Some(f.field) == key_field)
-            } else {
-                r.filters.is_empty()
+            let filter_ok = match cell.test_filter {
+                Some(field) => matches!(r.filters.as_slice(), [f] if f.group == 0 && f.field == field),
+                None => r.filters.is_empty(),
             };
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && filter_ok
         };
         if !order_and_filter {
             return Ok(false);
         }
-        let Some(view) = self.view_keys(&rec, 4)? else {
+        let longest = cell.views.iter().map(|v| v.len()).max().unwrap_or(0);
+        let Some(view) = self.view_keys(&rec, longest)? else {
             return Ok(false);
         };
         if !cell
