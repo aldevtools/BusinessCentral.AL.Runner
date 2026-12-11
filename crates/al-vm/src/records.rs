@@ -66,6 +66,7 @@ mod codeunit_read;
 pub(crate) use by_value_view::{ArgOrigin, ByValueCall, EventArg, RefStep, by_value_mark, primary_view};
 mod appended_key;
 mod op_inner;
+mod other_company_stale;
 mod own_rolled_back_modify;
 mod platform_rows;
 mod restamped;

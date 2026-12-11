@@ -79,6 +79,9 @@ impl Session {
         if temporary || mine == 0 {
             return Ok(StaleVerdict::Fresh);
         }
+        if Self::other_company_modify_refused(rec, mine, theirs, write) {
+            return Ok(StaleVerdict::Refused);
+        }
         let committed = self
             .store_for(rec)?
             .committed_get(cx, t, pk)
