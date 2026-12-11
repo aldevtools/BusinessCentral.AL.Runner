@@ -230,7 +230,7 @@ pub fn case_symbols(bc_major: u16) -> std::collections::BTreeSet<String> {
 
 /// Compiles `case` alone at `bc_major`: the workspace, the check, and the AL diagnostics of the
 /// checker and of the app context (unsorted).
-fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResult, Vec<Diagnostic>) {
+pub(crate) fn compile(case: &Case, bc_major: u16) -> (Workspace, al_sema::check::CheckResult, Vec<Diagnostic>) {
     let major = u32::from(bc_major);
     // The case's app comes first (file 0 is the case); the corpus apps of `@depends` follow, from source. It depends
     // on the named ones only: an app sees what it declares (`al_sema::workspace`).

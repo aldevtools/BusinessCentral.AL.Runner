@@ -707,6 +707,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         }
         unreads.insert(oi, unread);
     }
+    keyword_recovery::append(ws, &mut out);
     // AL0124 of a page layout member, AL0537 and AL0577 are judged only in an app in which member order finds no error.
     // Measured (corpus pull request 1992; assumption `page-member-rules`): next to the AL0104 and AL0198 pair or AL0926,
     // alc gives none of them for a view layout before the pair (4438, 4439), for a Card page with views before the
@@ -2722,6 +2723,7 @@ mod field_types;
 mod interface_extends;
 mod keyword_member_names;
 mod keyword_option_members;
+pub mod keyword_recovery;
 mod keyword_section_names;
 mod keyword_variable_names;
 mod member_order;

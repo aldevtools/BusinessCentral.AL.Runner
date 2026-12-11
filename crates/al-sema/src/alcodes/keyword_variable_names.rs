@@ -7,8 +7,8 @@
 //! - After an attribute (`[NonDebuggable] Key: Text;`) only `event`, `true` and `false` are rejected; the others compile.
 //!
 //! The code and text are those of the first diagnostic alc gives at the name, which depend on the section, on whether an
-//! earlier declaration stands in it, and on the word (the tables below); alc's recovery after it is not reproduced. One
-//! diagnostic per name.
+//! earlier declaration stands in it, and on the word (the tables below); alc's recovery after it is given only for the file shapes
+//! of [`super::keyword_recovery`]. One diagnostic per name here.
 //!
 //! Measured with the AL compilers of the BC artifacts of every supported major (the same codes and places on all of them;
 //! the oldest gives AL0107 without the sentence after "identifier expected") and in a BC container, for every word, in the

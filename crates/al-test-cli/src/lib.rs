@@ -28,6 +28,8 @@ pub mod drift;
 pub mod insight;
 pub mod language_catalog;
 pub mod mnc;
+#[cfg(test)]
+mod mnc_recovery_table;
 pub mod not_passing;
 pub mod oracle;
 pub mod output;
