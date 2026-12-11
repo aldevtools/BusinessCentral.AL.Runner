@@ -7,7 +7,8 @@
 //! Entry points: [`removed_pair_measured`], [`enum_facts`].
 
 use al_builtins::assumptions::Assumption;
-use al_builtins::value::{RecordState, RtType};
+use al_builtins::record_op::{MethodTrail, RecordOp};
+use al_builtins::value::{ReadBy, RecordState, RowOrigin, RtType};
 
 /// How the app of the target side stands to the app of the source side (tables or fields) in one field move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,31 +89,72 @@ pub(crate) struct MoveState {
 }
 
 /// The records of one field move, the target built in memory (never read, never written) in each but `Other`: the source
-/// built in memory, a temporary source after Insert, a source stored in the database and read back by Get or a Find, or any
-/// other state.
+/// built in memory, a temporary source (never inserted, or after its Insert alone, an Insert and Modify, or an Insert and
+/// Get), a stored source filled by a TransferFields from a second record, a source stored in the database and read back by
+/// Get or a Find, or any other state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Rows {
     InMemory,
     TemporarySource,
+    /// The buffer's version came from a TransferFields out of a record read by Get (`RowOrigin::lock_only`).
+    FilledByTransfer,
     StoredSource,
     Other,
 }
 
 impl Rows {
     /// The state of the source and the target buffer of one TransferFields. `row_origin` is set by a Get, Find or Insert that
-    /// read or wrote a row; a temporary source after Insert holds one too, so only the target's must be unset there. A stored
-    /// source is one the variable read and did not write itself (not its own Insert or Modify).
+    /// read or wrote a row, and the method trail tells what the variable ran, each state by equality (see [`Rows::source`]).
     pub(crate) fn of(src: &RecordState, target: &RecordState) -> Rows {
         if target.temporary || target.row_origin.is_some() {
-            Rows::Other
-        } else if src.temporary {
-            Rows::TemporarySource
-        } else {
-            match src.row_origin {
-                None => Rows::InMemory,
-                Some(o) if (!o.own_write || o.read_in_write_tx) && !o.own_modified => Rows::StoredSource,
-                Some(_) => Rows::Other,
+            return Rows::Other;
+        }
+        Self::source(src.temporary, src.row_origin.as_ref(), &src.methods)
+    }
+
+    /// The state of a source of the facts `of` reads: temporary, its origin and its method trail. Each state of corpus
+    /// PR 2067 (TransferFieldsRemovedText.al at 6a5ee59556): built in memory (no origin); a temporary source never inserted
+    /// (:2549, no method), after its Insert (:467), Insert and Modify (:2735, a Modify of a temporary record leaves no mark
+    /// on the origin) or Insert, Clear and Get (:2936, the origin of a Get in the open transaction); a stored source filled
+    /// by a TransferFields from a second record read by Get (:3137, the origin the TransferFields gave it, `lock_only`). A
+    /// stored source read by Get or Find is the one of the cells of the Get and FindFirst tests.
+    fn source(temporary: bool, origin: Option<&RowOrigin>, trail: &MethodTrail) -> Rows {
+        use RecordOp::{Clear, Insert, Modify, TransferFields};
+        let flags = |o: &RowOrigin| {
+            (
+                o.own_write,
+                o.read_in_write_tx,
+                o.lock_only,
+                o.own_modified,
+                o.from_find,
+                o.read_by,
+            )
+        };
+        match (origin, temporary) {
+            (None, false) => Rows::InMemory,
+            (None, true) if trail.others_are(&[]) => Rows::TemporarySource,
+            (Some(o), true) => {
+                let inserted = flags(o) == (true, false, false, false, false, ReadBy::NoRead)
+                    && (trail.others_are(&[Insert]) || trail.others_are(&[Insert, Modify]));
+                let got = flags(o) == (true, true, false, false, false, ReadBy::Get)
+                    && trail.others_start(&[Insert, Clear], 3);
+                if inserted || got {
+                    Rows::TemporarySource
+                } else {
+                    Rows::Other
+                }
             }
+            (Some(o), false) if flags(o) == (true, false, true, false, false, ReadBy::NoRead) => {
+                if trail.others_are(&[TransferFields]) {
+                    Rows::FilledByTransfer
+                } else {
+                    Rows::Other
+                }
+            }
+            (Some(o), false) if !o.lock_only && !o.own_modified && (!o.own_write || o.read_in_write_tx) => {
+                Rows::StoredSource
+            }
+            _ => Rows::Other,
         }
     }
 }
@@ -218,7 +260,7 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
     }
 }
 
-/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 68fa7748b, assumption
+/// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 6a5ee59556, assumption
 /// transferfields-removed-text-code): a removed Code or Text source field and a live target field of the same number. The
 /// arguments are not read except where the cell says so. `Rows` and Pending are read as each cell had them.
 fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: MoveState, apps: TransferApps<'_>) -> bool {
@@ -228,32 +270,35 @@ fn removed_text_code(from: &RtType, to: &RtType, args: (bool, bool), state: Move
     let (rows, pending) = (state.rows, state.target_pending);
     match (from, to) {
         // Tables and fields of one app, six source fields into each of four target types, built in memory in every form (per
-        // target table five tests, the first at :264, :504, :744 and :984) or a temporary source after Insert, default form
-        // (:464, :704, :944, :1184). The Text[2048] target fields of the removed Code[10] and Text[30] sources are declared
-        // Pending (:114, :116), the others live.
+        // target table five tests, the first at :267, :507, :747 and :987) or a temporary source after Insert, default form
+        // (:467, :707, :947, :1187), a temporary source never inserted (:2549, :2589, :2629, :2669), after Insert and Modify (:2735,
+        // :2778, :2821, :2864), after Insert and Get (:2936, :2979, :3022, :3065), or a stored source filled by TransferFields
+        // (:3137, :3182, :3227, :3272), default form. The Text[2048] target fields of the removed Code[10] and Text[30] sources are declared
+        // Pending (:117, :119), the others live.
         (
             T::Code(Some(10 | 20 | 100)) | T::Text(Some(30 | 140 | 2048)),
             T::Code(Some(5 | 250)) | T::Text(Some(5 | 2048)),
-        ) if (rows == Rows::InMemory || (rows == Rows::TemporarySource && default))
+        ) if (rows == Rows::InMemory
+            || (matches!(rows, Rows::TemporarySource | Rows::FilledByTransfer) && default))
             && pending
                 == (matches!(to, T::Text(Some(2048))) && matches!(from, T::Code(Some(10)) | T::Text(Some(30)))) =>
         {
             (apps.layout)() == ONE_APP
         }
-        // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (:1225-:1346).
+        // Code[20] table extension fields of one app on Sales Invoice Header and Sales Header, in memory (:1228-:1349).
         (T::Code(Some(20)), T::Code(Some(20))) => {
             rows == Rows::InMemory && !pending && (apps.layout)() == ONE_APP_EXT_FIELDS
         }
         // A removed Code[10] field of an own table, read by Get from the database, into a live Code[20], Code[10], Code[5] or
-        // Text[30] field, every form (:1882-:2433).
+        // Text[30] field, every form (:1885-:2436).
         (T::Code(Some(10)), T::Code(Some(5 | 10 | 20)) | T::Text(Some(30)))
             if rows == Rows::StoredSource && !pending && (apps.layout)() == ONE_APP =>
         {
             true
         }
         // A removed Code[10] table extension field on Customer into the live Code[20] one on Contact (extension fields of one
-        // app on two tables of another): the Customer read by Get (:1572-:1684) or FindFirst (:1712-:1828), every form, or
-        // built in memory, default form (:1857).
+        // app on two tables of another): the Customer read by Get (:1575-:1687) or FindFirst (:1715-:1831), every form, or
+        // built in memory, default form (:1860).
         (T::Code(Some(10)), T::Code(Some(20))) => {
             (rows == Rows::StoredSource || (rows == Rows::InMemory && default))
                 && !pending
@@ -379,5 +424,57 @@ pub(crate) fn enum_facts(objects: &al_ir::Objects, e: u32, app: u32) -> EnumFact
             .enumerate()
             .all(|(i, (o, _))| usize::try_from(*o) == Ok(i))
             .then(|| head.enum_values.iter().map(|(_, n)| n.clone()).collect()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn origin(f: impl Fn(&mut RowOrigin)) -> RowOrigin {
+        let mut o = RowOrigin::new(true, 7, 0);
+        f(&mut o);
+        o
+    }
+
+    fn trail(ops: &[RecordOp]) -> MethodTrail {
+        let mut t = MethodTrail::default();
+        ops.iter().for_each(|op| t.note(*op));
+        t
+    }
+
+    /// The states the cells measured, and the neighbors that stay `Other`: a Modify of a stored source, a Find, a
+    /// lock-only version of a source that ran other methods.
+    #[test]
+    fn rows_are_the_states_the_cells_measured() {
+        use RecordOp::{Clear, Get, Insert, Modify, TransferFields};
+        let ins = origin(|_| {});
+        let temp = |o: Option<&RowOrigin>, ops: &[RecordOp]| Rows::source(true, o, &trail(ops));
+        assert_eq!(temp(Some(&ins), &[Insert]), Rows::TemporarySource);
+        assert_eq!(temp(Some(&ins), &[Insert, Modify]), Rows::TemporarySource);
+        assert_eq!(temp(None, &[]), Rows::TemporarySource);
+        let got = origin(|o| (o.read_in_write_tx, o.read_by) = (true, ReadBy::Get));
+        assert_eq!(temp(Some(&got), &[Insert, Clear, Get]), Rows::TemporarySource);
+        assert_eq!(temp(Some(&got), &[Insert, Clear, Get, Modify]), Rows::Other);
+        assert_eq!(temp(Some(&ins), &[Insert, Modify, Modify]), Rows::Other);
+        assert_eq!(temp(Some(&origin(|o| o.from_find = true)), &[Insert]), Rows::Other);
+        assert_eq!(temp(None, &[Insert]), Rows::Other);
+        let stored = |f: &dyn Fn(&mut RowOrigin), ops: &[RecordOp]| Rows::source(false, Some(&origin(f)), &trail(ops));
+        let lock = |o: &mut RowOrigin| o.lock_only = true;
+        assert_eq!(stored(&lock, &[TransferFields]), Rows::FilledByTransfer);
+        assert_eq!(stored(&lock, &[TransferFields, Modify]), Rows::Other);
+        assert_eq!(
+            stored(&|o| (o.lock_only, o.own_modified) = (true, true), &[TransferFields]),
+            Rows::Other
+        );
+        assert_eq!(
+            stored(&|o| (o.own_write, o.lock_only) = (false, true), &[TransferFields]),
+            Rows::Other
+        );
+        assert_eq!(stored(&|o| o.own_write = false, &[Get]), Rows::StoredSource);
+        assert_eq!(
+            stored(&|o| (o.read_in_write_tx, o.read_by) = (true, ReadBy::Get), &[Get]),
+            Rows::StoredSource
+        );
     }
 }
