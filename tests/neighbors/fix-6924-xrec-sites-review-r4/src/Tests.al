@@ -216,4 +216,26 @@ codeunit 56408 "NR4 Tests"
         R.Validate(Name, 'x');
         H.Expect('');
     end;
+
+    // Rename of a row of a table that relates to itself: the rewritten rows are rows of the same table, so the chain
+    // of its own writes is broken and no cell measures it.
+    [Test]
+    procedure Refused_SelfRelated_AfterRename()
+    var
+        S: Record "NR4 Self";
+    begin
+        S.DeleteAll();
+        S."Code" := 'A';
+        S.Insert();
+        S.Init();
+        S."Code" := 'B';
+        S.Parent := 'A';
+        S.Insert();
+        S.Get('A');
+        S.Rename('Z');
+        S.Name := 'mid';
+        Log.Reset('');
+        S.Validate(Plain, 'p1');
+        H.Expect('unmeasured');
+    end;
 }

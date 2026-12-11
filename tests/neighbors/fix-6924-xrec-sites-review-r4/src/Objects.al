@@ -164,3 +164,35 @@ codeunit 56407 "NR4 Help"
             Error('xRec read %1, expected %2', Log.Value(), Want);
     end;
 }
+
+// A table that relates to itself: a Rename rewrites rows of the same table, which its own write log does not hold.
+table 56409 "NR4 Self"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Parent; Code[20]) { TableRelation = "NR4 Self"."Code"; }
+        field(4; Plain; Code[20]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+
+    procedure ReadX()
+    var
+        Log: Codeunit "NR4 Log";
+    begin
+        Log.Put('X x=' + xRec.Name + ' r=' + Rec.Name);
+    end;
+}
+
+codeunit 56410 "NR4 Subs Self"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NR4 Self", 'OnAfterValidateEvent', 'Plain', false, false)]
+    local procedure AfterPlain(var Rec: Record "NR4 Self"; var xRec: Record "NR4 Self"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NR4 Log";
+    begin
+        Log.Put('A');
+        Rec.ReadX();
+    end;
+}
