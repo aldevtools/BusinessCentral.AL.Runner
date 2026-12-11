@@ -85,7 +85,9 @@ pub(super) fn list_set(
     crate::assumptions::assume(crate::assumptions::Assumption::CollectionSetGetRangeResult);
     let new = a[1].clone();
     // The index is checked before the list is borrowed mutably: a false answer leaves the list and its enumeration state alone.
-    let at = read_list(r.as_mut().map(|v| &mut **v), |l| Ok(usize::try_from(n).ok().filter(|i| (1..=l.len()).contains(i))))?;
+    let at = read_list(r.as_mut().map(|v| &mut **v), |l| {
+        Ok(usize::try_from(n).ok().filter(|i| (1..=l.len()).contains(i)))
+    })?;
     let replaced = match at {
         Some(i) => Some(with_list(r, |l| Ok(std::mem::replace(&mut l[i - 1], new)))?),
         None => None,
