@@ -208,13 +208,12 @@ impl Lowerer<'_> {
     }
 
     fn var_option_caller(&mut self, a: &SyntaxNode, arg: &ir::Arg) -> Caller {
-        let params = self.var_params.len();
         let ir::Arg::Ref(place) = arg else {
             return Caller::Other;
         };
         match place {
             ir::Place::Local(s) if Some(*s) == self.named_ret => Caller::NamedReturn,
-            ir::Place::Local(s) if *s >= params => Caller::DeclaredLocal,
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Caller::DeclaredLocal,
             ir::Place::Local(s) if !self.var_params[*s] => Caller::ByValueParameter,
             ir::Place::Local(_) => match self.ty_of(a) {
                 Ty::Option(m) if memberless(&m) => Caller::MemberlessVarParameter,
@@ -237,10 +236,9 @@ impl Lowerer<'_> {
 
     /// The kind of record `base` is, for a field argument; `None`: the named return value or a record of another place.
     fn record_of(&self, base: &ir::Place) -> Option<Record> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Record::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Record::Declared),
             ir::Place::Local(s) if self.var_params[*s] => Some(Record::VarParameter),
             ir::Place::Local(_) => Some(Record::ByValueParameter),
             ir::Place::Global(s) if Some(*s) == self.rec_slot => Some(Record::Rec),
@@ -252,10 +250,9 @@ impl Lowerer<'_> {
     /// The kind of array `base` is, for an element argument; `None`: a `var` parameter, the named return value or an array
     /// of another place.
     fn array_of(&self, base: &ir::Place) -> Option<Array> {
-        let params = self.var_params.len();
         match base {
             ir::Place::Local(s) if Some(*s) == self.named_ret => None,
-            ir::Place::Local(s) if *s >= params => Some(Array::Declared),
+            ir::Place::Local(s) if self.is_var_section_slot(*s) => Some(Array::Declared),
             ir::Place::Local(s) if !self.var_params[*s] => Some(Array::ByValueParameter),
             ir::Place::Global(_) => Some(Array::Global),
             _ => None,
