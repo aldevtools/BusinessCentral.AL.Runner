@@ -628,6 +628,33 @@ impl Session {
                     && commits_measured
                     && doc_view(date_end)
             }
+            (
+                PreviewArg::DocView {
+                    ordinal: 2,
+                    no_filter: false,
+                    date_end,
+                },
+                [M],
+                RunEnd::Failed("Dialog"),
+            ) => {
+                // The Post action's guarded run that fails with Error() while the one mark is held (corpus PR 2125,
+                // ConsistentGuardedRunWriteDb.al, WM_Post_<kind>_<holder><table>_HeldErr): a table procedure under
+                // CommitBehavior Allow, one Commit before the mark was set, no lift, no use of the variable that marks, and
+                // after the first mark only record methods (`probed_method`) and field writes of other variables.
+                // The outcome follows the arm, not the write kind or the holder, so every such run ends as the None cell.
+                served_by = Assumption::GuardedRunConsistentWriteDb;
+                let after_commit = |m: &ConsistentMark| m.commits_at_set.checked_sub(start.commits) == Some(1);
+                caller == RunCaller::TableProcedure
+                    && behavior == CommitBehavior::Allow
+                    && commits == 1
+                    && lifted == Lifted::None
+                    && no_marker_use
+                    && self.tx.open.inconsistent.iter().all(after_commit)
+                    && matches!(other_use, OtherUse::None | OtherUse::Measured | OtherUse::Unmeasured)
+                    && start.other_uses.is_none_or(|u| !u.unprobed())
+                    && page_measured(PageViewOpen::TestOpenEdit, (true, false), &[])
+                    && doc_view(date_end)
+            }
             _ => false,
         };
         if measured {

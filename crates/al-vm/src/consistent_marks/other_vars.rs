@@ -53,6 +53,9 @@ pub(crate) struct OtherUses {
     /// write-back) on the run's own record argument, whose other uses `arg_facts.rs` judges. Read only by the purchase
     /// entries (`preview_args.rs`); every other entry keeps main's answer, which leaves the argument's uses out.
     argument_unnamed: bool,
+    /// A record method of a variable that never marks that neither the cells of corpus PR 1709 nor the write kinds of corpus
+    /// PR 2125 (`probed_method`) run. Read only by the Post entry of `guarded-run-consistent-write-db` (`preview_args.rs`).
+    unprobed: bool,
 }
 
 /// What one variable did: the highest kind, and whether every use was `Init()` (`OtherUses::only_init`).
@@ -64,7 +67,8 @@ struct NamedUse {
 }
 
 impl OtherUses {
-    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool) {
+    fn note(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool, probed: bool) {
+        self.unprobed |= !probed;
         match rec {
             None => self.unnamed = self.unnamed.and(use_),
             Some(rec) => {
@@ -96,6 +100,11 @@ impl OtherUses {
             .values()
             .filter(|n| vars.contains(&n.var.as_ptr()))
             .all(|n| n.only_init)
+    }
+
+    /// Whether a variable that never marks ran a record method no probe measured (`unprobed`).
+    pub(crate) fn unprobed(&self) -> bool {
+        self.unprobed
     }
 
     /// Whether the run's own record argument had a use of a kind the purchase text does not name (`argument_unnamed`).
@@ -150,6 +159,20 @@ fn measured_method(method: RecordOp, args: &[Value]) -> bool {
     }
 }
 
+/// Whether a record method is one the cells of corpus PR 2125 (errors/ConsistentGuardedRunWriteDb.al, codeunit "GWM Tests")
+/// run on a variable that never marks: the methods of `measured_method`, and the database write kinds that file adds,
+/// `ModifyAll(Field, Value)` and `DeleteAll()` without a trigger argument. `Rename` is not named: its key write reaches the
+/// buffer as a write-back (`BufferWrite::Other`), a use no cell of the Post arm is served for.
+fn probed_method(method: RecordOp, args: &[Value]) -> bool {
+    use RecordOp as R;
+    measured_method(method, args)
+        || match method {
+            R::ModifyAll => args.len() == 2,
+            R::DeleteAll => args.is_empty(),
+            _ => false,
+        }
+}
+
 /// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
 fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
     routine.locals.split_at(routine.params.min(routine.locals.len()))
@@ -160,17 +183,23 @@ impl Session {
     /// run (`note_method_after_consistent`).
     pub(super) fn note_other_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         let measured = measured_method(method, args);
-        self.note_other_use(rec, measured, method == RecordOp::Init && args.is_empty());
+        self.note_other_use(
+            rec,
+            measured,
+            method == RecordOp::Init && args.is_empty(),
+            probed_method(method, args),
+        );
     }
 
     /// AL code wrote the buffer of `rec`, a variable that set, released and marked again no mark, inside a guarded run
     /// (`note_write_after_consistent`).
     pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
         match write {
-            BufferWrite::FieldAssign => self.note_other_use(rec, true, false),
+            // A buffer write that reaches no database row: no cell of the Post arm runs it after the first mark.
+            BufferWrite::FieldAssign => self.note_other_use(rec, true, false, false),
             // Write kinds the text of `guarded-run-consistent-preview-purchase` does not name: no cell measures them.
             BufferWrite::RecordAssign | BufferWrite::Other => {
-                self.note_use_in_window(Some(rec), OtherUse::Unnamed, false)
+                self.note_use_in_window(Some(rec), OtherUse::Unnamed, false, false)
             }
         }
     }
@@ -186,14 +215,26 @@ impl Session {
         }
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
-            self.note_use_in_window(None, OtherUse::Unnamed, false);
+            self.note_use_in_window(None, OtherUse::Unnamed, false, false);
+        }
+    }
+
+    /// An IsolatedStorage write (`Set`, `SetEncrypted`, `Delete`) runs inside a guarded run: a database write that no cell of
+    /// corpus PR 2125 runs. It only marks `unprobed` in the runs whose window is open, so the Post entry of
+    /// `guarded-run-consistent-write-db` refuses it; every other entry keeps main's answer.
+    pub(crate) fn note_storage_write(&mut self) {
+        let marked = !self.tx.open.inconsistent.is_empty();
+        for body in &mut self.tx.guarded_bodies {
+            if marked || !body.lifted.is_empty() {
+                body.other_uses.unprobed = true;
+            }
         }
     }
 
     /// One use of `rec`, measured by its kind (`kind_measured`) when the variable is a database record that is a local of
     /// a codeunit procedure, handed on only through `var` parameters of codeunit procedures and the triggers of its table
     /// (`local_variable`).
-    fn note_other_use(&mut self, rec: &Rec, kind_measured: bool, init: bool) {
+    fn note_other_use(&mut self, rec: &Rec, kind_measured: bool, init: bool, probed: bool) {
         let use_ = {
             let r = rec.borrow();
             if kind_measured && !r.temporary && self.local_variable(r.table) {
@@ -202,21 +243,21 @@ impl Session {
                 OtherUse::Unmeasured
             }
         };
-        self.note_use_in_window(Some(rec), use_, init);
+        self.note_use_in_window(Some(rec), use_, init, probed);
     }
 
     /// Every running guarded run in which a mark was set (a mark of the open transaction, or one it saw lifted) notes `use_`
     /// and who made it (`note_use_frames`); a use of the run's own record argument (`at`) is left to `arg_facts.rs`, which
     /// judges what the use did to the argument, not who made it: only the frames are noted, and a use of a kind the purchase
     /// text does not name (`OtherUses::argument_unnamed`).
-    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool) {
+    fn note_use_in_window(&mut self, rec: Option<&Rec>, use_: OtherUse, init: bool, probed: bool) {
         let marked = !self.tx.open.inconsistent.is_empty();
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
         let mut noted = false;
         for body in &mut self.tx.guarded_bodies {
             if marked || !body.lifted.is_empty() {
                 if at.is_none() || at != body.arg_address() {
-                    body.other_uses.note(rec, use_, init);
+                    body.other_uses.note(rec, use_, init, probed);
                 } else if use_ == OtherUse::Unnamed {
                     body.other_uses.argument_unnamed = true;
                 }
@@ -302,5 +343,15 @@ mod tests {
         assert!(!measured_method(RecordOp::SetLoadFields, &[Value::Integer(1)]));
         assert!(!measured_method(RecordOp::Rename, &[Value::Integer(1)]));
         assert!(!measured_method(RecordOp::Delete, &[]));
+    }
+
+    #[test]
+    fn the_write_kinds_of_corpus_pr_2125_are_probed_and_the_rest_is_not() {
+        let t = |s: &str| Value::Text(s.into());
+        assert!(probed_method(RecordOp::ModifyAll, &[Value::Integer(1), t("x")]));
+        assert!(probed_method(RecordOp::DeleteAll, &[]));
+        assert!(!probed_method(RecordOp::Rename, &[Value::Integer(1)]));
+        assert!(!probed_method(RecordOp::CalcFields, &[Value::Integer(1)]));
+        assert!(!probed_method(RecordOp::ModifyAll, &[Value::Integer(1)]));
     }
 }

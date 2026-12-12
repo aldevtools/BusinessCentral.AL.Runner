@@ -630,6 +630,7 @@ impl Session {
         self.runner_log_call(Kind::Storage, logged, &slot);
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
+            self.note_storage_write();
         }
         let found = self.ret_used;
         match method {
