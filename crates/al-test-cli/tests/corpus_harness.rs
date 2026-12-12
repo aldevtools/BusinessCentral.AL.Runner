@@ -1484,7 +1484,7 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
         "all-versions writes only per-version files"
     );
     assert!(out.contains("Version comparison"), "{out}");
-    // Every oracle is recorded for the pin. Sixty-three cases existed on some majors only before bump 26, which made it 105 (corpus bump 11 added sixteen guarded probes-needed tests, bump 12 five more, bump 14 four more, bump 17 seven more, bump 20 two more, bump 22 eleven more, bump 23 one more, bump 24 one more: Guid_Plain of the FieldRef TestField group is the new case; bump 27 eighteen more: the JsonArray and JsonObject SelectTokens tests of json/json/SelectTokensList.al, guarded by `#if BC28PLUS`, which make it 123): FeatureKey_Columns_AndRows_OfThe27Platform
+    // Every oracle is recorded for the pin. Sixty-three cases existed on some majors only before bump 26, which made it 105 (corpus bump 11 added sixteen guarded probes-needed tests, bump 12 five more, bump 14 four more, bump 17 seven more, bump 20 two more, bump 22 eleven more, bump 23 one more, bump 24 one more: Guid_Plain of the FieldRef TestField group is the new case; bump 27 eighteen more: the JsonArray and JsonObject SelectTokens tests of corpus:"LT S Array SelectTokens", corpus:"LT S Object SelectTokens", guarded by `#if BC28PLUS`, which make it 123): FeatureKey_Columns_AndRows_OfThe27Platform
     // (27, guarded by `#if not BC28PLUS`) and thirty-one guarded by `#if BC28PLUS` or `#if BC29PLUS` (corpus bump 10: the
     // BigInteger FlowField and query aggregate tests, the Base64 and conversion error texts that differ on 27.0 and 27.3,
     // and the interface collection codeunit).
@@ -1494,13 +1494,13 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Corpus bumps 31 and 32 add 12 more: the PYD_IsDirty tests of codeunit 77504 in corpus:"LT AC Record Is Dirty", whose
     // `#if BC29PLUS` guard the gate RecordIsDirtyFrom29 cites (Record.IsDirty exists from BC 29), which make it 198.
     // Corpus bumps 33 and 34 make it 195. Six leave: the BC 27 only tests of 85660 and 85661 in
-    // http/client/LtDaSendFailure.al are now compiled under `#if BC28PLUS and LT_HELD_BCLINUX_165`, which the
+    // corpus:"LT DA Send Failure", corpus:"LT DA Policy AllowAll" are now compiled under `#if BC28PLUS and LT_HELD_BCLINUX_165`, which the
     // Linux CI does not define, so no major has them. Three come: PW_RaisedEvents_OtherFormats and PW_RaisedEvents_RunRunModal
     // of 25077 (events/platform-triggers/PeVTests.al:750, the RDLC holds lifted to `#if BC28PLUS`) and 85312
     // CodeunitRun_ByQualifiedName (corpus:"LT CU Write Tx Tests", hold LT_HELD_BCLINUX_159 lifted inside its BC28PLUS
     // guard). Corpus bump 42 makes it 196: PW_RaisedEvents_Execute of 25077 (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, hold LT_HELD_BCLINUX_158 lifted
     // inside the BC28PLUS guard) now runs on BC 28 and 29. Corpus bump 43 makes it 202: the six tests of 85660 and 85661 in
-    // LtDaSendFailure.al come back under `#if BC28PLUS` (hold LT_HELD_BCLINUX_165 lifted), on BC 28 and 29 only.
+    // corpus:"LT DA Send Failure", corpus:"LT DA Policy AllowAll" come back under `#if BC28PLUS` (hold LT_HELD_BCLINUX_165 lifted), on BC 28 and 29 only.
     // The multi-app corpus bump (corpus PR 710) makes it 203: 78603 QV_Header_CompanyLogo_PictureVariants
     // (corpus:"LT AH Dataset Header"/QV_Header_CompanyLogo_PictureVariants, inside the file's `#if BC29PLUS`) runs on BC 29 only.
     // Corpus bump 55 makes it 209: the six RB_Header_AddressFormat_* tests of 25077 (corpus:"LT AH Dataset Header"), BC 29 only.
@@ -1594,7 +1594,7 @@ fn all_versions_runs_each_oracle_writes_per_version_files_and_compares() {
     // Merge train l (profiler memory, ADR-066 amendment 12, SetFilter quote, login chain, shared baseline 3, AccessByPermission
     // actionref) makes it 49 in the local run of the train: ten more cases pass on some BC versions only. The count was
     // not measured on main alone; CI on the train is the check.
-    // Exact runner frames by routing (CallstackRunnerFrames.al, corpus pin c4efa9eb) add the eight
+    // Exact runner frames by routing (corpus:"LT RF Callstack Frames Plain", corpus:"LT RF Callstack Frames Handler", corpus pin c4efa9eb) add the eight
     // CallstackRunnerFrames_Plain_* cases of 69950: a codeunit without handlers has no runner frames from BC 28 on.
     // Branch batch-carried-state makes it 47: the ten RqIsolationModes.al cases of 88512-88515 pass on BC 28 and 29 too.
     // An OnRun now joins the chain by what its reach inserts (the 130450 codeunits 60161-60194 call ALTFixtureCleanup), so

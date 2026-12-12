@@ -536,8 +536,7 @@ codeunit 50120 T
     assert!(by("SystemId").2.is_empty(), "{:?}", by("SystemId").2);
 }
 
-/// A key read with a filter on App Package ID too (TableNo, No. and the package filter in group 0; PlatformMetadataColumnValues.al
-/// :844-868): on a table whose key lookup gives null ids, FindFirst and FindSet test the filter against the null
+/// A key read with a filter on App Package ID too (TableNo, No. and the package filter in group 0; corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupWithPackageFilter_FindReadsNullCountReadsTable): on a table whose key lookup gives null ids, FindFirst and FindSet test the filter against the null
 /// ids, while IsEmpty and Count test it against the table's ids.
 #[test]
 fn issue_8051_key_lookup_with_a_package_filter_finds_by_the_null_ids() {
@@ -1157,7 +1156,7 @@ codeunit 50120 T
     );
 }
 
-/// A key read with a package filter outside the measured shape (PlatformMetadataColumnValues.al:827-842, ObservePackageFilters:
+/// A key read with a package filter outside the measured shape (corpus:"LT PM Values Tests"/FieldTable_AppPackageIds_KeyLookupWithPackageFilter_FindReadsNullCountReadsTable:
 /// FindFirst or FindSet, an = or <> filter on App Package ID of the table's id or the empty id, all in group 0) is refused: on a
 /// null row a filter of another id; on a table a modify-only extension of its own app extends, FindLast, and a filter of two ids.
 #[test]

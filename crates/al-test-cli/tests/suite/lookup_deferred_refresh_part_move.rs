@@ -1,7 +1,8 @@
 //! The refresh a TestField.Lookup left for later (al-runner issue 6519) on a List host with OnAfterGetCurrRecord only, whose
 //! ListPart (no row triggers) links three fields: the first TestPart Next, First, Previous or Last runs it, a second Lookup runs
 //! it first (host only), and a cancelled Lookup leaves nothing pending (corpus writer Y54, corpus PR 990,
-//! testpage/Y15LookupThreeFieldLink.al:991 Y54_Y15Host_PartWalkAfterLookup; :213, :272, :297 the Y15 cases).
+//! corpus:"LT Y15 Lookup Three Link Tests"/Y54_Y15Host_PartWalkAfterLookup; the Y15 cases corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupShowsPickedResource,
+//! corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupCancelled, corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupTwice).
 
 use al_testkit::outcomes_in;
 

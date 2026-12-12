@@ -384,7 +384,7 @@ fn find_part_end_moves_read_nothing_only_after_the_pinned_calls() {
             wrong.push(format!("{name}: {f}\n  want: {want}"));
         }
     };
-    // The pinned calls (corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read EntriesFind_FilterOneDay_First_Read).
+    // The pinned calls (corpus:"TP PF Part Filter Expression"/EntriesFind_FilterOneDay_First_Read).
     check(
         "F0_Pinned",
         "[find(-) agr2 next(1) agr3 next(1) agr2 find(=) agr2 agcr2 ] first=Yes []",

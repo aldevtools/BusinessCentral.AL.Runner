@@ -1,5 +1,5 @@
 //! CurrPage.Update(false) from an action on a list after a GoToKey, with and without OnAfterGetCurrRecord
-//! (pages/list-order/AiListOrderTests.al). AL source -> compile -> run as a test codeunit.
+//! (corpus:"LT AI List Update Order", corpus:"LT AI List Navigation Order", corpus:"LT AI List Paging Order"). AL source -> compile -> run as a test codeunit.
 
 use al_test_cli::report::Outcome;
 
@@ -53,7 +53,7 @@ fn passes(tests: &str) {
     }
 }
 
-// corpus:"LT AI List Update Order"/Keep_Plain Keep_Plain: two reads of the row before the action (one is the GoToKey's), the rows from it on, the way
+// corpus:"LT AI List Update Order"/Keep_Plain: two reads of the row before the action (one is the GoToKey's), the rows from it on, the way
 // back, and nothing more without OnAfterGetCurrRecord.
 #[test]
 fn update_on_a_plain_list_without_current_record_trigger_after_goto_key() {
@@ -67,7 +67,7 @@ fn update_on_a_plain_list_without_current_record_trigger_after_goto_key() {
     );
 }
 
-// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain DropCurrent_RowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr DropCurrent_RowsAfter_PlainCurr: the filter leaves the row, the list
+// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain and corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr: the filter leaves the row, the list
 // settles on the next row of the view, and First stays on it.
 #[test]
 fn update_after_the_filter_left_the_row_settles_on_the_next_row() {
@@ -87,7 +87,7 @@ fn update_after_the_filter_left_the_row_settles_on_the_next_row() {
     );
 }
 
-// corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow Same_Nav_OnOpenRow: right after CurrPage.Update on a list with OnFindRecord and OnNextRecord, First on the
+// corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow: right after CurrPage.Update on a list with OnFindRecord and OnNextRecord, First on the
 // first row reads nothing (a field read between them is allowed). Other shapes keep the
 // earlier rules.
 #[test]
@@ -130,7 +130,7 @@ fn goto_key_on_a_list_without_current_record_trigger_then_next_reads_nothing_mor
     );
 }
 
-// pages/list-order/QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose, :1049 Nav_GoToKey_ThenClose:
+// corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose, corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenClose:
 // a GoToKey that moved a list without OnAfterGetCurrRecord and read nothing (the key is among the rows the client holds): Close reads
 // the row once, also after field value reads.
 #[test]

@@ -1,5 +1,5 @@
 //! Gap cycle 6, batch 6a: the platform-table shapes corpus writer Y59 pinned (corpus PR 1003, corpus master 9cf26907), and the
-//! Tenant Profile Setting rows of lt-y35-stored-tables/Y35StoredTables.al. AL source -> compile against the System app of the
+//! Tenant Profile Setting rows of corpus:"LT Y35 Tenant Profile Setting". AL source -> compile against the System app of the
 //! corpus packages -> run as a test codeunit `T`; the values are the ones real BC produced there.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).

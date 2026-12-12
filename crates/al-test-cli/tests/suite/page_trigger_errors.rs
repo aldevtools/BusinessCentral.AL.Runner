@@ -1,5 +1,5 @@
 //! An error in OnQueryClosePage at TestPage.Close() shows as an unhandled message, and the page is closed after it (corpus
-//! testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage). The message needs a test method, so this
+//! corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage). The message needs a test method, so this
 //! runs through the test runner.
 
 const SRC: &str = r#"

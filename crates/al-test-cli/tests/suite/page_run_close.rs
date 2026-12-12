@@ -378,7 +378,7 @@ const SAVE_REFUSED: &str =
 /// The module's refusal after a handler error.
 const HANDLER_ERROR_CLOSE_REFUSED: &str = "a page left open by a PageHandler that raised an error, whose close then";
 
-// The pinned cells on the pages of the pinned shape (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageError CardStaticRun_HandlerReturns_ClosePageError,
+// The pinned cells on the pages of the pinned shape (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageError,
 // corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_ClosePageConfirmUnhandled _HandlerReturns_ClosePageConfirmUnhandled, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_QueryCloseError _HandlerReturns_QueryCloseError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_QueryCloseError _HandlerEditReturns_QueryCloseError,
 // corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_ClosePageConfirmUnhandled _HandlerOk_ClosePageConfirmUnhandled, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerOk_QueryCloseError _HandlerOk_QueryCloseError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_ClosePageError _HandlerEditOk_ClosePageError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditReturns_PageModifyRecordError _HandlerEditReturns_PageModifyRecordError,
 // corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerTableRefusesReturns_NoError _HandlerTableRefusesReturns_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError _HandlerError_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerCancel_NoError _HandlerCancel_NoError, corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_QueryCloseError
@@ -1066,7 +1066,7 @@ fn other_save_errors_keep_mains_refusal() {
     main_gives(PINNED, "CardH", "card", "m-write-error", 6, &refused(SAVE_REFUSED));
 }
 // The handler raised its error on a page and run of the pins: the platform asks the close, as BC does
-// (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError CardStaticRun_HandlerError_NoError `log` `Q-card OK; C-card;`). main asked no close there. A
+// (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerError_NoError `log` `Q-card OK; C-card;`). main asked no close there. A
 // close that then fails outside the pinned cells, is refused by OnQueryClosePage or writes is not pinned: refused.
 #[test]
 fn a_handler_error_then_an_unpinned_close_on_a_pinned_page_is_refused() {
@@ -1078,7 +1078,7 @@ fn a_handler_error_then_an_unpinned_close_on_a_pinned_page_is_refused() {
 }
 
 // The save of the typed value fails at OK in the handler of the pinned card: BC logs neither close trigger and `Page.Run`
-// returns (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError CardStaticRun_HandlerEditOk_PageModifyRecordError `returned` `M-card EDIT;`). main
+// returns (corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerEditOk_PageModifyRecordError `returned` `M-card EDIT;`). main
 // runs both close triggers after it; the cell is refused until that close is built.
 #[test]
 fn a_save_error_at_ok_in_the_handler_of_the_pinned_card_is_refused() {

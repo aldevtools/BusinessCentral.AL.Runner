@@ -60,7 +60,7 @@ fn passes(tests: &str) {
     }
 }
 
-// corpus:"LT BE RunModal OnLookup Tests"/Direct_NoLookupPageId_KeyFilter_WalkOnly Direct_NoLookupPageId_KeyFilter_WalkOnly: the return value used opens the list in lookup
+// corpus:"LT BE RunModal OnLookup Tests"/Direct_NoLookupPageId_KeyFilter_WalkOnly: the return value used opens the list in lookup
 // mode, with no new-row line.
 #[test]
 fn run_modal_by_id_with_the_return_value_used_is_a_lookup_without_the_new_row_line() {
@@ -72,7 +72,7 @@ fn run_modal_by_id_with_the_return_value_used_is_a_lookup_without_the_new_row_li
     );
 }
 
-// corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly Shape_ReturnNotUsed_WalkOnly: called as a statement, the list is not a lookup: editable,
+// corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnNotUsed_WalkOnly: called as a statement, the list is not a lookup: editable,
 // with the new-row line.
 #[test]
 fn run_modal_by_id_called_as_a_statement_is_not_a_lookup() {
@@ -84,7 +84,7 @@ fn run_modal_by_id_called_as_a_statement_is_not_a_lookup() {
     );
 }
 
-// corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly Shape_ReturnInIf_WalkOnly: a comparison in an if uses the return value.
+// corpus:"LT BE RunModal OnLookup Tests"/Shape_ReturnInIf_WalkOnly: a comparison in an if uses the return value.
 #[test]
 fn run_modal_by_id_compared_in_an_if_is_a_lookup() {
     passes(
@@ -120,7 +120,7 @@ page 62603 "LS Card"
 }
 "#;
 
-// corpus:"LT P132 Two Modals"/PW_ProbeB_Statement PW_ProbeB_Statement and corpus:"LT P132 Two Modals"/PW_ProbeB_InIf PW_ProbeB_InIf: Page.RunModal(Id) as a
+// corpus:"LT P132 Two Modals"/PW_ProbeB_Statement and corpus:"LT P132 Two Modals"/PW_ProbeB_InIf: Page.RunModal(Id) as a
 // statement opens a card without its Cancel action; with the return value used Cancel is there.
 #[test]
 fn run_modal_without_a_record_as_a_statement_has_no_cancel_action() {
@@ -146,7 +146,7 @@ fn run_modal_without_a_record_as_a_statement_has_no_cancel_action() {
 }
 
 // After OK of Page.RunModal(Id, Rec) called as a statement, Rec keeps the values it had, also when the page closed on another
-// row (corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok RMS_List_Next_Ok, gap G4-02).
+// row (corpus:"LT Y41 RunModal Stmt Rec"/RMS_List_Next_Ok, gap G4-02).
 #[test]
 fn rec_after_a_statement_run_modal_ok_keeps_its_values() {
     let src = format!(

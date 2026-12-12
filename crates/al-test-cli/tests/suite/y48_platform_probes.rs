@@ -236,8 +236,8 @@ fn passes_app(app_id: &str, src: &str) {
 
 // G5-02: Feature Key Get matches the ID case-insensitively and shows the listed casing; SetRange stays case-sensitive; Insert
 // (with and without triggers, of an unknown or a listed ID) and Delete of a listed row raise "The Feature Key table is
-// read-only." code DB:Ok and change nothing (corpus:"LT Y48 Feature Key Writes"/FK_Get_OtherCasing FK_Get_OtherCasing,
-// corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId FK_Insert_UnknownId, corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId_RunTrigger FK_Insert_UnknownId_RunTrigger, corpus:"LT Y48 Feature Key Writes"/FK_Insert_ListedId FK_Insert_ListedId, corpus:"LT Y48 Feature Key Writes"/FK_Delete_ListedRow FK_Delete_ListedRow).
+// read-only." code DB:Ok and change nothing (corpus:"LT Y48 Feature Key Writes"/FK_Get_OtherCasing,
+// corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId, corpus:"LT Y48 Feature Key Writes"/FK_Insert_UnknownId_RunTrigger, corpus:"LT Y48 Feature Key Writes"/FK_Insert_ListedId, corpus:"LT Y48 Feature Key Writes"/FK_Delete_ListedRow).
 #[test]
 fn feature_key_get_ignores_case_and_writes_raise_read_only() {
     passes(
@@ -308,7 +308,7 @@ codeunit 50000 T { Subtype = Test;
 // G5-01: the Published Application row of the Application app: one row, Package ID and Runtime Package ID not null and
 // different, Published As Global, Tenant ID blank, Tenant Visible; its Package ID is no other app's and no object's, so a
 // filter on another app's Package ID plus Tenant Visible finds that app alone (al-language-onprem/metadata/session-system/
-// Y48PublishedApplication.al:154 PA_ApplicationRow_PackageIds; the shape of Extension Operation Impl. and the Objects page).
+// corpus:"LT Y48 Published App"/PA_ApplicationRow_PackageIds; the shape of Extension Operation Impl. and the Objects page).
 #[test]
 fn published_application_lists_the_application_row() {
     passes_app(
@@ -346,8 +346,8 @@ fn field_no_of_an_unpinned_column_is_not_a_read() {
 }
 
 // G5-04: the Tenant Media row of a two-argument import of content that is no picture has Mime Type application/octet-stream,
-// in a Media field and in a MediaSet (streams/media/Y48TenantMediaRows.al:333 TM_DeleteRowOfHeldMedia, :484
-// `item 1 tm row`); a three-argument import keeps its type (:399).
+// in a Media field and in a MediaSet (corpus:"LT Y48 Tenant Media Rows"/TM_DeleteRowOfHeldMedia, corpus:"LT Y48 Tenant Media Rows"/TMS_RowsOfMediaSetImport
+// `item 1 tm row`); a three-argument import keeps its type (corpus:"LT Y48 Tenant Media Rows"/TM_ModifyClearContent).
 #[test]
 fn tenant_media_mime_type_of_a_two_argument_import_is_octet_stream() {
     passes(
@@ -382,8 +382,7 @@ fn published_application_columns_of_an_app_row_the_runtime_does_not_fill_are_ref
 
 // Writer Y57: a four-argument import (Document Attachment's) takes the Mime Type from the file name's extension: .json
 // application/json, .TXT text/plain, .csv text/csv, .xml text/xml; an .xlsx or .docx name on text content raises
-// MediaUnsupportedFormat and writes no row (streams/media/Y48TenantMediaRows.al:600-631
-// TM_RowOfFourArgImport_MoreNames).
+// MediaUnsupportedFormat and writes no row (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames).
 #[test]
 fn tenant_media_row_of_a_four_argument_import_takes_more_extensions() {
     passes(

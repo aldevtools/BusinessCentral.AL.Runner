@@ -171,7 +171,7 @@ fn an_action_that_changes_the_key_or_sets_a_field_descending() {
     );
 }
 
-// Y5GoToKeyAfterActionKeyAndTriggers.al:273-303 (OnAfterGetRecord) and :308-342 (with OnAfterGetCurrRecord too): after the
+// Y5GoToKeyAfterActionKeyAndTriggers.al:273-303 (OnAfterGetRecord) and corpus:"LT Y5 GK2 Tests"/Y5_GoToKeyAfterActionFilter_WithOnAfterGetCurrRecord (with OnAfterGetCurrRecord too): after the
 // filter change the row is 2/1 and the controls show it; GoToKey(2,50) and Next show their rows; a GoToKey that misses
 // leaves the shown values.
 #[test]
