@@ -204,6 +204,7 @@ impl Session {
         let handed_record = record.as_ref().map(|r| r.borrow().clone());
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
+        self.note_open_new_line_landings(st);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {
             self.relation_field_no_page_view(&self.page_rec(st))?;
@@ -1604,10 +1605,12 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 }
 
 /// The flags a new host row, a first part access and New() on a request
-/// page set, and the draft OpenNew started (`draft_from_open`, `draft_start`); a page that runs again starts without them
-/// (al-runner issue 7752: `start_draft` sets both again, so nothing depends on an earlier run's values).
+/// page set, and the draft OpenNew started (`draft_from_open`, `draft_start`) and how the page came onto its new line
+/// (`new_line_entry`); a page that runs again starts without them (al-runner issue 7752: `start_draft` sets them again, so
+/// nothing depends on an earlier run's values).
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
+    s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
     s.new_host_part_rows = false;
