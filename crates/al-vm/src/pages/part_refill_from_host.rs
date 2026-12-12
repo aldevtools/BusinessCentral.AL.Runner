@@ -68,6 +68,13 @@ pub enum RefillFrom {
     /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
     /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
     HostMoveRunning,
+    /// The open of a part on the row its OnOpenPage left Rec on, and its second read there (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`).
+    MovedRec,
+    /// `MovedRec`, served by the host's read of the move running now (`part_refill_at_open.rs` `moved_rec_part_after_host_read`):
+    /// read again, or left as it stood. As `HostMoveRunning`, the move's own reads of its parts leave it alone and its end
+    /// makes it `MovedRec` again.
+    MovedRecHostMove,
 }
 
 /// What a host's OnAfterGetRecord did to the rows of a part's temporary table (`part_rows_since`).
@@ -84,7 +91,10 @@ enum PartRows {
 impl HostRefill {
     /// The host's read of the move running now served the part (`RefillFrom::HostMoveRunning`).
     pub(super) fn refilled_in_running_move(self) -> bool {
-        self == HostRefill::Done(RefillFrom::HostMoveRunning)
+        matches!(
+            self,
+            HostRefill::Done(RefillFrom::HostMoveRunning | RefillFrom::MovedRecHostMove)
+        )
     }
 }
 
@@ -290,6 +300,9 @@ impl Session {
         let parts = Self::parts_served_by_host_moves(host);
         let asked = host.borrow_mut().open_read_asks.take_from_host_move_read();
         let moving = host.borrow().calls_after_open.last_is_host_move();
+        if moving {
+            self.moved_rec_part_after_host_read(host, &asked)?;
+        }
         if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
             return Ok(());
         }
@@ -398,9 +411,11 @@ impl Session {
     pub(super) fn end_host_move_refills(host: &St) {
         for (_, part) in &host.borrow().parts {
             let mut p = part.borrow_mut();
-            if p.host_refill.refilled_in_running_move() {
-                p.host_refill = HostRefill::Done(RefillFrom::OpenHostMoves);
-            }
+            p.host_refill = match p.host_refill {
+                HostRefill::Done(RefillFrom::HostMoveRunning) => HostRefill::Done(RefillFrom::OpenHostMoves),
+                HostRefill::Done(RefillFrom::MovedRecHostMove) => HostRefill::Done(RefillFrom::MovedRec),
+                other => other,
+            };
         }
     }
 
@@ -463,13 +478,33 @@ impl Session {
     /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
     /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
-        let parts = host.borrow().parts.clone();
+        let mut parts = host.borrow().parts.clone();
+        // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
+        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`, the same on each
+        // supported major); no cell read two parts of another kind at the close.
+        let refilled = |p: &St| match p.borrow().host_refill {
+            HostRefill::Done(from) => Some(from),
+            _ => None,
+        };
+        if parts
+            .iter()
+            .filter_map(|(_, p)| refilled(p))
+            .all(|f| matches!(f, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove))
+        {
+            parts.reverse();
+        }
         for (_, part) in parts {
             let HostRefill::Done(from) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
             };
             // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5, and
-            // round 3: probe PR 2118).
+            // round 3: probe PR 2118). A part opened on the row its OnOpenPage left Rec on reads nothing more after any other
+            // call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no refusal main did
+            // not have).
+            let moved_rec = matches!(from, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove);
+            if moved_rec && !Self::after_open_calls_measured(host, from) {
+                continue;
+            }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
                 return unsupported(
                     "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",

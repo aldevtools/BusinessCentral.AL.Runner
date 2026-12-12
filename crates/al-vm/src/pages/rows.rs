@@ -716,7 +716,10 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.declares(st, "onaftergetcurrrecord");
-        let single = !agcr && !self.reads_as_part(st) && end_reached;
+        // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view ends inside
+        // the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0
+        // `O0;P0;P1;P2;P0;P-1;P-2;`).
+        let single = !agcr && !self.reads_as_part(st) && end_reached && !st.borrow().part_row_read_deferred;
         // A view of one row without OnAfterGetCurrRecord is read once, on a page and in a part (pages/list-order/
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
@@ -727,21 +730,18 @@ impl Session {
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
-        // A part with OnAfterGetCurrRecord whose view ends inside the window reads its first row twice more, as a list does
-        // (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_FiveRows, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_FiveRows An02_Part_ConstLink_FiveRows, _FieldLink_FiveRows:
-        // `P.R10;...;P.R50;P.R10;P.R10;P.C10`); with one row once (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_OneRow, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_OneRow `P.R10;P.R10;P.C10`).
-        if st.borrow().host.is_some() && agcr && end_reached && walked > 0 {
-            self.page_trigger(st, "onaftergetrecord", vec![])?;
-        }
+        self.read_part_first_row_before_curr(st, agcr && end_reached && walked > 0, moved_open)?;
         // A list that declares OnAfterGetCurrRecord reads its first row once more before that trigger, whatever its length, and so
         // does a list whose view ends inside the window; a part does not (corpus:"LT PnG Part Triggers":
         // OpenOrderOfHostAndPart: two rows read as 10000, 20000 and 10000; corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump
         // `open`: rows 1 to 20, row 1, row 1). A list without the trigger reads 21 times: corpus:"Probe TestPage Contracts":
         // TestPage_List_OpenReads21Rows.
+        // A part on the row its OnOpenPage left Rec on reads it at its next read or its host's close (`part_row_read_deferred`).
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()
+            && !st.borrow().part_row_read_deferred
         {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
@@ -779,6 +779,20 @@ impl Session {
             let rec = self.page_rec(st);
             let at = (rec.borrow().key, rec.borrow().ascending);
             st.borrow_mut().reads_once_more_in = Some(at);
+        }
+        Ok(())
+    }
+
+    /// A part with OnAfterGetCurrRecord whose view ends inside the window (`ended`: with rows walked) reads its first row twice
+    /// more, as a list does (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_FiveRows, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_FiveRows:
+    /// `P.R10;...;P.R50;P.R10;P.R10;P.C10`); with one row once (corpus:"LT AN TestPage Tests"/An02_Part_ConstLink_OneRow, corpus:"LT AN TestPage Tests"/An02_Part_FieldLink_OneRow `P.R10;P.R10;P.C10`).
+    /// On the row its OnOpenPage left Rec on (`moved_open`), only in a second key (probe PR 2167
+    /// `OpenEdit_CurrListPart_SecondKeyAsc_GetRow5` `...;P1;P5;P5;P5;C5;`, `..._PrimaryKeyDesc_GetRow5` `...;P7;P5;P5;C5;`,
+    /// `..._MarkedOnly_GetRow5` `...;P2;P5;P5;C5;`).
+    fn read_part_first_row_before_curr(&mut self, st: &St, ended: bool, moved_open: bool) -> Result<(), Signal> {
+        let once_more = !moved_open || self.page_rec(st).borrow().key != 0;
+        if st.borrow().host.is_some() && ended && once_more {
+            self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         Ok(())
     }
@@ -1724,8 +1738,21 @@ impl Session {
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return unsupported("a move on a list that opened on a moved Rec, off the rows it holds (not pinned)");
         };
+        // The First and Last of a part opened on the row its OnOpenPage left Rec on, in a state whose moves were measured
+        // (`moved_rec_part_moves_measured`), read the row it stands on first when it read another row last, and not the row
+        // they land on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose`
+        // `last` `Yes|30|P2;P21;...;P30;`; probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose` `last`
+        // `Yes|30|P3;P21;...;P30;`, `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`), all in the
+        // primary key ascending over 30 rows. Any other part or order walks as a list's (review of runner PR 10543, round 5,
+        // HIGH 3, and round 6, HIGH 3).
+        let part = matches!(how, PageMethod::First | PageMethod::Last)
+            && Self::in_primary_key_ascending(&self.page_rec(st).borrow())
+            && self.moved_rec_part_moves_measured(st);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             let before = s.xrec_before_move(st);
+            if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
+                s.populate_current(st)?;
+            }
             let edge = if up { 0 } else { len - 1 };
             let stored = st.borrow().window[edge].stored.clone();
             rec.borrow_mut().fields = stored.into();
@@ -1746,7 +1773,9 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
             }
-            s.populate_current(st)?;
+            if !part {
+                s.populate_current(st)?;
+            }
             let shown = rec.borrow().fields.clone();
             {
                 let mut b = st.borrow_mut();
@@ -1957,6 +1986,9 @@ impl Session {
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
+        if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
+            return Ok(false);
+        }
         if st.borrow().window_top_unread {
             if how == PageMethod::First {
                 return self.first_above_the_find_list_window(st);

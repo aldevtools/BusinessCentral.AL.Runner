@@ -84,3 +84,6 @@ NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartNext19Times	ASSUMED openedit-pa
 NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartPrevious21Times	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartPrevious21Times_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
 # The part's Last there (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartLast_ThenClose) is main's refusal on every cell (held_above.rs).
 NB10489 Refused Tests::OpenEdit_TwoHostRows_NoAskThenPartLast	REFUSED Last() on a list whose open read stepped back from a full first window over the rows above it (not pinned)
+# Issue 10534 (runner PR 10543): the plain part whose OnOpenPage ends with Get on day 2 (60 rows, its own Ask): main read it
+# from day 1; the head opens it on day 2, as BC does in every state probe PRs 2071 and 2119 measured.
+NB10489 Tests::OpenEdit_PlainGetPart_MainsRead	ASSUMED plain-part-get-later-row (the test asserts main's read from day 1; the head opens the part on day 2 and reads it twice, as probe PR 2071 OpenEdit_ListPlus_PlainPartGetDay2 measured on BC, so it fails)

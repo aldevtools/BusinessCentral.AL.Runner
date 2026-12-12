@@ -362,6 +362,10 @@ impl Session {
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
+        let plain_write = match call {
+            TestCall::Write(i) => self.plain_write(st, i),
+            _ => false,
+        };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -383,8 +387,10 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+        r.calls_after_open.started(
+            Self::after_open_call(part.is_some(), call, control, plain_write),
+            stepped_up,
+        );
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {

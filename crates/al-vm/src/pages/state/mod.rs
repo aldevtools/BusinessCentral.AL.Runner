@@ -154,6 +154,19 @@ pub struct WindowRow {
     pub shown: Vec<Value>,
 }
 
+/// A part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`), as it stood then: its
+/// second read at the host's open needs the same row, the same view and a store no write changed since (review of runner PR
+/// 10543, round 4, MED 1: read nothing to tell).
+#[derive(Debug, Clone)]
+pub struct MovedRecOpen {
+    /// The primary key of the row.
+    pub key: Vec<Value>,
+    /// The change counter of the part's store then: the part's table has changed since when `tables_changed_since` names it.
+    pub changes: u64,
+    /// Rec's view: filters, key, order and MarkedOnly.
+    pub view: RecordState,
+}
+
 /// The row a List page left its new line for after the table field's OnValidate inserted it (`code_inserted_new_line.rs`).
 #[derive(Debug, Clone)]
 pub struct CodeInsertedRow {
@@ -545,6 +558,23 @@ pub struct PageState {
     pub gone_row_settled: bool,
     /// A list part opens on the row the host's code left its Rec on (`part_rec_row.rs`): its open read reads the rows above.
     pub part_on_host_row: bool,
+    /// With `part_on_host_row`: the part opens on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`): after the rows above, the client does not
+    /// read that row again; it reads it at the part's next read or its host's close.
+    pub part_row_read_deferred: bool,
+    /// The part's OnOpenPage moved Rec (`open/part_rec_row.rs` `note_part_rec_moved`); taken by its open read.
+    pub part_rec_moved_by_onopenpage: bool,
+    /// Before the part's open applied its SubPageView and SourceTableView, its Rec was in an order other than the primary
+    /// key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
+    /// `own_order_before`).
+    pub part_order_set_before_view: bool,
+    /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before
+    /// it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
+    /// (`note_part_rec_moved`); taken by its open read.
+    pub part_view_set_by_onopenpage: Option<RecordState>,
+    /// The part opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`): the state its
+    /// second read at the host's open is measured from.
+    pub part_opened_on_moved_rec: Option<MovedRecOpen>,
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
