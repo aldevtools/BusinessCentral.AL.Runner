@@ -324,6 +324,7 @@ pub(crate) mod tests {
             fields_from_other: false,
             whole_write_unmeasured: false,
             copied_in: false,
+            copied_row_version: None,
             dirty_base: None,
             is_dirty_base: Default::default(),
             last_modify: None,

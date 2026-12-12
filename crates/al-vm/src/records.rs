@@ -1961,6 +1961,7 @@ impl Session {
             r.row_origin = origin;
             r.version_entry = entry;
             r.own_read = own_read;
+            r.forget_copied_row_version();
         }
         self.note_replayed_load(rec);
         self.auto_calculate(rec)
@@ -2493,6 +2494,9 @@ impl Session {
     /// A record method: [`Session::record_op_inner`], with what it does to the snapshot `Record.IsDirty` compares with
     /// (isdirty.rs).
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
+        // Any method on the record after a Copy: the SystemRowVersion it holds is the measured Copy's no longer (a Copy
+        // sets it again below; `RecordState::forget_copied_row_version`).
+        rec.borrow_mut().forget_copied_row_version();
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
         for a in args.iter() {

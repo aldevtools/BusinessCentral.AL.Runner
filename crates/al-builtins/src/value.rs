@@ -739,6 +739,14 @@ pub struct RecordState {
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
+    /// After a `Record.Copy(Source, false)` into this temporary buffer from another temporary store whose buffer held its
+    /// stored row exactly (al-vm `pages/open/first_row_which.rs` `copied_row_versions`): the SystemRowVersion the Copy
+    /// brought in, and the version of the same row in this buffer's own store then. `None` after any other Copy, a
+    /// whole-buffer assignment (`note_fields_from_other_record`), `Clear`, any method called on the record (al-vm
+    /// `Session::record_op`), a read into the buffer and a write of any of its fields
+    /// ([`RecordState::forget_copied_row_version`]). Read only by `rec_holds_its_stored_row`
+    /// there: the measured state of corpus PR 2141 List_OpenView_CopyNoShareFirstRow.
+    pub copied_row_version: Option<(i64, i64)>,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -1388,9 +1396,19 @@ impl RecordState {
         self.security_filtering_unpinned = self.declared_security_filtering_unpinned;
     }
 
-    /// A field of the buffer is about to be written: a snapshot that is the buffer itself becomes a copy.
+    /// A method is called on the record, the buffer was read, or a field of it is about to be written: the
+    /// SystemRowVersion it holds is no longer the one a Copy left there (`copied_row_version`). Corpus PR 2141 :778
+    /// measures no method, no read and no write after the Copy.
+    #[inline]
+    pub fn forget_copied_row_version(&mut self) {
+        self.copied_row_version = None;
+    }
+
+    /// A field of the buffer is about to be written: a snapshot that is the buffer itself becomes a copy, and the buffer
+    /// holds the version a Copy left no longer.
     #[inline]
     pub fn before_field_write(&mut self) {
+        self.forget_copied_row_version();
         if matches!(self.is_dirty_base, DirtyBase::Synced) {
             let RecordState {
                 is_dirty_base, fields, ..

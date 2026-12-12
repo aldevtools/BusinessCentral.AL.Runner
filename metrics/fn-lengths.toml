@@ -33,7 +33,7 @@
 "crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 291
 "crates/al-vm/src/pages/pageops.rs::test_page_op_inner" = 522
 "crates/al-vm/src/recmeta.rs::record_meta_op" = 391
-"crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1721
+"crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1712
 "crates/al-vm/src/refs.rs::recordref_op_inner" = 321
 "crates/al-vm/src/reports.rs::report_builtin" = 447
 "crates/al-vm/src/reports.rs::report_save_core" = 254

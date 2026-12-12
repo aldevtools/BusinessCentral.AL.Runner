@@ -1113,7 +1113,10 @@ impl Session {
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company
         // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
+        let table_def = self.table(rec)?;
         let mut d = rec.borrow_mut();
+        // The versions a Copy without sharing brings in, before the fields move (`first_row_which.rs`).
+        let carried = self.copied_row_versions(&table_def, &s, &d, share);
         // shareTable needs both records temporary; a plain Copy of a temporary record onto
         // a normal one copies values and filters only
         // (corpus:"Probe Record View Copy Mark"/Copy_ShareTable_RequiresBothRecordsToBeTemporary, Copy_ShareTable_RequiresBothRecordsToBeTemporary).
@@ -1129,6 +1132,7 @@ impl Session {
         // And the version's entry (corpus PR 1523, record/crud/TestRecordFailedInsertMovedKey.al:1078 S3).
         d.version_entry = s.version_entry.carried(al_builtins::value::VersionVia::Copied);
         d.copied_in = true;
+        d.copied_row_version = carried;
         // The Blobs move as `BlobMove::RecordCopy` says.
         let table = d.table as usize;
         let how = BlobMove::RecordCopy {

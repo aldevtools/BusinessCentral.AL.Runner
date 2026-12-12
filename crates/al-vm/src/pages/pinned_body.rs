@@ -604,6 +604,37 @@ pub(super) fn callees_are(engine: &crate::Engine, callees: &Callees, want: &[&st
     })
 }
 
+/// As `callees_are`, each procedure written with its signature, `"<object>".<signature>: <body>` (`signature_text`), and its
+/// object declaring each global the matched `want` lists with it, written `var <name>: <type>` (as `declaration_lines`): the
+/// types of a procedure's parameters and of the globals it reads decide what its body does (a Code flag upper-cases the
+/// letters a Text one keeps; review of al-runner PR 10506, round 13).
+pub(super) fn declared_callees_are(
+    engine: &crate::Engine,
+    callees: &Callees,
+    want: &[(&str, &[&str])],
+    names: &mut Names,
+) -> bool {
+    let program = &engine.program;
+    callees.iter().all(|&(o, r)| {
+        let mut inner = Vec::new();
+        let (Some(body), Some(signature)) = (routine_text(program, o, r, &mut inner), signature_text(program, o, r))
+        else {
+            return false;
+        };
+        let text = format!("\"{}\".{signature}: {body}", program.objects[o].name);
+        let declares = |line: &str| {
+            program.objects[o].globals.iter().any(|g| {
+                type_text(program, &g.ty).is_some_and(|t| format!("var {}: {t}", g.name).eq_ignore_ascii_case(line))
+            })
+        };
+        inner.is_empty()
+            && !engine.events.any_subscriber_of(o)
+            && want
+                .iter()
+                .any(|(w, globals)| globals.iter().all(|g| declares(g)) && names.line_is(&text, w))
+    })
+}
+
 /// As `callees_are`, and a procedure may call others that read as one of `want` and call nothing themselves (the page's
 /// ChangeView of pages/currpage/ListValidateFilterRefresh.al calls the log codeunit's FilterStep and UpdateStep).
 pub(super) fn callees_with_calls_are(

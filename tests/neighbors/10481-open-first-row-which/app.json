@@ -1,0 +1,11 @@
+{
+  "id": "6b1f3c52-4d7a-4e19-b8a0-10481a0b0c01",
+  "name": "Neighbors open first-row Which",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79600, "to": 79699 }],
+  "dependencies": []
+}
