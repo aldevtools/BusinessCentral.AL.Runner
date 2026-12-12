@@ -95,25 +95,35 @@ pub struct AsksInHostCall {
     others: u8,
 }
 
-/// Whether an AL error of code `code` that the part's triggers raised at `at` closes the host as the cells measure
-/// (`error_out_of_reads`): `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`) anywhere: at every
-/// read position of the refill, in the part's own triggers and at the host's Next (probe PR 2155
-/// `WD_DayEffectHost_*_{Error,TestField,FieldError}Once_*`, `..._{Error,TestField,FieldError}At{FoundRow,MiddleRow,
-/// LastForwardRow,FirstBackRow,PartFind,PartNext}_AtRefill_*`, `..._{TestField,FieldError}Once_AtHostNext_*`). A row, company or
-/// key not found (`DB:RecordNotFound`) only at the close read and after a modal handler's error, from every call al-runner
-/// raises it for: `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`, `Database.CopyCompany`,
-/// `IsolatedStorage.Delete`, a relation to the Field table and one whose where() names the whole key
-/// (`..._Failed{Get,Modify,Delete,Rename,GetBySystemId,ChangeCompany,CopyCompany,IsolatedStorageDelete,FieldRelation,
-/// KeyRelation}Once_AtClose_*`); a `Find` that misses in page code refuses before it (`records/op_inner.rs`). At the refill BC
-/// leaves the host open after a failed `Get` and the part shows no row (`..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That
-/// is not served: main's path raises nothing there, which is no closer to BC, and serving it needs a rule for the part's rows
-/// after it that no cell measures. `DB:NothingInsideFilter` (a failed `FindFirst`) and `DB:PrimRecordNotFound` (a plain
-/// relation) close the host the same way at the close read (`..._Failed{FindFirst,Relation}Once_AtClose_*`) but are not
-/// served: many other calls raise those codes, and no cell measures them.
+/// Whether an AL error of code `code` that the part's triggers raised at `at` is served as the cells measure it
+/// (`error_out_of_reads`). What decides BC's answer is where the read is, and at the refill also the code; which call raised
+/// the error, and in which trigger, does not.
+///
+/// - At the refill and at the host's Next: `Error` (`Dialog`), a `TestField` and a `FieldError` (`NCLCSRTS:TableErrorStr`)
+///   close the host alike at every read position and in every trigger of the part (probe PR 2155
+///   `WD_DayEffectHost_*_{Error,TestField,FieldError}Once_*`, `..._{Error,TestField,FieldError}At{FoundRow,MiddleRow,
+///   LastForwardRow,FirstBackRow,PartFind,PartNext}_AtRefill_*`, `..._{TestField,FieldError}Once_AtHostNext_*`; probe PR 2185
+///   `..._{TestField,FieldError}At{LastBackRow,PartRead}_AtRefill_*`). A failed `Get` does not: BC leaves the host open and
+///   the part shows no row (2155 `..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That is not served: main's path raises
+///   nothing there, which is no closer to BC, and serving it needs a rule for the part's rows after it that no cell measures.
+///   So `DB:` codes refuse at these reads.
+/// - At the close read and after either exit of a modal handler, the code and its source make no difference: six codes from
+///   sixteen calls give the same answer at Close, OK and after both exits of the modal handler, and `Error`, `TestField`,
+///   `FieldError` and `Get` show it by every other close kind and from the part's own OnAfterGetRecord as from the
+///   extension's. `DB:RecordNotFound` from `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`,
+///   `Database.CopyCompany`, `IsolatedStorage.Delete`, `IsolatedStorage.Get`, a relation to the Field table and one whose
+///   where() names the whole key; `DB:NothingInsideFilter` from a `FindFirst` and `DB:PrimRecordNotFound` from a plain
+///   relation (2155 `..._Failed{Get,Modify,Delete,Rename,GetBySystemId,ChangeCompany,CopyCompany,IsolatedStorageDelete,
+///   FieldRelation,KeyRelation,FindFirst,Relation}Once_AtClose_*`; 2185 `..._FailedIsolatedStorageGetOnce_AtClose_*`,
+///   `..._Failed*Once_AtClose_ByCancel`, `..._{TestField,FieldError,FailedGet}Once_AtClose_By{OK,Cancel,Close,Return,
+///   HandlerError}` and `..._{TestField,FieldError,FailedGet,Error}AtPartRead_AtClose_*`). A code no cell shows refuses.
+///   A `Find` that misses in page code refuses before it (`records/op_inner.rs`).
 fn measured_error(code: &str, at: ReadsAt) -> bool {
     match code {
         "Dialog" | "TestField" | "NCLCSRTS:TableErrorStr" => true,
-        "DB:RecordNotFound" => matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError),
+        "DB:RecordNotFound" | "DB:NothingInsideFilter" | "DB:PrimRecordNotFound" => {
+            matches!(at, ReadsAt::CloseRead | ReadsAt::AfterHandlerError)
+        }
         _ => false,
     }
 }
@@ -608,10 +618,12 @@ impl Session {
     /// A ModalPageHandler raised an error and left host `host` open, and no close trigger asks the close
     /// (`modal_handler_error.rs`): BC's client still reads the row a refilled part stands on, as at any close, and RunModal
     /// raises the handler's error (probe PR 2155 `WD_DayEffectHost_RunModal_NoEffect_AtClose_ByCancel` `R30;XE;`,
-    /// `..._NoEffect_AtClose_ByHandlerError` `R30;XE;` with `WD handler error`, `..._MessageOnce_AtClose_ByCancel`
-    /// `R30;M(WD effect message on day 30);XE;`; every other measured effect, `..._{Commit,Update,CaughtError,Report,
-    /// EditableRead,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}`). Measured on a part with a page extension's
-    /// OnAfterGetRecord; a part without
+    /// `..._NoEffect_AtClose_ByHandlerError` `R30;XE;` with `WD handler error`, `..._MessageOnce_AtClose_ByCancel` and probe
+    /// PR 2185 `..._MessageOnce_AtClose_ByHandlerError` `R30;M(WD effect message on day 30);XE;`; every other measured effect,
+    /// 2155 `..._{Commit,Update,CaughtError,Report,EditableRead,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}`;
+    /// every error kind, dropped, 2185 `..._Failed*Once_AtClose_ByCancel`, `..._*AtPartRead_AtClose_By{Cancel,HandlerError}`).
+    /// A write of the read is rolled back with the rest of RunModal's (2185 `..._RunModal_StoredWrite_AtClose_By{Cancel,
+    /// HandlerError}` `storedAfterClose` 0, by OK 1). Measured on a part with a page extension's OnAfterGetRecord; a part without
     /// one keeps main's path there and reads nothing, as no cell measures it (neighbor
     /// `NBX Guards::HandlerError_PlainPart_MainsResult`).
     pub(super) fn read_refilled_parts_after_handler_error(&mut self, host: &St) -> Result<(), Signal> {

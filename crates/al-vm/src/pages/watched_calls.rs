@@ -42,8 +42,10 @@ impl ClientCall {
     ///   `R30;XP;XE;`), or one that renders by an RDLC or Word layout, run without output as anywhere (assumption
     ///   `report-run-without-output`; `..._{Rdlc,Word}ReportOnce_At{Refill,Close}_*` `R30;XPR;XE;`, `R30;XPW;XE;`).
     ///
-    /// Each kind is measured at every read the part makes: the refill, the close read, and the close read after a modal handler's
-    /// error (`..._{Message,Update,EditableRead,Report,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}`).
+    /// Each kind is measured at every read the part makes: the refill, the close read, and the close read after either exit of a
+    /// modal handler (2155 `..._{Update,EditableRead,Report,RdlcReport,WordReport}Once_AtClose_By{Cancel,HandlerError}` and
+    /// `..._MessageOnce_AtClose_ByCancel`; probe PR 2185 `..._RunModal_MessageOnce_AtClose_ByHandlerError`
+    /// `R30;M(WD effect message on day 30);XE;`).
     fn measured(self) -> bool {
         match self {
             ClientCall::Dialog { kind, handled } => kind == UiKind::Message && handled,

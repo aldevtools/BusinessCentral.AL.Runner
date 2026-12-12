@@ -62,6 +62,10 @@ codeunit 51503 "NBX Walker"
         EffectKind: Integer;
         CurrAsks: Boolean;
         ExtReads: Integer;
+        ErrorWhich: Text;
+        ErrorNth: Integer;
+        ErrorKind: Integer;
+        ErrorCalls: Integer;
 
     // Also ends Gone.
     procedure SetLastDay(NewLastDayNo: Integer)
@@ -102,11 +106,48 @@ codeunit 51503 "NBX Walker"
     // stored row, 3 raises an error, 4 commits, 5 asks CurrPage.Update(false), 6 raises an error a TryFunction catches, 7 shows
     // a Message, 8 runs Report.Run(Id, false), 9 reads CurrPage.Editable(), 10 asks a Confirm, 11 runs Report.RunModal(Id, false),
     // 12 runs Report.Run(Id, false) of a report that renders (RDLC), 13 raises an error at its second read from SetEffect on,
-    // 14 runs a TestField that fails, 15 runs it at its second read from SetEffect on, 16 modifies a stored row that does not exist.
+    // 14 runs a TestField that fails, 15 runs it at its second read from SetEffect on, 16 modifies a stored row that does not exist,
+    // 17 writes stored row 900 and commits, 18 writes stored row 901 and does not commit, 19 runs IsolatedStorage.Get of a missing
+    // key as a statement, 20 runs a FindFirst that finds nothing, 21 validates a relation to a host row that does not exist.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
         ExtReads := 0;
+        ErrorWhich := '';
+    end;
+
+    // Review round 7: the Nth call of ErrorIfRead(Which) from now raises an error of kind Kind (0 an Error, 12 a TestField,
+    // 13 a failed Get, 14 a FieldError). Which is X (the OnAfterGetRecord of page extension "NBX Part Reads") or R (the part's
+    // own OnAfterGetRecord); SetEffect ends it.
+    procedure SetErrorRead(NewWhich: Text; NewNth: Integer; NewKind: Integer)
+    begin
+        ErrorWhich := NewWhich;
+        ErrorNth := NewNth;
+        ErrorKind := NewKind;
+        ErrorCalls := 0;
+    end;
+
+    procedure ErrorIfRead(Which: Text; DayNo: Integer)
+    var
+        Stored: Record "NBX Stored";
+    begin
+        if (ErrorWhich = '') or (Which <> ErrorWhich) then
+            exit;
+        ErrorCalls += 1;
+        if ErrorCalls <> ErrorNth then
+            exit;
+        ErrorWhich := '';
+        Stored.Init();
+        Stored.Id := 7;
+        case ErrorKind of
+            12:
+                Stored.TestField("Day No.");
+            13:
+                Stored.Get(-7);
+            14:
+                Stored.FieldError("Day No.", 'is wrong');
+        end;
+        Error('NBX %1 error on day %2', Which, DayNo);
     end;
 
     // The extension's reads since SetEffect, this one counted.
@@ -201,6 +242,7 @@ codeunit 51503 "NBX Walker"
 
     procedure Read(var Row: Record "NBX Row" temporary; var Pos: Date)
     begin
+        ErrorIfRead('R', DayNo(Row.Day));
         Pos := Row.Day;
         Log.Add('R' + Format(DayNo(Row.Day)));
     end;
@@ -290,7 +332,9 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
     trigger OnAfterGetRecord()
     var
         Stored: Record "NBX Stored";
+        StorageValue: Text;
     begin
+        Walker.ErrorIfRead('X', Rec."Day No.");
         ExtDay := Walker.DayNo(Rec.Day);
         case Walker.Effect() of
             1:
@@ -345,6 +389,30 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Init();
                     Stored.Id := -7;
                     Stored.Modify();
+                end;
+            17, 18:
+                begin
+                    Stored.Init();
+                    Stored.Id := 900;
+                    if Walker.Effect() = 18 then
+                        Stored.Id := 901;
+                    Stored."Day No." := Rec."Day No.";
+                    if Stored.Insert() then;
+                    if Walker.Effect() = 17 then
+                        Commit();
+                end;
+            19:
+                IsolatedStorage.Get('NBX missing key', StorageValue);
+            20:
+                begin
+                    Stored.SetRange(Id, -7);
+                    Stored.FindFirst();
+                end;
+            21:
+                begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.Validate("Host Code", 'NOPE');
                 end;
         end;
         Log.Add('XR');
@@ -1299,6 +1367,7 @@ table 51535 "NBX Stored"
     {
         field(1; Id; Integer) { }
         field(2; "Day No."; Integer) { }
+        field(3; "Host Code"; Code[10]) { TableRelation = "NBX Host Row"; }
     }
 
     keys

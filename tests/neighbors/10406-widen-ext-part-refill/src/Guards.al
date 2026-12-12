@@ -766,6 +766,7 @@ codeunit 51551 "NBX Effects"
     var
         Log: Codeunit "NBX Log";
         Walker: Codeunit "NBX Walker";
+        HandlerEffect: Integer;
 
     local procedure Seed()
     var
@@ -1116,20 +1117,58 @@ codeunit 51551 "NBX Effects"
     var
         HostRow: Record "NBX Host Row";
         Stored: Record "NBX Stored";
+        Seen: Text;
     begin
         Seed();
         HostRow.SetRange(Code, 'A');
         asserterror Page.RunModal(Page::"NBX Host", HostRow);
         Walker.SetEffect(0);
-        Error('runmodal=%1 log=%2 stored=%3', GetLastErrorText(), Log.Take(), Stored.Count());
+        Seen := StrSubstNo('runmodal=%1 log=%2 stored=%3', GetLastErrorText(), Log.Take(), StoredRow(Stored, 900));
+        // The committed row stays after the test's rollback: delete it and commit, so no later test sees it.
+        Stored.DeleteAll();
+        Commit();
+        Error('%1', Seen);
     end;
 
+    // Review round 7, MED 1: the same write without the Commit, so the write the Commit keeps is told apart from one rolled back.
+    [Test]
+    [HandlerFunctions('WriteHandlerErrorHandler')]
+    procedure ExtWriteNoCommit_AtClose_RunModal_ByHandlerError()
+    var
+        HostRow: Record "NBX Host Row";
+        Stored: Record "NBX Stored";
+    begin
+        Seed();
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Host", HostRow);
+        Walker.SetEffect(0);
+        Error('runmodal=%1 log=%2 stored=%3', GetLastErrorText(), Log.Take(), StoredRow(Stored, 901));
+    end;
+
+    // The day stored row Id holds, or 'none'.
+    local procedure StoredRow(var Stored: Record "NBX Stored"; Id: Integer): Text
+    begin
+        if Stored.Get(Id) then
+            exit(Format(Stored."Day No."));
+        exit('none');
+    end;
+
+    // Review round 7, MED 1: effect 17 writes stored row 900 and commits it at the close read; effect 18 writes row 901 only.
     [ModalPageHandler]
     procedure CommitHandlerErrorHandler(var Host: TestPage "NBX Host")
     begin
         Host.RefillKind.SetValue(0);
         Log.Take();
-        Walker.SetEffect(4);
+        Walker.SetEffect(17);
+        Error('NBX handler error');
+    end;
+
+    [ModalPageHandler]
+    procedure WriteHandlerErrorHandler(var Host: TestPage "NBX Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Log.Take();
+        Walker.SetEffect(18);
         Error('NBX handler error');
     end;
 
@@ -1148,6 +1187,148 @@ codeunit 51551 "NBX Effects"
         Walker.SetEffect(0);
         asserterror Host.Close();
         Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    // Review round 7, HIGH 2: a TestField and a FieldError on the last row the refill reads back (the extension's 42nd read) and in
+    // the part's own OnAfterGetRecord at the refill. HIGH 1 to 3: the part's own errors at the close read, a Message after the modal
+    // handler's own error, and the calls and codes of the close read this round serves.
+    [Test]
+    procedure ExtTestField_AtLastBackRow_AtRefill()
+    begin
+        ErrorReadAtRefill('X', 42, 12);
+    end;
+
+    [Test]
+    procedure ExtFieldError_AtLastBackRow_AtRefill()
+    begin
+        ErrorReadAtRefill('X', 42, 14);
+    end;
+
+    [Test]
+    procedure PartTestField_AtPartRead_AtRefill()
+    begin
+        ErrorReadAtRefill('R', 1, 12);
+    end;
+
+    [Test]
+    procedure PartFieldError_AtPartRead_AtRefill()
+    begin
+        ErrorReadAtRefill('R', 1, 14);
+    end;
+
+    [Test]
+    procedure PartTestField_AtPartRead_AtClose()
+    begin
+        ErrorReadAtClose('R', 1, 12);
+    end;
+
+    [Test]
+    procedure PartFailedGet_AtPartRead_AtClose()
+    begin
+        ErrorReadAtClose('R', 1, 13);
+    end;
+
+    [Test]
+    [HandlerFunctions('EffectHandlerErrorHandler,ExtMessageHandler')]
+    procedure ExtMessage_AtClose_RunModal_ByHandlerError()
+    begin
+        EffectAtCloseByHandlerError(7);
+    end;
+
+    [Test]
+    procedure ExtIsolatedStorageGet_AtClose()
+    begin
+        EffectAtClose(19);
+    end;
+
+    [Test]
+    [HandlerFunctions('EffectHandlerErrorHandler')]
+    procedure ExtIsolatedStorageGet_AtClose_RunModal_ByHandlerError()
+    begin
+        EffectAtCloseByHandlerError(19);
+    end;
+
+    [Test]
+    procedure ExtFailedFindFirst_AtClose()
+    begin
+        EffectAtClose(20);
+    end;
+
+    [Test]
+    procedure ExtFailedRelation_AtClose()
+    begin
+        EffectAtClose(21);
+    end;
+
+    // The walker's error of kind Kind at the Nth read of Which from the SetValue on: the SetValue's error, then a Close.
+    local procedure ErrorReadAtRefill(Which: Text; Nth: Integer; Kind: Integer)
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Walker.SetErrorRead(Which, Nth, Kind);
+        Log.Take();
+        asserterror Host.RefillKind.SetValue(0);
+        Seen := 'error=' + GetLastErrorText() + '|';
+        Walker.SetErrorRead('', 0, 0);
+        asserterror Host.Close();
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    // The same error at the close read after the refill.
+    local procedure ErrorReadAtClose(Which: Text; Nth: Integer; Kind: Integer)
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetErrorRead(Which, Nth, Kind);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.Close();
+        Walker.SetErrorRead('', 0, 0);
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    // Effect Effect of the extension at the close read after the refill.
+    local procedure EffectAtClose(Effect: Integer)
+    var
+        Host: TestPage "NBX Host";
+        Seen: Text;
+    begin
+        Seed();
+        Host.OpenEdit();
+        Host.RefillKind.SetValue(0);
+        Walker.SetEffect(Effect);
+        Seen := Host.Code.Value() + '|' + Log.Take();
+        asserterror Host.Close();
+        Walker.SetEffect(0);
+        Error('%1 close=%2 log=%3', Seen, GetLastErrorText(), Log.Take());
+    end;
+
+    // Effect Effect of the extension at the close read after the modal handler's own error.
+    local procedure EffectAtCloseByHandlerError(Effect: Integer)
+    var
+        HostRow: Record "NBX Host Row";
+    begin
+        Seed();
+        HandlerEffect := Effect;
+        HostRow.SetRange(Code, 'A');
+        asserterror Page.RunModal(Page::"NBX Host", HostRow);
+        Walker.SetEffect(0);
+        Error('runmodal=%1 log=%2', GetLastErrorText(), Log.Take());
+    end;
+
+    [ModalPageHandler]
+    procedure EffectHandlerErrorHandler(var Host: TestPage "NBX Host")
+    begin
+        Host.RefillKind.SetValue(0);
+        Log.Take();
+        Walker.SetEffect(HandlerEffect);
+        Error('NBX handler error');
     end;
 
     [Test]
