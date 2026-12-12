@@ -126,6 +126,23 @@ table 70698 "NB10656 Other Props"
     }
 }
 
+// A table of the two-field shape whose Name declares NotBlank = false, a value no cell measures (corpus PR 2191 68776 has
+// NotBlank = true).
+table 70700 "NB10656 Other Props False"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { NotBlank = false; }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
 codeunit 70651 "NB10656 Log"
 {
     SingleInstance = true;

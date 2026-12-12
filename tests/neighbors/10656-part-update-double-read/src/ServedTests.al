@@ -316,7 +316,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // The reopen after an Insert into a table with an AutoIncrement key after a read in the first open: two reads (corpus PR 2157
+    // The reopen after an Insert into a table with an AutoIncrement key after a read in the first open: two reads
+    // (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_AutoIncInsert_FieldRead, its again).
     [Test]
     procedure Update_FirstOpenAutoIncInsert_Reopen_ReadsTwice()
@@ -1046,7 +1047,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a ModifyAll of the two-field table on one row of two through a filter, after a read in the first open: two reads (corpus PR 2157
+    // The reopen after a ModifyAll of the two-field table on one row of two through a filter, after a read in the first
+    // open: two reads (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_WideModifyAllFiltered_FieldRead, its again).
     [Test]
     procedure Update_FirstOpenWideModifyAllFiltered_Reopen_ReadsTwice()
@@ -1143,7 +1145,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a DeleteAll of the two-field table on one row of two through a filter, after a read in the first open: two reads (corpus PR 2157
+    // The reopen after a DeleteAll of the two-field table on one row of two through a filter, after a read in the first
+    // open: two reads (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_WideDeleteAllFiltered_FieldRead, its again).
     [Test]
     procedure Update_FirstOpenWideDeleteAllFiltered_Reopen_ReadsTwice()
@@ -1355,7 +1358,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // The reopen after an Insert into a table with an AutoIncrement key after a read in the first open: two reads (corpus PR 2157
+    // The reopen after an Insert into a table with an AutoIncrement key after a read in the first open: two reads
+    // (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_AutoIncInsert_FieldRead, its again).
     [Test]
     procedure Field_FirstOpenAutoIncInsert_Reopen_ReadsTwice()
@@ -2085,7 +2089,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a ModifyAll of the two-field table on one row of two through a filter, after a read in the first open: two reads (corpus PR 2157
+    // The reopen after a ModifyAll of the two-field table on one row of two through a filter, after a read in the first
+    // open: two reads (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_WideModifyAllFiltered_FieldRead, its again).
     [Test]
     procedure Field_FirstOpenWideModifyAllFiltered_Reopen_ReadsTwice()
@@ -2182,7 +2187,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a DeleteAll of the two-field table on one row of two through a filter, after a read in the first open: two reads (corpus PR 2157
+    // The reopen after a DeleteAll of the two-field table on one row of two through a filter, after a read in the first
+    // open: two reads (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_WideDeleteAllFiltered_FieldRead, its again).
     [Test]
     procedure Field_FirstOpenWideDeleteAllFiltered_Reopen_ReadsTwice()
@@ -2256,7 +2262,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first open: two reads.
+    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first
+    // open: two reads.
     [Test]
     procedure Update_FirstOpenPartFilterNoRow_Reopen_ReadsTwice()
     var
@@ -2322,7 +2329,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open: two reads.
+    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open:
+    // two reads.
     [Test]
     procedure Update_FirstOpenPartNextFilter_Reopen_ReadsTwice()
     var
@@ -2374,7 +2382,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's again) in the first open: two reads.
+    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's
+    // again) in the first open: two reads.
     [Test]
     procedure Update_FirstOpenFortyReads_Reopen_ReadsTwice()
     var
@@ -2394,7 +2403,8 @@ codeunit 70684 "NB10656 Served Tests"
     end;
 
     // The reopen after an Insert of the test into a table of its own between two reads (corpus PR 2157
-    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the first open: two reads.
+    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the
+    // first open: two reads.
     [Test]
     procedure Update_FirstOpenTestInsert_Reopen_ReadsTwice()
     var
@@ -2484,7 +2494,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a failed AssertEquals on HostNo (corpus PR 2157 HostUpdatesPart_FirstOpenFailedAssertEquals_Reopen) in the first open: two reads.
+    // The reopen after a failed AssertEquals on HostNo (corpus PR 2157
+    // HostUpdatesPart_FirstOpenFailedAssertEquals_Reopen) in the first open: two reads.
     [Test]
     procedure Update_FirstOpenFailedAssertEquals_Reopen_ReadsTwice()
     var
@@ -2500,7 +2511,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a Modify of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTestModify_Reopen) in the first open: two reads.
+    // The reopen after a Modify of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestModify_Reopen) in the first open: two reads.
     [Test]
     procedure Update_FirstOpenTestModify_Reopen_ReadsTwice()
     var
@@ -2524,7 +2536,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a Delete of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTestDelete_Reopen) in the first open: two reads.
+    // The reopen after a Delete of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestDelete_Reopen) in the first open: two reads.
     [Test]
     procedure Update_FirstOpenTestDelete_Reopen_ReadsTwice()
     var
@@ -2548,7 +2561,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after two Inserts of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTwoInserts_Reopen) in the first open: two reads.
+    // The reopen after two Inserts of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTwoInserts_Reopen) in the first open: two reads.
     [Test]
     procedure Update_FirstOpenTwoInserts_Reopen_ReadsTwice()
     var
@@ -2638,7 +2652,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first open: two reads.
+    // The reopen after a part filter that leaves no row (corpus PR 2157 _FirstOpenPartFilterNoRow_Reopen) in the first
+    // open: two reads.
     [Test]
     procedure Field_FirstOpenPartFilterNoRow_Reopen_ReadsTwice()
     var
@@ -2704,7 +2719,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open: two reads.
+    // The reopen after a part Next, then a filter (corpus PR 2157 _FirstOpenPartNextFilter_Reopen) in the first open:
+    // two reads.
     [Test]
     procedure Field_FirstOpenPartNextFilter_Reopen_ReadsTwice()
     var
@@ -2756,7 +2772,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's again) in the first open: two reads.
+    // The reopen after forty reads (corpus PR 2157 HostUpdatesPart_FirstOpenFortyReads_Reopen, and each field cell's
+    // again) in the first open: two reads.
     [Test]
     procedure Field_FirstOpenFortyReads_Reopen_ReadsTwice()
     var
@@ -2776,7 +2793,8 @@ codeunit 70684 "NB10656 Served Tests"
     end;
 
     // The reopen after an Insert of the test into a table of its own between two reads (corpus PR 2157
-    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the first open: two reads.
+    // HostUpdatesPart_FirstOpenTestInsert_Reopen, and HostFieldUpdatesPart_Reopen_TestInsert_FieldRead's again) in the
+    // first open: two reads.
     [Test]
     procedure Field_FirstOpenTestInsert_Reopen_ReadsTwice()
     var
@@ -2866,7 +2884,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a failed AssertEquals on HostNo (corpus PR 2157 HostUpdatesPart_FirstOpenFailedAssertEquals_Reopen) in the first open: two reads.
+    // The reopen after a failed AssertEquals on HostNo (corpus PR 2157
+    // HostUpdatesPart_FirstOpenFailedAssertEquals_Reopen) in the first open: two reads.
     [Test]
     procedure Field_FirstOpenFailedAssertEquals_Reopen_ReadsTwice()
     var
@@ -2882,7 +2901,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a Modify of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTestModify_Reopen) in the first open: two reads.
+    // The reopen after a Modify of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestModify_Reopen) in the first open: two reads.
     [Test]
     procedure Field_FirstOpenTestModify_Reopen_ReadsTwice()
     var
@@ -2906,7 +2926,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after a Delete of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTestDelete_Reopen) in the first open: two reads.
+    // The reopen after a Delete of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTestDelete_Reopen) in the first open: two reads.
     [Test]
     procedure Field_FirstOpenTestDelete_Reopen_ReadsTwice()
     var
@@ -2930,7 +2951,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // The reopen after two Inserts of the test between two reads (corpus PR 2157 HostUpdatesPart_FirstOpenTwoInserts_Reopen) in the first open: two reads.
+    // The reopen after two Inserts of the test between two reads (corpus PR 2157
+    // HostUpdatesPart_FirstOpenTwoInserts_Reopen) in the first open: two reads.
     [Test]
     procedure Field_FirstOpenTwoInserts_Reopen_ReadsTwice()
     var
@@ -3210,7 +3232,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: FailedAssertEquals, then a read of the field gives U with no new run of its source (corpus PR 2157
+    // After the field cell's open: FailedAssertEquals, then a read of the field gives U with no new run of its source
+    // (corpus PR 2157
     // HostFieldUpdatesPart_Reopen_FailedAssertEquals_FieldRead).
     [Test]
     procedure Field_FailedAssertEquals_ReadPartUpdate()
@@ -3378,7 +3401,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: the part's Next, then Previous, then a read of the field gives U with no new run of its source
+    // After the field cell's open: the part's Next, then Previous, then a read of the field gives U with no new run of
+    // its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PartNextPrevious_FieldRead).
     [Test]
     procedure Field_PartNextPrevious_ReadPartUpdate()
@@ -3400,7 +3424,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: three part Next, the third answering No, then a read of the field gives U with no new run of its source
+    // After the field cell's open: three part Next, the third answering No, then a read of the field gives U with no new
+    // run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PartNextNo_FieldRead).
     [Test]
     procedure Field_PartNextNo_ReadPartUpdate()
@@ -3466,7 +3491,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the test after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the test after a read, then a read of the field gives U with no new
+    // run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_TestModifyAll_FieldRead).
     [Test]
     procedure Field_TestModifyAll_ReadPartUpdate()
@@ -3493,7 +3519,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the test after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the test after a read, then a read of the field gives U with no new
+    // run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_TestDeleteAll_FieldRead).
     [Test]
     procedure Field_TestDeleteAll_ReadPartUpdate()
@@ -3520,7 +3547,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Modify through a RecordRef after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify through a RecordRef after a read, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_RecRefModify_FieldRead).
     [Test]
     procedure Field_RecRefModify_ReadPartUpdate()
@@ -3552,7 +3580,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: an Insert into the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: an Insert into the page's table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableInsert_FieldRead).
     [Test]
     procedure Field_PageTableInsert_ReadPartUpdate()
@@ -3579,7 +3608,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: an Insert into a table with an AutoIncrement key after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: an Insert into a table with an AutoIncrement key after a read, then a read of the
+    // field gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncInsert_FieldRead).
     [Test]
     procedure Field_AutoIncInsert_ReadPartUpdate()
@@ -3604,7 +3634,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: an Insert into a table with a FlowField after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: an Insert into a table with a FlowField after a read, then a read of the field gives
+    // U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FlowFieldInsert_FieldRead).
     [Test]
     procedure Field_FlowFieldInsert_ReadPartUpdate()
@@ -3630,7 +3661,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: an Insert of the test before any other call, then a read of the field gives U with no new run of its source
+    // After the field cell's open: an Insert of the test before any other call, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FirstInsert_FieldRead).
     [Test]
     procedure Field_FirstInsert_ReadPartUpdate()
@@ -3655,7 +3687,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Modify of the test before any other call, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify of the test before any other call, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FirstModify_FieldRead).
     [Test]
     procedure Field_FirstModify_ReadPartUpdate()
@@ -3682,7 +3715,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Delete of the test before any other call, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Delete of the test before any other call, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FirstDelete_FieldRead).
     [Test]
     procedure Field_FirstDelete_ReadPartUpdate()
@@ -3709,7 +3743,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the test before any other call, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the test before any other call, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FirstModifyAll_FieldRead).
     [Test]
     procedure Field_FirstModifyAll_ReadPartUpdate()
@@ -3735,7 +3770,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: the part's Last, then Previous, then a read of the field gives U with no new run of its source
+    // After the field cell's open: the part's Last, then Previous, then a read of the field gives U with no new run of
+    // its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PartLastPrevious_FieldRead).
     [Test]
     procedure Field_PartLastPrevious_ReadPartUpdate()
@@ -3780,7 +3816,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a SetValue of HostNo to the value it holds, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a SetValue of HostNo to the value it holds, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_HostSetValue_FieldRead).
     [Test]
     procedure Field_HostSetValue_ReadPartUpdate()
@@ -3801,7 +3838,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the key-only table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the key-only table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_OtherDeleteAll_FieldRead).
     [Test]
     procedure Field_OtherDeleteAll_ReadPartUpdate()
@@ -3828,7 +3866,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a RecordRef Modify of the key-only table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a RecordRef Modify of the key-only table after a read, then a read of the field gives
+    // U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_OtherRecRefModify_FieldRead).
     [Test]
     procedure Field_OtherRecRefModify_ReadPartUpdate()
@@ -3859,7 +3898,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: an Insert into the two-field table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: an Insert into the two-field table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideInsert_FieldRead).
     [Test]
     procedure Field_WideInsert_ReadPartUpdate()
@@ -3888,7 +3928,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Modify of the two-field table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify of the two-field table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideModify_FieldRead).
     [Test]
     procedure Field_WideModify_ReadPartUpdate()
@@ -3917,7 +3958,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Delete of the two-field table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Delete of the two-field table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideDelete_FieldRead).
     [Test]
     procedure Field_WideDelete_ReadPartUpdate()
@@ -3945,7 +3987,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Modify of the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify of the page's table after a read, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableModify_FieldRead).
     [Test]
     procedure Field_PageTableModify_ReadPartUpdate()
@@ -3975,7 +4018,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: a Delete of the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Delete of the page's table after a read, then a read of the field gives U with no
+    // new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableDelete_FieldRead).
     [Test]
     procedure Field_PageTableDelete_ReadPartUpdate()
@@ -4004,7 +4048,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: a ModifyAll of the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the page's table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableModifyAll_FieldRead).
     [Test]
     procedure Field_PageTableModifyAll_ReadPartUpdate()
@@ -4032,7 +4077,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: a DeleteAll of the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the page's table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableDeleteAll_FieldRead).
     [Test]
     procedure Field_PageTableDeleteAll_ReadPartUpdate()
@@ -4060,7 +4106,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: a RecordRef Modify of the page's table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a RecordRef Modify of the page's table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_PageTableRecRefModify_FieldRead).
     [Test]
     procedure Field_PageTableRecRefModify_ReadPartUpdate()
@@ -4093,7 +4140,8 @@ codeunit 70684 "NB10656 Served Tests"
         Row.DeleteAll();
     end;
 
-    // After the field cell's open: a Modify of the AutoIncrement table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify of the AutoIncrement table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncModify_FieldRead).
     [Test]
     procedure Field_AutoIncModify_ReadPartUpdate()
@@ -4122,7 +4170,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Delete of the AutoIncrement table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Delete of the AutoIncrement table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncDelete_FieldRead).
     [Test]
     procedure Field_AutoIncDelete_ReadPartUpdate()
@@ -4150,7 +4199,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the AutoIncrement table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the AutoIncrement table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncModifyAll_FieldRead).
     [Test]
     procedure Field_AutoIncModifyAll_ReadPartUpdate()
@@ -4177,7 +4227,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the AutoIncrement table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the AutoIncrement table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncDeleteAll_FieldRead).
     [Test]
     procedure Field_AutoIncDeleteAll_ReadPartUpdate()
@@ -4204,7 +4255,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a RecordRef Modify of the AutoIncrement table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a RecordRef Modify of the AutoIncrement table after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_AutoIncRecRefModify_FieldRead).
     [Test]
     procedure Field_AutoIncRecRefModify_ReadPartUpdate()
@@ -4236,7 +4288,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Modify of the FlowField table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Modify of the FlowField table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FlowFieldModify_FieldRead).
     [Test]
     procedure Field_FlowFieldModify_ReadPartUpdate()
@@ -4264,7 +4317,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a Delete of the FlowField table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a Delete of the FlowField table after a read, then a read of the field gives U with
+    // no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FlowFieldDelete_FieldRead).
     [Test]
     procedure Field_FlowFieldDelete_ReadPartUpdate()
@@ -4292,7 +4346,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the FlowField table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the FlowField table after a read, then a read of the field gives U
+    // with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FlowFieldDeleteAll_FieldRead).
     [Test]
     procedure Field_FlowFieldDeleteAll_ReadPartUpdate()
@@ -4319,7 +4374,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a RecordRef Modify of the FlowField table after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a RecordRef Modify of the FlowField table after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_FlowFieldRecRefModify_FieldRead).
     [Test]
     procedure Field_FlowFieldRecRefModify_ReadPartUpdate()
@@ -4350,7 +4406,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the two-field table on no row after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the two-field table on no row after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideModifyAllNoRow_FieldRead).
     [Test]
     procedure Field_WideModifyAllNoRow_ReadPartUpdate()
@@ -4374,7 +4431,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the two-field table on two rows after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the two-field table on two rows after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideModifyAllTwoRows_FieldRead).
     [Test]
     procedure Field_WideModifyAllTwoRows_ReadPartUpdate()
@@ -4403,7 +4461,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the two-field table on ten rows after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the two-field table on ten rows after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideModifyAllTenRows_FieldRead).
     [Test]
     procedure Field_WideModifyAllTenRows_ReadPartUpdate()
@@ -4433,7 +4492,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a ModifyAll of the two-field table on one row of two through a filter, after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a ModifyAll of the two-field table on one row of two through a filter, after a read,
+    // then a read of the field gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideModifyAllFiltered_FieldRead).
     [Test]
     procedure Field_WideModifyAllFiltered_ReadPartUpdate()
@@ -4463,7 +4523,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the two-field table on no row after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the two-field table on no row after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideDeleteAllNoRow_FieldRead).
     [Test]
     procedure Field_WideDeleteAllNoRow_ReadPartUpdate()
@@ -4487,7 +4548,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the two-field table on two rows after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the two-field table on two rows after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideDeleteAllTwoRows_FieldRead).
     [Test]
     procedure Field_WideDeleteAllTwoRows_ReadPartUpdate()
@@ -4516,7 +4578,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the two-field table on ten rows after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the two-field table on ten rows after a read, then a read of the field
+    // gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideDeleteAllTenRows_FieldRead).
     [Test]
     procedure Field_WideDeleteAllTenRows_ReadPartUpdate()
@@ -4546,7 +4609,8 @@ codeunit 70684 "NB10656 Served Tests"
         H.Close();
     end;
 
-    // After the field cell's open: a DeleteAll of the two-field table on one row of two through a filter, after a read, then a read of the field gives U with no new run of its source
+    // After the field cell's open: a DeleteAll of the two-field table on one row of two through a filter, after a read,
+    // then a read of the field gives U with no new run of its source
     // (corpus PR 2157 HostFieldUpdatesPart_Reopen_WideDeleteAllFiltered_FieldRead).
     [Test]
     procedure Field_WideDeleteAllFiltered_ReadPartUpdate()
@@ -4644,5 +4708,500 @@ codeunit 70684 "NB10656 Served Tests"
         Log.Clear();
         if Log.Dump() <> '' then
             Error('log after Clear %1', Log.Dump());
+    end;
+
+    // After the field cell's open: an Insert(true) of the two-field table after a read, then a read of the field gives U
+    // with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_WideInsertRunTrigger_FieldRead).
+    [Test]
+    procedure Field_WideInsertRunTrigger_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'Y';
+        Other.Insert(true);
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after an Insert(true) of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_WideInsertRunTrigger_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenWideInsertRunTrigger_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Init();
+        Other."No." := 'Y';
+        Other.Insert(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a Modify(true) of the two-field table after a read, then a read of the field gives U
+    // with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_WideModifyRunTrigger_FieldRead).
+    [Test]
+    procedure Field_WideModifyRunTrigger_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Get('X');
+        Other.Name := 'Z';
+        Other.Modify(true);
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a Modify(true) of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_WideModifyRunTrigger_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenWideModifyRunTrigger_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Get('X');
+        Other.Name := 'Z';
+        Other.Modify(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a Delete(true) of the two-field table after a read, then a read of the field gives U
+    // with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_WideDeleteRunTrigger_FieldRead).
+    [Test]
+    procedure Field_WideDeleteRunTrigger_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Get('X');
+        Other.Delete(true);
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a Delete(true) of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_WideDeleteRunTrigger_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenWideDeleteRunTrigger_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.Get('X');
+        Other.Delete(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a ModifyAll(Name, 'Z', true) of the two-field table after a read, then a read of the
+    // field gives U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_WideModifyAllRunTrigger_FieldRead).
+    [Test]
+    procedure Field_WideModifyAllRunTrigger_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.ModifyAll(Name, 'Z', true);
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a ModifyAll(Name, 'Z', true) of the two-field table after a read in the first open: two reads
+    // (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_WideModifyAllRunTrigger_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenWideModifyAllRunTrigger_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.ModifyAll(Name, 'Z', true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a DeleteAll(true) of the two-field table after a read, then a read of the field gives
+    // U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_WideDeleteAllRunTrigger_FieldRead).
+    [Test]
+    procedure Field_WideDeleteAllRunTrigger_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.DeleteAll(true);
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a DeleteAll(true) of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_WideDeleteAllRunTrigger_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenWideDeleteAllRunTrigger_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        Other.DeleteAll(true);
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a RecordRef Insert of the two-field table after a read, then a read of the field
+    // gives U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_RecRefInsert_FieldRead).
+    [Test]
+    procedure Field_RecRefInsert_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.Init();
+        RecRef.Field(1).Value := 'Y';
+        RecRef.Insert();
+        RecRef.Close();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a RecordRef Insert of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_RecRefInsert_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenRecRefInsert_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.Init();
+        RecRef.Field(1).Value := 'Y';
+        RecRef.Insert();
+        RecRef.Close();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a RecordRef Delete of the two-field table after a read, then a read of the field
+    // gives U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_RecRefDelete_FieldRead).
+    [Test]
+    procedure Field_RecRefDelete_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.FindFirst();
+        RecRef.Delete();
+        RecRef.Close();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a RecordRef Delete of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_RecRefDelete_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenRecRefDelete_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.FindFirst();
+        RecRef.Delete();
+        RecRef.Close();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: a RecordRef DeleteAll of the two-field table after a read, then a read of the field
+    // gives U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_RecRefDeleteAll_FieldRead).
+    [Test]
+    procedure Field_RecRefDeleteAll_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.DeleteAll();
+        RecRef.Close();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after a RecordRef DeleteAll of the two-field table after a read in the first open: two reads (corpus PR 2191
+    // HostFieldUpdatesPart_Reopen_RecRefDeleteAll_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenRecRefDeleteAll_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Other: Record "NB10656 Other";
+        RecRef: RecordRef;
+    begin
+        Initialize(Mode::FirstRow);
+        Other.DeleteAll();
+        Other.Init();
+        Other."No." := 'X';
+        Other.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        RecRef.Open(Database::"NB10656 Other");
+        RecRef.DeleteAll();
+        RecRef.Close();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+    end;
+
+    // After the field cell's open: an Insert into the table whose Name is NotBlank after a read, then a read of the
+    // field gives U with no new run of its source
+    // (corpus PR 2191 HostFieldUpdatesPart_Reopen_PropsInsert_FieldRead).
+    [Test]
+    procedure Field_PropsInsert_ReadPartUpdate()
+    var
+        H: TestPage "NB10656 Host Field";
+        Props: Record "NB10656 Other Props";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Props.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Props.Init();
+        Props."No." := 'Y';
+        Props.Name := 'N';
+        Props.Insert();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The reopen after an Insert into the table whose Name is NotBlank after a read in the first open: two reads (corpus
+    // PR 2191
+    // HostFieldUpdatesPart_Reopen_PropsInsert_FieldRead, its again).
+    [Test]
+    procedure Update_FirstOpenPropsInsert_Reopen_ReadsTwice()
+    var
+        H: TestPage "NB10656 Host Update";
+        Props: Record "NB10656 Other Props";
+    begin
+        Initialize(Mode::FirstRow);
+        Props.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Props.Init();
+        Props."No." := 'Y';
+        Props.Name := 'N';
+        Props.Insert();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
     end;
 }

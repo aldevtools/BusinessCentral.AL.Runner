@@ -55,11 +55,15 @@
 //!   (`_Reopen_PartNextNo_FieldRead` :2879: Yes, Yes, No, R3), Visible and Editable of the part control
 //!   (`_Reopen_PartVisible_FieldRead` :2996, `_Reopen_PartEditable_FieldRead` :3033), a SetValue of HostNo to the value it
 //!   holds (`_Reopen_HostSetValue_FieldRead` :2920), to another (`_Reopen_HostSetValueOther_FieldRead` :3622) and to one
-//!   longer than the field (`_Reopen_HostSetValueTooLong_FieldRead` :3663; on BC each SetValue of this OpenView page
-//!   returns with no error and leaves HostNo on H), and after the test's writes `part_find_again_writes.rs` names;
+//!   longer than the field (`_Reopen_HostSetValueTooLong_FieldRead` :3663), and in corpus PR 2191 (open, head c8244361)
+//!   to '' and to its full length (`_Reopen_HostSetValueEmpty_FieldRead` :5938, `_Reopen_HostSetValueMaxLength_FieldRead`
+//!   :5980; on BC each SetValue of this OpenView page returns with no error and leaves HostNo on H), after three rounds of
+//!   Visible of HostNo, the part's Next and Caption of PartUpdate (`_Reopen_ThreeRounds_FieldRead` :6022: Next Yes, Yes, No,
+//!   R3), and after the test's writes `part_find_again_writes.rs` names;
 //! - the same `U` with an empty log after the part's Previous at R1 (`_Reopen_PartPrevious_FieldRead` :2803: No), the Edit
 //!   action (`_Reopen_EditAction_FieldRead` :2958, whose step runs the source again and reads the part) and an
-//!   Insert(true) into a table whose OnInsert sets a field (`_Reopen_TriggerTableInsert_FieldRead` :3204). These stay
+//!   Insert(true) into a table whose OnInsert sets a field (`_Reopen_TriggerTableInsert_FieldRead` :3204) or inserts a row
+//!   of the page's table (corpus PR 2191 `_Reopen_TriggerRowInsert_FieldRead` :5709). These stay
 //!   refused: at R1 the runner's Previous logs a `Next(-1)` BC does not read, the runner does not model what the Edit
 //!   action reruns, and a trigger's code is general. So does a SetValue that fails in the runner (the runner fails a value
 //!   longer than the field, which BC's OpenView page ignores; the runner keeps another value and refuses the page's save:
@@ -238,7 +242,8 @@ impl Session {
     /// R2 after its filter, Next or a Previous after two moves, R3 after its Last). `None` for every other control. After any other call or write the
     /// read is refused: the open ran the source already, and main's path, which runs it at the read, would run it a second
     /// time (the neighbors' `KeepTests.al`: a failed SetValue, the Edit action, a trigger write, the part's Previous answering
-    /// No, RunTrigger true, a table with a NotBlank field, a RecordRef Insert).
+    /// No, and the writes `part_find_again_writes.rs` does not take: RunTrigger true through a RecordRef or outside the
+    /// two-field shape, a RecordRef Insert outside it, a Modify of the NotBlank shape, a NotBlank = false field).
     pub(super) fn field_value_run_at_open(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
         if st.borrow().field_run_at_open.as_ref().is_none_or(|(i, _)| *i != idx) {
             return Ok(None);

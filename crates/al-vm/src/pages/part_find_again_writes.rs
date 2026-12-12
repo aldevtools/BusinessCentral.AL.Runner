@@ -23,14 +23,23 @@
 //! - 68775 (`Shape::Flow`, counting 68771): Insert (`_FlowFieldInsert_` :3328), Modify (:4374), Delete (:4418), DeleteAll
 //!   (:4462) and a RecordRef Modify that changes nothing (:4505).
 //!
-//! The same holds after an Insert(true) into 68773, whose OnInsert sets Name (`_TriggerTableInsert_` :3204); it is
-//! not served, as a trigger's code is general. No cell writes with RunTrigger true into a table with no code, and the
-//! write log keeps that argument of every Record write, so such a write is not served either.
+//! Measured by corpus PR 2191 (open, head c8244361; the same on BC 27.5, 28.5 and 29.0), the same file and cells:
+//! - 68772 (`Shape::Wide`) with RunTrigger true: Insert, Modify, Delete, ModifyAll and DeleteAll (`_WideInsertRunTrigger_`
+//!   :5301 to `_WideDeleteAllRunTrigger_` :5478); a RecordRef Insert, Delete and DeleteAll (`_RecRefInsert_` :5568,
+//!   `_RecRefDelete_` :5616, `_RecRefDeleteAll_` :5663); ModifyAll and DeleteAll on three and fifty rows
+//!   (`_WideModifyAllThreeRows_` :5754 to `_WideDeleteAllFiftyRows_` :5892);
+//! - 68778, 68772's fields under another name and id (`Shape::Wide`): Insert (`_WideTwoInsert_` :6072);
+//! - 68776 (`Shape::WideNotBlank`): Insert (`_PropsInsert_` :5521).
+//!
+//! The same holds after an Insert(true) into 68773, whose OnInsert sets Name (`_TriggerTableInsert_` :3204), and into 68777,
+//! whose OnInsert inserts a row of the hosts' table (corpus PR 2191 `_TriggerRowInsert_` :5709). Neither is served: a
+//! trigger's code is general AL, which can reach the page (a TestPage kept in a SingleInstance codeunit, a Page.Run) in
+//! ways no cell measures.
 //!
 //! Every other write keeps the field's read refused and the next open on main's path: a table of another shape (another
-//! field, type, property, key, trigger, extension or subscriber), a write kind the cells do not make on that shape, a
-//! RunTrigger true, a RecordRef Insert or Delete, another company, a write that stopped with an error, or one with no entry
-//! in the write log (IsolatedStorage).
+//! field, type, property, key, trigger, extension or subscriber), a write kind the cells do not make on that shape (with
+//! RunTrigger true, through a RecordRef), another company, a write that stopped with an error, or one with no entry in the
+//! write log (IsolatedStorage).
 
 use super::tree_gap::CallEnd;
 use super::*;
@@ -44,14 +53,26 @@ use al_builtins::value::RtType;
 enum Shape {
     /// 68771 "LT OFR Other": `"No."` Code[10].
     Other,
-    /// 68772 "LT OFR Other Wide" and the hosts' own table 68770 "LT OFR Row": `"No."` Code[10], `Name` Text[30].
+    /// 68772 "LT OFR Other Wide", 68778 "LT OFR Other Wide Two" and the hosts' own table 68770 "LT OFR Row": `"No."`
+    /// Code[10], `Name` Text[30].
     Wide,
+    /// 68776 "LT OFR Other Props": `"No."` Code[10], `Name` Text[30] with `NotBlank = true`.
+    WideNotBlank,
     /// 68774 "LT OFR Other AutoInc": `"Entry No."` Integer with `AutoIncrement = true`, `Name` Text[30].
     AutoInc,
     /// 68775 "LT OFR Other Flow": `"No."` Code[10], `Others` Integer, a FlowField `CalcFormula = count(..)` of a table of
     /// shape `Other`, with no condition.
     Flow,
 }
+
+/// Every measured shape, in the order `shape_of` tries them.
+const SHAPES: [Shape; 5] = [
+    Shape::Other,
+    Shape::Wide,
+    Shape::WideNotBlank,
+    Shape::AutoInc,
+    Shape::Flow,
+];
 
 /// What a field of a written table declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +81,8 @@ enum FieldIs {
     Plain,
     /// A stored field whose one property is `AutoIncrement = true`.
     AutoIncrement,
+    /// A stored field whose one property is `NotBlank = true`.
+    NotBlank,
     /// A FlowField whose properties are `FieldClass` and `CalcFormula`, a count of a table of shape `Other`.
     CountOfOther,
 }
@@ -75,25 +98,35 @@ fn fields_of(shape: Shape) -> [(u32, &'static str, RtType, FieldIs); 2] {
         // One field: the second entry is never compared (`shape_of` takes `len` fields).
         Shape::Other => [no, name],
         Shape::Wide => [no, name],
+        Shape::WideNotBlank => [no, (2, "Name", TEXT_30, FieldIs::NotBlank)],
         Shape::AutoInc => [(1, "Entry No.", RtType::Integer, FieldIs::AutoIncrement), name],
         Shape::Flow => [no, (2, "Others", RtType::Integer, FieldIs::CountOfOther)],
     }
 }
 
-/// Whether a write of `kind` through a Record (or a RecordRef with `through_recordref`) into a table of `shape` is one the
-/// cells make (the header): every kind on every shape, but a ModifyAll only on a shape with a `Name` field, and through a
-/// RecordRef only a Modify.
-fn kind_measured(kind: TxWriteKind, through_recordref: bool, shape: Shape) -> bool {
-    match kind {
-        TxWriteKind::Modify => true,
-        TxWriteKind::Insert | TxWriteKind::Delete | TxWriteKind::DeleteAll => !through_recordref,
-        TxWriteKind::ModifyAll => !through_recordref && matches!(shape, Shape::Wide | Shape::AutoInc),
-        _ => false,
+/// Whether a write of `kind` through a Record (or a RecordRef with `through_recordref`), with RunTrigger `run_trigger`,
+/// into a table of `shape` is one the cells make (the header). On `Shape::Wide`: every kind through a Record, with
+/// RunTrigger false or true, and every kind but ModifyAll through a RecordRef (RunTrigger false). On `Shape::WideNotBlank`:
+/// an Insert through a Record. On the others, RunTrigger false: every kind through a Record (a ModifyAll only on
+/// `Shape::AutoInc`, which has a `Name` field), and a Modify through a RecordRef.
+fn kind_measured(kind: TxWriteKind, through_recordref: bool, run_trigger: bool, shape: Shape) -> bool {
+    let one = matches!(
+        kind,
+        TxWriteKind::Insert | TxWriteKind::Modify | TxWriteKind::Delete | TxWriteKind::DeleteAll
+    );
+    match shape {
+        Shape::Wide if through_recordref => one && !run_trigger,
+        Shape::Wide => one || kind == TxWriteKind::ModifyAll,
+        Shape::WideNotBlank => kind == TxWriteKind::Insert && !through_recordref && !run_trigger,
+        _ if run_trigger => false,
+        _ if through_recordref => kind == TxWriteKind::Modify,
+        Shape::AutoInc => one || kind == TxWriteKind::ModifyAll,
+        Shape::Other | Shape::Flow => one,
     }
 }
 
 impl Session {
-    /// Whether every write since `end` is one the cells make (`kind_measured`), with RunTrigger false, of the session's
+    /// Whether every write since `end` is one the cells make (`kind_measured`), of the session's
     /// company, into a table of a measured shape (`shape_of`), noted in the write log in one unbroken run of the store's
     /// change counter, with no write that is not noted; a ModifyAll or DeleteAll ended without an error. Its rows' own
     /// notes follow it in the log and are checked as single-row writes.
@@ -115,16 +148,16 @@ impl Session {
         plain && at == self.store.change_counter() && self.tx.write_counts.all - end.noted == writes.len() as u64
     }
 
-    /// The facts of one write `w` the cells make: its kind on its table's shape, RunTrigger false, the session's company, and
-    /// a bulk write that ended.
+    /// The facts of one write `w` the cells make: its kind, way and RunTrigger on its table's shape, the session's company,
+    /// and a bulk write that ended.
     fn write_measured(&self, w: &TxWrite) -> bool {
         let bulk = matches!(w.kind, TxWriteKind::ModifyAll | TxWriteKind::DeleteAll);
         w.company.is_none()
-            && w.by.is_some_and(|b| !b.run_trigger)
             && (!bulk || w.bulk.is_some())
-            && self
-                .shape_of(w.table as usize)
-                .is_some_and(|shape| kind_measured(w.kind, w.through_recordref, shape))
+            && w.by.is_some_and(|b| {
+                self.shape_of(w.table as usize)
+                    .is_some_and(|shape| kind_measured(w.kind, w.through_recordref, b.run_trigger, shape))
+            })
     }
 
     /// The measured shape table `object` has, by equality on every fact `Shape` names; `None` for any other table.
@@ -150,16 +183,14 @@ impl Session {
         if !bare {
             return None;
         }
-        [Shape::Other, Shape::Wide, Shape::AutoInc, Shape::Flow]
-            .into_iter()
-            .find(|&shape| {
-                let want = fields_of(shape);
-                let len = if shape == Shape::Other { 1 } else { 2 };
-                fields.len() == len
-                    && fields.iter().zip(&want[..len]).all(|(f, (id, name, ty, is))| {
-                        f.id == *id && f.name == *name && f.ty == *ty && self.field_is(f, *is)
-                    })
-            })
+        SHAPES.into_iter().find(|&shape| {
+            let want = fields_of(shape);
+            let len = if shape == Shape::Other { 1 } else { 2 };
+            fields.len() == len
+                && fields.iter().zip(&want[..len]).all(|(f, (id, name, ty, is))| {
+                    f.id == *id && f.name == *name && f.ty == *ty && self.field_is(f, *is)
+                })
+        })
     }
 
     /// Whether field `f` declares exactly what `is` names.
@@ -172,6 +203,13 @@ impl Session {
         match is {
             FieldIs::Plain => plain && f.stored && !f.auto_increment && only(&[]),
             FieldIs::AutoIncrement => plain && f.stored && f.auto_increment && only(&["AutoIncrement"]),
+            FieldIs::NotBlank => {
+                plain
+                    && f.stored
+                    && !f.auto_increment
+                    && only(&["NotBlank"])
+                    && f.properties.iter().all(|(_, v)| v.eq_ignore_ascii_case("true"))
+            }
             FieldIs::CountOfOther => {
                 plain
                     && !f.stored
