@@ -1,7 +1,7 @@
 # key	entry
 PRQ 50910::False_Id_OK	ASSUMED sourceless-list-readonly-runmodal corpus-pr2024:"LT SLR Tests"/False_RunModalId_OK_ActionAndEventLog
 PRQ 50911::False_Id_Cancel	ASSUMED sourceless-list-readonly-runmodal corpus-pr2024:"LT SLR Tests"/False_RunModalId_Cancel_ActionAndEventLog
-PRQ 50914::False_IdVariable_OK	ASSUMED sourceless-list-readonly-runmodal corpus-pr2024:"LT SLR Tests"/False_RunModalId_OK_ActionAndEventLog
+PRQ 50914::False_IdVariable_OK	ASSUMED sourceless-list-readonly-runmodal corpus-pr2148:"LT R3 Tests"/False_RunModal_Local_TestPageOK_NoRec
 PRQ 50920::False_PlainRec_Control	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch
 PRQ 50926::Unset_RunModal_RowDirect	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch
 PRQ 50929::Unset_Run_RowDirect	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunIdRec_TableIdMismatch
