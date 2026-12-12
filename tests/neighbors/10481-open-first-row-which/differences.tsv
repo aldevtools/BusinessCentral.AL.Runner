@@ -39,3 +39,4 @@ NB OFR Tests::List_OpenView_AssignSystemId_Measured	ASSUMED onopenpage-first-row
 NB OFR Tests::CardPartHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2156 HostTwoParts_OpenView_LaterCardPart)
 NB OFR Tests::RealPartHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2156 RealPartHostTwoParts_OpenView_PlainLaterPart)
 NB OFR Tests::RealR4Host_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2156 RealPartHostTwoParts_OpenView_LaterPartInsertsIntoFirstPartTable)
+NB OFR Tests::DbTwoHost_OpenView_PartFirstRow_Measured	ASSUMED onopenpage-first-row-find-forward (corpus PR 2156 HostTwoParts_OpenView_LaterPartOverNormalTable)

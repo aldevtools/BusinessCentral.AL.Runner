@@ -22,6 +22,14 @@ table 79600 "NB OFR Row"
             FieldClass = FlowField;
             CalcFormula = count("NB OFR Row" where("No." = const('ZZZ')));
         }
+        // Review round 13 (H5): the FlowFilter type corpus PR 2156 measures (Date), and a FlowField of another type and
+        // formula (Boolean, exist) than its Integer count.
+        field(6; "Date Filter"; Date) { FieldClass = FlowFilter; }
+        field(7; HasRows; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = exist("NB OFR Row");
+        }
     }
     keys
     {
@@ -40,9 +48,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField)
     begin
         Mode := NewMode;
     end;
@@ -229,7 +237,19 @@ codeunit 79601 "NB OFR Log"
             Mode::AssignFlowFilter:
                 begin
                     Row.FindFirst();
+                    Row."Date Filter" := DMY2Date(1, 1, 2030);
+                end;
+            // Review round 13 (H5): a FlowFilter of another type (Code) than the measured Date one, a FlowField of another
+            // type and formula (Boolean, exist) than the measured Integer count: main's `=><`.
+            Mode::AssignCodeFlowFilter:
+                begin
+                    Row.FindFirst();
                     Row.NoFilter := 'R2';
+                end;
+            Mode::AssignExistFlowField:
+                begin
+                    Row.FindFirst();
+                    Row.HasRows := true;
                 end;
             Mode::AssignSystemId:
                 begin
@@ -1520,6 +1540,7 @@ page 79641 "NB OFR Real Part Host"
         {
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
         }
     }
 
@@ -1697,6 +1718,662 @@ page 79648 "NB OFR Real Flag Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
             part(LinesF; "NB OFR Part Flag") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H2): a second database table with the fields of 79600, and a writer of it.
+table 79650 "NB OFR Row Two"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 79651 "NB OFR Writer Two"
+{
+    SingleInstance = true;
+
+    procedure Insert(var Row: Record "NB OFR Row Two"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+}
+
+// Review round 13 (H2): the R4 later part writing a table other than the first part's (79650): not measured, main's `=><`.
+page 79652 "NB OFR Part R4 Two"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Row Two";
+        Writer: Codeunit "NB OFR Writer Two";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+// The first part over the database table 79600 and the later part that writes R4 into 79650.
+page 79653 "NB OFR Real R4 Two Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesR4; "NB OFR Part R4 Two") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H1): the first part over the database table with an OnInit that writes R4 into its own table before its
+// OnOpenPage: no cell has an OnInit on a part, main's `=><`.
+page 79654 "NB OFR Real Init Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInit()
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Writer";
+    begin
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Position(Rec);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Find(Rec, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        exit(Log.Next(Rec, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB OFR Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+// The part of 79654 with the plain later part, as 2156 :1316 has it.
+page 79655 "NB OFR Real Init Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Init Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H1): a host whose OnOpenPage also writes the database before its parts open: no cell has it, main's `=><`.
+page 79656 "NB OFR Db Write Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Writer";
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+        Writer.Insert(Own, 'R9', 'zulu');
+    end;
+}
+
+// Review round 13 (H3): a SetFlag whose flag is a Code, not the Text of the cells, and a writer whose record is passed by
+// value, not by var: not measured, main's `=><`.
+codeunit 79657 "NB OFR Code Flag"
+{
+    SingleInstance = true;
+
+    var
+        Flag: Code[10];
+
+    procedure SetFlag(NewFlag: Text)
+    begin
+        Flag := NewFlag;
+    end;
+}
+
+// The SetFlag later part of 79624 with the Code flag of 79657.
+page 79658 "NB OFR Part Code Flag"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        CodeFlag: Codeunit "NB OFR Code Flag";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        CodeFlag.SetFlag('B');
+    end;
+}
+
+// The temporary first part and the later part of 79658.
+page 79659 "NB OFR Code Flag Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesF; "NB OFR Part Code Flag") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+codeunit 79660 "NB OFR Value Writer"
+{
+    SingleInstance = true;
+
+    procedure Insert(Row: Record "NB OFR Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+}
+
+// The R4 later part of 79645 with the by-value writer of 79660.
+page 79661 "NB OFR Part R4 Value"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Value Writer";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+// The first part over the database table and the later part of 79661.
+page 79662 "NB OFR Real R4 Value Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesR4; "NB OFR Part R4 Value") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): a later CardPart with the R4 body: the cells measure the CardPart with the plain body only, main's `=><`.
+page 79663 "NB OFR Card Part R4"
+{
+    PageType = CardPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoCtl; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Writer";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+// The first part over the database table and the later CardPart of 79663.
+page 79664 "NB OFR Real Card R4 Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesC; "NB OFR Card Part R4") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): the plain later part with a literal Visible = false: no cell sets it, main's `=><`.
+page 79665 "NB OFR Hidden Later Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; Visible = false; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): the first part over the database table with two later parts: the cells have one, main's `=><`.
+page 79666 "NB OFR Real Two Later Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+            part(LinesC; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): a later CardPart and a later ListPart together: the cells measure one kind at a time, main's `=><`.
+page 79667 "NB OFR Mixed Later Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesC; "NB OFR Card Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): the first part over the database table with no later part: the cells have one, main's `=><`.
+page 79668 "NB OFR Real Alone Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): a later ListPart over a database table with no code: measured over a table other than the first part's
+// (2156 :1458 / :1720), not over the first part's own table: main's `=><` there.
+page 79669 "NB OFR Db Same Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+// The first part over 79600 and the later part over 79600.
+page 79670 "NB OFR Real Db Same Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Db Same Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// The later ListPart over the database table 79650, with no code.
+page 79671 "NB OFR Db Two Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row Two";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+// The temporary first part and the later part of 79671: measured (2156 :1458), `=>`.
+page 79672 "NB OFR Db Two Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Db Two Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 13 (H4): a later ListPart over a temporary source with no code: every such cell has an OnOpenPage, main's `=><`.
+page 79673 "NB OFR Part Empty"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+// The temporary first part and the later part of 79673.
+page 79674 "NB OFR Empty Later Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part Empty") { ApplicationArea = All; }
         }
     }
 
