@@ -356,6 +356,191 @@ codeunit 52010 "NB4B Tests"
         Expect(3, 'AI r=NB4B1| x=| f=No');
     end;
 
+    // Key set by OnNewRecord, no field edit: the runtime inserts no row; no cell measures it, so main's result stays (ExpectCount(0) is main's, not a pin).
+    [Test]
+    procedure OnNewKeyClose()
+    var
+        Card: TestPage "NB4B Card OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Close();
+        ExpectCount(0);
+    end;
+
+    // Key set by OnNewRecord, an action only (no DelayedInsert).
+    [Test]
+    procedure OnNewKeyAction()
+    var
+        Card: TestPage "NB4B Card OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Noop.Invoke();
+        Card.Close();
+        ExpectCount(0);
+    end;
+
+    // Key set by OnNewRecord on a DelayedInsert card, an action only.
+    [Test]
+    procedure DelayedOnNewKeyAction()
+    var
+        Card: TestPage "NB4B Card Del OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Noop.Invoke();
+        Card.Close();
+        ExpectCount(0);
+    end;
+
+    // Key set by OnNewRecord on a DelayedInsert card, Close only.
+    [Test]
+    procedure DelayedOnNewKeyClose()
+    var
+        Card: TestPage "NB4B Card Del OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Close();
+        ExpectCount(0);
+    end;
+
+    // Refused neighbor (issue 10758): page code Delete(true) in a card action.
+    [Test]
+    procedure PageCodeCardDeleteAction()
+    var
+        Loc: Record Location;
+        Card: TestPage "NB4B Card Code";
+    begin
+        Start();
+        Loc.Init();
+        Loc.Code := 'NB4B1';
+        Loc.Name := 'ONE';
+        Loc.Insert(false);
+        Log.Reset();
+        Card.OpenEdit();
+        Card.GoToKey('NB4B1');
+        Card.DeleteTrue.Invoke();
+        Expect(1, 'D r=NB4B1|ONE x=NB4B1|ONE f=Yes');
+    end;
+
+    // Refused neighbor (issue 10758): page code Delete(true) in a list action.
+    [Test]
+    procedure PageCodeListDeleteAction()
+    var
+        Loc: Record Location;
+        List: TestPage "NB4B List Code";
+    begin
+        Start();
+        Loc.Init();
+        Loc.Code := 'NB4B1';
+        Loc.Name := 'ONE';
+        Loc.Insert(false);
+        Log.Reset();
+        List.OpenEdit();
+        List.GoToKey('NB4B1');
+        List.DeleteTrue.Invoke();
+        Expect(1, 'D r=NB4B1|ONE x=NB4B1|ONE f=Yes');
+    end;
+
+    // Refused neighbor (issue 10758): page code that inserts another row.
+    [Test]
+    procedure PageCodeInsertOtherRowAction()
+    var
+        Loc: Record Location;
+        Card: TestPage "NB4B Card Code";
+    begin
+        Start();
+        Loc.Init();
+        Loc.Code := 'NB4B1';
+        Loc.Name := 'ONE';
+        Loc.Insert(false);
+        Log.Reset();
+        Card.OpenEdit();
+        Card.GoToKey('NB4B1');
+        Card.InsertWithCode.Invoke();
+        Expect(1, 'BI r=NB4B2|ACT x=NB4B1|ONE f=No');
+    end;
+
+    // Refused neighbor (issue 10758): OnInsertRecord that inserts the row itself.
+    [Test]
+    procedure PageCodeOnInsertRecordInsertsItself()
+    var
+        Card: TestPage "NB4B Card Self";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Close();
+        Expect(1, 'BI r=NB4B1|SELF x=NB4B1|SELF f=Yes');
+    end;
+
+    // Refused neighbor: a Modify caller (page code), the OnModify trigger reads xRec.
+    [Test]
+    procedure PageCodeModifyCaller()
+    var
+        Loc: Record Location;
+        Card: TestPage "NB4B Card Code";
+    begin
+        Start();
+        Loc.Init();
+        Loc.Code := 'NB4B1';
+        Loc.Name := 'ONE';
+        Loc.Insert(false);
+        Log.Reset();
+        Card.OpenEdit();
+        Card.GoToKey('NB4B1');
+        Card.ModifyTrue.Invoke();
+        ExpectCount(1);
+    end;
+
+    // Refused neighbor: a Rename caller (page code).
+    [Test]
+    procedure PageCodeRenameCaller()
+    var
+        Loc: Record Location;
+        Card: TestPage "NB4B Card Code";
+    begin
+        Start();
+        Loc.Init();
+        Loc.Code := 'NB4B1';
+        Loc.Name := 'ONE';
+        Loc.Insert(false);
+        Log.Reset();
+        Card.OpenEdit();
+        Card.GoToKey('NB4B1');
+        Card.RenameTo.Invoke();
+        Expect(1, 'R r=NB4B2|ONE x=NB4B1|ONE f=No');
+    end;
+
+    // Refused neighbor: a RecordRef caller of Insert(true) from a test method.
+    [Test]
+    procedure RecordRefInsertCaller()
+    var
+        RecRef: RecordRef;
+    begin
+        Start();
+        RecRef.Open(Database::Location);
+        RecRef.Field(1).Value := 'NB4B1';
+        RecRef.Insert(true);
+        Expect(1, 'BI r=NB4B1| x=NB4B1| f=Yes');
+    end;
+
+    // Refused neighbor: a list opened on no row, New(), a typed key.
+    [Test]
+    procedure ListNewEmptyList()
+    var
+        List: TestPage "NB4B List";
+    begin
+        Start();
+        List.OpenEdit();
+        List.New();
+        List.Code.SetValue('NB4B1');
+        List.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+    end;
+
     // The page's own Modify after the insert is not part of this entry: only the insert triggers log.
     [Test]
     procedure Control()

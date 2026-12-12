@@ -55,6 +55,21 @@ tableextension 52001 "NB4B Location Ext" extends Location
         LogTrigger('AI');
     end;
 
+    trigger OnModify()
+    begin
+        LogTrigger('M');
+    end;
+
+    trigger OnRename()
+    begin
+        LogTrigger('R');
+    end;
+
+    trigger OnDelete()
+    begin
+        LogTrigger('D');
+    end;
+
     local procedure ShowX(): Text
     begin
         exit(xRec.Code + '|' + xRec.Name);
@@ -246,6 +261,21 @@ page 52008 "NB4B Card OnNew Key"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
     trigger OnNewRecord(BelowxRec: Boolean)
     begin
         Rec.Code := 'NB4B1';
@@ -269,8 +299,147 @@ page 52009 "NB4B Card Del OnNew Key"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
     trigger OnNewRecord(BelowxRec: Boolean)
     begin
         Rec.Code := 'NB4B1';
+    end;
+}
+
+page 52010 "NB4B Card Code"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(DeleteTrue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Delete(true);
+                end;
+            }
+            action(InsertWithCode)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Init();
+                    Rec.Code := 'NB4B2';
+                    Rec.Name := 'ACT';
+                    Rec.Insert(true);
+                end;
+            }
+            action(ModifyTrue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Name := 'MOD';
+                    Rec.Modify(true);
+                end;
+            }
+            action(RenameTo)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Rename('NB4B2');
+                end;
+            }
+        }
+    }
+}
+
+page 52011 "NB4B List Code"
+{
+    PageType = List;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Code; Rec.Code) { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(DeleteTrue)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Delete(true);
+                end;
+            }
+        }
+    }
+}
+
+page 52012 "NB4B Card Self"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Rec.Name := 'SELF';
+        Rec.Insert(true);
+        exit(false);
     end;
 }
