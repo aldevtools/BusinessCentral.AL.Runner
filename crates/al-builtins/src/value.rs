@@ -670,6 +670,10 @@ pub struct RecordState {
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
     pub filters: Vec<crate::filter::FieldFilter>,
+    /// Counts the record methods that write the filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`,
+    /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
+    /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).
+    pub filter_generation: u32,
     /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
     /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
     /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.

@@ -482,7 +482,7 @@ fn nb(proc: &str, args: &[&str]) -> Result<al_builtins::value::Value, al_builtin
 // Where no cell measured the shape: WorksheetEnumEqFilter.al's enum and option have no captions (:25-46) and one-word members; its
 // only earlier filter is the test's bare `Order` (:554); the Worksheet Boolean words are `=1` and `=0` (:472-473); an Enum ordinal
 // only on the Worksheet (:418-419). Main applied each `=` text as a filter: each refuses. A `<>` text keeps filter.rs's parsing
-// (:415, :456), and a filter page code wrote reads as on main.
+// (:415, :456), and a filter page code wrote reads as `filter_reading.rs` reads it.
 #[test]
 fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     let t = |p: &str, a: &[&str]| al_testkit::text(nb(p, a));
@@ -496,7 +496,9 @@ fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     assert!(refused("OpenFlt", &[]).contains("after a filter on the field"));
     assert_eq!(t("TempWs", &["O", "", "<>0"]), "filter=<>Quote rows=2,3,");
     assert_eq!(t("TempWs", &["K", "", "<>Quote"]), "filter=<>Quote rows=2,3,");
-    assert_eq!(t("OpenNe", &[]), "filter=<>Quote");
+    // OnOpenPage's <> on an Option reads its index on a temporary List too (corpus PR 2058 at c322d074: HandedFilterSources.al:1164
+    // OnOpenPage_Matrix_NotEqual `page=<>0`, HandedFilterPageFacts.al:2388 PT_Reads `flag=<>1`; filter_reading.rs).
+    assert_eq!(t("OpenNe", &[]), "filter=<>0");
 }
 
 // The measured cells next to them still take the path: :554-566, :456, :612, :631, :640.

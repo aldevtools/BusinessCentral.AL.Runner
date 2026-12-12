@@ -1,0 +1,10 @@
+# key	entry
+TF3 Landing Tests::GetOne_FromRow3	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+TF3 Landing Tests::ModifyTxt_FromRow1	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+TF3 View Tests::EditableList_OptionAndFlag	ASSUMED testfilter-view-filter-number,trapped-list-option-filter-new-line (corpus PR 2058)
+TF3 View Tests::EditableList_OptionAndNumRange	ASSUMED testfilter-view-filter-number,trapped-list-option-filter-new-line (corpus PR 2058)
+# the measured end views of an action (HandedFilterCardLanding.al:853, HandedFilterPageFacts.al:2709)
+TF3 Narrowing Tests::CardEnd_Measured_FromRow3	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+TF3 Narrowing Tests::CardEnd_IdNine_Closes	ASSUMED card-action-filtered-row-lands (corpus PR 2058)
+# the blank line of EditableList_OptionCells :1142 `b1a`: one Option filter, rows 2,3 then the blank line
+TF3 Narrowing Tests::EditableList_OneOption_BlankLine	ASSUMED trapped-list-option-filter-new-line (corpus PR 2058)

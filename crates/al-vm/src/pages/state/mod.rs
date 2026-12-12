@@ -568,6 +568,9 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
+    /// the close.
+    pub filter_reading: crate::pages::filter_reading::FilterReading,
     /// The DataCaptionExpression of this page ran at the open as `data_caption_open.rs` measured: a TestPage's Caption() shows
     /// what that run left (`data_caption_value`) and does not evaluate the expression again. Cleared at the next open.
     pub data_caption_at_open: bool,
@@ -1481,6 +1484,7 @@ impl PageState {
         self.data_caption_open_kept = None;
         self.ws_trigger_order = None;
         self.test_filters = Vec::new();
+        self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.provider_no_row_landed = false;
         self.empty_selection_given = false;

@@ -88,6 +88,22 @@ pub enum RecordOp {
 }
 
 impl RecordOp {
+    /// Whether the method writes the record's filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`, `CopyFilters`,
+    /// `FilterGroup`, `Copy`): al-vm `record_op` bumps `RecordState::filter_generation` for it.
+    pub fn writes_filters(self) -> bool {
+        matches!(
+            self,
+            RecordOp::SetRange
+                | RecordOp::SetFilter
+                | RecordOp::Reset
+                | RecordOp::SetView
+                | RecordOp::CopyFilter
+                | RecordOp::CopyFilters
+                | RecordOp::FilterGroup
+                | RecordOp::Copy
+        )
+    }
+
     pub const ALL: [RecordOp; 81] = [
         RecordOp::AddLink,
         RecordOp::AddLoadFields,

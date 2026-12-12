@@ -1429,6 +1429,10 @@ pub struct Page {
     /// Y24_P21_*), which is not built. Empty = nothing guarded.
     #[serde(default)]
     pub restricted_refusals: Vec<String>,
+    /// How many `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the layout declares (also in page
+    /// extensions). The page lists none of them as a control: the test client has no member for them.
+    #[serde(default)]
+    pub dropped_parts: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.

@@ -586,6 +586,7 @@ impl Lowerer<'_> {
             action_areas: layout.action_areas.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
+            dropped_parts: layout.dropped_parts,
         }
     }
 

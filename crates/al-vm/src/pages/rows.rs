@@ -2518,6 +2518,11 @@ impl Session {
     /// Whether the view of the page's source has a row (a probe on a copy of Rec, which keeps its filters).
     pub(super) fn page_view_has_rows(&mut self, st: &St) -> bool {
         let rec = self.page_rec(st);
+        self.view_has_rows(&rec)
+    }
+
+    /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
+    pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         !matches!(

@@ -45,6 +45,10 @@ impl Session {
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
                 }
+                // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
+                if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
+                    return Ok(Value::Text(t.into()));
+                }
                 use al_builtins::filter::FilterExpr;
                 use al_builtins::value::RtType;
                 // A SourceTableView `filter(Member)` on an Enum and `const(Member)` on an Option read as the member's number
@@ -149,6 +153,18 @@ impl Session {
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
                 let ty = table.fields[pos].ty.clone();
+                // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
+                // nothing (`filter_reading.rs`).
+                let option_text = self.filter_reading_option_text(st, &table, pos, &text);
+                if matches!(option_text, Some(super::filter_reading::OptionText::NotApplied)) {
+                    return Ok(Value::Null);
+                }
+                // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
+                if matches!(ty, al_builtins::value::RtType::Boolean)
+                    && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
+                {
+                    return Ok(Value::Null);
+                }
                 // `Filter.SetFilter(Active, 'true')` and `'false'` on a Boolean field change nothing the handler of a modal list sees: the rows
                 // stay as the record handed to RunModal left them (corpus:"LT MLK Tests":
                 // P157_HandlerSetFilter_NoRecFilters, _WithTwoKeyFilters, _MatchesNothing, _NonKeyRecFilter). Whether it is the Boolean
@@ -164,6 +180,7 @@ impl Session {
                 if text.trim().is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     st.borrow_mut().note_test_filter(pos, None);
+                    self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
                 }
@@ -176,9 +193,12 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
-                let expr = self
-                    .parse_filter_text(&text, &ty)
-                    .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
+                let expr = match option_text {
+                    Some(super::filter_reading::OptionText::Filter(expr)) => expr,
+                    _ => self
+                        .parse_filter_text(&text, &ty)
+                        .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?,
+                };
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
@@ -188,7 +208,13 @@ impl Session {
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
                         .note_test_filter(pos, Some((text.to_string(), expr.clone())));
-                    match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
+                    let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
+                    let step = super::filter_reading::TestSetStep::Set {
+                        replaced: at.is_some(),
+                        expr: &expr,
+                    };
+                    self.filter_reading_test_set(st, &table, pos, step);
+                    match at {
                         Some(i) => r.filters[i].expr = expr,
                         None => r.filters.push(FieldFilter {
                             typed_equal_ends: false,

@@ -256,6 +256,12 @@ impl Session {
         Ok(())
     }
 
+    /// The open of `st` ran OnOpenPage and its event: the page view mark and the filter reading take note.
+    fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
+        crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+        self.filter_reading_opened(st, record);
+    }
+
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
@@ -609,7 +615,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+            self.note_opened(st, has_source, record.as_ref());
             if unattended {
                 return Ok(());
             }
@@ -753,7 +759,8 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let Some(t) = self.engine.program.objects[table].table.as_ref() else {
+        let engine = self.engine.clone();
+        let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Ok(false);
         };
         let mut hidden = false;
@@ -770,6 +777,19 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to one Boolean,
+            // Integer or Code filter, all in filter group 0 (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:1179
+            // `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run
+            // RunModal in lookup mode.
+            if typed_single
+                && matches!(t.fields[f.field].ty, RtType::Option(_))
+                && self.trapped_list_run(st)
+                && Self::option_new_line_filter_set(t, &rec.borrow().filters)
+                && self.one_or_two_stored_matches(rec)?
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
+                continue;
+            }
             if typed_single && matches!(t.fields[f.field].ty, RtType::Enum(_) | RtType::Option(_)) {
                 hidden = true;
                 continue;
@@ -780,6 +800,54 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// Whether one or two stored rows pass `rec`'s filters, the counts of the cells that keep the blank line (HandedFilterCardLanding.al
+    /// :1179 b1a two rows, b1b, b1c, b2a, b2b, b3 one row; HandedFilterPageFacts.al:2309 P15_Reads `opt` two rows). A temporary
+    /// source and every other count (none, three, twenty) keep main's rule.
+    fn one_or_two_stored_matches(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(1 | 2)
+        ))
+    }
+
+    /// The filter sets of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`), by equality:
+    /// in filter group 0 one Option filter of a single value alone (HandedFilterCardLanding.al:1179 `b1a`-`b1c`), or with
+    /// `Flag = true` or `Flag = false` as a single value (`b2a`, `b2b`), or with an Integer range of two different ends
+    /// (`b3`, Num 25..45), or with a Code range of two different ends (HandedFilterPageFacts.al:2309 P15_Reads `opt`, Tag B2..D4).
+    /// Two Option filters, another group, a two-value Boolean range, an Integer or Code single value and every other filter
+    /// keep main's rule.
+    fn option_new_line_filter_set(t: &al_ir::Table, filters: &[al_builtins::filter::FieldFilter]) -> bool {
+        use al_builtins::filter::FilterExpr;
+        let option_single = |f: &al_builtins::filter::FieldFilter| {
+            matches!(t.fields[f.field].ty, RtType::Option(_))
+                && matches!(&f.expr, FilterExpr::Range(Some(Value::Option(a, _)), Some(Value::Option(b, _))) if a == b)
+        };
+        let companion = |f: &al_builtins::filter::FieldFilter| match (&t.fields[f.field].ty, &f.expr) {
+            (RtType::Boolean, FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b)))) => a == b,
+            (RtType::Integer, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b)))) => a < b,
+            (RtType::Code(_), FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))) => a < b,
+            _ => false,
+        };
+        filters.iter().all(|f| f.group == 0)
+            && match filters {
+                [o] => option_single(o),
+                [a, b] => (option_single(a) && companion(b)) || (option_single(b) && companion(a)),
+                _ => false,
+            }
+    }
+
+    /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.
+    fn trapped_list_run(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && st.borrow().trapped_static_run_with_record()
     }
 
     /// Whether the page has code that runs after OnOpenPage and could read its `Rec`: another trigger, a control or action

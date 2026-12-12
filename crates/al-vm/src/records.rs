@@ -2501,6 +2501,10 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        if method.writes_filters() {
+            let mut r = rec.borrow_mut();
+            r.filter_generation = r.filter_generation.wrapping_add(1);
+        }
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }

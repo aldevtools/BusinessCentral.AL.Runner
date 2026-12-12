@@ -215,6 +215,7 @@ mod areas;
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
+mod card_action_landing;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
@@ -225,6 +226,7 @@ mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
+mod filter_reading;
 mod first_last_stays;
 mod first_stay_cells;
 mod host_moves_quiet_parts;
@@ -1167,10 +1169,32 @@ impl Session {
         inst: Rc<RefCell<al_builtins::value::Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        // Page code that is neither the OnOpenPage nor the OnAction of this open (a field trigger, a row trigger, any other
+        // page trigger) may write a filter no cell measured: when it wrote a filter of Rec (`Record::filter_generation`), every reading of the
+        // page keeps main's text from here on (`FilterReading::foreign_code`).
+        let measured_code = self.pages.trigger_kinds.last().is_some_and(|t| {
+            t.open_id == st.borrow().open_id && matches!(t.kind, TriggerKind::OpenPage | TriggerKind::Action)
+        });
+        let before = (!measured_code && self.has_source(st)).then(|| {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            (r.filter_generation, r.filters.clone())
+        });
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
         let result = self.call(object, r, inst, args);
+        if let Some((generation, before)) = before {
+            let rec = self.page_rec(st);
+            let now = rec.borrow();
+            // Any filter write of the code, also one that wrote the filter it found, or a change no record method made.
+            if now.filter_generation != generation
+                || now.filters.len() != before.len()
+                || !now.filters.iter().zip(&before).all(|(a, b)| a.identical(b))
+            {
+                st.borrow_mut().filter_reading.foreign_code();
+            }
+        }
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

@@ -934,6 +934,8 @@ pub struct Layout {
     pub action_areas: Vec<al_ir::ActionArea>,
     /// The unprobed assumptions this layout rests on (an extension adding into an implicit category group).
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
+    pub dropped_parts: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -1674,6 +1676,10 @@ impl Tree {
             ..
         } = self;
         assumes.dedup();
+        let dropped_parts = nodes
+            .iter()
+            .filter(|n| n.anchor_only && n.kind == al_ir::ControlKind::Part)
+            .count();
         let mut slots: Vec<Option<Node>> = nodes.into_iter().map(Some).collect();
         let mut controls = Vec::new();
         fn emit(slots: &mut [Option<Node>], idx: usize, parent: Option<usize>, out: &mut Vec<RawControl>) {
@@ -1726,6 +1732,7 @@ impl Tree {
             action_areas,
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
+            dropped_parts,
         }
     }
 }

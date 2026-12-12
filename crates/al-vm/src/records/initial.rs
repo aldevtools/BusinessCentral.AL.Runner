@@ -137,6 +137,7 @@ impl Session {
             fields: self.initial_fields(table as usize),
             filters: Vec::new(),
             decimal_cut_filters: Vec::new(),
+            filter_generation: 0,
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
