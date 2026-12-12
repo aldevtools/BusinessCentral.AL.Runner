@@ -897,6 +897,7 @@ impl Session {
             self.reset_table_globals(&rec);
             self.save_row(st)?;
         }
+        self.save_delayed_card_before_action(st, idx)?;
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
         // An edit the client sends before the action (a control SetValue left the page dirty) is
@@ -1840,11 +1841,17 @@ impl Session {
     /// The new row of an open card over a table, not a part, without DelayedInsert, extensions or a view of its own: the shape
     /// corpus:"LT P165 Page Globals" pins for when an action stores it.
     fn plain_card_draft(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self.card_draft_delayed(st)? == Some((false, true)))
+    }
+
+    /// The new row of an open card over a table, not a part: `(delayed, plain)`, whether the page has DelayedInsert and whether it
+    /// has no page extension and no view of its own; `None` when the page is not that shape.
+    pub(super) fn card_draft_delayed(&self, st: &St) -> Result<Option<(bool, bool)>, Signal> {
         if !st.borrow().open || !st.borrow().draft || st.borrow().host.is_some() || !st.borrow().parts.is_empty() {
-            return Ok(false);
+            return Ok(None);
         }
         if !self.has_source(st) || !self.is_card(st) || self.is_request_page(st) {
-            return Ok(false);
+            return Ok(None);
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -1858,7 +1865,7 @@ impl Session {
         let own_props_pinned = ["SourceTableView", "SourceTableTemporary", "Editable", "InsertAllowed"]
             .iter()
             .all(|p| effective_prop(&engine, object, p).ok().flatten().is_none());
-        Ok(!delayed && !extended && own_props_pinned)
+        Ok(Some((delayed, !extended && own_props_pinned)))
     }
 
     /// Whether the primary key of the page's new row differs from a new record's.

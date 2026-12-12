@@ -1,6 +1,14 @@
 # key	entry
-NB4B Tests::CardOpenNewCodeAndName	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeAndName, corpus PR not open yet); main: not run, xRec in a table extension's insert trigger refused
-NB4B Tests::CardOpenNewCodeOnly	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeOnly, corpus PR not open yet); main: not run, same refusal
-NB4B Tests::CardOpenNewOnInsertRecordModifies	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardTrig_OpenNew_OnInsertRecord_Modifies, corpus PR not open yet)
-NB4B Tests::CardOpenNewOnNewRecord	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDef_OpenNew_OnNewRecord, corpus PR not open yet)
+NB4B Tests::CardOpenNewCodeAndName	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeAndName, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::CardOpenNewCodeOnly	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeOnly, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::CardOpenNewOnInsertRecordModifies	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardTrig_OpenNew_OnInsertRecord_Modifies, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::CardOpenNewOnNewRecord	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDef_OpenNew_OnNewRecord, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedKeyClose	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDel_OpenNew_Key_Close, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedKeyNameClose	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDel_OpenNew_KeyName_Close, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedKeyAction	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDel_OpenNew_Key_Action: the action stores the row, as BC does; main keeps the row to Close, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedKeyActionThenName	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDel_OpenNew_Key_Action, then a Name edit of the stored row, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedKeyNew	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDel_OpenNew_Key_New, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::CardKeyNew	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe Card_OpenNew_Key_New, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::OnNewKeyName	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardOnNewKey_OpenNew_Name, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::DelayedOnNewKeyNameClose	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDelOnNewKey_OpenNew_Name_Close, corpus PR 2189); main: not run, xRec in a table extension's insert trigger refused
 NB4B Tests::CardOpenNewXRecCopy	REFUSED an assignment from a record: xRec in a table extension's insert trigger of a row a card inserts

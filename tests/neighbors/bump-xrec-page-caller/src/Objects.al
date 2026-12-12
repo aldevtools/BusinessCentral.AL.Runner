@@ -164,3 +164,113 @@ page 52005 "NB4B List"
         }
     }
 }
+
+page 52006 "NB4B Card Delayed"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+}
+
+page 52007 "NB4B Card Act"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+}
+
+page 52008 "NB4B Card OnNew Key"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Code := 'NB4B1';
+    end;
+}
+
+page 52009 "NB4B Card Del OnNew Key"
+{
+    PageType = Card;
+    SourceTable = Location;
+    ApplicationArea = All;
+    UsageCategory = None;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        Rec.Code := 'NB4B1';
+    end;
+}

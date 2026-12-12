@@ -23,6 +23,12 @@ codeunit 52010 "NB4B Tests"
             Error('line %1: %2 <> %3', Index, Log.Line(Index), Expected);
     end;
 
+    local procedure ExpectCount(Expected: Integer)
+    begin
+        if Log.Count() <> Expected then
+            Error('%1 lines, expected %2', Log.Count(), Expected);
+    end;
+
     // Probe XRecPageCallerTests.al Card_OpenNew_CodeAndName: xRec is the blank new record in all three insert triggers.
     [Test]
     procedure CardOpenNewCodeAndName()
@@ -164,6 +170,190 @@ codeunit 52010 "NB4B Tests"
         Loc.Name := 'DIRECT';
         Loc.Insert(true);
         Expect(1, 'BI r=NB4B1|DIRECT x=NB4B1|DIRECT f=Yes');
+    end;
+
+    // CardDel_OpenNew_Key_Close: DelayedInsert, the row is inserted at Close, xRec is blank.
+    [Test]
+    procedure DelayedKeyClose()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        ExpectCount(0);
+        Card.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+        Expect(3, 'AI r=NB4B1| x=| f=No');
+    end;
+
+    // CardDel_OpenNew_KeyName_Close: Rec holds the Name typed, xRec stays blank.
+    [Test]
+    procedure DelayedKeyNameClose()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Name.SetValue('PAGE');
+        Card.Close();
+        Expect(1, 'BI r=NB4B1|PAGE x=| f=No');
+    end;
+
+    // CardDel_OpenNew_Key_Action: the action stores the row, 3 trigger lines exist before Close.
+    [Test]
+    procedure DelayedKeyAction()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Noop.Invoke();
+        Expect(3, 'AI r=NB4B1| x=| f=No');
+        Card.Close();
+    end;
+
+    // CardDel_OpenNew_Key_New: New() stores the row.
+    [Test]
+    procedure DelayedKeyNew()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.New();
+        Expect(3, 'AI r=NB4B1| x=| f=No');
+        Card.Close();
+    end;
+
+    // Card_OpenNew_Key_New: no DelayedInsert, New() stores the row.
+    [Test]
+    procedure CardKeyNew()
+    var
+        Card: TestPage "NB4B Card";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.New();
+        Expect(3, 'AI r=NB4B1| x=| f=No');
+        Card.Close();
+    end;
+
+    // CardOnNewKey_OpenNew_Name: the key comes from OnNewRecord, the first field edit inserts, xRec equals Rec after OnNewRecord.
+    [Test]
+    procedure OnNewKeyName()
+    var
+        Card: TestPage "NB4B Card OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        ExpectCount(0);
+        Card.Name.SetValue('PAGE');
+        Expect(3, 'AI r=NB4B1| x=NB4B1| f=Yes');
+        Card.Close();
+    end;
+
+    // CardDelOnNewKey_OpenNew_Name_Close: DelayedInsert, the key from OnNewRecord, Name, Close.
+    [Test]
+    procedure DelayedOnNewKeyNameClose()
+    var
+        Card: TestPage "NB4B Card Del OnNew Key";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Name.SetValue('PAGE');
+        Card.Close();
+        Expect(1, 'BI r=NB4B1|PAGE x=NB4B1| f=No');
+    end;
+
+    // Not measured: a DelayedInsert card, key and Name typed, then an action (when the row is stored is not measured).
+    [Test]
+    procedure DelayedKeyNameAction()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Name.SetValue('PAGE');
+        Card.Noop.Invoke();
+        Card.Close();
+        Expect(1, 'BI r=NB4B1|PAGE x=| f=No');
+    end;
+
+    // Not measured: a card without DelayedInsert, key typed, then an action.
+    [Test]
+    procedure CardKeyAction()
+    var
+        Card: TestPage "NB4B Card Act";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Noop.Invoke();
+        Card.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+    end;
+
+    // Not measured: Next() after the key is typed.
+    [Test]
+    procedure CardKeyNext()
+    var
+        Card: TestPage "NB4B Card";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        if Card.Next() then;
+        Card.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+    end;
+
+    // Not measured: a value read between the key and Close.
+    [Test]
+    procedure CardKeyRead()
+    var
+        Card: TestPage "NB4B Card";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        if Card.Code.Value() = '' then;
+        Card.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+    end;
+
+    // Not measured: the key typed a second time before the insert.
+    [Test]
+    procedure CardKeyTwice()
+    var
+        Card: TestPage "NB4B Card";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Code.SetValue('NB4B2');
+        Card.Close();
+        Expect(1, 'BI r=NB4B1| x=| f=No');
+    end;
+
+    // Measured (CardDel_OpenNew_Key_Action) up to the action; a Name typed afterwards modifies the stored row.
+    [Test]
+    procedure DelayedKeyActionThenName()
+    var
+        Card: TestPage "NB4B Card Delayed";
+    begin
+        Start();
+        Card.OpenNew();
+        Card.Code.SetValue('NB4B1');
+        Card.Noop.Invoke();
+        Card.Name.SetValue('PAGE');
+        Card.Close();
+        Expect(3, 'AI r=NB4B1| x=| f=No');
     end;
 
     // The page's own Modify after the insert is not part of this entry: only the insert triggers log.

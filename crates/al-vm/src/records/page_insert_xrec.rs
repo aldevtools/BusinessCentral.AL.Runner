@@ -1,16 +1,16 @@
 //! xRec in the insert triggers of the table extensions of Location when a card inserts the row (assumption
-//! `xrec-ext-triggers-page-caller`, corpus probe `XRecPageCallerTests.al`, branch probe-xrec-ext-triggers-page-caller, not
-//! pinned): the insert a top-level card makes as soon as the key is typed after `TestPage.OpenNew` gives the extensions'
-//! `OnBeforeInsert`, `OnInsert` and `OnAfterInsert` the page's xRec (`Card_OpenNew_*`: the blank new record; `CardDef_OpenNew_OnNewRecord`:
-//! the record after the page's OnNewRecord; `CardTrig_OpenNew_OnInsertRecord_Modifies`: the page's own OnInsertRecord changing Rec
-//! does not reach it). Without this the trigger's xRec is the blank one of `ext_trigger_xrec.rs`, marked
-//! [`ExtXrecMiss::NotAlStatement`], and every read of it refuses.
+//! `xrec-ext-triggers-page-caller`, corpus probe `XRecPageCallerTests.al`, corpus PR 2189, not pinned): the insert a top-level card
+//! makes after `TestPage.OpenNew` and a typed key, by one of the causes `pages/card_insert_xrec.rs` lists, gives the extensions'
+//! `OnBeforeInsert`, `OnInsert` and `OnAfterInsert` the page's xRec (`Card_OpenNew_*`, `CardDel_OpenNew_*`: the blank new record;
+//! `CardDef_OpenNew_OnNewRecord`, `CardOnNewKey_OpenNew_Name`: the record after the page's OnNewRecord;
+//! `CardTrig_OpenNew_OnInsertRecord_Modifies`: the page's own OnInsertRecord changing Rec does not reach it). Without this the
+//! trigger's xRec is the blank one of `ext_trigger_xrec.rs`, marked [`ExtXrecMiss::NotAlStatement`], and every read of it refuses.
 //!
-//! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts in `pages/card_insert_xrec.rs`):
+//! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts and the cause of the insert in `pages/card_insert_xrec.rs`):
 //! the table is Location (id 14) of Microsoft's Base Application with the table extensions of a measured layout
 //! (`insert_delete_xrec.rs` `Session::placement_pinned`), and the call stands in a [Test] method or a procedure it called
-//! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, an action, `Close` saving a
-//! pending row), table or layout keeps the refusing xRec.
+//! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, another cause of the insert), table or layout keeps
+//! the refusing xRec.
 //!
 //! The served xRec carries [`XREC_OF_PAGE_INSERT`]: its fields and `Format` read and flag the test, the table's metadata runs,
 //! a field write, a copy from it and every other method refuse (no cell reads more).
