@@ -22,5 +22,5 @@ NAE Tests::OwnCard_Dec_OpenView	ASSUMED array-element-control-editable (probe co
 NAE Tests::OwnCard_LockedGroup_Dec	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_CardOwnCells LockedCell)
 NAE Tests::ReadOnlyList_Dec	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_ReadOnlyListPageCells)
 NAE Tests::ReadOnlyList_Dec_OpenView	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenView_ReadOnlyListPageCells)
-NAE Tests::VarPartHost_ListPart_Dec	ASSUMED array-element-control-editable,part-field-under-true-part-expression (probe corpus PR 2144 OpenEdit_CardHost_PartControlEditableVariableTrue)
+NAE Tests::VarPartHost_ListPart_Dec	ASSUMED array-element-control-editable,part-field-under-part-control-property (probe corpus PR 2144 OpenEdit_CardHost_PartControlEditableVariableTrue; part control property: corpus PR 2143)
 NAE Tests::VisibleVarHost_ListPart_Dec	ASSUMED array-element-control-editable (probe corpus PR 2144 OpenEdit_PartControlShownVar)
