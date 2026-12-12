@@ -115,8 +115,24 @@ pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
 }
 
 pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let h = recv_text_kind_or_uninit(r)?;
-    let found = select(c, &h, &arg_text(a, 0)?, None)?;
+    let receiver = receiver_type(&r);
+    let path = arg_text(a, 0)?;
+    let h = recv_select(c, r, Method::Single, &path)?;
+    // An attribute selects nothing and leaves the node variable alone (`attr_context.rs`).
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Single,
+            manager: Manager::None,
+            path: &path,
+        },
+        &a[1],
+    ) {
+        return answer;
+    }
+    let found = select(c, &h, &path, None)?;
     // The not-found state the corpus measures: XmlDocument.SelectSingleNode(path, N) (xml/XmlXPathNamespaces.al:689).
     let measured = kind(&h) == "XmlDocument";
     single_result(c, found, a, 1, measured)
@@ -149,13 +165,29 @@ pub(super) fn single_result(
 }
 
 pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let h = recv_text_kind_or_uninit(r)?;
+    let receiver = receiver_type(&r);
+    let path = arg_text(a, 0)?;
+    let h = recv_select(c, r, Method::Nodes, &path)?;
+    // An attribute selects nothing and leaves the list alone (`attr_context.rs`).
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Nodes,
+            manager: Manager::None,
+            path: &path,
+        },
+        &a[1],
+    ) {
+        return answer;
+    }
     // A document type has no nodes to select: false and an empty list (corpus:"LT P83 DocType Node"/SelectNodes_OnDocType).
     if with(&h, |d| matches!(d, XData::DocType { .. })) {
         a[1] = list_of(Vec::new());
         return Ok(Value::Boolean(false));
     }
-    let found = select(c, &h, &arg_text(a, 0)?, None)?;
+    let found = select(c, &h, &path, None)?;
     a[1] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodes, &h);
     Ok(Value::Boolean(found.is_some()))
 }
@@ -173,16 +205,54 @@ pub(super) fn manager_prefixes(a: &[Value], i: usize) -> Result<Vec<(String, Str
 }
 
 pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let receiver = receiver_type(&r);
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
-    let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
+    let path = arg_text(a, 0)?;
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Nodes,
+            manager: Manager::of_arg(a, 1),
+            path: &path,
+        },
+        &a[2],
+    ) {
+        return answer;
+    }
+    let found = select(c, &h, &path, Some(&prefixes))?;
     a[2] = list_from(found.clone().unwrap_or_default(), ListCall::SelectNodesNs, &h);
     Ok(Value::Boolean(found.is_some()))
 }
 
 pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let receiver = receiver_type(&r);
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;
-    let found = select(c, &h, &arg_text(a, 0)?, Some(&prefixes))?;
+    let path = arg_text(a, 0)?;
+    if let Some(answer) = select_from_attribute(
+        c,
+        &receiver,
+        &h,
+        Call {
+            method: Method::Single,
+            manager: Manager::of_arg(a, 1),
+            path: &path,
+        },
+        &a[2],
+    ) {
+        return answer;
+    }
+    let found = select(c, &h, &path, Some(&prefixes))?;
     single_result(c, found, a, 2, false)
+}
+
+/// The declared type of the receiver of a SelectNodes or SelectSingleNode call.
+fn receiver_type(r: &Option<&mut Value>) -> String {
+    match r.as_deref() {
+        Some(Value::Library(name, _)) => name.to_string(),
+        _ => String::new(),
+    }
 }

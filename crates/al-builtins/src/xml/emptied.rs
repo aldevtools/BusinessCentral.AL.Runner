@@ -60,10 +60,14 @@ pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
     })
 }
 
-/// The cell of `v` when it is an empty XmlNode.
+/// The cell of `v` when it is an empty XmlNode or XmlAttribute.
 fn empty_node(v: &Value) -> Option<&Handle> {
     match v {
-        Value::Library(name, h) if name.as_str() == "XmlNode" && matches!(&*h.borrow(), LibraryValue::Empty) => Some(h),
+        Value::Library(name, h)
+            if matches!(name.as_str(), "XmlNode" | "XmlAttribute") && matches!(&*h.borrow(), LibraryValue::Empty) =>
+        {
+            Some(h)
+        }
         _ => None,
     }
 }

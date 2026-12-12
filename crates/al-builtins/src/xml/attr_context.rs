@@ -1,0 +1,294 @@
+//! SelectNodes and SelectSingleNode with an attribute as the context node.
+//!
+//! BC evaluates no XPath from an attribute. A call whose result is used answers false and leaves its output (the list
+//! or the node variable) as it was, and leaves the last error as it was; the statement form raises
+//! `The requested operation is not supported.` with code NotSupportedOperation, also for a path that is no XPath
+//! (where an element raises the XPath error). So the receiver is checked before the path is read, and the rule reads
+//! no path.
+//!
+//! The clean pass is [`PINS`]: the cells of corpus:"LT P97 Attr Query" (method, manager form, attached or detached,
+//! path, namespace manager state) for an XmlAttribute receiver, the result used and a never-assigned output. Every other shape (an XmlNode holding an
+//! attribute, another cell, the statement form, an output that holds nodes) runs through the assumption
+//! `xml-xpath-attribute-context` (al-runner issue 10153, corpus PR 1883). An unassigned XmlAttribute raises
+//! NotInitialized naming XmlNode in SelectNodes(Path, List) and SelectSingleNode(Path, Node); the three cells of
+//! Select_Uninitialised are pinned, a cleared or missed-Get variable (`Clear` marks the cell, so it reads as flagged), the statement form and the other
+//! paths are not.
+
+use super::*;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Method {
+    Nodes,
+    Single,
+}
+
+/// The namespace manager a call passes: none (the overload without one), a never-assigned variable, or one bound to
+/// exactly the prefix `m` for `urn:n`, the only two managers corpus:"LT P97 Attr Query"/Select_WithNamespaceManager
+/// passes (`Empty` and `Mgr`). Any other binding is no pinned state.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Manager {
+    None,
+    Unassigned,
+    PinnedBinding,
+    Other,
+}
+
+impl Manager {
+    /// The state of the manager in argument `i` of a call that passes one.
+    pub(super) fn of_arg(a: &[Value], i: usize) -> Manager {
+        match a.get(i) {
+            Some(Value::Library(_, h)) => match &*h.borrow() {
+                LibraryValue::Empty => Manager::Unassigned,
+                LibraryValue::XmlNamespaces(v)
+                    if v.pairs().is_ok_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
+                {
+                    Manager::PinnedBinding
+                }
+                _ => Manager::Other,
+            },
+            _ => Manager::Other,
+        }
+    }
+}
+
+/// What a SelectNodes or SelectSingleNode call asks: the method, its namespace manager, the path.
+pub(super) struct Call<'a> {
+    pub method: Method,
+    pub manager: Manager,
+    pub path: &'a str,
+}
+
+/// One group of pinned cells: every path of `paths` answers false (and an empty list) for that method, manager form
+/// and attached or detached attribute, with a fresh output.
+struct Pin {
+    method: Method,
+    manager: Manager,
+    attached: bool,
+    paths: &'static [&'static str],
+}
+
+const PINS: [Pin; 8] = [
+    // SelectNodes_Attached and Select_InvalidPaths (the `n_*` cells).
+    Pin {
+        method: Method::Nodes,
+        manager: Manager::None,
+        attached: true,
+        paths: &[
+            ".",
+            "..",
+            "../@*",
+            "@*",
+            "/r",
+            "../c",
+            "//d",
+            "parent::r",
+            "ancestor::*",
+            "text()",
+            "preceding-sibling::*",
+            "../zzz",
+            "../c[@k='b']",
+            "../c[1] | ../c[2]",
+            "",
+            "[[",
+            "///",
+            "count(../c)",
+            "string(.)",
+            "../zz:c",
+            "nofunction()",
+        ],
+    },
+    // SelectSingleNode_Attached and Select_InvalidPaths (the `s_*` cells), Select_WithNamespaceManager `single_noprefix_mgr`.
+    Pin {
+        method: Method::Single,
+        manager: Manager::None,
+        attached: true,
+        paths: &[
+            ".",
+            "..",
+            "../@*",
+            "/r",
+            "../c",
+            "//d",
+            "../zzz",
+            "/",
+            "ancestor::r",
+            "../c[@k='b']/d",
+            "",
+            "[[",
+            "count(../c)",
+            "../zz:c",
+            " ",
+            "../m:c",
+        ],
+    },
+    // Select_Detached `n_*`.
+    Pin {
+        method: Method::Nodes,
+        manager: Manager::None,
+        attached: false,
+        paths: &[".", "..", "/", "ancestor::*", "@*"],
+    },
+    // Select_Detached `s_*`.
+    Pin {
+        method: Method::Single,
+        manager: Manager::None,
+        attached: false,
+        paths: &[".", "..", "/", "zzz"],
+    },
+    // Select_WithNamespaceManager `nodes_prefixed`, `nodes_document_prefix`, `nodes_prefixed_attr` (the bound manager).
+    Pin {
+        method: Method::Nodes,
+        manager: Manager::PinnedBinding,
+        attached: true,
+        paths: &["../m:c", "../n:c", "../@m:q"],
+    },
+    // Select_WithNamespaceManager `single_prefixed`, `single_unprefixed`, `single_unknown` (the bound manager).
+    Pin {
+        method: Method::Single,
+        manager: Manager::PinnedBinding,
+        attached: true,
+        paths: &["../m:c", "../c", "../zz:c"],
+    },
+    // Select_WithNamespaceManager `nodes_uninit_mgr` and `single_uninit_mgr` (the never-assigned manager).
+    Pin {
+        method: Method::Nodes,
+        manager: Manager::Unassigned,
+        attached: true,
+        paths: &["../m:c"],
+    },
+    Pin {
+        method: Method::Single,
+        manager: Manager::Unassigned,
+        attached: true,
+        paths: &["../m:c"],
+    },
+];
+
+/// The output argument is a variable nobody assigned: a list or an XmlNode that holds `LibraryValue::Empty`, and for a
+/// node not cleared and not emptied by a miss. Every pinned cell passes a fresh local; a list a query left empty or
+/// `Clear` emptied is another state.
+fn fresh_output(out: &Value) -> bool {
+    match out {
+        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Empty) && emptied::emptied_of(h).is_none(),
+        _ => false,
+    }
+}
+
+fn pinned(call: &Call, attached: bool) -> bool {
+    PINS.iter().any(|p| {
+        p.method == call.method && p.manager == call.manager && p.attached == attached && p.paths.contains(&call.path)
+    })
+}
+
+/// The answer of a SelectNodes or SelectSingleNode call whose context node `h` is an attribute, leaving `out` (the
+/// list or node argument) untouched: `Ok(false)` when the result is used, the NotSupportedOperation error for the
+/// statement form; `None` when `h` is no attribute. `receiver` is the declared type of the receiver.
+pub(super) fn select_from_attribute(
+    c: &mut dyn Ctx,
+    receiver: &str,
+    h: &Handle,
+    call: Call,
+    out: &Value,
+) -> Option<NResult> {
+    if !with(h, |d| matches!(d, XData::Attribute { .. })) {
+        return None;
+    }
+    // Only these two types can hold an attribute; the probe measures both.
+    if !matches!(receiver, "XmlAttribute" | "XmlNode") {
+        return Some(unsupported(format!(
+            "SelectNodes or SelectSingleNode on an attribute held by a {receiver} (not measured)"
+        )));
+    }
+    let used = c.ret_used();
+    let attached = parent_of(h).is_some();
+    if !(used && receiver == "XmlAttribute" && fresh_output(out) && pinned(&call, attached)) {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlXpathAttributeContext);
+    }
+    Some(if used {
+        Ok(Value::Boolean(false))
+    } else {
+        Err(error(
+            "The requested operation is not supported.",
+            "NotSupportedOperation",
+        ))
+    })
+}
+
+/// An unassigned XmlAttribute receiver of SelectNodes(Path, List) or SelectSingleNode(Path, Node) raises NotInitialized
+/// naming XmlNode. Pinned for a never-assigned variable, the result used, SelectNodes with `.` and ``, SelectSingleNode
+/// with `.` (corpus:"LT P97 Attr Query"/Select_Uninitialised `nodes`, `single`, `nodes_empty`); every other state and
+/// path is the assumption's.
+pub(super) fn recv_select(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    method: Method,
+    path: &str,
+) -> Result<Handle, Signal> {
+    if unassigned(&r, "XmlAttribute") {
+        let never_assigned = matches!(r.as_deref(), Some(Value::Library(_, h)) if emptied::emptied_of(h).is_none());
+        let cell = match method {
+            Method::Nodes => matches!(path, "." | ""),
+            Method::Single => path == ".",
+        };
+        if !(c.ret_used() && never_assigned && cell) {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlXpathAttributeContext);
+        }
+        return Err(uninitialized("XmlNode"));
+    }
+    recv_text_kind_or_uninit(r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native::tests::TestCtx;
+
+    #[test]
+    fn an_attribute_held_by_another_type_refuses() {
+        let at = new_node(XData::Attribute {
+            prefix: String::new(),
+            local: "x".into(),
+            ns: String::new(),
+            value: "2".into(),
+        });
+        let call = Call {
+            method: Method::Nodes,
+            manager: Manager::None,
+            path: "..",
+        };
+        let answer = select_from_attribute(&mut TestCtx::default(), "Variant", &at, call, &list_of(Vec::new()));
+        assert!(matches!(answer, Some(Err(Signal::Unsupported(_)))));
+    }
+
+    #[test]
+    fn a_pinned_cell_is_matched_by_every_fact() {
+        let call = |method, manager, path| Call { method, manager, path };
+        assert!(pinned(&call(Method::Nodes, Manager::None, "text()"), true));
+        assert!(!pinned(&call(Method::Single, Manager::None, "text()"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::PinnedBinding, "."), true));
+        assert!(pinned(&call(Method::Nodes, Manager::Unassigned, "../m:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::Unassigned, "../n:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::Other, "../m:c"), true));
+        assert!(!pinned(&call(Method::Nodes, Manager::None, "../c"), false));
+    }
+
+    #[test]
+    fn only_an_unassigned_output_is_fresh() {
+        let unassigned = Value::Library("XmlNodeList".into(), Default::default());
+        assert!(fresh_output(&unassigned));
+        // A list a query left empty, or `Clear` emptied, is not the fresh local the pin measures.
+        assert!(!fresh_output(&list_of(Vec::new())));
+        assert!(!fresh_output(&list_of(vec![new_node(XData::Text("v".into()))])));
+    }
+
+    #[test]
+    fn a_node_that_is_no_attribute_keeps_the_xpath() {
+        let text = new_node(XData::Text("v".into()));
+        let call = Call {
+            method: Method::Nodes,
+            manager: Manager::None,
+            path: "..",
+        };
+        assert!(select_from_attribute(&mut TestCtx::default(), "XmlNode", &text, call, &list_of(Vec::new())).is_none());
+    }
+}
