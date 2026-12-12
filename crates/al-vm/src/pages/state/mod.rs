@@ -16,21 +16,25 @@
 //! `register_closed_page` (called by `Engine::with_config`).
 
 mod after_go_to_key;
+mod calls_after_open;
 mod close;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
+mod open_read_asks;
 mod part_kept_view;
 mod refresh;
 mod row_keyed;
 mod stages;
 pub use after_go_to_key::AfterGoToKey;
+pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use close::CloseOutcome;
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
+pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
@@ -763,6 +767,12 @@ pub struct PageState {
     pub part_kept_view: PartKeptView,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
+    /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
+    /// `part_refill_at_open.rs`).
+    pub open_read_asks: OpenReadAsks,
+    /// The test's calls on the page and its parts since it opened, counted for the close after a part's second read at the
+    /// open (`state/calls_after_open.rs`, `part_refill_at_open.rs`).
+    pub calls_after_open: CallsAfterOpen,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -803,6 +813,10 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `first_last_stays.rs` (the
+    /// First between two served host moves) served as their cells measure them since it opened: a later call of a cell is
+    /// served only after each one before it was.
+    pub cells_calls_served: u8,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -1447,6 +1461,7 @@ impl PageState {
         self.first_last_stay = false;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
@@ -1455,6 +1470,7 @@ impl PageState {
         self.tree_gap = Default::default();
         self.tree_call_kinds = Vec::new();
         self.tree_calls_eventful = false;
+        self.calls_after_open = CallsAfterOpen::default();
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();

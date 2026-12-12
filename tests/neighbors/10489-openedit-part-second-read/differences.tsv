@@ -1,0 +1,86 @@
+# key	entry
+# The cells of al-runner issue 10489 (part_open_pins.rs), copied from the probes: main read the part once at the host's open;
+# the head reads it a second time as BC does. The find parts' second read runs the refill of part-refill-from-host-variable,
+# and after it the close reads the row the part stands on.
+NB10489 Tests::OpenEdit_PeriodHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (corpus PR 2007 OpenEdit_Open_PartReadsTwice, merged, not yet in the pin)
+NB10489 Tests::OpenEdit_ListHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_Open_PartReadsTwice)
+NB10489 Tests::OpenView_ListHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_Open_PartReadsTwice)
+NB10489 Tests::OpenEdit_UpdateTrue_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_UpdateTrue_PartReadsTwice)
+NB10489 Tests::OpenEdit_TwoUpdates_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoUpdates_PartReadsTwice)
+NB10489 Tests::OpenEdit_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_CardHost_PartReadsTwice)
+NB10489 Tests::OpenView_CardHost_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenView_CardHost_PartReadsTwice)
+NB10489 Tests::OpenEdit_PartNext_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartNext_ReadsNothing)
+NB10489 Tests::OpenEdit_PartPrevious_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartPrevious_ReadsNothing)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_TwoHostRows_HostNextRefillsThePart)
+NB10489 Tests::OpenEdit_EmptyOnOpenPage_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_ListPlus_PartEmptyOnOpenPage)
+# The plain part reads again as it opened, from its first row (probe PR 2050 U(G);P1;...;P20;P1; twice).
+NB10489 Tests::OpenEdit_PlainPart_ReadsAgain	ASSUMED openedit-part-second-read (probe PR 2050 OpenEdit_PlainPart_ReadsAgainFromFirstRow)
+# Review of runner PR 10509, round 2, H4: with the host's own Update(false) BC reads the part's row again with '=', runs the
+# host's OnAfterGetRecord again, then reads the part a second time; main read the part once.
+NB10489 Tests::OpenEdit_HostOwnUpdateAfterPart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateAfterPart)
+NB10489 Tests::OpenEdit_HostOwnUpdateBeforePart_ReadsAsBC	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2071 OpenEdit_HostOwnUpdateBeforePart)
+# Review of runner PR 10509, round 3: the host's moves after the second read and the part's moves after it, measured by
+# probe PR 2118; three host rows are a cell. Main re-synced the part from its first row; the head refills it as BC does.
+NB10489 Tests::OpenEdit_ThreeHostRows_ReadsTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextTwice_ThenClose open)
+NB10489 Tests::OpenEdit_ThreeHostRows_GoToRecordThenHostNext	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToRecordThenNext_ThenClose)
+NB10489 Tests::OpenEdit_ThreeHostRows_HostNextTwice	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextTwice_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToRecordSecondRow_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenGoToRecord	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextThenGoToRecord_ThenClose)
+NB10489 Tests::OpenEdit_PartNextTwice_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_PartNextTwice_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToKeyThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostGoToKey_ThenClose)
+NB10489 Tests::OpenEdit_HostNextOnLastRow_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextOnLastRow_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenPrevious	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2118 OpenEdit_HostNextThenPrevious_ThenClose)
+NB10489 Tests::OpenEdit_ManyValueReads_ThenPartNextThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2050 OpenEdit_PartNext_ReadsNothing; value reads read nothing, probe PR 2118)
+# Review of runner PR 10509, third pass, round 2, HIGH 3: the OpenView twins of the part's Next and Next twice; probe PR 2126
+# measured the part's First, Last, Next, Next twice and Previous on every open cell.
+NB10489 Tests::OpenView_PartNext_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenView_ListPlus_PartNext_ThenClose)
+NB10489 Tests::OpenView_PartNextTwice_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenView_ListPlus_PartNextTwice_ThenClose)
+# HIGH 2: the host's Next after the test changed what the part's procedure asks, measured by probe PR 2126.
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksUpdateTrue)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksTwoUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksTwoUpdates)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextKeepsRows)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksNoUpdate	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2126 OpenEdit_TwoHostRows_HostNextAsksNoUpdate, #if BC29PLUS)
+# Review of runner PR 10509, third pass, round 3: the asks, moves and row states probe PR 2146 measured (HIGH 1 and 2), and the
+# part's moves past the rows its window holds (HIGH 3). Main read the part once at the open; the head reads as BC does.
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksTwoUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostNext_AsksTwoUpdateTrue_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksThreeUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostNext_AsksThreeUpdates_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSameRowAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSameRow_AsksUpdateTrue_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSameRowAsksTwoUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSameRow_AsksTwoUpdates_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSecondRowAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSecondRow_AsksUpdateTrue_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSecondRowAsksTwoUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSecondRow_AsksTwoUpdates_ThenClose)
+NB10489 Tests::OpenEdit_ThreeHostRows_HostNextTwiceAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostNextTwice_AsksUpdateTrue_ThenClose)
+NB10489 Tests::OpenEdit_ThreeHostRows_HostNextTwiceAsksTwoUpdates	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostNextTwice_AsksTwoUpdates_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSecondRowAsksUpdateTrueKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSecondRow_AsksUpdateTrue_KeepsRows_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextAsksNoUpdateKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostNext_AsksNoUpdate_KeepsRows_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSecondRowAsksNoUpdateKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSecondRowAsksNoUpdate	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_ThenClose, #if BC29PLUS)
+NB10489 Tests::OpenEdit_TwoHostRows_PartNextThenHostNextAsksUpdateTrue	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_PartNextThenHostNext_AsksUpdateTrue_ThenClose)
+NB10489 Tests::OpenEdit_TwoHostRows_PartNextThenGoToRecordSecondRowAsksTwoUpdatesKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_PartNextThenHostGoToRecordSecondRow_AsksTwoUpdates_KeepsRows_ThenClose)
+NB10489 Tests::OpenEdit_PartNext18Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenEdit_PartNext18Times_ThenClose)
+NB10489 Tests::OpenEdit_PartNext19Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-next-onto-last-held-row-reads-on (probe PR 2146 OpenEdit_PartNext19Times_ThenClose)
+NB10489 Tests::OpenEdit_PartNext20Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-next-onto-last-held-row-reads-on (probe PR 2146 OpenEdit_PartNext20Times_ThenClose)
+NB10489 Tests::OpenView_PartNext18Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2146 OpenView_ListPlus_PartNext18Times_ThenClose)
+NB10489 Tests::OpenView_PartNext19Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-next-onto-last-held-row-reads-on (probe PR 2146 OpenView_ListPlus_PartNext19Times_ThenClose)
+NB10489 Tests::OpenView_PartNext20Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-next-onto-last-held-row-reads-on (probe PR 2146 OpenView_ListPlus_PartNext20Times_ThenClose)
+NB10489 Tests::OpenEdit_PartPrevious21Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2146 OpenEdit_PartPrevious21Times_ThenClose)
+NB10489 Tests::OpenView_PartPrevious21Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2146 OpenView_ListPlus_PartPrevious21Times_ThenClose)
+NB10489 Tests::OpenEdit_PartPrevious22Times_ThenClose	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2146 OpenEdit_PartPrevious22Times_ThenClose)
+# Review of runner PR 10509, third pass, round 4: probe PR 2158. HIGH 1, each other host move with the part's rows kept and
+# no Update, one Update(true) or two Update(false); HIGH 2, the part's moves after a host read that asks no Update.
+NB10489 Tests::OpenEdit_OneHostRow_HostNextKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNextOnLastRow_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_ThreeHostRows_HostNextTwiceKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNextTwice_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToKeyKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostGoToKey_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordMissingRowKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostGoToRecordMissingRow_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_GoToRecordSameRowKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostGoToRecordSameRow_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_HostFirstKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostFirst_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_HostLastKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostLast_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenFirstKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNextThenFirst_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_HostNextThenPreviousKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNextThenPrevious_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_HostPreviousKeepsRows	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostPrevious_AsksNoUpdate_KeepsRows_ThenClose, _AsksUpdateTrue_KeepsRows_ and _AsksTwoUpdates_KeepsRows_)
+NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartNext	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartNext_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
+NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartPrevious	ASSUMED openedit-part-second-read,part-refill-from-host-variable (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartPrevious_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
+NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartFirst	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-first-above-held-rows (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartFirst_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
+NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartNext19Times	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-next-onto-last-held-row-reads-on (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartNext19Times_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
+NB10489 Tests::OpenEdit_TwoHostRows_NoAskThenPartPrevious21Times	ASSUMED openedit-part-second-read,part-refill-from-host-variable,list-previous-on-top-held-row-steps-up (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartPrevious21Times_ThenClose, its _KeepsRows_ twin and the same for OpenEdit_HostGoToRecordSecondRow_)
+# The part's Last there (probe PR 2158 OpenEdit_HostNext_AsksNoUpdate_ThenPartLast_ThenClose) is main's refusal on every cell (held_above.rs).
+NB10489 Refused Tests::OpenEdit_TwoHostRows_NoAskThenPartLast	REFUSED Last() on a list whose open read stepped back from a full first window over the rows above it (not pinned)

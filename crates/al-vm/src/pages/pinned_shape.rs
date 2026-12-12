@@ -24,6 +24,7 @@
 //! `list_factbox_new_line.rs`.
 
 use super::*;
+use crate::pages::state::PreviousOnTopRow;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -160,6 +161,27 @@ pub(super) fn tree_calls_all_kept(s: &PageState) -> bool {
 /// there were too many to keep.
 pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
+}
+
+/// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
+/// or fields it covers with.
+pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
+    props
+        .iter()
+        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
+}
+
+/// `test_calls_but_reads` without the opens (OpenView, OpenEdit) and `Host.Filter`, which is noted as a call of its own before
+/// the SetFilter on it: the host's moves and changes as `first_last_stays.rs` and `host_moves_quiet_parts.rs` read them.
+pub(super) fn test_moves(s: &PageState) -> Option<Vec<TestCall>> {
+    let mut calls = test_calls_but_reads(s)?;
+    calls.retain(|c| {
+        !matches!(
+            c,
+            TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Filter)
+        )
+    });
+    Some(calls)
 }
 
 /// The pages of a pinned part scenario (see `Session::part_pages_are`): each list is what the pages of the pin declare, and
@@ -342,6 +364,7 @@ impl Session {
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
+        let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
@@ -350,6 +373,7 @@ impl Session {
             r.tree_call_kinds.push(call);
         }
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
+            r.calls_after_open.mark_unmeasured();
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
@@ -359,6 +383,8 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
+        r.calls_after_open
+            .started(Self::after_open_call(part.is_some(), call), stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -374,11 +400,14 @@ impl Session {
     /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
     pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
         let (root, _) = Self::tree_root(st);
+        let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        if result.is_err() || matches!(result, Ok(Value::Boolean(false))) {
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        if result.is_err() || no {
             r.tree_calls_eventful = true;
         }
         if result.is_err()
@@ -386,11 +415,18 @@ impl Session {
         {
             last.failed = true;
         }
-        if matches!(result, Ok(Value::Boolean(false)))
-            && let Some(last) = r.tree_calls.last_mut()
-        {
+        if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
         }
+    }
+
+    /// Page `st` holds the rows its Previous on the top row held stepped up to (`held_above.rs` `previous_on_top_row_held`).
+    fn stepped_up(st: &St) -> bool {
+        let held = st.borrow().window_held_above;
+        matches!(
+            held.and_then(|h| h.previous_on_top_row),
+            Some(PreviousOnTopRow::SteppedUp { .. })
+        )
     }
 
     /// The test's call on the host of `part` itself that runs now (`PageState::tree_call_running`); `None` when no call on the

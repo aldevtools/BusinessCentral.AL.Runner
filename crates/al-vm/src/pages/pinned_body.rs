@@ -9,7 +9,8 @@
 //! An object as a rule pinned for one outside reporter's repro compares it, or a subscriber body a
 //! corpus cell pins (`records/write_call_xrec.rs` `cell_act`), line for line: a page's
 //! properties, controls and triggers (`page_lines`, `page_is`), a table's fields, keys and code
-//! (`table_lines`, `table_is`), an object's variables and procedures, and a codeunit whole
+//! (`table_lines`, `table_is`; `stored_table_is` without the fields that are not stored), a page's subscribers
+//! (`subscribers_are`), an object's variables and procedures, and a codeunit whole
 //! (`object_code_lines`), a routine body in a plain AL-like form (`routine_text`, loops included) and
 //! the procedures it calls (`callees_are`), and a table extension's triggers with theirs
 //! (`extension_triggers_are`, for `records/insert_delete_xrec.rs`). A pinned line may hold name slots (`Names`, read back
@@ -34,10 +35,7 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     if !page.extensions.is_empty() || !page.ext_triggers.is_empty() || !page.unsupported.is_empty() {
         return None;
     }
-    let table_object = o.rec_slot.and_then(|s| match o.globals.get(s)?.ty {
-        RtType::Record(t, _) => program.objects.get(t as usize),
-        _ => None,
-    });
+    let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
     let mut lines: Vec<String> = o
@@ -182,11 +180,31 @@ pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Cal
     Some(lines)
 }
 
+/// The table page `object` shows (the type of its Rec), if any.
+pub(super) fn page_table(program: &ir::Program, object: usize) -> Option<usize> {
+    let o = &program.objects[object];
+    match o.globals.get(o.rec_slot?)?.ty {
+        RtType::Record(t, _) => Some(t as usize),
+        _ => None,
+    }
+}
+
 /// The lines of table `object`: its properties, each field (`field 2 "Line No.": Integer`), each key (`key "Batch Name",
 /// "Line No."`) and each routine (`trigger OnModify: ...`, `trigger "Name".OnValidate: ...`, `procedure X: ...`); an
 /// AutoIncrement field ends in ` AutoIncrement`, a field with a TableRelation in its properties (`{NotBlank=true; ...}`).
 /// `None` for a table with an extension or a refusal, or a field with an initial value.
 pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
+    table_lines_of(program, object, callees, false)
+}
+
+/// `table_lines`; with `skip_flow_fields`, a field that is not stored (a FlowField or FlowFilter) is left out instead of giving
+/// `None`: for a pin whose pages show none of them and call no CalcFields, so their formulas run nowhere.
+fn table_lines_of(
+    program: &ir::Program,
+    object: usize,
+    callees: &mut Callees,
+    skip_flow_fields: bool,
+) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let t = o.table.as_ref()?;
     if !t.extensions.is_empty() || !t.unsupported.is_empty() {
@@ -196,6 +214,9 @@ pub(super) fn table_lines(program: &ir::Program, object: usize, callees: &mut Ca
     for f in &t.fields {
         // The platform's own fields (SystemId and the audit fields) every table has.
         if f.id >= 2_000_000_000 {
+            continue;
+        }
+        if !f.stored && skip_flow_fields && f.init.is_none() {
             continue;
         }
         if f.init.is_some() || !f.stored {
@@ -345,7 +366,7 @@ pub(super) fn object_code_reads_as(
 
 /// The body of routine `r` of `object`: `var Posted: Record "Journal Post Line"; begin Posted.Copy(Rec); end`, every
 /// expression of more than one operand in parentheses, a field number argument (`SetRange`'s) as `field#<position>`. The procedures it calls are added to `callees`. `None` when it
-/// holds a statement or an expression the renderer does not write (a loop, a `case`, a try call, ...).
+/// holds a statement or an expression the renderer does not write (`break`, `asserterror`, a try call, ...).
 pub(crate) fn routine_text(program: &ir::Program, object: usize, r: usize, callees: &mut Callees) -> Option<String> {
     let routine = program.objects[object].routines.get(r)?;
     let w = Writer {
@@ -493,6 +514,55 @@ pub(super) fn table_is(
         && table_lines(&engine.program, object, callees).is_some_and(|have| names.lines_are(&have, want))
 }
 
+/// As `table_is`, the fields that are not stored left out (`table_lines_of`).
+pub(super) fn stored_table_is(
+    engine: &crate::Engine,
+    object: usize,
+    want: &[&str],
+    callees: &mut Callees,
+    names: &mut Names,
+) -> bool {
+    !engine.events.any_subscriber_of(object)
+        && table_lines_of(&engine.program, object, callees, true).is_some_and(|have| names.lines_are(&have, want))
+}
+
+/// Whether the subscribers of page `object` are `want`'s: none, or one compiled subscriber of its OnAfterGetCurrRecordEvent,
+/// not manual, without ElementName or parameters, whose body reads as `want` (what it calls goes to `callees`); and no
+/// subscriber declared but not compiled.
+pub(super) fn subscribers_are(
+    engine: &crate::Engine,
+    object: usize,
+    want: Option<&str>,
+    callees: &mut Callees,
+    names: &mut Names,
+) -> bool {
+    let reg = &engine.events;
+    let Some(want) = want else {
+        return !reg.any_subscriber_of(object);
+    };
+    if reg.missing.keys().any(|(o, _)| *o == object) {
+        return false;
+    }
+    let mut events = reg
+        .subscribers
+        .iter()
+        .filter(|((o, _), v)| *o == object && !v.is_empty());
+    let (Some(((_, event), subs)), None) = (events.next(), events.next()) else {
+        return false;
+    };
+    let [sub] = subs.as_slice() else {
+        return false;
+    };
+    let mut inner = Callees::new();
+    let ok = event == "onaftergetcurrrecordevent"
+        && !sub.manual
+        && sub.element.is_empty()
+        && engine.program.objects[sub.object].routines[sub.routine].params == 0
+        && routine_text(&engine.program, sub.object, sub.routine, &mut inner).is_some_and(|b| names.line_is(&b, want));
+    callees.extend(inner);
+    ok
+}
+
 /// Whether table extension `ext` declares exactly the triggers of `want`, each `(<name>, <body>)` and none a field's, each
 /// body as `routine_text` writes it, and the procedures they call read as `callees` (`callees_with_calls_are`: the DR
 /// cell's table procedure calls the log): the T1D and DR cells of `records/insert_delete_xrec.rs`.
@@ -579,6 +649,27 @@ pub(super) fn callees_with_calls_are(
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
             && callees_are(engine, &inner, want, names)
     })
+}
+
+/// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
+/// has no subscriber (the walkers of `part_open_pins.rs`, whose Find calls Fill, which calls DayNo).
+pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
+    let mut seen: Callees = Vec::new();
+    let mut todo = callees.clone();
+    while let Some(c) = todo.pop() {
+        if seen.contains(&c) {
+            continue;
+        }
+        seen.push(c);
+        let mut inner = Vec::new();
+        let read = callee_text(engine, c.0, c.1, &mut inner)
+            .is_some_and(|text| !engine.events.any_subscriber_of(c.0) && want.iter().any(|w| names.line_is(&text, w)));
+        if !read {
+            return false;
+        }
+        todo.extend(inner);
+    }
+    true
 }
 
 /// Whether every procedure in `callees`, and every one those call (as `callees_with_calls_are`: one level), is declared as
@@ -724,6 +815,29 @@ impl Writer<'_> {
                         self.stmts(body, callees)?
                     );
                 }
+                ir::Stmt::For {
+                    var,
+                    from,
+                    to,
+                    down,
+                    body,
+                } => {
+                    s += &format!(
+                        "for {} := {} {} {} do begin {}end; ",
+                        self.place(var)?,
+                        self.expr(from, callees)?,
+                        if *down { "downto" } else { "to" },
+                        self.expr(to, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
+                ir::Stmt::While(cond, body) => {
+                    s += &format!(
+                        "while {} do begin {}end; ",
+                        self.expr(cond, callees)?,
+                        self.stmts(body, callees)?
+                    );
+                }
                 ir::Stmt::Repeat(body, until) => {
                     s += &format!(
                         "repeat {}until {}; ",
@@ -843,6 +957,8 @@ impl Writer<'_> {
                 };
                 format!("({} {op} {})", self.expr(a, callees)?, self.expr(b, callees)?)
             }
+            // A character of a text (`Which[i]`).
+            ir::Expr::CharAt(text, at) => format!("{}[{}]", self.expr(text, callees)?, self.expr(at, callees)?),
             // The error a control's setter raises for a value of another kind (the lowering writes it).
             ir::Expr::Fail { message, code } => format!("fail('{message}', '{code}')"),
             ir::Expr::Ternary(c, a, b) => format!(
@@ -1180,5 +1296,53 @@ page 50771 "Render Part"
             "EnqueueBackgroundTask(Id, «K», P)"
         ));
         assert_eq!(names.bound('K'), Some("97108"));
+    }
+
+    /// The walkers of corpus PRs 2007, 2050 and 2071 (pages/parts/PartRefillFromHostVariable.al, PartOpenReadsTwiceShapes.al):
+    /// a `for` loop up or down, a `while` loop, a character of a text at an index and a date constant (`part_open_pins.rs`).
+    #[test]
+    fn loops_a_character_of_a_text_and_a_date_render() {
+        let src = r#"
+codeunit 50772 "Render Walk"
+{
+    procedure Walk(Which: Text; Steps: Integer): Integer
+    var
+        i: Integer;
+        No: Integer;
+    begin
+        for i := 1 to StrLen(Which) do
+            if Which[i] = '>' then
+                No += 1;
+        for i := Steps downto 1 do
+            No -= 1;
+        while No < 0 do
+            No += Steps;
+        exit(No);
+    end;
+
+    procedure DayNo(Day: Date): Integer
+    begin
+        if Day = 0D then
+            exit(0);
+        exit(Day - 20291231D);
+    end;
+}
+"#;
+        let l = al_testkit::compile(src);
+        let p = &l.program;
+        let walk = p.objects.iter().position(|o| o.name == "Render Walk").unwrap();
+        let r = p.objects[walk].routines.iter().position(|r| r.name == "Walk").unwrap();
+        assert_eq!(
+            routine_text(p, walk, r, &mut Vec::new()).unwrap(),
+            "var i: Integer; No: Integer; begin for i := 1 to StrLen(Which) do begin if (Which[i] = '>') then begin \
+             No := (No + 1); end; end; for i := Steps downto 1 do begin No := (No - 1); end; while (No < 0) do begin \
+             No := (No + Steps); end; exit(No); end"
+        );
+        // A date constant by its day number (1 = 0001-01-01, 0 for `0D`).
+        let day_no = p.objects[walk].routines.iter().position(|r| r.name == "DayNo").unwrap();
+        assert_eq!(
+            routine_text(p, walk, day_no, &mut Vec::new()).unwrap(),
+            "begin if (Day = date#0) then begin exit(0); end; exit((Day - date#741077)); end"
+        );
     }
 }
