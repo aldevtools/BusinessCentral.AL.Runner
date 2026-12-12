@@ -1,0 +1,6 @@
+# Main refused every port here (the trigger bodies were no list of measured assignments). The tests of NB TB Refused run on neither side.
+# key	entry
+NB TB Tests::Report_Utf16	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2069 and 2076)
+NB TB Tests::Report_Utf8	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2069 and 2076)
+NB TB Tests::RootLocalOnly_Utf8	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2069 and 2076)
+NB TB Tests::RootLoopSetsLineText_Utf8	ASSUMED xmlport-root-once-zero-lines,xmlport-root-once-zero-rows (corpus PR 2069 and 2076)

@@ -9,9 +9,12 @@
 //!   Unbounded on the line, and of MinOccurs = Once and MaxOccurs = Once on each line text element gives the text of the port with
 //!   none (ROZM_RootDecLineBare .. ROZM_LineTextMinMax). MinOccurs = Zero is not measured.
 //! - Triggers: the root and the line each have an OnAfterGetRecord or none (ROZM_Dec*NoLineTrigger, *NoRootTrigger, *NoTriggers).
-//!   A trigger is a list of assignments to the text elements of the root or of the line: the root's values are constants and
-//!   fields of the root record, the line's constants and `Format` of its own fields (ROZM_RootSetsLineText, _LineSetsRootText,
-//!   _BothSetRootText, _BothSetLineText). The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
+//!   What a trigger does to the port is measured as two steps: it assigns text elements of the root or of the line
+//!   (ROZM_RootSetsLineText, _LineSetsRootText, _BothSetRootText, _BothSetLineText: which value is written where), and it reads
+//!   fields of the record of its own table element. The rest of the body is AL code that does not reach the port ([`Body`]: local
+//!   variables, branches, loops, builtins on them, a lookup of another record), so it is no shape of the port. Two things such a
+//!   body can still do to the export are not measured and refuse when they happen (`xp_run_lines_trigger`): a database write or a
+//!   Commit, and an error. The root's may be one call of a procedure of the port with such a body (ROZM_RootProcedure).
 //! - Port members: OnInitXmlPort and OnPreXmlPort, each one assignment of a constant to a root text element, or in OnPreXmlPort
 //!   one `SetRange` of a key field of the root record with a constant (ROZM_InitSetsSender, _PreSetsSender, _PreFiltersHead); a request
 //!   page with UseRequestPage = false (ROZM_RequestPageDefined). Nothing else: no OnPostXmlPort. The `SetRange` of OnPreXmlPort has no
@@ -19,8 +22,9 @@
 //! - The line: UseTemporary = true, or a SourceTableView with a filter and no sorting (ROZM_RozTempLine, ROZM_RozViewLine).
 //! - The run: the static and the instance form, with and without a record, any number of heads (ROZM_Existing_*, ROZL_*).
 //!
-//! Only the shapes of ROZL_* run with no Encoding = UTF8: the ports with all declarations or none, the one assignment of each trigger as they
-//! have it (`rozl_assignment`), and no other member. Every other shape was measured with Encoding = UTF8 only.
+//! Only the shapes of ROZL_* run with no Encoding = UTF8: the ports with all declarations or none, a trigger in the root and one in
+//! the line that each assign text elements of their own table element only (`pinned_for_utf16`), and no other member. Every other
+//! shape was measured with Encoding = UTF8 only. The number of text elements and which of them a trigger assigns are no shapes.
 
 use super::*;
 use al_builtins::builtin_id::ids;
@@ -133,10 +137,8 @@ fn line_element(schema: &Schema, top: usize, line: usize) -> bool {
 struct Members {
     root: Vec<Owner>,
     line: Vec<Owner>,
-    /// Any routine beyond the one OnAfterGetRecord of each table element that assigns one text element of its own.
+    /// Any routine beyond the OnAfterGetRecord of each table element.
     extras: bool,
-    /// Each OnAfterGetRecord is the one assignment of ROZL_* (see [`rozl_assignment`]).
-    rozl: bool,
 }
 
 impl Members {
@@ -156,14 +158,9 @@ impl Members {
         }
         used.extend(proc);
         let mut lines = Vec::new();
-        let mut rozl = false;
         if let Some(r) = schema.node(line).trigger("onaftergetrecord") {
             used.push(r);
             lines = Self::assignments(schema, top, line, r, Owner::Line)?;
-            let root_r = schema.node(top).trigger("onaftergetrecord");
-            rozl = [(root_r, Owner::Root), (Some(r), Owner::Line)]
-                .into_iter()
-                .all(|(t, o)| t.is_some_and(|t| rozl_assignment(schema, top, line, t, o)));
         }
         let mut extras = proc.is_some();
         for (name, filter_ok) in [("OnInitXmlPort", false), ("OnPreXmlPort", true)] {
@@ -179,14 +176,14 @@ impl Members {
             root,
             line: lines,
             extras,
-            rozl,
         })
     }
 
-    /// The UTF-16 ports of ROZL_*: a trigger of one assignment to a text element of its own table element in each table element,
-    /// of the value and at the position the cells have.
+    /// The UTF-16 ports of ROZL_* (XpRootTableOnceZeroExport.al, xmlports 75207-75209): the root and the line each have a trigger
+    /// that assigns text elements, and only those of its own table element.
     fn pinned_for_utf16(&self) -> bool {
-        self.root == [Owner::Root] && self.line == [Owner::Line] && self.rozl
+        let own = |owners: &[Owner], o: Owner| !owners.is_empty() && owners.iter().all(|&x| x == o);
+        own(&self.root, Owner::Root) && own(&self.line, Owner::Line)
     }
 
     /// The root's OnAfterGetRecord `r`: assignments, or one call of a procedure of the port that holds them.
@@ -222,22 +219,19 @@ impl Members {
             .collect()
     }
 
-    /// Routine `r` of `from`'s table element is made of assignments to text elements of the root or the line: the owner of each.
+    /// The owner of each text element that routine `r` of `from`'s table element assigns, when its body reaches the port only by
+    /// the measured steps ([`Body`]).
     fn assignments(schema: &Schema, top: usize, line: usize, r: usize, from: Owner) -> Option<Vec<Owner>> {
         let routine = &schema.engine.program.objects[schema.object].routines[r];
-        let slot = schema.node(if from == Owner::Root { top } else { line }).slot?;
-        Self::stmts(routine)
-            .into_iter()
-            .map(|s| {
-                let Stmt::Assign(Place::Global(g), e) = s else {
-                    return None;
-                };
-                let owner = [(top, Owner::Root), (line, Owner::Line)]
-                    .into_iter()
-                    .find_map(|(node, o)| has_text_slot(schema, node, *g).then_some(o))?;
-                (value(e, slot, from == Owner::Line) && reads_field(e)).then_some(owner)
-            })
-            .collect()
+        let own = schema.node(if from == Owner::Root { top } else { line }).slot?;
+        let mut body = Body {
+            schema,
+            top,
+            line,
+            own,
+            owners: Vec::new(),
+        };
+        body.stmts(routine.body.stmts()).then_some(body.owners)
     }
 
     /// OnInitXmlPort or OnPreXmlPort `r` (`filter_ok`): one assignment of a constant text to a text element of the root, or one
@@ -271,6 +265,104 @@ impl Members {
                 }
             }
             _ => None,
+        }
+    }
+}
+
+/// A trigger body that reaches the port only by the two measured steps: an assignment to a text element of the root or of the line
+/// (`owners`, in the order of the body), and a read of a field of the record of the trigger's own table element (global `own`).
+/// Everything else it holds works on local variables and constants: assignments, `if`, `case`, loops, `exit`, and builtins whose
+/// receiver and arguments are such values (ROZL_*: `Format` of a field; the report of al-runner issue 6924: `CurrentDateTime`,
+/// `Format` with a picture, `Clear` and `GetBySystemId` of a local record). Not measured, the body keeps main's refusal: any other
+/// use of a global of the port (a text element read, a record of the port passed, filtered or written, a field of the other table
+/// element's record), the port itself (`currXMLport`), a call of a procedure or of an interface, `asserterror`.
+struct Body<'a> {
+    schema: &'a Schema,
+    top: usize,
+    line: usize,
+    own: usize,
+    owners: Vec<Owner>,
+}
+
+impl Body<'_> {
+    fn stmts(&mut self, body: &[Stmt]) -> bool {
+        body.iter().all(|s| self.stmt(s))
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> bool {
+        match s {
+            Stmt::Pos(_) | Stmt::Exit(None) | Stmt::Break | Stmt::Continue => true,
+            Stmt::Assign(Place::Global(g), e) => {
+                let owner = [(self.top, Owner::Root), (self.line, Owner::Line)]
+                    .into_iter()
+                    .find_map(|(node, o)| has_text_slot(self.schema, node, *g).then_some(o));
+                self.owners.extend(owner);
+                owner.is_some() && self.expr(e)
+            }
+            Stmt::Assign(p, e) => self.local(p) && self.expr(e),
+            Stmt::Expr(e) => self.expr(e),
+            Stmt::If(c, a, b) => self.expr(c) && self.stmts(a) && self.stmts(b),
+            Stmt::While(c, b) | Stmt::Repeat(b, c) => self.expr(c) && self.stmts(b),
+            Stmt::For {
+                var,
+                from,
+                to,
+                down: _,
+                body,
+            } => self.local(var) && self.expr(from) && self.expr(to) && self.stmts(body),
+            Stmt::Foreach { var, collection, body } => self.local(var) && self.expr(collection) && self.stmts(body),
+            Stmt::Case {
+                scrutinee,
+                branches,
+                otherwise,
+            } => {
+                self.expr(scrutinee)
+                    && branches
+                        .iter()
+                        .all(|(set, body)| set.iter().all(|m| self.set_elem(m)) && self.stmts(body))
+                    && self.stmts(otherwise)
+            }
+            Stmt::Exit(Some(_)) | Stmt::AssertError(_) | Stmt::Assume(_) | Stmt::TddMark(_) => false,
+        }
+    }
+
+    fn set_elem(&mut self, m: &ir::SetElem) -> bool {
+        match m {
+            ir::SetElem::One(e) => self.expr(e),
+            ir::SetElem::Range(a, b) => [a, b].into_iter().flatten().all(|e| self.expr(e)),
+        }
+    }
+
+    /// A local variable, an element of one or a field of one.
+    fn local(&mut self, p: &Place) -> bool {
+        match p {
+            Place::Local(_) => true,
+            Place::Index(base, at) => self.local(base) && at.iter().all(|e| self.expr(e)),
+            Place::Field(base, _) => self.local(base),
+            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => false,
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> bool {
+        match e {
+            Expr::Const(_) => true,
+            Expr::Load(Place::Field(base, _)) if matches!(**base, Place::Global(g) if g == self.own) => true,
+            Expr::Load(p) => self.local(p),
+            Expr::Unary(_, a) | Expr::Convert(_, a) => self.expr(a),
+            Expr::Binary(_, a, b) => self.expr(a) && self.expr(b),
+            Expr::Ternary(a, b, c) => self.expr(a) && self.expr(b) && self.expr(c),
+            Expr::In(a, set) => self.expr(a) && set.iter().all(|m| self.set_elem(m)),
+            Expr::Builtin { receiver, args, .. } => {
+                receiver.as_deref().is_none_or(|a| self.arg(a)) && args.iter().all(|a| self.arg(a))
+            }
+            _ => false,
+        }
+    }
+
+    fn arg(&mut self, a: &Arg) -> bool {
+        match a {
+            Arg::Value(e) => self.expr(e),
+            Arg::Ref(p) => self.local(p),
         }
     }
 }
@@ -327,37 +419,6 @@ fn value(e: &Expr, slot: usize, formatted: bool) -> bool {
     }
 }
 
-/// Whether routine `r` of the table element of `from` is the one assignment of the UTF-16 cells (ROZL_*, XpRootTableOnceZeroExport.al
-/// xmlports 75207-75209): the root's sets its second text element (`DocumentNumber`) to a field of the root record, the line's sets
-/// its first (`Reference`) to `Format(Line."Line No.") + '/' + Format(Line.Qty)`; each port has two text elements in the root and two
-/// in the line.
-fn rozl_assignment(schema: &Schema, top: usize, line: usize, r: usize, from: Owner) -> bool {
-    let (node, expected) = if from == Owner::Root { (top, 1) } else { (line, 0) };
-    let texts: Vec<usize> = schema
-        .children(node)
-        .iter()
-        .copied()
-        .filter(|&k| schema.node(k).kind == ir::XmlNodeKind::Text)
-        .collect();
-    let routine = &schema.engine.program.objects[schema.object].routines[r];
-    let [Stmt::Assign(Place::Global(g), e)] = Members::stmts(routine)[..] else {
-        return false;
-    };
-    let own_field = |e: &Expr| matches!(unconverted(e), Expr::Load(Place::Field(b, _)) if matches!(**b, Place::Global(s) if Some(s) == schema.node(node).slot));
-    let formatted = |e: &Expr| {
-        matches!(unconverted(e), Expr::Builtin { id, receiver: None, args, .. }
-            if *id == ids::SYSTEM_FORMAT_1 && matches!(args.as_slice(), [Arg::Value(v)] if own_field(v)))
-    };
-    let shape = if from == Owner::Root {
-        own_field(e)
-    } else {
-        matches!(unconverted(e), Expr::Binary(BinOp::Add, ab, b)
-            if formatted(b) && matches!(unconverted(ab), Expr::Binary(BinOp::Add, a, sep)
-                if formatted(a) && matches!(unconverted(sep), Expr::Const(ir::Const::Text(t)) if &**t == "/")))
-    };
-    texts.len() == 2 && texts.get(expected).is_some_and(|&k| schema.node(k).slot == Some(*g)) && shape
-}
-
 /// The measured request page needs UseRequestPage = false (ROZM_RequestPageDefined); a port with none declares nothing about it.
 fn request_page_measured(schema: &Schema) -> bool {
     !schema.xp().request_page
@@ -386,6 +447,33 @@ fn pre_filter_measured(passed: &[al_builtins::filter::FieldFilter]) -> bool {
 }
 
 impl Session {
+    /// Runs OnAfterGetRecord `run` of table element `node`. In a measured root-with-lines port the body may hold any AL code on
+    /// local variables ([`Body`]); two things such code can do to the export are not measured and refuse here: a database write
+    /// or a Commit while the port reads its rows, and an error that leaves the trigger. No cell of corpus PR 2069 or 2076 has
+    /// either: their triggers only assign.
+    pub(super) fn xp_run_lines_trigger(
+        &mut self,
+        schema: &Schema,
+        node: usize,
+        run: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let top = schema.node(node).parent.unwrap_or(node);
+        let once_zero = |t: usize| schema.node(t).min_zero && schema.node(t).max_unbounded == Some(false);
+        if !(once_zero(top) && shape::zero_once_root_with_lines(schema, top)) {
+            return run(self);
+        }
+        let mark = self.tx.write_log_mark();
+        match run(self) {
+            Err(Signal::Error(_)) => unsupported(
+                "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord ends with an error (not pinned)",
+            ),
+            Ok(()) if self.tx.writes_since(mark).is_none_or(|w| !w.is_empty()) => unsupported(
+                "XmlPort export of a root with MaxOccurs = Once and a linked line element whose OnAfterGetRecord writes to the database or commits (not pinned)",
+            ),
+            other => other,
+        }
+    }
+
     /// Runs OnPreXmlPort `r`. In a measured root-with-lines port the filter of the record the export was given wins over a
     /// `SetRange` the trigger sets on the root record: the passed filter is the view, whatever field it is on and whether the
     /// trigger's `SetRange` is on that field (ROZM_PreFiltersHead: `Document.SetRange("No.", 'H3')` with the head H1 passed exports

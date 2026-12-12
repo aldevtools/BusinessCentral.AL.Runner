@@ -602,7 +602,12 @@ impl Session {
                     s.xp_text.retain(|(k, _)| *k != 9);
                     s.xp_text.push((9, self.depth.to_string()));
                 }
-                let result = self.call(schema.object, r, inst.clone(), Vec::new()).map(|_| ());
+                let run = |me: &mut Self| me.call(schema.object, r, inst.clone(), Vec::new()).map(|_| ());
+                let result = if exporting && name == "onaftergetrecord" {
+                    self.xp_run_lines_trigger(schema, node, run)
+                } else {
+                    run(self)
+                };
                 self.report.flow_unwind = None;
                 inst.borrow_mut().xp_text.retain(|(k, _)| *k != 7 && *k != 9);
                 result
