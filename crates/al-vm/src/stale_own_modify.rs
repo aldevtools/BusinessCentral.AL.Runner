@@ -283,7 +283,10 @@ impl Session {
             && let Some(delta) = self.store.accesses().checked_sub(start)
             && let Some(accesses) = accesses.checked_add(delta)
         {
-            HookGet::FilteredStock { step: step + 1, accesses }
+            HookGet::FilteredStock {
+                step: step + 1,
+                accesses,
+            }
         } else {
             HookGet::Unmeasured
         };
