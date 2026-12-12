@@ -1313,6 +1313,19 @@ impl Session {
         Ok(())
     }
 
+    /// `TestField.Editable()`: a field of a part whose host page says `Editable = false` reads No (`read_only_host_part`);
+    /// otherwise a field of a part also answers what its part control says (`part_field_gate`); else the control's own answer.
+    fn test_control_editable(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        if self.read_only_host_part_field(st, idx) {
+            return Ok(Value::Boolean(false));
+        }
+        Ok(Value::Boolean(match self.part_field_gate(st, idx, true)? {
+            Some(b) => b,
+            None if self.read_only_expression_control(st, idx) => false,
+            None => self.control_editable(st, idx)?,
+        }))
+    }
+
     pub(super) fn test_control_op(
         &mut self,
         method: PageOp,
@@ -1752,12 +1765,7 @@ impl Session {
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
-            // A field of a part also answers what its part control says (see `part_field_gate`).
-            PageMethod::Editable => match self.part_field_gate(st, idx, true)? {
-                Some(b) => Ok(Value::Boolean(b)),
-                None if self.read_only_expression_control(st, idx) => Ok(Value::Boolean(false)),
-                None => Ok(Value::Boolean(self.control_editable(st, idx)?)),
-            },
+            PageMethod::Editable => self.test_control_editable(st, idx),
             PageMethod::Enabled => self.test_control_enabled(st, idx),
             // A control of a part also answers what its part control says (see `part_visible_gate`).
             PageMethod::Visible => Ok(Value::Boolean(self.control_visible_in_part(st, idx)?)),
