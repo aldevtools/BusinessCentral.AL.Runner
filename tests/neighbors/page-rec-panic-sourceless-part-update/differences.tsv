@@ -1,0 +1,3 @@
+# key	entry
+# No row differs. Main already sends a sourceless part's own CurrPage.Update(false) in the host's action, control OnValidate or OnAfterGetCurrRecord
+# to its rule no_source_part_own_update (issue 10340), and the head keeps that dispatch: the three tests give the same outcome on both binaries.

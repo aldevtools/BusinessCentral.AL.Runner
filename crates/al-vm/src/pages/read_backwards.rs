@@ -16,7 +16,7 @@ impl Session {
         start: Vec<Value>,
         why: crate::pages::ReadBackwards,
     ) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut rows: Vec<crate::pages::WindowRow> = Vec::new();
         loop {
             let key = self.row_key(&rec)?;

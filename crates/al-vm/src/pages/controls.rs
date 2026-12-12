@@ -30,15 +30,14 @@ impl Session {
             ir::Binding::Var(_) | ir::Binding::BaseVar(_)
         ) && page_of(&engine, st).controls[idx].trigger("onvalidate").is_some()
             && self.temp_refill_shape_or_tree(st))
-        .then(|| self.row_key(&self.page_rec(st)))
+        .then(|| self.row_key(&self.page_rec(st)?))
         .transpose()?;
         // The rows of a tree the client had expanded: putting the cut back after OnValidate may expand the parent of Rec's row.
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let held_row = self.rec_values_if(st, st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (
@@ -316,7 +315,7 @@ impl Session {
             && st.borrow().draft
             && self.has_source(st)
         {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = self.table(&rec)?;
             let key = &table.keys[0];
             let key_blank = key.iter().all(|k| {
@@ -332,7 +331,7 @@ impl Session {
         }
         self.save_before_page_var_validate(st, idx)?;
         if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_)) && self.has_source(st) {
-            self.reset_table_globals(&self.page_rec(st));
+            self.reset_table_globals(&self.page_rec(st)?);
         }
         self.activate_for_set_value(st, idx)?;
         // Only an Update() requested by this call's triggers refreshes at its end.
@@ -888,7 +887,7 @@ impl Session {
                     }
                 };
                 if self.is_list(st) && self.has_source(st) {
-                    let key = self.row_key(&self.page_rec(st))?;
+                    let key = self.row_key(&self.page_rec(st)?)?;
                     let earlier = st.borrow().values_allowed_refused_row.clone();
                     if earlier.is_some_and(|(i, k)| i == idx && !Self::same_values(&k, &key)) {
                         return unsupported(
@@ -987,7 +986,7 @@ impl Session {
         if let Some(answer) = self.failed_step_part_set_value(st, idx, &parsed) {
             return answer;
         }
-        let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
+        let rec = if rec_bound { Some(self.page_rec(st)?) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
         // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
@@ -1038,7 +1037,7 @@ impl Session {
             }
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
-                    let start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
+                    let start = crate::pages::state::ValidateStart::new(&self.page_rec(st)?);
                     st.borrow_mut().filters_before_validate = Some(start);
                 }
                 if let Err(e) = self.run_control_onvalidate(st, idx, r) {
@@ -1435,7 +1434,7 @@ impl Session {
                             "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
                         ));
                     }
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     if self.stored_row(&rec)?.is_some() {
                         self.populate_current(st)?;
                     }
@@ -1571,7 +1570,7 @@ impl Session {
             // (corpus:"Probe Test Page Forms"/Value_AssignOnEditableField_VersusSetValue: OnValidate runs with the assigned text).
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+                let before = self.page_fields_if(st, self.has_source(st))?;
                 let r = self.control_set_value(st, idx, args)?;
                 self.resync_parts_linked_by(st, idx, before.as_deref())?;
                 self.refresh_host_after_part_edit(st)?;
@@ -1594,7 +1593,7 @@ impl Session {
                     if st.borrow().errors.iter().any(|(i, _)| *i == idx) {
                         let refused_at = st.borrow().values_allowed_refused_row.clone();
                         if let Some((_, key)) = refused_at.filter(|(i, _)| *i == idx) {
-                            if !Self::same_values(&self.row_key(&self.page_rec(st))?, &key) {
+                            if !Self::same_values(&self.row_key(&self.page_rec(st)?)?, &key) {
                                 return unsupported(
                                     "Value of a list control on another row than the one its ValuesAllowed refused an entry on (not pinned)",
                                 );
@@ -1771,7 +1770,7 @@ impl Session {
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
             PageMethod::SetValue => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+                let before = self.page_fields_if(st, self.has_source(st))?;
                 let r = self.set_value_reading_held_row(st, idx, args)?;
                 self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
                 self.resync_parts_after_set_value(st, idx, before.as_deref())?;
@@ -2105,7 +2104,9 @@ impl Session {
         };
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let key_field = engine.tables[table]
             .as_ref()
             .is_some_and(|t| matches!(page.controls[*key_ctl].binding, ir::Binding::Field(pos) if t.keys[0] == [pos]));

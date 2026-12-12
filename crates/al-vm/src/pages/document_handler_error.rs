@@ -61,7 +61,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().temporary {
             return Ok(false);
         }
@@ -69,7 +69,7 @@ impl Session {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
         let mut part_tables = Vec::new();
         for p in &parts {
-            part_tables.push(self.table(&self.page_rec(p))?.object as usize);
+            part_tables.push(self.table(&self.page_rec(p)?)?.object as usize);
         }
         let code_within = |object: usize, triggers: &[&str]| {
             pinned_shape::table_code(&engine, object)

@@ -567,7 +567,7 @@ impl Session {
         if !(own_control && page && english && field.relation_runtime.is_empty() && typed == typed.trim()) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         // The arm whose condition holds (an `if` relation: Edges :485-:509), as the TableRelation check picks it.
         let Some(arm) = self.relation_arm(&rec, &table, pos)? else {

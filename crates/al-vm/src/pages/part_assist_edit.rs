@@ -53,7 +53,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().temporary || self.table(&rec)?.keys[0].as_slice() != [field] {
             return Ok(None);
         }
@@ -93,7 +93,7 @@ impl Session {
         let Some((field, key, blank)) = linked_key else {
             return Ok(());
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if st.borrow().cursor != Cursor::None
             || !Self::same_key(&rec.borrow().fields[field..=field], std::slice::from_ref(&key))
         {

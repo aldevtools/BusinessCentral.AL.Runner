@@ -55,7 +55,7 @@ impl Session {
         if !self.has_source(st) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // A tree over a page variable that OnAfterGetRecord sets moves by the levels its open read (`tree_var.rs`).
         if self.tree_var_slot(st).is_some() && rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) {
             return Ok(false);
@@ -75,7 +75,7 @@ impl Session {
         let Some(expr) = self.tree_indentation(st) else {
             return Ok(None);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let name = expr
             .trim()
@@ -145,7 +145,7 @@ impl Session {
         if level.is_none() && (self.tree_var_slot(st).is_none() || st.borrow().tree_levels.is_empty()) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         rec.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
         let rows = self.tree_rows_of(st, &rec, level)?;
         let current = self.row_key(&rec)?;
@@ -196,7 +196,7 @@ impl Session {
         if st.borrow().instance.is_none() || !self.has_source(st) {
             return None;
         }
-        let rec = self.page_rec(st);
+        let rec = self.rec_of(st)?;
         let mut r = rec.borrow_mut();
         if !r.filters.iter().any(|f| f.group == TREE_GROUP) {
             return None;
@@ -212,7 +212,7 @@ impl Session {
     /// Puts the cut back after the page's AL code ran: as it was when the code left the view and the row as they were, or a row
     /// the tree shows; else it is made again from the view and the row now (`apply_tree_cut`).
     pub(in crate::pages) fn show_tree_cut(&mut self, st: &St, saved: TreeCut) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let now = super::actions::ListView::of(&rec.borrow());
         let key = self.row_key(&rec).ok();
         let same_view = self.same_list_view(&saved.view, &now);
@@ -261,7 +261,7 @@ impl Session {
             return unsupported("Expand on a tree page that stands on no stored row (not pinned)");
         }
         let level = self.tree_level_field(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let var_cut = rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) && self.tree_var_slot(st).is_some();
         if level.is_none() && !var_cut {
             return unsupported("Expand on a tree whose IndentationColumn is not an Integer field (not pinned)");

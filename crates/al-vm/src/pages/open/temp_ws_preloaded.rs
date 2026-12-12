@@ -41,7 +41,7 @@ impl Session {
             table_triggers: &[],
             action_groups: false,
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let opened = {
             let s = st.borrow();
             s.host.is_none()
@@ -82,7 +82,7 @@ impl Session {
     /// `R:B R:B R:A R:B `). Only on the pinned scenario (`temp_ws_preloaded_without_onopenpage`, which looked at the rows): the
     /// refusals below are a safety net and are not reached.
     pub(super) fn open_temp_ws_preloaded(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut pk = self.row_key(&rec)?;
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
@@ -138,7 +138,7 @@ impl Session {
 
     /// Reads the row Rec stands on (OnAfterGetRecord) as a row of the client's window; Rec is left on the stored row.
     fn read_window_row(&mut self, st: &St) -> Result<crate::pages::WindowRow, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let stored = rec.borrow().fields.to_vec();
         self.populate_current(st)?;
@@ -171,7 +171,7 @@ impl Session {
             }),
             _ => false,
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if !calls || table.keys[0].contains(&pos) || table.keys[rec.borrow().key].contains(&pos) {
             return Ok(false);
@@ -221,7 +221,7 @@ impl Session {
                 "CurrPage.Update on a temporary Worksheet whose rows were set before it opened, off its first row (not pinned)",
             );
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let mut pk = key;
         self.ret_used = true;

@@ -43,7 +43,7 @@ impl Session {
         {
             return Ok(());
         }
-        let key = self.table(&self.page_rec(st))?.keys[0].clone();
+        let key = self.table(&self.page_rec(st)?)?.keys[0].clone();
         if !Self::pinned_scan_validate(&engine.program, object, &page_of(&engine, st).controls[idx], &key) {
             return Ok(());
         }
@@ -129,7 +129,7 @@ impl Session {
     ///   field (corpus:table:"TPBK Row" `key(PK; "No.")`), and it holds no row (corpus:"TPBK Tests"/Initialize `Row.DeleteAll()`).
     fn measured_new_document(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         if !st.borrow().draft_from_open
-            || !self.page_rec(st).borrow().filters.is_empty()
+            || !self.page_rec(st)?.borrow().filters.is_empty()
             || Self::test_calls(st).as_deref() != Some(&[TestCall::Write(idx)])
         {
             return Ok(false);
@@ -139,7 +139,7 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.table(&rec)?.keys[0].clone();
         let row_controls: Vec<(usize, &ir::Control)> = page
             .controls
@@ -206,11 +206,11 @@ impl Session {
             || !part.borrow().open
             || part.borrow().cursor == Cursor::Row
             || engine.object_facts[part_object].page_type != Some(ir::PageType::Other("listpart".into()))
-            || self.table(&self.page_rec(st))?.keys[0] != [*header_field]
+            || self.table(&self.page_rec(st)?)?.keys[0] != [*header_field]
             || !self.page_declares_within(part, &[], &[])
         {
             return Ok(false);
         }
-        Ok(self.stored_rows_passing(&self.page_rec(part), Vec::new())? == 0)
+        Ok(self.stored_rows_passing(&self.page_rec(part)?, Vec::new())? == 0)
     }
 }

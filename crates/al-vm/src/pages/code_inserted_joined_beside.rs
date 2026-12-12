@@ -331,7 +331,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let base = Self::declared_table(&engine, &table);
         if !Self::coded_sorted_wide_page(&engine.program.objects[object].properties, base) {
             return Ok(None);

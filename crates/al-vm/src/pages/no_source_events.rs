@@ -77,7 +77,7 @@ pub(in crate::pages) fn mark_no_source_confirm() {
 
 impl Session {
     /// Whether `st` is a page over no table, not a request page (it has its own rules), of a page type in `types`.
-    fn no_source_of(&self, st: &St, types: &[&str]) -> bool {
+    pub(in crate::pages) fn no_source_of(&self, st: &St, types: &[&str]) -> bool {
         let object = st.borrow().object as usize;
         !self.has_source(st)
             && !self.is_request_page(st)

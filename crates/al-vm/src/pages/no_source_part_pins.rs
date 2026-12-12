@@ -537,9 +537,7 @@ impl Session {
             .iter()
             .filter_map(|c| c.part_page)
             .collect();
-        let table = self
-            .has_source(host)
-            .then(|| self.page_rec(host).borrow().table as usize);
+        let table = self.source_table(host);
         let cell = cells()
             .into_iter()
             .find(|cell| cell_reads_as(&engine, cell, host_object, &part_objects, table))?;

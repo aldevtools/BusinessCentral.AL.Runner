@@ -145,7 +145,7 @@ impl Session {
             // The measured Next moves: a row follows Rec's key in the view (:276 from N1 to R1, :301 from R1 to R2; :373, :397
             // the same on the False card).
             Some(PageMethod::Next) => {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 self.neighbor_row(&rec, 1)?.is_some()
             }
             Some(_) => false,
@@ -192,7 +192,7 @@ impl Session {
     /// an exit, and with no branch run Rec stays the edited row): Rec has another primary key than xRec, the row the page read
     /// at the GoToKey (the cell requires that the GoToKey found its row), and Rec is the stored row of its own key.
     fn assign_branch_ran(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let read = self.table(&rec)?.primary_key(&self.page_xrec_fields(st));
         if Self::same_key(&key, &read) {
@@ -220,7 +220,7 @@ impl Session {
             let s = st.borrow();
             s.open && s.opened_by_test && !s.modal && !s.lookup && s.host.is_none() && s.parts.is_empty()
         };
-        shape && self.is_card(st) && self.has_source(st) && !self.page_rec(st).borrow().temporary
+        shape && self.is_card(st) && self.has_source(st) && !self.is_temporary_source(st)
     }
 }
 

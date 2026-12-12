@@ -95,7 +95,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let table = self.table(&self.page_rec(st))?.object as usize;
+        let table = self.table(&self.page_rec(st)?)?.object as usize;
         if !self.table_code_is(table, &[])
             || !Self::one_row_calls(st, name)
             || !self.one_row_rec(st, table, rec_left)?
@@ -120,7 +120,7 @@ impl Session {
     /// Line No. 10000 (:82 `stored after action` `[P1 10000 by report 1]`, :58 `GoToKey('P1', 10000)`), and no CurrPage.Update
     /// ran (the caller checked the refresh flag).
     pub(super) fn one_row_action_pinned(&mut self, st: &St, found: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let (first, rest) = (table.keys[0][0], &table.keys[0][1..]);
         let typed = {
@@ -151,7 +151,7 @@ impl Session {
     /// letters and digits; Rec as the action left it (`rec_left`) and as it is now hold that value in the field and every other
     /// field's initial value: the action wrote nothing into Rec.
     fn one_row_rec(&mut self, st: &St, table: usize, rec_left: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key_field = self.table(&rec)?.keys[0][0];
         let typed = {
             let r = rec.borrow();
@@ -178,7 +178,7 @@ impl Session {
 
     /// GoToKey of that row's key (:58 `Pg.GoToKey('P1', 10000)`); another key is not pinned.
     fn go_to_key_of_the_row(&mut self, st: &St, args: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(
@@ -194,7 +194,7 @@ impl Session {
     /// First on a list that went back to its new-row line with one row behind it (see `pageops.rs`): the row is read twice, then
     /// OnAfterGetCurrRecord with xRec on it.
     pub(super) fn first_after_empty_list_action(&mut self, st: &St) -> Result<Value, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(

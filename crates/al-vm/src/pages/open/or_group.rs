@@ -15,7 +15,7 @@ impl Session {
         if !has_source {
             return;
         }
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return };
         let (dropped, kept) = std::mem::take(&mut rec.borrow_mut().filters)
             .into_iter()
             .partition(|f| f.group == al_builtins::filter::OR_GROUP);
@@ -31,7 +31,7 @@ impl Session {
         st: &St,
     ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let handed = st.borrow().or_group_handed.clone();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let kept = rec.borrow().filters.len();
         rec.borrow_mut().filters.extend(handed);
         let stamps = self.filter_stamps(st);
@@ -63,7 +63,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         Ok(self.stored_row(&rec)?.is_some())
     }
 
@@ -73,7 +73,7 @@ impl Session {
     /// (every row shows, later code reads no filter, corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrOnly_LaterCode). MarkedOnly with no row marked is
     /// the empty page (corpus:"LT Y50 OG Tests"/G521_OnOpenPage_OrMarks_Empty). Marks without MarkedOnly are not pinned.
     pub(super) fn or_group_drop_pinned(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         r.marked_only || r.marks.is_empty()
     }

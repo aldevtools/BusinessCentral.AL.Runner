@@ -247,7 +247,7 @@ impl Session {
             }
             ["refreshonactivate", "sourcetableview"] if value("refreshonactivate") == Some("true") => {
                 let view = crate::views::property_view(rest.get("sourcetableview")?);
-                let t = self.table(&self.page_rec(st)).ok()?;
+                let t = self.source_table_def(st)?;
                 let key = crate::views::sorting_only_key(&t, &view)?;
                 (key >= 1).then_some(KeptProperties::Refreshing)
             }

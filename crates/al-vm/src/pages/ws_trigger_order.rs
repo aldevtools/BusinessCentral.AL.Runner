@@ -189,7 +189,7 @@ impl Session {
         if !(edit || view) || !self.is_worksheet_list(st) {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let plain_rec = {
             let r = rec.borrow();
             !r.temporary
@@ -266,10 +266,12 @@ impl Session {
     /// Page `st` has the shape `ws_open_neighbor` describes.
     fn neighbor_shape(&self, st: &St) -> bool {
         self.has_source(st)
-            && !self.page_rec(st).borrow().temporary
+            && !self.is_temporary_source(st)
             && self.page_declares_within(st, &PROBE_TRIGGERS, &["datacaptionexpression"])
             && self.controls_are_rec_fields(st, false)
-            && self.table_code_is(self.page_rec(st).borrow().table as usize, &[])
+            && self
+                .source_table(st)
+                .is_some_and(|table| self.table_code_is(table, &[]))
     }
 
     /// A page outside the cells with the probe pages' shape, where main's order is known to differ from BC's: a top-level

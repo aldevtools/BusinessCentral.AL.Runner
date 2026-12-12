@@ -138,7 +138,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let held = self.page_xrec_fields(st);
         let changed = {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let now = rec.borrow().fields[pos..=pos].to_vec();
             !Self::same_values(&now, &before[pos..=pos])
         };
@@ -244,7 +244,7 @@ impl Session {
         discard: Option<Vec<Value>>,
     ) -> Result<(), Signal> {
         if rec_bound && !st.borrow().draft && st.borrow().cursor == Cursor::Row {
-            let typed = self.page_rec(st).borrow().fields.clone();
+            let typed = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().agcr_xrec = Some(typed.into_vec());
         }
         match discard {
@@ -265,7 +265,7 @@ impl Session {
         if !step.update_false {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         Ok(Some(self.stored_row(&rec)?.unwrap_or(step.before)))
     }
 
@@ -275,7 +275,7 @@ impl Session {
     /// (corpus:"PAG XRec New Row Tests"/List_NewRow_FieldFirst_F3 `List_NewRow_FieldFirst_F3`, corpus:"PAG XRec Part Tests"/Part_EmptyDocument_F2_Then_F1, corpus:"PAG XRec Part Tests"/Part_EmptyDocument_F0_Then_F2
     /// `Part_EmptyDocument_F3_Then_F2`).
     fn validate_step_discard(&mut self, st: &St, row: Vec<Value>) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_some() {
             st.borrow_mut().dirty = false;
         } else if !self.refresh_shows_row_triggers(st) {

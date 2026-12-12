@@ -80,7 +80,7 @@ impl Session {
                 "OnNewRecord of a part without a repeater that shows no row of a new host row (whether BC runs it is not pinned)",
             );
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let fresh = self.initial_fields(rec.borrow().table as usize);
         rec.borrow_mut().fields = fresh;
         self.populate_expressions(st)?;

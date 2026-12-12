@@ -16,7 +16,7 @@ impl Session {
     pub(super) fn never_run_update(&mut self, method: PageOp, st: &St, args: &[Value]) -> Result<Value, Signal> {
         let saves = method != PageOp::PageSaveRecord && !matches!(args.first(), Some(Value::Boolean(false)));
         if saves && !st.borrow().ran && st.borrow().instance.is_some() && self.has_source(st) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = rec.borrow().table as usize;
             let fresh = self.initial_fields(table);
             // A stored record handed over with SetRecord is no new record (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerReads

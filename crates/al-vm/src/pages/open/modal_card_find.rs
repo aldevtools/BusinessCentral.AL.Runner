@@ -15,7 +15,7 @@ impl Session {
         if shape
             && !self.is_list(st)
             && self.declares(st, "onfindrecord")
-            && self.stored_row(&self.page_rec(st))?.is_none()
+            && self.stored_row(&self.page_rec(st)?)?.is_none()
         {
             self.nav_find(st, "=")?;
         }

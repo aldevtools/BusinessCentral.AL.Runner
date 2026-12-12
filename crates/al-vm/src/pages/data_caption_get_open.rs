@@ -132,7 +132,7 @@ impl Session {
             st.borrow_mut().data_caption_value = Some(value);
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let shown = rec.borrow().fields.clone();
         let mut first = None;
         let mut ran = Ok(());
@@ -221,7 +221,7 @@ impl Session {
     /// The fields of the rows of page `st`'s table that pass the handed record's filters, in key order; at most one more than
     /// `MOST_ROWS`.
     fn handed_view_rows(&mut self, st: &St, handed: &HandedRecord) -> Result<Vec<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut p = probe.borrow_mut();

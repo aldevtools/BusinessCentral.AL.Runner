@@ -1,0 +1,21 @@
+# key	entry
+# Main panicked at "page with a source table" (empty_open_probe_list) on the read-only lookup List, and answered the Rec forms as if the page had a source table.
+# Every row cites the probe test of corpus PR 2024 that measured the shape on BC 27.5, 28.5 and 29.0 (local observation, CI pending).
+PRP Unset RMUsed Empty::Unset_RunModalUsed_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch
+PRP Unset RMUsed WithRow::Unset_RunModalUsed_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_ResultUsed_WithRow_TableIdMismatch
+PRP Unset RMStmt Empty::Unset_RunModalStatement_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_Statement_TableIdMismatch
+PRP Unset RMStmt WithRow::Unset_RunModalStatement_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_Statement_TableIdMismatch
+PRP Unset RMInIf Empty::Unset_RunModalInIf_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_InIf_TableIdMismatch
+PRP Unset RMInIf WithRow::Unset_RunModalInIf_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunModalIdRec_InIf_TableIdMismatch
+PRP Unset RunStmt Empty::Unset_RunStatement_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunIdRec_TableIdMismatch
+PRP Unset RunStmt WithRow::Unset_RunStatement_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/Unset_RunIdRec_TableIdMismatch
+PRP False RMUsed Empty::False_RunModalUsed_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_ResultUsed_NoRow_TableIdMismatch
+PRP False RMUsed WithRow::False_RunModalUsed_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_ResultUsed_WithRow_TableIdMismatch
+PRP False RMStmt Empty::False_RunModalStatement_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_Statement_TableIdMismatch
+PRP False RMStmt WithRow::False_RunModalStatement_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_Statement_TableIdMismatch
+PRP False RMInIf Empty::False_RunModalInIf_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_InIf_TableIdMismatch
+PRP False RMInIf WithRow::False_RunModalInIf_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunModalIdRec_InIf_TableIdMismatch
+PRP False RunStmt Empty::False_RunStatement_Empty	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunIdRec_TableIdMismatch
+PRP False RunStmt WithRow::False_RunStatement_WithRow	ASSUMED sourceless-list-record-table-mismatch corpus-pr2024:"LT SLR Tests"/False_RunIdRec_TableIdMismatch
+PRP False RMId OK::False_RunModalId_OK	ASSUMED sourceless-list-readonly-runmodal corpus-pr2024:"LT SLR Tests"/False_RunModalId_OK_ActionAndEventLog
+PRP False RMId Cancel::False_RunModalId_Cancel	ASSUMED sourceless-list-readonly-runmodal corpus-pr2024:"LT SLR Tests"/False_RunModalId_Cancel_ActionAndEventLog

@@ -58,7 +58,7 @@ impl Session {
                 "{how}() after First stepped up over the rows a list's open read held (what Close then reads is not modeled)"
             ));
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
         if let Some(previous) = held.previous_on_top_row {
@@ -109,7 +109,7 @@ impl Session {
             });
             (s.window[left_on].shown.clone(), s.window[left_on].stored.clone())
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(false)
@@ -170,7 +170,7 @@ impl Session {
                     }
                     (s.window[0].shown.clone(), s.window[0].stored.clone())
                 };
-                self.page_rec(st).borrow_mut().fields = shown.into();
+                self.page_rec(st)?.borrow_mut().fields = shown.into();
                 self.set_xrec_fields(st, stored);
                 Some(true)
             }
@@ -211,7 +211,7 @@ impl Session {
                 let (s, p) = (st.borrow(), page.borrow());
                 p.cursor != Cursor::Row || p.draft || p.dirty || s.draft || s.dirty
             };
-            let rec = self.page_rec(&page);
+            let rec = self.page_rec(&page)?;
             let key = self.row_key(&rec)?;
             let at = page.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
             match (previous, at) {
@@ -304,7 +304,7 @@ impl Session {
             });
             (s.window[0].shown.clone(), s.window[0].stored.clone())
         };
-        self.page_rec(st).borrow_mut().fields = shown.into();
+        self.page_rec(st)?.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
     }
@@ -315,7 +315,7 @@ impl Session {
     /// _ThenPreviousFromTheTopRowHeld `PNo:10[R10;...]`; after the open nothing, WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld).
     /// Then OnNextRecord(-1) and the read of each row until it answers 0. Returns the rows read, the first row of the view first.
     fn step_up_from_the_rows_held(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<Vec<WindowRow>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if at > 0 {
             self.read_held_row(st, at)?;
         }
@@ -356,7 +356,7 @@ impl Session {
     /// (al-runner issue 9957 PR review).
     fn next_onto_last_row_held(&mut self, st: &St, last: usize) -> Result<bool, Signal> {
         assume(Assumption::ListNextOntoLastHeldRowReadsOn);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         self.read_held_row(st, last - 1)?;
         self.read_held_row(st, last)?;
         let mut new_rows = Vec::new();
@@ -389,7 +389,7 @@ impl Session {
 
     /// Reads row `at` of the rows the client holds: the row as stored, then the row's population; what it shows is kept.
     pub(super) fn read_held_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let stored = st.borrow().window[at].stored.clone();
         rec.borrow_mut().fields = stored.into();
         self.populate_current(st)?;

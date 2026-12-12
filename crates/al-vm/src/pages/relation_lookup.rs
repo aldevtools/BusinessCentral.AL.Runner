@@ -65,7 +65,7 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return unsupported("TestField.Lookup on a control that is not bound to a table field");
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let on_flow_field = field
             .relation_arms
@@ -204,7 +204,7 @@ impl Session {
         } else {
             None
         };
-        let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let blank = Rc::new(RefCell::new(self.page_rec(&related)?.borrow().clone()));
         self.lookup_pre_open(&related, &blank, start)?;
         let origin = self.relation_origin(st, idx, field, &related)?;
         related.borrow_mut().relation_origin = origin;
@@ -219,7 +219,7 @@ impl Session {
         if !confirmed {
             return Ok(Value::Null);
         }
-        let picked = self.page_rec(&related);
+        let picked = self.page_rec(&related)?;
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = picked.borrow().fields[pos].clone();

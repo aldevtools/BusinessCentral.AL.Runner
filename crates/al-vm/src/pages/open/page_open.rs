@@ -206,7 +206,7 @@ impl Session {
         self.note_open_end(st, handed_record);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {
-            self.relation_field_no_page_view(&self.page_rec(st))?;
+            self.relation_field_no_page_view(&self.page_rec(st)?)?;
         }
         let trapped = bind.is_none() && st.borrow().caught_by_trap;
         if handler.is_some() || trapped {
@@ -411,7 +411,7 @@ impl Session {
         // sets only the halves it names (corpus the file header of corpus:"SPO Tests").
         let sub_view = self.sub_page_view(st).map(|v| crate::views::sub_page_view_text(&v));
         if let (Some(view), true) = (&sub_view, has_source) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = self.table(&rec)?;
             self.set_view_in(&rec, &table, view, Some(parts::LINK_GROUP), false, true, false)?;
         }
@@ -429,7 +429,7 @@ impl Session {
         note_handed_primary(st, record.as_ref());
 
         if let (Some(r), true) = (&record, has_source) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
             dst.fields = src.fields.clone();
@@ -452,7 +452,7 @@ impl Session {
             // A view that names an ORDER on a page run on a record: the view's direction wins over the record's, whatever
             // the record's key and direction (corpus:"LT P145 Page Run View"/SfSeed, corpus:"LT P145 Page Run View"/SF_B_NoRecordArgument, corpus:"LT P145 Page Run View"/SF_B_EmptyRecord, corpus:"LT P145 Page Run View"/SF_B_RecViewKeyAscending, corpus:"LT P145 Page Run View"/SF_B_RecViewKeyDescending, corpus:"LT P145 Page Run View"/SF_B_RecOtherKeyAscending, corpus:"LT P145 Page Run View"/SF_B_RecFilterAscending, corpus:"LT P145 Page Run View"/SF_C_NoRecordArgument, corpus:"LT P145 Page Run View"/SF_C_RecViewKeyDescending, corpus:"LT P145 Page Run View"/SF_C_RecPrimaryKeyDescending, corpus:"LT P145 Page Run View"/SfListCHandler, SF_B_*, SF_C_*).
             // A record an action's RunObject hands it has its own assumption (run-page-link-target-view, runobject.rs).
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = self.table(&rec)?;
             // The platform applies the view in filter group 2: the page's own AL reads it with
             // FilterGroup(2) and finds group 0 empty (corpus testpage/TestPageSourceTableView.al:
@@ -501,7 +501,7 @@ impl Session {
         // OnOpenPage (`apply_tree_cut`).
         if has_source {
             if let Some(expr) = self.tree_indentation(st) {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let table = self.table(&rec)?;
                 let name = expr
                     .trim()
@@ -567,12 +567,12 @@ impl Session {
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let before_open = if has_source { self.temp_rec_position(st)? } else { None };
             if let (Some(why), true) = (rec_unpinned, has_source) {
-                self.page_rec(st).borrow_mut().unpinned_buffer = Some(why);
+                self.page_rec(st)?.borrow_mut().unpinned_buffer = Some(why);
             }
             // The linked fields of an action's `RunPageLink`, filled into Rec before OnOpenPage; the others stay blank
             // (corpus:"ARLG Tests", see `run_page_link_fill`).
             if has_source {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let mut r = rec.borrow_mut();
                 r.run_page_link = None;
                 if let Some((fill, link)) = &rec_fill {
@@ -588,7 +588,7 @@ impl Session {
             st.borrow_mut().opening = false;
             st.borrow_mut().run_page_link_open_moved = std::mem::take(&mut self.pages.run_page_link_open_moved);
             if rec_unpinned.is_some() && has_source {
-                self.page_rec(st).borrow_mut().unpinned_buffer = None;
+                self.page_rec(st)?.borrow_mut().unpinned_buffer = None;
             }
             // An error out of the OnOpenPage of a request page with a source table, with its handler bound, is not pinned: it could
             // leave the handler queued for a later codeunit (corpus reports/request-page/RsRequestPageRec.al:153, report 88563;
@@ -609,7 +609,7 @@ impl Session {
             }
             self.page_event(st, "onopenpageevent", None, None)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+            crate::consistent_marks::page_view_opened(st, self.rec_of(st).as_ref());
             if unattended {
                 return Ok(());
             }
@@ -642,7 +642,7 @@ impl Session {
             self.client_arithmetic_open_error(st)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let never = self.stored_row(&rec)?.is_none();
                 st.borrow_mut().never_stored = never;
             }
@@ -682,7 +682,7 @@ impl Session {
         (self.find_page_filtered_view(st) || self.sorted_find_list_pinned(st))
             && !self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && (self.page_rec(st).borrow().ascending || self.descending_find_list_pinned(st))
+            && (self.rec_of(st).is_some_and(|rec| rec.borrow().ascending) || self.descending_find_list_pinned(st))
     }
 
     /// A List page (not a part), Editable = false, with OnFindRecord and a SourceTableView without a WHERE part: the shape of writer
@@ -722,7 +722,7 @@ impl Session {
             && self.find_page_filtered_view(st)
             && !self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
-            && !self.page_rec(st).borrow().ascending
+            && !self.page_rec(st)?.borrow().ascending
             && !self.descending_find_list_pinned(st)
         {
             return unsupported(
@@ -803,7 +803,7 @@ impl Session {
     /// Later code reads Rec without them (`or_group_drop_pinned` says which shapes are pinned; the others are refused on a page
     /// with code that could read Rec later). A TestPage `Filter` read is pinned with MarkedOnly only (see `test_filter_op`).
     pub(super) fn drop_or_group(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec
             .borrow()
             .filters
@@ -945,7 +945,7 @@ impl Session {
             // A page with an OnFindRecord trigger is opened the same way: the trigger is not asked, xRec is the last row
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             self.record_op(RecordOp::FindLast, &rec, &mut [])?;
             self.start_draft(st, false)?;
             st.borrow_mut().draft_from_open = true;
@@ -954,7 +954,7 @@ impl Session {
         if with_record {
             // The page opens on the record the caller handed it, when that row exists
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
             // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow
             // `F:=>=Yes;R:R1005;...;R:R1012;N:1=0;R:R1005;N:-1=-1;R:R1004;...;R:R1001;N:-1=0`, corpus:"LT AI List Paging Order"/PageRun_RecordWithFilterOnFifthRow).
@@ -1081,7 +1081,7 @@ impl Session {
                     && st.borrow().set_record.is_none()
                     && st.borrow().host.is_none()
                     && !st.borrow().lookup
-                    && !self.page_rec(st).borrow().ascending
+                    && !self.page_rec(st)?.borrow().ascending
                     && self.engine.program.objects[st.borrow().object as usize]
                         .properties
                         .iter()
@@ -1094,7 +1094,7 @@ impl Session {
                                 })
                         })
                 {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     let table = rec.borrow().table as usize;
                     let initial = self.initial_fields(table);
                     if Self::same_values(&rec.borrow().fields, &initial) {
@@ -1150,7 +1150,7 @@ impl Session {
     /// first row opens on the first row, as before. A temporary source, another key, a filter, Rec on a key no row has or holding
     /// values its row does not, and the find and record triggers of the page are not pinned for a moved Rec: refused.
     pub(super) fn request_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let table = self.table(&rec)?;
         let blank: Vec<Value> = table.keys[0]
@@ -1209,7 +1209,7 @@ impl Session {
     /// RM_Card_OpenEdit and corpus:"LT RM Init Key Tests"/RM_Card_RunModal on 4). A filtered view, lookup mode or OnNextRecord are not pinned and go on
     /// as before (`read_rec_in_its_key` refuses them).
     pub(super) fn init_record_on_a_key_no_row_has(&mut self, st: &St) -> Result<Option<bool>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().key == 0 || rec.borrow().temporary || !rec.borrow().filters.is_empty() {
             return Ok(None);
         }
@@ -1246,7 +1246,7 @@ impl Session {
     /// (Page.Run). A card run modally does not read first (QS_KeyDesc_Card_RunModal_FindLast `O:D;R:D;C:D;`); a list run modally
     /// in such a key, and a key no row has, are not pinned. A blank primary key reads nothing (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`).
     pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().key == 0 || rec.borrow().temporary {
             return Ok(());
         }
@@ -1306,7 +1306,7 @@ impl Session {
     /// not asked (the caller checks). Tests-ERM 134710 EmptySetup reaches it (Payment Registration Setup inserts the user's row
     /// in OnOpenPage while another user's row sorts first).
     pub(super) fn rec_moved_by_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         let pinned_type = matches!(page_type, Some(al_ir::PageType::Card | al_ir::PageType::List));
         let list_type = matches!(page_type, Some(al_ir::PageType::List));
@@ -1467,7 +1467,7 @@ impl Session {
     /// The key, order, filters (as text) and primary key of a temporary page's Rec (None for a database source): what tells a row set before
     /// the open from one OnOpenPage set.
     pub(super) fn temp_rec_position(&self, st: &St) -> Result<Option<TempRecPosition>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().temporary {
             return Ok(None);
         }
@@ -1479,7 +1479,7 @@ impl Session {
     /// A Worksheet page over a temporary source whose OnOpenPage left Rec as it stood before the open.
     pub(in crate::pages) fn temp_worksheet_set_before_open(&self, st: &St) -> bool {
         st.borrow().onopenpage_kept_rec
-            && self.page_rec(st).borrow().temporary
+            && self.is_temporary_source(st)
             && matches!(
                 self.engine.object_facts[st.borrow().object as usize].page_type,
                 Some(al_ir::PageType::Worksheet)
@@ -1492,7 +1492,7 @@ impl Session {
     /// and a list reads each row once more (`reads_once_more_in_its_key`). A list's open read goes on above the row (`read_rows_above_the_moved_rec`); its rows then start at the first row of the
     /// view. A view with no row is not pinned.
     pub(super) fn open_on_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // A temporary source in a key other than the primary key: a card keeps the read after the find it had.
         let temp_key = rec.borrow().key != 0 && rec.borrow().temporary;
         // A temporary Worksheet in a key set before the open (`rec_moved_by_onopenpage` lets only the pinned form through) reads

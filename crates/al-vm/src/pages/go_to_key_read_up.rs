@@ -28,7 +28,7 @@ impl Session {
     /// of `MEASURED_HELD_ABOVE`; other counts of rows held and above, a key the view does not have, and a second GoToKey or a move
     /// after it are refused.
     pub(super) fn go_to_key_from_the_last_row_read_up(&mut self, st: &St, want: &[Value]) -> Result<Value, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let here = self.row_key(&rec)?;
         let on_last = {
             let s = st.borrow();

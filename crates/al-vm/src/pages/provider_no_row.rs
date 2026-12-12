@@ -76,7 +76,7 @@ impl Session {
     /// stored row of the part's table passes it (the probe's table holds none, so the blank link shows no row there). The first
     /// time it holds, the Card takes `LANDED_END`, which refuses every call after a write to the store.
     pub(super) fn provider_no_row_rows(&mut self, host: &St, child: &St, link: &[FieldFilter]) -> Result<bool, Signal> {
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         if self.stored_rows_passing(&rec, link.to_vec())? != 0 {
             return Ok(false);
         }
@@ -105,7 +105,7 @@ impl Session {
     /// - the source tables of the three pages: no property, no routine, no table extension, no subscriber, and their own
     ///   fields declare no property.
     fn probe_chain_pages(&self, host: &St, control: usize, child: &St, provider: &St) -> Result<bool, Signal> {
-        let table_of = |p: &St| self.table(&self.page_rec(p)).map(|t| t.object as usize);
+        let table_of = |p: &St| self.table(&self.page_rec(p)?).map(|t| t.object as usize);
         let tables = [table_of(host)?, table_of(provider)?, table_of(child)?];
         let engine = self.engine();
         let program = &engine.program;

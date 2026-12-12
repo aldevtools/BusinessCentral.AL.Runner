@@ -821,8 +821,9 @@ impl Session {
         let engine = self.engine();
         let host_object = host.borrow().object as usize;
         let part_object = part.borrow().object as usize;
-        let host_table = self.page_rec(host).borrow().table as usize;
-        let part_table = self.page_rec(part).borrow().table as usize;
+        let (Some(host_table), Some(part_table)) = (self.source_table(host), self.source_table(part)) else {
+            return None;
+        };
         // The host shows this part as its one part control.
         let page = page_of(&engine, host);
         let mut parts = page.controls.iter().filter(|c| c.kind == ir::ControlKind::Part);

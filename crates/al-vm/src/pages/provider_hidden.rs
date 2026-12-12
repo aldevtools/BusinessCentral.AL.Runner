@@ -304,7 +304,7 @@ impl Session {
             before.pinned_host_rec = Some(match (mismatch, journal_miss) {
                 (Some(_), Some(journal)) if self.journal_host_type(st).is_some() => Err(journal),
                 (Some(reason), Some(_)) => Err(reason),
-                _ => Ok(self.page_rec(st).borrow().fields.to_vec()),
+                _ => Ok(self.page_rec(st)?.borrow().fields.to_vec()),
             });
         }
         Ok(before)
@@ -372,7 +372,9 @@ impl Session {
                 && !s.draft
                 && !s.refresh.asked()
                 && !s.save_record_called
-                && Self::same_values(&self.page_rec(st).borrow().fields, rec_before)
+                && self
+                    .rec_of(st)
+                    .is_some_and(|rec| Self::same_values(&rec.borrow().fields, rec_before))
                 && Self::open_parts_with_hidden(st)
                     .iter()
                     .all(|(_, c)| !c.borrow().refresh.asked() && !c.borrow().save_record_called)

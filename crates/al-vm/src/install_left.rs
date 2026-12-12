@@ -200,6 +200,8 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
+            // Set before each static page run that reads it.
+            static_run_args: _,
             exited_with_value: _,
             field_error_form: _,
             error_finals: _,

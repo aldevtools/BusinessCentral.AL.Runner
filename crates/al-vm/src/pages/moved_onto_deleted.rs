@@ -20,7 +20,7 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// Whether the row held at `idx` is still in the table (the page's Rec is left as it was).
     pub(super) fn held_row_alive(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let saved = rec.borrow().fields.clone();
         let mut key = st.borrow().window[idx].key.clone();
         self.ret_used = true;
@@ -31,7 +31,7 @@ impl Session {
 
     /// The shape the corpus pins (see the module comment).
     fn moved_onto_deleted_shape(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let s = st.borrow();
         self.is_list(st)
@@ -83,7 +83,7 @@ impl Session {
         if !alive[at] || alive.iter().filter(|a| !**a).count() != 1 {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let before = self.xrec_before_move(st);
         // The client re-reads the row the cursor stands on.
         let on_row = |s: &mut Self, rec: &Rec| -> Result<(), Signal> {

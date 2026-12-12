@@ -20,7 +20,7 @@ impl Session {
     /// (`R20;N(1);R21;...;N(1);R25;N(1);F(=);R25;C`) and FindList_PlainDescending `plain25_last` (`R6;R5;R4;R3;R2;R1;R1;C`). A
     /// block of 20 new rows, a descending view of a page with OnFindRecord, and a list with the blank line are not pinned.
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let whole = self.last_reads_long_view_pinned(st, find_page)?;
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
@@ -57,7 +57,7 @@ impl Session {
     /// `last_reads_long_view_pinned` and `tree_open_reads_on_pinned`) the reads go on to the end of the view in one go; a view
     /// that then gives more rows than that is not the pinned one and is refused (a safety net, the predicates counted the rows).
     pub(super) fn read_block_past_the_window(&mut self, st: &St, pinned_rows: Option<usize>) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let last = st.borrow().window[Self::WINDOW - 1].stored.clone();
         rec.borrow_mut().fields = last.into();
         self.populate_current(st)?;
@@ -118,7 +118,7 @@ impl Session {
             table_triggers: &[],
             action_groups: false,
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let calls = match Self::test_calls(st).as_deref() {
             Some([before @ .., TestCall::Page(PageMethod::Last)]) => before
                 .iter()
@@ -175,7 +175,7 @@ impl Session {
     /// Whether the window is the first 20 rows of the view, each as it is stored now, with rows left to read, and Rec is on the
     /// first of them.
     fn window_is_start_of_unread_view(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let on_first = {
             let s = st.borrow();
             !s.window_eof && s.window.len() == Self::WINDOW && Self::same_key(&s.window[0].key, &self.row_key(&rec)?)
@@ -213,7 +213,7 @@ impl Session {
         let Some(rows) = self.tree_open_reads_on_pinned(st)? else {
             return Ok(());
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let opened_on = rec.borrow().fields.clone();
         self.read_block_past_the_window(st, Some(rows))?;
         rec.borrow_mut().fields = opened_on;
@@ -240,7 +240,7 @@ impl Session {
             action_groups: false,
         };
         const ROWS: usize = 60;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let object = st.borrow().object as usize;
         let opened = {
             let s = st.borrow();

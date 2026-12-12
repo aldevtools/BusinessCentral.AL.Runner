@@ -61,7 +61,7 @@ impl Session {
         if !self.has_source(st) {
             return Ok(ControlCaption::Legacy);
         }
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         let Some(table_id) = engine.program.objects[table].id else {
             return Ok(ControlCaption::Legacy);
         };

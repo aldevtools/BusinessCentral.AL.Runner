@@ -15,7 +15,7 @@ impl Session {
         if st.borrow().host.is_none() || st.borrow().cursor != Cursor::None || !self.has_source(st) {
             return false;
         }
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let other_key = {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()
@@ -39,7 +39,7 @@ impl Session {
     /// (:430 NewChildCodeunit: `Lines.NewChildLine(Rec); Rec.Next();`). Another row count or place of Rec, another host, open mode
     /// or tree, and an action that asked for an update are refused.
     pub(super) fn land_empty_tree_part_after_action(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, 3)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
@@ -101,7 +101,7 @@ impl Session {
     /// (corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `log type` `...;SE;M10:Resource/N10;R10;R10;R20;R10;R10;R10;C10`,
     /// `after type` `10000 Resource`). Another view, host, open mode or tree (`on_pinned_tree_host`) is refused.
     pub(super) fn read_typed_tree_first_row(&mut self, st: &St, rows: &[Vec<Value>]) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let other_key = {
             let r = rec.borrow();
             r.key != 0 || r.adhoc.is_some()
@@ -208,7 +208,7 @@ impl Session {
         self.set_xrec_fields(st, before);
         st.borrow_mut().dirty = true;
         self.save_row(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;

@@ -24,7 +24,7 @@ impl Session {
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
         let temp_worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
+            && self.page_rec(st)?.borrow().temporary;
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
@@ -117,7 +117,7 @@ impl Session {
             let v = self.page_trigger(st, "onfindrecord", vec![Value::Text(which.into())])?;
             return Ok(matches!(v, Some(Value::Boolean(true))));
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         self.ret_used = true;
         Ok(matches!(
             match which {
@@ -136,7 +136,7 @@ impl Session {
             let v = self.page_trigger(st, "onnextrecord", vec![Value::Integer(steps)])?;
             return Ok(matches!(v, Some(Value::Integer(n)) if n != 0));
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         self.ret_used = true;
         let moved = self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(steps)])?;
         Ok(matches!(moved, Value::Integer(n) if n != 0))
@@ -164,7 +164,7 @@ impl Session {
         if st.borrow().host.is_some() || !self.declares(st, "onopenpage") {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let table = self.table(&rec)?;
         let blank: Vec<Value> = table.keys[0]
@@ -236,7 +236,7 @@ impl Session {
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).
         let first_key = if handed && self.is_list(st) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             self.ret_used = true;
             if matches!(
@@ -257,7 +257,7 @@ impl Session {
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
         let engine = self.engine();
-        let part_temporary = self.page_rec(st).borrow().temporary;
+        let part_temporary = self.page_rec(st)?.borrow().temporary;
         let host_shows_no_row_as = |view: bool| {
             st.borrow()
                 .host
@@ -341,7 +341,7 @@ impl Session {
             };
             r?;
             // The window starts at the first row of the view.
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let landed = self.row_key(&rec)?;
             let from_start =
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
@@ -368,11 +368,11 @@ impl Session {
             // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
             if self.is_list(st) && st.borrow().host.is_none() && !once {
-                let table = self.page_rec(st).borrow().table as usize;
+                let table = self.page_rec(st)?.borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
                 self.land_on_new_line_over_empty_view(st)?;
-                let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
+                let stamped = !Self::same_values(&self.page_rec(st)?.borrow().fields, &blank);
                 st.borrow_mut().split_starts_low = stamped;
             }
             self.populate_expressions(st)
@@ -392,7 +392,7 @@ impl Session {
             }
             self.populate_expressions(st)
         } else if self.empty_temp_navigate_page_by_set_record(st) {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
             self.populate_expressions(st)
@@ -440,7 +440,7 @@ impl Session {
                 );
             }
             if view_part || (host_shows_no_row && self.has_source(st) && st.borrow().mode == PageMode::View) {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
@@ -545,7 +545,7 @@ impl Session {
         st.borrow_mut().draft_start = None;
         st.borrow_mut().draft_from_open = false;
         st.borrow_mut().blank_after_empty_last = false;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         self.note_lower_key(st)?;
         let fresh = self.initial_fields(table);
@@ -598,7 +598,7 @@ impl Session {
 impl Session {
     /// The page is a Worksheet over a temporary source.
     pub(in crate::pages) fn is_temp_worksheet(&self, st: &St) -> bool {
-        self.page_rec(st).borrow().temporary
+        self.is_temporary_source(st)
             && matches!(
                 self.engine.object_facts[st.borrow().object as usize].page_type,
                 Some(al_ir::PageType::Worksheet)

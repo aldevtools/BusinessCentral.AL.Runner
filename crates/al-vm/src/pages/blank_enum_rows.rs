@@ -83,7 +83,7 @@ impl Session {
         let ir::Binding::Field(field) = page_of(&self.engine(), st).controls[idx].binding else {
             return Ok(false);
         };
-        let table = self.table(&self.page_rec(st))?.object as usize;
+        let table = self.table(&self.page_rec(st)?)?.object as usize;
         let page_type = self.engine().object_facts[st.borrow().object as usize]
             .page_type
             .clone();
@@ -105,7 +105,7 @@ impl Session {
                 {
                     return Ok(false);
                 }
-                let host_table = self.table(&self.page_rec(&host))?.object as usize;
+                let host_table = self.table(&self.page_rec(&host)?)?.object as usize;
                 Ok(self.table_code_is(host_table, &[]) && self.table_runs_no_code_for(table, field))
             }
             _ => Ok(false),

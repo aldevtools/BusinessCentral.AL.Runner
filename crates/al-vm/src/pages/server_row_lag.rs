@@ -35,7 +35,7 @@ impl Session {
             && self.is_list(st)
             && self.only_after_get_record(st);
         if lagging {
-            let before = self.page_rec(st).borrow().fields.clone();
+            let before = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().server_lag = Some(before.into_vec());
         }
         // A trigger that runs during the move clears the lag (`page_call`).
@@ -75,7 +75,7 @@ impl Session {
         st.borrow().instance.as_ref()?;
         let object = st.borrow().object as usize;
         self.engine.program.objects[object].rec_slot?;
-        let rec = self.page_rec(st);
+        let rec = self.rec_of(st)?;
         let now = std::mem::replace(&mut rec.borrow_mut().fields, lag.into());
         Some((rec, now.into_vec()))
     }

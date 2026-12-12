@@ -208,7 +208,7 @@ impl Session {
             (true, true) => {}
             _ => return Ok(None),
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let Some(read_row) = st.borrow().row_before_write.clone() else {
             return Ok(None);
         };
@@ -235,7 +235,7 @@ impl Session {
             true => {}
             false => return Ok(None),
         }
-        let host_table = self.page_rec(host).borrow().table as usize;
+        let host_table = self.page_rec(host)?.borrow().table as usize;
         let part_table = rec.borrow().table as usize;
         let engine = self.engine();
         let original = Self::refresh_code_is(&engine, host, c, st, host_table, part_table, &ORIGINAL_CELL);
@@ -291,7 +291,7 @@ impl Session {
     }
 
     fn refresh_values_are(&self, host: &St, rec: &Rec, before: &[Value], rows: &[Vec<Value>], at: usize) -> bool {
-        let header = self.page_rec(host);
+        let Some(header) = self.rec_of(host) else { return false };
         match header.borrow().fields.first() {
             Some(Value::Code(v)) if v.as_str() == "O1" => {}
             _ => return false,

@@ -50,7 +50,7 @@ impl Session {
         } else {
             runs
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         self.note_lower_key(st)?;
         let fresh = self.initial_fields(table);
@@ -158,7 +158,7 @@ impl Session {
                 // Each run starts from a fresh record: an OnValidate of a link field that appends to another field leaves
                 // one entry, not two (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine
                 // `draft = Order|H1|type:no=[H1];no:type=[Order];` after the host's GoToKey).
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
@@ -203,7 +203,7 @@ impl Session {
         if !const_link || !self.has_source(st) {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let before = rec.borrow().fields.clone();
         self.stamp_from_filters(st, false)?;
         let stamped = rec.borrow().fields.clone();
@@ -225,7 +225,7 @@ impl Session {
     /// start, for AutoSplitKey.
     pub(in crate::pages) fn note_lower_key(&mut self, st: &St) -> Result<(), Signal> {
         let lower = if st.borrow().cursor == Cursor::Row && !st.borrow().draft {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             Some(self.row_key(&rec)?)
         } else {
             None
@@ -243,7 +243,7 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
@@ -303,7 +303,7 @@ impl Session {
             StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
             StampOrder::FieldNo => self.filter_stamps(st)?,
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         // One validated value is pinned: the link field's OnValidate and table relation see the rest of the line as it
         // was, a SourceTableView value of a field outside the key is not stamped (pages/triggers/
@@ -443,7 +443,7 @@ impl Session {
         before: Vec<Value>,
         order: StampOrder,
     ) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let handle = Rc::as_ptr(&rec) as usize;
         if self.validating.iter().any(|(h, _)| *h == handle) {
             return self.stamp_from_filters_in(st, true, order);
@@ -459,7 +459,7 @@ impl Session {
     /// The xRec a part's blank line validates its link value with: `held` when it is the table's blank record (the part held
     /// no row), else `None` (see `stamp_from_filters_seen_as`).
     pub(in crate::pages) fn blank_held_xrec(&mut self, st: &St, held: &[Value]) -> Option<Vec<Value>> {
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.source_table(st)?;
         let fresh = self.initial_fields(table);
         Self::same_values(held, &fresh).then_some(fresh.into_vec())
     }
@@ -478,7 +478,7 @@ impl Session {
         if !on {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let Some(&last) = table.keys[0].last() else {
             return Ok(());

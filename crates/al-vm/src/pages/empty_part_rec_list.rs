@@ -251,8 +251,8 @@ impl Session {
                  probe part has",
             ));
         }
-        let host_table = self.table(&self.page_rec(host))?;
-        let part_table = self.table(&self.page_rec(st))?;
+        let host_table = self.table(&self.page_rec(host)?)?;
+        let part_table = self.table(&self.page_rec(st)?)?;
         if let Some(miss) = self.list_part_control_miss(host, control, &host_table, &part_table) {
             return Ok(Err(miss));
         }
@@ -348,7 +348,7 @@ impl Session {
         if !handlers_measured {
             return Ok(Err("the test binds a SendNotificationHandler no probe test has"));
         }
-        let landing = if self.part_open_running && self.page_rec(host).borrow().filters.is_empty() {
+        let landing = if self.part_open_running && self.page_rec(host)?.borrow().filters.is_empty() {
             Some(Landing::Open)
         } else {
             match self.host_move_running {
@@ -410,7 +410,7 @@ impl Session {
 
     /// The rows of the host's view before and after the row it stands on, each counted up to 3.
     fn host_rows(&mut self, host: &St) -> Result<Rows, Signal> {
-        let rec = self.page_rec(host);
+        let rec = self.page_rec(host)?;
         Ok((-self.host_rows_beyond(&rec, -3)?, self.host_rows_beyond(&rec, 3)?))
     }
 
@@ -488,7 +488,7 @@ impl Session {
     /// read).
     pub(super) fn first_host_step(&self, st: &St, host: &St, method: PageMethod) -> bool {
         Self::part_steps(st) == Some(vec![PartStep::Host(TestCall::Page(method))])
-            && self.page_rec(host).borrow().filters.is_empty()
+            && self.rec_of(host).is_some_and(|rec| rec.borrow().filters.is_empty())
     }
 
     /// The landing of a `FORM_CELLS` form: the open, a GoToRecord that moved the host to the last of its rows, or a GoToRecord
@@ -509,7 +509,7 @@ impl Session {
         if !self.first_host_step(st, host, PageMethod::GoToRecord) {
             return Ok(None);
         }
-        let rec = self.page_rec(host);
+        let rec = self.page_rec(host)?;
         let row_after = self.host_row_beyond(&rec, 1)?;
         let row_before = self.host_row_beyond(&rec, -1)?;
         Ok(match (stayed, row_after, row_before) {

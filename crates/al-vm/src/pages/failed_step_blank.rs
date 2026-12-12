@@ -49,7 +49,7 @@ impl Session {
         if !(shape && var_bound && Self::no_earlier_call_failed(st)) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !self.view_rows(&rec, 1)?.is_empty() {
             return Ok(());
         }
@@ -126,7 +126,7 @@ impl Session {
     /// reads as main; a row the cursor moves to reads as main (`failed_step_on` reads the cursor).
     pub(super) fn failed_step_arrives_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
         let blank = if st.borrow().failed_step.is_some() {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             self.view_rows(&rec, 1)?.is_empty()
         } else {
             false
@@ -201,7 +201,7 @@ impl Session {
         if !measured {
             return None;
         }
-        let rec = self.page_rec(st);
+        let rec = self.rec_of(st)?;
         let before = rec.borrow().fields.clone();
         let validated = self.validate_table_field(st, &rec, pos, entry.clone());
         rec.borrow_mut().fields = before;

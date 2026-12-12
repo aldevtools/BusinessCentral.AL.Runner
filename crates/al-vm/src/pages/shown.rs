@@ -687,7 +687,7 @@ impl Session {
                 return Ok(None);
             }
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let held = st
             .borrow()
             .row_exprs

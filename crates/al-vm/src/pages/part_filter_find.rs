@@ -73,7 +73,7 @@ impl Session {
     /// other host, open mode, part or call keeps `=><` and the step back.
     pub(super) fn find_list_part(&self, st: &St) -> Result<bool, Signal> {
         let plain_order = {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let r = rec.borrow();
             r.key == 0 && r.ascending
         };
@@ -149,7 +149,7 @@ impl Session {
     /// starts at the view's start (:758 EntriesFind_FilterOneDay_HostMovesToNextItem, the filter `03/16/25` still set). Without a
     /// filter the open read is not pinned to do so and keeps the step back.
     fn find_list_part_filtered(&self, st: &St) -> Result<bool, Signal> {
-        Ok(self.page_rec(st).borrow().filters.iter().any(|f| f.group == 0)
+        Ok(self.page_rec(st)?.borrow().filters.iter().any(|f| f.group == 0)
             && Self::find_part_calls(st, FindPartAt::HostNext)
             && self.find_list_part(st)?)
     }

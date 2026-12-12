@@ -188,14 +188,12 @@ impl Session {
         let engine = self.engine();
         let host_object = host.borrow().object as usize;
         let part_object = child.borrow().object as usize;
-        if page_of(&engine, host).controls[idx].part_page != Some(part_object)
-            || !self.has_source(host)
-            || !self.has_source(child)
-        {
+        if page_of(&engine, host).controls[idx].part_page != Some(part_object) {
             return false;
         }
-        let host_table = self.page_rec(host).borrow().table as usize;
-        let part_table = self.page_rec(child).borrow().table as usize;
+        let (Some(host_table), Some(part_table)) = (self.source_table(host), self.source_table(child)) else {
+            return false;
+        };
         cell_shapes(cells).iter().any(|shape| {
             let want: Vec<&str> = shape.procedures.iter().map(String::as_str).collect();
             let mut names = Names::default();

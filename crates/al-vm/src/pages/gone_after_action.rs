@@ -35,7 +35,7 @@ impl Session {
             && !self.declares(st, "onnextrecord")
             && self.tree_indentation(st).is_none()
             && {
-                let rec = self.page_rec(st);
+                let Some(rec) = self.rec_of(st) else { return false };
                 let r = rec.borrow();
                 !r.marked_only && !r.temporary
             }
@@ -47,7 +47,7 @@ impl Session {
         if !self.gone_current_shape(st) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let before_key = {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             probe.borrow_mut().fields = self.page_xrec_fields(st).into();
@@ -91,7 +91,7 @@ impl Session {
     /// `read_page_again` after an action that left Rec on another stored row than the one it deleted (TD_DeleteOneOfTwo_MoveToOther_*).
     pub(super) fn read_page_again_after_gone(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().open && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             if self.stored_row(&rec)?.is_some() {
                 self.settle_after_gone_current(st)?;
             }

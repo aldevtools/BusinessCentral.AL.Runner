@@ -22,7 +22,7 @@ impl Session {
         deleted: bool,
         was_dirty: bool,
     ) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if Self::same_values(&rec.borrow().fields, before) {
             return Ok(false);
         }

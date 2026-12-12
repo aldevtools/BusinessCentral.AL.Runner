@@ -148,7 +148,7 @@ impl Session {
         if rewritten {
             // The save writes Rec over what the other record wrote (:443 `A//`); the table has no OnModify, so the write is the
             // page's whole save, and the save after it finds Rec as stored.
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             if self
                 .stored_row(&rec)?
                 .is_some_and(|stored| !Self::same_values(&rec.borrow().fields, &stored))
@@ -174,7 +174,7 @@ impl Session {
         without_curr: bool,
         without_parts: bool,
     ) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let view = rec.borrow().clone();
         let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
         self.ret_used = true;
@@ -186,7 +186,7 @@ impl Session {
             Some(p) => self.holds_stored_row(&p)?,
             None => false,
         };
-        let view_kept = Self::same_view(&self.page_rec(st).borrow(), &view);
+        let view_kept = Self::same_view(&self.page_rec(st)?.borrow(), &view);
         if self.write_mark() != writes || !self.holds_stored_row(st)? || !parts_kept || !view_kept {
             st.borrow_mut().forget_code_inserted_line();
             return unsupported(
@@ -206,7 +206,7 @@ impl Session {
 
     /// Whether the record of page `st` holds its row as stored.
     fn holds_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         Ok(self
             .stored_row(&rec)?
             .is_some_and(|stored| Self::same_values(&rec.borrow().fields, &stored)))
@@ -261,7 +261,9 @@ impl Session {
 
     /// Whether the table of page `st` declares one of the record triggers `names` (lower case).
     fn declares_record_trigger(&self, st: &St, names: &[&str]) -> bool {
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let engine = self.engine();
         engine.program.objects[table]
             .routines
@@ -296,7 +298,7 @@ impl Session {
         let Some(rows) = self.coded_rows(st)? else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let line = table.primary_key(&rec.borrow().fields);
         for row in &rows {
@@ -324,7 +326,7 @@ impl Session {
     /// (`SavedView::extra`: :746, :760, :782 run; a filter set, :793, and a write after the Update, :837, are refused).
     pub(super) fn extra_code_typed_save(&mut self, st: &St) -> Result<(), Signal> {
         let later_at = st.borrow_mut().coded_typed_begin_at.take();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let landed = st
             .borrow()
@@ -378,7 +380,7 @@ impl Session {
     /// are any other sequence (three tables, one record that modifies twice, two rows of one table, another order, a
     /// ModifyAll after a Modify of that row: SequenceNeighbors.al) or another Modify (with RunTrigger true, Neighbors.al).
     fn typed_other_rows_modified(&mut self, st: &St, view: &SavedView) -> Result<Option<Vec<RowOf>>, Signal> {
-        let page_table = self.page_rec(st).borrow().table;
+        let page_table = self.page_rec(st)?.borrow().table;
         let Some(writes) = self.tx.writes_since(view.noted_log).map(<[_]>::to_vec) else {
             return Ok(None);
         };
@@ -419,7 +421,7 @@ impl Session {
         if self.write_mark().1 != writes.1 {
             return Ok(false);
         }
-        let page_table = self.page_rec(st).borrow().table;
+        let page_table = self.page_rec(st)?.borrow().table;
         let Value::DateTime(after) = crate::hostvalues::datetime_of_unix_millis(stamp) else {
             return Ok(false);
         };
@@ -465,7 +467,7 @@ impl Session {
         let Some(rows) = self.coded_rows(st)? else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         for row in &rows {
             if !self.row_written_at(&rec, &table, row)?.is_some_and(|v| v <= mark) {
@@ -489,7 +491,7 @@ impl Session {
         extra_code_assume();
         // The page writes Rec over the row as stored (:476); the table has no OnModify (`no_record_trigger`), so the write is
         // the page's whole save. Rec and xRec are then the same, and the save that follows writes nothing more.
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self
             .stored_row(&rec)?
             .is_some_and(|stored| !Self::same_values(&rec.borrow().fields, &stored))
@@ -515,7 +517,7 @@ impl Session {
         if !on_line || !self.has_source(st) {
             return None;
         }
-        let rec = self.page_rec(st);
+        let rec = self.rec_of(st)?;
         let table = self.table(&rec).ok()?;
         let stored = self.stored_row(&rec).ok()??;
         self.row_written_at(&rec, &table, &stored).ok()?
@@ -537,7 +539,7 @@ impl Session {
     /// is the last statement (review of #8720, point 1).
     pub(super) fn extra_code_at_update(&mut self, st: &St) -> Result<SavedView, Signal> {
         Ok(SavedView {
-            rec: self.page_rec(st).borrow().clone(),
+            rec: self.page_rec(st)?.borrow().clone(),
             writes: self.write_mark(),
             rows: Some(self.extra_code_rows(st)?),
             extra: true,
@@ -550,7 +552,7 @@ impl Session {
     /// `at` noted them at the `CurrPage.Update` (`extra_code_at_update`, or the save of `Update(true)`, `code_inserted_saved`):
     /// code after the Update is not measured (a modify through another record, a field set; review of #8720, point 1).
     pub(super) fn extra_code_unchanged(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let same_rows = self.rows_as_noted(st, at)?;
         let unchanged =
             self.write_mark() == at.writes && same_rows && Self::same_values(&rec.borrow().fields, &at.rec.fields);
@@ -564,7 +566,7 @@ impl Session {
     /// saved), every row of the page's table and Rec's view stay as the save left them, nothing is deleted, and Rec and the
     /// store do not both change.
     pub(super) fn extra_code_save_kept(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let same_key = self.on_saved_row(&rec, &at.rec)?;
         let same_rows = self.rows_as_noted(st, at)?;
         let (mark, rec_kept) = (
@@ -582,7 +584,7 @@ impl Session {
     /// save left it, and the store took no write, or those writes, and no delete. A field of Rec set, or another table written
     /// otherwise, there is not measured (review of al-runner PR 8834, 21:06Z).
     pub(super) fn extra_coded_between_kept(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !Self::same_values(&rec.borrow().fields, &at.rec.fields) {
             return Ok(false);
         }
@@ -623,7 +625,7 @@ impl Session {
     /// under `list-new-line-extra-code-coded-other-row`, and with more than one write also under
     /// `list-new-line-extra-code-coded-other-writes`.
     fn extra_coded_other_row_modified(&mut self, st: &St, at: &SavedView) -> Result<bool, Signal> {
-        let page_table = self.page_rec(st).borrow().table;
+        let page_table = self.page_rec(st)?.borrow().table;
         let writes = match self.tx.writes_since(at.noted_log) {
             Some(w) if (1..=5).contains(&w.len()) => w.to_vec(),
             _ => return Ok(false),

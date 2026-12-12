@@ -116,7 +116,7 @@ impl Session {
         if st.borrow().host.is_none() || !self.has_source(st) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.table(&rec)?.primary_key(&rec.borrow().fields);
         let value = args.first().cloned().unwrap_or(Value::Null);
         st.borrow_mut().test_writes.push(TestWrite { control, value, key });
@@ -191,7 +191,7 @@ impl Session {
         if !self.has_source(st) || self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let used = self.ret_used;
         let view = self.view_rows(&rec, held.len() + usize::from(short));
@@ -320,7 +320,7 @@ impl Session {
             return Ok(None);
         }
         let field = cell.filter_field;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let filtered = {
             let s = st.borrow();
             let r = rec.borrow();

@@ -402,7 +402,7 @@ impl Session {
         if !shape || !Self::cem_page_code(&engine, object, pinned) {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().temporary {
             return Ok(None);
         }
@@ -537,7 +537,7 @@ impl Session {
         let (row, rest) = match calls.as_slice() {
             [Write(i), rest @ ..] => {
                 let engine = self.engine();
-                let table = self.table(&self.page_rec(st))?;
+                let table = self.table(&self.page_rec(st)?)?;
                 // Field 2, Name, of CEM Row (corpus:table:"CEM Row"): a Text field; the primary key is the Code field alone
                 // (`pinned_run`).
                 match page_of(&engine, st).controls.get(*i).map(|c| &c.binding) {

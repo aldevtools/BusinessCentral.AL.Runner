@@ -23,7 +23,7 @@ impl Session {
             return Ok(false);
         }
         let facts = &self.engine.object_facts[st.borrow().object as usize];
-        if facts.has_source_table_view || !self.table(&self.page_rec(st))?.keys[0].contains(&pos) {
+        if facts.has_source_table_view || !self.table(&self.page_rec(st)?)?.keys[0].contains(&pos) {
             return Ok(false);
         }
         self.revert_key_typed_on_stored_row(st, pos)?;
@@ -37,7 +37,7 @@ impl Session {
     pub(super) fn revert_key_typed_on_stored_row(&mut self, st: &St, pos: usize) -> Result<(), Signal> {
         let old = self.page_xrec_fields(st);
         if let Some(v) = old.get(pos) {
-            self.page_rec(st).borrow_mut().fields[pos] = v.clone();
+            self.page_rec(st)?.borrow_mut().fields[pos] = v.clone();
         }
         Ok(())
     }

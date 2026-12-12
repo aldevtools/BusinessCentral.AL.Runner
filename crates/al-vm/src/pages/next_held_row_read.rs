@@ -35,7 +35,7 @@ impl Session {
     /// remembers the row it moved onto and the store's write mark.
     pub(super) fn note_next_held_row(&mut self, st: &St) -> Result<(), Signal> {
         if self.held_row_page_pinned(st) && st.borrow().cursor == Cursor::Row {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             st.borrow_mut().next_held_row = Some((key, self.write_mark()));
         }
         Ok(())
@@ -107,6 +107,6 @@ impl Session {
             && control
             && untouched
             && first
-            && Self::same_values(&self.row_key(&self.page_rec(st))?, reached))
+            && Self::same_values(&self.row_key(&self.page_rec(st)?)?, reached))
     }
 }

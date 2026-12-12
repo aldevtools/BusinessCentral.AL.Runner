@@ -38,7 +38,7 @@ impl Session {
         if !self.typed_key_drop_pinned(st)? {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         rec.borrow_mut().fields = self.page_xrec_fields(st).into();
         let mut s = st.borrow_mut();
         s.dirty = false;
@@ -71,7 +71,7 @@ impl Session {
     /// - the row: the key typed is not blank, only the key differs from the row the page held, that row is still stored and
     ///   it is the last of the view (the `Next` goes on to the new-row line).
     fn typed_key_drop_pinned(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let pk = &table.keys[0];
         let calls = match Self::test_calls(st).as_deref() {

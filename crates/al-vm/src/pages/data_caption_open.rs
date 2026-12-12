@@ -315,7 +315,7 @@ impl Session {
             Ok(editable) => editable,
             Err(miss) => return Ok(Err(miss)),
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.stored_rows_passing(&rec, handed.filters.clone())?;
         let main_state = {
             let s = st.borrow();
@@ -383,7 +383,7 @@ impl Session {
     /// empty (:369 `OnOpenPage(item=)`); `CurrPage.Editable` assigned once in OnOpenPage (`'true'` :412, `'false'` :452) or not at
     /// all (:503), and no Editable set on the page before it ran. Otherwise the fact it misses.
     pub(super) fn data_caption_open_left(&self, st: &St, handed: &HandedRecord) -> Result<bool, Miss> {
-        let rec = self.page_rec(st);
+        let rec = self.rec_of(st).ok_or("the page has no source table")?;
         let kept = {
             let r = rec.borrow();
             crate::records::same_filters(&r.filters, &handed.filters)

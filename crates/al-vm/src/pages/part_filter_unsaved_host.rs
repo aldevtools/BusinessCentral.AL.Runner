@@ -32,7 +32,7 @@ impl Session {
         let Some(link) = page_of(&engine, &host).controls[control].part_link.as_ref() else {
             return Ok(());
         };
-        let host_rec = self.page_rec(&host);
+        let host_rec = self.page_rec(&host)?;
         let table = self.table(&host_rec)?;
         for e in &link.entries {
             if let ir::LinkEntry::Field(part_pos, host_pos) = e

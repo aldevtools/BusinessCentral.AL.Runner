@@ -176,7 +176,7 @@ impl Session {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
-        let host_rec = self.page_rec(st);
+        let host_rec = self.page_rec(st)?;
         let table = self.table(&host_rec)?;
         let key = &table.keys[0];
         let triggers = matches!(page.triggers.as_slice(), [(n, _)] if n == "onaftergetrecord");
@@ -202,8 +202,7 @@ impl Session {
         let card_parts = parts.len() == 2
             && parts.iter().all(|(idx, part)| {
                 engine.object_facts[part.borrow().object as usize].page_type_lower() == "cardpart"
-                    && self.has_source(part)
-                    && self.page_rec(part).borrow().table == host_rec.borrow().table
+                    && self.source_table(part) == Some(host_rec.borrow().table as usize)
                     && Self::part_linked_on_key(&page.controls[*idx], key)
             });
         if part_controls.len() == 2 && card_parts {
@@ -345,7 +344,7 @@ impl Session {
                 && self.has_source(st)
                 && self.unextended_unsubscribed(st)
                 && properties.iter().all(pinned_property)
-                && !self.page_rec(st).borrow().temporary;
+                && !self.page_rec(st)?.borrow().temporary;
             let names: Vec<String> = page.triggers.iter().map(|(n, _)| n.clone()).collect();
             let no_parts = page.controls.iter().all(|c| c.kind != ir::ControlKind::Part);
             (shape, split, names, no_parts)
@@ -388,7 +387,7 @@ impl Session {
         if !st.borrow().hidden_parts.is_empty() || !self.has_source(part) || !self.unextended_unsubscribed(part) {
             return Ok(false);
         }
-        let (host_rec, part_rec) = (self.page_rec(st), self.page_rec(part));
+        let (host_rec, part_rec) = (self.page_rec(st)?, self.page_rec(part)?);
         let key = self.table(&host_rec)?.keys[0].clone();
         let same_table = {
             let (h, p) = (host_rec.borrow(), part_rec.borrow());
@@ -461,7 +460,7 @@ impl Session {
                 && s.host.is_none();
             (s.test_open_edit(), run_modal)
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let r = rec.borrow();
         let sorted = r.ascending && r.field_descending == 0 && !r.marked_only;
@@ -567,7 +566,7 @@ impl Session {
             return Ok(None);
         };
         let (control_mark, control_deletes) = control.writes;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let engine = self.engine();
         let object = table.object as usize;
@@ -687,7 +686,7 @@ impl Session {
     /// another group outside the view of a RunModal filtered to one group); on the page with code (`alone`) only the empty
     /// view. `None` for two rows before it, or a row after it: not measured.
     fn code_inserted_view(&mut self, st: &St, alone: bool) -> Result<Option<View>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let Some(&code) = table.keys[0].first() else {
             return Ok(None);
@@ -830,7 +829,7 @@ impl Session {
     /// may write the row itself, then reads Rec again (ListNewLineFactboxesCode.al:276-297): there every other row of the page's
     /// table is as the save left it, Rec holds the row as stored now, and no subscriber of the table or the page is bound.
     pub(super) fn view_kept(&mut self, st: &St, view: &SavedView) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let fields_kept = match &view.rows {
             None => self.write_mark() == view.writes && Self::same_values(&rec.borrow().fields, &view.rec.fields),
             Some(rows) => {
@@ -901,7 +900,7 @@ impl Session {
             _ => None,
         };
         let view = Box::new(SavedView {
-            rec: self.page_rec(st).borrow().clone(),
+            rec: self.page_rec(st)?.borrow().clone(),
             writes: self.write_mark(),
             rows,
             extra,
@@ -1013,7 +1012,7 @@ impl Session {
         // fact of the record variable, which a stored row's mark does not give (al-runner issue 10043).
         let mut rec_written = false;
         if typed_extra {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = self.table(&rec)?;
             let rec_kept = Self::same_values(&rec.borrow().fields, &view.rec.fields);
             rec_written = matches!(
@@ -1118,7 +1117,7 @@ impl Session {
     /// The refresh about to run lands on the row the page left its line for (`code_inserted_refresh_due`), and the next move
     /// starts from it (`previous_on_code_inserted_row`).
     pub(super) fn ask_code_inserted_refresh(&mut self, st: &St) -> Result<(), Signal> {
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let mut s = st.borrow_mut();
         s.refresh.land_on_code_inserted_line();
         let calls = s.test_calls.len();
@@ -1172,7 +1171,7 @@ impl Session {
         if !asked || !by_update || !st.borrow().open || st.borrow().cursor != Cursor::Row {
             return Ok(false);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         Ok(st
             .borrow()
             .code_inserted_row
@@ -1196,7 +1195,7 @@ impl Session {
         }
         let previous = how == PageMethod::Previous
             && st.borrow().cursor == Cursor::Row
-            && Self::same_key(&row.key, &self.row_key(&self.page_rec(st))?);
+            && Self::same_key(&row.key, &self.row_key(&self.page_rec(st)?)?);
         if row.factbox != FactboxStep::Off {
             // `refuse_off_factbox_row` let only the measured calls through: the Value SetValue, then this Previous.
             if !(previous && row.factbox == FactboxStep::Typed && self.typed_since_landing(st)?) {
@@ -1273,7 +1272,7 @@ impl Session {
     /// it leaves it: OnAfterGetRecord on the row as stored, after which Rec holds the edits typed since again, which the save then
     /// writes (corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_PartFollowsTheLine `prevlog=P.AGR(X/);T.M(X/V);`, corpus:"LT NS Tests"/ListNewLine_PartHost_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue `close=P.AGR(X/);T.M(X/V);`).
     fn read_code_inserted_row_again(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let Some(stored) = self.stored_row(&rec)? else {
             return unsupported(MOVE_OFF_FACTBOX_ROW);
         };
@@ -1295,7 +1294,7 @@ impl Session {
     /// corpus:"LT NS Tests"/DrivePart, writes 'V' over the empty Value). A SetValue of the value already there is not
     /// measured.
     fn typed_since_landing(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let Some(stored) = self.stored_row(&rec)? else {
             return Ok(false);
         };
@@ -1405,7 +1404,7 @@ impl Session {
         let ir::Binding::Field(f) = control.binding else {
             return false;
         };
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let Ok(table) = self.table(&rec) else {
             return false;
         };

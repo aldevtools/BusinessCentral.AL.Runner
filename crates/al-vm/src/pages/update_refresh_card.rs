@@ -53,7 +53,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if !Self::same_key(&table.primary_key(before), &self.row_key(&rec)?) {
             return Ok(());

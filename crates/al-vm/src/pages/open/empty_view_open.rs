@@ -90,7 +90,7 @@ impl Session {
         ) else {
             return Ok(None);
         };
-        let temp_rec = self.page_rec(st).borrow().temporary && !temp_source;
+        let temp_rec = self.page_rec(st)?.borrow().temporary && !temp_source;
         // Whether the table (or the handed temporary record) holds a row outside the view. Only `Page.RunModal(0, Rec)` was
         // run over such a table (:354 RunModal0_FilteredEmpty_PkFg0, :912 RunModal0_TempRec_WithRow_FilteredEmpty); every
         // other cell ran over an empty table (`Start(false)`).
@@ -200,7 +200,7 @@ impl Session {
     /// no marks; a handed FilterGroup(-1) filter only alone and on a key field (:1749 _PkFgMinus1; `or_group.rs` dropped it
     /// before OnOpenPage). A filter in group 1 holds for every record of the table for the session (`group1_sessions.rs`).
     fn empty_view_record_measured(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize]
@@ -233,7 +233,7 @@ impl Session {
         let calls = self.calls_made;
         let twice = cell != EmptyOpen::LookupList;
         let shows_line = matches!(cell, EmptyOpen::StatementList | EmptyOpen::LookupWorksheet);
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         let blank = self.initial_fields(table);
         for pass in 0..if twice { 2 } else { 1 } {
             self.set_xrec_fields(st, blank.to_vec());
@@ -248,13 +248,13 @@ impl Session {
             Self::assume_empty_view_open();
         }
         if shows_line {
-            let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
+            let stamped = !Self::same_values(&self.page_rec(st)?.borrow().fields, &blank);
             let mut s = st.borrow_mut();
             s.split_starts_low = stamped;
             s.empty_open_line_lookup = cell == EmptyOpen::LookupWorksheet;
         } else {
             self.show_no_row_after_empty_open(st);
-            let left = self.page_rec(st).borrow().fields.to_vec();
+            let left = self.page_rec(st)?.borrow().fields.to_vec();
             let mut s = st.borrow_mut();
             s.empty_open_fields = Some(left);
             s.empty_open_silent = silent;
@@ -339,7 +339,7 @@ impl Session {
             // A Card validates again and fails again, then shows no row (:1358 `T.VNo(ORD-X..);T.VNo(ORD-X..);H(//,first=No)`).
             EmptyOpen::StatementCard if e.code == "Dialog" && !second_pass => {
                 self.hold_error(*e)?;
-                let table = self.page_rec(st).borrow().table as usize;
+                let table = self.page_rec(st)?.borrow().table as usize;
                 let blank = self.initial_fields(table);
                 self.set_xrec_fields(st, blank.to_vec());
                 match self.land_on_new_line_as(st, true)? {
@@ -356,9 +356,9 @@ impl Session {
     /// After a failed validation: the error is the last error, the Rec blank and the page shows no row.
     fn show_no_row_after_failed_validate(&mut self, st: &St, e: al_builtins::native::AlError) -> Result<(), Signal> {
         self.hold_error(e)?;
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         let blank = self.initial_fields(table);
-        self.page_rec(st).borrow_mut().fields = blank;
+        self.page_rec(st)?.borrow_mut().fields = blank;
         self.show_no_row_after_empty_open(st);
         self.populate_expressions(st)
     }
@@ -374,7 +374,7 @@ impl Session {
         let left = s.empty_open_fields.as_ref()?;
         let by_test_or_platform = matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform));
         let cancelled = s.result.as_deref() == Some("LookupCancel") && by_test_or_platform;
-        let kept = Self::empty_open_left_in(st, &self.page_rec(st));
+        let kept = Self::empty_open_left_in(st, &self.rec_of(st)?);
         if !(s.ran && cancelled && kept) {
             return None;
         }
@@ -428,8 +428,8 @@ impl Session {
             let static_lookup = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
             (static_lookup, s.lookup_page_from_table)
         };
-        let measured =
-            static_lookup && (zero && !self.page_rec(st).borrow().temporary || self.empty_open_probe_list(st));
+        let measured = static_lookup
+            && (zero && self.rec_of(st).is_some_and(|rec| !rec.borrow().temporary) || self.empty_open_probe_list(st));
         measured.then(|| self.empty_open_left_on_cancel(st, None)).flatten()
     }
 
@@ -469,6 +469,6 @@ impl Session {
         let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
         list && is("Editable", "false")
             && self.object_property(object, "SourceTableTemporary").is_none()
-            && !self.page_rec(st).borrow().temporary
+            && self.rec_of(st).is_some_and(|rec| !rec.borrow().temporary)
     }
 }

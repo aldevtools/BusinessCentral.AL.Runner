@@ -118,7 +118,7 @@ impl Session {
     /// starts (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/SeqAsc_NewWithNoMove, corpus:"PG SK Split Key Other Order"/SeqAsc_TwoNewRowsInARow, corpus:"PG SK Split Key Other Order"/SeqAsc_RunModalHandlerAddsRowThenOK in a modal handler,
     /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterFirstAndNext, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirst, corpus:"PG SK Split Key Other Order"/PkDesc_NewAfterFirstAndNext PkDesc, corpus:"PG SK Split Key Other Order"/OwnSeq_NewAfterFirst OwnSeq, corpus:"PG SK Split Key Other Order"/SeqDelayed_NewAfterFirst SeqDelayed).
     pub(in crate::pages) fn split_view_check_at_new(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
             return Ok(());
         }
@@ -248,7 +248,7 @@ impl Session {
     /// x=35000`: Seq No. 0 sorts last in descending order). `None` for any other part (`part_new_xrec` keeps the window's last
     /// row).
     pub(in crate::pages) fn split_view_last_row(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
             return Ok(None);
         }

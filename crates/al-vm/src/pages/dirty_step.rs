@@ -97,7 +97,7 @@ impl Session {
             .iter()
             .any(|c| c.kind == ir::ControlKind::Repeater);
         if var_bound && on_row && (!has_repeater || self.in_repeater(st, idx)) && self.has_source(st) {
-            let fields = self.page_rec(st).borrow().fields.clone();
+            let fields = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().rec_before_var_validate = Some(fields.into_vec());
         }
         Ok(())
@@ -120,7 +120,7 @@ impl Session {
             let s = st.borrow();
             s.open && !s.draft && s.cursor == Cursor::Row
         };
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return };
         // A Rec moved to another row (its key changed) is no edit of the row.
         let Ok(key) = self.table(&rec).map(|t| t.keys[0].clone()) else {
             return;
@@ -214,7 +214,7 @@ impl Session {
                     "SetValue on a page variable control of a new row typed before its key or on a DelayedInsert page (whether the row is inserted first is not pinned)",
                 );
             }
-        } else if Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)) {
+        } else if Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st)) {
             // A stored row of a ListPart on a Document host set to the values it holds is not saved first, as an untouched one
             // (corpus:"PG NV New Row Page Variable"/Plain_StoredRow_SameValueThenVariableWithUpdate `V-UPD 10000 | T-V 10000 2 | MOD 10000 2`,
             // the same with DelayedInsert corpus:"PG NV New Row Page Variable"/Delayed_StoredRow_SameValueThenVariableWithUpdate, AutoSplitKey corpus:"PG NV New Row Page Variable"/Split_StoredRow_SameValueThenVariableWithUpdate, both corpus:"PG NV New Row Page Variable"/DelayedSplit_StoredRow_SameValueThenVariableWithUpdate and PopulateAllFields corpus:"PG NV New Row Page Variable"/DelayedSplitPop_StoredRow_SameValueThenVariableWithUpdate).

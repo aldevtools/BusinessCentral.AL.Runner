@@ -225,7 +225,7 @@ impl Session {
     /// WHERE of CONST conditions only (corpus:"LT Y Request Page Tests"/SourceTableView_RequestPageRecord_HasTheView, the request page's `Rec` then has
     /// neither the filter nor another key). Anything else is refused.
     pub(super) fn request_source_view_pinned(&mut self, st: &St, view: &str) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let refuse = || unsupported(format!("a request page with SourceTableView = {view} (not pinned)"));
         let mut rest = view.trim();

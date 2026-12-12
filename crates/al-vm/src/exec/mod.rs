@@ -539,6 +539,8 @@ pub(crate) struct BuiltinSite {
     /// `InStream.Read` or `OutStream.Write` on a local stream variable, with at most two arguments: that local. While it
     /// holds a stream the call runs on the stream path (`Session::run_stream_builtin`), the native on the local in place.
     pub stream_local: Option<u16>,
+    /// A static `Page.Run` or `Page.RunModal`: its arguments as written (`pages::StaticRunArgs::of_site`).
+    pub static_run: Option<crate::pages::StaticRunArgs>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
 }

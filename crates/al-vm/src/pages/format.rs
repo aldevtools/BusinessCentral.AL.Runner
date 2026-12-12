@@ -46,7 +46,7 @@ impl Session {
                 && st.borrow().cursor == Cursor::Row
                 && !st.borrow().draft
             {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
                 let ran_for_it = s.agr_rows.contains(&key);
@@ -82,7 +82,7 @@ impl Session {
                         "reading a row after CurrPage.Update on a page with OnFindRecord (the row it settles on is not pinned)",
                     );
                 }
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let v = rec.borrow().fields[pos].clone();
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
@@ -193,7 +193,7 @@ impl Session {
         let ir::Binding::Field(pos) = page.controls[idx].binding else {
             return None;
         };
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.source_table(st)?;
         engine.program.objects[table]
             .table
             .as_ref()
@@ -336,7 +336,10 @@ impl Session {
                                 f.name
                             ));
                         }
-                        let rec = format_rec.clone().unwrap_or_else(|| self.page_rec(st));
+                        let rec = match format_rec.clone() {
+                            Some(rec) => rec,
+                            None => self.page_rec(st)?,
+                        };
                         field_expression = match self.call_on_record(object, routine, rec, None, Vec::new())?.0 {
                             Value::Text(t) | Value::Code(t) => Some(t.into_string()),
                             other => {
@@ -1402,7 +1405,7 @@ impl Session {
             // Zone List - Z1`, corpus:"LT Y37 Cap Tests"/LT_C313_TwoDCF two fields, corpus:"LT Y37 Cap Tests"/LT_C313_Worksheet_PageDCF_SetRange a worksheet, corpus:"LT Y37 Cap Tests"/LT_C313_FilterGroup filter group 2, corpus:"LT Y37 Cap Tests"/LT_C313_TestPageFilter TestPage.Filter,
             // corpus:"LT Y37 Cap Tests"/LT_C313_PageDCF_FilterKinds `SetFilter('%1')`). A range, a list, a wildcard, `<>` or a blank value adds nothing (corpus:"LT Y37 Cap Tests"/LT_C313_PageDCF_FilterKinds); the
             // table's DataCaptionFields and the primary key do not count on a list (corpus:"LT Y37 Cap Tests"/LT_C313_NoDCF_FilterOnPK1, corpus:"LT Y37 Cap Tests"/LT_C313_TableDCF_SetRange, corpus:"LT Y37 Cap Tests"/LT_C313_Part_LinkOnPK a list part).
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let table = self.table(&rec)?;
             let names = engine.program.objects[object]
                 .properties
@@ -1492,7 +1495,7 @@ impl Session {
         if cursor == Cursor::None {
             return Ok(base);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let names_of = |props: &[(String, String)]| -> Option<String> {
             props
@@ -1727,7 +1730,7 @@ impl Session {
             && st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
         {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             let s = st.borrow();
             let ran_for_it = s.agr_rows.contains(&key);
             let last = s.agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));

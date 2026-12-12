@@ -254,7 +254,7 @@ impl Session {
     /// (`PROBE_*`) or the reporter's repro (`REPRO_*`). `None` for any other code. Nothing may subscribe to the events of the
     /// pages, the table or the log codeunit (`page_is`, `table_is`, `callees_are`).
     pub(super) fn code_inserted_code(&self, st: &St) -> Result<Option<PinnedCode>, Signal> {
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.page_rec(st)?.borrow().table as usize;
         let part = st.borrow().parts.first().map(|(_, p)| p.borrow().object as usize);
         let page = st.borrow().object as usize;
         let engine = self.engine();
@@ -299,7 +299,9 @@ impl Session {
     /// Application's of `CODED_OUTSIDE`. Nothing may subscribe to the parts, the other tables or the codeunits; the host page and
     /// its table may have manual subscribers, which `code_inserted_coded.rs` checks.
     fn coded_set_is(&self, st: &St, set: &CodedSet) -> bool {
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let host = st.borrow().object as usize;
         let engine = self.engine();
         let program = &engine.program;

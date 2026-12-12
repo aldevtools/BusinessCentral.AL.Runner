@@ -34,7 +34,7 @@ impl Session {
                 "a page opened on a record keyed on a FlowField whose value depends on the row (the order the page shows is not pinned)",
             );
         }
-        let page_temp = self.page_rec(st).borrow().temporary;
+        let page_temp = self.page_rec(st)?.borrow().temporary;
         if !page_temp || r.borrow().temporary || self.is_list(st) {
             return Ok(());
         }
@@ -42,7 +42,7 @@ impl Session {
         let by_set_record = st.borrow().set_record.as_ref().is_some_and(|s| Rc::ptr_eq(s, r));
         match (page_type, by_set_record) {
             (Some(al_ir::PageType::Card), false) => {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let mut rec = rec.borrow_mut();
                 rec.temporary = false;
                 rec.temp_id = None;
@@ -71,8 +71,7 @@ impl Session {
         navigate
             && st.borrow().host.is_none()
             && st.borrow().set_record.is_some()
-            && self.has_source(st)
-            && self.page_rec(st).borrow().temporary
+            && self.is_temporary_source(st)
             && !self.declares(st, "onnewrecord")
             && !self.declares(st, "onaftergetcurrrecord")
     }

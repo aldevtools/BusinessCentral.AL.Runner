@@ -33,7 +33,9 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         engine.program.objects[table].table.as_ref().is_some_and(|t| {
             matches!(t.fields[pos].ty, RtType::Integer) && t.keys.first().is_some_and(|k| k.contains(&pos))
         })
@@ -182,7 +184,7 @@ impl Session {
         );
         super::controls::note_refusal(st, idx, stored.clone())?;
         if self.is_list(st) {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             st.borrow_mut().values_allowed_refused_row = Some((idx, key));
         }
         Err(error_code(

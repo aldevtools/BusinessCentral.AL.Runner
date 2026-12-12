@@ -1206,6 +1206,9 @@ impl Session {
         values: &mut [Value],
     ) -> Result<(), Signal> {
         self.note_stream_write(recv, values);
+        if site.static_run.is_some() {
+            self.static_run_args = site.static_run;
+        }
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);

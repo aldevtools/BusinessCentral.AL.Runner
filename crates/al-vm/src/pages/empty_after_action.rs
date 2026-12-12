@@ -165,7 +165,7 @@ impl Session {
         if !(on_stored_row && refused_triggers && self.is_list(st) && self.has_source(st)) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }

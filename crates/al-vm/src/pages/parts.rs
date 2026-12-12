@@ -152,7 +152,7 @@ impl Session {
             // part shows: it opens on all rows and a new line (corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec
             // G616_PartUpdateForm_VarRec `part filters=Parent Code: P1` read in the procedure, `part rows` = `P1/A,P1/B,P2/C,/,`).
             if child.borrow().instance.is_some() && self.has_source(&child) {
-                self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
+                self.page_rec(&child)?.borrow_mut().filters.retain(|f| f.group != 0);
             }
             self.open_page_as(&child, mode, None, None, true)?;
             self.note_part_opened_view(&child);
@@ -375,7 +375,7 @@ impl Session {
         let Some(src) = self.link_page(host, control).filter(|p| self.has_source(p)) else {
             return Ok(false);
         };
-        let rec = self.page_rec(&src);
+        let rec = self.page_rec(&src)?;
         for hf in hfs {
             if self.link_filter_of_host_field(&rec, hf, &RtType::Text(None))?.is_none() {
                 return Ok(true);
@@ -774,7 +774,7 @@ impl Session {
     /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
     /// read from there). Views of 2 to 4 rows are pinned; others are refused.
     fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let stale = child.borrow_mut().shows_sibling_save.take();
         if let Some(at) = &stale {
             rec.borrow_mut().fields = at.clone().into();
@@ -942,7 +942,7 @@ impl Session {
         if !self.has_source(child) {
             return Ok(false);
         }
-        let table = self.table(&self.page_rec(child))?;
+        let table = self.table(&self.page_rec(child)?)?;
         let view = view.to_ascii_lowercase();
         let mut found = false;
         for entry in &link.entries {
@@ -981,7 +981,7 @@ impl Session {
     fn part_link_relates_elsewhere(&self, st: &St, pos: usize) -> Result<bool, Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let host_table = self.table(&self.page_rec(st))?.name.to_ascii_lowercase();
+        let host_table = self.table(&self.page_rec(st)?)?.name.to_ascii_lowercase();
         let parts = st.borrow().parts.clone();
         for (i, child) in &parts {
             let Some(link) = page.controls[*i].part_link.as_ref() else {
@@ -990,7 +990,7 @@ impl Session {
             if link.provider.is_some() || !self.has_source(child) {
                 continue;
             }
-            let ti = self.page_rec(child).borrow().table as usize;
+            let ti = self.page_rec(child)?.borrow().table as usize;
             let Some(table) = engine.program.objects[ti].table.as_ref() else {
                 continue;
             };
@@ -1104,7 +1104,7 @@ impl Session {
                 "Last() or New() on an empty part of a new host other than a Document page that nothing was typed into (whether the host row is inserted is not pinned)",
             );
         }
-        let rec = self.page_rec(&host);
+        let rec = self.page_rec(&host)?;
         let table = self.table(&rec)?;
         let host_observes = !page_of(&self.engine(), &host).triggers.is_empty()
             || host.borrow().parts.len() != 1
@@ -1154,7 +1154,7 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return Ok(());
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.table(&rec)?.keys[0].contains(&pos) {
             return unsupported(
                 "a key field typed on the blank line a part's Last() ran on a view without rows, without DelayedInsert and AutoSplitKey (not pinned)",
@@ -1189,7 +1189,7 @@ impl Session {
             return Ok(());
         };
         let page = page_of(&engine, &host);
-        let now = self.page_rec(child).borrow().fields.clone();
+        let now = self.page_rec(child)?.borrow().fields.clone();
         let changed = |hf: usize| {
             hf == pos
                 || before.is_some_and(|b| {
@@ -1307,7 +1307,7 @@ impl Session {
         // The filter `SetSelectionFilter(Rec)` left on the part's own record is gone once the part refreshes with its host
         // (corpus:"LT HPSF Tests"/SelectionFilter_VisiblePart_FilterAndCount `rec-before=/3` after Next).
         if std::mem::take(&mut child.borrow_mut().selection_on_rec) {
-            self.page_rec(child)
+            self.page_rec(child)?
                 .borrow_mut()
                 .filters
                 .retain(|f| f.group == LINK_GROUP);
@@ -1316,7 +1316,7 @@ impl Session {
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            let rec = self.page_rec(child);
+            let rec = self.page_rec(child)?;
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
                 let same = {
@@ -1408,13 +1408,8 @@ impl Session {
         } else {
             "a SubPageLink to a page without a source table"
         };
-        let source = link_page.and_then(|p| {
-            self.has_source(&p).then(|| {
-                let t = self.page_rec(&p).borrow().table as usize;
-                (p, t)
-            })
-        });
-        let rec = self.page_rec(child);
+        let source = link_page.and_then(|p| self.source_table(&p).map(|t| (p, t)));
+        let rec = self.page_rec(child)?;
         let table = self.table(&rec)?;
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
@@ -1461,7 +1456,7 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else {
-                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                        self.page_rec(src_page)?.borrow().fields[*hf].clone()
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {
@@ -1487,7 +1482,7 @@ impl Session {
                         );
                     }
                     let ty = table.fields[*pf].ty.clone();
-                    let src_rec = self.page_rec(src_page);
+                    let src_rec = self.page_rec(src_page)?;
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                         fresh.push(FieldFilter {
                             typed_equal_ends: false,
@@ -1567,7 +1562,7 @@ impl Session {
             let s = st.borrow();
             !s.draft && s.cursor == Cursor::Row
         } && self.has_source(st)
-            && self.table(&self.page_rec(st))?.keys[0].contains(&pos)
+            && self.table(&self.page_rec(st)?)?.keys[0].contains(&pos)
             && st.borrow().typed_before_key;
         // A new Card row whose key is typed while two or more parts link on it: BC stores the row at once
         // (pages/parts/PagePartLinkUnsavedHost.al:178, :201, :218 `a_hosts = 1`), and then shows a blank key
@@ -1585,7 +1580,7 @@ impl Session {
             self.engine.object_facts[st.borrow().object as usize].page_type,
             Some(al_ir::PageType::Card)
         ) && self.has_source(st)
-            && self.table(&self.page_rec(st))?.keys[0].contains(&pos);
+            && self.table(&self.page_rec(st)?)?.keys[0].contains(&pos);
         // Only the shape of that file: one of the parts links a field whose TableRelation names another table than the
         // host's (its "Group Code"). A Card whose two parts both relate to the host (pages/triggers/
         // corpus:"LT New Line Stamps Filters"/PartB_OpenNewHeader_NoThenType) carries on as before.
@@ -1662,7 +1657,7 @@ impl Session {
         if !(by_part || by_first_edit) || !self.has_source(st) {
             return Ok(false);
         }
-        let in_key = self.table(&self.page_rec(st))?.keys[0].contains(&pos);
+        let in_key = self.table(&self.page_rec(st)?)?.keys[0].contains(&pos);
         // The row was stored with its blank key by a field outside the key typed first, nothing read the part before: the key typed
         // next behaves as after a part access. Only the Document page with one part and no SourceTableView is pinned
         // (corpus:"LT DL Tests"/PYB_OpenNew_NameTypedFirst_ThenKey_ThenLine:
@@ -1695,7 +1690,7 @@ impl Session {
         }
         let old = self.page_xrec_fields(st);
         if let Some(v) = old.get(pos) {
-            self.page_rec(st).borrow_mut().fields[pos] = v.clone();
+            self.page_rec(st)?.borrow_mut().fields[pos] = v.clone();
         }
         st.borrow_mut().dirty = false;
         Ok(true)
@@ -1723,7 +1718,7 @@ impl Session {
             && self.has_source(&host)
             && self.has_source(st)
         {
-            let (a, b) = (self.page_rec(&host), self.page_rec(st));
+            let (a, b) = (self.page_rec(&host)?, self.page_rec(st)?);
             if self.table(&a)?.object == self.table(&b)?.object {
                 return unsupported("a part edit on a list host over the same table (not pinned)");
             }
@@ -1740,7 +1735,7 @@ impl Session {
         {
             return Ok(());
         }
-        let (a, b) = (self.page_rec(&host), self.page_rec(st));
+        let (a, b) = (self.page_rec(&host)?, self.page_rec(st)?);
         let table = self.table(&a)?;
         if table.object != self.table(&b)?.object {
             return Ok(());
@@ -1804,13 +1799,13 @@ impl Session {
         {
             return Ok(false);
         }
-        let hrec = self.page_rec(&host);
+        let hrec = self.page_rec(&host)?;
         if hrec.borrow().temporary {
             return Ok(false);
         }
         // A part over the host's own table: `refresh_host_after_part_edit` re-reads the host once, and only once
         // (corpus:"LT AA Part List Tests"/AA_UpdatePropagation_Both line 191: loads-after-part-edit = 2).
-        if self.table(&hrec)?.object == self.table(&self.page_rec(st))?.object {
+        if self.table(&hrec)?.object == self.table(&self.page_rec(st)?)?.object {
             return Ok(false);
         }
         let Some(stored) = self.stored_row(&hrec)? else {
@@ -1825,7 +1820,7 @@ impl Session {
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
             );
         }
-        let prec = self.page_rec(st);
+        let prec = self.page_rec(st)?;
         let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         if !part_stored && !both {
             return self.new_part_row_update_without_both(st, &host, false, true);
@@ -1885,7 +1880,7 @@ impl Session {
     /// QN_Default_, :2235 QN_Card_NewPartRow_). A new row of a Card host with Both, or of a ListPlus host without it, is not pinned.
     fn part_update_host_unchanged(&mut self, st: &St, host: &St, c: usize, both: bool) -> Result<bool, Signal> {
         let o = host.borrow().object as usize;
-        let prec = self.page_rec(st);
+        let prec = self.page_rec(st)?;
         let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         let page_type = self.engine.object_facts[o].page_type.clone();
         let host_type_pinned = matches!(
@@ -1947,7 +1942,7 @@ impl Session {
     /// a window are refused. Returns the view and the part's place in it when the part stands on a later row (the caller reads the
     /// host, then calls `read_part_rows_around`), `None` on the first row.
     fn both_later_row(&mut self, st: &St) -> Result<Option<PartView>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
@@ -2026,7 +2021,7 @@ impl Session {
     /// :1162). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
@@ -2124,7 +2119,7 @@ impl Session {
         for _ in 0..3 {
             self.populate_current(st)?;
         }
-        let shown = self.page_rec(st).borrow().fields.clone();
+        let shown = self.page_rec(st)?.borrow().fields.clone();
         if let Some(w) = st.borrow_mut().window.get_mut(0) {
             w.shown = shown.into_vec();
         }
@@ -2161,7 +2156,7 @@ impl Session {
         {
             return Ok(());
         }
-        let hrec = self.page_rec(&host);
+        let hrec = self.page_rec(&host)?;
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
@@ -2219,8 +2214,8 @@ impl Session {
         if !self.has_source(child) {
             return Ok(());
         }
-        let saved = self.page_rec(child).borrow().fields.clone();
-        let table = self.page_rec(child).borrow().table;
+        let saved = self.page_rec(child)?.borrow().fields.clone();
+        let table = self.page_rec(child)?.borrow().table;
         let engine = self.engine();
         let page = page_of(&engine, host);
         let siblings: Vec<(usize, St)> = {
@@ -2233,7 +2228,7 @@ impl Session {
                 .collect()
         };
         for (i, sib) in siblings {
-            if !self.has_source(&sib) || self.page_rec(&sib).borrow().table != table {
+            if !self.has_source(&sib) || self.page_rec(&sib)?.borrow().table != table {
                 continue;
             }
             let o = sib.borrow().object as usize;
@@ -2262,7 +2257,7 @@ impl Session {
                     "a part row saved before a host SetValue while another part over the same table is not an unlinked ListPart on a stored row (its reads are not pinned)",
                 );
             }
-            let srec = self.page_rec(&sib);
+            let srec = self.page_rec(&sib)?;
             let tdef = self.table(&srec)?;
             let at = srec.borrow().fields.clone();
             let same_row = Self::same_key(&tdef.primary_key(&at), &tdef.primary_key(&saved));
@@ -2307,7 +2302,7 @@ impl Session {
                     "closing a host that saves nothing while a part shows a row another part saved (not pinned)",
                 );
             }
-            self.page_rec(&part).borrow_mut().fields = at.into();
+            self.page_rec(&part)?.borrow_mut().fields = at.into();
             self.populate_current(&part)?;
         }
         Ok(())
@@ -2372,7 +2367,7 @@ impl Session {
         }
         let used = self.ret_used;
         let writes = self.write_mark();
-        let fields = self.page_rec(host).borrow().fields.clone();
+        let fields = self.page_rec(host)?.borrow().fields.clone();
         host.borrow_mut().dirty = true;
         let r = self.save_row(host);
         self.ret_used = used;
@@ -2430,7 +2425,7 @@ impl Session {
         if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
             return Ok(());
         }
-        let hrec = self.page_rec(&host);
+        let hrec = self.page_rec(&host)?;
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
@@ -2502,7 +2497,7 @@ impl Session {
         if !shape {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let s = st.borrow();
         Ok(s.window.first().is_some_and(|w| Self::same_key(&w.key, &key)))
@@ -2568,7 +2563,7 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty || empty {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let window = st.borrow().window.clone();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
@@ -2628,7 +2623,7 @@ impl Session {
             // times), OnNewRecord seeing the xRec the part held as it
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
                 self.ret_used = true;
                 !matches!(
@@ -2690,7 +2685,7 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty || empty {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let window = st.borrow().window.clone();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
@@ -2723,7 +2718,7 @@ impl Session {
         if !self.declares(st, "onaftergetcurrrecord") {
             self.reread_held_row(st, last)?;
             self.set_xrec(st);
-            let shown = self.page_rec(st).borrow().fields.clone();
+            let shown = self.page_rec(st)?.borrow().fields.clone();
             if let Some(w) = st.borrow_mut().window.get_mut(last) {
                 w.shown = shown.into_vec();
             }
@@ -2734,7 +2729,7 @@ impl Session {
         self.reread_held_row(st, last)?;
         self.populate_current(st)?;
         self.populate_current(st)?;
-        let shown = self.page_rec(st).borrow().fields.clone();
+        let shown = self.page_rec(st)?.borrow().fields.clone();
         if let Some(w) = st.borrow_mut().window.get_mut(last) {
             w.shown = shown.into_vec();
         }

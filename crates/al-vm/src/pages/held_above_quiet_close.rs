@@ -182,7 +182,7 @@ impl Session {
         if !test_close || !self.read_nothing_since_open(st, held) || !self.measured_close_page(st)? {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         // On the top row held, and on a cursor row the client holds in no row (not measured), Close reads nothing, as before.
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
@@ -222,7 +222,7 @@ impl Session {
             let s = st.borrow();
             s.test_open_view() && s.still_as_opened() && s.parts.is_empty() && s.hidden_parts.is_empty()
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !shape || !rec.borrow().ascending {
             return Ok(false);
         }

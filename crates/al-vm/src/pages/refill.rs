@@ -19,7 +19,7 @@ impl Session {
         if !self.declares(st, "onaftergetcurrrecord") || !self.has_source(st) || st.borrow().instance.is_none() {
             return false;
         }
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let cut: Vec<_> = rec
             .borrow()
             .filters
@@ -54,7 +54,7 @@ impl Session {
         {
             return false;
         }
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         r.temporary && r.key == 0 && r.ascending && r.filters.is_empty()
     }
@@ -63,7 +63,7 @@ impl Session {
     /// mark `since` (a value of `Session::write_mark`, taken before the trigger ran), also with the values it had
     /// (a DeleteAll and an Insert of the same row: al-vm `tree_refill_by_validate` tests; `row_writes.rs`).
     pub(super) fn held_rows_changed(&mut self, st: &St, since: i64) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let held: Vec<WindowRow> = st.borrow().window.clone();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -86,7 +86,7 @@ impl Session {
 
     /// The rows of the page's view, counted on a copy of its record.
     pub(super) fn view_row_count(&mut self, st: &St) -> Result<i32, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         Ok(match self.record_op(RecordOp::Count, &probe, &mut [])? {
@@ -145,7 +145,7 @@ impl Session {
         held: &[Value],
         expanded: Vec<Vec<Value>>,
     ) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // A collapsed tree: the client reads every row of the tree as the flat page reads its view, keeps the row it stood on
         // when its key came back (else Rec's row), keeps the rows it had expanded by key, shows the parent of a kept row below the
         // top level expanded, and holds the rows the cut shows (al-runner issue 6550; corpus:"LT RM Refill Tests"
@@ -174,7 +174,7 @@ impl Session {
 
     /// `reread_after_refill_by_validate` over the rows of Rec's view.
     fn reread_view_after_refill_by_validate(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let at_key = |k: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), k));
@@ -207,7 +207,7 @@ impl Session {
     /// It shows Rec's row. Rec on a row other than the first of the view, and a row the client stood on that the table no longer
     /// has, are not pinned.
     pub(super) fn reread_after_refill_by_action(&mut self, st: &St, held: &[Value]) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
         let now = self.row_key(&rec)?;
@@ -266,7 +266,7 @@ impl Session {
         if !gone {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         if rows.is_empty() {
             return Ok(false);
@@ -355,7 +355,7 @@ impl Session {
 
     /// Whether a row the client holds is no longer in the table.
     fn held_row_gone(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let held: Vec<WindowRow> = st.borrow().window.clone();
         for w in &held {
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -415,7 +415,7 @@ impl Session {
         // Both end without the two reads of the row; Rec is put back on it unread.
         let host_update = matches!(walk, Walk::HostUpdate | Walk::PartUnsettled);
         st.borrow_mut().reread_at_close = false;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let before = self.xrec_before_move(st);
         let window_end = rows.len().min(at + Self::WINDOW);
         // A part with OnFindRecord runs it with '=>' before its first read and with '=' before its last (corpus:"PG R7099 Probe"

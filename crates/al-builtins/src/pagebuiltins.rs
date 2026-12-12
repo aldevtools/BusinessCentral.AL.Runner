@@ -11,6 +11,15 @@ macro_rules! page_methods {
         pub const REGISTRY: &[(&str, NativeFn)] = &[
             $(($id, |c, r, a| c.page(PageOp::$method, r, a))),*
         ];
+
+        /// Whether catalog overload `id` is a static `Page.Run` or `Page.RunModal` (`Page.RunModal(Page::"X", Rec)`), by the
+        /// op the registry routes it to.
+        pub fn is_static_run(id: &str) -> bool {
+            match id {
+                $($id => matches!(PageOp::$method, PageOp::PageRunStatic | PageOp::PageRunModalStatic),)*
+                _ => false,
+            }
+        }
     };
 }
 

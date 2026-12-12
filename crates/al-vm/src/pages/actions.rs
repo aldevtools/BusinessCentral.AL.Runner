@@ -195,11 +195,11 @@ impl Session {
             }
         };
         st.borrow_mut().refresh.cancel();
-        let marked_only_before = !self.has_source(st) || self.page_rec(st).borrow().marked_only;
-        let shown_before = (method == PageMethod::DrillDown && self.has_source(st))
-            .then(|| self.page_rec(st).borrow().fields.to_vec());
-        let rec_before = (method == PageMethod::AssistEdit && self.has_source(st))
-            .then(|| (self.page_rec(st).borrow().fields.to_vec(), st.borrow().dirty));
+        let marked_only_before = !self.has_source(st) || self.page_rec(st)?.borrow().marked_only;
+        let shown_before = self.rec_values_if(st, method == PageMethod::DrillDown);
+        let rec_before = self
+            .rec_values_if(st, method == PageMethod::AssistEdit)
+            .map(|fields| (fields, st.borrow().dirty));
         let linked_key = self.seed_empty_card_part_assist_edit(st, idx, method)?;
         let result = if method == PageMethod::Lookup {
             self.on_lookup_trigger(st, idx, owner, routine)
@@ -225,9 +225,10 @@ impl Session {
         // corpus:"LT P115 Lookups"/P115_AssistEdit_Trigger `after = assisted`).
         // A trigger that changed Rec gets no refresh: OnAfterGetRecord does not run (pages/assistedit-refresh/
         // corpus:"LT SN AE Tests"/AssistEdit_Card_Refresh, corpus:"LT SN AE Tests"/AssistEdit_List_Refresh `set = OnAssistEdit(Set)`, on a card and on a list).
-        let changed_by_trigger = rec_before
-            .as_ref()
-            .is_some_and(|(before, _)| !Self::same_values(before, &self.page_rec(st).borrow().fields));
+        let changed_by_trigger = rec_before.as_ref().is_some_and(|(before, _)| {
+            self.rec_of(st)
+                .is_some_and(|rec| !Self::same_values(before, &rec.borrow().fields))
+        });
         if method == PageMethod::AssistEdit
             && !changed_by_trigger
             && st.borrow().open
@@ -261,7 +262,7 @@ impl Session {
         // After the refresh a marking drilldown in the primary key leaves the row the page showed in Rec, and keeps Rec's for the
         // next call (`drilldown_marked_only_refresh`).
         if let Some(shown) = pk_shown {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let left = std::mem::replace(&mut rec.borrow_mut().fields, shown.into());
             st.borrow_mut().marked_refill_in_key = Some(left.into_vec());
         }
@@ -294,8 +295,7 @@ impl Session {
         let again_with_part = marked_only_before && with_parts && self.has_source(st);
         if !shape
             || (marked_only_before && !again_with_part)
-            || !self.has_source(st)
-            || !self.page_rec(st).borrow().marked_only
+            || !self.rec_of(st).is_some_and(|rec| rec.borrow().marked_only)
             || !self.is_list(st)
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
@@ -326,8 +326,10 @@ impl Session {
         // branch al-runtime-rs-staging-y1, corpus:"LT Y1 Clear Marked Tests"/Y1_Clear_NameKeyWithPartNoTriggers
         // `after drilldown` `4` with Rec left on row 1, then `goto 2 filtered` `false/1`; al-runner issue 6289). In the primary key
         // it is not pinned and stays as it was.
-        if update_false && !row_triggers && with_parts && self.page_rec(st).borrow().key != 0 {
-            let rec = self.page_rec(st);
+        if let Some(rec) = self
+            .rec_of(st)
+            .filter(|rec| update_false && !row_triggers && with_parts && rec.borrow().key != 0)
+        {
             let moved = shown_before.as_ref().is_some_and(|shown| {
                 self.table(&rec)
                     .is_ok_and(|t| !Self::same_key(&t.primary_key(shown), &t.primary_key(&rec.borrow().fields)))
@@ -349,7 +351,7 @@ impl Session {
         // corpus:"LT SC Marked DrillDown Tests" pins for the moves after it (below), but a field read before any move still shows the old
         // row (corpus:"LT SU Refill Key Tests"/Id_DrillDown_GoToRecord `drilldown` `1:`, Rec left on row 5): that read is refused.
         let rec_moved = shown_before.as_ref().is_some_and(|shown| {
-            let rec = self.page_rec(st);
+            let Some(rec) = self.rec_of(st) else { return false };
             self.table(&rec)
                 .is_ok_and(|t| !Self::same_key(&t.primary_key(shown), &t.primary_key(&rec.borrow().fields)))
         });
@@ -372,7 +374,7 @@ impl Session {
         // Pinned by corpus:"LT SU Refill Key Tests" TW_NameKeyWithPart_GoToRecordOfRecsRow, TW_IdKeyWithPart_GoToRecordOfRecsRow (was assumption `drilldown-marked-refill-with-part`).
         // Pinned by corpus:"LT SU Refill Key Tests" UD_NameKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_NameKeyWithPart_ActionAfterRowLostFlag, UD_IdKeyWithPart_DrillDownAgainAfterRowLostFlag, UD_IdKeyWithPart_ActionAfterRowLostFlag (was assumption `marked-again-with-part`).
         if in_its_key && let Some(shown) = shown_before {
-            let rec = self.page_rec(st);
+            let rec = self.rec_of(st)?;
             let left = std::mem::replace(&mut rec.borrow_mut().fields, shown.into());
             let mut s = st.borrow_mut();
             s.marked_refill_in_key = Some(left.into_vec());
@@ -415,7 +417,7 @@ impl Session {
         if st.borrow().shown_until_next_call.is_some() {
             if method == PageOp::TestFieldValue {
                 let shown = st.borrow().shown_until_next_call.clone().unwrap_or_default();
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let held = std::mem::replace(&mut rec.borrow_mut().fields, shown.into());
                 let r = f(self);
                 rec.borrow_mut().fields = held;
@@ -433,7 +435,7 @@ impl Session {
             // (corpus:"LT SC Marked DrillDown Tests"/BothTriggersListAndGoTo).
             let left = st.borrow_mut().marked_refill_in_key.take();
             if let Some(left) = left {
-                self.page_rec(st).borrow_mut().fields = left.into();
+                self.page_rec(st)?.borrow_mut().fields = left.into();
             }
         }
         if st.borrow().marked_refill_in_key.is_some()
@@ -488,7 +490,7 @@ impl Session {
             }
             PageOp::TestFieldValue => f(self),
             PageOp::TestPageFirst | PageOp::TestPageNext | PageOp::TestPageGoToRecord => {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 rec.borrow_mut().marked_only = false;
                 let r = f(self);
                 rec.borrow_mut().marked_only = true;
@@ -518,7 +520,7 @@ impl Session {
         if !self.has_source(st) || !self.is_list(st) {
             return Ok(r);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let due = {
             let s = st.borrow();
             s.open
@@ -736,7 +738,7 @@ impl Session {
         let related = Rc::new(RefCell::new(PageState::closed(page_object as u32)));
         self.page_instance(&related)?;
         if self.has_source(&related) {
-            let probe = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+            let probe = Rc::new(RefCell::new(self.page_rec(&related)?.borrow().clone()));
             let rows = self.record_op(RecordOp::Count, &probe, &mut [])?;
             if !matches!(rows, Value::Integer(n) if n <= 1) {
                 return unsupported(format!(
@@ -785,7 +787,7 @@ impl Session {
         // One that was pending before the action is not pinned and keeps its code.
         let pending_before = self.tx.open.deferred_insert.is_some();
         let raised_before = self.tx.deferred_raised;
-        let marked_only_before = !self.has_source(st) || self.page_rec(st).borrow().marked_only;
+        let marked_only_before = !self.has_source(st) || self.page_rec(st)?.borrow().marked_only;
         // A second marking action, with MarkedOnly already on, on a list with a part: the refresh holds the marked rows it read
         // as after the first (corpus writer UD, branch al-runtime-rs-staging-ud, pages/onopenpage-moves-rec/SuRefillKey.al:661
         // UD_NameKeyWithPart_ActionAfterRowLostFlag, :753 UD_IdKeyWithPart_ActionAfterRowLostFlag `second marking` `1`,
@@ -801,7 +803,7 @@ impl Session {
             }
             s.action_ran = true;
         }
-        let view_before = self.has_source(st).then(|| ListView::of(&self.page_rec(st).borrow()));
+        let view_before = self.rec_of(st).map(|rec| ListView::of(&rec.borrow()));
         let outer_view = std::mem::replace(
             &mut st.borrow_mut().view_before_action,
             view_before
@@ -839,7 +841,7 @@ impl Session {
             && !held
             && !marked_only_before
             && st.borrow().open
-            && self.page_rec(st).borrow().marked_only
+            && self.page_rec(st)?.borrow().marked_only
             && self.is_list(st)
             && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"))
         {
@@ -893,11 +895,11 @@ impl Session {
             && page_of(&engine, st).controls[idx].trigger("onaction").is_some()
             && self.plain_card_draft(st)?;
         if was_dirty && plain_draft && self.draft_key_changed(st)? {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             self.reset_table_globals(&rec);
             self.save_row(st)?;
         }
-        let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
+        let draft_before = self.page_fields_if(st, plain_draft && st.borrow().draft)?;
         st.borrow_mut().refresh.cancel();
         // An edit the client sends before the action (a control SetValue left the page dirty) is
         // saved, and the saved row is read again: OnAfterGetRecord of the base runs before the
@@ -1000,7 +1002,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         if reads_rows {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             if self.stored_row(&rec)?.is_some() {
                 // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
                 // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
@@ -1119,8 +1121,7 @@ impl Session {
                 other => other,
             };
         } else if let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") {
-            let before = (self.has_source(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
-                .then(|| self.page_rec(st).borrow().fields.to_vec());
+            let before = self.rec_values_if(st, st.borrow().cursor == Cursor::Row && !st.borrow().draft);
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
             let (stored_before, writes_before) = (!st.borrow().never_stored, self.write_mark().0);
@@ -1191,8 +1192,8 @@ impl Session {
             // A temporary Worksheet whose action left Rec on another row (a refill: RmTempRefill.al:323-:420) is read again from the
             // row the client stood on and Rec's row (`reread_after_refill_by_action`), with or without CurrPage.Update.
             if let Some(before) = &before {
-                let held = self.table(&self.page_rec(st))?.primary_key(before);
-                let now = self.row_key(&self.page_rec(st))?;
+                let held = self.table(&self.page_rec(st)?)?.primary_key(before);
+                let now = self.row_key(&self.page_rec(st)?)?;
                 if !Self::same_key(&held, &now) && self.temp_refill_shape(st) {
                     st.borrow_mut().refresh.cancel();
                     self.reread_after_refill_by_action(st, &held)?;
@@ -1200,7 +1201,7 @@ impl Session {
                 }
             }
             if let Some(held) = &held_before {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 if st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.stored_row(&rec)?.is_some() {
                     let key = self.row_key(&rec)?;
                     let tree_shows = self.tree_indentation(st).is_some()
@@ -1230,7 +1231,7 @@ impl Session {
             // Card_NewDraft_KeySetByActionThenClose). An action that changes nothing leaves it as it is (corpus:"LT P165 Page Globals"/QG_NewDraft_NoKey_BumpAction_ThenClose
             // QG_NewDraft_NoKey_BumpAction_ThenClose). One that changes other fields of it and not the key is not pinned.
             if let Some(before) = draft_before.filter(|_| st.borrow().draft && st.borrow().open) {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 if self.stored_row(&rec)?.is_none() && !Self::same_values(&rec.borrow().fields, &before) {
                     if !self.draft_key_changed(st)? {
                         return unsupported(
@@ -1251,7 +1252,7 @@ impl Session {
             // another page keeps the refusal below.
             let moved_other = match &before {
                 Some(before) if st.borrow().cursor == Cursor::Row && !st.borrow().draft && st.borrow().open => {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     let table = self.table(&rec)?;
                     !Self::same_key(&table.primary_key(&rec.borrow().fields), &table.primary_key(before))
                 }
@@ -1270,7 +1271,7 @@ impl Session {
             // Rec left by CurrPage.Update(false) on a key no row has (page 5510 Post): see `rec_moved_other` below.
             let moved_to_unstored_by_update_false =
                 moved_pinned && st.borrow().refresh.asked() && st.borrow().refresh.update_false() && {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     self.stored_row(&rec)?.is_none()
                 };
             // What the action left in Rec is saved when the client leaves the row (corpus
@@ -1278,7 +1279,7 @@ impl Session {
             if let Some(before) = before
                 .filter(|_| st.borrow().cursor == Cursor::Row && !st.borrow().draft && !st.borrow().refresh.asked())
             {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 // A change the action saved itself (`Rec.Modify()` in the action) is not saved again: the
                 // page runs no OnModify for it (corpus:"W2 Glob Tests"/Modify_ActionCallsModifyItself).
                 let stored_now = self.stored_row(&rec)?;
@@ -1322,7 +1323,7 @@ impl Session {
                 }
             }
             let settle = stored_before || self.is_list(st) || {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 self.stored_row(&rec)?.is_some()
             };
             if settle {
@@ -1436,7 +1437,7 @@ impl Session {
                 self.populate_current(st)?;
             } else if reads_rows && !st.borrow().open && !self.is_list(st) && !self.declares(st, "onaftergetcurrrecord")
             {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 if self.reads_row_after_close(st, &rec)? {
                     self.populate_current(st)?;
                 }
@@ -1587,7 +1588,7 @@ impl Session {
             return Ok(false);
         }
         let ends = |s: &mut Self, op: RecordOp| -> Result<Option<Vec<Value>>, Signal> {
-            let rec = s.page_rec(st);
+            let rec = s.page_rec(st)?;
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             s.ret_used = true;
             Ok(match s.record_op(op, &probe, &mut [])? {
@@ -1597,7 +1598,7 @@ impl Session {
         };
         let first = ends(self, RecordOp::FindFirst)?;
         let last = ends(self, RecordOp::FindLast)?;
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let is = |end: &Option<Vec<Value>>| {
             anchor
                 .as_ref()
@@ -1613,7 +1614,7 @@ impl Session {
         match (by_update, update_false) {
             (true, true) if !on_first => {
                 drop_draft(st, None);
-                self.page_rec(st).borrow_mut().fields = anchor.into();
+                self.page_rec(st)?.borrow_mut().fields = anchor.into();
                 self.page_first_row_from(st, "=", true)?;
                 return Ok(true);
             }
@@ -1699,7 +1700,7 @@ impl Session {
             return Ok(false);
         }
         let n = self.view_row_count(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         // Before the refresh flags are reset below: whether the action did what the one-row pin's action did.
         let report_insert = tally.is_some_and(|t| t.is_one_report_insert(table)) && !st.borrow().refresh.asked();
@@ -1863,7 +1864,7 @@ impl Session {
 
     /// Whether the primary key of the page's new row differs from a new record's.
     fn draft_key_changed(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let fresh = self.initial_fields(table.object as usize);
         let now = rec.borrow().fields.clone();
@@ -1898,7 +1899,7 @@ impl Session {
         let Some((filters, key, adhoc, ascending)) = st.borrow().view_before_action.clone() else {
             return false;
         };
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let same_filters = filters.len() == r.filters.len()
             && filters.iter().zip(&r.filters).all(|(a, b)| {
@@ -1936,7 +1937,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let now = ListView::of(&rec.borrow());
         let same_filters = self.same_filters(&before, &now);
         // A key change applies at once (corpus:"LT Y5 GK2 Tests"/Y5_GoToKeyAfterAction_SetCurrentKeyOnly on branch al-runtime-rs-staging-y5b), and
@@ -2012,7 +2013,7 @@ impl Session {
         if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }
@@ -2091,7 +2092,7 @@ impl Session {
         if !self.declares(st, "onaftergetrecord") || !self.declares(st, "onaftergetcurrrecord") {
             return self.empty_new_line_without_get_record(st, &start, without_curr, without_parts);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let now = rec.borrow().filters.clone();
         let same = start.filters.len() == now.len()
             && start.filters.iter().zip(&now).all(|(a, b)| {
@@ -2237,7 +2238,7 @@ impl Session {
             self.save_row(st)?;
             self.set_xrec(st);
             // The next OnAfterGetCurrRecord sees the saved row as xRec (corpus:"LT PnG Refresh"/QL_RecAssign_OwnRowChanged_ThenClose `P.AGCR(A,own changed x=A,own changed)`).
-            let saved = self.page_rec(st).borrow().fields.clone();
+            let saved = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().agcr_xrec = Some(saved.into_vec());
         }
         // An action left another row in Rec: that first read sees Rec as the action left it, the rows after it are read from the
@@ -2463,7 +2464,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }
@@ -2596,7 +2597,7 @@ impl Session {
             s.read_up_from_last = ReadUpFromLast::Off;
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() || (by_update && self.refresh_temp_ws_preloaded(st)?) {
             return Ok(());
         }
@@ -2688,7 +2689,7 @@ impl Session {
         if !after_validate {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UpdateRefreshListOnFindRecord);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let view_left = st.borrow_mut().refresh.take_view_left();
         let with_current = self.declares(st, "onaftergetcurrrecord");
         if view_left {
@@ -2830,7 +2831,7 @@ impl Session {
         if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let mut key = table.primary_key(&shown);
         let shape = self.declares(st, "onaftergetrecord")
@@ -2880,7 +2881,7 @@ impl Session {
             // A second action on the blank Rec runs OnNewRecord and OnAfterGetCurrRecord once more and reads no row
             // (corpus:"LT RM Ws Gone Row Tests"/RM_Ws_OpenEdit_DeleteAllUpdate_Twice `N:0;C:0;`, an action
             // that leaves the table empty). One that leaves rows in the view is not pinned.
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let probe = Rc::new(RefCell::new(rec.borrow().clone()));
             self.ret_used = true;
             if matches!(
@@ -2901,7 +2902,7 @@ impl Session {
         if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_some() {
             return Ok(());
         }
@@ -3288,7 +3289,7 @@ impl Session {
         if !st.borrow().open || st.borrow().cursor != Cursor::None {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         let pk = table.primary_key(&rec.borrow().fields);

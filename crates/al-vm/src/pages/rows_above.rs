@@ -26,7 +26,7 @@ impl Session {
         if st.borrow().host.is_some() && !st.borrow().part_on_host_row {
             return unsupported("the open read of a part on the row its OnOpenPage left Rec on (not pinned)");
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if st.borrow().lookup_left.next_plain() {
             // The first row of the window once more, with no function control (Y26_ThreeLinkPlain_LookupRefresh `next log`).
             self.page_trigger_skipping_fn(st)?;

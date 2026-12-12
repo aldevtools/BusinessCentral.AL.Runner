@@ -1,4 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
+use super::sourceless_list_call::{HandedRecord, RunMethod, StaticRunCall};
 use super::*;
 use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
@@ -100,6 +101,7 @@ impl Session {
             }
             None if method == PageOp::PageRunStatic || method == PageOp::PageRunModalStatic => {
                 let used = self.ret_used;
+                let declared = self.static_run_args.take();
                 // The run names its page by id and hands a record (`PageRunCall::of_static`).
                 let (by_id, record_arg) = (
                     matches!(args.first(), Some(Value::Integer(_))),
@@ -249,13 +251,22 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                // The call as its site declares it and as it runs, for the cells of `sourceless_list_call.rs`.
+                st.borrow_mut().static_call = declared.map(|args| StaticRunCall {
+                    args,
+                    method: if modal { RunMethod::RunModal } else { RunMethod::Run },
+                    result_used: used,
+                    id_zero: n == 0,
+                    record: HandedRecord::of(record.as_ref()),
+                    install: self.install_run_without_client(),
+                });
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
-                    if self.page_rec(&st).borrow().table != r.borrow().table {
-                        return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                    if self.page_rec(&st)?.borrow().table != r.borrow().table {
+                        return Err(table_id_mismatch());
                     }
                     if let Some(Value::Integer(no)) = args.get(2) {
                         let table = self.table(r)?;
@@ -270,6 +281,7 @@ impl Session {
                         }
                     }
                 }
+                self.sourceless_list_record_check(&st)?;
                 // `--dev-endpoint-ui` (al-runner issue 3697): the measured shape gets the dev endpoint's answer.
                 if let Some(v) =
                     self.dev_endpoint_page_run(&st, method == PageOp::PageRunModalStatic, record.is_some() || field)
@@ -528,7 +540,7 @@ impl Session {
                 PageMethod::Close
                     if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
                 {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     if self.stored_row(&rec)?.is_some() {
                         self.populate_current(st)?;
                     }
@@ -701,7 +713,7 @@ impl Session {
                 self.set_xrec_fields(st, seen);
             }
             self.save_record_now(st, method)?;
-            let stored = self.page_rec(st).borrow().fields.clone();
+            let stored = self.page_rec(st)?.borrow().fields.clone();
             self.set_xrec_fields(st, xrec);
             self.validate_step_saved(st, &stored);
             st.borrow_mut().xrec_after_validate = Some(stored.into_vec());
@@ -802,7 +814,7 @@ impl Session {
                 self.require_open(st)?;
                 // On a tree, whether the row was expanded with Expand(true) (corpus:"LT AH Tree Tests"/Walk).
                 if self.has_source(st) && self.tree_indentation(st).is_some() && st.borrow().cursor == Cursor::Row {
-                    let key = self.row_key(&self.page_rec(st))?;
+                    let key = self.row_key(&self.page_rec(st)?)?;
                     return Ok(Value::Boolean(
                         st.borrow().expanded.iter().any(|k| Self::same_key(k, &key)),
                     ));
@@ -1036,7 +1048,7 @@ impl Session {
                     // Inside a Page-typed modal handler the page holds the record already
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
-                        let rec = self.page_rec(st);
+                        let rec = self.page_rec(st)?;
                         rec.borrow_mut().fields = r.borrow().fields.clone();
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
@@ -1243,14 +1255,14 @@ impl Session {
                 self.restore_shown_row_on_close(st)?;
                 let a = self.close_action(st, "Close");
                 let restored = st.borrow().close_restored_row;
-                let fields = restored.then(|| self.page_rec(st).borrow().fields.clone());
+                let fields = self.rec_values_if(st, restored);
                 let r = self.close_by_page_code(st, &a)?;
                 self.note_code_close_veto(st, &a)?;
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
                 // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
                 if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
-                    st.borrow_mut().selection = Some(fields.into_vec());
+                    st.borrow_mut().selection = Some(fields);
                 }
                 Ok(r)
             }
@@ -1402,7 +1414,7 @@ impl Session {
                 return Ok(());
             }
             if st.borrow().draft && !st.borrow().draft_stored && {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 self.stored_row(&rec)?.is_some()
             } {
                 let mut s = st.borrow_mut();
@@ -1420,7 +1432,7 @@ impl Session {
                 let s = st.borrow();
                 s.cursor == Cursor::NewLine && s.draft
             } && self.new_row_part_pinned(st)
-                && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+                && !Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st));
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }

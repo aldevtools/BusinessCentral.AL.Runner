@@ -30,7 +30,7 @@ impl Session {
         };
         let in_key = self.still_reads_once_more(st);
         let before = self.xrec_before_move(st);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         rec.borrow_mut().fields = left.into();
         let outside = self.marked_refill_outside(st, &rec)?;
         let left_key = self.row_key(&rec)?;

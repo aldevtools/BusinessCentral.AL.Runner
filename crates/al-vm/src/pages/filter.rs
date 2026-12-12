@@ -18,7 +18,7 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         match method {
             // The first filter on the field across the filter groups, in the order they were
@@ -313,7 +313,7 @@ impl Session {
                 // so it is outside the List-host cells and a read of a field the filters name is refused.
                 self.empty_part_rec(st)?;
             } else {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;

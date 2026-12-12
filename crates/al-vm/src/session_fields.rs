@@ -230,6 +230,9 @@ macro_rules! session_fields {
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 ret_used,
+                // Set by each static Page.Run or Page.RunModal call site before the run that takes it (`exec/run.rs`
+                // `builtin_prologue`, `pages/pageops.rs`).
+                static_run_args,
                 exited_with_value,
                 constants,
                 initial_cache,

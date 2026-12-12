@@ -417,7 +417,7 @@ impl Session {
         if !candidate || !self.has_source(st) {
             return Ok(None);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let stay = if matches!(name, PageMethod::First | PageMethod::Last) {
             Some(self.stay_before(st, &key)?)
         } else {
@@ -434,7 +434,7 @@ impl Session {
         before: Option<&'a RowBefore>,
     ) -> Result<Option<&'a RowBefore>, Signal> {
         let stayed = match before {
-            Some(b) if Self::same_key(&self.row_key(&self.page_rec(st))?, &b.key) => Some(b),
+            Some(b) if Self::same_key(&self.row_key(&self.page_rec(st)?)?, &b.key) => Some(b),
             _ => None,
         };
         if before.is_some_and(|b| b.stay.is_some()) {
@@ -459,7 +459,7 @@ impl Session {
         Ok(StayBefore {
             change,
             on_new,
-            links: self.link_values(st),
+            links: self.link_values(st)?,
             after_stay: st.borrow().first_last_stay,
         })
     }
@@ -468,7 +468,7 @@ impl Session {
     /// the parts' links read: the change reached neither. A key retyped to one that is not stored refuses in the save first
     /// (`draft.rs`); one retyped to the key of the stored row First lands on stays and is not served here.
     fn change_outside_key_and_links(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let read = Rc::new(RefCell::new(rec.borrow().clone()));
         read.borrow_mut().fields = self.page_xrec_fields(st).into();
         if !Self::same_key(&self.row_key(&read)?, key) {
@@ -479,7 +479,7 @@ impl Session {
         };
         Ok(Self::same_values(
             &self.link_values_of(st, &stored),
-            &self.link_values(st),
+            &self.link_values(st)?,
         ))
     }
 
@@ -574,7 +574,7 @@ impl Session {
             return Ok(None);
         }
         let held = {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key))
         };
         let answer = match (answer, held) {
@@ -602,7 +602,7 @@ impl Session {
     /// First (`name`) or Last of `st` lands on the row it stands on: the first or the last row of its view has its key. A host
     /// that finds its own rows is left to its move.
     fn lands_on_its_row(&mut self, st: &St, name: PageMethod) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         let find = if name == PageMethod::First {
@@ -729,7 +729,11 @@ impl Session {
         // The probe's host triggers change no value a link reads and ask for no refresh; a stay whose triggers did is not
         // measured. Host code that refreshes a part leaves it waiting for its refresh, caught above (neighbor
         // HostUpdatesPart_FirstStays).
-        if !Self::same_values(&self.link_values(st), &before.links) || st.borrow().refresh.asked() {
+        if !self
+            .link_values(st)
+            .is_ok_and(|now| Self::same_values(&now, &before.links))
+            || st.borrow().refresh.asked()
+        {
             return true;
         }
         let engine = self.engine();
@@ -755,7 +759,7 @@ impl Session {
         if on_new_row(&c.borrow()) {
             return Ok(self.page_view_has_rows(c));
         }
-        let key = self.row_key(&self.page_rec(c))?;
+        let key = self.row_key(&self.page_rec(c)?)?;
         let s = c.borrow();
         let on_first = s.window_from_start
             && s.cursor == Cursor::Row
@@ -876,9 +880,9 @@ impl Session {
     }
 
     /// The host values the `field(...)` entries of the parts' links read, in control order (provider links read no host value).
-    fn link_values(&self, st: &St) -> Vec<Value> {
-        let fields = self.page_rec(st).borrow().fields.to_vec();
-        self.link_values_of(st, &fields)
+    fn link_values(&self, st: &St) -> Result<Vec<Value>, Signal> {
+        let fields = self.page_rec(st)?.borrow().fields.to_vec();
+        Ok(self.link_values_of(st, &fields))
     }
 
     /// `link_values` read from the host row `fields`.

@@ -239,7 +239,7 @@ impl Session {
         if !self.nav_find(part, "=>")? && !self.nav_find(part, "=><")? {
             // Neither finds a row: the part shows none, and its host's close reads nothing
             // (`RunModal_FindFindsNothing_PartShowsNoRow` `||U(V/10):10;R30;F(=>)=N:30;F(=><)=N:30;`, `after` empty).
-            let rec = self.page_rec(part);
+            let rec = self.page_rec(part)?;
             let fresh = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = fresh;
             let mut p = part.borrow_mut();
@@ -277,7 +277,7 @@ impl Session {
             if std::mem::take(&mut part.borrow_mut().host_refill) != HostRefill::Done {
                 continue;
             }
-            let stands_on = self.row_key(&self.page_rec(&part))?;
+            let stands_on = self.row_key(&self.page_rec(&part)?)?;
             if part
                 .borrow()
                 .agr_row

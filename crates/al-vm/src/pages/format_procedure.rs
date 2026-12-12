@@ -44,7 +44,9 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return Vec::new();
+        };
         let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Vec::new();
         };
@@ -81,19 +83,19 @@ impl Session {
                 return Ok(());
             };
             st.borrow_mut().format_procedure_step = FormatProcedureStep::None;
-            let table = self.page_rec(st).borrow().table;
+            let table = self.page_rec(st)?.borrow().table;
             let Value::Record(blank) = self.default_value(&RtType::Record(table, false)) else {
                 return unsupported("an empty record of the page's source table");
             };
             self.run_format_procedure(st, control, blank)?;
-            let row = self.page_rec(st);
+            let row = self.page_rec(st)?;
             self.run_format_procedure(st, control, row)?;
             st.borrow_mut().format_procedure_step = FormatProcedureStep::Opened;
             return Ok(());
         }
         if goto && step == FormatProcedureStep::Opened && self.on_the_one_row(st)? {
             let control = self.format_procedure_control(st, &controls)?;
-            let row = self.page_rec(st);
+            let row = self.page_rec(st)?;
             self.run_format_procedure(st, control, row)?;
             st.borrow_mut().format_procedure_step = FormatProcedureStep::Landed;
             return Ok(());
@@ -202,7 +204,7 @@ impl Session {
     /// procedure is the probe's: it hands its parameter to a procedure of a codeunit local and returns what that gives (:34-39).
     fn format_procedure_table_pinned(&self, st: &St, idx: usize) -> Option<ProcedureControl> {
         let engine = self.engine();
-        let table = self.page_rec(st).borrow().table as usize;
+        let table = self.source_table(st)?;
         let objects = &engine.program.objects;
         let t = objects[table].table.as_ref()?;
         let table_ok = matches!(&objects[table].properties[..], [(k, _)] if k.eq_ignore_ascii_case("DataClassification"))
@@ -374,7 +376,7 @@ impl Session {
         let changed = {
             let s = st.borrow();
             s.cursor == Cursor::Row && s.dirty && !s.draft
-        } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        } && !Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st));
         if !changed {
             return unsupported(
                 "TestPage.Close after a SetValue that changes no value on a page whose open ran an AutoFormatExpression procedure \
@@ -393,7 +395,7 @@ impl Session {
         if saved {
             let controls = self.format_procedure_controls(st);
             let control = self.format_procedure_control(st, &controls)?;
-            let row = self.page_rec(st);
+            let row = self.page_rec(st)?;
             self.run_format_procedure(st, control, row)?;
         }
         let mut s = st.borrow_mut();

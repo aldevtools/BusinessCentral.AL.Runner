@@ -37,7 +37,7 @@ impl Session {
                 st.borrow_mut().lookup_setting_value = false;
                 let binding = page_of(&self.engine(), st).controls[idx].binding.clone();
                 if let ir::Binding::Field(pos) = binding {
-                    let rec = self.page_rec(st);
+                    let rec = self.page_rec(st)?;
                     let is_code = matches!(rec.borrow().fields[pos], Value::Code(_));
                     if is_code && owner.is_some() && r.is_ok() {
                         rec.borrow_mut().fields[pos] = Value::Code(t.clone());
@@ -54,7 +54,7 @@ impl Session {
 
     /// The table field's OnLookup that `TestPage.<control>.Lookup()` starts on the page's record.
     pub(super) fn field_on_lookup(&mut self, st: &St, object: usize, routine: usize) -> Result<Value, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         st.borrow_mut().refresh.cancel();
         let called = self.call_on_record(object, routine, rec, None, Vec::new());
         if let Some(done) = self.lookup_error_outcome(called.map(|_| Value::Null)) {

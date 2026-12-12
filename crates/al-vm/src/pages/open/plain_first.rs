@@ -23,7 +23,7 @@ impl Session {
         if !shape {
             return Ok(false);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let first = st.borrow().window.first().map(|w| w.key.clone());
         Ok(first.is_some_and(|f| Self::same_key(&f, &key)))
     }

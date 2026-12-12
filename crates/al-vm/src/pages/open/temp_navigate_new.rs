@@ -28,7 +28,7 @@ impl Session {
         if !opened {
             return Ok(None);
         }
-        let temporary = self.page_rec(st).borrow().temporary;
+        let temporary = self.page_rec(st)?.borrow().temporary;
         let page_type = self.engine().object_facts[st.borrow().object as usize]
             .page_type
             .clone();
@@ -46,7 +46,7 @@ impl Session {
     /// 1, 3, 2; FindFirst; Get(2); a descending view. OpenNewRowDbSource.al: a database table with a row stored before or
     /// after the inserted one).
     fn rec_on_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().filters.is_empty() || rec.borrow().marked_only {
             return Ok(false);
         }
@@ -61,7 +61,7 @@ impl Session {
     fn open_new_measured_page(&mut self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?.object as usize;
         Ok(!engine.events.any_subscriber_of(object)
             && !engine.events.any_subscriber_of(table)
@@ -110,7 +110,7 @@ impl Session {
         if !page_ok {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().temporary || !rec.borrow().filters.is_empty() || rec.borrow().marked_only {
             return Ok(false);
         }
@@ -170,7 +170,7 @@ impl Session {
         Ok(opened
             && page_type == Some(al_ir::PageType::Card)
             && self.ui_state.page_handler_depth == 0
-            && self.page_rec(st).borrow().temporary
+            && self.page_rec(st)?.borrow().temporary
             && self.open_new_measured_page(st)?)
     }
 

@@ -41,17 +41,21 @@ impl Session {
     ) -> Result<T, Signal> {
         let engine = self.engine();
         let page = st.borrow().object as usize;
-        let entry = self.page_xrec_record(st).map(|xrec| ModifyRecordXRec {
-            rec: Rc::as_ptr(&self.page_rec(st)) as usize,
-            page,
-            trigger: page_of(&engine, st)
-                .triggers
-                .iter()
-                .find(|(n, _)| n == "onmodifyrecord")
-                .map(|(_, r)| *r),
-            list_plus: matches!(engine.object_facts[page].page_type, Some(al_ir::PageType::ListPlus)),
-            xrec,
-        });
+        // `page_xrec_record` is `None` for a page without a source table, so a `Rec` is there when `xrec` is.
+        let entry = self
+            .page_xrec_record(st)
+            .zip(self.rec_of(st))
+            .map(|(xrec, rec)| ModifyRecordXRec {
+                rec: Rc::as_ptr(&rec) as usize,
+                page,
+                trigger: page_of(&engine, st)
+                    .triggers
+                    .iter()
+                    .find(|(n, _)| n == "onmodifyrecord")
+                    .map(|(_, r)| *r),
+                list_plus: matches!(engine.object_facts[page].page_type, Some(al_ir::PageType::ListPlus)),
+                xrec,
+            });
         let Some(entry) = entry else {
             return f(self);
         };

@@ -66,7 +66,7 @@ impl Session {
     /// falls back to its filter) and corpus:"TPG Standard Empty Pages"/BankReconciliation_OpenView_ExposesCaption (page 380's AutoFormatExpression reads it) pass
     /// through it on BC.
     pub(super) fn empty_part_rec(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table_no = rec.borrow().table as usize;
         let fresh = self.initial_fields(table_no);
         rec.borrow_mut().fields = fresh;
@@ -151,7 +151,7 @@ impl Session {
             if let Some(l) = st.borrow_mut().empty_list_landing.as_mut() {
                 l.reading = false;
             }
-            unknown_filtered_fields(&self.page_rec(st), OUTSIDE_READ);
+            unknown_filtered_fields(&self.page_rec(st)?, OUTSIDE_READ);
         }
         r
     }
@@ -179,7 +179,7 @@ impl Session {
     /// The fields the filters of part `st` name hold what a part that shows no row holds on Rec in the measured shape: the
     /// table's blank value, then the single values of the link (`stamp_from_filters`; see the module).
     fn link_values_on_rec(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table_no = rec.borrow().table as usize;
         let fresh = self.initial_fields(table_no);
         {
@@ -196,7 +196,7 @@ impl Session {
     /// fields its filters name are unknown again, as outside every measured read.
     fn trigger_cell_curr_record(&mut self, st: &St) -> Result<(), Signal> {
         let r = self.link_values_on_rec(st).and_then(|()| self.curr_record_trigger(st));
-        unknown_filtered_fields(&self.page_rec(st), OUTSIDE_READ);
+        unknown_filtered_fields(&self.page_rec(st)?, OUTSIDE_READ);
         r
     }
 
@@ -210,7 +210,9 @@ impl Session {
     /// over. Inside a measured read (`reading_empty_list_rec`) the values leave Rec with it.
     pub(super) fn end_empty_list_landing(&mut self, st: &St) {
         if st.borrow_mut().empty_list_landing.take().is_some_and(|l| l.reading) {
-            unknown_filtered_fields(&self.page_rec(st), OUTSIDE_READ);
+            if let Some(rec) = self.rec_of(st) {
+                unknown_filtered_fields(&rec, OUTSIDE_READ);
+            }
         }
     }
 
@@ -294,7 +296,7 @@ impl Session {
                 .is_some_and(|v| is_true(&v));
         let own_view_or_new =
             own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent");
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let key_link_only = rec
             .borrow()

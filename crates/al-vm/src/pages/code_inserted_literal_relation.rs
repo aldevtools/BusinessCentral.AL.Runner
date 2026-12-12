@@ -440,7 +440,7 @@ impl Session {
         if self.has_bound_subscriber(object) || !(self.is_list_page(st) && self.no_save_trigger(st)) {
             return Ok(false);
         }
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let engine = self.engine();
         let page = page_of(&engine, st);
         if !(Self::literal_relation_page(&engine, st, &table) && page.extensions.is_empty()) {
@@ -503,7 +503,7 @@ impl Session {
             if properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("Caption")) {
                 changes.push(Change::PartCaption(i));
             }
-            let part_table = self.table(&self.page_rec(part))?;
+            let part_table = self.table(&self.page_rec(part)?)?;
             if page.controls[*idx].prop("applicationarea").is_none()
                 || !part_controls_as_base(&engine, part_object, &part_table, i)
             {

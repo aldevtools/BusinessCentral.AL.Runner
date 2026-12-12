@@ -116,7 +116,7 @@ impl Session {
         let cursor = st.borrow().cursor;
         match cursor {
             Cursor::Row => {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 Ok(self.stored_row(&rec)?.is_some().then_some(true))
             }
             Cursor::None => Ok(Some(false)),
@@ -244,7 +244,7 @@ impl Session {
         without_parts: bool,
         read_row_again: bool,
     ) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         st.borrow_mut().window_from_start = true;
         let key = self.row_key(&rec)?;
         self.read_list_again_from_row_as(st, &rec, &key, false)?;
@@ -277,7 +277,7 @@ impl Session {
             let s = st.borrow();
             s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && s.host.is_none()
         };
-        if !shape || self.stored_row(&self.page_rec(st))?.is_none() {
+        if !shape || self.stored_row(&self.page_rec(st)?)?.is_none() {
             return Ok(false);
         }
         let cell = self.found_row_cell(st, call)?;
@@ -424,7 +424,7 @@ impl Session {
             Some(al_ir::PageType::List) => false,
             _ => return Ok(false),
         };
-        let page_ok = self.found_row_code_is(st, worksheet) && !self.page_rec(st).borrow().temporary;
+        let page_ok = self.found_row_code_is(st, worksheet) && !self.page_rec(st)?.borrow().temporary;
         let (opened, onvalidate) = {
             let s = st.borrow();
             let opened = s.test_open_edit() && s.parts.is_empty() && s.hidden_parts.is_empty();
@@ -517,7 +517,7 @@ impl Session {
             return Ok(false);
         }
         let (_, stamps) = self.filter_stamps(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let changes = stamps
             .iter()
             .any(|(pos, v)| !ops::compare(&rec.borrow().fields[*pos], v).is_ok_and(|o| o.is_eq()));
@@ -585,7 +585,7 @@ impl Session {
             let s = st.borrow();
             s.test_open_edit() && s.parts.is_empty() && s.hidden_parts.is_empty()
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let Some(onvalidate) = &start.ran else {
             return Ok(false);
         };
@@ -746,7 +746,9 @@ impl Session {
     fn found_row_code_is(&self, st: &St, worksheet: bool) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let mut want = vec![if worksheet {
             "PageType = Worksheet"
         } else {
@@ -764,7 +766,7 @@ impl Session {
     /// the primary key's ascending order, not limited to marked rows. Rec holds that row as stored, or (`touch`) differs from it
     /// in one Text field outside the primary key.
     fn found_row_first_of_view(&mut self, st: &St, touch: bool) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let view_ok = {
             let r = rec.borrow();

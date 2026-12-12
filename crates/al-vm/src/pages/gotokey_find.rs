@@ -65,7 +65,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let cur = self.row_key(&rec)?;
         let on_first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
         if Self::same_key(&cur, want) && !on_first {
@@ -135,7 +135,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         for i in Self::WINDOW - 2..Self::WINDOW {
             let stored = st.borrow().window[i].stored.clone();
             rec.borrow_mut().fields = stored.into();
@@ -213,7 +213,7 @@ impl Session {
         if !shape || !self.is_list(st) || !triggers.iter().all(|t| self.declares(st, t)) {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let cur = self.row_key(&rec)?;
         let Some(origin) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &cur)) else {
             return Ok(None);
@@ -271,7 +271,7 @@ impl Session {
         {
             return Ok(past);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let s = st.borrow();
         let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
         Ok(!at.is_some_and(|at| at + 2 < s.window.len()))

@@ -543,7 +543,7 @@ impl Session {
         if !host_ok || !part_ok {
             return Ok(false);
         }
-        let rec = self.page_rec(part);
+        let rec = self.page_rec(part)?;
         let table = self.table(&rec)?;
         let table_object = table.object as usize;
         let table_ok = engine.program.objects[table_object]
@@ -644,7 +644,7 @@ impl Session {
         if !self.page_own_code_is(st, pin) {
             return Ok(false);
         }
-        let table = self.table(&self.page_rec(st))?.object as usize;
+        let table = self.table(&self.page_rec(st)?)?.object as usize;
         Ok(self.table_code_is(table, pin.table_triggers))
     }
 
@@ -787,7 +787,7 @@ impl Session {
     /// Whether Rec is in the plain view of a pinned page: `key` (a position in the table's key list), ascending, no filter in
     /// any group, no marks.
     pub(super) fn rec_view_is(&self, st: &St, key: usize) -> bool {
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         r.key == key
             && r.adhoc.is_none()
@@ -821,7 +821,7 @@ impl Session {
             .part_link
             .as_ref()
             .map_or(0, |l| l.entries.len());
-        let table = self.table(&self.page_rec(part))?;
+        let table = self.table(&self.page_rec(part)?)?;
         let key = &table.keys[0];
         Ok(key.len() == linked + 1
             && key

@@ -142,7 +142,7 @@ impl Session {
         let code = {
             let engine = self.engine();
             let object = st.borrow().object as usize;
-            let table = self.page_rec(st).borrow().table as usize;
+            let table = self.page_rec(st)?.borrow().table as usize;
             let (mut callees, mut names) = (Callees::new(), Names::default());
             page_is(&engine, object, &PROBE_PAGE, &mut callees, &mut names)
                 && table_is(&engine, table, &PROBE_TABLE, &mut callees, &mut names)
@@ -159,7 +159,7 @@ impl Session {
     /// stands on is as stored, as the window read it and as the page shows it. Other page triggers (OnFindRecord, OnNextRecord)
     /// are not checked.
     fn switch_read_unseen(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?.object as usize;
         let code_unseen = {
             let engine = self.engine();
@@ -208,7 +208,7 @@ impl Session {
     /// Each with the page on its first row, which is stored and unchanged since the page showed it, nothing typed, the page
     /// opened in the running test method. The stored row when it does.
     fn measured_switch_read(&mut self, st: &St, edit: bool) -> Result<Option<Vec<Value>>, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let stored = self.stored_row(&rec)?;
         let s = st.borrow();
@@ -241,7 +241,7 @@ impl Session {
     /// The row the page stands on, read again from the table (`stored`): OnAfterGetRecord, then OnAfterGetCurrRecord
     /// (ReopenAfterListModeSwitch.al `view-1`, `edit-1`: `[agr(10000) agcr(10000)]`). The window keeps what the read showed.
     fn read_row_on_switch(&mut self, st: &St, stored: Vec<Value>) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         rec.borrow_mut().fields = stored.clone().into();
         self.populate_current(st)?;

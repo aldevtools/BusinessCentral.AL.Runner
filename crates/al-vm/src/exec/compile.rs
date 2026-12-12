@@ -74,6 +74,7 @@ fn compile_form(
         debug,
         params: r.params,
         by_var: &r.by_var,
+        globals: &program.objects[o].globals,
         ret_local: r.ret_local,
         trigger: r.is_trigger,
         kept_params: if kept {
@@ -133,6 +134,8 @@ struct Compiler<'a> {
     params: usize,
     /// Which parameters are `var`.
     by_var: &'a [bool],
+    /// The globals of the routine's object.
+    globals: &'a [ir::Slot],
     /// The local of the named return value.
     ret_local: Option<usize>,
     /// The routine is a trigger.
@@ -429,6 +432,24 @@ impl<'a> Compiler<'a> {
 
     /// A builtin that writes a global in place (ADR-066 amendment 3, R1): emits `Op::SingleWrite` before the global is
     /// read as its receiver or argument, and returns the global, whose refill `op_builtin` notes after the call.
+    /// The declared arguments of a static `Page.Run` or `Page.RunModal` call site (`BuiltinSite::static_run`).
+    fn static_run_args(
+        &self,
+        id: al_builtins::builtin_id::BuiltinId,
+        args: &[ir::Arg],
+    ) -> Option<crate::pages::StaticRunArgs> {
+        crate::pages::StaticRunArgs::of_site(
+            id,
+            args,
+            |p| match p {
+                ir::Place::Local(i) => self.locals_ty.get(*i),
+                ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
+                _ => None,
+            },
+            |o, r| self.program.objects[o].routines[r].ret.as_ref(),
+        )
+    }
+
     fn single_write(
         &mut self,
         id: al_builtins::builtin_id::BuiltinId,
@@ -659,10 +680,9 @@ impl<'a> Compiler<'a> {
                 let vm = vm_class(*id);
                 let native = if vm { None } else { al_builtins::native::by_id(*id) };
                 let single_write = self.single_write(*id, receiver.as_deref(), args);
-                let n = args.len();
-                let mut regs = Vec::with_capacity(n + 1);
-                let mut kept: Vec<ir::Arg> = Vec::with_capacity(n + 1);
-                let mut all: Vec<&'a ir::Arg> = Vec::with_capacity(n + 1);
+                let mut regs = Vec::with_capacity(args.len() + 1);
+                let mut kept: Vec<ir::Arg> = Vec::with_capacity(args.len() + 1);
+                let mut all: Vec<&'a ir::Arg> = Vec::with_capacity(args.len() + 1);
                 if let Some(r) = receiver.as_deref() {
                     all.push(r);
                 }
@@ -699,6 +719,7 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
+                    static_run: self.static_run_args(*id, args),
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });

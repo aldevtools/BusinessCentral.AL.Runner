@@ -92,7 +92,7 @@ impl Session {
         if !st.borrow().open || card.borrow().instance.is_none() || !self.has_source(card) {
             return Ok(());
         }
-        let rec = self.page_rec(card);
+        let rec = self.page_rec(card)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(());
         }

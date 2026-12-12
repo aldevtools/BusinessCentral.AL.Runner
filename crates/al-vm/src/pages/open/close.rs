@@ -134,7 +134,7 @@ impl Session {
         {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let held = self.page_xrec_fields(st);
         let old_key = table.primary_key(&held);
@@ -180,7 +180,7 @@ impl Session {
         if self.engine().events.is_subscribed(object, "onmodifyrecordevent") {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
             return Ok(false);
@@ -230,7 +230,7 @@ impl Session {
                 s.dirty && s.cursor == Cursor::Row
             };
             if changed {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let differs = !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st));
                 let object = st.borrow().object as usize;
                 // OK that writes the row leaves it changed for the save below (`request_ok_writes_changed_row`).
@@ -300,7 +300,7 @@ impl Session {
         saved?;
         let pending = st.borrow_mut().pending.take();
         if let Some(fields) = pending {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             rec.borrow_mut().fields = fields.into();
             self.ret_used = false;
             self.tx.immediate_errors = true;
@@ -501,7 +501,7 @@ impl Session {
             || (action == "LookupCancel" && (via_action || st.borrow().field_run))
             || (statement && via_action && (action == "OK" || action == "Cancel"));
         if hands_back && self.has_source(st) && (on_row || on_new) {
-            let fields = self.page_rec(st).borrow().fields.clone();
+            let fields = self.page_rec(st)?.borrow().fields.clone();
             st.borrow_mut().selection = Some(fields.into_vec());
         }
         let by = if test_close {
@@ -601,7 +601,13 @@ impl Session {
 
     /// `Page.RunModal(Id, Rec)` leaves the row the lookup was closed on in `Rec` (Gen. Journal Management's template
     /// selection reads it). Pinned by corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and siblings.
-    pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
+    pub(in crate::pages) fn hand_back_selection(
+        &mut self,
+        st: &St,
+        handed: &Option<Rec>,
+        answer: &Value,
+    ) -> Result<(), Signal> {
+        self.sourceless_hand_back(st)?;
         let statement = st.borrow().statement_run;
         let closed_on_row = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || a == "LookupCancel"
             || (statement && (a == "OK" || a == "Cancel"))));
@@ -614,14 +620,14 @@ impl Session {
         // `id=0`), so a later use of Rec refuses. A partner test reached it.
         let lookup_ok = matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK" || statement && a == "OK"));
         if closed_on_row && !statement && Self::empty_open_line_rec_unpinned(st, handed) {
-            return;
+            return Ok(());
         }
         if let (true, false, Some(r), None) = (lookup_ok, statement, handed, picked.as_ref()) {
             if self.has_source(st) && !self.page_view_has_rows(st) {
                 r.borrow_mut().unpinned_buffer = Some(
                     "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
                 );
-                return;
+                return Ok(());
             }
         }
         if let (true, Some(r), Some(fields)) = (closed_on_row, handed, picked) {
@@ -634,11 +640,12 @@ impl Session {
                             "Rec after Page.RunModal(Id, Rec) called as a statement, closed on another row (whether Rec takes that row is not pinned)",
                         );
                     }
-                    return;
+                    return Ok(());
                 }
                 r.borrow_mut().fields = fields.into();
             }
         }
+        Ok(())
     }
 
     /// Whether the table (or the temporary store) of the page's Rec holds a row, whatever its filters; `None` when the
@@ -649,7 +656,7 @@ impl Session {
 
     /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
     pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let mut rec = self.page_rec(st).borrow().clone();
+        let mut rec = self.rec_of(st)?.borrow().clone();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;

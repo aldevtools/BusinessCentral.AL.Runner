@@ -93,7 +93,7 @@ impl Session {
             return Ok(false);
         }
         let manual_only = |object: usize| self.engine().events.manual_subscribers_of(object).is_some();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         let parts = st.borrow().parts.clone();
         if !(!rec.borrow().temporary
@@ -176,7 +176,7 @@ impl Session {
         let mut triggers: Vec<&str> = page.triggers.iter().map(|(n, _)| n.as_str()).collect();
         triggers.sort_unstable();
         let host_triggers = triggers == ["onaftergetrecord", "ondeleterecord", "onopenpage"];
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let base = Self::declared_table(&engine, &table);
         // Under `PropertyKinds::Wide` the sorted view only as the cells of corpus pull request 1761 (merged at 7242f67a, not
         // pinned yet, issue 9835) and 1782 (merged at 1d66db52, not pinned yet) measure it, on one field (the shape of
@@ -506,7 +506,7 @@ impl Session {
         if !st.borrow().open_handed_primary {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let engine = self.engine();
         // The table as declared: `Session::table` adds Rec's ad hoc sort order to its keys.
         let Some(table) = engine.tables.get(rec.borrow().table as usize).and_then(Option::as_ref) else {
@@ -551,7 +551,7 @@ impl Session {
     pub(super) fn coded_extra_parts(&self, st: &St, kinds: PropertyKinds, fit: PartsFit) -> Result<bool, Signal> {
         let wide = kinds == PropertyKinds::Wide;
         let host_object = st.borrow().object as usize;
-        let key = self.table(&self.page_rec(st))?.keys[0].clone();
+        let key = self.table(&self.page_rec(st)?)?.keys[0].clone();
         let parts = st.borrow().parts.clone();
         // The cue parts of corpus pull request 1908 and its follow-ups only on their pages (`joined_cue_measured`).
         let joined_cue = match wide {
@@ -809,7 +809,7 @@ impl Session {
         if !self.has_source(part) || !self.unextended_unsubscribed(part) {
             return Ok(false);
         }
-        let (host_rec, part_rec) = (self.page_rec(st), self.page_rec(part));
+        let (host_rec, part_rec) = (self.page_rec(st)?, self.page_rec(part)?);
         let key = self.table(&host_rec)?.keys[0].clone();
         let (h, p) = (host_rec.borrow(), part_rec.borrow());
         Ok(h.table == p.table
@@ -860,7 +860,7 @@ impl Session {
         // 21:06Z). The cells open the page on a record in the primary key: a record handed to Page.RunModal in a secondary key
         // or an ad hoc sort order keeps main's way too (review of al-runner PR 8834, 02:53Z).
         let primary_key = {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none()
         };
@@ -927,7 +927,7 @@ impl Session {
         }
         // A page that has a control of `coded_later_related_with_code` is measured only as its cells open it; one whose relation has
         // another count of conditions than those cells' (`later_relation_exact`) runs under its own entry too.
-        let (later_related, later_extended) = match self.table(&self.page_rec(st)) {
+        let (later_related, later_extended) = match self.table(&self.page_rec(st)?) {
             Ok(table) if extra => {
                 let code_ok = self.literal_relation_walk_only(st);
                 let engine = self.engine();
@@ -1066,7 +1066,9 @@ impl Session {
             .iter()
             .find(|(n, _)| n == "onvalidate")
             .is_some_and(|&(_, r)| Self::routine_calls(&engine, object, r, &[ids::PAGE_SAVERECORD_1]));
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         saves && Self::field_inserts(&engine, table, field)
     }
 
@@ -1272,7 +1274,9 @@ impl Session {
         let control_validate = control
             .trigger("onvalidate")
             .and_then(|r| crate::callstack::frame_head(&engine.program, page, r));
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         let routines = &engine.program.objects[table].routines;
         let head = |found: Option<usize>| found.and_then(|r| crate::callstack::frame_head(&engine.program, table, r));
         let on_insert = head(
@@ -1323,7 +1327,7 @@ impl Session {
         let (true, Some(TestCall::Write(idx))) = (begins, call) else {
             return Ok(());
         };
-        let view = self.page_rec(&root).borrow().clone();
+        let view = self.page_rec(&root)?.borrow().clone();
         root.borrow_mut().coded_typed_view = Some(Box::new(view));
         let relation = page_of(&self.engine(), &root)
             .controls
@@ -1333,7 +1337,7 @@ impl Session {
         // (ListNewLineExtraCodeCodedLaterRelationCode.al :430 no row, :444 the line's row, :460 an inactive row, :475 another
         // line's row, :491 the line's row in another case, :507 a row that starts with the typed value).
         let code_ok = self.literal_relation_walk_only(&root);
-        let with_code = self.table(&self.page_rec(&root)).is_ok_and(|table| {
+        let with_code = self.table(&self.page_rec(&root)?).is_ok_and(|table| {
             let engine = self.engine();
             page_of(&engine, &root)
                 .controls
@@ -1382,8 +1386,8 @@ impl Session {
         let Some(ir::Binding::Field(f)) = page_of(&engine, st).controls.get(idx).map(|c| c.binding.clone()) else {
             return false;
         };
-        self.table(&self.page_rec(st))
-            .is_ok_and(|t| matches!(t.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_))))
+        self.source_table_def(st)
+            .is_some_and(|t| matches!(t.fields.get(f).map(|d| &d.ty), Some(RtType::Text(_))))
     }
 
     /// Whether a stored row of the table a plain `TableRelation` `relation` names (`Table` or `Table.Field`, the field its
@@ -1465,7 +1469,7 @@ impl Session {
             Some([TestCall::Page(PageMethod::New), TestCall::Write(landing), ..]) => *landing,
             _ => return false,
         };
-        let Ok(table) = self.table(&self.page_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return false;
         };
         let walk_only = self.literal_relation_walk_only(st);
@@ -1485,7 +1489,7 @@ impl Session {
 
     /// Whether host `st` has a control with a TableRelation in the shape of `coded_related_value_field` (SecondSetValue.al:859).
     fn related_value_control(&self, st: &St) -> bool {
-        self.table(&self.page_rec(st)).is_ok_and(|table| {
+        self.source_table_def(st).is_some_and(|table| {
             let engine = self.engine();
             page_of(&engine, st)
                 .controls
@@ -1498,7 +1502,7 @@ impl Session {
     /// (`coded_landing_related_field`): the cells land through that control, so its page is flagged from the open on
     /// (`coded_open_on_empty_view`), and a landing through another control keeps main's way (`coded_write_may_land`).
     fn landing_relation_controls(&self, st: &St) -> Vec<usize> {
-        let Ok(table) = self.table(&self.page_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return Vec::new();
         };
         let code_ok = self.literal_relation_walk_only(st);
@@ -1519,7 +1523,7 @@ impl Session {
     /// Whether the table field behind control `idx` of host `st` declares a TableRelation of its own: for a control of
     /// `landing_relation_controls`, the shape of `coded_landing_field_relation`.
     fn landing_field_related(&self, st: &St, idx: usize) -> bool {
-        let Ok(table) = self.table(&self.page_rec(st)) else {
+        let Some(table) = self.source_table_def(st) else {
             return false;
         };
         let engine = self.engine();
@@ -1813,7 +1817,7 @@ impl Session {
         idx != landing
             && control.trigger("onvalidate").is_some()
             && control.prop("tablerelation").is_some()
-            && self.table(&self.page_rec(st)).is_ok_and(|t| !t.keys[0].contains(&f))
+            && self.source_table_def(st).is_some_and(|t| !t.keys[0].contains(&f))
     }
 
     /// The refresh of the page with code after its new line landed, or after a later SetValue saved the row
@@ -1822,9 +1826,9 @@ impl Session {
     /// table, Rec as stored and Rec's view as they were; otherwise not measured, and refused.
     pub(super) fn coded_refresh(&mut self, st: &St, without_curr: bool, without_parts: bool) -> Result<(), Signal> {
         let rows = self.coded_rows(st)?;
-        let view = self.page_rec(st).borrow().clone();
+        let view = self.page_rec(st)?.borrow().clone();
         let primary_key = {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none()
         };
@@ -1835,7 +1839,7 @@ impl Session {
         if extra {
             // The Update reads the row as stored before the page's OnAfterGetRecord runs on it: the first read shows a write
             // made through another record after the save (ListNewLineExtraCodeCodedPage.al:773 `AGR(A/Resolved/Stamped)`).
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
             self.ret_used = true;
             self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut pk)?;
@@ -1847,7 +1851,7 @@ impl Session {
         // under the assumption: what the mark does on the other callers of `reread_view_from_row` is not measured (review of
         // al-runner PR 8463, round 1, finding 3).
         st.borrow_mut().refresh.spend_reads_done();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let stored = self.stored_row(&rec)?;
         let rows_kept = match (rows, self.coded_rows(st)?) {
             (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| Self::same_values(x, y)),
@@ -1879,7 +1883,7 @@ impl Session {
     /// Every stored row of the table of the page's record, in the primary key: what the code between the save and the update
     /// must leave as it is on the page with code (`SavedView::rows`). `None` past 1000 rows.
     pub(super) fn coded_rows(&mut self, st: &St) -> Result<Option<Vec<Vec<Value>>>, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(st)?.borrow().clone()));
         {
             let mut p = probe.borrow_mut();
             p.filters.clear();

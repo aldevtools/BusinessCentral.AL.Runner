@@ -85,7 +85,7 @@ impl Session {
             _ if n < 2 => return Ok(false),
             _ => {}
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let row = self.stored_row(&rec)?;
         let on_row = al_builtins::filter::passing(&rec.borrow().filters, row)?.is_some();
         if on_row {
@@ -191,7 +191,7 @@ impl Session {
                 matches!(c.binding, ir::Binding::Var(_)) && c.owner.is_none() && c.ext_triggers.is_empty()
             })
         };
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         let one_group =
             matches!(r.filters.first().map(|f| f.group), Some(g @ (0 | 2)) if r.filters.iter().all(|f| f.group == g));
@@ -230,14 +230,14 @@ impl Session {
             || !open_page_filters_then_find(&self.engine.program, object, page_of(&self.engine, st))
             || !flag_denied(&self.engine, object, "InsertAllowed")?
             || !effective_prop(&self.engine, object, "DelayedInsert")?.is_some_and(|v| v.eq_ignore_ascii_case("true"))
-            || self.page_rec(st).borrow().temporary
-            || self.page_rec(st).borrow().filter_group != 0
+            || self.page_rec(st)?.borrow().temporary
+            || self.page_rec(st)?.borrow().filter_group != 0
             || !self.empty_edit_worksheet_filters(st)?
             || !self.refresh_sheet_table_code(st)
         {
             return Ok(false);
         }
-        Ok(self.view_row_count(st)? == 0 && self.stored_rows_passing(&self.page_rec(st), Vec::new())? == 1)
+        Ok(self.view_row_count(st)? == 0 && self.stored_rows_passing(&self.page_rec(st)?, Vec::new())? == 1)
     }
 
     /// After the action on the pinned Worksheet: Rec as the action of page 67996 leaves it, which does not touch Rec
@@ -247,7 +247,7 @@ impl Session {
         let Some((filters, key, adhoc, ascending)) = st.borrow().view_before_action.clone() else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let initial = self.initial_fields(table.object as usize);
         let r = rec.borrow();
@@ -272,7 +272,7 @@ impl Session {
         else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         if table.keys[0].len() != 1 {
             return Ok(false);
@@ -297,7 +297,9 @@ impl Session {
     /// The code the source table of page 67996 can run in the corpus run of SelectionFilterNoRow.al:372
     /// (`universal_fixture_code`).
     fn refresh_sheet_table_code(&mut self, st: &St) -> bool {
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         self.universal_fixture_code(table)
     }
 

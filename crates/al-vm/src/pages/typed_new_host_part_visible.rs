@@ -98,7 +98,7 @@ impl Session {
         let Some(typed) = self.typed_field_of_steps(host, child) else {
             return Ok(false);
         };
-        let hrec = self.page_rec(host);
+        let hrec = self.page_rec(host)?;
         if !hrec.borrow().filters.is_empty() || hrec.borrow().marked_only || hrec.borrow().temporary {
             return Ok(false);
         }

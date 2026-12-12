@@ -61,7 +61,7 @@ impl Session {
                 "a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view (not pinned)",
             );
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         let has_rows = matches!(
@@ -105,7 +105,7 @@ impl Session {
     /// G517_Flat_ExpandTrueOnFirst_ThenNext `No/30:agr 30;agr 30;agr 20;agr 10;agr 30;agr 30;agr 30;agcr 30`, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueOnLeafLevel0 MIXED on 40,
     /// corpus:"LT Y50 TE Tests"/G517_W2_Flat_ExpandTrueOnLeaf the tree without row triggers or TreeInitialState on 30). Without a tree see `temp_list_key_open`.
     pub(super) fn temp_tree_worksheet_in_key(&self, st: &St) -> bool {
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let s = st.borrow();
         rec.borrow().temporary
             && rec.borrow().key != 0
@@ -131,7 +131,7 @@ impl Session {
     /// whether Next from the last row onto the new-row line skips OnNextRecord: it does there (`next log` `C:;`).
     pub(in crate::pages) fn temp_worksheet_last_row_open(&self, st: &St, rows_read: usize) -> bool {
         rows_read == 1
-            && self.page_rec(st).borrow().temporary
+            && self.is_temporary_source(st)
             && self.tree_indentation(st).is_none()
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
     }
@@ -142,7 +142,7 @@ impl Session {
     /// `next log` `R:A;R:A;R:A;C:A;`, QR_TempWsNext_LookupMode_KeyGet, writer Y57).
     pub(in crate::pages) fn temp_worksheet_next_in_key(&self, st: &St) -> bool {
         st.borrow().temp_reads_once_more
-            && self.page_rec(st).borrow().key != 0
+            && self.rec_of(st).is_some_and(|rec| rec.borrow().key != 0)
             && self.declares(st, "onnextrecord")
             && self.temp_worksheet_last_row_open(st, 1)
     }

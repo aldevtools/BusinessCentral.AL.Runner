@@ -109,7 +109,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let table_object = table.object as usize;
         let field_ok = field.on_validate.is_none()
             && field.on_lookup.is_none()

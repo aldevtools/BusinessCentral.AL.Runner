@@ -63,7 +63,7 @@ impl Session {
         if how == PageMethod::Last && !to_end {
             return Ok(None);
         }
-        let key = self.row_key(&self.page_rec(st))?;
+        let key = self.row_key(&self.page_rec(st)?)?;
         let s = st.borrow();
         let end = if how == PageMethod::First {
             s.window.first()
@@ -97,7 +97,7 @@ impl Session {
         if !shape {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(

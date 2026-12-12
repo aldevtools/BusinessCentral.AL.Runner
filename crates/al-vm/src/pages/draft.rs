@@ -45,11 +45,11 @@ impl Session {
             let s = st.borrow();
             s.open && !s.draft && !s.dirty && s.cursor == Cursor::Row && s.host.is_none() && s.parts.is_empty()
         } && self.has_source(st)
-            && !self.page_rec(st).borrow().temporary;
+            && !self.page_rec(st)?.borrow().temporary;
         if !shape {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
@@ -213,7 +213,7 @@ impl Session {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().filters.is_empty() {
             return Ok(());
         }
@@ -257,7 +257,9 @@ impl Session {
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
-        let table = self.page_rec(st).borrow().table as usize;
+        let Some(table) = self.source_table(st) else {
+            return false;
+        };
         engine.program.objects[table]
             .table
             .as_ref()
@@ -381,7 +383,7 @@ impl Session {
                     Ok(Left::Stay)
                 }
                 PageMethod::Previous | PageMethod::First => {
-                    let fields = self.page_rec(st).borrow().fields.clone();
+                    let fields = self.page_rec(st)?.borrow().fields.clone();
                     let mut s = st.borrow_mut();
                     s.pending = Some(fields.into_vec());
                     s.draft = false;
@@ -397,12 +399,11 @@ impl Session {
 
     /// The control bound to the first field of the primary key.
     pub(super) fn key_control(&self, st: &St) -> usize {
-        if !self.has_source(st) {
+        let Some(table) = self.source_table(st) else {
             return 0;
-        }
+        };
         let engine = self.engine();
         let page = page_of(&engine, st);
-        let table = self.page_rec(st).borrow().table as usize;
         let key0 = engine.program.objects[table].table.as_ref().map(|t| t.keys[0][0]);
         page.controls
             .iter()
@@ -412,10 +413,10 @@ impl Session {
 
     /// xRec := Rec, the row as the client read it.
     pub(super) fn set_xrec(&mut self, st: &St) {
-        if !self.has_source(st) {
+        let Some(rec) = self.rec_of(st) else {
             return;
-        }
-        let fields = self.page_rec(st).borrow().fields.clone();
+        };
+        let fields = rec.borrow().fields.clone();
         self.set_xrec_fields(st, fields.into_vec());
     }
 
@@ -492,7 +493,7 @@ impl Session {
             s.blank_after_empty_last = false;
             s.draft_from_open = false;
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let part_xrec = if keep_focus { self.part_new_xrec(st)? } else { None };
         self.set_xrec(st);
         // A new line of a list starts below the last row the client holds: OnNewRecord sees that row as xRec, while the
@@ -666,7 +667,7 @@ impl Session {
         if !flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")? {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) {
             return Ok(());
         }
@@ -690,7 +691,7 @@ impl Session {
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
@@ -872,7 +873,7 @@ impl Session {
     /// Whether the Worksheet `st` shows no field control bound to a primary key field, as measured (issue 7880: Batch comes from
     /// OnNewRecord, the line number from AutoSplitKey, and the page shows neither), so no key can be typed.
     fn worksheet_shows_no_key_field(&self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let engine = self.engine();
         Ok(!page_of(&engine, st)
@@ -887,7 +888,7 @@ impl Session {
         let Some(start) = st.borrow().draft_start.clone() else {
             return Ok(false);
         };
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         let r = rec.borrow();
         Ok(table.keys[0]
@@ -915,7 +916,7 @@ impl Session {
         if parts.is_empty() {
             return Ok(Vec::new());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key_set = {
             let initial = self.initial_fields(rec.borrow().table as usize);
             let table = self.table(&rec)?;
@@ -986,7 +987,7 @@ impl Session {
     /// `INS 20000 x=10000`, corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart `x=30000`, and the other hosts of that file,
     /// with and without DelayedInsert). A line inserted by a field edit keeps the rule of `insert_draft`.
     fn xrec_of_part_line_saved_on_leave(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !self.has_auto_split_key(st) || !self.is_list(st) || !self.auto_split_part_pinned(st, &rec)? {
             return Ok(());
         }
@@ -1006,7 +1007,7 @@ impl Session {
         if !self.part_view_held(st) {
             return Ok(None);
         }
-        let table = self.table(&self.page_rec(st))?;
+        let table = self.table(&self.page_rec(st)?)?;
         let key = table.primary_key(anchor);
         Ok(st.borrow().window.last().map(|w| Self::same_key(&w.key, &key)))
     }
@@ -1015,7 +1016,7 @@ impl Session {
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_delayed_blank_not_blank_key(st)?;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // A part line whose host is a new, unsaved record with a blank link key: BC saves the host first (its OnInsert numbers it)
         // and links the line to it. Which order the triggers run in, and what the line's key holds, are not pinned: refused.
         let host_unsaved = st
@@ -1156,7 +1157,7 @@ impl Session {
         // `L.AGCR(D1/30000|typed x=D1/30000)` after the typed line was saved before the host SetValue).
         st.borrow_mut().agcr_xrec = Some(rec.borrow().fields.to_vec());
         if let Some(host) = &host {
-            let hrec = self.page_rec(host);
+            let hrec = self.page_rec(host)?;
             if let Some(stored) = self.stored_row(&hrec)? {
                 let typed = hrec.borrow().fields.clone();
                 let before = self.page_xrec_fields(host);
@@ -1241,7 +1242,7 @@ impl Session {
         let page = page_of(&engine, st);
         let non_key = match page.controls[idx].binding {
             ir::Binding::Field(pos) => {
-                let table = self.page_rec(st).borrow().table as usize;
+                let table = self.page_rec(st)?.borrow().table as usize;
                 !engine.program.objects[table]
                     .table
                     .as_ref()

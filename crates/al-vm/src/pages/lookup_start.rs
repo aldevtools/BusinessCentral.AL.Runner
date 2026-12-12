@@ -21,7 +21,7 @@ impl Session {
                 "Lookup over a TableRelation from a field that already holds a value, through a page that is not a list (not pinned)",
             );
         }
-        let rec = self.page_rec(related);
+        let rec = self.page_rec(related)?;
         let pos = match pos {
             Some(p) => p,
             None => self.table(&rec)?.keys[0][0],

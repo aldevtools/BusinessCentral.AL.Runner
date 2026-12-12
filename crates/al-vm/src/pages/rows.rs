@@ -64,7 +64,7 @@ impl Session {
         if !self.has_source(st) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let t = self.table(&rec)?;
         let exprs: Vec<(usize, String)> = (0..t.fields.len())
             .filter_map(|pos| {
@@ -173,7 +173,7 @@ impl Session {
     /// Runs the CaptionClass expression of each control over such a field once with the row `fields`; `keep`: `Caption()` keeps
     /// what it read before.
     fn run_caption_expressions_with(&mut self, st: &St, fields: Vec<Value>, keep: bool) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let t = self.table(&rec)?;
         let exprs: Vec<(usize, String)> = (0..t.fields.len())
             .filter_map(|pos| {
@@ -209,8 +209,8 @@ impl Session {
         let saves = {
             let s = st.borrow();
             s.cursor == Cursor::Row && s.dirty && !s.draft
-        } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
-        let saved_row = self.page_rec(st).borrow().fields.clone();
+        } && !Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st));
+        let saved_row = self.page_rec(st)?.borrow().fields.clone();
         st.borrow_mut().field_captions_quiet = true;
         let r = self.page_go_to_key(st, key);
         st.borrow_mut().field_captions_quiet = false;
@@ -296,7 +296,7 @@ impl Session {
             return Ok(());
         }
         let engine = self.engine();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = rec.borrow().table as usize;
         let Some(def) = engine.program.objects[table].table.as_ref() else {
             return Ok(());
@@ -404,7 +404,7 @@ impl Session {
         st: &St,
         read: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let cut: Vec<_> = rec
             .borrow()
             .filters
@@ -455,7 +455,7 @@ impl Session {
         st.borrow_mut().moved_rec_open_partial = None;
         st.borrow_mut().read_up_from_last = ReadUpFromLast::Off;
         st.borrow_mut().opened_on_moved_rec = false;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         // The rows of a page whose table holds a global filter (filter group 1) another record set: only a record that holds
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
@@ -776,7 +776,7 @@ impl Session {
             // A view of one row and one of more rows than a window holds read the row once more too (corpus:"LT SG List Key Moves"
             // SG_Key_OneRow_Open `open` = `R:A;R:A;R:A;C:A;`, SG_Key_ThirtyRows_Moves `open`: the window, then R30 three times).
             self.page_trigger(st, "onaftergetrecord", vec![])?;
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let at = (rec.borrow().key, rec.borrow().ascending);
             st.borrow_mut().reads_once_more_in = Some(at);
         }
@@ -790,7 +790,7 @@ impl Session {
         if !st.borrow().modal || !st.borrow().open_read || !self.reads_once_more_in_its_key(st) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if rec.borrow().ascending {
             return Ok(false);
         }
@@ -811,7 +811,7 @@ impl Session {
         mut keys: Vec<crate::pages::WindowRow>,
         start: Vec<Value>,
     ) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut above = Vec::new();
         while above.len() < Self::WINDOW && self.nav_next(st, -1)? {
             let key = self.row_key(&rec)?;
@@ -848,7 +848,7 @@ impl Session {
     /// corpus:"LT PnF Find List Moves"/FindList_Descending_3Rows `F(=><);R1;N(1);N(-1);R2;N(-1);R3;N(-1);R1;F(=);R1;C`, corpus:"LT PnF Find List Moves"/FindList_Descending_25Rows
     /// _25Rows `...;R20;N(-1);R21;R1;F(=);R1;C`). The window holds the rows in client order, the cursor on its last row.
     fn read_rows_up_from_the_last(&mut self, st: &St, forward: Vec<crate::pages::WindowRow>) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut above = Vec::new();
         let mut whole = true;
         if self.nav_next(st, -1)? {
@@ -906,7 +906,7 @@ impl Session {
     /// full block is refused.
     fn first_above_the_window(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let before = self.xrec_before_move(st);
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let top = st.borrow().window[0].stored.clone();
         rec.borrow_mut().fields = top.into();
         self.populate_current(st)?;
@@ -953,7 +953,7 @@ impl Session {
     /// `first = Yes|41|N(-1)=0:41;`; :1137 RK_DescKind_Find_25Rows `first = Yes|49|`, AL Runner issue 5739). The walk, Last and the
     /// walk back then ask nothing. A second full window above is not pinned.
     fn first_above_the_find_list_window(&mut self, st: &St) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let top = st.borrow().window[0].stored.clone();
         rec.borrow_mut().fields = top.into();
         let mut new_rows = Vec::new();
@@ -1018,7 +1018,7 @@ impl Session {
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let mut before = Vec::new();
         let mut stopped = false;
         loop {
@@ -1079,7 +1079,7 @@ impl Session {
     /// (List_Window_AfterGoToKeyOutsideTheRowsRead), corpus:"Probe Page Window"/List_Window_SmallTable (List_Window_SmallTable) and
     /// corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt.
     pub(super) fn read_window_block(&mut self, st: &St) -> Result<(bool, Vec<Value>), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let start = self.row_key(&rec)?;
         let prefix = st.borrow().window.len().min(2);
         let trigger_rows = self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord");
@@ -1135,7 +1135,7 @@ impl Session {
     /// does (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt).
     /// The cursor is on the last row of the view and stays there.
     pub(super) fn reread_last_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let n = st.borrow().window.len();
         if n >= 2 {
             if !self.nav_next(st, -1)? {
@@ -1167,13 +1167,13 @@ impl Session {
         st.borrow_mut().draft = false;
         st.borrow_mut().stale = false;
         if self.is_list(st) {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             if !self.in_window(st, &key) {
                 self.populate_window(st)?;
             } else {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 let row = st
                     .borrow()
                     .window
@@ -1291,7 +1291,7 @@ impl Session {
         let saves_row = {
             let s = st.borrow();
             s.cursor == Cursor::Row && s.dirty && !s.draft
-        } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        } && !Self::same_values(&self.page_rec(st)?.borrow().fields, &self.page_xrec_fields(st));
         let anchor = st.borrow_mut().take_after_new();
         let writes = self.write_mark();
         let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
@@ -1341,7 +1341,7 @@ impl Session {
                 return Ok(Value::Boolean(true));
             }
         }
-        let before = self.page_rec(st).borrow().fields.clone();
+        let before = self.page_rec(st)?.borrow().fields.clone();
         st.borrow_mut().moving_next = how == PageMethod::Next;
         // On a Card, Previous runs no CaptionClass expression and First and Last run them once with the new row, which Caption()
         // then reads (corpus:"LT QD CaptionClass Areas"/SI_Card_Last_Previous_First `last_calls = rest=20@3;...`,
@@ -1386,7 +1386,7 @@ impl Session {
             && !st.borrow().modal
             && st.borrow().host.is_none()
             && !self.is_request_page(st);
-        if !pinned_shape || !Self::same_values(&self.page_rec(st).borrow().fields, &before) {
+        if !pinned_shape || !Self::same_values(&self.page_rec(st)?.borrow().fields, &before) {
             return Ok(unpinned());
         }
         let caption = self.test_page_caption(st)?;
@@ -1401,7 +1401,7 @@ impl Session {
         if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if self.stored_row(&rec)?.is_none() {
             return Ok(false);
         }
@@ -1468,7 +1468,7 @@ impl Session {
         if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let saved = rec.borrow().fields.clone();
         rec.borrow_mut().fields = anchor.into();
         self.ret_used = true;
@@ -1519,7 +1519,7 @@ impl Session {
             return Ok(None);
         }
         if st.borrow().window_read_up && find_page && st.borrow().host.is_none() {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let key = self.row_key(&rec)?;
             let at_last = st.borrow().window.last().is_some_and(|w| Self::same_key(&w.key, &key));
             // Last on the row the list opened on, the last of the view, reads nothing (misc/lt-probes-needed-6/
@@ -1557,7 +1557,7 @@ impl Session {
         if how == PageMethod::Last && st.borrow().window.len() == Self::WINDOW && !whole_find_view {
             return self.last_past_the_window(st, find_page);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let window = st.borrow().window.clone();
         let Some(at) = window.iter().position(|w| Self::same_key(&w.key, &key)) else {
@@ -1718,7 +1718,7 @@ impl Session {
             above: top_unread,
             below: bottom_unread,
         } = edges;
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let key = self.row_key(&rec)?;
         let len = st.borrow().window.len();
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
@@ -1808,7 +1808,7 @@ impl Session {
         {
             return false;
         }
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         // A temporary Worksheet opened in a key set before the open reads the same (QrMovedTests.al:2458
         // QT_TempWs_RunModal_ByName_B); other temporary sources are not pinned.
@@ -1822,7 +1822,7 @@ impl Session {
         let Some(at) = st.borrow().reads_once_more_in else {
             return false;
         };
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let r = rec.borrow();
         at == (r.key, r.ascending) && self.reads_once_more_in_its_key(st)
     }
@@ -1860,7 +1860,7 @@ impl Session {
         {
             return Ok(None);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let held = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         if let Some(i) = held {
             let shown = st.borrow().window[i].shown.clone();
@@ -1925,7 +1925,7 @@ impl Session {
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
             // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let last = st.borrow().window[idx].stored.clone();
             rec.borrow_mut().fields = last.into();
             self.populate_current(st)?;
@@ -1972,10 +1972,10 @@ impl Session {
         if how == PageMethod::Last
             && st.borrow().cursor == Cursor::Row
             && st.borrow().view_read_to_end
-            && self.page_rec(st).borrow().ascending
+            && self.page_rec(st)?.borrow().ascending
             && find_only_list
         {
-            let key = self.row_key(&self.page_rec(st))?;
+            let key = self.row_key(&self.page_rec(st)?)?;
             if st.borrow().window.last().is_some_and(|w| Self::same_key(&w.key, &key)) {
                 return Ok(true);
             }
@@ -2080,7 +2080,7 @@ impl Session {
         // A page too raises for more values than the key has fields (corpus:"LT P82 TestPage"/Navigation_GoToKey
         // `too-many-key-values`); fewer is pinned for a part only.
         {
-            let rec = self.page_rec(st);
+            let rec = self.page_rec(st)?;
             let wanted = self.table(&rec)?.keys[0].len();
             if key.len() != wanted && (st.borrow().host.is_some() || key.len() > wanted) {
                 return Err(error_code(
@@ -2093,7 +2093,7 @@ impl Session {
         self.save_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let table = self.table(&rec)?;
         // A lowercase text is no key of a Code field: the client compares as typed (corpus:"LT P82 TestPage":
         // Navigation_GoToKey `lowercase` = No for 'n2' against N2). A row that is not found, as for any other missing key.
@@ -2365,7 +2365,7 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
-        let origin = self.row_key(&self.page_rec(st))?;
+        let origin = self.row_key(&self.page_rec(st)?)?;
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
             PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
@@ -2517,7 +2517,7 @@ impl Session {
 
     /// Whether the view of the page's source has a row (a probe on a copy of Rec, which keeps its filters).
     pub(super) fn page_view_has_rows(&mut self, st: &St) -> bool {
-        let rec = self.page_rec(st);
+        let Some(rec) = self.rec_of(st) else { return false };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         !matches!(
@@ -2606,7 +2606,7 @@ impl Session {
                 if let Some(r) = &record {
                     self.construct_page(&st)?;
                     if self.has_source(&st) {
-                        let rec = self.page_rec(&st);
+                        let rec = self.page_rec(&st)?;
                         self.typed_handler_record(&rec, r)?;
                     }
                 }
@@ -2693,7 +2693,7 @@ impl Session {
         // table, on a list and a card, with OK, Cancel, a Close action, a pick and a FilterGroup 2 filter
         // (corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Filtered, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Pick, corpus:"LT P106 Run Static"/P106_RunModal_NumRecFieldRef_Card, corpus:"LT P106 Run Static"/P106_RunModal_Group_Variants, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_List, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_Card, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldNo_CardEdit, corpus:"LT P106 Run Static"/P106_Run_NumRecFieldAny, corpus:"LT P106 Run Static"/P106_Run_LiteralNumbers, corpus:"LT P106 Run Static"/P106_RunModal_LiteralNumbers, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerFieldOfAnotherTable, corpus:"LT P106 Run Static"/P106_BP_RunModal_IntegerVariableFromAnotherTable, corpus:"LT P106 Run Static"/TryRunModal P106_RunModal_NumRecField*, P106_Run_NumRecField*,
         // P106_BP_*; corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecord, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_FilterGroup2_GoToRecordOutsideFilter, corpus:"LT P106 Run Static"/RP_RunModal_FieldArg_ReadOnlyList_NoFilter, corpus:"LT P106 Run Static"/RP_Run_FieldArg_FilterGroup2_GoToRecord RP_RunModal_FieldArg_*, RP_Run_FieldArg_FilterGroup2_GoToRecord; al-runner issue 5753).
-        self.hand_back_selection(&st, &handed, &answer);
+        self.hand_back_selection(&st, &handed, &answer)?;
         // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it;
         // after OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode,
         // P106_Inst_RunModal_List).
@@ -2770,7 +2770,7 @@ impl Session {
         self.construct_page(st)?;
         if self.has_source(st) {
             if let Some(r) = &record {
-                let rec = self.page_rec(st);
+                let rec = self.page_rec(st)?;
                 // The record of a SetTableView alone is a view: it carries no position, so it does not replace the Rec the
                 // page's own code set (Contact Profile Answers.SetRunFromForm does `Rec := ProfileQuestionnaireLine` after the test's
                 // SetTableView; its handler then reads Rec."Line No."). Pinned for a row inside and outside the view:
@@ -2823,7 +2823,7 @@ impl Session {
                 // SetRecord as the contrast (:RunModalWithRecord_HandlerSetRecord_Cancel, :RunModalWithRecord_NoSetRecord_LookupOK).
                 let lookup_ok = matches!(v, Value::Option(n, m) if m.get(*n as usize).is_some_and(|a| a == "LookupOK"));
                 if let (true, Some(r), true) = (lookup_ok, &record, self.has_source(st)) {
-                    let page_rec = self.page_rec(st);
+                    let page_rec = self.page_rec(st)?;
                     if page_rec.borrow().table == r.borrow().table
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
                     {

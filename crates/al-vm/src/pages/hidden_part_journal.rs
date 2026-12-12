@@ -442,7 +442,7 @@ impl Session {
     /// The journal part reads its rows (`sync_part`). Its triggers write nothing in the measured pages (:98-116 log only): a
     /// read that writes to the database or to the part's own table is refused.
     fn journal_read(&mut self, st: &St, i: usize, child: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(child);
+        let rec = self.page_rec(child)?;
         let before = (self.store.change_counter(), self.store_changes(&rec));
         self.sync_part(st, i, child)?;
         if (self.store.change_counter(), self.store_changes(&rec)) != before {
@@ -471,7 +471,7 @@ impl Session {
                 "an action that commits and turns the hidden part of the journal shape visible (not pinned)",
             );
         }
-        let host_table = self.table(&self.page_rec(st))?.object;
+        let host_table = self.table(&self.page_rec(st)?)?.object;
         let changed = self.store.tables_changed_since(before.change_counter());
         if !(changed.len() == 1 && !changed.contains(&host_table)) {
             return unsupported(
@@ -553,7 +553,7 @@ impl Session {
             return Ok(None);
         };
         Ok(Some(JournalBefore {
-            row: self.row_key(&self.page_rec(st))?,
+            row: self.row_key(&self.page_rec(st)?)?,
             part: self.journal_part_state(st, &j)?,
             seen: j.child.borrow().seen_visible,
             writes: self.store.change_counter(),
@@ -574,7 +574,7 @@ impl Session {
         let Some(before) = before.filter(|_| name == PageMethod::GoToRecord) else {
             return Ok(false);
         };
-        if !Self::same_key(&self.row_key(&self.page_rec(st))?, &before.row) {
+        if !Self::same_key(&self.row_key(&self.page_rec(st)?)?, &before.row) {
             return Ok(false);
         }
         let Some(j) = self.journal_tree(st)? else {

@@ -82,7 +82,7 @@ impl Session {
         if !closed || !set_view || !self.has_source(st) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         if !rec.borrow().marked_only || Rc::ptr_eq(&rec, dst) {
             return Ok(false);
         }
