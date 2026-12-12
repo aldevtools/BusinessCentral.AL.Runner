@@ -1,0 +1,38 @@
+# key	entry
+RIP Tests::Report_InherentPermissions_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
+RIP Tests::Report_InherentEntitlements_Runs	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
+RIP Tests::Report_Both_RunModal	PINNED corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions (the pin runs the same reports under the permissions mock; this test runs them with full permissions, where each property only adds permissions)
+# The cases of corpus PR 2075 (ReportInherentExecute.al), under its case names. The A group runs through the assumption; the
+# cases that no assumption of the group touches are the baseline of the pinned property run under the permissions mock.
+RIP Probe Cases::Report_Run_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Run_ExactSetWithoutExecute)
+RIP Probe Cases::Report_Modal_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Modal_ExactSetWithoutExecute)
+RIP Probe Cases::Report_Save_ExactSetWithoutExecute	ASSUMED report-inherent-permissions-execute (corpus PR 2075, Report_Save_ExactSetWithoutExecute; BC 29.0 answers false here through the Company Information read pinned by corpus:"LT Y24 Perm Object Reads"/Y24_P17_ReportNoRequestPage, which this app cannot show: it has no Company Information table)
+RIP Probe Cases::Report_Run_ExactSetWithExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Run_ExactSetWithExecute: the set grants Execute and the report declares InherentPermissions = X, a run main refuses; served under the entry)
+RIP Probe Cases::Report_Modal_ExactSetWithExecute	ASSUMED report-inherent-permissions-execute,report-run-without-output (corpus PR 2075, Report_Modal_ExactSetWithExecute: the set grants Execute and the report declares InherentPermissions = X, a run main refuses; served under the entry)
+RIP Probe Cases::Report_Save_ExactSetWithExecute	ASSUMED report-inherent-permissions-execute (corpus PR 2075, Report_Save_ExactSetWithExecute: the set grants Execute and the report declares InherentPermissions = X, a run main refuses; served under the entry)
+# The shapes next to the probe's that main answered differently only because main refuses the properties.
+RIP NC 39::Run_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
+RIP NC 40::RunModal_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
+RIP NC 41::SaveAs_Entitlements_TwoSets	REFUSED the test runner codeunit 130450
+RIP NC 42::Execute_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 43::RunRequestPage_Static_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 44::RunRequestPage_Static_X_SetWithoutExecute	REFUSED the test runner codeunit 130450
+RIP NC 45::RunRequestPage_Variable_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 49::RunRequestPage_Variable_X_SetWithoutExecute	REFUSED the test runner codeunit 130450
+RIP NC 50::RunRequestPage_Static_Entitlements_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 51::RunRequestPage_Static_Entitlements_SetWithoutExecute	REFUSED the test runner codeunit 130450
+RIP NC 52::ObjectId_Variable_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 53::RdlcLayout_Static_X_SetGrantsExecute	REFUSED the test runner codeunit 130450
+RIP NC 54::SetTableView_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 55::UseRequestPageGetter_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 56::PrintVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 57::WordXmlPartVariable_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 58::WordXmlPartStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 59::PrintStatic_Unrestricted	REFUSED Report "RIP AP": report property inherentpermissions is not supported yet
+RIP NC 60::CurrReportObjectId_Running	REFUSED the test runner codeunit 130450
+RIP NC 61::ProcObjectId_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 62::ProcObjectId_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet
+RIP NC 63::ProcSetTableView_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 64::ProcSetTableView_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet
+RIP NC 65::ProcUseRequestPage_Restricted	REFUSED the test runner codeunit 130450
+RIP NC 66::ProcUseRequestPage_Unrestricted	REFUSED Report "RIP Proc": report property inherentpermissions is not supported yet

@@ -893,6 +893,20 @@ pub(crate) fn inherent_attribute(engine: &crate::Engine, text: &str) -> Result<O
     }
 }
 
+/// The text of an object's property `name` (`InherentPermissions` or `InherentEntitlements`), `None` when it declares none.
+pub(crate) fn inherent_text(engine: &crate::Engine, object: usize, name: &str) -> Option<String> {
+    prop(&engine.program.objects.heads()[object], name).map(super::objects::ident)
+}
+
+/// The first of the properties `InherentPermissions` and `InherentEntitlements` an object declares, in source order, in lower case
+/// (the name main's refusal of a report spells), `None` when it declares neither.
+pub(crate) fn first_inherent_property(engine: &crate::Engine, object: usize) -> Option<String> {
+    let heads = engine.program.objects.heads();
+    (al_ir::ObjectInfo::properties(&heads[object]).iter())
+        .map(|(k, _)| k.to_ascii_lowercase())
+        .find(|k| k == "inherentpermissions" || k == "inherententitlements")
+}
+
 /// The levels an object's `InherentPermissions` property gives (on a table `RIMD`, `R`: corpus:"LT P116 Inherent Perms"/P116_InherentRIMD, corpus:"LT P116 Inherent Perms"/P116_InherentR, corpus:"LT P116 Inherent Perms"/P116_NoInherent);
 /// `None` when the object declares none.
 pub(crate) fn table_inherent(engine: &crate::Engine, object: usize) -> Option<Result<[u8; 5], String>> {

@@ -491,6 +491,11 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // The Schedule button of the request page: a run through `Report.Run` ignores it, true or false
             // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
+            // They only add permissions, as on queries and XmlPorts (issue 8080). The corpus runs a report that
+            // declares both under the permissions mock
+            // (corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions, report "LT U Report",
+            // UReportObjects.al:11-12).
+            "inherentpermissions" | "inherententitlements" => {}
             // The data item a Word layout is merged per record of: rendering only, by the
             // documentation (docs/probes-needed.md). Base Application's "Reference No Label" is named
             // by an action of the page Item Reference List that tests open without invoking it.

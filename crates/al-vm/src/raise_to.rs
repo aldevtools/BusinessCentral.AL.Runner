@@ -14,6 +14,7 @@ impl Session {
     /// Calls the parameterless publisher routine `routine` of `object`, its event reaching only `subscribers`
     /// (object, routine); the events raised inside them reach every subscriber.
     pub fn raise_to(&mut self, object: usize, routine: usize, subscribers: &[(usize, usize)]) -> Result<(), Signal> {
+        self.enter();
         let r = &self.engine.program.objects[object].routines[routine];
         if r.params != 0 {
             return Err(Signal::unsupported(format!("event {} declares parameters", r.name)));

@@ -8,9 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
-use crate::transactions::TxModel;
-use crate::ui::UiKind;
-use crate::{Session, Signal};
+use crate::{Session, Signal, transactions::TxModel, ui::UiKind};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
@@ -145,7 +143,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -418,7 +416,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -471,7 +469,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_not_started(&inst)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -531,9 +529,7 @@ impl Session {
             }
             // The static forms run a fresh instance of the report with that id.
             ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => {
-                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber
-                // sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA
-                // Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
+                // SubstituteReport is raised first, RunMode Normal or RunModal, RequestPageXml empty; a report a subscriber sets runs instead, with its own request page and handler (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerA Run_Swap_HandlerB `Sub(91650,Normal,xmlLen=0,in=-1)`, `Sub(91650,RunModal,...)`, corpus master).
                 let mode = if id == ids::REPORT_RUN_3 { 0 } else { 5 };
                 let number = self.substitute_static(args.first(), mode, "")?;
                 // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
@@ -583,8 +579,8 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None);
                 let bare = args.len() == 1 && number.is_none();
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, bare);
                 self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
                     .map(|()| Value::Null)
             }
@@ -648,15 +644,15 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None)
+                self.report_run(&inst, &schema, Entry::Print, false, None, false)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
                 let schema = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema(&inst)?
+                    self.report_schema_not_started(&inst)?
                 } else {
-                    self.report_by_number(id, args.first())?.1
+                    self.report_by_number_not_started(id, args.first())?.1
                 };
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
@@ -964,8 +960,8 @@ impl Session {
         let Some(on_init) = o.report.as_ref().and_then(|r| r.on_init) else {
             return Ok(false);
         };
-        // CurrReport.Quit in OnInitReport stops OnPreReport and the body
-        // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
+        // CurrReport.Quit in OnInitReport stops OnPreReport and the body (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody).
+        self.report_admission(inst, object)?;
         let saved = self.report.report_init_depth.replace(self.depth + 1);
         self.report.report_quit = false;
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
@@ -1327,11 +1323,9 @@ impl Session {
         entry: Entry,
         window: bool,
         record_ref: Option<Value>,
+        static_by_id: bool,
     ) -> Result<(), Signal> {
-        // ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run).
-        if self.permissions.is_some() && inst.borrow().born.0 {
-            self.permission_gate_execute(schema.object)?;
-        }
+        self.report_run_gate(inst, schema, static_by_id)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -2330,19 +2324,15 @@ impl Session {
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
-            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
-            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
-            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
-            // way, it is not pinned.
+            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout)
+            // answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
+            // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
-            // `OnDocumentReady(69860,in=No);`).
-            if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
-                document_ready = true;
-            }
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml` `OnDocumentReady(69860,in=No);`).
+            document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
@@ -2361,10 +2351,7 @@ impl Session {
                     (inst, schema) = self.report_by_number(id, Some(&n))?;
                 }
             }
-            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
-            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
-            // subscriber that substitutes another report is not pinned.
+            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused, `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A subscriber that substitutes another report is not pinned.
             if record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
                 && self.format_unsupported_by_layout(&schema, &format)
@@ -2382,7 +2369,7 @@ impl Session {
             // parameters are the RequestPageXml (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB `xmlLen=155`, corpus master).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
                 let xml = Value::Text(parameters.to_string().into());
-                if let Some(new_id) = self.raise_substitute_report(&schema, xml)? {
+                if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_by_number(id, Some(&Value::Integer(new_id)))?;
                     dependency_items::require_pinned_entry(s.report(), pinned)?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
@@ -2398,18 +2385,18 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let custom = if format == "Xml" {
-            None
-        } else {
-            self.custom_layout(&schema)?
-        };
+        let served = at != 0 && result_used && self.served_save(&format, &parameters, record_ref, &target);
+        self.report_save_gate(&inst, &schema, served)?;
+        let custom = (format != "Xml")
+            .then(|| self.custom_layout(&schema))
+            .transpose()?
+            .flatten();
         let filter_views = match custom {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
         };
         // A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
-        // Word, Excel and Html siblings, the call in a TryFunction).
+        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
                 if self.report_init(&inst)? {
@@ -2686,8 +2673,7 @@ impl Session {
         Ok(())
     }
 
-    /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the
-    /// report id a subscriber set in its place, if it set another one.
+    /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the report id a subscriber set in its place, if it set another one.
     fn substitute_static(&mut self, number: Option<&Value>, run_mode: i32, xml: &str) -> Result<Option<Value>, Signal> {
         let Some(Value::Integer(n)) = number else {
             return Ok(None);
@@ -2700,7 +2686,13 @@ impl Session {
             return Ok(None);
         }
         let new = self.raise_substitute(*n, run_mode, Value::Text(xml.to_string().into()))?;
-        Ok((new != -1 && new != *n).then_some(Value::Integer(new)))
+        if new == -1 || new == *n {
+            return Ok(None);
+        }
+        if run_mode != 1 {
+            self.substituted_start_refused((run_mode == 4).then_some(*n), new)?;
+        }
+        Ok(Some(Value::Integer(new)))
     }
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
@@ -3705,6 +3697,7 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod permission_gates;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
