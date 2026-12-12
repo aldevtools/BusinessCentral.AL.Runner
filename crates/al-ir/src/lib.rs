@@ -734,10 +734,15 @@ pub struct Report {
     /// `lower/ext_order.rs`). Empty: none does.
     #[serde(default)]
     pub extensions: Vec<usize>,
-    /// The unprobed assumptions the report's run rests on (the order of `extensions`); the VM marks them when the report
-    /// runs or its layout parts are read.
+    /// The unprobed assumptions the report's run rests on (the order of `extensions` for several extensions in one of two
+    /// independent apps); the VM marks them when the report runs or its layout parts are
+    /// read.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// `extensions` are of apps with no dependency path between any two of them, one extension per app, applied by app id
+    /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
+    #[serde(default)]
+    pub independent_extension_apps: bool,
     /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). Only a static
     /// `Report.SaveAs` to an XML stream runs such a report (al-vm `reports/dependency_items.rs`).
     #[serde(default)]
@@ -933,18 +938,15 @@ pub enum MeasuredField {
     /// The general rules.
     #[default]
     None,
-    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`, assumption
-    /// `report-column-field-unit-amount-format`).
+    /// The `decimalformatter` of the field's AutoFormatType 2, `#,##0.00###` (`field_unit_amount_measured`).
     UnitAmount,
     /// A field with AutoFormatType 1 beside DecimalPlaces: from BC 28 the `decimalformatter` of AutoFormatType 1, `#,##0.00`;
-    /// before, that of DecimalPlaces. `assumed`: the column runs through the assumption `report-column-field-amount-places-format`
-    /// (`amount_places_measured`); else it is the pinned bare column (`amount_places_pinned`).
-    AmountOverPlaces { assumed: bool },
+    /// before, that of DecimalPlaces (`amount_places_pinned`, `amount_places_measured`).
+    AmountOverPlaces,
     /// A Decimal field of the direct parent data item (`places_table`, `places_field`): its DecimalPlaces, `#,##0.####` for
-    /// AutoFormatType 1 (`parent_field_measured`, assumption `report-column-parent-field-format`).
+    /// AutoFormatType 1 (`parent_field_measured`).
     ParentField,
-    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`,
-    /// assumption `report-column-qualified-option-caption`).
+    /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`).
     OptionCaption,
 }
 

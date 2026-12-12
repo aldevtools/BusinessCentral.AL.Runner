@@ -3,7 +3,6 @@
 //! `report-column-dotted-item-qualifier`), `"A. B".F.G` is no field, and every other dotted shape keeps main's answer
 //! (no field). A quoted qualifier of the own item: corpus:"LT P138 Col Caption Tests"/QS_Labels_DataItemNamedLikeTable.
 use super::*;
-use al_builtins::assumptions::Assumption;
 
 const TABLE: &str = "table 50100 T { fields {
     field(1; K; Integer) { Caption = 'K cap'; }
@@ -39,17 +38,16 @@ const TABLE: &str = "table 50100 T { fields {
 } keys { key(PK; K) { } } }
 enum 50100 E { value(0; A) { Caption = 'A cap'; } value(3; B) { Caption = 'B cap'; } }";
 
-/// The (item field, report assumptions) of each column of the first data item of report R.
-fn lowered(report: &str) -> (Vec<(String, Option<usize>)>, Vec<Assumption>) {
+/// The (name, item field) of each column of the first data item of report R.
+fn lowered(report: &str) -> Vec<(String, Option<usize>)> {
     let (ws, l) = lower_src(&format!("{TABLE}\n{report}"));
     let oi = ws.objects.iter().position(|o| o.name == "R").unwrap();
     let r = l.program.objects[oi].report.as_ref().unwrap();
-    let columns = r.items[0]
+    r.items[0]
         .columns
         .iter()
         .map(|c| (c.name.clone(), c.item_field))
-        .collect();
-    (columns, r.assumes.clone())
+        .collect()
 }
 
 #[test]
@@ -73,9 +71,9 @@ fn a_source_qualified_with_a_dotted_own_item_name_is_its_field() {
 
 /// The measured cells of DataItemNamesDottedQualifier.al (:75-82, :145-155) resolve to their field and flag the report.
 #[test]
-fn the_measured_dotted_shapes_resolve_through_the_assumption() {
+fn the_measured_dotted_shapes_resolve() {
     for item in ["Dq. Row", "Dq.Row", "Dq. R. Two"] {
-        let (columns, assumes) = lowered(&format!(
+        let columns = lowered(&format!(
             "report 50100 R {{ dataset {{ dataitem(\"{item}\"; T) {{
     column(DName; \"{item}\".Name) {{ IncludeCaption = true; }}
     column(DQty; \"{item}\".Qty) {{ IncludeCaption = true; }}
@@ -83,13 +81,14 @@ fn the_measured_dotted_shapes_resolve_through_the_assumption() {
     column(DUnitAmt; \"{item}\".\"Unit Amt.\") {{ IncludeCaption = true; }}
     column(DPlain; \"{item}\".Plain) {{ IncludeCaption = true; }}
     column(DQtyOwnPlaces; \"{item}\".Qty) {{ DecimalPlaces = 4 : 4; }}
+    column(DAmtPlaces; \"{item}\".AmtPlaces) {{ IncludeCaption = true; }}
+    column(DKind; \"{item}\".Kind) {{ IncludeCaption = true; }}
 }} }} }}"
         ));
-        let want = [1, 2, 3, 6, 7, 2];
+        let want = [1, 2, 3, 6, 7, 2, 5, 15];
         for ((name, field), pos) in columns.iter().zip(want) {
             assert_eq!(*field, Some(pos), "{item}: {name}");
         }
-        assert_eq!(assumes, [Assumption::ReportColumnDottedItemQualifier], "{item}");
     }
 }
 
@@ -98,8 +97,8 @@ fn the_measured_dotted_shapes_resolve_through_the_assumption() {
 /// alone, AutoFormatType 2 and 1 with AutoFormatExpression ''; a column without property over AutoFormatType 0 + DecimalPlaces
 /// 0:5 and over AutoFormatType 1 + AutoFormatExpression '', and over an Enum and a Date field (:395, :398, values :600, :614).
 #[test]
-fn the_measured_typed_dotted_shapes_resolve_through_the_assumption() {
-    let (columns, assumes) = lowered(
+fn the_measured_typed_dotted_shapes_resolve() {
+    let columns = lowered(
         "report 50100 R { dataset { dataitem(\"Dq. Line\"; T) {
     column(LStatus; \"Dq. Line\".St) { IncludeCaption = true; }
     column(LOrderNo; \"Dq. Line\".Code1) { IncludeCaption = true; }
@@ -124,11 +123,10 @@ fn the_measured_typed_dotted_shapes_resolve_through_the_assumption() {
         assert_eq!(*field, Some(pos), "{name}");
     }
     assert_eq!(columns.len(), want.len());
-    assert_eq!(assumes, [Assumption::ReportColumnDottedItemQualifier]);
 }
 
 /// AutoFormatType 2 on the field, with no AutoFormatExpression or with '' (:34 and :354 at cf6884b9, columns :236 and :630,
-/// undotted :692): the column takes the formatter of AutoFormatType 2 through assumption
+/// undotted :692): the column takes the formatter of AutoFormatType 2 as
 /// `report-column-field-unit-amount-format`, dotted or not; every other shape keeps main's formatter.
 #[test]
 fn a_unit_amount_field_marks_its_measured_columns() {
@@ -192,7 +190,6 @@ fn an_unmeasured_dotted_shape_keeps_mains_answer() {
         "column(EnumNoCaption; \"A. B\".StNoCap) { IncludeCaption = true; }",
         "column(DateNoCaption; \"A. B\".DueNoCap) { IncludeCaption = true; }",
         "column(OptionNoCaption; \"A. B\".KindNoCap) { IncludeCaption = true; }",
-        "column(OptionField; \"A. B\".Kind) { IncludeCaption = true; }",
         "column(BooleanField; \"A. B\".Flag) { IncludeCaption = true; }",
         "column(ZeroOtherPlaces; \"A. B\".Q3Zero) { IncludeCaption = true; }",
         "column(ZeroWithExpression; \"A. B\".ZeroExpr) { IncludeCaption = true; }",
@@ -207,18 +204,16 @@ fn an_unmeasured_dotted_shape_keeps_mains_answer() {
         "column(TextCaptionMl; \"A. B\".Ml) { IncludeCaption = true; }",
         "column(Unmodelled; \"A. B\".Unm) { IncludeCaption = true; }",
         "column(MediaField; \"A. B\".Pic) { IncludeCaption = true; }",
-        "column(AmountTypeWithPlaces; \"A. B\".AmtPlaces) { IncludeCaption = true; }",
         "column(NoProperty; \"A. B\".Qty) { }",
         "column(BothProperties; \"A. B\".Qty) { IncludeCaption = true; DecimalPlaces = 4 : 4; }",
         "column(PlacesOverText; \"A. B\".Name) { DecimalPlaces = 4 : 4; }",
         "column(OtherCase; \"a. b\".Qty) { IncludeCaption = true; }",
         "column(FieldOtherCase; \"A. B\".qty) { IncludeCaption = true; }",
     ] {
-        let (columns, assumes) = lowered(&format!(
+        let columns = lowered(&format!(
             "report 50100 R {{ dataset {{ dataitem(\"A. B\"; T) {{ {column} }} }} }}"
         ));
         assert_eq!(columns[0].1, None, "{column}");
-        assert!(assumes.is_empty(), "{column}: {assumes:?}");
     }
 }
 
@@ -228,7 +223,6 @@ fn an_unmeasured_dotted_shape_keeps_mains_answer() {
 fn one_rejected_dotted_column_keeps_the_whole_report_on_mains_answer() {
     for rejected in [
         "column(NoProperty; \"A. B\".Qty) { }",
-        "dataitem(\"C. D\"; T) { column(OptionField; \"C. D\".Kind) { IncludeCaption = true; } }",
         "dataitem(\"C. D\"; T) { column(OwnOtherCase; \"c. d\".Qty) { IncludeCaption = true; } }",
     ] {
         let (ws, l) = lower_src(&format!(
@@ -243,7 +237,6 @@ report 50100 R {{ dataset {{ dataitem(\"A. B\"; T) {{
         for c in r.items.iter().flat_map(|i| i.columns.iter()) {
             assert_eq!(c.item_field, None, "{rejected}: {}", c.name);
         }
-        assert!(r.assumes.is_empty(), "{rejected}: {:?}", r.assumes);
     }
 }
 
@@ -264,7 +257,6 @@ report 50100 R {{ dataset {{ dataitem(\"A. B\"; T) {{
     assert_eq!(r.items[0].columns[0].item_field, Some(2));
     let parent = &r.items[1].columns[0];
     assert_eq!((parent.item_field, parent.caption_field), (None, Some(1)));
-    assert_eq!(r.assumes, [Assumption::ReportColumnDottedItemQualifier]);
 }
 
 /// The child item of the probe's `CParentName` cell has a name that holds a dot (`"Dq. Child"`, :86) and states one
@@ -292,7 +284,6 @@ report 50100 R {{ dataset {{ dataitem(\"A. B\"; T) {{
         let oi = ws.objects.iter().position(|o| o.name == "R").unwrap();
         let r = l.program.objects[oi].report.as_ref().unwrap();
         assert_eq!(r.items[0].columns[0].item_field.is_some(), on, "{child}");
-        assert_eq!(r.assumes.is_empty(), !on, "{child}");
     }
 }
 
@@ -358,7 +349,6 @@ report 50100 R {{ dataset {{ {dataset} }} var \"G. V\": Record T; }}"
         for c in r.items.iter().flat_map(|i| i.columns.iter()) {
             assert_eq!(c.item_field, None, "{dataset}: {}", c.name);
         }
-        assert!(r.assumes.is_empty(), "{dataset}: {:?}", r.assumes);
     }
 }
 
@@ -374,7 +364,7 @@ fn a_dotted_method_call_column_is_measured_only_in_the_probes_shape() {
         ("column(UpperNoCaption; \"A. B\".Bare.ToUpper()) { }", false),
         ("column(UpperCase; \"A. B\".Name.toupper()) { }", false),
     ] {
-        let (columns, assumes) = lowered(&format!(
+        let columns = lowered(&format!(
             "report 50100 R {{ dataset {{ dataitem(\"A. B\"; T) {{
     column(Admitted; \"A. B\".Qty) {{ IncludeCaption = true; }}
     {column}
@@ -382,7 +372,6 @@ fn a_dotted_method_call_column_is_measured_only_in_the_probes_shape() {
         ));
         assert_eq!(columns[0].1, on.then_some(2), "{column}");
         assert_eq!(columns[1].1, None, "{column}");
-        assert_eq!(!assumes.is_empty(), on, "{column}: {assumes:?}");
     }
 }
 
@@ -390,7 +379,7 @@ fn a_dotted_method_call_column_is_measured_only_in_the_probes_shape() {
 /// takes the dotted rule.
 #[test]
 fn a_dotted_extension_column_keeps_the_report_on_mains_answer() {
-    let (columns, assumes) = lowered(
+    let columns = lowered(
         "report 50100 R { dataset { dataitem(\"A. B\"; T) {
     column(Admitted; \"A. B\".Qty) { IncludeCaption = true; }
 } } }
@@ -399,13 +388,12 @@ reportextension 50101 X extends R { dataset { add(\"A. B\") {
 } } }",
     );
     assert_eq!(columns[0], ("Admitted".to_string(), None));
-    assert!(assumes.is_empty(), "{assumes:?}");
 }
 
 /// An undotted qualifier stays on main's rule (any field, any case) and is not flagged.
 #[test]
 fn an_undotted_qualifier_is_not_flagged() {
-    let (columns, assumes) = lowered(
+    let columns = lowered(
         "report 50100 R { dataset { dataitem(Row; T) {
     column(IntField; row.K) { IncludeCaption = true; }
     column(NoProperty; Row.Qty) { }
@@ -413,7 +401,6 @@ fn an_undotted_qualifier_is_not_flagged() {
     );
     assert_eq!(columns[0].1, Some(0));
     assert_eq!(columns[1].1, Some(2));
-    assert!(assumes.is_empty(), "{assumes:?}");
 }
 
 /// The qualified Option column takes the OptionCaption only when no tableextension changes the field's caption (DataItemNamesDottedQualifier.al

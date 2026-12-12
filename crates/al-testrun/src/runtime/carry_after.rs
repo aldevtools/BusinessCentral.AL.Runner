@@ -28,9 +28,13 @@ pub(super) type Leak = Option<Arc<BTreeSet<u32>>>;
 /// A codeunit that comes after the chain member that left a carry (with what the members before it left): what of the
 /// carry its run looks at and why that can be refused.
 pub(super) struct After<'c> {
-    /// The carry changed isolated storage or a number sequence: a run that made a NumberSequence or IsolatedStorage call
-    /// counts as reading what the carry left ([`After::read_storage`]).
-    storage: bool,
+    /// The stores the carry changed, number sequences and isolated storage apart: a run that made a call of one of these
+    /// kinds counts as reading what the carry left ([`After::read_storage`]). The two stores are separate in the runner and
+    /// a call reads only its own, so a run of the other kind reads nothing of the carry (`al_vm::StorageKinds`).
+    storage: al_vm::StorageSet,
+    /// The part of `storage` that `storage_why` covers (`Carried::unpinned`): a run that read only the rest is not refused
+    /// for it.
+    unpinned: al_vm::StorageSet,
     /// A discovery pass that did not run to its end left the carry, and the codeunit's static reach can touch number
     /// sequences or isolated storage (`Carried::storage_by_reach`): it counts as reading them whatever its run called.
     storage_by_reach: bool,
@@ -48,7 +52,8 @@ impl<'c> After<'c> {
     /// Codeunit `oi` after `carry`, which a member of hub leg `leg` left.
     pub(super) fn new(engine: &Arc<al_vm::Engine>, lowered: &Lowered, carry: &'c Carried, oi: usize, leg: u8) -> Self {
         After {
-            storage: carry.everything,
+            storage: carry.storage.clone(),
+            unpinned: carry.unpinned.clone(),
             storage_by_reach: carry.storage_by_reach && super::discovery::reach_reads_storage(engine, lowered, oi),
             unknown: if carry.unbounded { &carry.tables } else { &carry.unknown },
             storage_why: carry.storage_why.clone(),
@@ -59,11 +64,19 @@ impl<'c> After<'c> {
     }
 
     /// Whether run `r` read the storage or numbers the carry changed: its OnRun, tests or their handlers made a
-    /// NumberSequence or IsolatedStorage call (`Scratch::storage_calls`), the only calls that read what a number sequence
+    /// NumberSequence or IsolatedStorage call of a kind the carry changed (`Scratch::storage_calls`), the only calls that read what a number sequence
     /// or isolated storage holds (al-vm `Session::storage_calls`). The other runner steps are left out, as main's static
     /// reach left them out.
     pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
-        self.storage && (self.storage_by_reach || r.result.as_ref().is_ok_and(|done| done.5.storage_calls))
+        !self.storage.is_empty() && (self.storage_by_reach || self.read_by(&self.storage, r))
+    }
+
+    /// Whether run `r` made a call that read what `set` holds: a NumberSequence call reads only the sequence it names, an
+    /// IsolatedStorage call the isolated storage (`al_vm::StorageSet::read_by`).
+    fn read_by(&self, set: &al_vm::StorageSet, r: &UnitResult) -> bool {
+        r.result
+            .as_ref()
+            .is_ok_and(|done| set.read_by(done.5.storage_calls, &done.5.sequence_calls, &done.5.isolated_calls))
     }
 
     /// Whether run `r` read what the carry left: a table it left rows in, or the storage it changed.
@@ -75,7 +88,9 @@ impl<'c> After<'c> {
     /// read it), or what the carry left is not known (when the run read that storage or a table whose rows are not
     /// known).
     pub(super) fn refusal(&self, r: &UnitResult) -> Option<&String> {
-        if self.read_storage(r) {
+        // The reason covers only what the link that gave it changed (`Carried::unpinned`); a run that read what another link
+        // changed, pinned, has no reason of its own, and a link that did not pass has set its own (`Carried::storage_why`).
+        if (self.storage_by_reach && self.read_storage(r)) || self.read_by(&self.unpinned, r) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
         let read_unknown = r
@@ -123,7 +138,8 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool) {
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
-    left.everything |= before.everything;
+    left.storage.merge(&before.storage);
+    left.unpinned.merge(&before.unpinned);
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
@@ -176,6 +192,7 @@ pub(super) fn place_unpinned(lowered: &Lowered, oi: usize, writer: usize) -> Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use al_vm::{StorageKind, StorageKinds};
 
     const SRC: &str = r#"
         table 50100 T { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
@@ -201,9 +218,9 @@ mod tests {
         l.program.objects.heads().iter().position(|o| o.name == name).unwrap()
     }
 
-    /// A finished run of codeunit `oi` that made a storage call when `storage_calls` and read `read` among the tables
+    /// A finished run of codeunit `oi` that made a call of the kinds `storage_calls` and read `read` among the tables
     /// a carry left.
-    fn run(oi: usize, storage_calls: bool, read: Option<u32>) -> UnitResult {
+    fn run(oi: usize, storage_calls: StorageKinds, read: Option<u32>) -> UnitResult {
         let mut s = Scratch::new(crate::host::RunClock::At(0));
         s.storage_calls = storage_calls;
         s.leak_hits.extend(read);
@@ -225,10 +242,11 @@ mod tests {
         let (engine, l) = compiled();
         let carry = super::super::discovery::not_known("a panic");
         let table = oi(&l, "T") as u32;
-        let refused = |name: &str, storage_calls: bool, read: bool| {
+        let refused = |name: &str, called: bool, read: bool| {
             let o = oi(&l, name);
+            let calls = if called { StorageKinds::ALL } else { StorageKinds::NONE };
             After::new(&engine, &l, &carry, o, 1)
-                .refusal(&run(o, storage_calls, read.then_some(table)))
+                .refusal(&run(o, calls, read.then_some(table)))
                 .is_some()
         };
         // Main refused it (its reach names a sequence): refused also when its run made no call.
@@ -251,7 +269,175 @@ mod tests {
         follow(&mut left, &super::super::discovery::not_known("a panic"), true);
         let reader = oi(&l, "ReadsATable");
         let after = After::new(&engine, &l, &left, reader, 1);
-        assert!(after.refusal(&run(reader, false, Some(table))).is_some());
-        assert!(after.refusal(&run(reader, false, None)).is_none());
+        assert!(after.refusal(&run(reader, StorageKinds::NONE, Some(table))).is_some());
+        assert!(after.refusal(&run(reader, StorageKinds::NONE, None)).is_none());
+    }
+
+    /// The carry changed one store: a later codeunit is refused only for a call of that kind. A carry of number sequences
+    /// only (corpus SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P", which creates sequences and commits) does not
+    /// refuse a codeunit that only calls IsolatedStorage, and the other way round; a carry of both refuses either. Runner
+    /// bookkeeping of two separate stores (`al_vm::StorageKinds`), no AL semantic.
+    #[test]
+    fn a_carry_of_one_store_refuses_only_a_call_of_that_store() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        let refused = |changed: StorageKinds, called: StorageKinds| {
+            let mut carry = Carried::nothing();
+            carry.storage = al_vm::StorageSet {
+                kinds: changed,
+                seq: al_vm::SeqScope::Any,
+                iso: al_vm::IsoScope::Any,
+            };
+            carry.unpinned = carry.storage.clone();
+            carry.storage_why = Some("why".into());
+            After::new(&engine, &l, &carry, o, 1)
+                .refusal(&run(o, called, None))
+                .is_some()
+        };
+        let (only_seq, only_iso) = (StorageKinds::only(seq), StorageKinds::only(iso));
+        assert!(!refused(only_seq, only_iso), "sequence carry, IsolatedStorage-only run");
+        assert!(refused(only_seq, only_seq), "sequence carry, NumberSequence run");
+        assert!(
+            refused(only_seq, StorageKinds::ALL),
+            "sequence carry, run of both kinds"
+        );
+        assert!(
+            !refused(only_iso, only_seq),
+            "isolated storage carry, NumberSequence-only run"
+        );
+        assert!(
+            refused(only_iso, only_iso),
+            "isolated storage carry, IsolatedStorage run"
+        );
+        assert!(
+            refused(StorageKinds::ALL, only_iso),
+            "carry of both, IsolatedStorage run"
+        );
+        assert!(
+            refused(StorageKinds::ALL, only_seq),
+            "carry of both, NumberSequence run"
+        );
+        assert!(!refused(StorageKinds::ALL, StorageKinds::NONE), "no call at all");
+        assert!(!refused(StorageKinds::NONE, StorageKinds::ALL), "nothing changed");
+    }
+
+    /// The carry changed named sequences: a later run is refused only when its calls named one of them (corpus
+    /// SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P" creates SQFI-F* only; a call on another name sees what a
+    /// fresh store holds). A company-specific name of another company is another sequence.
+    #[test]
+    fn a_carry_of_named_sequences_refuses_only_a_call_that_names_one() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let key = |c: &str, n: &str| (c.to_string(), n.to_string());
+        let mut carry = Carried::nothing();
+        carry.storage = al_vm::StorageSet {
+            kinds: StorageKinds::only(StorageKind::Sequences),
+            seq: al_vm::SeqScope::Keys([key("CRONUS", "SQFI-FCMCP")].into()),
+            iso: Default::default(),
+        };
+        carry.unpinned = carry.storage.clone();
+        carry.storage_why = Some("why".into());
+        let after = After::new(&engine, &l, &carry, o, 1);
+        let refused = |calls: &[(&str, &str)]| {
+            let mut r = run(o, StorageKinds::only(StorageKind::Sequences), None);
+            if let Ok(done) = r.result.as_mut() {
+                done.5.sequence_calls = calls.iter().map(|(c, n)| key(c, n)).collect();
+            }
+            after.refusal(&r).is_some()
+        };
+        assert!(refused(&[("CRONUS", "SQFI-FCMCP")]), "the carried name");
+        assert!(
+            refused(&[("CRONUS", "Other"), ("CRONUS", "SQFI-FCMCP")]),
+            "among others"
+        );
+        assert!(!refused(&[("CRONUS", "Other")]), "another name");
+        assert!(!refused(&[("", "SQFI-FCMCP")]), "same name, not company specific");
+        assert!(!refused(&[]), "no named call");
+    }
+
+    /// A carry of named isolated storage slots refuses only a run whose Get or Set named one of them, or whose call named
+    /// no slot (corpus:"LT AC IsoStorage IsoLevel", `storage_kind::IsoScope`).
+    #[test]
+    fn a_carry_of_named_isolated_storage_slots_refuses_only_a_call_that_names_one() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let slot = |s: &str, k: &str| (s.to_string(), k.to_string());
+        let mut carry = Carried::nothing();
+        carry.storage = al_vm::StorageSet {
+            kinds: StorageKinds::only(StorageKind::IsolatedStorage),
+            seq: Default::default(),
+            iso: al_vm::IsoScope::Keys([slot("app1", "ltdokey1")].into()),
+        };
+        carry.unpinned = carry.storage.clone();
+        carry.storage_why = Some("why".into());
+        let after = After::new(&engine, &l, &carry, o, 1);
+        let refused = |calls: al_vm::IsoScope| {
+            let mut r = run(o, StorageKinds::only(StorageKind::IsolatedStorage), None);
+            if let Ok(done) = r.result.as_mut() {
+                done.5.isolated_calls = calls;
+            }
+            after.refusal(&r).is_some()
+        };
+        let keys = |v: &[(&str, &str)]| al_vm::IsoScope::Keys(v.iter().map(|(s, k)| slot(s, k)).collect());
+        assert!(refused(keys(&[("app1", "ltdokey1")])), "the carried slot");
+        assert!(
+            refused(keys(&[("app1", "other"), ("app1", "ltdokey1")])),
+            "among others"
+        );
+        assert!(refused(al_vm::IsoScope::Any), "a call that names no slot");
+        assert!(!refused(keys(&[("app1", "other")])), "another key");
+        assert!(
+            !refused(keys(&[("app1:company:C", "ltdokey1")])),
+            "the same key in another scope"
+        );
+        assert!(!refused(keys(&[])), "no named call");
+    }
+
+    /// A link of a carry changed isolated storage, pinned (an OnRun's, no reason), and a later link changed sequences with a
+    /// reason: a run that called only IsolatedStorage read what the pinned link left, and is not refused for the reason
+    /// of the other (corpus SeqCompanyBoundaryFunction.al:4508 "SQFI Setup F P" after an OnRun that wrote isolated storage).
+    #[test]
+    fn the_reason_of_one_link_does_not_refuse_a_run_that_read_only_what_another_link_left() {
+        let (engine, l) = compiled();
+        let o = oi(&l, "Nothing");
+        let mut onrun = Carried::nothing();
+        onrun.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
+        onrun.storage.iso = al_vm::IsoScope::Any;
+        let mut setup = Carried::nothing();
+        setup.storage = al_vm::StorageSet {
+            kinds: StorageKinds::only(StorageKind::Sequences),
+            seq: al_vm::SeqScope::Keys([("".to_string(), "SQFI-F".to_string())].into()),
+            iso: Default::default(),
+        };
+        setup.unpinned = setup.storage.clone();
+        setup.storage_why = Some("why".into());
+        follow(&mut setup, &onrun, true);
+        let after = After::new(&engine, &l, &setup, o, 1);
+        assert!(
+            after
+                .refusal(&run(o, StorageKinds::only(StorageKind::IsolatedStorage), None))
+                .is_none()
+        );
+    }
+
+    /// `follow` keeps the kinds of the links before: two links that changed one store each carry both.
+    #[test]
+    fn follow_unites_the_stores_of_the_links() {
+        let mut left = Carried::nothing();
+        left.storage.kinds = StorageKinds::only(StorageKind::Sequences);
+        let mut before = Carried::nothing();
+        before.storage.kinds = StorageKinds::only(StorageKind::IsolatedStorage);
+        follow(&mut left, &before, true);
+        assert_eq!(left.storage.kinds, StorageKinds::ALL);
+        // Named sequences join; an unknown scope absorbs.
+        let key = |n: &str| (String::new(), n.to_string());
+        left.storage.seq = al_vm::SeqScope::Keys([key("A")].into());
+        before.storage.seq = al_vm::SeqScope::Keys([key("B")].into());
+        follow(&mut left, &before, true);
+        assert_eq!(left.storage.seq, al_vm::SeqScope::Keys([key("A"), key("B")].into()));
+        before.storage.seq = al_vm::SeqScope::Any;
+        follow(&mut left, &before, true);
+        assert_eq!(left.storage.seq, al_vm::SeqScope::Any);
     }
 }

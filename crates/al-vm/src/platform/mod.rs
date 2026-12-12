@@ -23,6 +23,7 @@ pub(crate) mod coverage;
 mod date;
 mod ext_event_row;
 mod feature_key;
+mod feature_key_texts;
 mod field_key_lookup;
 mod field_relation;
 pub(crate) mod relation_field_no_readers;

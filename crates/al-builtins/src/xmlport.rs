@@ -103,6 +103,11 @@ pub enum ReadFailure {
     RootInNamespace { prefix: String, local: String, ns: String },
 }
 
+/// Whether a malformed-document message of `parse` is that of a prefix the document does not declare.
+pub fn is_undeclared_prefix(message: &str) -> bool {
+    message.contains(crate::xml::UNDECLARED_PREFIX)
+}
+
 /// Reads the root element of `text`.
 pub fn parse(text: &str) -> Result<Elem, ReadFailure> {
     crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), None)

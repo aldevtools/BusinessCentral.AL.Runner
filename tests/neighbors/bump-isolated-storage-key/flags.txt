@@ -1,0 +1,3 @@
+# BcContainerHelper route: its discovery pass runs the OnRun trigger of every test codeunit first.
+--test-driver
+bccontainerhelper

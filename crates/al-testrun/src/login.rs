@@ -271,9 +271,12 @@ const AFTER_INITIALIZATION: (u32, &str, &str) = (150, "System Initialization", "
 
 /// The automatic subscribers, of any app, to the events System Application's Company Triggers subscribers raise in an
 /// install session (corpus PR 1589, IsInstallSessionTests.al:65): `OnAfterInitialization` and the [`LOGIN_EVENTS`].
+/// Left out: an app under test's subscriber that leaves at its first statement for the install session's client
+/// (`login_install_session`).
 pub(crate) fn install_login_subscribers(lowered: &Lowered, events: &Registry) -> Vec<(usize, usize)> {
     (std::iter::once(&AFTER_INITIALIZATION).chain(LOGIN_EVENTS))
         .flat_map(|&event| automatic_subscribers(lowered, events, event))
+        .filter(|&(o, r)| !crate::login_install_session::exits_at_once(lowered, o, r))
         .collect()
 }
 

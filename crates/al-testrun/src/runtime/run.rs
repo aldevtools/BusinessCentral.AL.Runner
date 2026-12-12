@@ -679,6 +679,25 @@ fn run_codeunit_checked(
     }
 }
 
+/// The call of a test codeunit's OnRun, one of the runner's steps and counted as the codeunit's own. The websocket
+/// runner's discovery run of this OnRun is what the local reading of a dialog in it measured (assumption
+/// `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
+fn call_test_onrun(
+    session: &mut Session,
+    scratch: &Scratch,
+    object: usize,
+    on_run: usize,
+    instance: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
+) -> Result<(al_builtins::value::Value, Vec<al_builtins::value::Value>), Signal> {
+    session.in_counted_runner_step(|s| {
+        if scratch.driver == TestDriver::BcLinux && !scratch.hub {
+            s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
+        } else {
+            s.call(object, on_run, instance, Vec::new())
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_codeunit_inner(
     engine: &Arc<Engine>,
@@ -895,7 +914,7 @@ fn run_codeunit_inner(
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
+                let ran = call_test_onrun(session, scratch, object, on_run, instance.clone());
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -933,7 +952,13 @@ fn run_codeunit_inner(
                                 changes_from,
                             );
                             onrun_left = Some(match scratch.driver.run_onrun_carries() {
-                                true => left,
+                                true => super::held_login::onrun_rows_rolled_back(
+                                    session.login_held().as_deref(),
+                                    scratch.hub_leg,
+                                    isolation,
+                                    left,
+                                    start,
+                                ),
                                 false => super::discovery::run_onrun_left(left, start, &obj.name),
                             });
                         }
@@ -1708,8 +1733,8 @@ fn carry_disabled(
         }
     }
     // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let everything = session.storage_or_sequences_differ(&start);
-    let storage_why = everything.then(|| {
+    let storage = session.storage_set_differ(&start);
+    let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
                  later codeunit sees: that is not followed",
@@ -1730,7 +1755,8 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        everything,
+        unpinned: storage.clone(),
+        storage,
         storage_by_reach: false,
         after_refused,
         as_started: false,
@@ -1752,7 +1778,9 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.storage_calls = session.storage_calls() > 0;
+    scratch.storage_calls = session.storage_calls();
+    scratch.sequence_calls.clone_from(session.sequence_calls());
+    scratch.isolated_calls.clone_from(session.isolated_calls());
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
@@ -2097,14 +2125,18 @@ pub(crate) struct Carried {
     /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
     /// those later links add included (`carry_after.rs` `follow`): main's answer.
     pub unbounded: bool,
-    /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
-    /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
-    pub everything: bool,
+    /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
+    /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
+    pub storage: al_vm::StorageSet,
+    /// The part of `storage` that `storage_why` covers: what a later run refuses to read. What `storage` holds besides is
+    /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
+    /// `After::refusal`).
+    pub unpinned: al_vm::StorageSet,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
     pub storage_by_reach: bool,
-    /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
+    /// Why what it left there is not followed (set with `storage`): such a later codeunit is not run.
     pub storage_why: Option<String>,
     /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
     /// runs, its tests flagged `ran-after-refused-step` with this step (`carry_after.rs` `After::mark`).
@@ -2124,7 +2156,8 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,
-            everything: false,
+            storage: Default::default(),
+            unpinned: Default::default(),
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,

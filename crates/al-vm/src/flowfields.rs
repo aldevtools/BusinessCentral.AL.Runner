@@ -1371,12 +1371,12 @@ impl Session {
         self.split_filters_read(rec, false)
     }
 
-    /// [`Self::split_filters`] for a read that is a `Count()` AL code called on the Record variable (`count_by_al`): the one
-    /// read that compares a filter value a Decimal column cuts (`decimal_column::read_filters`).
+    /// [`Self::split_filters`] for a read that is a `Count()`, `FindFirst()` or `FindLast()` AL code called on the Record variable
+    /// (`read_by_al`): the reads that compare a filter value a Decimal column cuts (`decimal_column::read_filters`).
     pub(crate) fn split_filters_read(
         &self,
         rec: &Rec,
-        count_by_al: bool,
+        read_by_al: bool,
     ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
         let r = rec.borrow();
         let fields = &self.engine.program.objects[r.table as usize]
@@ -1401,7 +1401,7 @@ impl Session {
                 self.engine.program.objects[r.table as usize].table.as_ref(),
             ) {
                 crate::sqltime::round_filters(t, schema, &mut stored);
-                crate::decimal_column::read_filters(t, schema, &mut stored, &r.decimal_cut_filters, count_by_al)?;
+                crate::decimal_column::read_filters(t, schema, &mut stored, &r.decimal_cut_filters, read_by_al)?;
             }
         }
         Ok((stored, flow_fields))

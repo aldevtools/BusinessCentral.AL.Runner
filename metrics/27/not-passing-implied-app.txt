@@ -1,0 +1,9 @@
+# Corpus cases of this oracle that real BC passes and the runtime does not pass yet (ADR-065).
+# CI fails when a case that is not listed does not pass, and when a listed case passes or left the oracle.
+# `al-test-cli --prune-not-passing` deletes stale lines; a corpus bump adds new cases with `--list-new-cases`.
+# A line for a case the oracle already had is a regression: it needs the owner's OK (CLAUDE.md hard rule 2).
+62820 Subscribers_BaseAppEvent_NoBaseSubscriber_Order
+62820 Subscribers_BaseAppEvent_Order
+62820 Subscribers_BaseAppTableEvent_Order
+62820 Use_BaseApplication_FromEveryFixture
+62820 Use_FoundationAndSystem_E6E8

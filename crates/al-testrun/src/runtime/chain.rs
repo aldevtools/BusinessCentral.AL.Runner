@@ -106,7 +106,7 @@ pub struct ChainReport {
     pub discovery_singles: Vec<(usize, al_vm::single_track::GlobalKey)>,
     /// ADR-074: per suite, the test codeunits whose OnRun changed something in the discovery pass (id, tables, number
     /// sequences or isolated storage).
-    pub discovery_wrote: Vec<(usize, u32, std::collections::BTreeSet<u32>, bool)>,
+    pub discovery_wrote: Vec<(usize, u32, std::collections::BTreeSet<u32>, al_vm::StorageSet)>,
 }
 
 impl ChainReport {
@@ -214,7 +214,7 @@ pub(super) fn left_something(left: Option<&super::run::Carried>) -> bool {
     left.is_none_or(|l| {
         l.baseline.is_some()
             || !l.tables.is_empty()
-            || l.everything
+            || !l.storage.is_empty()
             || l.unfinished.is_some()
             || l.storage_why.is_some()
     })

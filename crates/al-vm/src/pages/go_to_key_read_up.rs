@@ -11,8 +11,13 @@ use al_builtins::record_op::RecordOp;
 
 /// The measured cells of rows held by the open read and rows above the top row held (corpus
 /// corpus:"LT WD Modal GoToKey Desc"): 30 rows hold 21 with 9 above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last D01, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_First D30), 5 rows hold all 5 with none
-/// above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows D02).
-const MEASURED_HELD_ABOVE: [(usize, usize); 2] = [(21, 9), (5, 0)];
+/// above (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_FiveRows D02), 45 rows hold 21 with 24 above
+/// (corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_45Rows_First D45, _AboveTheRowsHeld D30, _InsideTheRowsHeld D03,
+/// WdModalGoToKeyDescSecondary.al, BC 28.4), 60 rows hold 21 with 39 above (_60Rows_First D60).
+const MEASURED_HELD_ABOVE: [(usize, usize); 4] = [(21, 9), (5, 0), (21, 24), (21, 39)];
+
+/// The most rows above the rows held any measured cell has; a view with more is refused before it is read further.
+const MAX_MEASURED_ABOVE: usize = 39;
 
 /// Whether the open read held `held` rows with `above` rows above them, a cell the corpus measures.
 fn held_and_above_measured(held: usize, above: usize) -> bool {
@@ -85,7 +90,7 @@ impl Session {
     }
 
     /// The fields of the top row held and of each row above it up to the first of the view, read on a copy of the record; no
-    /// trigger runs. More rows above than a window holds are refused.
+    /// trigger runs. More rows above than the largest measured cell are refused.
     fn rows_up_from_the_top_held(
         &mut self,
         st: &St,
@@ -107,9 +112,9 @@ impl Session {
             {
                 return Ok(up);
             }
-            if up.len() > Self::WINDOW {
+            if up.len() > MAX_MEASURED_ABOVE {
                 return unsupported(
-                    "GoToKey on a list that opened on the last row of its descending view, with more rows above the rows it holds than a window (not pinned)",
+                    "GoToKey on a list that opened on the last row of its descending view, with more rows above the rows it holds than a case measured (not pinned)",
                 );
             }
             up.push(probe.borrow().fields.to_vec());

@@ -42,10 +42,12 @@ pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFo
 mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
+mod storage_kind;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceStart};
 pub use single_unmeasured::MarkedUses;
+pub use storage_kind::{IsoScope, SeqScope, StorageKind, StorageKinds, StorageSet};
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
@@ -1294,9 +1296,9 @@ pub struct Session {
     pub(crate) full_copies: std::collections::BTreeSet<String>,
     /// Rows whose SystemRowVersion is the Insert's, not BC's (`crate::state::RestampedRows`).
     pub(crate) restamped_rows: Vec<crate::state::RestampedRows>,
-    /// While `Database.CopyCompany` inserts the Company row: why the `RunTrigger` of the Company's insert events is not
-    /// known. The subscribers get it as an unknown value (`Session::table_event`).
-    pub(crate) run_trigger_unknown: Option<&'static str>,
+    /// While `Database.CopyCompany` inserts the Company row: that row and what the copy needs between the Before and the After
+    /// event (`companies::CopyCompanyInsert`).
+    pub(crate) copy_company: Option<companies::CopyCompanyInsert>,
     /// While `NavApp.LoadPackageData` inserts the rows of a data file: no table event is raised (`package_data`).
     pub(crate) package_load: bool,
     /// The time `Sleep` has waited, added to every clock reading.
@@ -1504,7 +1506,7 @@ impl Session {
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
-            run_trigger_unknown: None,
+            copy_company: None,
             package_load: false,
             sleep_budget: None,
             slept_in_test: 0,

@@ -1142,7 +1142,7 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.immediate_errors = true;
-        let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
+        let inserted = self.insert_typed_card_row(st, &rec);
         self.tx.immediate_errors = false;
         inserted?;
         {

@@ -137,6 +137,11 @@ pub(crate) struct ReachFacts {
     pub reads_any: bool,
     /// Global variables of codeunits (object, slot) a reached routine names.
     pub globals_read: BTreeSet<(usize, usize)>,
+    /// The part of [`Self::globals_read`] whose value a reached routine can use: a global a routine only assigns (`:=`) or
+    /// updates from itself (`g += x`, `g := g - x`) is named but never observed, as the counter and the flags of a
+    /// recording codeunit that no reached routine returns. A load anywhere else, a `var` argument, a call on it and a
+    /// `Clear` count.
+    pub globals_observed: BTreeSet<(usize, usize)>,
     /// Global variables of codeunits (object, slot) a reached routine assigns, hands to a `var` parameter, calls a
     /// method on, or clears. Globals of tables, pages and reports live with their variable, which is a slot of
     /// its own.
@@ -164,6 +169,7 @@ impl ReachFacts {
         self.recordref_writes |= other.recordref_writes;
         self.reads_any |= other.reads_any;
         self.globals_read.extend(other.globals_read.iter().copied());
+        self.globals_observed.extend(other.globals_observed.iter().copied());
         self.globals_written.extend(other.globals_written.iter().copied());
         self.state_reads |= other.state_reads;
         self.state_writes |= other.state_writes;
@@ -1075,6 +1081,7 @@ impl<'a> Walk<'a> {
                 self.touch(t);
             }
             self.out.globals_read.extend(s.globals_read.iter().copied());
+            self.out.globals_observed.extend(s.globals_observed.iter().copied());
             self.out.globals_written.extend(s.globals_written.iter().copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
@@ -1109,6 +1116,7 @@ impl<'a> Walk<'a> {
 pub(crate) struct Summary {
     touched: Vec<u32>,
     globals_read: Vec<(usize, usize)>,
+    globals_observed: Vec<(usize, usize)>,
     globals_written: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
@@ -1153,6 +1161,10 @@ struct Rec<'a> {
     unknown: bool,
     /// The addresses of the member expressions [`Rec::unrun_members`] found in a body that never runs.
     unrun: HashSet<usize>,
+    /// Per codeunit global, the loads the body names, and those of them that are the self-read of a `g := g op x`
+    /// ([`Rec::assign_place`]): a global loaded more often than that is observed.
+    loads: HashMap<(usize, usize), usize>,
+    self_loads: HashMap<(usize, usize), usize>,
 }
 
 impl Rec<'_> {
@@ -1165,6 +1177,8 @@ impl Rec<'_> {
             summary: Summary::default(),
             unknown: false,
             unrun: HashSet::new(),
+            loads: HashMap::new(),
+            self_loads: HashMap::new(),
         };
         rec.routine(o, r);
         rec.finish()
@@ -1172,9 +1186,27 @@ impl Rec<'_> {
 
     /// The [`Summary`] of what was recorded.
     fn finish(self) -> Summary {
-        let Rec { out, mut summary, .. } = self;
+        let Rec {
+            out,
+            mut summary,
+            loads,
+            self_loads,
+            ..
+        } = self;
         summary.touched = out.touched.into_iter().collect();
         summary.globals_read = out.globals_read.into_iter().collect();
+        summary.globals_observed = out
+            .globals_observed
+            .into_iter()
+            .chain(
+                loads
+                    .iter()
+                    .filter(|(g, n)| **n > self_loads.get(*g).copied().unwrap_or(0))
+                    .map(|(g, _)| *g),
+            )
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
         summary.globals_written = out.globals_written.into_iter().collect();
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
@@ -1373,9 +1405,34 @@ impl Rec<'_> {
     }
 
     fn write_place(&mut self, o: usize, p: &Place) {
-        if let Some(g) = self.global_of(o, p) {
-            self.out.globals_written.insert(g);
-            self.out.globals_read.insert(g);
+        if let Some(g) = self.name_and_write_global(o, p) {
+            self.out.globals_observed.insert(g);
+        }
+    }
+
+    /// Names and writes the global `p` is (and returns it), without observing it.
+    fn name_and_write_global(&mut self, o: usize, p: &Place) -> Option<(usize, usize)> {
+        let g = self.global_of(o, p)?;
+        self.out.globals_written.insert(g);
+        self.out.globals_read.insert(g);
+        Some(g)
+    }
+
+    /// `p := value`: names the global and writes it, and observes it only through what `value` loads. The load of `p`
+    /// itself in `p := p op x` (a compound assignment) is not an observation of its own: the new value stays in `p`.
+    fn assign_place(&mut self, o: usize, p: &Place, value: &Expr) {
+        let Some(g) = self.name_and_write_global(o, p) else {
+            return;
+        };
+        // `g += x` lowers to `g := Convert(type of g, g + x)`: the conversion keeps the new value in `g`.
+        let value = match value {
+            Expr::Convert(_, inner) => &**inner,
+            v => v,
+        };
+        if matches!(p, Place::Global(_))
+            && matches!(value, Expr::Binary(_, l, _) if matches!(&**l, Expr::Load(q) if q == p))
+        {
+            *self.self_loads.entry(g).or_default() += 1;
         }
     }
 
@@ -1501,7 +1558,7 @@ impl Rec<'_> {
     fn places(&mut self, o: usize, r: usize, body: &[Stmt]) {
         for s in body {
             match s {
-                Stmt::Assign(p, _) => self.write_place(o, p),
+                Stmt::Assign(p, e) => self.assign_place(o, p, e),
                 Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
                     if let Stmt::Foreach {
                         collection: Expr::Load(c),
@@ -1556,6 +1613,7 @@ impl Rec<'_> {
             Expr::Load(p) => {
                 if let Some(g) = self.global_of(o, p) {
                     self.out.globals_read.insert(g);
+                    *self.loads.entry(g).or_default() += 1;
                 }
             }
             Expr::Call { args, instance, .. } => {
@@ -1805,6 +1863,7 @@ impl Rec<'_> {
                     let n = obj.globals.len();
                     self.out.globals_written.extend((0..n).map(|g| (o, g)));
                     self.out.globals_read.extend((0..n).map(|g| (o, g)));
+                    self.out.globals_observed.extend((0..n).map(|g| (o, g)));
                 }
             }
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
@@ -2043,6 +2102,7 @@ mod tests {
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any
             && a.globals_read == b.globals_read
+            && a.globals_observed == b.globals_observed
             && a.globals_written == b.globals_written
             && a.state_reads == b.state_reads
             && a.state_writes == b.state_writes
@@ -2235,6 +2295,8 @@ mod tests {
             summary: Summary::default(),
             unknown: false,
             unrun: HashSet::new(),
+            loads: HashMap::new(),
+            self_loads: HashMap::new(),
         };
         // The foreach is in `T`, or in `P` when the user is a parameter.
         let (o, r) = routine(&l, "Tests", if extra.contains("procedure P") { "P" } else { "T" });
@@ -2299,5 +2361,67 @@ mod tests {
         let body = format!("G := G.GraphQuery(); U := G.GetCurrentUser(); Q(G); {LOOP}");
         let extra = "procedure Q(var G: DotNet \"GQ\") begin end;";
         assert!(!null_user_of(LOCALS, &body, extra));
+    }
+
+    /// The globals (by name) of codeunit `object` that a walk from test `A` of codeunit `Tests` names and observes.
+    fn named_and_observed(src: &str, object: &str) -> (Vec<String>, Vec<String>) {
+        let l = lowered(src);
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let (o, a) = routine(&l, "Tests", "A");
+        let facts = reach_facts(&events, &l, &index, o, a);
+        let (g, _) = routine(&l, object, "Note");
+        let names = |set: &BTreeSet<(usize, usize)>| {
+            set.iter()
+                .filter(|(x, _)| *x == g)
+                .map(|&(x, s)| l.program.objects[x].globals[s].name.to_string())
+                .collect::<Vec<_>>()
+        };
+        (names(&facts.globals_read), names(&facts.globals_observed))
+    }
+
+    // A SingleInstance global a reached routine only assigns or updates from itself is named (`globals_read`) and never
+    // observed: no test can see its value (discovery.rs `refuse_after_pass`).
+    #[test]
+    fn an_update_only_global_is_named_and_not_observed() {
+        let src = "
+            codeunit 50101 Rec { SingleInstance = true; var Asks: Integer; Seen: Boolean; Last: Text; Sum: Decimal;
+                procedure Note(Tag: Text) begin Asks += 1; Asks := Asks - 2; Sum += 1.5; Seen := true; Last := Tag; end; }
+            codeunit 50103 Tests { Subtype = Test;
+                [Test] procedure A() var R: Codeunit Rec; begin R.Note('x'); end; }";
+        let (read, observed) = named_and_observed(src, "Rec");
+        assert_eq!(read.len(), 4, "{read:?}");
+        assert!(observed.is_empty(), "{observed:?}");
+    }
+
+    // A global whose value is returned, passed on or read in a condition stays observed.
+    #[test]
+    fn a_global_that_is_read_or_returned_is_observed() {
+        let src = "
+            codeunit 50101 Rec { SingleInstance = true; var Asks: Integer; Seen: Boolean; Kept: Integer; Other: Integer; Sizes: List of [Text];
+                procedure Note() begin Asks += 1; Seen := true; Kept += 1; Other += 1; if Seen then Other := 0; Sizes.Add('y'); end;
+                procedure Size(): Integer begin exit(Sizes.Count()); end;
+                procedure Raw(): Integer begin exit(Asks); end;
+                procedure Take(var N: Integer) begin N := 1; end;
+                procedure Pass() begin Take(Kept); end; }
+            codeunit 50103 Tests { Subtype = Test;
+                [Test] procedure A() var R: Codeunit Rec; begin R.Note(); if (R.Raw() = 0) and (R.Size() = 0) then R.Pass(); end; }";
+        let (_, mut observed) = named_and_observed(src, "Rec");
+        observed.sort();
+        assert_eq!(observed, ["Asks", "Kept", "Seen", "Sizes"]);
+    }
+
+    // Only `g := g op x` (with the conversion `g += x` lowers to) is the self-read: a load of `g` nested deeper in the value
+    // is not recognized, and the global stays observed, as under the old rule.
+    #[test]
+    fn a_compound_assignment_nested_in_an_expression_stays_observed() {
+        let src = "
+            codeunit 50101 Rec { SingleInstance = true; var Asks: Integer; Plain: Integer;
+                procedure Note() begin Asks := (Asks + 1) * 2; Plain += 1; end; }
+            codeunit 50103 Tests { Subtype = Test;
+                [Test] procedure A() var R: Codeunit Rec; begin R.Note(); end; }";
+        let (read, observed) = named_and_observed(src, "Rec");
+        assert_eq!(read.len(), 2, "{read:?}");
+        assert_eq!(observed, ["Asks"]);
     }
 }

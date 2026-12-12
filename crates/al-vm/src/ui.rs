@@ -361,10 +361,7 @@ impl Session {
         }
         self.check_shadowed_caller(kind)?;
         let Some(scope) = self.ui_state.scope.as_mut() else {
-            return Err(Signal::unsupported(format!(
-                "{} outside a test method (what the runner does then is not pinned)",
-                kind.label()
-            )));
+            return Err(self.unhandled_ui_outside_a_test_method(kind, shown));
         };
         if scope.in_handler {
             return Err(Signal::unsupported(format!(
@@ -431,6 +428,42 @@ impl Session {
             }
             other => other,
         }
+    }
+
+    /// Runs `f`, the OnRun trigger of a test codeunit that the bc-linux websocket runner runs, with
+    /// [`Session::unhandled_ui_outside_a_test_method`] allowed to answer a dialog (assumption `unhandled-ui-in-test-onrun`).
+    pub fn in_test_onrun<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.ui_state.in_test_onrun, true);
+        let r = f(self);
+        self.ui_state.in_test_onrun = before;
+        r
+    }
+
+    /// The error of a `Message` or `Confirm` that no test method's handler scope is there to take. The one measured
+    /// shape (assumption `unhandled-ui-in-test-onrun`; local reading in the file header of
+    /// corpus:"LT DO Msg" / corpus:"LT DO Confirm", `codeunits/run-onrun/DiscoveryOnRun.al`:62-65, three majors): raised
+    /// while a test codeunit's OnRun runs, inside a `Codeunit.Run` whose result the caller uses. That run returns false with
+    /// the error "Unhandled UI: <Message|Confirm> <text>", the code `MissingUIHandler` (the text of a test method's
+    /// unhandled dialog, corpus:"Probe Unhandled Ui"). Every other dialog outside a test method is refused. (StrMenu: corpus PR 2115, OnRun_StrMenu_Guarded: the options only.)
+    fn unhandled_ui_outside_a_test_method(&mut self, kind: UiKind, shown: &str) -> Signal {
+        if self.ui_state.in_test_onrun
+            && matches!(kind, UiKind::Message | UiKind::Confirm | UiKind::StrMenu)
+            && !self.tx.guarded_runs.is_empty()
+        {
+            use al_builtins::assumptions::{Assumption, assume};
+            assume(Assumption::UnhandledUiInTestOnrun);
+            return Signal::Error(Box::new(AlError {
+                message: format!("Unhandled UI: {} {shown}", kind.label()),
+                code: "MissingUIHandler".into(),
+                call_stack: String::new(),
+                code_read_hit: Some(Assumption::UnhandledUiInTestOnrun),
+                ..Default::default()
+            }));
+        }
+        Signal::unsupported(format!(
+            "{} outside a test method (what the runner does then is not pinned)",
+            kind.label()
+        ))
     }
 
     /// `FilterPageBuilder.RunModal` of a builder with one filter control whose record is `record`.

@@ -1,0 +1,2 @@
+# key	entry
+SK B Isolated Storage Only::B_IsolatedStorageOnly	PINNED corpus:"LT CN BgTask Iso"/BgTask_IsolatedStorageSet an IsolatedStorage-only codeunit passes on BC after a codeunit that only changed a number sequence (corpus bump 600cb7324e SQFI Setup F P 83799 then 84888); the runner keeps the two stores apart

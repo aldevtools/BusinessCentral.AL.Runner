@@ -343,6 +343,12 @@ pub fn compiled(
         .collect()
 }
 
+/// Whether the case ran after a refused step (ADR-083 `ran-after-refused-step`, the mark the run records): a failure
+/// of it may come from the missing state, so it does not show the assumption wrong.
+fn after_refused(c: &AwaitedCase) -> bool {
+    c.marks.contains(&Assumption::RanAfterRefusedStep.info().id)
+}
+
 /// What the pinned corpus says about a landed entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -443,7 +449,7 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
         .iter()
         .filter(|c| match c.outcome {
             Outcome::Pass => c.bc_failed,
-            Outcome::Fail(_) => !c.bc_failed,
+            Outcome::Fail(_) => !c.bc_failed && !after_refused(c),
             Outcome::NotRun(_) | Outcome::Skipped(_) => false,
         })
         .map(|c| label(c))
@@ -458,6 +464,20 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     let mut by_area: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for c in mine.iter().filter(|c| matches!(c.outcome, Outcome::NotRun(_))) {
         by_area.entry(c.area.clone()).or_default().push(label(c));
+    }
+    // A failure after a refused step (ADR-083) is listed like a test not run, with the step its last line names.
+    for c in mine
+        .iter()
+        .filter(|c| matches!(c.outcome, Outcome::Fail(_)) && !c.bc_failed && after_refused(c))
+    {
+        let step = match &c.outcome {
+            Outcome::Fail(m) => m.lines().last().unwrap_or_default(),
+            _ => "",
+        };
+        by_area
+            .entry(c.area.clone())
+            .or_default()
+            .push(format!("{} ({step})", label(c)));
     }
     for c in &compiled {
         if let mnc::Verdict::NotChecked(why) = &c.verdict {
@@ -851,6 +871,32 @@ mod tests {
         // The pass-loss table of the same bump reads the id back (`--pass-loss-awaiting`, ADR-081 decision 1).
         let out = format!("other line\n{m}\nassumption `b`: the pin landed\n");
         assert_eq!(contradicted(&out), BTreeSet::from(["a".to_string()]));
+    }
+
+    /// ADR-083: a failure that carries `ran-after-refused-step` failed only because an earlier step of its codeunit was
+    /// refused: it does not contradict the assumption, so it is listed per area with the step, like a test not run.
+    /// A failure without the flag still blocks.
+    #[test]
+    fn a_failure_after_a_refused_step_is_pending_serve_not_block() {
+        let keys = [Landed::Codeunit(1)];
+        let line = "ran after refused test T0 (why); the missing state may cause this";
+        let flagged = case(
+            1,
+            Outcome::Fail(format!("e\n{line}")),
+            false,
+            &[Assumption::RanAfterRefusedStep.info().id],
+        );
+        let v = verdict("a", &keys, &[flagged], &[]);
+        assert!(!v.blocks(), "{v:?}");
+        match v {
+            Verdict::PendingServe { by_area } => {
+                let l = &by_area["area1"][0];
+                assert!(l.contains(line), "{l}");
+            }
+            other => panic!("{other:?}"),
+        }
+        let plain = case(1, Outcome::Fail("e".into()), false, &["a"]);
+        assert!(verdict("a", &keys, &[plain], &[]).blocks());
     }
 
     /// ADR-081: awaited tests the runtime does not run yet do not block; they are listed per area (the corpus area

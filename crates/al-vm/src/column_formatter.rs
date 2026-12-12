@@ -130,27 +130,21 @@ impl Session {
             )));
         }
         // The shapes al-sema `reports/column_source.rs` measures (`ir::MeasuredField`).
-        use al_builtins::assumptions::{Assumption, assume};
         match c.measured_field {
             // A field's AutoFormatType 2: the formatter of a column's own AutoFormatType 2 (`#,##0.00###`, corpus PR 1652).
             al_ir::MeasuredField::UnitAmount => {
-                assume(Assumption::ReportColumnFieldUnitAmountFormat);
                 let expr = from_field("AutoFormatExpression");
                 return column_formatter(None, field_type.as_deref(), expr.as_deref(), None);
             }
             // AutoFormatType 1 beside DecimalPlaces: the AutoFormatType decides from BC 28, the DecimalPlaces before
             // (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
-            al_ir::MeasuredField::AmountOverPlaces { assumed } => {
-                if assumed {
-                    assume(Assumption::ReportColumnFieldAmountPlacesFormat);
-                }
+            al_ir::MeasuredField::AmountOverPlaces => {
                 if self.has(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
                     return column_formatter(None, field_type.as_deref(), None, None);
                 }
             }
             // A parent's field in a child column: its DecimalPlaces, `#,##0.####` for AutoFormatType 1 (corpus PR 1652).
             al_ir::MeasuredField::ParentField if places_at.is_some() => {
-                assume(Assumption::ReportColumnParentFieldFormat);
                 if field_type.as_deref() == Some("1") {
                     return dataset::decimal_formatter(Some("0:4"));
                 }

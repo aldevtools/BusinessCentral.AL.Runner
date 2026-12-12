@@ -516,13 +516,18 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         }
     }
     let raised = matches!((measured, collectible, scopes), (true, false, (0, 0, 0) | (1, 1, 0)));
-    assume_measured(raised);
+    // The shapes measured on the raised text only: raised while not collectible with no scope open.
+    let raised_only =
+        !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
+    assume_measured(raised || raised_only);
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),
             Some(collected_text(bare(&id))),
             Some(raised_text(&id)),
         )
+    } else if raised_only {
+        dialog_error(raised_text(bare(&id)), None, Some(raised_text(&id)))
     } else {
         dialog_error(raised_text(&id), None, None)
     })
@@ -631,6 +636,42 @@ fn internal_text_measured(s: &ErrorInfoState) -> bool {
         _ => false,
     };
     others_fresh && one_enum_member && !s.message.is_empty() && s.detailed_message.is_empty()
+}
+
+/// Whether an `ErrorInfo` is an Internal one whose raised text, and only that, the probes measured as the bare id: raised while not
+/// collectible with no scope open. Either exactly one of Title, ControlName, TableId, FieldNo, PageNo, RecordId, SystemId, CustomDimensions
+/// (set or only read) and one action set, with a Message and no DetailedMessage and both enums as a fresh ErrorInfo has them (corpus:"LT EIP Internal Props"/Title_Set_RaisedText,
+/// ControlName_Set_RaisedText, TableId_Set_RaisedText, FieldNo_Set_RaisedText, PageNo_Set_RaisedText, RecordId_Set_RaisedText,
+/// SystemId_Set_RaisedText, CustomDimensions_OneEntry_RaisedText, CustomDimensions_Read_RaisedText, AddAction_One_RaisedText,
+/// AddNavigationAction_One_RaisedText); or none of them and DataClassification SystemMetadata with a Message and a DetailedMessage,
+/// with neither, or with Verbosity Verbose and a Message and no DetailedMessage (SystemMetadata_WithDetailedMessage_RaisedText,
+/// SystemMetadata_NoMessage_RaisedText, SystemMetadata_AndVerbose_RaisedText). Its collected and scope-end readings are not measured.
+fn raised_text_measured(s: &ErrorInfoState) -> bool {
+    if s.error_type != Some(1) {
+        return false;
+    }
+    let set = [
+        !s.title.is_empty(),
+        !s.control_name.is_empty(),
+        s.table_id != 0,
+        s.record_id.is_some(),
+        s.system_id.is_some(),
+        s.field_no != 0,
+        s.page_no != 0,
+        s.custom_dimensions.is_some(),
+        s.actions != 0,
+    ];
+    let (message, detailed) = (!s.message.is_empty(), !s.detailed_message.is_empty());
+    match (
+        set.into_iter().filter(|&b| b).count(),
+        s.data_classification,
+        s.verbosity,
+    ) {
+        (1, 0, 1) => message && !detailed && s.actions <= 1,
+        (0, 6, 1) => message == detailed,
+        (0, 6, 4) => message && !detailed,
+        _ => false,
+    }
 }
 
 /// The measured form of a correlation id: 36 characters, lower case hex with dashes and no braces (corpus PR 1666

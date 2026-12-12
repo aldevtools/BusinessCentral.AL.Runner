@@ -1,0 +1,77 @@
+//! xRec in the insert triggers of the table extensions of Location when a card inserts the row (assumption
+//! `xrec-ext-triggers-page-caller`, corpus probe `XRecPageCallerTests.al`, branch probe-xrec-ext-triggers-page-caller, not
+//! pinned): the insert a top-level card makes as soon as the key is typed after `TestPage.OpenNew` gives the extensions'
+//! `OnBeforeInsert`, `OnInsert` and `OnAfterInsert` the page's xRec (`Card_OpenNew_*`: the blank new record; `CardDef_OpenNew_OnNewRecord`:
+//! the record after the page's OnNewRecord; `CardTrig_OpenNew_OnInsertRecord_Modifies`: the page's own OnInsertRecord changing Rec
+//! does not reach it). Without this the trigger's xRec is the blank one of `ext_trigger_xrec.rs`, marked
+//! [`ExtXrecMiss::NotAlStatement`], and every read of it refuses.
+//!
+//! The shape is one allowlist predicate ([`Session::card_insert_caller`], the page's own facts in `pages/card_insert_xrec.rs`):
+//! the table is Location (id 14) of Microsoft's Base Application with the table extensions of a measured layout
+//! (`insert_delete_xrec.rs` `Session::placement_pinned`), and the call stands in a [Test] method or a procedure it called
+//! (`Session::call_site_miss`) outside a TryFunction. Every other page caller (a list, a part, an action, `Close` saving a
+//! pending row), table or layout keeps the refusing xRec.
+//!
+//! The served xRec carries [`XREC_OF_PAGE_INSERT`]: its fields and `Format` read and flag the test, the table's metadata runs,
+//! a field write, a copy from it and every other method refuse (no cell reads more).
+
+use super::Rec;
+use super::ext_trigger_xrec::ExtXrecMiss;
+use super::insert_delete_xrec::CallKind;
+use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::Value;
+
+/// Location, table 14 of Microsoft's Base Application: the one table the probe measures.
+const LOCATION: u32 = 14;
+
+/// The `RecordState::unpinned_buffer` reason of the xRec of a table extension's insert trigger of a row a card inserts.
+pub(crate) const XREC_OF_PAGE_INSERT: &str =
+    "xRec in a table extension's insert trigger of a row a card inserts: only its fields and Format are measured";
+
+/// The insert a card makes now: the record it inserts (by address) and the xRec the page holds.
+pub(crate) struct CardInsert {
+    rec: usize,
+    xrec: Vec<Value>,
+}
+
+/// Whether `why` is the mark [`XREC_OF_PAGE_INSERT`]: a field read or `Format` of that xRec runs and flags the test.
+pub(crate) fn served_page_xrec_read(why: &str) -> bool {
+    let served = why == XREC_OF_PAGE_INSERT;
+    if served {
+        assume(Assumption::XRecExtTriggersPageCaller);
+    }
+    served
+}
+
+impl Session {
+    /// The insert of `rec` that the card page makes, with the page's `xrec` fields, when the call is the measured shape; `None`
+    /// keeps the refusing xRec. `rec` is the page's Rec.
+    pub(crate) fn card_insert_caller(&self, rec: &Rec, xrec: Vec<Value>) -> Option<CardInsert> {
+        let t = self.table(rec).ok()?;
+        let table = t.object as usize;
+        let measured = self.base_application_table_id(table) == Some(LOCATION)
+            && self.tx.try_depth == 0
+            && self.call_site_miss(CallKind::Insert, table).is_ok()
+            && self.placement_pinned(&t);
+        measured.then(|| CardInsert {
+            rec: std::rc::Rc::as_ptr(rec) as usize,
+            xrec,
+        })
+    }
+
+    /// The xRec of the extensions' insert trigger `name` on `rec` while a card's insert of it runs, if it is the measured one.
+    pub(super) fn page_insert_ext_xrec(&self, name: &str, rec: &Rec, miss: ExtXrecMiss) -> Option<Rec> {
+        let served = miss == ExtXrecMiss::NotAlStatement
+            && matches!(name, "OnBeforeInsert" | "OnInsert" | "OnAfterInsert")
+            && self
+                .pages
+                .card_insert
+                .as_ref()
+                .is_some_and(|c| c.rec == std::rc::Rc::as_ptr(rec) as usize);
+        let fields = self.pages.card_insert.as_ref().filter(|_| served)?.xrec.clone();
+        let x = Self::xrec_handle(rec, fields);
+        x.borrow_mut().unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
+        Some(x)
+    }
+}

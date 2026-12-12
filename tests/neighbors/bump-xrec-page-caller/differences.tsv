@@ -1,0 +1,6 @@
+# key	entry
+NB4B Tests::CardOpenNewCodeAndName	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeAndName, corpus PR not open yet); main: not run, xRec in a table extension's insert trigger refused
+NB4B Tests::CardOpenNewCodeOnly	ASSUMED xrec-ext-triggers-page-caller (probe Card_OpenNew_CodeOnly, corpus PR not open yet); main: not run, same refusal
+NB4B Tests::CardOpenNewOnInsertRecordModifies	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardTrig_OpenNew_OnInsertRecord_Modifies, corpus PR not open yet)
+NB4B Tests::CardOpenNewOnNewRecord	ASSUMED xrec-ext-triggers-page-caller,ran-after-refused-step (probe CardDef_OpenNew_OnNewRecord, corpus PR not open yet)
+NB4B Tests::CardOpenNewXRecCopy	REFUSED an assignment from a record: xRec in a table extension's insert trigger of a row a card inserts

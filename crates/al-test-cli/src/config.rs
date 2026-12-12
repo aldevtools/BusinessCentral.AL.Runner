@@ -142,6 +142,11 @@ pub struct SuiteEntry {
     /// is per service tier); [`SuiteEntry::settings`] reads them, and a setting the runner does not know is an error.
     #[serde(default)]
     pub server_settings: Vec<String>,
+    /// The job that recorded this suite's oracle published its app and no other corpus app (corpus
+    /// `.github/workflows/nightly-windows.yml`, job `isolation-probe`, corpus PR 2034): the suite runs in a pass of its
+    /// own that loads this suite's app only, without the main app and the other corpus apps (`main.rs` `passes`).
+    #[serde(default)]
+    pub alone: bool,
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
@@ -421,6 +426,31 @@ extra_dirs = ["corpus/tests/al-language-xhandler-lib", "corpus/tests/al-language
                 "corpus/tests/al-language-xhandler-lib",
                 "corpus/tests/al-language-xhandler-a"
             ]
+        );
+    }
+
+    // The corpus nightly job `isolation-probe` publishes the probe app only (corpus PR 2034): the suite says `alone`.
+    #[test]
+    fn a_suite_says_its_job_published_its_app_alone() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+alone = true
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert!(v.suites[0].alone);
+        assert!(
+            !OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .any(|v| v.suites.iter().any(|s| s.alone))
         );
     }
 

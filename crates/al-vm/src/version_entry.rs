@@ -305,14 +305,14 @@ impl Session {
                 .all(|w| w.kind == TxWriteKind::Modify)
     }
 
-    /// Whether an Insert or Modify of `t` runs code of its own: a trigger, a table extension's trigger, an event
+    /// Whether an Insert or Modify of `t` runs code of its own: an OnModify trigger, a table extension's trigger, an event
     /// subscriber or a global trigger. The measured table has none, and with none no code runs before the check, so
     /// `ret_used` is still the Modify's.
     fn write_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
-        if ["OnInsert", "OnModify"]
-            .iter()
-            .any(|n| self.table_trigger(t, n).is_some())
-        {
+        // The table's own OnInsert trigger runs at the failed Insert, before the version check: what it writes shows in the write counts
+        // the shape reads, and the table of record/lt-blob-field-assign/BlobInsertUnloadedOrigin.al F1_GuardedInsertThenModify has one
+        // (corpus:table:"LT BIU Row", BlobInsertUnloaded.al:58-76). Its OnModify trigger would run before the check and stays refused.
+        if self.table_trigger(t, "OnModify").is_some() {
             return Ok(true);
         }
         let ext = [

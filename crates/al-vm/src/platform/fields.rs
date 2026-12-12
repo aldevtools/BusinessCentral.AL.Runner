@@ -599,13 +599,13 @@ fn field_row(
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
     r[pos(t, 3)] = Value::Text(table.name.chars().take(30).collect());
     r[pos(t, 8)] = Value::Boolean(fprop("Enabled").is_none_or(truthy));
-    r[pos(t, 20)] = Value::Text(
-        super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name)
-            .map_err(|e| format!("{}: {e}", what()))?
-            .chars()
-            .take(80)
-            .collect(),
-    );
+    // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
+    // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
+    // table's Caption column.
+    r[pos(t, 20)] = match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
+        Ok(c) => Value::Text(c.chars().take(80).collect()),
+        Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
+    };
     // Type Name: the type's name, with its length for a Text or Code (`Text30`, `Code20`), `Option` for an enum
     // (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
     // corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others, every type below; corpus:"W6 Field Key Rows"/Field_OtherColumns_Len_Class_TypeName_FieldCaption_Enabled).

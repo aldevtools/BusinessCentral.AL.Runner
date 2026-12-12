@@ -19,6 +19,8 @@ impl Session {
         rec: &Rec,
         run: bool,
     ) -> Result<Value, Signal> {
+        // A row the column holds under a cut Decimal primary key is not found by the uncut value (not measured).
+        self.refuse_cut_key_lookup(rec, t, &t.primary_key(&rec.borrow().fields), "Delete()")?;
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
         let deleted = self.delete_row(t, rec, run, None)?;
         if let Some(c) = cascade {

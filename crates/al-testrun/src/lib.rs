@@ -41,6 +41,7 @@ pub mod license;
 mod login;
 mod login_ask_cache;
 mod login_enum_list_cache;
+mod login_install_session;
 mod login_memo;
 mod login_replay;
 mod login_start;

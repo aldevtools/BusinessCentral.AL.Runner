@@ -1302,6 +1302,20 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
     Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose"#),
     // Corpus bump to 2c02f723: the Media row of an app's baseline JPEG logo has the Mime Type image/jpeg from BC 29.
     Evidence(r#"corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE"#),
+    // Corpus bump to 600cb7324e: files with a BC29PLUS guard that no gate cited yet (the probed values differ on BC 27 and 28; one row per object).
+    Evidence(r#"corpus:"LT IXC Impl X2""#),
+    Evidence(r#"corpus:"LT IX Impl Def Omit""#),
+    Evidence(r#"corpus:"LT P160 Missing Caller""#),
+    Evidence(r#"corpus:"LT AllObj Install Columns""#),
+    Evidence(r#"corpus:"RFR Relation Readers Tests""#),
+    Evidence(r#"corpus:"CEA Log""#),
+    Evidence(r#"corpus:"PGC Keyword Member Tests""#),
+    Evidence(r#"corpus:"PGC Visible Source Tests""#),
+    Evidence(r#"corpus:"LT NU8 Applier""#),
+    Evidence(r#"corpus:"LT RLE Layout List Tests""#),
+    Evidence(r#"corpus:"SAE Mode""#),
+    Evidence(r#"corpus:"RBF Subscribers""#),
+    Evidence(r#"corpus:"LT IH Media""#),
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
@@ -1406,6 +1420,42 @@ const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // Corpus bump to 2d500123: Query.SetRange of a Date column from a text that is no date raises the Evaluate error
     // (code Evaluate:Conversion) from BC 28 and `Unable to convert from ... NavText to System.DateTime.` (Conversion) on BC 27.
     Evidence(r#"corpus:"LT QMN Tests"/QMN_SetRangeAfterRead_ValueThatDoesNotConvert"#),
+    // Corpus bump to 600cb7324e: files with a BC28PLUS guard that no gate cited yet (the probed values differ on BC 27; one row per object).
+    Evidence(r#"corpus:"LT ODC Probe""#),
+    Evidence(r#"corpus:"SQFI Log""#),
+    Evidence(r#"corpus:"LT SQH Seq""#),
+    Evidence(r#"corpus:"LGN DLW Login Subs""#),
+    Evidence(r#"corpus:"LGN HL Login Subs""#),
+    Evidence(r#"corpus:"LGN RS Login Subs""#),
+    Evidence(r#"corpus:"LGN RF Login Subs""#),
+    Evidence(r#"corpus:"LT OT Helper""#),
+    Evidence(r#"corpus:"TNR Eval""#),
+    Evidence(r#"corpus:"LT HtT Contains Empty Shapes""#),
+    Evidence(r#"corpus:"LT FRC Probe""#),
+    Evidence(r#"corpus:"LT FTN Probe""#),
+    Evidence(r#"corpus:"FieldRef Text Into Blob""#),
+    Evidence(r#"corpus:"SFK Probe""#),
+    Evidence(r#"corpus:"SRC Probe""#),
+    Evidence(r#"corpus:"FVC BigInteger Field""#),
+    Evidence(r#"corpus:"FVC DateTime Digits""#),
+    Evidence(r#"corpus:"FVC DateTime Shapes""#),
+    Evidence(r#"corpus:"FVC DateTime Shapes DT""#),
+    Evidence(r#"corpus:"LT FDP Probe""#),
+    Evidence(r#"corpus:"FVC Integer Field""#),
+    Evidence(r#"corpus:"LT FVR Date AsErr Tests""#),
+    Evidence(r#"corpus:"LT FVR Date RecState Tests""#),
+    Evidence(r#"corpus:"LT FVR Date Steps Tests""#),
+    Evidence(r#"corpus:"LT VRO Option Tests""#),
+    Evidence(r#"corpus:"FVC Other Fields""#),
+    Evidence(r#"corpus:"LT FTM Probe""#),
+    Evidence(r#"corpus:"LT FVR Value Probe""#),
+    Evidence(r#"corpus:"LT DQ Dotted Qualifier Tests""#),
+    Evidence(r#"corpus:"IsoStorage Hub Reporter Repro""#),
+    Evidence(r#"corpus:"LT SCR Cells""#),
+    Evidence(r#"corpus:"STR B64 Holder Helper""#),
+    Evidence(r#"corpus:"LT GFI Tests""#),
+    Evidence(r#"corpus:"TP R7821 Log""#),
+    Evidence(r#"corpus:"TP R7821N Log""#),
 ];
 
 #[cfg(test)]

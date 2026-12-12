@@ -64,20 +64,18 @@ fn undotted(name: &str) -> bool {
 pub(super) enum Written {
     /// `Field`.
     Bare,
-    /// `Item.Field` with the item's name as declared; `dotted`: the name holds a dot.
-    Qualified { dotted: bool },
+    /// `Item.Field` with the item's name as declared (the name may hold a dot: the dotted report's columns are on).
+    Qualified,
 }
 
 /// The rule of column `column` of the report itself over field `f` of its own data item's table `t`, written `written`.
 pub(super) fn measured_field(f: &FieldInfo, t: usize, column: &ast::Section, written: Written) -> ir::MeasuredField {
     use ir::MeasuredField as M;
     match written {
-        Written::Bare if amount_places_pinned(f, t, column) => M::AmountOverPlaces { assumed: false },
-        Written::Qualified { .. } if field_unit_amount_measured(f, t, column) => M::UnitAmount,
-        Written::Qualified { dotted: false } if amount_places_measured(f, t, column) => {
-            M::AmountOverPlaces { assumed: true }
-        }
-        Written::Qualified { dotted: false } if option_caption_measured(f, t, column) => M::OptionCaption,
+        Written::Bare if amount_places_pinned(f, t, column) => M::AmountOverPlaces,
+        Written::Qualified if field_unit_amount_measured(f, t, column) => M::UnitAmount,
+        Written::Qualified if amount_places_measured(f, t, column) => M::AmountOverPlaces,
+        Written::Qualified if option_caption_measured(f, t, column) => M::OptionCaption,
         _ => M::None,
     }
 }
@@ -235,11 +233,13 @@ fn dotted_qualifier_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> 
         Ty::Text(_) => return dotted_text_measured(f, t, column, IncludeCaption),
         Ty::Date | Ty::Enum(_) => captioned && no_format && matches!(shape, IncludeCaption | NoProperty),
         Ty::Code(_) | Ty::Integer => no_format && shape == IncludeCaption,
+        Ty::Option(_) => option_caption_measured(f, t, column),
         Ty::Decimal => match (formats.0.as_deref(), formats.1.as_deref(), formats.2.as_deref()) {
             (None, None, _) => matches!(shape, IncludeCaption | DecimalPlaces),
             // Only where the field formatter answers AutoFormatType 2 as BC does.
             (Some("2"), _, _) => field_unit_amount_measured(f, t, column),
             (Some("1" | "0"), None, None) => shape == IncludeCaption,
+            (Some("1"), None, Some("0:3")) => amount_places_measured(f, t, column),
             (Some("0"), None, Some("0:5")) | (Some("1"), Some("''"), None) => {
                 matches!(shape, IncludeCaption | NoProperty)
             }
@@ -349,10 +349,14 @@ fn dotted_column_measured(
     let measured = match call {
         None if j == i => dotted_qualifier_measured(f, t, column),
         None => {
-            items[i].parent == Some(j)
+            let text = items[i].parent == Some(j)
                 && items[i].name.contains('.')
                 && linked_child(&items[i])
-                && dotted_text_measured(f, t, column, ColumnShape::IncludeCaption)
+                && dotted_text_measured(f, t, column, ColumnShape::IncludeCaption);
+            // `Parent.Field` over a Decimal of the dotted parent (:91-92, line :250): the rule of `parent_fields`.
+            let decimal = items[i].parent == Some(j)
+                && tables[i].is_some_and(|ct| parent_column_measured(members, items, true, (i, j), (t, ct), f, column));
+            text || decimal
         }
         Some("ToUpper()") => j == i && dotted_text_measured(f, t, column, ColumnShape::NoProperty),
         Some(_) => false,
@@ -413,8 +417,8 @@ fn own_column_over(item: &RawItem, name: &str) -> bool {
     })
 }
 
-/// Whether child item `child` over table `ct` has the facts of the probe's child (table :46-55, item :122-130 at cf6884b9):
-/// a name without a dot, a [`linked_child`] (:124), and exactly one Decimal field, the [`cell_price`], with its own column
+/// Whether child item `child` over table `ct` has the facts of the probe's child (table :46-55, item :86-92 and :122-130 at
+/// cf6884b9): a [`linked_child`] (:88, :124), and exactly one Decimal field, the [`cell_price`], with its own column
 /// ([`own_column_over`], `CPrice` :130).
 fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &RawItem) -> bool {
     let decimals: Vec<&FieldInfo> = members[ct]
@@ -427,19 +431,41 @@ fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &R
     };
     // Price is no. 4 (:55): a parent field's number meets it only in the cell's numbering (corpus cell P6, another number,
     // would measure the rest).
-    price.id == 4
-        && undotted(&child.name)
-        && linked_child(child)
-        && cell_price(price, ct)
-        && own_column_over(child, &price.name)
+    price.id == 4 && linked_child(child) && cell_price(price, ct) && own_column_over(child, &price.name)
+}
+
+/// Whether column `column` of item `i`, over field `f` of its parent `p`'s table `t`, is the probe's `Parent.Field` shape
+/// (DataItemNamesDottedQualifier.al at cf6884b9): the parent a top-level item whose own column reads the same field
+/// ([`own_column_over`], :111-113, :75-77), the parent's and the child's names both without a dot (:111, :122) or both with
+/// one (:69, :86; `dotted_on`: [`dotted_columns_on`] holds for the report), the child a [`probe_child_table`] and
+/// [`parent_field_measured`]. Every other shape keeps main's rule.
+fn parent_column_measured(
+    members: &crate::members::MemberTable,
+    raw: &[RawItem],
+    dotted_on: bool,
+    (i, p): (usize, usize),
+    (t, ct): (usize, usize),
+    f: &FieldInfo,
+    column: &ast::Section,
+) -> bool {
+    let same_number = members[ct].fields.iter().find(|cf| cf.id == f.id);
+    raw[p].parent.is_none()
+        && undotted(&raw[p].name) == undotted(&raw[i].name)
+        && (undotted(&raw[p].name) || dotted_on)
+        && probe_child_table(members, ct, &raw[i])
+        && own_column_over(&raw[p], &f.name)
+        && parent_field_measured(f, t, same_number, ct, column)
 }
 
 /// Marks each column of report `raw` whose source is `Parent.Field` of its direct parent, a top-level item, the parent's name
-/// without a dot and both names as declared, in a [`probe_child_table`] child, where the parent has its own column over the
-/// field ([`own_column_over`]) and [`parent_field_measured`] holds: the parent field decides its `decimalformatter`
-/// (`ir::MeasuredField::ParentField`). Every other column keeps main's rule. A dotted parent name stays with
-/// [`dotted_columns_on`], which turns the report's dotted columns off for this shape.
-pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawItem], items: &mut [ir::ReportItem]) {
+/// and both names as declared, where [`parent_column_measured`] holds: the parent field decides its `decimalformatter`
+/// (`ir::MeasuredField::ParentField`). Every other column keeps main's rule.
+pub(super) fn parent_fields(
+    members: &crate::members::MemberTable,
+    raw: &[RawItem],
+    dotted_on: bool,
+    items: &mut [ir::ReportItem],
+) {
     for i in 0..items.len() {
         let Some(p) = raw[i].parent else {
             continue;
@@ -447,10 +473,6 @@ pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawIte
         let (Some(t), Some(ct)) = (items[p].table, items[i].table) else {
             continue;
         };
-        // The probe's parent is a top-level item (:111).
-        if raw[p].parent.is_some() || !undotted(&raw[p].name) || !probe_child_table(members, ct, &raw[i]) {
-            continue;
-        }
         for (k, c) in column_sections(&raw[i]).enumerate().take(items[i].columns.len()) {
             let source = ColumnSource::of(&c);
             let Some((qualifier, member)) = source.qualified() else {
@@ -462,9 +484,7 @@ pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawIte
             let Some(pos) = members[t].fields.iter().position(|f| f.name == member) else {
                 continue;
             };
-            let f = &members[t].fields[pos];
-            let same_number = members[ct].fields.iter().find(|cf| cf.id == f.id);
-            if own_column_over(&raw[p], member) && parent_field_measured(f, t, same_number, ct, &c) {
+            if parent_column_measured(members, raw, dotted_on, (i, p), (t, ct), &members[t].fields[pos], &c) {
                 let column = &mut items[i].columns[k];
                 column.places_table = Some(t);
                 column.places_field = Some(pos);

@@ -1679,10 +1679,20 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value,
                 "the text of the Option error of a text with blanks or control characters",
             ))))
         }
-        None => crate::native::raise(
-            format!("'{t}' is not an option. The existing options are: {captions}"),
-            "InvalidOptionString",
-        ),
+        None => {
+            // A field named directly with a plain OptionCaption of as many entries as members lists the member name for each empty
+            // caption (corpus:"LT OBC Evaluate More"/OBC_More_TextStatements: `None,A cap,B cap`); every other field lists the caption text.
+            let caps: Vec<&str> = captions.split(',').collect();
+            let listed = if direct && a.get(4).is_none() && caps.len() == names.len() {
+                option_blank::error_options(&names, &caps)
+            } else {
+                captions.clone()
+            };
+            crate::native::raise(
+                format!("'{t}' is not an option. The existing options are: {listed}"),
+                "InvalidOptionString",
+            )
+        }
     }
 }
 

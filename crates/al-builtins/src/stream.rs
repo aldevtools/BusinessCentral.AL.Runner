@@ -707,6 +707,10 @@ impl Encoding {
                     c if msdos_table_byte(c).is_some() => vec![msdos_table_byte(c).expect("checked")],
                     // π is written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `msdos`: it reads back as `p`).
                     'π' => vec![b'p'],
+                    // A combining acute accent is no `?`: ReadFromYaml reads its byte after `e` as one U+FFFD
+                    // (corpus:"YU8 Json Yaml Utf8"/ReadFromYaml_Utf8InStream_Read, JsonYamlUtf8.al:840, :849). The byte is not
+                    // measured; 0xF5 is no UTF-8 byte and no byte `decode_pinned` accepts, so only that read answers.
+                    '\u{301}' => vec![0xF5],
                     // A character outside the BMP is two UTF-16 units and becomes two `?` (streams/instream-outstream/
                     // corpus:"LT P175 Stream Written"/P175_Written_None, corpus:"LT P175 Stream Written"/P175_Written_MsDos: 'aéü€😀b' is 7 bytes on the default and the MS-DOS stream).
                     c if (c as u32) > 0xFFFF => vec![b'?', b'?'],

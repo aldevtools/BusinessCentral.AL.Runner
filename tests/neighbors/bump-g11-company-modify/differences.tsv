@@ -1,0 +1,3 @@
+# key	entry
+NB CCM Tests::M7_Pinned	PINNED corpus:"LT BIU Origin Tests"/M7_ChangeCompanyModify
+NB CCM Tests::F1_InsertTrigger	ASSUMED failed-insert-after-table-write (OnInsert trigger table, pinned by BlobInsertUnloadedOrigin.al:367 F1_GuardedInsertThenModify)

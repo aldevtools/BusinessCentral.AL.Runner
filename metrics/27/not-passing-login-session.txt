@@ -1,0 +1,43 @@
+# Corpus cases of this oracle that real BC passes and the runtime does not pass yet (ADR-065).
+# CI fails when a case that is not listed does not pass, and when a listed case passes or left the oracle.
+# `al-test-cli --prune-not-passing` deletes stale lines; a corpus bump adds new cases with `--list-new-cases`.
+# A line for a case the oracle already had is a regression: it needs the owner's OK (CLAUDE.md hard rule 2).
+80919 T01_LoginAHolder
+80919 T02_LoginBHolder
+80919 T03_LoginCHolder
+80919 T04_LoginDHolder
+80919 T05_LoginEHolder
+80919 T06_ReadOnlySubscribers
+80919 T07_SharedRelayLicense
+80919 T08_AskPhasesOfA
+80919 T09_AskOnlyAndSession
+80920 T01_LoginAHolder
+80920 T02_LoginBHolder
+80920 T03_LoginCHolder
+80920 T04_LoginDHolder
+80920 T05_LoginEHolder
+80920 T06_ReadOnlySubscribers
+80920 T07_SharedRelayLicense
+80920 T08_AskPhasesOfA
+80920 T09_AskOnlyAndSession
+80921 T01_LoginAHolder
+80921 T02_LoginBHolder
+80921 T03_LoginCHolder
+80921 T04_LoginDHolder
+80921 T05_LoginEHolder
+80921 T06_ReadOnlySubscribers
+80921 T07_SharedRelayLicense
+80921 T08_AskPhasesOfA
+80921 T09_AskOnlyAndSession
+80922 T01_LoginAHolder
+80922 T02_LoginBHolder
+80922 T03_LoginCHolder
+80922 T04_LoginDHolder
+80922 T05_LoginEHolder
+80922 T06_ReadOnlySubscribers
+80922 T07_SharedRelayLicense
+80922 T08_AskPhasesOfA
+80922 T09_AskOnlyAndSession
+80923 FailingAskAtFirstWrite
+80924 T1_WriteFreshTableAndTouch
+80924 T2_NextTestSeesTheChange

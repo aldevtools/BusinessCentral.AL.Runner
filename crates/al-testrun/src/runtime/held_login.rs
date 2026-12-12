@@ -177,7 +177,7 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
 /// whose state this session's own login set again. In the session runner 130450 runs its codeunits in after the held
 /// login (`own_login`) nothing: a later codeunit sees the committed rows as the codeunits before it left them, with no
 /// second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434, :792-:794; what an earlier codeunit's OnRun wrote
-/// there is carried, main's answer, runner issue 9538), and without the image the SingleInstance codeunits as the login,
+/// there is rolled back, `onrun_rows_rolled_back`), and without the image the SingleInstance codeunits as the login,
 /// run again on the data the session's one login ran on, filled them ([`runner_login_data`], :789-:791); where that data
 /// was not kept (that login left an image this codeunit cannot thaw, or a row with no bytes form), main's answer: the
 /// login runs again on the current data, undone (not measured). `None`: nothing.
@@ -500,4 +500,36 @@ pub(super) fn later_runner_marks(
         true => hits.with(al_builtins::assumptions::Assumption::HubLoginLaterRunners),
         false => hits,
     }
+}
+
+/// What the OnRun trigger of a codeunit that runs its own login on the run's one login (`held`, `runs_own_login`, runner
+/// 130450) leaves for the later codeunits (`left`, as `numbers_taken::onrun_left` made it; `start` is the state before
+/// OnRun): the rows it wrote into the tables that login wrote are rolled back when the codeunit ends, with or without a
+/// Commit() in OnRun, so the next runner codeunit starts from `start`'s rows (assumption `hub-login-later-runners`,
+/// corpus PR 1657, LgnRunnerSessions.al:839, :877, :917: the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit()
+/// of 87456 the same). The counters, isolated storage and number sequences stay as `left` has them: not measured here
+/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login).
+/// `left` as it is, main's answer, when OnRun changed a table the login did not write: not measured.
+pub(super) fn onrun_rows_rolled_back(
+    held: Option<&al_vm::HeldLogin>,
+    hub_leg: bool,
+    isolation: TestIsolation,
+    mut left: Carried,
+    start: &al_vm::Baseline,
+) -> Carried {
+    let login_tables = held
+        .filter(|_| runs_own_login(hub_leg, isolation))
+        .and_then(held_opened)
+        .map(|opened| written(&opened.wrote));
+    let (Some(login_tables), Some(baseline)) = (login_tables, left.baseline.as_ref()) else {
+        return left;
+    };
+    if left.tables.is_empty() || !left.tables.is_subset(&login_tables) {
+        return left;
+    }
+    left.baseline = Some(baseline.with_rows_of(start));
+    left.tables.clear();
+    left.unknown.clear();
+    left.as_started = false;
+    left
 }

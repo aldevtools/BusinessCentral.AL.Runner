@@ -10,7 +10,7 @@
 # The artifact cache key of CI follows the pin (`--print-builds`).
 corpus_repo = "corpus"
 corpus_app = "corpus/tests/al-language"
-corpus_commit = "90e21a841735f131a4db10181f3eb3738043d41f"
+corpus_commit = "600cb7324e0473968dfc2b2ebc419cfde9fd4bcf"
 # ADR-046 amendment 4: the corpus CI database has two companies, the session company first
 # (install/lt-bf-install-probes/BfInstallTests.al:60-62).
 companies = ["CRONUS International Ltd.", "My Company"]
@@ -20,29 +20,29 @@ major = 27
 app_runtime = "16.1"
 bc_version = "27.5"
 bc_build = "27.5.46862.58057"
-workflow_run = 44570648530
-artifact_id = 14560952386
+workflow_run = 48538196226
+artifact_id = 16435858867
 mode = "full"
-fresh = 3960
+fresh = 5601
 reused = 0
-oldest_source_run = 44570648530
-ci_bc_build = "27.5.54899.58548"
+oldest_source_run = 48538196226
+ci_bc_build = "27.5.54899.59592"
 junit = "27/junit.xml"
 baseline = "metrics/27/not-passing.txt"
 
 [[version.suite]]
 name = "onprem"
 app = "corpus/tests/al-language-onprem"
-workflow_run = 44570648530
-artifact_id = 14560030232
+workflow_run = 48538196226
+artifact_id = 16408373779
 oracle = "27/junit-onprem.xml"
 baseline = "metrics/27/not-passing-onprem.txt"
 
 [[version.suite]]
 name = "onprem-dotnet"
 app = "corpus/tests/al-language-onprem-dotnet"
-workflow_run = 44570648530
-artifact_id = 14560300737
+workflow_run = 48538196226
+artifact_id = 16406074853
 oracle = "27/junit-dotnet.xml"
 baseline = "metrics/27/not-passing-dotnet.txt"
 
@@ -52,8 +52,8 @@ baseline = "metrics/27/not-passing-dotnet.txt"
 [[version.suite]]
 name = "testlibraries"
 app = "corpus/tests/al-language-testlibraries"
-workflow_run = 44570648530
-artifact_id = 14561051428
+workflow_run = 48538196226
+artifact_id = 16419494527
 oracle = "27/junit-testlibraries.xml"
 baseline = "metrics/27/not-passing-testlibraries.txt"
 extra_apps = [
@@ -71,41 +71,93 @@ extra_dirs = [
 [[version.suite]]
 name = "trywrite-allowed"
 app = "corpus/tests/al-language-trywrite-allowed"
-workflow_run = 44570648530
-artifact_id = 14560632460
+workflow_run = 48538196226
+artifact_id = 16422570213
 oracle = "27/junit-trywrite-allowed.xml"
 baseline = "metrics/27/not-passing-trywrite-allowed.txt"
 # The corpus job "BC TryWrites" (corpus .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`).
 server_settings = ["DisableWriteInsideTryFunctions=false"]
+
+[[version.suite]]
+name = "install-session"
+app = "corpus/tests/al-language-install-session"
+workflow_run = 48538196226
+artifact_id = 16420353630
+oracle = "27/junit-install-session.xml"
+baseline = "metrics/27/not-passing-install-session.txt"
+
+[[version.suite]]
+name = "login-session"
+app = "corpus/tests/al-language-login-session"
+workflow_run = 48538196226
+artifact_id = 16421226989
+oracle = "27/junit-login-session.xml"
+baseline = "metrics/27/not-passing-login-session.txt"
+# The corpus job "BC Login Session" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the login-matrix fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-login-a",
+  "corpus/tests/al-language-login-b",
+  "corpus/tests/al-language-login-c",
+  "corpus/tests/al-language-login-d",
+  "corpus/tests/al-language-login-e",
+  "corpus/tests/al-language-login-f",
+]
+
+[[version.suite]]
+name = "implied-app"
+app = "corpus/tests/al-language-implied-app"
+workflow_run = 48538196226
+artifact_id = 16420887441
+oracle = "27/junit-implied-app.xml"
+baseline = "metrics/27/not-passing-implied-app.txt"
+# The corpus job "BC Implied App" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the implied-dependency fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-implied-a",
+  "corpus/tests/al-language-implied-b",
+  "corpus/tests/al-language-implied-d",
+  "corpus/tests/al-language-implied-e",
+  "corpus/tests/al-language-implied-e4",
+  "corpus/tests/al-language-implied-c",
+  "corpus/tests/al-language-implied-e5",
+  "corpus/tests/al-language-implied-p",
+  "corpus/tests/al-language-implied-e5p",
+  "corpus/tests/al-language-implied-h",
+  "corpus/tests/al-language-implied-e6",
+  "corpus/tests/al-language-implied-e8",
+  "corpus/tests/al-language-implied-e2a",
+  "corpus/tests/al-language-implied-e2b",
+  "corpus/tests/al-language-implied-h4",
+  "corpus/tests/al-language-implied-p4",
+]
 
 [[version]]
 major = 28
 app_runtime = "17.1"
 bc_version = "28.5"
 bc_build = "28.5.54151.58194"
-workflow_run = 44570648530
-artifact_id = 14561356620
+workflow_run = 48538196226
+artifact_id = 16411623946
 mode = "full"
-fresh = 3974
+fresh = 5645
 reused = 0
-oldest_source_run = 44570648530
-ci_bc_build = "28.5.54976.58543"
+oldest_source_run = 48538196226
+ci_bc_build = "28.5.54976.59684"
 junit = "28/junit.xml"
 baseline = "metrics/28/not-passing.txt"
 
 [[version.suite]]
 name = "onprem"
 app = "corpus/tests/al-language-onprem"
-workflow_run = 44570648530
-artifact_id = 14558997327
+workflow_run = 48538196226
+artifact_id = 16405373272
 oracle = "28/junit-onprem.xml"
 baseline = "metrics/28/not-passing-onprem.txt"
 
 [[version.suite]]
 name = "onprem-dotnet"
 app = "corpus/tests/al-language-onprem-dotnet"
-workflow_run = 44570648530
-artifact_id = 14559077652
+workflow_run = 48538196226
+artifact_id = 16405737029
 oracle = "28/junit-dotnet.xml"
 baseline = "metrics/28/not-passing-dotnet.txt"
 
@@ -115,8 +167,8 @@ baseline = "metrics/28/not-passing-dotnet.txt"
 [[version.suite]]
 name = "testlibraries"
 app = "corpus/tests/al-language-testlibraries"
-workflow_run = 44570648530
-artifact_id = 14559128661
+workflow_run = 48538196226
+artifact_id = 16421363261
 oracle = "28/junit-testlibraries.xml"
 baseline = "metrics/28/not-passing-testlibraries.txt"
 extra_apps = [
@@ -144,11 +196,13 @@ app = "corpus/tests/al-language-isolation-probe"
 format = "xunit"
 runner = 61300
 bc_version = "28.4"
-corpus_commit = "f270f2893faf211961fd56a91e78d4ea0613ef17"
-workflow_run = 43058375098
-artifact_id = 13889917561
+corpus_commit = "5701b067c3c39536ccc0e102ad27e607901ad782"
+workflow_run = 48342560972
+artifact_id = 16320308151
 oracle = "28/xunit-isolation-function.xml"
 baseline = "metrics/28/not-passing-isolation-function.txt"
+# The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
+alone = true
 
 # The control: the identical runner with TestIsolation = Codeunit. Real BC fails the probe's T5
 # here, and the runtime must fail it too.
@@ -158,33 +212,87 @@ app = "corpus/tests/al-language-isolation-probe"
 format = "xunit"
 runner = 61301
 bc_version = "28.4"
-corpus_commit = "f270f2893faf211961fd56a91e78d4ea0613ef17"
-workflow_run = 43058375098
-artifact_id = 13889917561
+corpus_commit = "5701b067c3c39536ccc0e102ad27e607901ad782"
+workflow_run = 48342560972
+artifact_id = 16320308151
 oracle = "28/xunit-isolation-codeunit.xml"
 baseline = "metrics/28/not-passing-isolation-codeunit.txt"
+# The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
+alone = true
 
 [[version.suite]]
 name = "trywrite-allowed"
 app = "corpus/tests/al-language-trywrite-allowed"
-workflow_run = 44570648530
-artifact_id = 14561062209
+workflow_run = 48538196226
+artifact_id = 16422256275
 oracle = "28/junit-trywrite-allowed.xml"
 baseline = "metrics/28/not-passing-trywrite-allowed.txt"
 # The corpus job "BC TryWrites" (corpus .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`).
 server_settings = ["DisableWriteInsideTryFunctions=false"]
+
+[[version.suite]]
+name = "install-session"
+app = "corpus/tests/al-language-install-session"
+workflow_run = 48538196226
+artifact_id = 16421172057
+oracle = "28/junit-install-session.xml"
+baseline = "metrics/28/not-passing-install-session.txt"
+
+[[version.suite]]
+name = "login-session"
+app = "corpus/tests/al-language-login-session"
+workflow_run = 48538196226
+artifact_id = 16419204734
+oracle = "28/junit-login-session.xml"
+baseline = "metrics/28/not-passing-login-session.txt"
+# The corpus job "BC Login Session" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the login-matrix fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-login-a",
+  "corpus/tests/al-language-login-b",
+  "corpus/tests/al-language-login-c",
+  "corpus/tests/al-language-login-d",
+  "corpus/tests/al-language-login-e",
+  "corpus/tests/al-language-login-f",
+]
+
+[[version.suite]]
+name = "implied-app"
+app = "corpus/tests/al-language-implied-app"
+workflow_run = 48538196226
+artifact_id = 16421143556
+oracle = "28/junit-implied-app.xml"
+baseline = "metrics/28/not-passing-implied-app.txt"
+# The corpus job "BC Implied App" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the implied-dependency fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-implied-a",
+  "corpus/tests/al-language-implied-b",
+  "corpus/tests/al-language-implied-d",
+  "corpus/tests/al-language-implied-e",
+  "corpus/tests/al-language-implied-e4",
+  "corpus/tests/al-language-implied-c",
+  "corpus/tests/al-language-implied-e5",
+  "corpus/tests/al-language-implied-p",
+  "corpus/tests/al-language-implied-e5p",
+  "corpus/tests/al-language-implied-h",
+  "corpus/tests/al-language-implied-e6",
+  "corpus/tests/al-language-implied-e8",
+  "corpus/tests/al-language-implied-e2a",
+  "corpus/tests/al-language-implied-e2b",
+  "corpus/tests/al-language-implied-h4",
+  "corpus/tests/al-language-implied-p4",
+]
 
 [[version]]
 major = 29
 app_runtime = "18.0"
 bc_version = "29.0"
 bc_build = "29.0.54011.56262"
-workflow_run = 44570648530
-artifact_id = 14560618541
+workflow_run = 48538196226
+artifact_id = 16412040981
 mode = "full"
-fresh = 4020
+fresh = 5693
 reused = 0
-oldest_source_run = 44570648530
+oldest_source_run = 48538196226
 ci_bc_build = "29.0.54011.55816"
 junit = "29/junit.xml"
 baseline = "metrics/29/not-passing.txt"
@@ -192,16 +300,16 @@ baseline = "metrics/29/not-passing.txt"
 [[version.suite]]
 name = "onprem"
 app = "corpus/tests/al-language-onprem"
-workflow_run = 44570648530
-artifact_id = 14557989724
+workflow_run = 48538196226
+artifact_id = 16407059951
 oracle = "29/junit-onprem.xml"
 baseline = "metrics/29/not-passing-onprem.txt"
 
 [[version.suite]]
 name = "onprem-dotnet"
 app = "corpus/tests/al-language-onprem-dotnet"
-workflow_run = 44570648530
-artifact_id = 14559461026
+workflow_run = 48538196226
+artifact_id = 16408960095
 oracle = "29/junit-dotnet.xml"
 baseline = "metrics/29/not-passing-dotnet.txt"
 
@@ -211,8 +319,8 @@ baseline = "metrics/29/not-passing-dotnet.txt"
 [[version.suite]]
 name = "testlibraries"
 app = "corpus/tests/al-language-testlibraries"
-workflow_run = 44570648530
-artifact_id = 14560218926
+workflow_run = 48538196226
+artifact_id = 16421910168
 oracle = "29/junit-testlibraries.xml"
 baseline = "metrics/29/not-passing-testlibraries.txt"
 extra_apps = [
@@ -230,10 +338,62 @@ extra_dirs = [
 [[version.suite]]
 name = "trywrite-allowed"
 app = "corpus/tests/al-language-trywrite-allowed"
-workflow_run = 44570648530
-artifact_id = 14559183701
+workflow_run = 48538196226
+artifact_id = 16421367188
 oracle = "29/junit-trywrite-allowed.xml"
 baseline = "metrics/29/not-passing-trywrite-allowed.txt"
 # The corpus job "BC TryWrites" (corpus .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`).
 server_settings = ["DisableWriteInsideTryFunctions=false"]
+
+[[version.suite]]
+name = "install-session"
+app = "corpus/tests/al-language-install-session"
+workflow_run = 48538196226
+artifact_id = 16420288535
+oracle = "29/junit-install-session.xml"
+baseline = "metrics/29/not-passing-install-session.txt"
+
+[[version.suite]]
+name = "login-session"
+app = "corpus/tests/al-language-login-session"
+workflow_run = 48538196226
+artifact_id = 16421655735
+oracle = "29/junit-login-session.xml"
+baseline = "metrics/29/not-passing-login-session.txt"
+# The corpus job "BC Login Session" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the login-matrix fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-login-a",
+  "corpus/tests/al-language-login-b",
+  "corpus/tests/al-language-login-c",
+  "corpus/tests/al-language-login-d",
+  "corpus/tests/al-language-login-e",
+  "corpus/tests/al-language-login-f",
+]
+
+[[version.suite]]
+name = "implied-app"
+app = "corpus/tests/al-language-implied-app"
+workflow_run = 48538196226
+artifact_id = 16420403177
+oracle = "29/junit-implied-app.xml"
+baseline = "metrics/29/not-passing-implied-app.txt"
+# The corpus job "BC Implied App" (corpus .github/workflows/ci.yml, `app_dirs`): it alone publishes the implied-dependency fixture apps.
+extra_dirs = [
+  "corpus/tests/al-language-implied-a",
+  "corpus/tests/al-language-implied-b",
+  "corpus/tests/al-language-implied-d",
+  "corpus/tests/al-language-implied-e",
+  "corpus/tests/al-language-implied-e4",
+  "corpus/tests/al-language-implied-c",
+  "corpus/tests/al-language-implied-e5",
+  "corpus/tests/al-language-implied-p",
+  "corpus/tests/al-language-implied-e5p",
+  "corpus/tests/al-language-implied-h",
+  "corpus/tests/al-language-implied-e6",
+  "corpus/tests/al-language-implied-e8",
+  "corpus/tests/al-language-implied-e2a",
+  "corpus/tests/al-language-implied-e2b",
+  "corpus/tests/al-language-implied-h4",
+  "corpus/tests/al-language-implied-p4",
+]
 

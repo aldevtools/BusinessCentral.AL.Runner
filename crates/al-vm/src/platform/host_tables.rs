@@ -95,8 +95,8 @@ const FEATURE_KEY_DESCRIPTIONS_291: &[(&str, &str)] = &[
 /// (FeatureKey_RowsPerId_PerMeasuredVersion; the state is per tenant); `Enabled` and `Data Update Required` of the first major
 /// also corpus:"Probe Field Len Feature Key"/FieldLen_OfEveryType, corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform. The three lists are the newest minor of each major; 27.0 and
 /// 28.0 differ in one row. The fourth list, the 29.0 list and NewNotificationBar, is served on an assumption
-/// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The Description columns are pinned for
-/// the keys of `FEATURE_KEY_TEXTS` only.
+/// ([`feature_key_list`]). Other minors inherit the nearest measured one (`al_version::feature_key_rows`). The three text columns are pinned for every key of the
+/// lists 27.5, 28.5 and 29.0 (`feature_key_texts`), for the keys of `FEATURE_KEY_TEXTS` only on the other lists.
 pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entry> {
     // (ID, Enabled is All Users, Mandatory By Version major, Can Try, Is One Way, Data Update Required)
     type Row = (&'static str, bool, u32, bool, bool, bool);
@@ -216,21 +216,31 @@ pub(super) fn feature_key_rows(t: &TableDef, engine: &crate::Engine) -> Vec<Entr
             r[pos(t, 7)] = Value::Boolean(one_way);
             r[pos(t, 8)] = Value::Boolean(data_update);
             r[pos(t, 9)] = Value::Text(format!("{version}.0").into());
-            // Description (3), "Learn More Link" (4) and "Description In English" (10) of the keys
-            // FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
+            // Description (3), "Learn More Link" (4) and "Description In English" (10) of every key of the lists 27.5, 28.5 and
+            // 29.0 (`feature_key_texts`, corpus record/FeatureKeyTexts275.al, FeatureKeyTexts285.al, FeatureKeyRowsReads290.al); of the
+            // other lists the keys FEATURE_KEY_TEXTS names (corpus:"LT BA Feature Key Texts" pins them on 27.5, 28.5 and 29.0, and
             // record/FeatureKeyRowsReads291.al:81-104 measured the same texts with the fourth list); the Description of the other keys of
             // the fourth list from FEATURE_KEY_DESCRIPTIONS_291; unknown for any other column and key.
+            let measured = super::feature_key_texts::measured(which, id);
             let texts = FEATURE_KEY_TEXTS.iter().find(|(k, _, _)| *k == id);
             for col in [3, 4, 10] {
                 if t.fields.iter().any(|f| f.id == col) {
                     let only_desc = (which == FeatureKeyRows::Bc29NotificationBar && col == 3)
                         .then(|| FEATURE_KEY_DESCRIPTIONS_291.iter().find(|(k, _)| *k == id))
                         .flatten();
-                    r[pos(t, col)] = match (texts, only_desc) {
-                        (Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
-                        (Some((_, _, link)), _) => Value::Text((*link).into()),
-                        (None, Some((_, desc))) => Value::Text((*desc).into()),
-                        (None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
+                    r[pos(t, col)] = match (measured, texts, only_desc) {
+                        (Some((desc, link, eng)), _, _) => Value::Text(
+                            match col {
+                                3 => desc,
+                                4 => link,
+                                _ => eng,
+                            }
+                            .into(),
+                        ),
+                        (None, Some((_, desc, _)), _) if col != 4 => Value::Text((*desc).into()),
+                        (None, Some((_, _, link)), _) => Value::Text((*link).into()),
+                        (None, None, Some((_, desc))) => Value::Text((*desc).into()),
+                        (None, None, None) => super::unknown(t, col, &format!("feature key '{id}'")),
                     };
                 }
             }
