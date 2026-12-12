@@ -2186,14 +2186,9 @@
 92925 EP_SecurityFilter_IncludedTenantSet
 92925 EP_SecurityFilter_MetadataSet
 92925 EP_SecurityFilter_TenantSet
-92928 TMS_RowsOfMediaSetImport
-92928 TM_DeleteRowOfMediaInSet
 92928 TM_InsertByCode_ThenUseAsMediaId
 92928 TM_ModifyClearContent
-92931 FO_ClearedField
 92931 FO_DetachedTenantMediaRow
-92931 FO_DetachedTenantMediaSetRows
-92931 FO_TemporarySetHolder
 92945 EvalStmt_Date_OtherChars
 92945 EvalStmt_Date_ResultUsed_SameTexts
 92945 EvalStmt_Duration_Number0

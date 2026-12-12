@@ -2309,8 +2309,10 @@ impl Session {
     }
 
     /// The Modify that stores a Media field's new media removes the Tenant Media row of the one it held
-    /// (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField). Only a media replaced by another is pinned; a cleared field and a temporary
-    /// record keep it.
+    /// (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField), and so does one that clears the field or assigns another id
+    /// (corpus PR 2085 FieldRefValueMediaZeroGuid.al:458 Media_Stored_Imported_ZeroKinds, :475 Media_Stored_Imported_OwnAndRandomKinds, assumption
+    /// `media-text-guid-and-tenant-media`). A MediaSet field replaced or cleared releases the Tenant Media rows of its items the same way (:589
+    /// MediaSet_Stored_Imported_ZeroKinds, :606 MediaSet_Stored_Imported_OwnAndRandomKinds). A temporary record keeps them (the caller skips it).
     fn release_replaced_media(
         &mut self,
         cx: &al_data::AccessContext,
@@ -2318,16 +2320,34 @@ impl Session {
         old: &[Value],
         row: &[Value],
     ) -> Result<(), Signal> {
+        use al_builtins::library_kind::LibraryKind;
         for (i, f) in t.fields.iter().enumerate() {
-            if !matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Media)) {
+            let RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet)) = &f.ty else {
                 continue;
-            }
+            };
             if let (Value::Guid(was), Value::Guid(now)) = (&old[i], &row[i])
                 && was != now
                 && *was != [0; 16]
-                && *now != [0; 16]
             {
-                self.release_media(cx, t, i, *was)?;
+                use al_builtins::assumptions::{Assumption, assume};
+                match kind {
+                    // The probe's set has one holder. A set another row still holds keeps main's result: the write, nothing
+                    // released, no assumption.
+                    LibraryKind::MediaSet => {
+                        if !self.media_set_held_by_a_row(cx, t, i, *was)? {
+                            assume(Assumption::MediaTextGuidAndTenantMedia);
+                            self.release_media_set_items(*was)?;
+                        }
+                    }
+                    _ => {
+                        self.release_media(cx, t, i, *was)?;
+                        // A cleared field: the Modify is pinned without a read of the Tenant Media row
+                        // (corpus:"LT StT Media"/MediaClearFieldAndTwoFields); the readers of the removed row mark the assumption.
+                        if *now == [0; 16] {
+                            self.media.tenant_media.cleared_by_modify(*was);
+                        }
+                    }
+                }
             }
         }
         Ok(())

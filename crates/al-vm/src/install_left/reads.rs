@@ -177,24 +177,37 @@ impl Session {
             value(self.test_object.is_none(), "test_object", |s| s.test_object.canon()),
             value(self.http_policy.is_none(), "http_policy", |s| s.http_policy.canon()),
             value(self.tdd_reached.is_empty(), "tdd_reached", |s| s.tdd_reached.canon()),
-            value(self.media.objects.borrow().is_empty(), "media.objects", |s| {
-                s.media.objects.borrow().canon()
+            value(self.media.tenant_media.image().rows.is_empty(), "media.objects", |s| {
+                s.media.tenant_media.image().rows.canon()
             }),
-            value(self.media.sets.borrow().is_empty(), "media.sets", |s| {
-                s.media.sets.borrow().canon()
+            value(self.media.issued.borrow().is_empty(), "media.issued", |s| {
+                s.media.issued.borrow().canon()
             }),
-            value(self.media.removed.borrow().is_empty(), "media.removed", |s| {
-                s.media.removed.borrow().canon()
-            }),
+            value(
+                self.media.tenant_media.image().removed.is_empty(),
+                "media.removed",
+                |s| s.media.tenant_media.image().removed.canon(),
+            ),
             value(
                 self.media.outside_tenant.borrow().is_empty(),
                 "media.outside_tenant",
                 |s| s.media.outside_tenant.borrow().canon(),
             ),
             value(
-                self.media_removed.0.is_empty() && self.media_removed.1.is_empty(),
+                self.media.tenant_media.image().clear_released.is_empty(),
+                "media.clear_released",
+                |s| s.media.tenant_media.image().clear_released.canon(),
+            ),
+            value(
+                self.media_removed.0.is_empty() && self.media_removed.1.is_empty() && self.media_set_added.is_empty(),
                 "media_removed",
-                |s| content(&s.media_removed),
+                |s| {
+                    format!(
+                        "{} set items added {}",
+                        content(&s.media_removed),
+                        content(&s.media_set_added)
+                    )
+                },
             ),
             value(self.application_areas.is_empty(), "application_areas", |s| {
                 s.application_areas.canon()

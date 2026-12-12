@@ -81,6 +81,8 @@ mod mcp_natives;
 pub mod media;
 mod media_export;
 pub mod media_orphans;
+pub mod media_read_back;
+pub mod media_tenant;
 mod media_word_package;
 pub mod moduleinfo;
 pub mod native;

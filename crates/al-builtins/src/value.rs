@@ -2132,6 +2132,9 @@ pub enum LibraryValue {
     /// An InStream or OutStream after `Clear`: it holds no stream, as one never created, but the corpus measured fewer of its
     /// uses (corpus:"LT Y62 Gone InStream" against corpus:"STR Uncreated Use Test"; `stream_cleared`).
     ClearedStream,
+    /// What `FieldRef.Value` read from a Media or MediaSet field: the GUID the field holds. Only `Variant.IsGuid` tells it
+    /// from that Guid; every other reader gets the Guid (`media_read_back::read_back`, `conv::text_constant::read`).
+    MediaReadBack([u8; 16]),
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,

@@ -16,6 +16,7 @@ use crate::unopened_refs::record_not_open;
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FilterExpr;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -1700,6 +1701,21 @@ impl Session {
         r
     }
 
+    /// A Media field of `rec` that FieldRef.Value or Validate set to an ID no Tenant Media row holds has no value (HasValue No, though the field
+    /// keeps the ID): the ID joins the media a holder names without a value (`TenantMedia::named_without_row`), where `Media.HasValue` reads it
+    /// (corpus PR 2085 FieldRefValueMediaZeroGuid.al:391 `text braces random`, assumption `media-text-guid-and-tenant-media`).
+    fn media_id_assigned(&self, rec: &Rec, ty: &RtType, pos: usize) {
+        if !matches!(ty, RtType::Library(LibraryKind::Media)) {
+            return;
+        }
+        let Value::Guid(id) = rec.borrow().fields[pos] else {
+            return;
+        };
+        if id != [0; 16] && self.media.tenant_media.named_without_row(id) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        }
+    }
+
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
     fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
         let field = &t.fields[pos];
@@ -1746,6 +1762,12 @@ impl Session {
         if let (Value::Option(o, _), Ok(Some((false, members)))) = (&v, self.members_of_field(t, pos)) {
             let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
             return Ok(Value::Option(*o, captions));
+        }
+        // A Media or MediaSet field reads back its id as a value `Variant.IsGuid` answers No for and every other reader reads as
+        // the Guid (`media_read_back::read_back`; corpus PR 2085 FieldRefValueMediaReadBack.al `var fr facts`).
+        if let (Value::Guid(g), RtType::Library(kind @ (LibraryKind::Media | LibraryKind::MediaSet))) = (&v, &field.ty)
+        {
+            return Ok(al_builtins::media_read_back::read_back(kind.clone(), *g));
         }
         Ok(v)
     }
@@ -1841,6 +1863,8 @@ impl Session {
                     if r.load.partial {
                         r.load.written(pos);
                     }
+                    drop(r);
+                    self.media_id_assigned(&rec, &field.ty, pos);
                     Ok(Value::Null)
                 }
             },
@@ -1968,7 +1992,11 @@ impl Session {
                 self.calc_sums(&rec, &[pos])?;
                 Ok(Value::Boolean(true))
             }
-            "Validate" => self.fieldref_validate(&rec, &t, pos, args),
+            "Validate" => {
+                let r = self.fieldref_validate(&rec, &t, pos, args)?;
+                self.media_id_assigned(&rec, &field.ty, pos);
+                Ok(r)
+            }
             "TestField" | "FieldError" => {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
@@ -1992,7 +2020,25 @@ impl Session {
             "Active" => Ok(Value::Boolean(self.field_enabled(&t, pos))),
             "Length" => crate::fieldref_length::length(&field.ty),
             "SetRange" | "SetFilter" => {
-                self.media_fieldref_filter_argument(method, &field.ty, args)?;
+                // SetRange(Guid) on the Media ID of Tenant Media Set filters (corpus PR 2085 TenantMediaInsertAndSetReads.al:728 CountByMediaId, :846
+                // TMS_ImportedSet_Filters, assumption `media-text-guid-and-tenant-media`), where it raises on a Media field of any other table
+                // (`media_fieldref_filter_argument`); any other argument or form there is refused.
+                // A temporary record keeps main's path (the probe filters the stored table).
+                let stored = !rec.borrow().temporary;
+                if stored
+                    && self.engine.program.objects.get(t.object as usize).and_then(|o| o.id)
+                        == Some(crate::permissions::TENANT_MEDIA_SET)
+                    && field.id == 2
+                {
+                    let ("SetRange", [Value::Guid(_)]) = (method, &*args) else {
+                        return unsupported(format!(
+                            "FieldRef.{method} with these arguments on the Media ID of Tenant Media Set (not measured)"
+                        ));
+                    };
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                } else {
+                    self.media_fieldref_filter_argument(method, &field.ty, args)?;
+                }
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
                 let r = self.fieldref_filter_op(method, &rec, &mut a)?;

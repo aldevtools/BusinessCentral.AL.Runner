@@ -1272,6 +1272,8 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
+        // A Media or MediaSet id is its Guid here, as for every typed slot (`al_builtins::media_read_back`).
+        let v = al_builtins::conv::text_constant::read(v, al_builtins::conv::text_constant::Reader::Slot(ty))?;
         if site == super::FieldValueSite::TextExit {
             return self.convert_field_value_at_exit(v, ty);
         }
@@ -1676,10 +1678,7 @@ fn holds_stream(v: &Value) -> bool {
 /// (`al_builtins::conv::text_constant`).
 #[inline]
 fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
-    if !values
-        .iter()
-        .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
-    {
+    if !values.iter().any(al_builtins::conv::text_constant::is_held) {
         return Ok(());
     }
     al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {

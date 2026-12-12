@@ -368,7 +368,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
 }
 
 pub(super) fn is(receiver: Option<&mut Value>, kind: &str) -> Result<Value, Signal> {
-    Ok(Value::Boolean(receiver.is_some_and(|v| v.is(kind))))
+    Ok(Value::Boolean(receiver.is_some_and(|v| {
+        crate::media_read_back::is_kind_of_read_back(v, kind).unwrap_or_else(|| v.is(kind))
+    })))
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.

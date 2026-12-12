@@ -21,6 +21,7 @@ pub(crate) enum LibraryNode {
     /// With the mark of an empty XmlNode cell, kept by the cell in a thread-local side table (al-builtins xml/emptied.rs).
     Empty(Option<al_builtins::xml::Emptied>),
     ClearedStream,
+    MediaReadBack([u8; 16]),
     XmlNodeOfUnassignedElement,
     ClosedRecordRef,
     HandedContext,
@@ -115,6 +116,7 @@ impl Walker<'_> {
         Ok(match lv {
             L::Empty => N::Empty(al_builtins::xml::emptied_of(cell)),
             L::ClearedStream => N::ClearedStream,
+            L::MediaReadBack(g) => N::MediaReadBack(*g),
             L::XmlNodeOfUnassignedElement => N::XmlNodeOfUnassignedElement,
             L::ClosedRecordRef => N::ClosedRecordRef,
             L::HandedContext => N::HandedContext,
@@ -241,6 +243,7 @@ impl Maker<'_> {
         match n {
             N::Empty(_) => L::Empty,
             N::ClearedStream => L::ClearedStream,
+            N::MediaReadBack(g) => L::MediaReadBack(*g),
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
             N::ClosedRecordRef => L::ClosedRecordRef,
             N::HandedContext => L::HandedContext,

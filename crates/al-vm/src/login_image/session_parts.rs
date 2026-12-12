@@ -56,11 +56,10 @@ struct EventsPart {
     language: i32,
 }
 
-/// The session's media, the four maps copied out of their shared cells, and what a rollback brings back.
+/// The session's media, the Tenant Media rows and the two maps copied out of their shared cells, and what a rollback brings back.
 struct MediaPart {
-    objects: HashMap<Id, MediaObject>,
-    sets: HashMap<Id, Vec<Id>>,
-    removed: HashSet<Id>,
+    tenant_media: al_builtins::media_tenant::TenantMediaImage,
+    issued: HashMap<(Id, Id), i64>,
     outside_tenant: HashSet<Id>,
     removed_by_writes: Vec<(Id, MediaObject)>,
 }
@@ -82,7 +81,7 @@ impl SessionParts {
             return Err(NotImaged::Field(field));
         }
         // What a rollback brings back: after the open's Commit nothing is in a transaction.
-        if !s.media_removed.0.is_empty() {
+        if !s.media_removed.0.is_empty() || !s.media_set_added.is_empty() {
             return Err(NotImaged::Field("media_removed"));
         }
         let group1 = (s.global_group1.image())
@@ -191,15 +190,13 @@ impl MediaPart {
     /// The store's maps through one destructure with no `..`: a map added to `MediaStore` fails this compile.
     fn take(s: &Session) -> MediaPart {
         let al_builtins::media::MediaStore {
-            objects,
-            sets,
-            removed,
+            tenant_media,
+            issued,
             outside_tenant,
         } = &s.media;
         MediaPart {
-            objects: objects.borrow().clone(),
-            sets: sets.borrow().clone(),
-            removed: removed.borrow().clone(),
+            tenant_media: tenant_media.image(),
+            issued: issued.borrow().clone(),
             outside_tenant: outside_tenant.borrow().clone(),
             removed_by_writes: s.media_removed.1.clone(),
         }
@@ -208,14 +205,12 @@ impl MediaPart {
     /// Into the session's own cells, which its providers share (lib.rs `Providers`).
     fn give(&self, s: &mut Session) {
         let al_builtins::media::MediaStore {
-            objects,
-            sets,
-            removed,
+            tenant_media,
+            issued,
             outside_tenant,
         } = &s.media;
-        objects.borrow_mut().clone_from(&self.objects);
-        sets.borrow_mut().clone_from(&self.sets);
-        removed.borrow_mut().clone_from(&self.removed);
+        tenant_media.set_image(&self.tenant_media);
+        issued.borrow_mut().clone_from(&self.issued);
         outside_tenant.borrow_mut().clone_from(&self.outside_tenant);
         s.media_removed = (Vec::new(), self.removed_by_writes.clone());
     }

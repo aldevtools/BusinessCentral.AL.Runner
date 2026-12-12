@@ -142,8 +142,7 @@ impl Session {
         if id == [0; 16] {
             return refuse("a row without a Layout");
         }
-        let mut objects = self.media.objects.borrow_mut();
-        let Some(object) = objects.get_mut(&id) else {
+        let Some(mut object) = self.media.tenant_media.row_mut(id) else {
             return refuse("a Layout the session does not hold");
         };
         // A second Insert of the same row finds the mark the first one put on the media.

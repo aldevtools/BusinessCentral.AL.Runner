@@ -568,18 +568,21 @@ fn media_object() -> al_builtins::media::MediaObject {
 #[test]
 fn media_and_event_counts_are_written_into_the_sessions_own_cells() {
     let mut f = fx();
-    f.session.media.objects.borrow_mut().insert([1; 16], media_object());
+    f.session.media.tenant_media.put([1; 16], media_object());
     f.session.events.event_stats.calls.borrow_mut().insert((0, 0), 3);
     f.session.events.event_stats.active.borrow_mut().insert(1, 2);
     let image = image(&mut f.session);
     let mut twin = new_session(&f.session);
-    let (objects, stats) = (Rc::as_ptr(&twin.media.objects), Rc::as_ptr(&twin.events.event_stats));
+    let (objects, stats) = (
+        Rc::as_ptr(&twin.media.tenant_media),
+        Rc::as_ptr(&twin.events.event_stats),
+    );
     let ours = f.session.state_lines();
     twin.thaw_login_image(&image).expect("a new session takes the image");
-    assert_eq!(Rc::as_ptr(&twin.media.objects), objects, "the session's own cell");
+    assert_eq!(Rc::as_ptr(&twin.media.tenant_media), objects, "the session's own cell");
     assert_eq!(Rc::as_ptr(&twin.events.event_stats), stats, "the session's own cell");
     assert_eq!(
-        twin.media.objects.borrow().get(&[1; 16]).map(|m| m.bytes.clone()),
+        twin.media.tenant_media.row([1; 16]).map(|m| m.bytes.clone()),
         Some(vec![1, 2, 3])
     );
     assert_eq!(twin.events.event_stats.calls.borrow().get(&(0, 0)), Some(&3));
@@ -604,7 +607,7 @@ fn two_thaws_of_one_image_share_nothing() {
     let n = slot(&one, f.peer, "N");
     a.borrow_mut().globals[n] = Value::Integer(5);
     answer(&mut one, f.keeper, "InsertViaT2");
-    one.media.objects.borrow_mut().insert([2; 16], media_object());
+    one.media.tenant_media.put([2; 16], media_object());
     assert_ne!(lines_without_sql(&mut one), before);
     assert_eq!(lines_without_sql(&mut two), before);
     assert_eq!(lines_without_sql(&mut f.session), before);

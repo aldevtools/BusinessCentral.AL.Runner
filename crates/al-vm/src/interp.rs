@@ -634,10 +634,9 @@ impl Session {
     /// A binary operator on two evaluated operands.
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
+        use al_builtins::conv::text_constant::is_held;
         use ir::BinOp as B;
-        if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
-            || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
-        {
+        if matches!(l, Value::SqlCount(_)) || matches!(r, Value::SqlCount(_)) || is_held(l) || is_held(r) {
             return Self::special_operand_op(op, l, r);
         }
         Ok(match op {
@@ -671,9 +670,17 @@ impl Session {
     #[cold]
     #[inline(never)]
     fn special_operand_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
-        use al_builtins::conv::text_constant::{Reader, read};
-        let held = |v: &Value| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_));
-        if held(l) || held(r) {
+        use al_builtins::conv::text_constant::{Reader, is_held, read};
+        if is_held(l) || is_held(r) {
+            // A Media or MediaSet id read through a FieldRef compares as `al_builtins::media_read_back::compare` says.
+            let ne = match op {
+                ir::BinOp::Eq => Some(false),
+                ir::BinOp::Ne => Some(true),
+                _ => None,
+            };
+            if let Some(r) = al_builtins::media_read_back::compare(l, r, ne) {
+                return r;
+            }
             let l = read(l.clone(), Reader::Operator)?;
             let r = read(r.clone(), Reader::Operator)?;
             return Self::binary_op(op, &l, &r);

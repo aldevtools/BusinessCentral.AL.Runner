@@ -572,6 +572,7 @@ impl Render<'_> {
             }),
             L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
+            L::MediaReadBack(g) => Ok(format!("{kind} read back {}", content(g))),
             L::ClearedStream
             | L::XmlNodeOfUnassignedElement
             | L::EmptiedRef(_)

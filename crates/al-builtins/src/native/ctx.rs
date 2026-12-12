@@ -593,6 +593,26 @@ pub trait Ctx: FormatCtx {
     fn is_stored_tenant_media_id(&mut self, _id: [u8; 16]) -> bool {
         false
     }
+    /// The stored Tenant Media Set rows of set `set`.
+    fn media_set_items(&mut self, _set: [u8; 16]) -> Result<crate::media::SetRows, Signal> {
+        Err(no_tenant_media_set())
+    }
+    /// Stores the Tenant Media Set row (set, item) with the next Media Index (`MediaStore::issue_index`).
+    fn media_set_add(&mut self, _set: [u8; 16], _item: [u8; 16]) -> Result<(), Signal> {
+        Err(no_tenant_media_set())
+    }
+    /// Deletes the Tenant Media Set row (set, item); whether there was one.
+    fn media_set_remove(&mut self, _set: [u8; 16], _item: [u8; 16]) -> Result<bool, Signal> {
+        Err(no_tenant_media_set())
+    }
+    /// Whether a Tenant Media Set row of any set holds `item`.
+    fn media_set_holds_item(&mut self, _item: [u8; 16]) -> Result<bool, Signal> {
+        Err(no_tenant_media_set())
+    }
+    /// Every set with a Tenant Media Set row, with its items.
+    fn media_sets(&mut self) -> Result<crate::media::SetItems, Signal> {
+        Err(no_tenant_media_set())
+    }
     /// The media and media sets the stored rows hold in Media and MediaSet fields (`FindOrphans`).
     fn media_holders(&mut self) -> Result<crate::media_orphans::MediaHolders, Signal> {
         Err(Signal::Unsupported("FindOrphans: this context has no database".into()))
@@ -750,4 +770,8 @@ pub trait Ctx: FormatCtx {
     fn ui_str_menu(&mut self, _options: String, _default: i32, _instruction: String) -> Result<i32, Signal> {
         Err(Signal::Unsupported("StrMenu: this context has no UI".into()))
     }
+}
+
+fn no_tenant_media_set() -> Signal {
+    Signal::Unsupported("MediaSet: this context has no Tenant Media Set table".into())
 }

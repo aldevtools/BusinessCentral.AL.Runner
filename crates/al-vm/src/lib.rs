@@ -1243,6 +1243,9 @@ pub struct Session {
     /// Media objects a Modify or Delete removed from Tenant Media: `.0` since the last commit (a rollback puts them back),
     /// `.1` committed since the test runner's checkpoint (its restore puts them back). See `Session::release_media`.
     pub(crate) media_removed: (Vec<RemovedMedia>, Vec<RemovedMedia>),
+    /// The items a MediaSet method added to a set since the last commit: a rollback takes the Tenant Media row of one no
+    /// Tenant Media Set row holds any more (`Session::rollback_set_imports`).
+    pub(crate) media_set_added: Vec<[u8; 16]>,
     /// A `ModifyAll(Field, Value, false)` of a table without modify events is running: every row is written, also one whose value
     /// does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: bool,
@@ -1675,6 +1678,7 @@ impl Session {
             adhoc_tables: Default::default(),
             media,
             media_removed: Default::default(),
+            media_set_added: Vec::new(),
             bulk_modify: false,
             appended_key_marked: false,
             variant_refs: Default::default(),
@@ -1739,11 +1743,20 @@ impl Session {
 
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
     fn restore_media(&mut self, removed: Vec<RemovedMedia>) {
-        let mut gone = self.media.removed.borrow_mut();
-        for (id, _) in &removed {
-            gone.remove(id);
+        self.media.tenant_media.restore(removed);
+    }
+
+    /// A rollback takes the Tenant Media Set rows of the transaction with the store, and the Tenant Media row of an item a
+    /// MediaSet import of the transaction made goes with them (corpus PR 2085 TenantMediaSetIndexWritesAndRollback.al:786
+    /// Import_ThenCodeunitError_RowsAfterRollback, :829 Import_ThenAssertError_RowsAfterRollback `item 1 tm row = No`, assumption
+    /// `media-text-guid-and-tenant-media`, marked when the import stored the row). An item a set row still holds (one
+    /// `MediaSet.Insert` took from a committed set) keeps it. A Media field's import is not measured and keeps main's result.
+    fn rollback_set_imports(&mut self) {
+        for item in std::mem::take(&mut self.media_set_added) {
+            if !self.media_set_holds_item(item).unwrap_or(true) {
+                self.media.tenant_media.roll_back_import(item);
+            }
         }
-        self.media.objects.borrow_mut().extend(removed);
     }
 
     /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do.
@@ -1807,6 +1820,7 @@ impl Session {
         // The Tenant Media rows a Modify or Delete of this transaction removed come back with the rows.
         let removed = std::mem::take(&mut self.media_removed.0);
         self.restore_media(removed);
+        self.rollback_set_imports();
         // The code coverage tables keep their rows through a rollback (corpus:"PW Code Coverage Rows Probe":
         // Rollback_RowsReadBeforeAnAsserterror, Rollback_RowsFirstReadInsideFailingScope): what was
         // recorded is written into them again at the next read.

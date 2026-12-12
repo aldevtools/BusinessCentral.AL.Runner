@@ -72,6 +72,7 @@ mod restamped;
 mod stale;
 mod stale_rule;
 mod tenant_media_rows;
+mod tenant_media_set_rows;
 mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
@@ -1004,19 +1005,19 @@ impl Session {
         pos: usize,
         id: [u8; 16],
     ) -> Result<(), Signal> {
+        // The Delete of a Tenant Media Set row keeps the Tenant Media row of its Media ID (corpus PR 2085
+        // TenantMediaSetIndexWritesAndRollback.al:687 'del one' `tm1=Yes`, assumption `media-text-guid-and-tenant-media`, which
+        // `tenant_media_set_row_check` marked at the Delete).
+        if self.table_id(t) == Some(crate::permissions::TENANT_MEDIA_SET) {
+            return Ok(());
+        }
         if self.is_stored_tenant_media_id(id) {
             return unsupported(
                 "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
             );
         }
         let held = |s: &mut Self, table: &TableDef, field: usize| -> Result<bool, Signal> {
-            let filters = [FieldFilter {
-                typed_equal_ends: false,
-                lang: al_builtins::filter::filter_language(),
-                field,
-                expr: FilterExpr::Eq(Value::Guid(id)),
-                group: 0,
-            }];
+            let filters = [tenant_media_set_rows::guid_filter(field, id)];
             let scan = Scan {
                 key: 0,
                 filters: &filters,
@@ -1035,52 +1036,32 @@ impl Session {
         if held(self, t, pos)? {
             return Ok(());
         }
-        if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-            self.media.removed.borrow_mut().insert(id);
+        if let Some(obj) = self.media.tenant_media.release(id) {
             self.media_removed.0.push((id, obj));
         }
         Ok(())
     }
 
-    /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
-    /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
-    /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
-    /// HasValue false and ExportStream false. A missing id returns false, or in the statement form fails with
-    /// DB:RecordNotFound. With event subscribers or global triggers, and for a media a MediaSet holds, it is not pinned.
-    fn delete_tenant_media(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
-        if (run && self.table_trigger(t, "OnDelete").is_some())
-            || self.listened(t, "onbeforedeleteevent", None)?
-            || self.listened(t, "onafterdeleteevent", None)?
-            || self.global_enabled(t, GlobalOp::Delete)?
-        {
-            return unsupported("Delete of a Tenant Media row with triggers, events or global triggers (not pinned)");
-        }
-        let Some(&key) = t.keys.first().and_then(|k| k.first()) else {
-            return unsupported("Delete of a Tenant Media row: the table has no primary key");
+    /// Whether a stored row of `t` holds MediaSet `set` in field `pos` (after the write that let go of it: any hit is another row).
+    pub(super) fn media_set_held_by_a_row(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        set: [u8; 16],
+    ) -> Result<bool, Signal> {
+        let filters = [tenant_media_set_rows::guid_filter(pos, set)];
+        let scan = Scan {
+            key: 0,
+            filters: &filters,
+            ascending: true,
+            after: None,
         };
-        let Value::Guid(id) = rec.borrow().fields[key].clone() else {
-            return unsupported("Delete of a Tenant Media row whose key is not a Guid");
-        };
-        if self.media.sets.borrow().values().any(|items| items.contains(&id))
-            || self.media.outside_tenant.borrow().contains(&id)
-        {
-            return unsupported("Delete of a Tenant Media row a MediaSet or Media Resources holds (not pinned)");
-        }
-        let removed = self.media.objects.borrow_mut().remove(&id);
-        match removed {
-            Some(obj) => {
-                self.media.removed.borrow_mut().insert(id);
-                self.media_removed.0.push((id, obj));
-                Ok(Value::Boolean(true))
-            }
-            // A missing row: false when the return value is used (TP_TenantMedia_Delete, TQ_TenantMedia_DeleteTrue_Used), else
-            // `The Tenant Media does not exist. Identification fields and values: ID='{..}'`, DB:RecordNotFound
-            // (TQ_TenantMedia_DeleteTrue_Missing_Statement).
-            None => {
-                let row = rec.borrow().fields.clone();
-                self.fail(t, &row, false)
-            }
-        }
+        Ok(self
+            .store
+            .next(cx, t, &scan)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?
+            .is_some())
     }
 
     /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
@@ -1092,33 +1073,19 @@ impl Session {
         pos: usize,
         set: [u8; 16],
     ) -> Result<(), Signal> {
-        let filters = [FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos,
-            expr: FilterExpr::Eq(Value::Guid(set)),
-            group: 0,
-        }];
-        let scan = Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let shared = self
-            .store
-            .next(cx, t, &scan)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?
-            .is_some();
-        if shared {
+        if self.media_set_held_by_a_row(cx, t, pos, set)? {
             return unsupported(
                 "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
             );
         }
-        let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        for id in items {
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
+        self.release_media_set_items(set)
+    }
+
+    /// The Tenant Media rows of the items of `set` go, and its Tenant Media Set rows with them (corpus PR 2085
+    /// TenantMediaInsertAndSetReads.al probe S6 `rows 0`, assumption `media-text-guid-and-tenant-media`: a read of the table marks it).
+    pub(super) fn release_media_set_items(&mut self, set: [u8; 16]) -> Result<(), Signal> {
+        for id in self.media_set_delete_rows(set)? {
+            if let Some(obj) = self.media.tenant_media.release(id) {
                 self.media_removed.0.push((id, obj));
             }
         }

@@ -479,7 +479,7 @@ impl Providers {
     /// Type, Height, Width and File Name, as the importing methods leave them (corpus
     /// corpus:"PX Media Probe", corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Content_RoundTripsThroughTenantMedia; `tenant_media_row::columns`).
     fn tenant_media_rows(&self, t: &TableDef) -> Vec<mat::Entry> {
-        let objects = self.media.objects.borrow();
+        let objects = self.media.tenant_media.rows();
         let mut ids: Vec<_> = objects.keys().copied().collect();
         ids.sort();
         ids.into_iter()

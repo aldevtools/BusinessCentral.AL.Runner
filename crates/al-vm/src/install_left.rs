@@ -268,6 +268,7 @@ impl Session {
             adhoc_tables: _,
             media: _,
             media_removed: _,
+            media_set_added: _,
             bulk_modify: _,
             variant_refs: _,
             set_value_from_variant: _,

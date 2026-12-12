@@ -711,6 +711,11 @@ fn convert_rare(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Record(_), RtType::Library(crate::library_kind::LibraryKind::RecordRef)) => {
             crate::record_into_recordref::record_into_recordref(&v)
         }
+        // A Text assigned to a Media or MediaSet field (`media_read_back::guid_of_text`).
+        (
+            Value::Text(s) | Value::Code(s),
+            RtType::Library(crate::library_kind::LibraryKind::Media | crate::library_kind::LibraryKind::MediaSet),
+        ) => crate::media_read_back::guid_of_text(s),
         // A Variant holding true assigned to a Decimal is 1 (corpus:"LT Variant Time Enum":
         // Variant_CodeAndOtherTypes_ToDecimal `boolean`); false is not pinned.
         (Value::Boolean(true), RtType::Decimal) => Ok(Value::Decimal(Decimal::ONE)),

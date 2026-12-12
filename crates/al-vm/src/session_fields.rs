@@ -210,6 +210,7 @@ macro_rules! session_fields {
                 baseline_origin,
                 media,
                 media_removed,
+                media_set_added,
                 work_date,
                 global_language,
                 tx,

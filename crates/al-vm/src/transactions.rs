@@ -988,6 +988,7 @@ impl Session {
         self.tasks.commit();
         let removed = std::mem::take(&mut self.media_removed.0);
         self.media_removed.1.extend(removed);
+        self.media_set_added.clear();
     }
 }
 

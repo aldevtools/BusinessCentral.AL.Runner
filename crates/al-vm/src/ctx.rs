@@ -335,6 +335,21 @@ impl al_builtins::native::Ctx for Session {
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {
         Session::is_stored_tenant_media_id(self, id)
     }
+    fn media_set_items(&mut self, set: [u8; 16]) -> Result<al_builtins::media::SetRows, Signal> {
+        Session::media_set_items(self, set)
+    }
+    fn media_set_add(&mut self, set: [u8; 16], item: [u8; 16]) -> Result<(), Signal> {
+        Session::media_set_add(self, set, item)
+    }
+    fn media_set_remove(&mut self, set: [u8; 16], item: [u8; 16]) -> Result<bool, Signal> {
+        Session::media_set_remove(self, set, item)
+    }
+    fn media_set_holds_item(&mut self, item: [u8; 16]) -> Result<bool, Signal> {
+        Session::media_set_holds_item(self, item)
+    }
+    fn media_sets(&mut self) -> Result<al_builtins::media::SetItems, Signal> {
+        Session::media_sets(self)
+    }
     fn media_holders(&mut self) -> Result<al_builtins::media_orphans::MediaHolders, Signal> {
         self.media_holders_impl()
     }

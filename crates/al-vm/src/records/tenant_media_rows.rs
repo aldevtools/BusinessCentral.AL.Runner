@@ -9,6 +9,51 @@
 use super::*;
 
 impl Session {
+    /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
+    /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
+    /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
+    /// HasValue false and ExportStream false. A missing id returns false, or in the statement form fails with
+    /// DB:RecordNotFound. With event subscribers or global triggers it is not pinned.
+    pub(super) fn delete_tenant_media(&mut self, t: &TableDef, rec: &Rec, run: bool) -> Result<Value, Signal> {
+        if (run && self.table_trigger(t, "OnDelete").is_some())
+            || self.listened(t, "onbeforedeleteevent", None)?
+            || self.listened(t, "onafterdeleteevent", None)?
+            || self.global_enabled(t, GlobalOp::Delete)?
+        {
+            return unsupported("Delete of a Tenant Media row with triggers, events or global triggers (not pinned)");
+        }
+        let Some(&key) = t.keys.first().and_then(|k| k.first()) else {
+            return unsupported("Delete of a Tenant Media row: the table has no primary key");
+        };
+        let Value::Guid(id) = rec.borrow().fields[key].clone() else {
+            return unsupported("Delete of a Tenant Media row whose key is not a Guid");
+        };
+        if self.media.outside_tenant.borrow().contains(&id) {
+            return unsupported("Delete of a Tenant Media row Media Resources holds (not pinned)");
+        }
+        // The row of an item a MediaSet holds is deleted like any other and its Tenant Media Set row stays (corpus PR 2085
+        // TenantMediaSetIndexWritesAndRollback.al:907 AfterItemRowDelete_FirstItem 'after snapshot' `count=2 rows=2 tm1=No`,
+        // assumption `media-text-guid-and-tenant-media`). Only a Delete that removes a row runs through it: a missing row
+        // keeps the pinned result below.
+        let in_a_set = self.media_set_holds_item(id)?;
+        match self.media.tenant_media.delete_row(id) {
+            Some(obj) => {
+                if in_a_set {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+                }
+                self.media_removed.0.push((id, obj));
+                Ok(Value::Boolean(true))
+            }
+            // A missing row: false when the return value is used (TP_TenantMedia_Delete, TQ_TenantMedia_DeleteTrue_Used), else
+            // `The Tenant Media does not exist. Identification fields and values: ID='{..}'`, DB:RecordNotFound
+            // (TQ_TenantMedia_DeleteTrue_Missing_Statement).
+            None => {
+                let row = rec.borrow().fields.clone();
+                self.fail(t, &row, false)
+            }
+        }
+    }
+
     /// Whether `t` is the platform table Tenant Media.
     pub(crate) fn is_tenant_media(&self, t: &TableDef) -> bool {
         self.engine.program.objects.get(t.object as usize).and_then(|o| o.id) == Some(crate::permissions::TENANT_MEDIA)
