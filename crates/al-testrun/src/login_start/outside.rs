@@ -42,8 +42,9 @@
 //!   `field order_hints`, `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`: after (what to capture, the
 //!   runner codeunit, the single instance watch, the carries and the leak are taken after the open; the numbers a test
 //!   took, its number and the carry places are read only by the order hint after the run; the rest chooses, limits or
-//!   reports the tests). `field storage_calls`: after (counted from the end of the open, `Start::open`, and read only by
-//!   the carry walk after the run).
+//!   reports the tests). `field storage_calls`, `field sequence_calls`, `field isolated_calls`: after (counted from the
+//!   end of the open, `Start::open`, and read only by the carry walk after the run: `After::read_storage` and
+//!   `unpinned_reach` compare the sequences and isolated storage slots the calls named with what the carry changed).
 //! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`).
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
