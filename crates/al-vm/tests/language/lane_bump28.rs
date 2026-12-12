@@ -3,6 +3,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 
 /// Runs `routine` of codeunit `C` on a BC `bc` target. A routine the lowering refused comes back as `Signal::Unsupported`.
 fn run_on(bc: &str, src: &str, routine: &str) -> Result<Value, Signal> {
@@ -36,13 +37,6 @@ fn text(r: Result<Value, Signal>) -> String {
     match r {
         Ok(Value::Text(t)) => t.to_string(),
         other => panic!("expected a text, got {other:?}"),
-    }
-}
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
     }
 }
 

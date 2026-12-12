@@ -4,16 +4,8 @@
 //! (`MIIB`) HttpRequest:Cryptographic, each with the generic request error text. Every other certificate is not pinned and
 //! is refused (issue 6484).
 
-use al_builtins::native::Signal;
-use al_builtins::value::Value;
+use al_testkit::refusal as refused;
 use al_testkit::{run, text};
-
-fn refused(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(m)) => m.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 const SRC: &str = r#"
 codeunit 50192 C

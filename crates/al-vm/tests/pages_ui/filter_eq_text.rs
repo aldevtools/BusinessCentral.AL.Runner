@@ -3,6 +3,8 @@
 //! corpus:"WEQ Tests" of corpus PR 1392, al-runner issue 6924). These tests hold another `=` text on a Boolean, Enum or Option
 //! field of a List or Worksheet to a refusal, and a text on another page type or field type to main's outcome (the filter applies).
 
+use al_testkit::refusal;
+
 const SRC: &str = r#"
 table 69990 "EQ Row"
 {
@@ -111,13 +113,6 @@ codeunit 69993 C
 
 fn run(proc: &str) -> String {
     al_testkit::text(al_testkit::run_in(SRC, "C", proc))
-}
-
-fn refusal(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 // The measured cell on a database list: no filter, every row (corpus:"TP TmpFilter Tests"/DatabaseList_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst).

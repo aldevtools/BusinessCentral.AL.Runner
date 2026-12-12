@@ -13,6 +13,7 @@
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
+use al_testkit::refusal;
 
 const SRC: &str = r#"
 table 50717 IntoDateRow
@@ -1457,13 +1458,6 @@ fn on_version(version: &str, routine: &str, args: Vec<Value>) -> Result<Value, a
     let mut s = al_vm::Session::new(engine);
     let inst = s.instance(oi);
     s.call(oi, ri, inst, args).map(|(v, _)| v)
-}
-
-fn refusal(r: Result<Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// Runs `run` and checks that it gave the date-format error of the Integer 1 (as the routine's text or as the error it

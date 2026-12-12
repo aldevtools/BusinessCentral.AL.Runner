@@ -5,7 +5,7 @@
 //! corpus:"REC FG1 Other Variable" measured (al-vm `group1_sessions.rs`); every other shape keeps main's
 //! refusal (hard rule 4).
 
-use al_builtins::native::Signal;
+use al_testkit::refusal as unsupported;
 use al_testkit::{Built, int};
 
 const SRC: &str = r#"
@@ -165,13 +165,6 @@ codeunit 70951 C
     end;
 }
 "#;
-
-fn unsupported(r: Result<al_builtins::value::Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 #[test]
 fn the_record_that_set_the_global_filter_counts_with_it() {

@@ -2,6 +2,7 @@
 //! text, silent for FieldCaption of a table field (corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall and
 //! corpus:"LT W Pt Observe"/Captions `Captions`, `fieldcap` log=[]).
 
+use al_testkit::refusal as refused;
 use al_testkit::text;
 
 const OBJECTS: &str = r#"
@@ -143,13 +144,6 @@ fn run_with_dependency_subscriber(
     test: &str,
 ) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     run_dep("lib", (sub, "", ""), NAME, "", (test, "BI Ui Test"))
-}
-
-fn refused(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(m)) => m.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// The test sees the subscriber's log.
