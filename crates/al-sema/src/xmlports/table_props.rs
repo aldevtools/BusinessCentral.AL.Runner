@@ -17,7 +17,7 @@ pub(super) fn lower(
     let name = &layout.nodes[i].name;
     // CalcFields: on export the listed FlowFields are calculated on each row before its OnAfterGetRecord; the others read 0
     // there (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_NestedLinkedTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement_NoProperty, real and temporary table elements). The values written are calculated with and
-    // without the property. On import it changes nothing the insert triggers see (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Import Q4_CalcFields_Import).
+    // without the property. On import it changes nothing the insert triggers see (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Import).
     if let Some(v) = layout.property(i, "CalcFields") {
         if layout.format != al_ir::XmlFormat::Xml {
             reasons.push(format!(
@@ -47,14 +47,14 @@ pub(super) fn lower(
 }
 
 /// `LinkTableForceInsert` on table node `i`. An export writes the same with and without it, on a linked and an unlinked table
-/// element of an Xml port, true or false, and on a VariableText port (corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Export Q6_LinkTableForceInsert_Export;
+/// element of an Xml port, true or false, and on a VariableText port (corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Export;
 /// corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinked_Export ForceOnUnlinked_Export, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinked_Export_OtherPorts ForceOnUnlinked_Export_OtherPorts, corpus:"LT XLF Force Insert Unlinked"/ForceOnTableElement_VariableText
 /// ForceOnTableElement_VariableText `text export`). An import is the same as without it for `true` on a linked table element
-/// (corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Import Q6_LinkTableForceInsert_Import: the parent is inserted before its children either way) and for
+/// (corpus:"LT Y68 XP Tests"/Q6_LinkTableForceInsert_Import: the parent is inserted before its children either way) and for
 /// `true` on an unlinked one with one table element right below it, linked to it with LinkFields (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedForcedChild_Import,
 /// corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedForcedChild_Import_ParentExists_EmptyRoot, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_LinkedChild_Import_ParentExists_EmptyRoot against the control corpus:"LT XLF Force Insert Unlinked"/NoForce_Import_Control, corpus:"LT XLF Force Insert Unlinked"/NoForce_Import_Control_ParentExists_EmptyRoot). Other imports are refused: `false` on a linked one stores the children before
 /// their parent (corpus:"LT XLF Force Insert Unlinked"/ForceFalse_Import ForceFalse_Import) and a failed insert of an unlinked one without linked children fails only at the next
-/// read of the table (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedNestedChild_Import ForceOnUnlinkedNestedChild_Import, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_NoChildTable_Import ForceOnUnlinkedParent_NoChildTable_Import); neither is
+/// read of the table (corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedNestedChild_Import, corpus:"LT XLF Force Insert Unlinked"/ForceOnUnlinkedParent_NoChildTable_Import); neither is
 /// modelled. A FixedText port is not pinned.
 fn force_insert(layout: &Layout, i: usize, reasons: &mut Vec<String>, import_reasons: &mut Vec<String>) {
     let name = &layout.nodes[i].name;

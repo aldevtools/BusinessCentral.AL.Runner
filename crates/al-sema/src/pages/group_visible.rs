@@ -2,7 +2,7 @@
 //!
 //! Measured by corpus writer Y65 on BC 29 (pages/cue-visible/Y65CueVisible.al:235, :262): a cuegroup's Visible bound to a page variable (set in OnInit, OnOpenPage or
 //! OnAfterGetRecord), `not` a variable or `not Rec.IsEmpty()` reads the value it has after the page opened (an array element
-//! reads Yes on BC 29 whatever it holds, :316-331, and is refused);
+//! reads Yes on BC 29 whatever it holds, corpus:"LT Y65 Cue Visible Tests"/Y65_CueVisible_ComplexGroupExpressions, and is refused);
 //! bound to a call of the page's own procedure with no arguments (`IsShown()`) it reads No. BC compiles any Boolean expression
 //! there (must-not-compile 2630: an Integer does not compile). What else a call does there is not measured: refused.
 

@@ -497,7 +497,7 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 /// - `ErrorInfo.Message`, `.DetailedMessage`, `.Title`, `.ControlName`, `.FieldNo`, `.PageNo`,
 ///   `.TableId`, `.Verbosity`, `.DataClassification`, `.Collectible`, `.ErrorType`,
 ///   `.CustomDimensions`: the call form pins getter and storage (corpus:"Test ErrorInfo Type":
-///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; TestErrorInfoErrorType.al:25-45). Nothing sets `RecordId` in
+///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; corpus:"Test ErrorInfo ErrorType"). Nothing sets `RecordId` in
 ///   the corpus (only `Create(.., Record)` does, :360-377): its native raises `Unsupported` when
 ///   run, so the assignment is refused when it is reached, not before. `SystemId` assigns and reads
 ///   back (corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).
@@ -547,7 +547,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             )
             | ("Record" | "RecordRef", "ReadIsolation" | "SecurityFiltering")
             | ("Record", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
-            // record/ProbePropertyAssignmentForms.al:709-842 (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
+            // corpus:"Probe Property Assign Forms"/Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
             // _Ascending_MarkedOnly_Assign, _Mark_AfterDuplicate): on a RecordRef the assignment is the call form, as on a Record.
             | ("RecordRef", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
             | (
@@ -577,7 +577,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             // `NsMgr.NameTable := Doc.NameTable` (al-runner issue 6526; assumption `nametable-assign-is-call` until corpus
             // writer Y29's pin lands, corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm).
             | ("XmlNamespaceManager", "NameTable")
-            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues Properties_EdgeValues,
+            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues,
             // SettingsAreCopies).
             | (
                 "SessionSettings",
@@ -605,16 +605,16 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
             | ("HttpClient", "SetBaseAddress")
             | ("HttpRequestMessage", "SetRequestUri")
             | ("RecordRef", "CurrentKeyIndex")
-            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (record/ProbePropertyAssignmentForms.al:845-878
+            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (corpus:"Probe Property Assign Forms"/Y36_RecordRef_Other_AssignForms
             // Y36_RecordRef_Other_AssignForms). `RR.LockTable :=`, `RR.ReadConsistency :=`, `FR.SetRange :=` and
             // `FR.SetFilter :=` do not compile (must-not-compile 2501-2504).
             | ("RecordRef", "ChangeCompany")
             | ("FieldRef", "Validate")
             | ("Dialog", "HideSubsequentDialogs")
-            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
+            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms).
             | ("System", "Sleep")
             // `currXMLport.Filename := 'probe.txt'` in OnPreXmlPort and `Xp.Filename := 'var.txt'` on an XmlPort variable are
-            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
+            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
             // AssignCall_XmlPortFilename_Variable; corpus:xmlport:"XP RTV Filename"/OnPreXmlPort RTV_Filename_OnPre_*;
             // al-runner issue 7714).
             | ("Xmlport", "Filename")

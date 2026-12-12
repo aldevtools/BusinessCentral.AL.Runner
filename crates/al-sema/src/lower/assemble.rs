@@ -1597,8 +1597,8 @@ impl al_ir::walk::RefVisitor for Unembed<'_> {
 type ExtTriggers = (usize, String, Vec<(usize, usize)>, Vec<(usize, usize)>);
 
 /// The object-level properties of a table that a table extension sets on it: the extension's value is the table's
-/// (record/table-properties/XTablePropsTests.al:TableProperties_Metadata_LookupDrillDownDataCaption :585-587,
-/// TableExt_DataCaptionFields_TestPageCaption :609).
+/// (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption,
+/// corpus:"LT X Table Props Tests"/TableExt_DataCaptionFields_TestPageCaption).
 const TABLE_EXTENSION_TABLE_PROPERTIES: &[&str] = &["DataCaptionFields", "LookupPageId", "DrillDownPageId"];
 use al_ir::sym::UNSUPPORTED_TABLE_PROPERTY;
 

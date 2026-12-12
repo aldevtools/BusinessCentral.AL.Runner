@@ -44,7 +44,7 @@ fn a_text_attribute_after_a_text_element_is_al0335() {
 
 // Must-not-compile cases 2330-2332 (corpus branch al-runtime-rs-staging-y12, al-runner issue 6436): a trailing
 // comma after a Label property is AL0301, two commas after the text AL0107; one comma after the text compiles
-// (text/textbuilder-bigtext/TxCLabel.al Y12_Label_TrailingComma).
+// (corpus:"LT TxC Label Methods"/Y12_Label_TrailingComma).
 #[test]
 fn label_trailing_commas_al0301_and_al0107() {
     let cu = |decl: &str| format!("codeunit 50000 \"MNC Codeunit\"\n{{\n    var\n        SetupLbl: {decl};\n}}\n");
@@ -1136,7 +1136,7 @@ fn al0305_every_pinned_object_type() {
             ]
         );
     // 30 characters compile, a permission set of 20 compiles, and an enum has no such limit
-    // (al-language/types/enum-option/CvEnumLongNames.al, 38 characters).
+    // (corpus:table:"LT CV Long Enum Row" characters).
     for ok in [
         "table 50001 \"MNC SH Name Length Probe Objec\" { fields { field(1; Id; Integer) { } } }",
         "permissionset 50001 \"MNC SH Name Length P\" { Assignable = true; }",
@@ -1181,7 +1181,7 @@ fn al0305_an_object_name_too_long() {
         );
     assert!(codes(&["codeunit 50000 \"Thirty Characters Name Is Fine\" { }"]).is_empty());
     // A test codeunit of 31 characters (must-not-compile 2115, al-runner issue 5845); 30 compiles
-    // (codeunits/TestScopeIsolationContracts.al:1).
+    // (corpus:"Test Scope Isolation Contracts").
     assert_eq!(
         codes(&["codeunit 50000 \"MNC Test Codeunit Name Length31\" { Subtype = Test; }"]),
         vec!["AL0305"]
@@ -1846,7 +1846,7 @@ fn al0296_a_cloud_permission_set_names_an_onprem_table() {
 }
 
 // TestHandlers is a codeunit property: BC 29 compiles a test codeunit that names one (corpus
-// al-language-testlibraries/test-framework/data-driven-tests-and-handlers/BiTestHandler.al:98, CI job test-testlibraries on BC 29), and on BC 27 the
+// corpus:"LT BI TF Tests", CI job test-testlibraries on BC 29), and on BC 27 the
 // compiler answers AL0666 and AL0928 for it, never AL0124 (must-not-compile 0784).
 #[test]
 fn testhandlers_is_a_codeunit_property() {
@@ -2187,7 +2187,7 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
 }
 
-// TestType on a Test codeunit compiles on BC (corpus al-language/codeunits/procedures/XObjectProps.al:11,
+// TestType on a Test codeunit compiles on BC (corpus:"LT X Iso None",
 // codeunits 75020-75023, every value of the enum: UnitTest, IntegrationTest, Uncategorized, AITest).
 #[test]
 fn al0124_testtype_on_a_test_codeunit_compiles() {
@@ -2277,7 +2277,7 @@ fn al0162_a_trigger_the_object_does_not_have() {
     }
     let ok = [
             "codeunit 50001 C { trigger OnRun() begin end; }",
-            // The install and upgrade triggers (corpus install-upgrade/TestInstallSeeder.al).
+            // The install and upgrade triggers (corpus:"Install Seeder", corpus:"LT UM Mu Install").
             "codeunit 50001 C { Subtype = Install; trigger OnInstallAppPerCompany() begin end; trigger OnInstallAppPerDatabase() begin end; }",
             "codeunit 50001 C { Subtype = \"Install\"; trigger OnInstallAppPerCompany() begin end; }",
             "codeunit 50001 C { Subtype = Upgrade; trigger OnUpgradePerCompany() begin end; trigger OnValidateUpgradePerDatabase() begin end; }",

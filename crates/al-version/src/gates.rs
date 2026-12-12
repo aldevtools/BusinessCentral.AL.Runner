@@ -32,7 +32,7 @@ const MEDIA_FIELDREF_FILTER_ARGUMENT_EVIDENCE: &[Evidence] = &[
 
 /// Evidence of [`Gate::ThreeLineLeavesKeyOnceFrom28`] and [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`]: two journal lines
 /// posted from a worksheet opened with Page.Run log one OnNewRecord and OnAfterGetCurrRecord pair less on BC 28
-/// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun TPV7821_TwoLines_PageRun).
+/// (corpus:"TP R7821V Tests"/TPV7821_TwoLines_PageRun).
 const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
     Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines"#),
     Evidence(r#"corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines"#),
@@ -42,7 +42,7 @@ const THREE_LINE_LEAVES_KEY_EVIDENCE: &[Evidence] = &[
 ];
 
 /// Evidence of [`Gate::Base64TextIsWindows1252From28`]: also `Base64Convert.FromBase64` with `TextEncoding::Windows` and code
-/// page 0 (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages FromBase64_Windows_CodePages).
+/// page 0 (corpus:"B64 FromBase64 Encodings"/FromBase64_Windows_CodePages).
 const BASE64_TEXT_IS_WINDOWS_1252_EVIDENCE: &[Evidence] = &[
     Evidence(r#"corpus:"PV Base64 Probe"/ToBase64_Text_WithEncodings"#),
     Evidence(r#"corpus:"PV Base64 Probe"/Base64Url_Forms"#),
@@ -192,7 +192,7 @@ pub enum Gate {
     /// `FieldRef.Value` set from a text that is no number on an Integer, BigInteger or Decimal field: the Evaluate error
     /// (code Evaluate:Format) from BC 28, `The type Nav<Type> is unknown.` (NotSupportedType) before. The split of the same
     /// error for an Option field is pinned (corpus:"LT U Cds Option Tests"/OptionOrdinalValues_FieldRef_Filters); for numbers it is
-    /// pinned by recordref-fieldref/fieldref/TestFieldRefValue.al:202 FieldRef_Value_TextIntoInteger_ErrorText and :229 FieldRef_Value_TextIntoNumberTypes.
+    /// pinned by corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoInteger_ErrorText and corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoNumberTypes.
     /// Also consumed by `fieldref_value_into_temporal` (al-builtins): a `FieldRef.Value` of a measured value read into a Date, Time or
     /// DateTime slot gives the Evaluate error of its text from BC 28 (assumption fieldref-value-temporal-error, corpus PRs 1511 and 1522).
     /// And by `temporal_into_number` (al-builtins): a DateTime `FieldRef.Value` into an Option gives the Evaluate error of its
@@ -209,12 +209,12 @@ pub enum Gate {
     GuidFieldRefEvaluateFalseClearsLastErrorFrom28,
     /// `AL:MetadataNotFound` for an unknown report id names the calling test codeunit from BC 28, and `Test Runner - Mgt.` before (corpus:"LT T Validate Layout Tests", corpus bump 26; the layout members and DefaultLayout in corpus:"LT SM LytInit Tests"). Not consumed yet.
     MetadataNotFoundNamesTheCallerFrom28,
-    /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (reports/runtime/LtTFqnRun.al, corpus bump 26). Not consumed yet.
+    /// The fully qualified name overloads of Report.Run, Page.Run and RecordRef.Open exist from BC 28 (runtime 17.0); the test file is compiled from BC 28 on (corpus:"LT T Fqn Tests", corpus:"LT T Fqn Suspects", corpus bump 26). Not consumed yet.
     FullyQualifiedNameRunAndOpenFrom28,
     /// Setting a field whose control add-in was not created raises `NSValidationFailed:DotNetControlAddInNotCreated` from BC 28 (corpus:"LT AC ControlAddIn", corpus bump 26). Consumed by al-vm `control_add_in.rs`: every call of a control add-in procedure raises the not-instantiated error from BC 28 and refuses before.
     ControlAddInNotInstantiatedErrorFrom28,
     /// `JsonObject.SelectTokens` and `JsonArray.SelectTokens` into a List of [JsonToken] need app runtime 17: the test file is
-    /// compiled from BC 28 on, and BC 27 refuses the methods at compile time (json/json/SelectTokensList.al,
+    /// compiled from BC 28 on, and BC 27 refuses the methods at compile time (corpus:"LT S Array SelectTokens", corpus:"LT S Object SelectTokens",
     /// corpus bump 27). Not consumed yet.
     JsonSelectTokensListFrom28,
     /// `Environment Information.IsPreview` and `IsEarlyPreview` exist from System Application 28: the test is compiled from
@@ -234,7 +234,7 @@ pub enum Gate {
     ReportSaveAsInherentPermissionsFrom29,
     /// Attributes on procedures and variables including the Obsolete state RequiredPending exist from BC 29 (corpus:"LT AC Attributes", corpus bump 26). Not consumed yet.
     ObsoleteRequiredPendingAttributeFrom29,
-    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (session-system/ACBc29ModuleNavApp.al, corpus bump 26). Not consumed yet.
+    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (corpus:"LT AC ModuleInfo Help", corpus:"LT AC NavApp Resources", corpus bump 26). Not consumed yet.
     ModuleInfoAndNavAppResourceMethodsFrom29,
     /// DataSourceContext and TestHandlerContext exist from BC 29 (permissions/ACContexts.al, corpus bump 26). Not consumed yet.
     DataSourceAndTestHandlerContextFrom29,
@@ -274,7 +274,7 @@ pub enum Gate {
     /// The conversion and argument error texts of BC 27.5 and later (`The value "x" can't be evaluated into type Integer.`)
     /// differ from those of BC 27.0 and 27.3 (`The type NavInteger is unknown.`, `Invalid Conversion. Source: NavChar, ...`).
     /// The corpus compiles those tests from the BC 28 symbols on (`#if BC28PLUS`), so BC 27.5 is not covered either, and only the
-    /// BC 28 and 29 values are pinned. HttpHeaders.al also pins the code of a blank header name per major (27 Format,
+    /// BC 28 and 29 values are pinned. corpus:"LT HtT Headers Basic", corpus:"LT HtT Headers Errors", corpus:"LT HtT Headers Secret" also pins the code of a blank header name per major (27 Format,
     /// 28 Argument, 29 Format). corpus:"LT BE Enum SetValue Tests" pins both sides for a Text in a Variant on an Enum or Option TestPage
     /// control (27.5 `The type NavOption is unknown.`, NotSupportedType): consumed by `al-vm` pages/controls.rs. Corpus bump
     /// 1111a pins the same split for a TestPage SetValue on an Option control with a blank member caption
@@ -320,7 +320,7 @@ pub enum Gate {
     /// error of corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure, corpus:"LT F3 Addin Calls"/Addin_PageVariableNeverOpened_Calls only from BC 29, the one major checked on Windows; BC 27
     /// and 28 stay held on Linux there (BC 27.5 gives a client callback error, corpus:"LT F3 Addin Calls"/Addin_PageOpened_OnOpenPageCallsProcedure). From BC 29 the Max FlowField of an Enum
     /// field into an Option field formats as the Option member (or the number the Option lacks), BC 27 and 28 as the Enum member
-    /// (corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result Y20_Max_EnumIntoOption_Result; consumed by al-vm
+    /// (corpus:"LT Y20 FLOpt Lookup"/Y20_Max_EnumIntoOption_Result; consumed by al-vm
     /// flowfields.rs). The System Application enum "Agent Metadata Provider" has the value "Personal Agent" from BC 29
     /// (corpus:"LT Y35 Agent Api Runner"/OnRun, a dependency app's source). From BC 29 the "not set up" error of the Key
     /// Vault client has the code `DotNetInvoke:InvalidOperation`, `DotNetInvoke:` before (al-language-onprem-dotnet/
@@ -358,7 +358,7 @@ pub enum Gate {
     /// 27.5, 28.5 and 29.0 (the file header of corpus:"Probe Query ReadState", the BC29PLUS guards). Not consumed yet.
     QueryReadCommittedFrom29,
     /// `DataTransfer.AddDestinationFilter` needs app runtime 17: the corpus tests are compiled from BC 28 on and BC 27 refuses the
-    /// method at compile time (corpus:"LT AS DataTransfer DestFilter", corpus:"LT AS DT Install Read", AsDtInstaller.al; must-not-compile
+    /// method at compile time (corpus:"LT AS DataTransfer DestFilter", corpus:"LT AS DT Install Read", corpus:"LT AS DT Installer", corpus:"LT UM Cu Install"; must-not-compile
     /// case 0365; corpus bump 28). Not consumed yet.
     DataTransferAddDestinationFilterFrom28,
     /// A `case` over a Time with a `0T:` label runs from BC 29; on BC 28.5 the server's generated C# for the codeunit does not compile
@@ -405,7 +405,7 @@ pub enum Gate {
     JpegMediaSetKeptFrom29,
     /// From BC 29 the .NET trace of an error raised in a procedure of another codeunit that an OnRun calls has a
     /// `ValueTaskExtensions.ManualResetValueTaskSource`1.GetResult(Int16 token)` frame between the two codeunits; BC 27.5 and 28.5
-    /// do not (corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit ToString_OtherCodeunit). Consumed by `al-vm`
+    /// do not (corpus:"LT AZ Lek Tests"/ToString_OtherCodeunit). Consumed by `al-vm`
     /// dotnet/last_error.rs `exception_text`.
     ExceptionTraceValueTaskFrameFrom29,
     /// The .NET runtime of the service tier is .NET 10 from BC 29, .NET 8 before: the error for a service-tier object assigned
@@ -425,8 +425,8 @@ pub enum Gate {
     NoCodeunitAfterTestRunAfterFailedOnRunFrom29,
     /// A list action that deletes two or three worksheet lines of a filtered page and leaves Rec on a key no row has runs
     /// OnNewRecord and OnAfterGetCurrRecord once on BC 28, twice on BC 27 and from BC 29 (pages/lt-outside-worksheet-2/
-    /// RtFilteredGoneRow.al:662 TD_LeavesKey_Line1WithUpdate_ThreeLines, guarded `#if BC28PLUS and not BC29PLUS`; two lines:
-    /// the same file's :685 TD_LeavesKey_Line1WithUpdate_TwoLines and corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines,
+    /// corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines, guarded `#if BC28PLUS and not BC29PLUS`; two lines:
+    /// the same file's corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines and corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines,
     /// al-runner issue 6292). BC 28
     /// only: [`Gate::ThreeLineLeavesKeyTwiceAgainFrom29`] ends it. Consumed by `al-vm` pages/post_left_new_line.rs (the
     /// `rec_moved_other` settle of a list action; there also for two rows on the new-row line,
@@ -444,7 +444,7 @@ pub enum Gate {
     MovedOntoDeletedRefreshesAgainFrom29,
     /// From BC 28 a TestPage read of `Value()` on a page-extension control whose source is a bare quoted name of a
     /// table-extension field (`field("LT WD Profile"; "LT WD Profile Code")`, no `Rec.`) raises TestFieldNotFound; on BC 27
-    /// it raises no error (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
+    /// it raises no error (corpus:"LT WD Bare Quoted Field"/WD_BareNameExt_ValueReadError, guarded `#if BC28PLUS`,
     /// al-runner issue 6314). Consumed by `al-vm` pages/controls.rs.
     ExtControlBareQuotedSourceNotFoundFrom28,
     /// The end of [`Gate::ThreeLineLeavesKeyOnceFrom28`]: from BC 29 the triggers run twice again, as on BC 27
@@ -456,7 +456,7 @@ pub enum Gate {
     ReportLayoutListColumnsFrom28,
     /// In a list in a secondary key whose OnDrillDown turned MarkedOnly on, First and Next without an outside refresh give
     /// `true/1/1` and `false/1/1` on BC 28, and `true/2/2` and `true/1/1` on BC 27 and from BC 29 (pages/lt-y15/
-    /// corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
+    /// corpus:"LT Y15 SK Reapply Tests"/Y15_SK_MovesWithoutRefresh, checked on Windows BC 28.5). BC 28 only:
     /// [`Gate::MarkedSecondaryKeyMovesAgainFrom29`] ends it. Not consumed yet: the test is refused on every major.
     MarkedSecondaryKeyMovesFrom28,
     /// The end of [`Gate::MarkedSecondaryKeyMovesFrom28`]: from BC 29 the moves give the BC 27 values again
@@ -464,8 +464,8 @@ pub enum Gate {
     MarkedSecondaryKeyMovesAgainFrom29,
     /// After an action of a list with OnAfterGetRecord and OnAfterGetCurrRecord filtered the view down to no row and called
     /// CurrPage.Update, OnAfterGetRecord runs for every other row of the old view on BC 28, and once, for the row before the
-    /// current one, on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves Action_NoRowsLeft_UpdateFalse_Moves,
-    /// corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
+    /// current one, on BC 27 and from BC 29 (corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_UpdateFalse_Moves,
+    /// corpus:"PAG ActEmpty Tests"/Action_NoRowsLeft_FromLaterRow_UpdateFalse, guarded `#if BC28PLUS and not BC29PLUS`; al-runner issue 6945). BC 28
     /// only: [`Gate::EmptyActionViewOneRowAgainFrom29`] ends it. Consumed by `al-vm` pages/empty_after_action.rs
     /// (`empty_view_after_action`).
     EmptyActionViewEveryRowFrom28,
@@ -1306,8 +1306,11 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // `Base64Convert.ToBase64(InStream, true)` after a part of the stream was read, and a second call on the same InStream
-    // (streams/Base64LineBreaks.al:200,212 ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
-    // exist from BC 28 only (:255-405).
+    // (corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall); the OutStream line-break tests
+    // exist from BC 28 only (corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine,
+    // corpus:"B64 LineBreaks InStream"/ToBase64_OutStream100Bytes_TwoLines,
+    // corpus:"B64 LineBreaks InStream"/ToBase64_OutStream120Bytes_ThreeLines,
+    // corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend).
     Evidence(r#"corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall"#),
     Evidence(r#"corpus:"B64 LineBreaks InStream"/ByteCodes"#),
     Evidence(r#"corpus:"LT OB Field"/OptionBlank_FS_Field_Evaluate"#),
