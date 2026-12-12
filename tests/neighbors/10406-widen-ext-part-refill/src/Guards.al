@@ -1259,13 +1259,65 @@ codeunit 51551 "NBX Effects"
         EffectAtClose(20);
     end;
 
-    // Review round 7, the class's deciding fact: at the close read the error's code and source decide nothing. A source of
-    // DB:NothingInsideFilter no cell runs (FindLast), and a plain relation by OK, a close no relation cell makes, are served
-    // as the measured members are.
+    // Review rounds 7 and 8: each source of DB:NothingInsideFilter the runner raises from a find (FindLast, FindSet, Find('-'),
+    // Find('+')) at the close read and after the modal handler's error, and FindFirst and a plain relation (DB:PrimRecordNotFound)
+    // by the closes probe PR 2185's round 2 measures them at.
     [Test]
     procedure ExtFailedFindLast_AtClose()
     begin
         EffectAtClose(22);
+    end;
+
+    [Test]
+    [HandlerFunctions('EffectHandlerErrorHandler')]
+    procedure ExtFailedFindLast_AtClose_RunModal_ByHandlerError()
+    begin
+        EffectAtCloseByHandlerError(22);
+    end;
+
+    [Test]
+    procedure ExtFailedFindSet_AtClose()
+    begin
+        EffectAtClose(23);
+    end;
+
+    [Test]
+    procedure ExtFailedFindMinus_AtClose()
+    begin
+        EffectAtClose(24);
+    end;
+
+    [Test]
+    procedure ExtFailedFindPlus_AtClose()
+    begin
+        EffectAtClose(25);
+    end;
+
+    [Test]
+    procedure ExtFailedFindFirst_AtClose_ByOK()
+    begin
+        EffectAtCloseBy('OK', 20);
+    end;
+
+    [Test]
+    procedure ExtFailedRelation_AtClose_ByCancel()
+    begin
+        EffectAtCloseBy('Cancel', 21);
+    end;
+
+    // Self-review of review round 8: calls no cell runs that raise a measured code, each its own pinned step (a chain of measured
+    // steps, CLAUDE.md rule 3): a RecordRef's FindFirst (corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Unused) and a
+    // relation to a non-key field (DB:NothingInsideFilter, corpus:"LT Relation Where Multi"/RelationToNonKeyField_Validate).
+    [Test]
+    procedure ExtFailedRecRefFindFirst_AtClose()
+    begin
+        EffectAtClose(26);
+    end;
+
+    [Test]
+    procedure ExtFailedNonKeyRelation_AtClose()
+    begin
+        EffectAtClose(27);
     end;
 
     [Test]

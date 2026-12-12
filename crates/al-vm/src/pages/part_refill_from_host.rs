@@ -112,17 +112,20 @@ pub struct AsksInHostCall {
 ///   the part shows no row (2155 `..._FailedGetOnce_AtRefill_*` `|U(R):10;R30;`). That is not served: main's path raises
 ///   nothing there, which is no closer to BC, and serving it needs a rule for the part's rows after it that no cell measures.
 ///   So `DB:` codes refuse at these reads.
-/// - At the close read and after either exit of a modal handler, the code and its source make no difference: six codes from
-///   sixteen calls give the same answer at Close, OK and after both exits of the modal handler, and `Error`, `TestField`,
-///   `FieldError` and `Get` show it by every other close kind and from the part's own OnAfterGetRecord as from the
-///   extension's. `DB:RecordNotFound` from `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`,
-///   `Database.CopyCompany`, `IsolatedStorage.Delete`, `IsolatedStorage.Get`, a relation to the Field table and one whose
-///   where() names the whole key; `DB:NothingInsideFilter` from a `FindFirst` and `DB:PrimRecordNotFound` from a plain
-///   relation (2155 `..._Failed{Get,Modify,Delete,Rename,GetBySystemId,ChangeCompany,CopyCompany,IsolatedStorageDelete,
-///   FieldRelation,KeyRelation,FindFirst,Relation}Once_AtClose_*`; 2185 `..._FailedIsolatedStorageGetOnce_AtClose_*`,
-///   `..._Failed*Once_AtClose_ByCancel`, `..._{TestField,FieldError,FailedGet}Once_AtClose_By{OK,Cancel,Close,Return,
-///   HandlerError}` and `..._{TestField,FieldError,FailedGet,Error}AtPartRead_AtClose_*`). A code no cell shows refuses.
-///   A `Find` that misses in page code refuses before it (`records/op_inner.rs`).
+/// - At the close read and after either exit of a modal handler, the error is served by its code. Each of the six codes is
+///   measured at every close kind: Close, OK and Cancel of OpenEdit and Trap, and the modal handler's OK, Close, return, Cancel
+///   and own error (2155 and 2185 `..._{Error,TestField,FieldError,FailedGet}Once_AtClose_*`; 2185
+///   `..._Failed{FindFirst,Relation}Once_AtClose_By{OK,Cancel,Close,Return}` and the round-6 `..._Failed{FindFirst,Relation}
+///   Once_AtClose_*`), and each gives the same answer from the extension's trigger and the part's own OnAfterGetRecord
+///   (2185 `..._{TestField,FieldError,FailedGet,Error}AtPartRead_AtClose_*`). Each source measured gives its code's answer:
+///   `DB:RecordNotFound` from `Get`, `Modify`, `Delete`, `Rename`, `GetBySystemId`, `ChangeCompany`, `Database.CopyCompany`,
+///   `IsolatedStorage.Delete`, `IsolatedStorage.Get`, a relation to the Field table and one whose where() names the whole key;
+///   `DB:NothingInsideFilter` from `FindFirst`, `FindLast`, `FindSet`, `Find('-')` and `Find('+')`; `DB:PrimRecordNotFound`
+///   from a plain relation (2155 `..._Failed*Once_AtClose_*`; 2185 `..._FailedIsolatedStorageGetOnce_AtClose_*`,
+///   `..._Failed*Once_AtClose_ByCancel`, `..._Failed{FindLast,FindSet,FindMinus,FindPlus}Once_AtClose_*`). Another call that
+///   raises one of these codes is a chain of measured steps: its own error is pinned where the call is
+///   (`records/op_inner.rs`, `relations.rs` `relation_error_code`), and the close read takes the error by its code. A code no
+///   cell shows refuses. A `Find('=')` that misses in page code refuses before it (`records/op_inner.rs`).
 fn measured_error(code: &str, at: ReadsAt) -> bool {
     match code {
         "Dialog" | "TestField" | "NCLCSRTS:TableErrorStr" => true,

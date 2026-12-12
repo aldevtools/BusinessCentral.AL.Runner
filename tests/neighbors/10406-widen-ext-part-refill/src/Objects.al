@@ -109,7 +109,8 @@ codeunit 51503 "NBX Walker"
     // 14 runs a TestField that fails, 15 runs it at its second read from SetEffect on, 16 modifies a stored row that does not exist,
     // 17 writes stored row 900 and commits, 18 writes stored row 901 and does not commit, 19 runs IsolatedStorage.Get of a missing
     // key as a statement, 20 runs a FindFirst that finds nothing, 21 validates a relation to a host row that does not exist,
-    // 22 runs a FindLast that finds nothing.
+    // 22 runs a FindLast that finds nothing, 23 a FindSet, 24 a Find('-') and 25 a Find('+') that find nothing, 26 a RecordRef's
+    // FindFirst that finds nothing, 27 validates a relation to a non-key field that holds no such value.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -333,6 +334,7 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
     trigger OnAfterGetRecord()
     var
         Stored: Record "NBX Stored";
+        StoredRef: RecordRef;
         StorageValue: Text;
     begin
         Walker.ErrorIfRead('X', Rec."Day No.");
@@ -419,6 +421,33 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                 begin
                     Stored.SetRange(Id, -7);
                     Stored.FindLast();
+                end;
+            23:
+                begin
+                    Stored.SetRange(Id, -7);
+                    Stored.FindSet();
+                end;
+            24:
+                begin
+                    Stored.SetRange(Id, -7);
+                    Stored.Find('-');
+                end;
+            25:
+                begin
+                    Stored.SetRange(Id, -7);
+                    Stored.Find('+');
+                end;
+            26:
+                begin
+                    StoredRef.Open(Database::"NBX Stored");
+                    StoredRef.Field(1).SetRange(-7);
+                    StoredRef.FindFirst();
+                end;
+            27:
+                begin
+                    Stored.Init();
+                    Stored.Id := 7;
+                    Stored.Validate("Day Ref", 999);
                 end;
         end;
         Log.Add('XR');
@@ -1374,6 +1403,7 @@ table 51535 "NBX Stored"
         field(1; Id; Integer) { }
         field(2; "Day No."; Integer) { }
         field(3; "Host Code"; Code[10]) { TableRelation = "NBX Host Row"; }
+        field(4; "Day Ref"; Integer) { TableRelation = "NBX Stored"."Day No."; }
     }
 
     keys
