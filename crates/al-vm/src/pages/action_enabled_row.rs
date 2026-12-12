@@ -37,7 +37,7 @@ impl Session {
     /// (`part_field_gate`); an action right after a GoToKey on the repro's page answers for the row
     /// (`action_enabled_after_go_to_key`); else the control's Enabled now.
     pub(super) fn test_control_enabled(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        if let Some(b) = self.part_field_gate(st, false)? {
+        if let Some(b) = self.part_field_gate(st, idx, false)? {
             return Ok(Value::Boolean(b));
         }
         if let Some(b) = self.action_enabled_after_go_to_key(st, idx)? {
