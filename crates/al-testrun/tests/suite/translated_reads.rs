@@ -1050,7 +1050,8 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
 /// BC 27.5, GlobalLanguage 1031: a table that only its own app's table extension extends, the extension declaring no
 /// Caption or CaptionML, takes its caption from the owning app's translation unit. Table 308 "No. Series" (Business
 /// Foundation) is extended by that app's own legacy tableextension 308 and reads `Nummernserie` from the app's de-DE unit
-/// `Table 1351594800 - Property 2879900210`. An extension from another app keeps the refusal.
+/// `Table 1351594800 - Property 2879900210`. An extension from another app that declares no caption leaves the owning app's
+/// unit (assumption `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension).
 const OWN_EXT_APP: &str = r#"
 table 50830 "ALR Own Captioned"
 {
@@ -1065,6 +1066,12 @@ tableextension 50831 "ALR Own Captioned Ext" extends "ALR Own Captioned"
 table 50832 "ALR Cross Captioned"
 {
     Caption = 'Cross Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+table 50835 "ALR Plain Captioned"
+{
+    Caption = 'Plain Captioned';
     fields { field(1; "No."; Code[20]) { } }
     keys { key(PK; "No") { } }
 }
@@ -1108,17 +1115,55 @@ codeunit 50834 "ALR Own Caption Tests"
     end;
 
     [Test]
-    procedure CrossAppExtension_TableCaption_Refused()
+    procedure CrossAppExtension_TableCaption_OwnUnit()
     var
         R: Record "ALR Cross Captioned";
+        Observed: Text;
     begin
         GlobalLanguage(1031);
-        Error('%1', R.TableCaption());
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure OwnAppExtension_FormatRecordId1_German()
+    var
+        R: Record "ALR Own Captioned";
+    begin
+        R.Init();
+        R."No." := 'A';
+        GlobalLanguage(1031);
+        Error('%1', Format(R.RecordId, 0, 1));
+    end;
+
+    [Test]
+    procedure OwnAppExtension_GetRecordIdOfPlain_German()
+    var
+        Own: Record "ALR Own Captioned";
+        Other: Record "ALR Plain Captioned";
+    begin
+        Other.Init();
+        Other."No." := 'X';
+        GlobalLanguage(1031);
+        Own.Get(Other.RecordId);
+    end;
+
+    [Test]
+    procedure PlainRecord_GetRecordIdOfOwnAppExtension_German()
+    var
+        Own: Record "ALR Plain Captioned";
+        Other: Record "ALR Own Captioned";
+    begin
+        Other.Init();
+        Other."No." := 'X';
+        GlobalLanguage(1031);
+        Own.Get(Other.RecordId);
     end;
 }
 "#;
 
-fn run_own_extension_caption() -> Vec<(String, Outcome, Vec<al_testrun::assumptions::Assumption>)> {
+fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_testrun::assumptions::Assumption>)> {
     let mut m = manifest(true);
     m.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/App.de-DE.xlf".into(),
@@ -1133,7 +1178,14 @@ fn run_own_extension_caption() -> Vec<(String, Outcome, Vec<al_testrun::assumpti
                     unit(&[("Table", "ALR Cross Captioned"), ("Property", "Caption")]),
                     "Kreuz Beschriftung".to_string(),
                 ),
+                (
+                    unit(&[("Table", "ALR Plain Captioned"), ("Property", "Caption")]),
+                    "Schlicht Beschriftung".to_string(),
+                ),
             ];
+            if !own_unit {
+                u.retain(|(k, _)| *k != unit(&[("Table", "ALR Own Captioned"), ("Property", "Caption")]));
+            }
             u.sort();
             u
         },
@@ -1163,7 +1215,7 @@ fn run_own_extension_caption() -> Vec<(String, Outcome, Vec<al_testrun::assumpti
 
 #[test]
 fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owning_apps_unit() {
-    let got = run_own_extension_caption();
+    let got = run_own_extension_caption(true);
     for test in [
         "OwnAppExtension_TableCaption_German",
         "OwnAppExtension_RecordRefCaption_German",
@@ -1181,14 +1233,280 @@ fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owni
     }
 }
 
+/// `Format(RecordId, 0, 1)` of an own-app extended table gives the translated caption and the key (measured on BC 27.6,
+/// probe `Table Caption Own Probe` T09/T10/T17/T18).
 #[test]
-fn a_foreign_app_extension_keeps_the_table_caption_refused() {
-    let got = run_own_extension_caption();
-    let (_, outcome, _) = find(&got, "CrossAppExtension_TableCaption_Refused");
+fn an_own_app_extension_format_record_id_one_gives_the_translated_caption() {
+    let got = run_own_extension_caption(true);
+    let (_, outcome, assumed) = find(&got, "OwnAppExtension_FormatRecordId1_German");
     assert!(
-        matches!(outcome, Outcome::NotRun(why) if why.contains(
-            "the caption of table ALR Cross Captioned under GlobalLanguage 1031"
-        )),
+        matches!(outcome, Outcome::Fail(m) if m == "Eigene Beschriftung: A"),
         "{outcome:?}"
     );
+    assert_eq!(
+        assumed,
+        &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption]
+    );
+}
+
+/// The `Get(RecordId)` error text names both tables by their translated captions, one own-app extended and one plain
+/// (measured on BC 27.6, probe `Table Caption Own Probe` T12/T13/T14).
+#[test]
+fn an_own_app_extension_get_record_id_error_names_both_captions_translated() {
+    let got = run_own_extension_caption(true);
+    for (test, message) in [
+        (
+            "OwnAppExtension_GetRecordIdOfPlain_German",
+            "A RecordID from table 'Schlicht Beschriftung' cannot be used with a record from table 'Eigene Beschriftung'.",
+        ),
+        (
+            "PlainRecord_GetRecordIdOfOwnAppExtension_German",
+            "A RecordID from table 'Eigene Beschriftung' cannot be used with a record from table 'Schlicht Beschriftung'.",
+        ),
+    ] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == message),
+            "{test}: {outcome:?}"
+        );
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption],
+            "{test}"
+        );
+    }
+}
+
+/// The owning app's file has no unit for the caption: the source caption stands, and the read is not flagged (the own-app
+/// assumption marks only a read that returns a translated unit).
+#[test]
+fn an_own_app_extension_without_a_unit_keeps_the_source_caption_without_a_mark() {
+    let got = run_own_extension_caption(false);
+    let (_, outcome, assumed) = find(&got, "OwnAppExtension_TableCaption_German");
+    assert!(
+        matches!(outcome, Outcome::Fail(m) if m == "Own Captioned"),
+        "{outcome:?}"
+    );
+    assert!(assumed.is_empty(), "{assumed:?}");
+}
+
+/// A foreign extension that declares no caption and ships no translation file leaves the owning app's unit (measured on
+/// BC 27.6, Culture Probe P41BaseCaptionForeignExtension: a foreign tableextension without a Caption reads the base
+/// table's de-DE unit in TableCaption and RecordRef.Caption).
+#[test]
+fn a_foreign_app_extension_takes_the_owning_apps_unit() {
+    let got = run_own_extension_caption(true);
+    let (_, outcome, assumed) = find(&got, "CrossAppExtension_TableCaption_OwnUnit");
+    assert!(
+        matches!(outcome, Outcome::Fail(m) if m == "Kreuz Beschriftung"),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        assumed,
+        &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseUnit]
+    );
+}
+
+/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file. Under
+/// 1031 `TableCaption`/`RecordRef.Caption` name the table by its source caption: the extension's file has no unit for the
+/// base table's caption (assumption `xliff-foreign-extension-base-caption`).
+const FOREIGN_BASE_APP: &str = r#"
+table 50840 "ALR Base Captioned"
+{
+    Caption = 'Base Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+"#;
+
+const FOREIGN_BASE_EXT: &str = r#"
+tableextension 50841 "ALR Base Captioned Ext" extends "ALR Base Captioned"
+{
+    fields { field(50841; Note; Text[30]) { } }
+}
+"#;
+
+const FOREIGN_BASE_TESTS: &str = r#"
+codeunit 50842 "ALR Foreign Base Caption Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ForeignExtension_TableCaption_SourceGerman()
+    var
+        R: Record "ALR Base Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure ForeignExtension_RecordRefCaption_SourceGerman()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(50840);
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+}
+"#;
+
+#[test]
+fn a_foreign_app_extension_of_a_base_table_keeps_the_source_caption() {
+    let mut m = manifest(true);
+    m.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Ext.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: Vec::new(),
+        error: None,
+        states: Vec::new(),
+    }];
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("tests", &["base", "ext"], FOREIGN_BASE_TESTS),
+            app("base", &[], FOREIGN_BASE_APP),
+            app("ext", &["base"], FOREIGN_BASE_EXT),
+        ],
+        vec![al_sema::AppKind::Workspace; 3],
+        &[manifest(false), manifest(false), m],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    )
+    .expect("the run starts");
+    let got: Vec<_> = rt
+        .results()
+        .iter()
+        .map(|r| (r.test.clone(), r.outcome.clone(), r.assumptions.clone()))
+        .collect();
+    for test in [
+        "ForeignExtension_TableCaption_SourceGerman",
+        "ForeignExtension_RecordRefCaption_SourceGerman",
+    ] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == "Base Captioned"),
+            "{test}: {outcome:?}"
+        );
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseCaption],
+            "{test}"
+        );
+    }
+}
+
+/// A base app that ships a de-DE file with a unit for its table's caption, extended by another app whose de-DE file holds no
+/// unit for that caption: under 1031 `TableCaption`/`RecordRef.Caption` give the owning app's unit (assumption
+/// `xliff-foreign-extension-base-unit`; measured on BC 27.6, Culture Probe P41BaseCaptionForeignExtension).
+const BASE_UNIT_APP: &str = r#"
+table 50845 "ALR Unit Captioned"
+{
+    Caption = 'Unit Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+"#;
+
+const BASE_UNIT_EXT: &str = r#"
+tableextension 50846 "ALR Unit Captioned Ext" extends "ALR Unit Captioned"
+{
+    fields { field(50846; Note; Text[30]) { } }
+}
+"#;
+
+const BASE_UNIT_TESTS: &str = r#"
+codeunit 50847 "ALR Base Unit Caption Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BaseUnit_TableCaption_German()
+    var
+        R: Record "ALR Unit Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure BaseUnit_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(50845);
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+}
+"#;
+
+#[test]
+fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
+    let mut base = manifest(true);
+    base.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Base.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: vec![(
+            unit(&[("Table", "ALR Unit Captioned"), ("Property", "Caption")]),
+            "Einheit Beschriftung".to_string(),
+        )],
+        error: None,
+        states: Vec::new(),
+    }];
+    let mut ext = manifest(true);
+    ext.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Ext.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: Vec::new(),
+        error: None,
+        states: Vec::new(),
+    }];
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("tests", &["base", "ext"], BASE_UNIT_TESTS),
+            app("base", &[], BASE_UNIT_APP),
+            app("ext", &["base"], BASE_UNIT_EXT),
+        ],
+        vec![al_sema::AppKind::Workspace; 3],
+        &[manifest(false), base, ext],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    )
+    .expect("the run starts");
+    let got: Vec<_> = rt
+        .results()
+        .iter()
+        .map(|r| (r.test.clone(), r.outcome.clone(), r.assumptions.clone()))
+        .collect();
+    for test in ["BaseUnit_TableCaption_German", "BaseUnit_RecordRefCaption_German"] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == "Einheit Beschriftung"),
+            "{test}: {outcome:?}"
+        );
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseUnit],
+            "{test}"
+        );
+    }
 }

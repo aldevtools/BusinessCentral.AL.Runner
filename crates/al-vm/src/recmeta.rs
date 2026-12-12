@@ -618,7 +618,7 @@ impl Session {
             | RecordOp::HasLinks
             | RecordOp::CopyLinks => self.record_links(method, rec, t, args),
             RecordOp::TableName => Ok(Value::Text(t.name.clone().into())),
-            RecordOp::TableCaption => self.caption_checked(t).map(|c| Value::Text(c.into())),
+            RecordOp::TableCaption => self.table_caption_value(t),
             RecordOp::FieldName => Ok(Value::Text(t.fields[arg_pos(args, 0)?].name.clone().into())),
             RecordOp::FieldCaption => self
                 .field_caption_checked(t, arg_pos(args, 0)?, Some(rec))
@@ -2878,6 +2878,14 @@ pub(crate) enum ExprCaption {
 }
 
 /// The reading of a CaptionClass expression's result `class`.
+impl Session {
+    /// The `TableCaption` value: the caption the measured own-app extension reader gives.
+    fn table_caption_value(&self, t: &TableDef) -> Result<Value, Signal> {
+        self.caption_checked(t, crate::translations::CaptionReader::TableCaption)
+            .map(|c| Value::Text(c.into()))
+    }
+}
+
 pub(crate) fn expression_class(class: &str) -> ExprCaption {
     match class.split_once(',') {
         _ if class.is_empty() => ExprCaption::FieldCaption,

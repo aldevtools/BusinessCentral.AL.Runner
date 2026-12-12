@@ -47,11 +47,18 @@ impl al_builtins::format::FormatCtx for Session {
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         let t = self.engine.tables.get(table as usize)?.clone()?;
         // Format 9 runs for a table whose caption read step 1 never refused, and for the one measured extended shape; a
-        // table an extension extends whose caption step 1 refuses stays refused, also where a caption read now takes the
-        // owning app's unit for a same-app extension without a Caption ([`Session::table_caption_translation`]).
-        let extended_refused = self.extended(table as usize) && self.caption_refused(table as usize).is_some();
-        if (self.caption_checked(&t).is_err() || extended_refused) && !self.record_id_name_measured(table as usize) {
-            return None;
+        // table an extension extends whose caption step 1 refuses stays refused (an own-app extension too: format 9 is not
+        // served for it). The measured shape decides before the caption read, which would otherwise mark an assumption
+        // format 9 does not use.
+        if !self.record_id_name_measured(table as usize) {
+            let extended_refused = self.extended(table as usize) && self.caption_refused(table as usize).is_some();
+            if self
+                .caption_checked(&t, crate::translations::CaptionReader::Other)
+                .is_err()
+                || extended_refused
+            {
+                return None;
+            }
         }
         Some(self.engine.program.objects[table as usize].namespace.clone())
     }
