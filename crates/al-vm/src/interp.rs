@@ -2490,7 +2490,17 @@ impl Session {
         let mut n = usize::MAX;
         {
             let declared = match base {
-                ir::Place::Local(i) => Some(&self.engine.program.objects[f.object].routines[f.routine].locals[*i].ty),
+                ir::Place::Local(i) => {
+                    match self.engine.program.objects[f.object].routines[f.routine].locals.get(*i) {
+                        Some(l) => Some(&l.ty),
+                        // A temporary that holds the array a call returned (`ir::Expr::IndexOf`): lowering emits it only for
+                        // a one-dimensional result and one index, so the array is read as one-dimensional.
+                        None => {
+                            n = 1;
+                            None
+                        }
+                    }
+                }
                 ir::Place::Global(i) => {
                     let o = f.instance.borrow().object as usize;
                     Some(&self.engine.program.objects[o].globals[*i].ty)

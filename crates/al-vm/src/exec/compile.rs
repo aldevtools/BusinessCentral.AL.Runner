@@ -782,16 +782,7 @@ impl<'a> Compiler<'a> {
             E::BaseInstance => {
                 self.emit(Op::BaseInstance { d });
             }
-            E::Ternary(c, a, b) => {
-                let jf = self.cond_jump(c, 0)?;
-                self.expr_into(a, d)?;
-                let jend = self.emit(Op::Jump { t: 0 });
-                let else_at = self.here();
-                self.patch(jf, else_at);
-                self.expr_into(b, d)?;
-                let end = self.here();
-                self.patch(jend, end);
-            }
+            E::Ternary(c, a, b) => self.ternary_into(c, a, b, d)?,
             E::InterfaceTest { value, objects, cast } => {
                 let a = self.expr_any(value)?;
                 self.aux(
@@ -824,6 +815,7 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(base)?;
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
+            E::IndexOf(base, idx) => self.index_of_into(base, idx, d)?,
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
             E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
@@ -916,6 +908,35 @@ impl<'a> Compiler<'a> {
         let a = self.expr_any(inner)?;
         let why = why.to_string();
         self.aux(AuxSite::Fit { max, why }, d, a);
+        Ok(())
+    }
+
+    /// `c ? a : b`: each branch writes its value into `d`.
+    fn ternary_into(&mut self, c: &'a ir::Expr, a: &'a ir::Expr, b: &'a ir::Expr, d: u16) -> R<()> {
+        let jf = self.cond_jump(c, 0)?;
+        self.expr_into(a, d)?;
+        let jend = self.emit(Op::Jump { t: 0 });
+        let else_at = self.here();
+        self.patch(jf, else_at);
+        self.expr_into(b, d)?;
+        let end = self.here();
+        self.patch(jend, end);
+        Ok(())
+    }
+
+    /// `Call()[i]` (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'): the array is held in
+    /// a temporary and its element read as an element of a local is. Lowering emits it for one index of a one-dimensional result.
+    fn index_of_into(&mut self, base: &'a ir::Expr, idx: &'a [ir::Expr], d: u16) -> R<()> {
+        let a = self.expr_copy(base)?;
+        self.keep(a);
+        let mut regs = Vec::with_capacity(idx.len());
+        for e in idx {
+            let r = self.expr_copy(e)?;
+            self.keep(r);
+            regs.push(ir::Expr::Load(ir::Place::Local(r as usize)));
+        }
+        let p = self.place(&ir::Place::Index(Box::new(ir::Place::Local(a as usize)), regs));
+        self.emit(Op::ReadPlace { d, p, value: true });
         Ok(())
     }
 

@@ -1,0 +1,8 @@
+# key	entry
+# Main refuses every element read of a call's array result; head reads one index of a one-dimensional Integer or Guid
+# result of a procedure of a codeunit variable (the shape the pin measures). Every other shape stays refused on both and does not differ.
+R Tests::MethodResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'
+R Tests::GuidResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change' the same read of a Guid array
+R Tests::InArithmetic	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' two reads in one expression
+R Tests::IndexFromVariable	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' the index in a variable
+R Tests::IndexOutOfRange	PINNED corpus:"LT P129 Array Index"/P129_Array_Integer_ReadAndWrite_OutOfBounds#'read 4' read past the end

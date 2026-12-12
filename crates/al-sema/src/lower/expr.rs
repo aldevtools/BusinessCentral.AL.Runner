@@ -1086,6 +1086,13 @@ impl Lowerer<'_> {
             IndexExpr if matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::DotNet(_))) => {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
+            // `P.GetInts()[i]`: an element of the array a procedure of a codeunit variable returns. A call result is not a
+            // place, so the array is evaluated and the element read off it.
+            IndexExpr if self.is_returned_array_element(&kids) => {
+                let base = self.expr(&kids[0])?;
+                let idx = kids[1..].iter().map(|k| self.expr(k)).collect::<L<Vec<_>>>()?;
+                Ok(ir::Expr::IndexOf(Box::new(base), idx))
+            }
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;
@@ -1327,6 +1334,27 @@ impl Lowerer<'_> {
             },
             other => Err(format!("expression {other:?} `{}` is not lowered yet", n.text())),
         }
+    }
+
+    /// The one shape of `Call()[i]` that BC is measured on (corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read',
+    /// Y66CopyArrayFnResult.al:207, `Format(MyProvider.GetInts()[2])`; the Guid element
+    /// corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change',
+    /// Y66CopyArrayFnResult.al:90, `Format(MyProvider.GetMyGuids()[1])`): the callee is a procedure of a
+    /// codeunit variable, the result a one-dimensional array of Integer or Guid, one index. Any other call result stays refused.
+    fn is_returned_array_element(&self, kids: &[SyntaxNode]) -> bool {
+        let [call, _index] = kids else { return false };
+        if call.kind() != SyntaxKind::CallExpr {
+            return false;
+        }
+        let callee = call.children().next();
+        let on_codeunit_var = callee.as_ref().is_some_and(|c| {
+            c.kind() == SyntaxKind::MemberExpr
+                && c.children()
+                    .next()
+                    .is_some_and(|r| matches!(self.ty_ref(&r), Ty::Object(ObjKind::Codeunit, _)))
+        });
+        on_codeunit_var
+            && matches!(self.ty_ref(call), Ty::Array(d, el) if d.len() == 1 && matches!(**el, Ty::Integer | Ty::Guid))
     }
 
     /// `TP.Ctl`: a member access on a test page or part that names a control.
