@@ -366,8 +366,8 @@ codeunit 70690 "NB534S Round7 Tests"
         Host: TestPage "NB534S Code View List Host";
     begin
         Observer.Start();
-        Observer.Expect('open', '7|K;O5;P7;P6;P5;P4;P3;P2;P1;P7;');
-        Observer.Expect('close', '');
+        Observer.Expect('open', '5|K;O5;P5;P5;P4;P3;P2;P1;P5;P6;P7;');
+        Observer.Expect('close', 'P5;');
         InitializeOrder(7, 5, 2, false);
         Host.OpenEdit();
         Host.Close();
@@ -582,7 +582,7 @@ codeunit 70690 "NB534S Round7 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2/2|O2;R2;T2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;S2;S3;S4;S5;S6;S7;S8;S9;S10;S11;S12;S13;S14;S15;S16;S17;S18;S19;S20;S21;S2;S1;');
         Observer.Expect('next', 'Yes|B|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'S2;Q2;P2;');
         InitializeHostRows();
         Host.OpenEdit();
         Host.Close();
@@ -606,7 +606,7 @@ codeunit 70690 "NB534S Round7 Tests"
         Observer.Start();
         Observer.Expect('open', '2/2|O2;R2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15;Q16;Q17;Q18;Q19;Q20;Q21;Q2;Q1;');
         Observer.Expect('next', 'Yes|B|2|');
-        Observer.Expect('close', '');
+        Observer.Expect('close', 'Q2;P2;');
         InitializeHostRows();
         Host.OpenEdit();
         Host.Close();

@@ -773,7 +773,6 @@ impl Session {
     /// `TestAction.Invoke`: runs the action's OnAction when it is enabled; a disabled action does nothing and raises nothing
     /// (corpus:"TPAE Tests", TPAE_ActionEnabledBoolField_FalseRow_IsDisabledAndItsTriggerIsSkipped).
     pub(super) fn action_invoke(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        self.moved_rec_before_action(st, idx)?;
         // A Card and a NavigatePage run OnAfterGetCurrRecord after the action and read their expression controls live
         // (`no_source_expr_set_action_pinned`; corpus:"W1 Controls Tests"/TempRecordControl_SetValue `buf_log` = `buf=changed;AGCR;`).
         if st.borrow().expr_set_no_source && !self.no_source_expr_set_action_pinned(st) {
@@ -812,11 +811,7 @@ impl Session {
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
-        let r = self.action_invoke_body(st, idx);
-        let r = match r {
-            Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
-            other => other,
-        };
+        let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().view_before_action = outer_view;
         let r = match r {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
@@ -874,7 +869,7 @@ impl Session {
         }
     }
 
-    fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+    pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // An actionref invokes the action it stands for.
         let idx = match page_of(&self.engine(), st).controls[idx].action_ref.clone() {
             None => idx,
@@ -2668,10 +2663,7 @@ impl Session {
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:
         // "host.Action;host.AGCR(2);part.AGCR(2);", and no part OnOpenPage).
-        if !without_parts
-            && !(by_update && self.host_update_keeps_part_row(st)?)
-            && !self.moved_rec_after_host_action(st)?
-        {
+        if !without_parts && !(by_update && self.host_update_keeps_part_row(st)?) && !self.moved_rec_host_reread(st)? {
             self.sync_parts(st)?;
         }
         Ok(())

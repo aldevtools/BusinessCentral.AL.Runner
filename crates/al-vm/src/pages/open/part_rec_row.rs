@@ -152,7 +152,8 @@ impl Session {
     /// `5|K;S(Seq,No);O5;E(Seq,No);P5;P5;P4;P3;P2;P1;P5;P6;P7;`. Rec is reset to that order here (`part_order_reset`); when
     /// the OnOpenPage then leaves it where it stood, Rec gets the host's order back (`note_part_rec_moved`: no cell
     /// measured a part that does not move Rec). A host order that is MarkedOnly, an ad hoc sort, a field read descending or
-    /// a filter, any other part or host, keeps main's path (`part_order_set_before_view`).
+    /// a filter, an ascending order, the primary key descending over a part with a SourceTableView, any other part or host, keeps main's path
+    /// (`part_order_set_before_view`).
     pub(in crate::pages) fn note_part_order_before_view(&self, st: &St, has_source: bool) {
         if !has_source || st.borrow().host.is_none() {
             return;
@@ -166,7 +167,13 @@ impl Session {
                 && !r.marked_only
                 && r.adhoc.is_none()
                 && r.field_descending == 0;
-            (set, plain.then_some((r.key, r.ascending)))
+            // The host orders the cells measured: the second key or the primary key descending over a part without a
+            // SourceTableView, the second key descending over one with it (cells A1 to A12); any other keeps main's path.
+            let has_view = self
+                .object_property(st.borrow().object as usize, "SourceTableView")
+                .is_some();
+            let measured = !r.ascending && (r.key != 0 || !has_view);
+            (set, (plain && measured).then_some((r.key, r.ascending)))
         };
         let reset = order.0 && order.1.is_some() && self.part_order_reset_measured(st);
         {

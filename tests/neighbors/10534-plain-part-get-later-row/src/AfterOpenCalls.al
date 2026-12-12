@@ -15,6 +15,9 @@ table 70660 "NB534A Seq Row"
         field(1; "No."; Integer) { }
         field(2; Seq; Integer) { }
         field(3; Note; Text[30]) { }
+        field(4; Note2; Text[30]) { }
+        field(5; Note3; Text[30]) { }
+        field(6; Note4; Text[30]) { }
     }
 
     keys
@@ -151,6 +154,13 @@ page 70660 "NB534A List Part"
         Walker.Add('U(' + Who + ')');
         if Walker.Asks() then
             CurrPage.Update(false);
+    end;
+
+    procedure AskTrue(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        if Walker.Asks() then
+            CurrPage.Update(true);
     end;
 
     procedure GoToRow(No: Integer)
@@ -293,6 +303,13 @@ page 70663 "NB534A Second Part"
         Walker.Add('U(' + Who + ')');
         if Walker.Asks() then
             CurrPage.Update(false);
+    end;
+
+    procedure AskTrue(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        if Walker.Asks() then
+            CurrPage.Update(true);
     end;
 
     procedure GoToRow(No: Integer)

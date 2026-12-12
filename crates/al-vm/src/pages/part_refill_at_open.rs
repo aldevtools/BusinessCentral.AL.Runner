@@ -56,6 +56,17 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// The calls of the test `moved_rec_actions.rs` serves, told before the call starts (`Session::note_tree_call`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Served {
+    /// Any other call.
+    No,
+    /// A custom action.
+    Action,
+    /// A call that raises and changes nothing.
+    NoOp,
+}
+
 /// What the OnValidate of the control a value is typed into holds (`Session::write_code`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WriteCode {
@@ -300,7 +311,7 @@ impl Session {
         // Two parts or more were measured on one Next from the open and nothing else (probe PR 2186
         // `OpenEdit_ListPlus_{2,3,4}ListParts_*_HostNext`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_*_HostNext`); any other
         // move of such a set, after a part's call or a value typed, takes main's path.
-        let set_measured = self.moved_rec_parts_measured(host, &moved, &asked) && {
+        let set_measured = self.moved_rec_parts_measured(host, &moved, asked) && {
             let h = host.borrow();
             moved.len() < 2
                 || (h
@@ -314,7 +325,7 @@ impl Session {
         let saves = if asked.is_empty() {
             Vec::new()
         } else {
-            ask_flags(&asked, &order).unwrap_or_default()
+            ask_flags(asked, &order).unwrap_or_default()
         };
         for (n, (idx, part)) in moved.iter().enumerate() {
             let asks: Vec<bool> = (asked.iter())
@@ -550,7 +561,7 @@ impl Session {
         call: TestCall,
         control: Option<usize>,
         plain_write: bool,
-        served_action: bool,
+        served: Served,
     ) -> AfterOpenCall {
         use PageMethod::{Close, First, GoToKey, GoToRecord, Invoke, Last, Next, OK, Previous};
         match (part, call) {
@@ -565,8 +576,10 @@ impl Session {
             // A built-in action names no control of the page (`pinned_shape.rs` `note_test_call`).
             (false, TestCall::Other(Invoke)) if control.is_none() => AfterOpenCall::BuiltInInvoke,
             // A custom action `moved_rec_actions.rs` serves.
-            (false, TestCall::Other(Invoke)) if served_action => AfterOpenCall::HostAction,
-            (true, TestCall::Other(Invoke)) if served_action => AfterOpenCall::PartAction,
+            (false, TestCall::Other(Invoke)) if served == Served::Action => AfterOpenCall::HostAction,
+            (true, TestCall::Other(Invoke)) if served == Served::Action => AfterOpenCall::PartAction,
+            // The Cancel a page without that action raises for, reading and changing nothing.
+            (false, TestCall::Page(PageMethod::Cancel)) if served == Served::NoOp => AfterOpenCall::Read,
             (false, TestCall::Write(_)) if plain_write => AfterOpenCall::HostWrite,
             (true, TestCall::Write(_)) if plain_write => AfterOpenCall::PartWrite,
             _ => AfterOpenCall::Other,

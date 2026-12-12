@@ -575,7 +575,7 @@ pub struct PageState {
     /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's reads of the
     /// host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
     pub moved_reread_pending: bool,
-    /// The OnValidate the test's SetValue of a served moved-Rec part runs, while it runs (`moved_rec_actions.rs`).
+    /// The OnValidate the test's SetValue of a served moved-Rec part or host runs, while it runs (`moved_rec_actions.rs`).
     pub moved_rec_write: Option<super::part_refill_at_open::WriteCode>,
     /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before
     /// it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
@@ -1277,6 +1277,15 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// The marks of a part's open on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`), cleared as the page opens.
+    pub fn forget_moved_rec_open(&mut self) {
+        self.part_rec_moved_by_onopenpage = false;
+        self.part_view_set_by_onopenpage = None;
+        self.part_order_reset = None;
+        self.moved_reread_pending = false;
+        self.part_opened_on_moved_rec = None;
+    }
+
     /// Forget what a measured open over an empty view left; every open starts from none.
     pub fn reset_empty_open(&mut self) {
         self.empty_open_fields = None;

@@ -1720,18 +1720,15 @@ impl Session {
     }
 
     /// A move on a plain list whose open read on the row its OnOpenPage left Rec on held more rows than a window
-    /// (`PageState::moved_rec_open_partial`: the edges with rows left unread behind them). Next and Previous
-    /// inside the rows it holds read the row twice, then OnAfterGetCurrRecord; First and Last onto a held row the same; First
-    /// with rows above left unread reads the top row it holds, steps up reading each row to the first of the view, reads that
-    /// one again and runs OnAfterGetCurrRecord, and Last below the bottom row likewise (pages/long-list-open/
-    /// corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow25 `next log` `R:26;R:26;C:26;`, `first log` `R:5;R:4;R:3;R:2;R:1;R:1;C:1;`, corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_FindLast Next on the
-    /// last row `No` with an empty log, corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow5 `last log` `R:24;R:25;...;R:30;R:30;C:30;`). Moves past an edge with a second
-    /// block of 20 unread rows, and Next or Previous off the rows held, are not pinned.
+    /// (`PageState::moved_rec_open_partial`: the edges with rows left unread behind them). Next and Previous inside the rows it holds
+    /// read the row twice, then OnAfterGetCurrRecord; First and Last onto a held row the same; First with rows above left unread reads
+    /// the top row it holds, steps up reading each row to the first of the view, reads that one again and runs OnAfterGetCurrRecord,
+    /// and Last below the bottom row likewise (pages/long-list-open/corpus:"LT Y37 Long List Tests"/LT_C312_List_30Rows_GetRow25
+    /// `next log` `R:26;R:26;C:26;`, `first log` `R:5;R:4;R:3;R:2;R:1;R:1;C:1;`, LT_C312_List_30Rows_GetRow5 `last log`
+    /// `R:24;R:25;...;R:30;R:30;C:30;`). Moves past an edge with a second block of 20 unread rows, and Next or Previous off the rows
+    /// held, are not pinned.
     fn move_after_long_moved_rec_open(&mut self, st: &St, how: PageMethod, edges: UnreadEdges) -> Result<bool, Signal> {
-        let UnreadEdges {
-            above: top_unread,
-            below: bottom_unread,
-        } = edges;
+        let (top_unread, bottom_unread) = (edges.above, edges.below);
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let len = st.borrow().window.len();
@@ -1739,20 +1736,16 @@ impl Session {
             return unsupported("a move on a list that opened on a moved Rec, off the rows it holds (not pinned)");
         };
         // The First and Last of a part opened on the row its OnOpenPage left Rec on, in a state whose moves were measured
-        // (`moved_rec_part_moves_measured`), read the row it stands on first when it read another row last, and not the row
-        // they land on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose`
-        // `last` `Yes|30|P2;P21;...;P30;`; probe PR 2173 `OpenEdit_NoAsk_PartNextThenLast_ThenClose` `last`
-        // `Yes|30|P3;P21;...;P30;`, `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`), all in the
-        // primary key ascending over 30 rows. Any other part or order walks as a list's (review of runner PR 10543, round 5,
-        // HIGH 3, and round 6, HIGH 3).
+        // (`moved_rec_part_moves_measured`), read the row it stands on first when it read another row last, and not the row they land
+        // on again (probe PR 2164 pages/parts/PartOpenOnMovedRecCloses.al `OpenEdit_ListPart_NoAsk_PartLastThenNext_ThenClose` `last`
+        // `Yes|30|P2;P21;...;P30;`; probe PR 2173 `OpenEdit_NoAsk_Row25_PartFirst_ThenClose` `first` `Yes|1|P25;P5;P4;P3;P2;P1;`), in the
+        // primary key ascending. Any other part or order walks as a list's (review of runner PR 10543, rounds 5 and 6).
         let part = matches!(how, PageMethod::First | PageMethod::Last)
             && Self::in_primary_key_ascending(&self.page_rec(st).borrow())
             && self.moved_rec_part_moves_measured(st);
-        // That part walks up to 22 unread rows on: probe PR 2186 pages/parts/PartOpenMovedRecMoveCounts.al, the same on each supported
-        // major, measured 0, 1, 2, 10, 19, 20 and 21 unread rows past the open's window of 20 rows: `OpenEdit_ListPart_Last_Unread21Below`
-        // (rows 1 to 43, Rec left on row 2) `last` `Yes|43|P2;P21;...;P43;`, `OpenEdit_ListPart_First_Unread21Above` (rows 1 to 47,
-        // Rec left on row 42) `first` `Yes|1|P42;P22;...;P1;`; no read of the row it stood on again, `close` empty. More rows are
-        // not measured: the list's limit of a second block.
+        // That part walks up to 21 unread rows on (probe PR 2186 pages/parts/PartOpenMovedRecMoveCounts.al, all majors, 0 to 21 unread
+        // rows past the window: `OpenEdit_ListPart_Last_Unread21Below` `last` `Yes|43|P2;P21;...;P43;`, `OpenEdit_ListPart_First_Unread21Above`
+        // `first` `Yes|1|P42;P22;...;P1;`, `close` empty); more rows are not measured.
         let walk_limit = if part { Self::WINDOW + 2 } else { Self::WINDOW };
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
             let before = s.xrec_before_move(st);
@@ -1767,7 +1760,7 @@ impl Session {
             while s.nav_next(st, if up { -1 } else { 1 })? {
                 if new_rows.len() == walk_limit {
                     return unsupported(
-                        "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)",
+                        "First or Last on a list that opened on a moved Rec, past a second block of rows (not pinned)",
                     );
                 }
                 let key = s.row_key(&rec)?;

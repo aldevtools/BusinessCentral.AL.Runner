@@ -23,6 +23,7 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::part_refill_at_open::Served;
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
@@ -366,9 +367,10 @@ impl Session {
             TestCall::Write(i) => self.plain_write(st, i) || self.moved_rec_validated_write(st, i).is_some(),
             _ => false,
         };
-        let served_action = match (call, control) {
-            (TestCall::Other(PageMethod::Invoke), Some(i)) => self.moved_rec_action_served(st, i),
-            _ => false,
+        let served = match (call, control) {
+            (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
+            (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
+            _ => Served::No,
         };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
@@ -392,7 +394,7 @@ impl Session {
             r.tree_calls_unknown = true;
         }
         r.calls_after_open.started(
-            Self::after_open_call(part.is_some(), call, control, plain_write, served_action),
+            Self::after_open_call(part.is_some(), call, control, plain_write, served),
             stepped_up,
         );
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;

@@ -657,7 +657,6 @@ impl Session {
                         false
                     }
                 };
-                self.reread_moved_rec_parts_pending(st)?;
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }

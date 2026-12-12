@@ -83,17 +83,19 @@ impl Session {
         self.moved_rec_served_part(st)
     }
 
-    /// A value typed into control `idx` of part `st` whose OnValidate holds nothing or `CurrPage.Update(false)` alone, and
-    /// otherwise runs no code (`write_code`): the part reads its row at once, and with the Update its window again too (probe PR
+    /// A value typed into control `idx` of part `st` (or, for `CurrPage.Update(false)` alone, of its host, `moved_rec_running_host_call`)
+    /// whose OnValidate holds nothing or that call alone, and otherwise runs no code (`write_code`): the part reads its row at once, and with the Update its window again too (probe PR
     /// 2186 `OpenEdit_PartFieldEmptyOnValidate_ThenClose` `setvalue` `A|2|P2;`, `close` empty;
     /// `OpenEdit_PartFieldOnValidateUpdates_ThenClose` `setvalue` `A|2|P2;P2;...;P21;P2;P1;`, `close` `P2;`; no OnValidate:
     /// `OpenEdit_PartFieldNoOnValidate_ThenClose` reads nothing, `close` `P2;`).
     pub(super) fn moved_rec_validated_write(&self, st: &St, idx: usize) -> Option<WriteCode> {
-        if st.borrow().host.is_none() || self.moved_rec_served_part(st).is_none() {
-            return None;
-        }
-        self.write_code(st, idx)
-            .filter(|c| matches!(c, WriteCode::Empty | WriteCode::UpdateFalse))
+        self.moved_rec_served_part(st)?;
+        let on_part = st.borrow().host.is_some();
+        self.write_code(st, idx).filter(|c| match c {
+            WriteCode::Empty => on_part,
+            WriteCode::UpdateFalse => true,
+            WriteCode::None => false,
+        })
     }
 
     /// The write the test's call is, when it is a validated write of a served part (`moved_rec_validated_write`), told before the call
@@ -141,6 +143,14 @@ impl Session {
         self.moved_rec_action_part(st, idx).is_some()
     }
 
+    /// The test's `Cancel()` of page `st` raises for a built-in action the page does not have, as the first call after the open
+    /// of the moved-Rec part this module serves: nothing is read, and the close reads the part's row (probe PR 2173
+    /// `OpenEdit_NoAsk_HostCancel_ThenClose` `cancel error|text` `The built-in action = Cancel is not found on the page.`,
+    /// `cancel` `2|`, `close` `P2;`).
+    pub(super) fn moved_rec_cancel_no_op(&self, st: &St) -> bool {
+        st.borrow().host.is_none() && self.moved_rec_served_part(st).is_some() && !self.builtin_offered(st, "Cancel")
+    }
+
     /// The part reads the row it stands on when it read another one last (the read its open left for later), as at the close
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`).
     fn read_deferred_row(&mut self, part: &St) -> Result<(), Signal> {
@@ -156,6 +166,18 @@ impl Session {
         Ok(())
     }
 
+    /// The body of action `idx` of `st` with what a moved-Rec part does around it: the part reads the row its open left for later
+    /// before the action, and reads its window again after the action of the part itself (`moved_rec_host_reread` does it for the
+    /// host's action).
+    pub(super) fn moved_rec_action_around(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        self.moved_rec_before_action(st, idx)?;
+        let r = self.action_invoke_body(st, idx);
+        match r {
+            Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
+            other => other,
+        }
+    }
+
     /// Before action `idx` of `st` runs: the part reads the row its open left for later.
     pub(super) fn moved_rec_before_action(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let Some((_, part)) = self.moved_rec_action_part(st, idx) else {
@@ -167,12 +189,8 @@ impl Session {
 
     /// The host's action `idx` ran and its refresh comes (`run_refresh`): the part reads its window again as it opened, after
     /// the read of its row when its `Update` was asked. True when it did, so the host's refresh reads no part of its own.
-    pub(super) fn moved_rec_after_host_action(&mut self, host: &St) -> Result<bool, Signal> {
-        let (top, running) = (host.borrow().host.is_none(), host.borrow().running_action);
-        let Some(idx) = running.filter(|_| top) else {
-            return Ok(false);
-        };
-        let Some((_, part)) = self.moved_rec_action_part(host, idx) else {
+    pub(super) fn moved_rec_host_reread(&mut self, host: &St) -> Result<bool, Signal> {
+        let Some(part) = self.moved_rec_running_host_call(host) else {
             return Ok(false);
         };
         if !self.moved_rec_part_kept(&part)? {
@@ -182,7 +200,26 @@ impl Session {
         Ok(true)
     }
 
-    /// The part's action `idx` ran: the part reads its window again as it opened (`moved_rec_after_host_action`).
+    /// The part of the host `host` the test's call that runs now is served on: its custom action `moved_rec_action_part` names, or
+    /// a value typed into a field of the host whose OnValidate holds `CurrPage.Update(false)` alone (told at the call's start,
+    /// `PageState::moved_rec_write`; probe PR 2173 `OpenEdit_NoAsk_HostValidateUpdatesHost_ThenClose` `setvalue` `2|P2;P2;...;P21;P2;P1;`,
+    /// `close` `P2;`: the part reads as after the action that updates the host).
+    fn moved_rec_running_host_call(&self, host: &St) -> Option<St> {
+        let (top, running, write) = {
+            let h = host.borrow();
+            (h.host.is_none(), h.running_action, h.moved_rec_write)
+        };
+        if !top {
+            return None;
+        }
+        if let Some(idx) = running {
+            return self.moved_rec_action_part(host, idx).map(|(_, p)| p);
+        }
+        let part = (write == Some(WriteCode::UpdateFalse)).then(|| host.borrow().parts.first().map(|(_, p)| p.clone()));
+        part.flatten()
+    }
+
+    /// The part's action `idx` ran: the part reads its window again as it opened (`moved_rec_host_reread`).
     pub(super) fn moved_rec_after_part_action(&mut self, part: &St, idx: usize) -> Result<(), Signal> {
         let Some((_, p)) = self.moved_rec_action_part(part, idx) else {
             return Ok(());
@@ -201,12 +238,8 @@ impl Session {
     /// The host's refresh after its action `idx` reads its own row (`run_refresh`): a part whose `Update` was asked reads its row
     /// before that read (`OpenEdit_HostReadAsks_HostAction_ThenClose` `P2;U(G);A;U(G);P2;U(G);P2;...`).
     pub(super) fn moved_rec_row_before_host_refresh(&mut self, host: &St) -> Result<(), Signal> {
-        let (top, running) = (host.borrow().host.is_none(), host.borrow().running_action);
-        let Some(idx) = running.filter(|_| top) else {
-            return Ok(());
-        };
-        match self.moved_rec_action_part(host, idx) {
-            Some((_, part)) if part.borrow().refresh.asked() && self.moved_rec_part_kept(&part)? => {
+        match self.moved_rec_running_host_call(host) {
+            Some(part) if part.borrow().refresh.asked() && self.moved_rec_part_kept(&part)? => {
                 assume(Assumption::PlainPartGetLaterRow);
                 self.page_trigger(&part, "onaftergetrecord", vec![]).map(|_| ())
             }
