@@ -1,0 +1,5 @@
+# key	entry
+# No row: in a neighbor app every loaded app is a dependency of the main app, so the three readings of the visit order
+# (dispatch::visit_orders) agree and main and head give the same result on the three tests. The apps the corpus publishes without a
+# dependency on them (XApp M, F, Q, R: corpus:"LT XRM Apps Tests"/Insert_True_XAOrder_SixApps) are what the by-app-id reading serves;
+# the neighbor app cannot make an app that the main app does not depend on run.

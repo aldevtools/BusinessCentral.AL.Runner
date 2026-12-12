@@ -1,4 +1,4 @@
-// Fix round 1 of the redesign. Each shape keeps main's two copies: the gate of assumption xrec-one-across-nested-validate
+// Fix round 1 of the redesign. Each shape keeps main's two copies: the gate of the measured nest (corpus:"XNV Tests", `nest_shape_measured`)
 // does not admit it (no probe cell measures it).
 
 // the outer Validate without a value: "Item No." assigned, then Validate("Item No.") (every probe cell hands a value)

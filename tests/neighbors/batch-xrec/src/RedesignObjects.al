@@ -1,5 +1,5 @@
 // Neighbors of the redesign (review round 3 of al-runner PR 9328): one xRec handle for a whole nest of Validates of one record
-// variable (assumption xrec-one-across-nested-validate, corpus probe record/validate/XRecNestedValidateShapes.al, al-runner
+// variable (corpus:"XNV Tests", record/validate/XRecNestedValidateShapes.al, al-runner
 // issue 9331). The trigger of "Item No." nests Validate(Mode) through two procedures of the table, Mode's may nest
 // Validate(Grade), Grade's Validate(Deep). Each trigger logs its xRec as Mode ordinal/Series/"Item No.".
 table 50150 "NBX Shape Line"

@@ -1,0 +1,11 @@
+{
+  "id": "5c0f6f51-52f3-4d0e-9a35-1d6f1c0a7e21",
+  "name": "Neighbors xRec view to Rec",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 50200, "to": 50299 }],
+  "dependencies": []
+}
