@@ -644,11 +644,16 @@ fn de_format(
                 ))),
             }
         }
-        // The unassigned sentinel is not a time that is one millisecond before midnight: no probe measured its text
-        // under a culture, so it refuses instead of decomposing `0 - 1`.
-        Value::Time(0) => Err(refuse(format!(
-            "Format of an unassigned Time in session culture {culture} (not measured)"
-        ))),
+        // The unassigned sentinel is not a time one millisecond before midnight. Measured in a de-DE session on
+        // 2026-12-12: the empty text in standards 0, 2 and 9, and five spaces with length 5 in standard 0; every other
+        // shape refuses.
+        Value::Time(0) => match (standard, length) {
+            (0 | 2 | 9, 0) => Ok(String::new()),
+            (0, 5) => Ok("     ".to_string()),
+            (n, len) => Err(refuse(format!(
+                "Format of an unassigned Time in session culture {culture} with standard format {n} and length {len} (not measured)"
+            ))),
+        },
         Value::Time(t) => {
             let ms = t - 1;
             match (standard, length) {
@@ -666,9 +671,14 @@ fn de_format(
                 ))),
             }
         }
-        Value::DateTime(0) => Err(refuse(format!(
-            "Format of an unassigned DateTime in session culture {culture} (not measured)"
-        ))),
+        // The unassigned DateTime is the empty text in standards 0, 2 and 9 (measured in a de-DE session on
+        // 2026-12-12); every other shape refuses.
+        Value::DateTime(0) => match (standard, length) {
+            (0 | 2 | 9, 0) => Ok(String::new()),
+            (n, len) => Err(refuse(format!(
+                "Format of an unassigned DateTime in session culture {culture} with standard format {n} and length {len} (not measured)"
+            ))),
+        },
         Value::DateTime(t) => {
             let ms = t - 1;
             let day = ms.div_euclid(86_400_000);
@@ -2251,20 +2261,26 @@ mod tests {
                 "datetime {standard}"
             );
         }
-        // An unassigned Time or DateTime is the sentinel, not midnight: no probe measured its text under a culture, so
-        // every measured standard refuses; an initialized midnight keeps its text.
-        for (length, standard) in [(0, 0), (0, 2), (0, 9), (5, 0)] {
-            assert!(
-                try_format(&Value::Time(0), length, standard, &de).is_err(),
-                "unassigned Time {standard}/{length}"
-            );
-        }
+        // An unassigned Time or DateTime is the sentinel, not midnight: a de-DE session measured (2026-12-12) the
+        // empty text in standards 0, 2 and 9, and five spaces with Time length 5; another shape refuses, and an
+        // initialized midnight keeps its text.
         for standard in [0, 2, 9] {
-            assert!(
-                try_format(&Value::DateTime(0), 0, standard, &de).is_err(),
+            assert_eq!(
+                try_format(&Value::Time(0), 0, standard, &de),
+                Ok(String::new()),
+                "unassigned Time {standard}"
+            );
+            assert_eq!(
+                try_format(&Value::DateTime(0), 0, standard, &de),
+                Ok(String::new()),
                 "unassigned DateTime {standard}"
             );
         }
+        assert_eq!(try_format(&Value::Time(0), 5, 0, &de), Ok("     ".to_string()));
+        assert!(try_format(&Value::Time(0), 1, 0, &de).is_err());
+        assert!(try_format(&Value::Time(0), 5, 2, &de).is_err());
+        assert!(try_format(&Value::DateTime(0), 1, 0, &de).is_err());
+        assert!(try_format(&Value::DateTime(0), 0, 1, &de).is_err());
         assert_eq!(try_format(&Value::Time(1), 0, 0, &de), Ok("00:00:00".to_string()));
         assert_eq!(try_format(&Value::Time(1), 0, 2, &de), Ok("000000T".to_string()));
         assert_eq!(try_format(&Value::Time(1), 5, 0, &de), Ok("00:00".to_string()));

@@ -21,8 +21,8 @@
 #   NSCG Eval Decimal Dollar Stmt::Evaluate_Decimal_Dollar_Statement	Evaluate into a Decimal in session culture de-DE
 #   NSCG DateTime Signed Clock::SetFilter_SignedHour	SetFilter of a de-DE DateTime text with a signed clock part
 #   NSCG DateFormula Unmeasured::DateFormula_UnmeasuredCell	Format of a DateFormula in session culture de-DE
-#   NSCG DotNet Call::SidecarCall	DotNet new System.Text.StringBuilder in session culture de-DE
-#   NSCG DotNet Format::FormatHostObject	DotNet new System.Text.StringBuilder in session culture de-DE
+#   NSCG DotNet Call::SidecarCall	DotNet System.Text.StringBuilder.ToString in session culture de-DE
+#   NSCG DotNet Format::FormatHostObject	DotNet System.Text.StringBuilder.ToString in session culture de-DE
 # raises the pinned German date-format error (Filter:CSide), existing filter kept:
 #   NSCG DateTime Invalid Day::SetFilter_29Feb_CommonYear_RaisesTheDateError
 #   NSCG DateTime Invalid Day::SetFilter_31Feb_RaisesTheDateError_AndKeepsTheOldFilter

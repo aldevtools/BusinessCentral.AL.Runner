@@ -3,9 +3,10 @@
 # app for the head and for a later main that carries the option.
 #
 # refused, not run, with the typed refusal (the session starts in German, GlobalLanguage 1031):
-#   NSCD Placeholder Integer::StrSubstNo_Percent_Integer	a placeholder of type Integer in session culture de-DE
-#   NSCD Placeholder Guid::StrSubstNo_Hash_Guid	a placeholder of type Guid in session culture de-DE
 #   NSCD Evaluate Today::Evaluate_Today_Text	Evaluate into a Date in session culture de-DE
+#
+# served, passing: NSCD Placeholder Integer::StrSubstNo_Integer, NSCD Placeholder Guid::StrSubstNo_Guid and
+# NSCD Placeholder Other Kinds::StrSubstNo_BigInteger_Char (measured 2026-12-12, the en-US text)
 # This app runs the measured de-DE cells on the head. The length of a format string is part of its cell (ADR-012
 # amendment 2026-12-08): the head refuses the length 10 the old code ignored.
 NSCD Format String Length 10::Format_String_Length_Ten	REFUSED Format with a format string in session culture de-DE

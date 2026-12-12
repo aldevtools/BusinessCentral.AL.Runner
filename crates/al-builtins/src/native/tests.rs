@@ -496,15 +496,24 @@ fn culture_placeholders_serve_only_the_measured_kinds() {
     let mut de = TestCtx::with_culture("de-DE", 1031);
     assert_eq!(text(sub(&mut de, vec![t("%1.%2"), t("NS"), t("Nop")])), "NS.Nop");
     assert_eq!(text(sub(&mut de, vec![t("##1##"), t("ABCDEF")])), "*****");
-    for kind in [
-        Value::Integer(7),
-        Value::BigInteger(7),
-        Value::Char(u16::from(b'x')),
-        Value::Guid([0; 16]),
-    ] {
-        let why = sub(&mut de, vec![t("%1"), kind]).expect_err("a placeholder of another kind");
-        assert!(matches!(why, Signal::Unsupported(_)), "{why:?}");
-    }
+    // The cells a de-DE session measured on 2026-12-12: Integer, BigInteger, Char and Guid placeholders take the
+    // en-US `Format(value, 0, 0)` text, with percent and hash placeholders.
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::Integer(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("##1##"), Value::Integer(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("#1"), Value::Integer(10000)])), "**");
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::BigInteger(10000)])), "10000");
+    assert_eq!(text(sub(&mut de, vec![t("%1"), Value::Char(65)])), "A");
+    let guid = Value::Guid([
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00,
+    ]);
+    assert_eq!(
+        text(sub(&mut de, vec![t("%1"), guid.clone()])),
+        "{11223344-5566-7788-99AA-BBCCDDEEFF00}"
+    );
+    assert_eq!(text(sub(&mut de, vec![t("#1#"), guid])), "***");
+    // A kind no probe measured refuses.
+    let why = sub(&mut de, vec![t("%1"), Value::Boolean(true)]).expect_err("a Boolean placeholder");
+    assert!(matches!(why, Signal::Unsupported(_)), "{why:?}");
 }
 
 #[test]

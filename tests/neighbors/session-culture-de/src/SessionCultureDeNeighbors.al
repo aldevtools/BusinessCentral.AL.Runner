@@ -107,35 +107,89 @@ codeunit 50510 "NSCD Neighbors"
         if Evaluate(D, '31.02.22') then
             Error('Evaluate returned true for an invalid date');
     end;
+
+    [Test]
+    procedure Format_Unassigned_Time_DateTime()
+    var
+        T: Time;
+        DT: DateTime;
+    begin
+        Check(Format(T, 0, 0), '');
+        Check(Format(T, 0, 2), '');
+        Check(Format(T, 0, 9), '');
+        Check(Format(T, 5, 0), '     ');
+        Check(Format(DT, 0, 0), '');
+        Check(Format(DT, 0, 2), '');
+        Check(Format(DT, 0, 9), '');
+    end;
 }
 
-// A placeholder of an Integer is no measured kind: refused in a de-DE session.
+// An Integer placeholder is the measured en-US text (2026-12-12), with percent and hash placeholders.
 codeunit 50511 "NSCD Placeholder Integer"
 {
     Subtype = Test;
 
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
     [Test]
-    procedure StrSubstNo_Percent_Integer()
+    procedure StrSubstNo_Integer()
     var
         I: Integer;
     begin
-        I := 7;
-        StrSubstNo('%1', I);
+        I := 10000;
+        Check(StrSubstNo('%1', I), '10000');
+        Check(StrSubstNo('##1##', I), '10000');
+        Check(StrSubstNo('#1', I), '**');
     end;
 }
 
-// A Guid placeholder, percent and hash, is no measured kind either.
+// A Guid placeholder takes the measured canonical text, and a width the text exceeds gives `*`.
 codeunit 50512 "NSCD Placeholder Guid"
 {
     Subtype = Test;
 
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
     [Test]
-    procedure StrSubstNo_Hash_Guid()
+    procedure StrSubstNo_Guid()
     var
         G: Guid;
     begin
-        G := CreateGuid();
-        StrSubstNo('#1#', G);
+        G := '11223344-5566-7788-99aa-bbccddeeff00';
+        Check(StrSubstNo('%1', G), '{11223344-5566-7788-99AA-BBCCDDEEFF00}');
+        Check(StrSubstNo('#1#', G), '***');
+    end;
+}
+
+// A BigInteger and a Char placeholder are the measured en-US text too (2026-12-12).
+codeunit 50516 "NSCD Placeholder Other Kinds"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure StrSubstNo_BigInteger_Char()
+    var
+        BI: BigInteger;
+        C: Char;
+    begin
+        BI := 10000;
+        Check(StrSubstNo('%1', BI), '10000');
+        C := 65;
+        Check(StrSubstNo('%1', C), 'A');
     end;
 }
 

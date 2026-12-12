@@ -156,7 +156,16 @@ fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
         crate::native::Ctx::last_error(&ctx).message,
         "Das Format Date \u{201e}31.02.22\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
     );
-    for text in ["T", "W", "C12/31/24", "05/03/2024", "01.10.022", "01-10-22", "01/10/22", ""] {
+    for text in [
+        "T",
+        "W",
+        "C12/31/24",
+        "05/03/2024",
+        "01.10.022",
+        "01-10-22",
+        "01/10/22",
+        "",
+    ] {
         assert!(
             matches!(
                 de_read(&mut ctx, Value::Date(0, false), text),

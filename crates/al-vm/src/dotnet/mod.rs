@@ -1572,11 +1572,16 @@ impl Session {
         observable.then(|| al_builtins::culture::refusal_named("DotNet System.DateTime.ToString", culture))
     }
 
-    /// Makes the host ready for a call that reaches the sidecar (ADR-012 amendment, ADR-014 section 6): the sidecar
-    /// runs .NET with its own thread culture, which this session's culture does not set and no probe measured, so a
-    /// non-en-US session refuses before the call; otherwise the host is opened as [`Self::dotnet_ready`] does.
+    /// Makes the host ready for a call that reaches the sidecar (ADR-012 amendment, ADR-014 section 6). The sidecar
+    /// runs .NET with its own thread culture, so a call that writes a value as text (`ToString`, `Format`, the date and
+    /// time string members) refuses in a non-en-US session: no probe measured its text there. Other members, a
+    /// constructor included, do not spell a value and keep their path (a framework setup that constructs an XML reader
+    /// must run); the host is then opened as [`Self::dotnet_ready`] does.
     fn sidecar_ready(&mut self, shown: &str, clr_type: &str, kind: MemberKind, member: &str) -> Result<(), Signal> {
-        if let Some(culture) = self.session_culture {
+        if kind != MemberKind::Construct
+            && is_culture_text_member(member)
+            && let Some(culture) = self.session_culture
+        {
             return Err(al_builtins::culture::refusal_named(&format!("DotNet {shown}"), culture));
         }
         let member = if kind == MemberKind::Construct {
@@ -2241,4 +2246,21 @@ fn opens_file_by_path(clr_type: &str, member: &str, kind: MemberKind) -> bool {
 /// a server class member whose implementation here keeps nothing (`server_classes::keeps_nothing`).
 fn member_kept_at_stop(clr_type: &str, member: Option<&str>, args: usize) -> bool {
     al_host::inproc::lists(clr_type, member, args) || member.is_some_and(|m| server_classes::keeps_nothing(clr_type, m))
+}
+
+/// Whether .NET member `member` writes a value as text, the result the sidecar's thread culture can change: `ToString`
+/// (a plain one, a format string or a provider), `String.Format`, `StringBuilder.AppendFormat` and the date and time
+/// string members. Every other member (a constructor included) does not spell a value.
+fn is_culture_text_member(member: &str) -> bool {
+    [
+        "ToString",
+        "Format",
+        "AppendFormat",
+        "ToShortDateString",
+        "ToShortTimeString",
+        "ToLongDateString",
+        "ToLongTimeString",
+    ]
+    .iter()
+    .any(|m| member.eq_ignore_ascii_case(m))
 }
