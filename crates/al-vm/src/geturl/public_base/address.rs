@@ -1,5 +1,5 @@
 //! One of the settings PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl, read into the parts `GetUrl`
-//! builds its text from (assumption `geturl-public-base-urls`; corpus probe PROBE_PR_PENDING, `tests/al-language-https-geturl-hosts-a`
+//! builds its text from (assumption `geturl-public-base-urls`; corpus probe PR 2176, `tests/al-language-https-geturl-hosts-a`
 //! to `-f`, BC 27.5, 28.5 and 29.0, equal on all three). A setting that does not match what [`Address::parse`] reads is `None`
 //! and the call is refused: only the shapes below were measured.
 //!

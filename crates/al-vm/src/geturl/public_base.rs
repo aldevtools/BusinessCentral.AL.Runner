@@ -1,7 +1,7 @@
 //! `GetUrl` on a service tier that sets the four public base addresses (PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and
 //! PublicODataBaseUrl; `Host::public_base_urls`). The addresses are the ones the settings give (`address.rs`), never the `--server-url`
 //! address of the http forms of `geturl.rs`. Measured by the probe apps `tests/al-language-https-geturl-hosts-a` to `-f` (corpus
-//! probe PROBE_PR_PENDING: six settings sets, BC 27.5, 28.5 and 29.0, equal on all three) and corpus PR 2113 (`tests/al-language-https-geturl`);
+//! probe PR 2176: six settings sets, BC 27.5, 28.5 and 29.0; its sets d and e hold bookmark expectations that CI disproved, see the assumption) and corpus PR 2113 (`tests/al-language-https-geturl`);
 //! served through the assumption `geturl-public-base-urls`; every other setting, client type, company, object, record and argument
 //! list is refused.
 //!
@@ -267,29 +267,9 @@ impl Session {
         };
         Ok(Some(match (use_filters && default, part.strip_prefix("filter=")) {
             (true, Some(filter)) => format!("$filter={filter}"),
-            _ => bookmark_leading_raw(part)?,
+            _ => part,
         }))
     }
-}
-
-/// The bookmark part with its first Base64 character as BC writes it: a `+` or `/` there stays as it is, where every other `+`, `/` and
-/// `=` is percent-encoded (the tables 81912 and 81916 of the probe apps `-d` and `-e`: `bookmark=15%3b+D8BAAJ7%2f0EAMQ%3d%3d`). A `+` or `/`
-/// in the next three characters (the rest of the table number) is not measured and refused. A filter part passes unchanged.
-fn bookmark_leading_raw(part: String) -> Result<String, Signal> {
-    let Some((head, b64)) = part.split_once("%3b").filter(|_| part.starts_with("bookmark=")) else {
-        return Ok(part);
-    };
-    let (first, rest) = match b64.get(..3) {
-        Some(esc @ ("%2b" | "%2f")) => (if esc == "%2b" { "+" } else { "/" }, &b64[3..]),
-        _ => (&b64[..b64.len().min(1)], &b64[b64.len().min(1)..]),
-    };
-    let table_number: String = rest.chars().take(3).collect();
-    if table_number.contains('%') {
-        return unsupported(
-            "GetUrl with a bookmark whose table number has a + or / after its first character (not pinned)",
-        );
-    }
-    Ok(format!("{head}%3b{first}{rest}"))
 }
 
 /// The address of SOAP, OData, ODataV4 or Api with no object; `c` the encoded company (empty for none). Api with a company is
