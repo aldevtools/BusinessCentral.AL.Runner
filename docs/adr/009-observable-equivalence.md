@@ -48,6 +48,42 @@ Reviews ask two questions of every change: does any observable outcome
 differ from BC (then it is a bug, whatever its other merits), and if not,
 is it simpler or better than the obvious copy of BC (then prefer it).
 
+## Amendment 1: follow-up compile errors are diagnostics (Accepted by the project owner, 2026-12-11)
+
+**Context.** A must-not-compile case records every diagnostic BC's compiler reports
+(`// @expect ALnnnn | text`). After the first error, the compiler often adds follow-up errors from its
+error recovery. The runtime reports the first error only. Corpus 600cb7324e adds about 257 such cases
+(keyword group of the bump), and every one with follow-up codes is a mismatch today.
+
+**Decision.** For a must-not-compile case, the observable part is that the program does not compile
+(Decision, last bullet). The diagnostics BC reports are diagnostics (Decision, "Everything else").
+The runtime matches a case when:
+1. it rejects the program, and
+2. its first error code equals the case's first expected code.
+
+Expected codes after the first are compared and reported as a note, never as a mismatch. A program
+BC compiles must still compile (Limits).
+
+**Order of the expected codes (note, 2026-12-11).** The order of a case's `@expect` lines is not measured: the corpus
+checker compares the codes as a multiset, and 62 of 286 multi-code cases list them unsorted. Until the corpus records
+BC's order (issue 10723), the runner takes rule 2 as "its first error code is one of the case's expected codes"
+(`FirstCodeRule::InExpectedSet` in `mnc.rs`). When the corpus records the order, the same one-line switch to
+`FirstExpectedLine` gives rule 2 as written above.
+
+**Why the first code stays compared.** It keeps each case a check of why the program fails, so a
+case cannot pass because the runtime rejects it for an unrelated reason.
+
+**Rejected options.**
+- A table keyed by the token shape of each corpus file (branch `fix-bump-keyword-codes`). It
+  reproduces the corpus files, not the compiler. Real code in any other shape keeps the first code
+  only, so the corpus would stop measuring the runtime.
+- A model of the compiler's error recovery. Large, and for output no AL code can observe.
+
+**Consequences.** The must-not-compile comparison in `crates/al-test-cli/src/mnc.rs` changes from
+"all codes equal" to rules 1 and 2. Its header note "the same codes (owner decision of 2026-10-14)"
+is replaced by a reference to this amendment. No oracle file or corpus case changes; hard rule 2
+holds because the case's facts are unchanged and only what counts as observable is decided here.
+
 ## Decided without owner review (2026-10-13/14)
 
 Record fixes after the corpus bump (branch `fix-records`). Each item is also a row in `docs/probes-needed.md`.
