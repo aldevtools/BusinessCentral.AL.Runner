@@ -35,8 +35,11 @@ impl Arena {
 pub(crate) enum Node {
     /// `Rc<RefCell<Instance>>`.
     Instance(InstanceNode),
-    /// `Value::Array`.
-    Array(Vec<Frozen>),
+    /// `Value::Array`: its elements and its shape (`None` when the elements no longer fill it).
+    Array {
+        items: Vec<Frozen>,
+        dims: Option<Box<[u32]>>,
+    },
     /// `Value::List` (`ListVec`: its items, its change count, whether it is read-only).
     List {
         items: Vec<Frozen>,

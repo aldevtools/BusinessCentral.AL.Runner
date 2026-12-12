@@ -500,12 +500,33 @@ impl<'a> Checker<'a> {
         })
     }
 
+    /// AL0133 for a `var` argument whose measured shape BC does not convert (`al_codeunit_to_var_interface`,
+    /// `al_array_param_rank`). True when it reported.
+    pub(crate) fn al_var_argument(&mut self, sc: &Scope, object: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty) -> bool {
+        self.al_codeunit_to_var_interface(sc, object, arg, ty, param)
+            || self.al_array_param_rank(sc, object, arg, ty, param)
+    }
+
+    /// The site both measured `var` conversions share: `arg` is a local variable and the one argument of a bare call of
+    /// a procedure of `object`, the enclosing codeunit, from one of its procedures with no `with` around (must-not-compile
+    /// 3833:26 on corpus pull request 1564, 3962:10 on corpus pull request 1881).
+    fn local_var_as_one_arg_of_own_bare_call(&self, sc: &Scope, object: usize, arg: &SyntaxNode) -> bool {
+        let list = arg.parent().filter(|l| l.kind() == SyntaxKind::ArgList);
+        let one_arg = list.as_ref().is_some_and(|l| l.children().count() == 1);
+        let bare_call = list
+            .and_then(|l| l.parent())
+            .and_then(|call| call.children().next())
+            .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef);
+        let site = object == sc.oi && super::in_codeunit_procedure_without_with(self.ws, sc, arg);
+        one_arg && bare_call && site && is_local_var_ref(arg)
+    }
+
     /// AL0133 for a local codeunit variable that implements the interface, passed as the one argument of a bare call of
     /// `object`'s procedure to its `var` parameter of that interface type `param` (the assumption
     /// `codeunit-to-var-interface`: must-not-compile 3833-codeunit-to-var-interface-parameter.al:1, 16, 18, 22, 24, 26 on corpus
     /// pull request 1564: from a procedure of codeunit D3833, no `with` around, a bare call of D3833's own `Take`).
     /// True when it reported.
-    pub(crate) fn al_codeunit_to_var_interface(
+    fn al_codeunit_to_var_interface(
         &mut self,
         sc: &Scope,
         object: usize,
@@ -524,17 +545,8 @@ impl<'a> Checker<'a> {
             return false;
         }
         // 3833:26: `Take(C)`, a bare call with one argument, of the enclosing codeunit's own procedure.
-        let list = arg.parent().filter(|l| l.kind() == SyntaxKind::ArgList);
-        let one_arg = list.as_ref().is_some_and(|l| l.children().count() == 1);
-        let bare_call = list
-            .and_then(|l| l.parent())
-            .and_then(|call| call.children().next())
-            .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef);
-        let site = object == sc.oi && super::in_codeunit_procedure_without_with(self.ws, sc, arg);
-        let Some(obj) = self
-            .resolve(sc, ObjKind::Codeunit, cu)
-            .filter(|_| one_arg && bare_call && site && is_local_var_ref(arg))
-        else {
+        let site = self.local_var_as_one_arg_of_own_bare_call(sc, object, arg);
+        let Some(obj) = self.resolve(sc, ObjKind::Codeunit, cu).filter(|_| site) else {
             return false;
         };
         let ofile = self.ws.objects[obj].file;
@@ -548,6 +560,31 @@ impl<'a> Checker<'a> {
         let _rests_on = al_builtins::assumptions::Assumption::CodeunitToVarInterface;
         let (c, n) = (&self.ws.objects[obj].name, &self.ws.objects[iface].name);
         let message = format!("Argument 1: cannot convert from 'Codeunit \"{c}\"' to 'var Interface \"{n}\"'");
+        self.diag(sc, arg, "AL0133", message);
+        true
+    }
+
+    /// AL0133 for a local one-dimensional array of Integer passed as the one argument of a bare call of the enclosing
+    /// codeunit's own procedure to its `var` parameter declared as a two-dimensional array of Integer (must-not-compile
+    /// 3962-array-param-rank-mismatch.al:1, 10 on corpus pull request 1881; a two-dimensional array of another shape is
+    /// accepted, collections/ArrayLenShapes.al). Other ranks, element types, by-value parameters and call sites are not
+    /// measured and compile as before. True when it reported.
+    fn al_array_param_rank(&mut self, sc: &Scope, object: usize, arg: &SyntaxNode, ty: &Ty, param: &Ty) -> bool {
+        let (Ty::Array(from, from_el), Ty::Array(to, to_el)) = (ty, param) else {
+            return false;
+        };
+        let ([n], [a, b]) = (from.as_slice(), to.as_slice()) else {
+            return false;
+        };
+        if **from_el != Ty::Integer || **to_el != Ty::Integer || self.ws.is_dependency(sc.oi) {
+            return false;
+        }
+        if !self.local_var_as_one_arg_of_own_bare_call(sc, object, arg) {
+            return false;
+        }
+        let _rests_on = al_builtins::assumptions::Assumption::ArrayLenRuntimeDimension;
+        let message =
+            format!("Argument 1: cannot convert from 'array[{n}] of Integer' to 'var array[{a}, {b}] of Integer'");
         self.diag(sc, arg, "AL0133", message);
         true
     }

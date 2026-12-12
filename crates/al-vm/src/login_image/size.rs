@@ -100,7 +100,7 @@ fn plain_heap(p: &Plain) -> usize {
 fn kind(n: &Node) -> Option<usize> {
     Some(match n {
         Node::Instance(_) => 0,
-        Node::Array(_) => 1,
+        Node::Array { .. } => 1,
         Node::List { .. } => 2,
         Node::Dictionary(_) => 3,
         Node::Record(_) => 4,
@@ -146,7 +146,7 @@ fn node_bytes(n: &Node) -> usize {
                         .map(|(_, s)| size_of::<(u8, String)>() + s.len())
                         .sum::<usize>()
             }
-            Node::Array(v) | Node::Row(v) => all(v),
+            Node::Array { items: v, .. } | Node::Row(v) => all(v),
             Node::List { items, .. } => all(items),
             Node::Dictionary(entries) => entries.iter().map(|(k, v)| frozen_bytes(k) + frozen_bytes(v)).sum(),
             Node::Record(r) => size_of::<super::record::RecordNode>() + r.heap_bytes(),

@@ -172,7 +172,8 @@ pub enum Value {
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
-    Array(Rc<RefCell<Vec<Value>>>),
+    /// An array: its cells and its shape (`array_cells`).
+    Array(Rc<RefCell<crate::array_cells::ArrayCells>>),
     Codeunit(Rc<RefCell<Instance>>),
     Library(crate::library_kind::LibraryKind, Rc<RefCell<LibraryValue>>),
     /// A record variable (ADR-010: a handle; `:=` copies fields, see the VM).
@@ -2407,7 +2408,7 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new((0..n).map(|_| Value::default_for(el)).collect())))
+                crate::array_cells::ArrayCells::shaped_value((0..n).map(|_| Value::default_for(el)).collect(), dims)
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,
@@ -2689,7 +2690,7 @@ mod identical_tests {
         assert!(d(vec![kv(1, 2)]).identical(&d(vec![kv(1, 2)])));
         assert!(!d(vec![kv(1, 2)]).identical(&d(vec![kv(1, 3)])));
         // A list nested in an array.
-        let a = |v: Vec<Value>| Value::Array(Rc::new(RefCell::new(v)));
+        let a = |v: Vec<Value>| Value::Array(Rc::new(RefCell::new(v.into())));
         assert!(a(vec![l(vec![Value::Byte(1)])]).identical(&a(vec![l(vec![Value::Byte(1)])])));
         assert!(!a(vec![l(vec![Value::Byte(1)])]).identical(&a(vec![l(vec![Value::Byte(2)])])));
     }

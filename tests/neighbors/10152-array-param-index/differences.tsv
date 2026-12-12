@@ -1,0 +1,8 @@
+# key	entry
+NAP Param Index::PassedOn_KeepsCallerShape	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param2D_Var_Caller4x3_Reads; a parameter passed on keeps the caller's array; main indexed by the declared shape)
+NAP Param Index::Value2D_Reshaped_ReadAndWrite	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param2D_Value_Caller2x6_Writes; main indexed by the declared shape)
+NAP Param Index::Var2D_Reshaped_Write	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param2D_Var_Caller2x6_Writes; main indexed by the declared shape)
+NAP Param Index::Var2D_Transposed_PastCallerBound	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param2D_Var_Caller4x3_Reads M[1,4]; main indexed by the declared shape)
+NAP Param Index::Var2D_Transposed_Read	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param2D_Var_Caller4x3_Reads M[4,1]; main indexed by the declared shape)
+NAP Param Index::Var3D_Reshaped_Read	ASSUMED array-param-caller-shape-index (corpus PR 1900, ArrayIdx_Param3D_Var_Caller4x3x2_Reads; main indexed by the declared shape)
+NAP Param Index::FourDimParam_CallerShape	ASSUMED array-param-caller-shape-index (the rule of ArrayIdx_Param2D_* and ArrayIdx_Param3D_* reads no rank; no cell measures four dimensions; main indexed by the declared shape)

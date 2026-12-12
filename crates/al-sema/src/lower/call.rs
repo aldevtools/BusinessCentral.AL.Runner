@@ -646,62 +646,9 @@ impl Lowerer<'_> {
                         ret_used: true,
                     });
                 }
-                match self.ty_of(arg) {
-                    Ty::Text(Some(n)) | Ty::Code(Some(n)) => Ok(ir::Expr::Const(ir::Const::Integer(n as i32))),
-                    Ty::Text(None) | Ty::Code(None) => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
-                    // A TextConst has the length 2048 (corpus:"LT VaT TextConst"/TextConst_MaxStrLen: Simple, Long, Empty and
-                    // MultiLang). A Label answers 2048 too (corpus:"LT TxC Label Attributes"/Label_MaxLength).
-                    Ty::Label => Ok(ir::Expr::Const(ir::Const::Integer(2048))),
-                    // A Guid, null or not, answers 2147483647 (corpus:"LT AJ Misc"/Guid_TextConcatenationAndMaxStrLen).
-                    Ty::Guid => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
-                    other => Err(format!("MaxStrLen of a value of type {other}")),
-                }
+                self.declared_max_len(arg)
             }
-            // ArrayLen reads the shape of its argument's type, which array values do not keep
-            // (corpus:"Test Array Stream Contracts" ArrayLen_*).
-            Some(Res::Builtin(id)) if id.starts_with("System.ArrayLen#") => {
-                let arg = args.first().ok_or("ArrayLen without an argument")?;
-                let Ty::Array(dims, _) = self.ty_of(arg) else {
-                    return Err("ArrayLen of something that is not an array variable".into());
-                };
-                // A one-dimensional array is measured when the call runs: a parameter holds the caller's array. The array a
-                // procedure returns has the length its declaration gives (al-runner issue 6658).
-                if dims.len() == 1 && args.len() == 1 && arg.kind() != SyntaxKind::CallExpr {
-                    return Ok(ir::Expr::Builtin {
-                        id: builtin_id(&id)?,
-                        receiver: None,
-                        args: vec![ir::Arg::Ref(self.place(arg)?)],
-                        ret_used: true,
-                    });
-                }
-                let dim = match args.get(1) {
-                    Some(d) => match self.expr(d)? {
-                        ir::Expr::Const(ir::Const::Integer(k)) => Some(k),
-                        _ => return Err("ArrayLen with a dimension that is not a constant".into()),
-                    },
-                    None if dims.len() == 1 => Some(1),
-                    // Without a dimension the total number of elements
-                    // (corpus:"Probe Streams Contracts"/ArrayLen_MultiDimensional_WithAndWithoutDimension).
-                    None => {
-                        let total: u32 = dims.iter().product();
-                        return Ok(ir::Expr::Const(ir::Const::Integer(total as i32)));
-                    }
-                };
-                match dim.and_then(|k| usize::try_from(k - 1).ok()).and_then(|k| dims.get(k)) {
-                    Some(n) => Ok(ir::Expr::Const(ir::Const::Integer(*n as i32))),
-                    // A dimension outside the array raises when the call runs (corpus:"LT SyT Arrays"/ArrayLen_Values
-                    // `dim 3 of 2d`, `dim 0`); the call carries the dimension and the number of dimensions.
-                    None => Ok(ir::Expr::Builtin {
-                        id: builtin_id(&id)?,
-                        receiver: None,
-                        args: vec![
-                            ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(dim.unwrap_or(0)))),
-                            ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(dims.len() as i32))),
-                        ],
-                        ret_used: true,
-                    }),
-                }
-            }
+            Some(Res::Builtin(id)) if id.starts_with("System.ArrayLen#") => self.array_len(&id, args),
             // Refused when it runs, so code that never reaches it still runs: Base Application's Item Picture page exports in an
             // action's trigger, which a test that only opens an Item Card never invokes. What the call writes is not pinned (the
             // corpus skips it: streams/media/P102Media.al line 5).
@@ -1190,6 +1137,20 @@ impl Lowerer<'_> {
             object as u32,
             0,
         )))))
+    }
+
+    /// `MaxStrLen` of a value that is not a `var` parameter: the declared length of its type.
+    fn declared_max_len(&self, arg: &SyntaxNode) -> L<ir::Expr> {
+        match self.ty_of(arg) {
+            Ty::Text(Some(n)) | Ty::Code(Some(n)) => Ok(ir::Expr::Const(ir::Const::Integer(n as i32))),
+            Ty::Text(None) | Ty::Code(None) => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
+            // A TextConst has the length 2048 (corpus:"LT VaT TextConst"/TextConst_MaxStrLen: Simple, Long, Empty and
+            // MultiLang). A Label answers 2048 too (corpus:"LT TxC Label Attributes"/Label_MaxLength).
+            Ty::Label => Ok(ir::Expr::Const(ir::Const::Integer(2048))),
+            // A Guid, null or not, answers 2147483647 (corpus:"LT AJ Misc"/Guid_TextConcatenationAndMaxStrLen).
+            Ty::Guid => Ok(ir::Expr::Const(ir::Const::Integer(i32::MAX))),
+            other => Err(format!("MaxStrLen of a value of type {other}")),
+        }
     }
 
     /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a

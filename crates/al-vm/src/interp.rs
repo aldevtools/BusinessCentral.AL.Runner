@@ -7,6 +7,9 @@ use crate::blob_transfer::{BlobMove, FieldKind, Holder};
 use crate::var_option::Store;
 use al_builtins::builtin_id::BuiltinId;
 
+/// A row of an array (`Engine::row_range`): its cells, first position, length and the dimensions it spans.
+type RowRange = (Cells, usize, usize, Vec<u32>);
+
 /// The start of the refusal of an index with fewer positions than the array has dimensions.
 const ROW_REFUSAL: &str = "a row of a ";
 
@@ -1667,9 +1670,11 @@ impl Session {
                     // A row of a two-dimensional array, as an argument.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
-                            Some((arr, start, len)) => Ok(Value::Array(Rc::new(RefCell::new(
+                            // The row keeps the shape of the dimensions it spans.
+                            Some((arr, start, len, dims)) => Ok(al_builtins::array_cells::ArrayCells::shaped_value(
                                 arr.borrow()[start..start + len].to_vec(),
-                            )))),
+                                &dims,
+                            )),
                             None => Err(Signal::unsupported(m)),
                         };
                     }
@@ -2205,7 +2210,8 @@ impl Session {
                     Ok(e) => e,
                     // The row a callee wrote through a `var` array parameter goes back into the row.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
-                        let (Some((arr, start, len)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v) else {
+                        let (Some((arr, start, len, _)), Value::Array(row)) = (self.row_range(base, idx, f)?, &v)
+                        else {
                             return Err(Signal::unsupported(m));
                         };
                         if row.borrow().len() != len {
@@ -2435,8 +2441,8 @@ impl Session {
         )
     }
 
-    /// The cells of row `idx` of the two-dimensional array behind `base`, as (cells, first position, length): `None` for an
-    /// array of another number of dimensions or an index that is not one position. A row passed as an argument is a copy for a
+    /// The cells of row `idx` of the two-dimensional array behind `base`, as a [`RowRange`]: `None` for an array of another
+    /// number of dimensions or an index that is not one position. A row passed as an argument is a copy for a
     /// value parameter, and for a `var` parameter it is written back into the row when the call returns (corpus
     /// corpus:"LT P128 Array Row"/P128_ArrayRow_ByValue, P128_ArrayRow_ByVar, P128_ArrayRow_TextRowByVar). What
     /// BC does with a row assigned or cleared is not pinned here.
@@ -2445,7 +2451,7 @@ impl Session {
         base: &ir::Place,
         idx: &[ir::Expr],
         f: &mut Frame,
-    ) -> Result<Option<(Cells, usize, usize)>, Signal> {
+    ) -> Result<Option<RowRange>, Signal> {
         let RtType::Array(dims, _) = self.place_type(base, f) else {
             return Ok(None);
         };
@@ -2473,7 +2479,29 @@ impl Session {
                 "a row of an array that has fewer cells than it declares (not pinned)".into(),
             ));
         }
-        Ok(Some((arr, start, len)))
+        Ok(Some((arr, start, len, dims[idx.len()..].to_vec())))
+    }
+
+    /// The shape a parameter of two or more dimensions indexes by when the caller passed an array of another shape with
+    /// the same number of dimensions and cells: the caller's, for reads and writes, `var` and by value (corpus PR 1900,
+    /// collections/ArrayParamIndex2D.al ArrayIdx_Param2D_Var_Caller4x3_Reads, _Caller2x6_Writes, ArrayParamIndex3D.al
+    /// ArrayIdx_Param3D_Value_Caller4x3x2_Reads: assumption `array-param-caller-shape-index`). `None` keeps the declared
+    /// shape: the same shape, a variable that is not a parameter, and every shape the probe does not measure.
+    fn caller_shape(&self, base: &ir::Place, declared: &[u32], arr: &Cells, f: &Frame) -> Option<Vec<u32>> {
+        let ir::Place::Local(i) = base else {
+            return None;
+        };
+        let parameter = *i < self.engine.program.objects[f.object].routines[f.routine].params;
+        if !parameter {
+            return None;
+        }
+        let cells = arr.borrow();
+        let own = cells.measured_caller_shape(declared)?;
+        if own == declared {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ArrayParamCallerShapeIndex);
+        Some(own.to_vec())
     }
 
     /// The array behind `base` and the flat position of `idx` (1-based, row-major).
@@ -2527,6 +2555,8 @@ impl Session {
             Value::Array(a) => a,
             other => return Err(Signal::unsupported(format!("indexing {}", other.describe()))),
         };
+        let caller = self.caller_shape(base, dims, &arr, f);
+        let dims = caller.as_deref().unwrap_or(dims);
         let mut flat = 0usize;
         for (d, e) in dims.iter().zip(idx) {
             let at = Self::index_value(e, f)?;

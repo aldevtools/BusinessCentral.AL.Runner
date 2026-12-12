@@ -10,6 +10,9 @@
 //! - `XmlDocument.ReadFrom` with an OutStream as its first argument: AL0133 (the assumption
 //!   `xmldocument-readfrom-outstream`, al-runner issue 9586): two arguments, a local OutStream and a local XmlDocument,
 //!   the result assigned. The forms with XmlReadOptions and other argument types compile as before.
+//! - `ArrayLen` with a Boolean variable, a Boolean literal or a text literal as its dimension: AL0133 (must-not-compile
+//!   3961-arraylen-dimension-boolean-and-text.al:1-3, 13-15 on corpus pull request 1881). A Text or Code variable as the
+//!   dimension is not measured and stays a lowering refusal (lower/array_len.rs).
 use super::fold_overflow::literal_text;
 use super::*;
 use al_builtins::assumptions::Assumption;
@@ -40,8 +43,33 @@ impl Checker<'_> {
                     self.al_xml_read_from_outstream(sc, node, &nodes, args)
                 }
             }
+            "System.ArrayLen#1" if args.len() == 2 => {
+                if let Some(nodes) = arg_nodes() {
+                    self.al_array_len_dimension(sc, &nodes[1], &args[1])
+                }
+            }
             _ => {}
         }
+    }
+
+    /// AL0133 for the dimension of `ArrayLen` in the shapes 3961 measures: a local Boolean variable, the literal `true` and the literal `'a'`; `false`, `''`, `'ab'` and the other
+    /// shapes are not measured and compile as on main.
+    fn al_array_len_dimension(&mut self, sc: &Scope, arg: &SyntaxNode, ty: &Ty) {
+        let from = match arg.kind() {
+            SyntaxKind::NameRef if *ty == Ty::Boolean && is_local_var_ref(arg) => "Boolean",
+            SyntaxKind::Literal if *ty == Ty::Boolean && super::literal_text(arg).as_deref() == Some("true") => {
+                "Boolean"
+            }
+            SyntaxKind::Literal if literal_text(arg, SyntaxKind::StringLit).as_deref() == Some("'a'") => "Text",
+            _ => return,
+        };
+        let _rests_on = Assumption::ArrayLenRuntimeDimension;
+        self.diag(
+            sc,
+            arg,
+            "AL0133",
+            format!("Argument 2: cannot convert from '{from}' to 'Integer'"),
+        );
     }
 
     /// AL0130 for the argument of `Clear` in the shapes 2628, 2640 and 2718 pin.

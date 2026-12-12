@@ -1,0 +1,8 @@
+# key	entry
+NAC Folds::RuntimeDim_OneDimParam_SmallerCaller	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_OneDimParam_SmallerArgument; main refuses)
+NAC Held::LocalAssignedFromReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_LocalDim_Integer; a variable answers its declared shape; main refuses)
+NAC Held::GlobalAssignedFromReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_GlobalDim; main refuses)
+NAC Held::ResultOfReshaped_RuntimeDim	ASSUMED arraylen-runtime-dimension (corpus PR 1881, ArrayLen_Result2D; main refuses)
+NAC Folds::ConstDim_FourDimParam_OtherShape	ASSUMED arraylen-runtime-dimension (the rule of corpus PR 1881 ArrayLen_Param2D_Var_Reshaped and ArrayLen_Param3D_Var_Reshaped reads no rank; no cell measures four dimensions; main folds the declared length)
+NAC Refusals::RuntimeDim_FourDimParam	ASSUMED arraylen-runtime-dimension,ran-after-refused-step (same rank-free rule, ArrayLen_Param3D_Var_SameShape; main refuses) and ran-after-refused-step (the cells after a refused step in a codeunit)
+NAC Refusals::RuntimeDim_FourDimLocal	ASSUMED arraylen-runtime-dimension,ran-after-refused-step (declared shape of a variable, ArrayLenRuntimeDim.al ArrayLen_LocalDim_Integer; no cell measures four dimensions; main refuses) and ran-after-refused-step (the cells after a refused step in a codeunit)

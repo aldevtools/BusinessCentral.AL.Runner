@@ -710,7 +710,7 @@ impl Session {
             f.locals[site.watch as usize] = Value::Null;
         }
         let items = Self::foreach_items(coll)?;
-        f.locals[site.items as usize] = Value::Array(std::rc::Rc::new(std::cell::RefCell::new(items)));
+        f.locals[site.items as usize] = Value::Array(std::rc::Rc::new(std::cell::RefCell::new(items.into())));
         f.locals[site.at as usize] = Value::Integer(0);
         if let Some(r) = site.cap_loop {
             f.locals[r as usize] = match self.cap_loop_enter() {
@@ -1552,7 +1552,7 @@ impl Session {
                                 ));
                             }
                             drop(values);
-                            let Some((arr, start, len)) = self.row_range(base, idx, f)? else {
+                            let Some((arr, start, len, _)) = self.row_range(base, idx, f)? else {
                                 return Err(Signal::Unsupported("Clear of a row of an array (not pinned)".into()));
                             };
                             if matches!(*el, al_builtins::value::RtType::Record(..)) {

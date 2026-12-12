@@ -17,7 +17,7 @@ use std::rc::Rc;
 /// A node's new handle.
 enum Made {
     Instance(Rc<RefCell<Instance>>),
-    Array(Rc<RefCell<Vec<Value>>>),
+    Array(Rc<RefCell<al_builtins::array_cells::ArrayCells>>),
     List(Rc<RefCell<ListVec>>),
     Dictionary(Rc<RefCell<Vec<(Value, Value)>>>),
     Record(Rc<RefCell<RecordState>>),
@@ -174,7 +174,7 @@ fn make_shells(m: &mut Maker<'_>, session: &mut Session) {
                 object: inst.object,
                 ..Default::default()
             }))),
-            Node::Array(_) => Some(Made::Array(Rc::default())),
+            Node::Array { .. } => Some(Made::Array(Rc::default())),
             Node::List { .. } => Some(Made::List(Rc::default())),
             Node::Dictionary(_) => Some(Made::Dictionary(Rc::default())),
             Node::Library(kind, _) => Some(Made::Library(kind.clone(), Rc::default())),
@@ -266,7 +266,13 @@ fn fill(m: &Maker<'_>) {
                 inst.single = n.single;
                 inst.unmeasured = None;
             }
-            (Node::Array(items), Made::Array(r)) => *r.borrow_mut() = m.values(items),
+            (Node::Array { items, dims }, Made::Array(r)) => {
+                let items = m.values(items);
+                *r.borrow_mut() = match dims {
+                    Some(dims) => al_builtins::array_cells::ArrayCells::shaped(items, dims),
+                    None => items.into(),
+                };
+            }
             (
                 Node::List {
                     items,

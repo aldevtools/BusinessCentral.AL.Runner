@@ -461,7 +461,7 @@ mod tests {
         let handles = vec![
             Value::List(std::rc::Rc::default()),
             Value::Dictionary(std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))),
-            Value::Array(std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))),
+            Value::Array(std::rc::Rc::new(std::cell::RefCell::new(Vec::new().into()))),
         ];
         for v in plain_samples().into_iter().chain(handles) {
             assert_eq!(encode(&v, &mut Vec::new()), v.is_plain(), "{v:?}");

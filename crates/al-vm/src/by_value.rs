@@ -79,7 +79,7 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<al_builtins::array_cells::ArrayCells>>) -> Value {
         let items: Vec<Value> = a
             .borrow()
             .iter()
@@ -94,6 +94,6 @@ impl Session {
                 other => other.clone(),
             })
             .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
+        Value::Array(Rc::new(RefCell::new(a.borrow().with_items(items))))
     }
 }

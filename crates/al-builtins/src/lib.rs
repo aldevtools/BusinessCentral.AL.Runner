@@ -37,6 +37,7 @@ pub mod wsac;
 pub mod xml;
 pub mod xmlport;
 
+pub mod array_cells;
 pub mod assumptions;
 mod autoformat11;
 mod blob_compare;

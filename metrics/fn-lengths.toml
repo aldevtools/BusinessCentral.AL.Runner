@@ -13,7 +13,7 @@
 "crates/al-sema/src/check/mod.rs::check_inner" = 257
 "crates/al-sema/src/lower/assemble.rs::build_shared" = 557
 "crates/al-sema/src/lower/assemble.rs::lower_core" = 513
-"crates/al-sema/src/lower/call.rs::call" = 615
+"crates/al-sema/src/lower/call.rs::call" = 576
 "crates/al-sema/src/lower/expr.rs::expr_raw" = 397
 "crates/al-sema/src/lower/pages.rs::page" = 472
 "crates/al-sema/src/lower/shared.rs::lower_object" = 449

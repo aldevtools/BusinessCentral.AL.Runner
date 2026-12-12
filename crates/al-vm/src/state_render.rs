@@ -187,7 +187,7 @@ impl<'a> Render<'a> {
 
     /// An array: `array of <n> elements [...]`, element by element ([`Render::runs`]; on a real app an instance a login
     /// leaves holds one).
-    fn array(&mut self, a: &Rc<RefCell<Vec<Value>>>, depth: u8) -> Out {
+    fn array(&mut self, a: &Rc<RefCell<al_builtins::array_cells::ArrayCells>>, depth: u8) -> Out {
         let Ok(a) = a.try_borrow() else {
             return Err("array (in use)".into());
         };

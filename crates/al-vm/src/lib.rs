@@ -1859,7 +1859,7 @@ impl Session {
                         // corpus:"LT Rec Temp Array Elements"/P174_NonTempArray_SharesDatabaseTable, P174_Array_ThirdElement_SharesToo.
                     }
                 }
-                Value::Array(Rc::new(RefCell::new(cells)))
+                al_builtins::array_cells::ArrayCells::shaped_value(cells, dims)
             }
             other => Value::default_for(other),
         }
@@ -2843,7 +2843,7 @@ impl Session {
 pub(crate) type AdhocTables = std::collections::HashMap<(u32, Vec<usize>), Arc<al_data::TableDef>>;
 
 /// The shared storage of an array value.
-type Cells = Rc<RefCell<Vec<Value>>>;
+type Cells = Rc<RefCell<al_builtins::array_cells::ArrayCells>>;
 
 /// The executable form a routine runs in (`Session::form`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

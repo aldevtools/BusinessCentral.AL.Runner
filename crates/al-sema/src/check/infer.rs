@@ -1768,7 +1768,7 @@ impl<'a> Checker<'a> {
                                 .map(|p| p.params.iter().map(|q| (q.ty.clone(), q.by_var)).collect());
                             if let Some(params) = params.filter(|p| p.len() == args.len()) {
                                 for (i, ((a, t), (p, by_var))) in args.iter().zip(&arg_tys).zip(&params).enumerate() {
-                                    if !(*by_var && self.al_codeunit_to_var_interface(sc, object, a, t, p)) {
+                                    if !(*by_var && self.al_var_argument(sc, object, a, t, p)) {
                                         self.conv_argument(sc, i, a, t, p, *by_var);
                                     }
                                 }

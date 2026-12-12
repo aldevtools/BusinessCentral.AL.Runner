@@ -611,6 +611,174 @@ fn clear_of_a_with_events_timer_unassigns_only_a_timer() {
     }
 }
 
+/// The lowest Integer as the dimension raises the out-of-range error like any other dimension outside the array; it does
+/// not overflow when the native subtracts 1 (debug builds panicked).
+#[test]
+fn array_len_with_the_lowest_integer_dimension_raises_out_of_range() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![Value::Integer(i32::MIN), Value::Integer(3), Value::Integer(4)],
+    );
+    let Err(Signal::Error(e)) = r else { panic!("{r:?}") };
+    assert!(
+        e.message
+            .contains("The current value is: -2147483648. The permitted range is: from 1 to 2."),
+        "{}",
+        e.message
+    );
+}
+
+/// A Decimal dimension that holds a whole number picks that dimension; one with a fraction raises ConversionCast with the
+/// Decimal18 text, no rounding (collections/ArrayLenShapes.al ArrayLen_DimType_Decimal `v2`, `v2.5`, `v-0.5` on corpus PR
+/// 1881); a BigInteger beyond Integer raises with the Int64 text (ArrayLen_DimType_BigInteger).
+#[test]
+fn array_len_takes_a_whole_decimal_dimension_and_raises_for_a_fraction_or_a_far_biginteger() {
+    let lens = |d: Value| vec![d, Value::Integer(3), Value::Integer(4)];
+    let Ok(Value::Integer(4)) = call("System.ArrayLen#1", lens(Value::Decimal(2.into()))) else {
+        panic!("a whole Decimal 2 picks dimension 2")
+    };
+    for (d, shown) in [
+        (
+            Value::Decimal(rust_decimal::Decimal::new(25, 1)),
+            "Microsoft.Dynamics.Nav.Runtime.Decimal18 value 2.5",
+        ),
+        (
+            Value::Decimal(rust_decimal::Decimal::new(-5, 1)),
+            "Microsoft.Dynamics.Nav.Runtime.Decimal18 value -0.5",
+        ),
+        (Value::BigInteger(4_294_967_298), "System.Int64 value 4294967298"),
+    ] {
+        let r = call("System.ArrayLen#1", lens(d));
+        let Err(Signal::Error(e)) = r else { panic!("{r:?}") };
+        assert_eq!(
+            e.message,
+            format!("Overflow under conversion of {shown} to System.Int32.")
+        );
+    }
+}
+
+/// The arguments of `ArrayLen` of a parameter declared `array[3, 4]`: whether the dimension is a constant, the dimension, the
+/// array it holds and the declared lengths.
+fn parameter_call(constant: bool, dim: i32, held: Value) -> Result<Value, Signal> {
+    call(
+        "System.ArrayLen#1",
+        vec![
+            Value::Boolean(constant),
+            Value::Integer(dim),
+            held,
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
+    )
+}
+
+/// A parameter that holds an array of the same number of dimensions and cells answers the array's own shape, for a constant
+/// dimension and for another (ArrayLenShapes.al ArrayLen_Param2D_Var_Transposed `const d1`: a parameter `array[3, 4]` holding
+/// an `array[4, 3]` gives 4).
+#[test]
+fn array_len_of_a_parameter_answers_the_shape_of_the_array_it_holds() {
+    for constant in [true, false] {
+        let r = parameter_call(constant, 1, array_of_shape(&[4, 3]));
+        assert!(matches!(r, Ok(Value::Integer(4))), "{r:?}");
+    }
+}
+
+/// A parameter that holds an array of another number of dimensions, of another number of cells, or whose elements no longer
+/// fill its shape has no measured answer: a constant dimension folds the declared length as main does, and another
+/// dimension is refused as main refuses it (al-runner issue 10152 round 1 of the review).
+#[test]
+fn array_len_of_a_parameter_keeps_main_for_a_shape_that_is_not_measured() {
+    let mut unfilled = array_of_shape(&[4, 3]);
+    if let Value::Array(a) = &mut unfilled {
+        a.borrow_mut().pop();
+    }
+    for held in [
+        array_of_shape(&[12]),
+        array_of_shape(&[2, 3]),
+        array_of_shape(&[4, 4]),
+        unfilled,
+    ] {
+        let folded = parameter_call(true, 1, held.clone());
+        assert!(matches!(folded, Ok(Value::Integer(3))), "{folded:?}");
+        let refused = parameter_call(false, 1, held);
+        assert!(matches!(refused, Err(Signal::Unsupported(_))), "{refused:?}");
+    }
+}
+
+/// The caller's shape answers for every rank from two: the rule reads no rank (the cells of 2 and 3 dimensions follow it
+/// alike; no cell measures four, owner rule no-count-caps), for a constant dimension and for another one.
+#[test]
+fn array_len_of_a_parameter_answers_the_caller_shape_for_any_rank() {
+    let declared = [2, 3, 2, 2];
+    let call_four = |constant: bool, dim: i32| {
+        call(
+            "System.ArrayLen#1",
+            std::iter::once(Value::Boolean(constant))
+                .chain([Value::Integer(dim), array_of_shape(&[3, 2, 2, 2])])
+                .chain(declared.iter().map(|n| Value::Integer(*n)))
+                .collect(),
+        )
+    };
+    for constant in [true, false] {
+        let r = call_four(constant, 1);
+        assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+    }
+}
+
+/// A one-dimensional parameter holds the caller's length for a dimension that is not a constant (ArrayLenShapes.al
+/// ArrayLen_OneDimParam_SmallerArgument); a constant dimension folds the declared length, as on main.
+#[test]
+fn array_len_of_a_one_dimensional_parameter_answers_the_caller_length_for_a_runtime_dimension() {
+    let call_one = |constant: bool, held: Value| {
+        call(
+            "System.ArrayLen#1",
+            vec![Value::Boolean(constant), Value::Integer(1), held, Value::Integer(3)],
+        )
+    };
+    for len in [2, 5] {
+        let r = call_one(false, array_of_shape(&[len]));
+        assert!(matches!(r, Ok(Value::Integer(n)) if n == len as i32), "{r:?}");
+        let r = call_one(true, array_of_shape(&[len]));
+        assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+    }
+}
+
+/// A procedure result: the array it returned is evaluated, and the declared shape answers (ArrayLenShapes.al ArrayLen_Result2D).
+#[test]
+fn array_len_of_a_procedure_result_answers_the_declared_shape() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![
+            Value::Integer(1),
+            array_of_shape(&[4, 3]),
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
+    );
+    assert!(matches!(r, Ok(Value::Integer(3))), "{r:?}");
+}
+
+/// A whole Decimal outside the Integer range as the dimension is not measured: refused.
+#[test]
+fn array_len_refuses_a_whole_decimal_dimension_beyond_integer() {
+    let r = call(
+        "System.ArrayLen#1",
+        vec![
+            Value::Decimal(3_000_000_000_i64.into()),
+            Value::Integer(3),
+            Value::Integer(4),
+        ],
+    );
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+}
+
+fn array_of_shape(dims: &[u32]) -> Value {
+    Value::default_for(&crate::value::RtType::Array(
+        dims.to_vec(),
+        Box::new(crate::value::RtType::Integer),
+    ))
+}
+
 /// The translated Label cut (`registry::label_within_max_length`), as UTF-16 units: a text longer than MaxLength units reads
 /// its first MaxLength units (corpus PR 1880 LabelMaxLengthShapesDa.al:281-307, corpus PR 1896 at 425afaf5
 /// LabelMaxLengthGeneralDa.al:759-789); a text within MaxLength stays whole.
