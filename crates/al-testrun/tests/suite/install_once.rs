@@ -245,15 +245,22 @@ fn install_code_that_registers_a_table_connection_runs_per_codeunit() {
     keeps_install_per_codeunit(&src, "", "conn=Yes", "crm_stores");
 }
 
+/// Install code whose try function failed leaves the last error AL code reads; each codeunit's session starts with it, as
+/// when the install code ran there, and the install code runs once.
 #[test]
-fn install_code_whose_try_function_failed_runs_per_codeunit() {
+fn install_code_whose_try_function_failed_runs_once_per_run() {
     let src = app(
         "Try: Codeunit \"Io Try\";",
         "if Try.Fails() then;",
         "Saw := GetLastErrorText();",
         "StrSubstNo('last=[%1]', Saw)",
     );
-    keeps_install_per_codeunit(&src, "", "last=[install-try-error]", "error_raised_in");
+    let rt = run_with(&src, "", &RunOptions::default());
+    let got = failures(&rt);
+    let want = "last=[install-try-error]".to_string();
+    assert_eq!(got, vec![(60510, want.clone()), (60511, want)], "{got:?}");
+    assert_eq!(install_line(&rt), None, "the install code ran once");
+    assert_eq!(rt.phases.install_runs, 1);
 }
 
 /// Install code the runner refuses (a language id it cannot run) or that fails with an AL error leaves only the
@@ -280,15 +287,25 @@ fn an_install_routine_that_failed_with_an_error_still_shares_the_install_run() {
     shares_install_run("Error('stop');");
 }
 
-/// The neighbor: a refused routine that follows a caught error of install code. The error is the last error AL code
-/// reads, so what it left of it still keeps the install code per codeunit.
+/// The neighbor: a refused routine that follows a caught error of install code. The caught error is the last error AL
+/// code reads, and it is carried to each codeunit's session (`InstallLeft::last_error`); the refusal does not replace it.
 #[test]
-fn a_refused_install_routine_after_a_caught_error_still_runs_per_codeunit() {
-    let src = app("Try: Codeunit \"Io Try\";", "if Try.Fails() then; GlobalLanguage(-5);", "", "'x'");
+fn a_refused_install_routine_after_a_caught_error_carries_the_caught_error() {
+    let src = app(
+        "Try: Codeunit \"Io Try\";",
+        "if Try.Fails() then; GlobalLanguage(-5);",
+        "Saw := GetLastErrorText();",
+        "StrSubstNo('last=[%1]', Saw)",
+    );
     let rt = run_with(&src, "", &RunOptions::default());
-    assert_eq!(rt.phases.install_runs, 2);
-    let line = install_line(&rt).unwrap_or_default();
-    assert!(line.contains("it left `error_raised_in` not as a new session holds it"), "{line}");
+    let got = failures(&rt);
+    let own: Vec<(u32, &str)> = got.iter().map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default())).collect();
+    assert_eq!(
+        own,
+        vec![(60510, "last=[install-try-error]"), (60511, "last=[install-try-error]")],
+        "{got:?}"
+    );
+    assert_eq!(rt.phases.install_runs, 1, "{got:?}");
 }
 
 #[test]
