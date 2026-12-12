@@ -1460,4 +1460,31 @@ codeunit 69241 "N6924 Tests"
         F := RecRef.Field(2);
         F.SetFilter('%1|%2', L1, L2);
     end;
+
+    // Refused, not measured: a padded Text next to a padded Label (Rec_P4_Txt_LblB11 measures a plain Text).
+    [Test]
+    procedure RecSetFilter_Or_PaddedTextAndPaddedLabel()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        X: Text;
+    begin
+        Seed(R);
+        X := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ';
+        R.SetFilter("Agent UID", '%1|%2', X, L);
+    end;
+
+    [Test]
+    procedure FrSetFilter_Or_PaddedTextAndPaddedLabel()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        X: Text;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ';
+        F.SetFilter('%1|%2', X, L);
+    end;
 }

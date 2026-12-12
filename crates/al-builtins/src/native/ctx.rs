@@ -298,6 +298,10 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetFilter(Field, '%1|%2', X, L)` with `X` a Text and `L` a Label (lowering picks `Record.SetFilterTextLabel#1`): the same.
+    fn record_setfilter_text_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.
     fn record_setfilter_fieldref_value(
         &mut self,

@@ -41,6 +41,8 @@ pub(crate) enum Written {
     VariantFieldRefValue,
     /// One value, a Label, or a pair `label_pair` names (`FieldRef.SetFilter` and `Record.SetFilter` only).
     Label,
+    /// Two values, a Text then a Label (`FieldRef.SetFilter` and `Record.SetFilter`, GuidSetFilterShapeCells.al Rec_P4_Txt_LblB11).
+    TextLabel,
     /// One value, a Text, Code or Label (`Record.SetRange`), a Text or Code (`Record.SetFilter`).
     Text,
 }
@@ -59,6 +61,7 @@ pub(crate) fn catalog_id(id: &str) -> (&str, Option<Written>) {
         ids::FIELDREF_SETRANGEMIXED_1 => Some(Written::Mixed),
         ids::FIELDREF_SETRANGEFIELDREFVALUE_1 | ids::FIELDREF_SETFILTERFIELDREFVALUE_1 => Some(Written::FieldRefValue),
         ids::FIELDREF_SETFILTERLABEL_1 => Some(Written::Label),
+        ids::FIELDREF_SETFILTERTEXTLABEL_1 => Some(Written::TextLabel),
         _ => None,
     };
     (b.written_base().name(), written)
@@ -406,6 +409,9 @@ const REC_SETFILTER_OR_XX: CallKey = key(Call::RecordSetFilter, Written::Typed, 
 /// `Record.SetFilter(Field, '%1|%2', X1, X2)` and `FieldRef.SetFilter('%1|%2', X1, X2)` with a Label among the two.
 const REC_SETFILTER_OR_L: CallKey = key(Call::RecordSetFilter, Written::Label, 2, Filter::Or);
 const FR_SETFILTER_OR_L: CallKey = key(Call::FieldRefSetFilterOther, Written::Label, 2, Filter::Or);
+/// The same with a Text, then a Label.
+const REC_SETFILTER_OR_TL: CallKey = key(Call::RecordSetFilter, Written::TextLabel, 2, Filter::Or);
+const FR_SETFILTER_OR_TL: CallKey = key(Call::FieldRefSetFilterOther, Written::TextLabel, 2, Filter::Or);
 
 /// The calls of corpus PRs 1977 and 1985 (GuidSetFilterTextCells.al, codeunits 94002 and 94003): a typed Text or Code into a
 /// Guid field, and one Label (GuidSetFilterShapeCells.al S4: a padded Label in `%1` and `<>%1`, Record and FieldRef).
@@ -421,6 +427,8 @@ const PR1977_CALLS: &[CallKey] = &[
     FR_SETFILTER_NE_L,
     REC_SETFILTER_OR_L,
     FR_SETFILTER_OR_L,
+    REC_SETFILTER_OR_TL,
+    FR_SETFILTER_OR_TL,
 ];
 
 /// Whether the call `at` on a record in `state` is a shape the cells of `pair` measure, on a field of type `field`.
@@ -874,7 +882,7 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
         _ if guid_text_row(at).is_some() && !matches!(guid_text_cell(s), Cell::Unmeasured) => guid_text_cell(s),
         (
             Call::RecordSetFilter | Call::FieldRefSetFilterOther,
-            Some(Written::Typed | Written::Text | Written::Label),
+            Some(Written::Typed | Written::Text | Written::Label | Written::TextLabel),
         )
         | (Call::FieldRefSetFilter, Some(Written::Label)) => guid_setfilter_cell(s, at),
         (Call::FieldRefSetRange, Some(Written::Typed)) if !s.is_empty() => Cell::Main(ENTRY),
@@ -979,8 +987,8 @@ enum PairValue {
 /// P1 to P3). Three or more values, every other value type and every other text are not measured.
 fn guid_pair(values: &[Value], written: Option<Written>) -> GuidPair {
     let [a, b] = values else { return GuidPair::No };
-    if written == Some(Written::Label) {
-        return if label_pair(a, b) {
+    if matches!(written, Some(Written::Label | Written::TextLabel)) {
+        return if label_pair(a, b, written == Some(Written::TextLabel)) {
             GuidPair::Accepted
         } else {
             GuidPair::No
@@ -996,9 +1004,10 @@ fn guid_pair(values: &[Value], written: Option<Written>) -> GuidPair {
 
 /// The pairs with a Label that GuidSetFilterShapeCells.al P4 measures (Rec_P4_*, Fr_P4_*), by the class of each value: a Label
 /// that holds the Guid with one blank at either end (LblB11) or two (LblB22), a Guid (GuidVar) and a plain Guid text (Txt).
-/// Two LblB11, two LblB22, GuidVar then LblB11, LblB11 then GuidVar, and Txt then LblB11. A Label of another text is not
-/// measured, nor is the text `XY` (the other pair kinds measure it).
-fn label_pair(a: &Value, b: &Value) -> bool {
+/// `text_label` says the call is a Text then a Label (`Written::TextLabel`), else two Labels or a Guid and a Label. Two Labels:
+/// LblB11 twice, LblB22 twice; a Guid and a Label either way round: GuidVar and LblB11; a Text then a Label: Txt and LblB11. A
+/// Label of another text is not measured, nor is the text `XY`, nor a padded Text next to a Label.
+fn label_pair(a: &Value, b: &Value, text_label: bool) -> bool {
     let padded = |v: &Value, blanks: usize| match v {
         Value::Text(s) | Value::Code(s) => {
             let inner = s.trim_matches(' ');
@@ -1009,11 +1018,13 @@ fn label_pair(a: &Value, b: &Value) -> bool {
     };
     let guid = |v: &Value| matches!(v, Value::Guid(_));
     let plain = |v: &Value| matches!(v, Value::Text(s) | Value::Code(s) if pair_guid_text(s));
+    if text_label {
+        return plain(a) && padded(b, 1);
+    }
     (padded(a, 1) && padded(b, 1))
         || (padded(a, 2) && padded(b, 2))
         || (guid(a) && padded(b, 1))
         || (padded(a, 1) && guid(b))
-        || (plain(a) && padded(b, 1))
 }
 
 /// The kind of a value of a pair; `None` for what no cell measures.
