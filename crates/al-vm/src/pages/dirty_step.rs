@@ -65,6 +65,7 @@ impl Session {
         if filter_linked && edited && self.has_source(st) {
             self.save_row(st)?;
         }
+        self.save_delayed_card_before_action(st, idx)?;
         self.save_before_run_object(st, idx)
     }
 

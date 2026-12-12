@@ -897,7 +897,6 @@ impl Session {
             self.reset_table_globals(&rec);
             self.save_row(st)?;
         }
-        self.save_delayed_card_before_action(st, idx)?;
         let draft_before = (plain_draft && st.borrow().draft).then(|| self.page_rec(st).borrow().fields.clone());
         st.borrow_mut().refresh.cancel();
         // An edit the client sends before the action (a control SetValue left the page dirty) is
