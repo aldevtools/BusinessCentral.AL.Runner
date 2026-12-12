@@ -226,6 +226,8 @@ mod filter_eq_text;
 mod filter_link_numbers;
 mod filter_option_ne;
 mod first_last_stays;
+mod first_stay_cells;
+mod host_moves_quiet_parts;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
