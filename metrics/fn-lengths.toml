@@ -30,7 +30,7 @@
 "crates/al-vm/src/pages/actions.rs::action_invoke_body" = 438
 "crates/al-vm/src/pages/controls.rs::control_set_value_now" = 734
 "crates/al-vm/src/pages/controls.rs::test_control_op" = 420
-"crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 291
+"crates/al-vm/src/pages/open/page_open.rs::open_page_as_inner" = 290
 "crates/al-vm/src/pages/pageops.rs::test_page_op_inner" = 522
 "crates/al-vm/src/recmeta.rs::record_meta_op" = 391
 "crates/al-vm/src/records/op_inner.rs::record_op_inner" = 1721

@@ -6,7 +6,8 @@
 //! (one block, or the whole view on the scenario corpus:"PNL Last On Long List" pins,
 //! `last_reads_long_view_pinned`), the read `New` makes on a long list, and the open of a collapsed
 //! tree over a temporary source longer than a window. Entry points: `last_past_the_window`,
-//! `read_block_past_the_window`, `tree_open_reads_on`.
+//! `read_block_past_the_window`, `read_on_from_the_last_row_held` (also the read on of `open_read_on.rs`),
+//! `tree_open_reads_on`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
 use super::*;
@@ -57,14 +58,51 @@ impl Session {
     /// `last_reads_long_view_pinned` and `tree_open_reads_on_pinned`) the reads go on to the end of the view in one go; a view
     /// that then gives more rows than that is not the pinned one and is refused (a safety net, the predicates counted the rows).
     pub(super) fn read_block_past_the_window(&mut self, st: &St, pinned_rows: Option<usize>) -> Result<(), Signal> {
+        let most = pinned_rows.map_or(Self::WINDOW, |n| n + 1);
+        let (new_rows, ended) = self.read_on_from_the_last_row_held(st, Some(most))?;
+        match pinned_rows {
+            None if new_rows == Self::WINDOW => {
+                return unsupported(
+                    "a list with a second full block of rows past the window (the reads are not pinned)",
+                );
+            }
+            Some(n) if new_rows > n => {
+                return unsupported("a long view that grew while the client read it to its end (not pinned)");
+            }
+            _ => {}
+        }
+        debug_assert!(ended);
+        if new_rows == 0 {
+            return unsupported("a list of exactly one window (the reads past it are not pinned)");
+        }
+        Ok(())
+    }
+
+    /// The client reads the last row it holds again, then the rows after it, each pushed to the window, until the view ends or it
+    /// has read `most` new rows (`None`: to the end of the view). Rec is left on the last row read. The new rows read, and whether
+    /// the view ended (then the window holds the whole view from where it starts: `window_eof`, `window_whole`, and an open that
+    /// read one block on has read to the end, `OpenReadOn::ToTheEnd`).
+    pub(super) fn read_on_from_the_last_row_held(
+        &mut self,
+        st: &St,
+        most: Option<usize>,
+    ) -> Result<(usize, bool), Signal> {
         let rec = self.page_rec(st);
-        let last = st.borrow().window[Self::WINDOW - 1].stored.clone();
+        let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return unsupported("a read on past the window of a list that holds no row (not pinned)");
+        };
         rec.borrow_mut().fields = last.into();
         self.populate_current(st)?;
         let mut new_rows = 0;
-        loop {
+        while most.is_none_or(|m| new_rows < m) {
             if !self.nav_next(st, 1)? {
-                break;
+                let mut s = st.borrow_mut();
+                s.window_eof = true;
+                s.window_whole = true;
+                if s.open_read_on == super::state::OpenReadOn::OneBlock {
+                    s.open_read_on = super::state::OpenReadOn::ToTheEnd;
+                }
+                return Ok((new_rows, true));
             }
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
@@ -74,24 +112,8 @@ impl Session {
                 .window
                 .push(crate::pages::WindowRow { key, stored, shown });
             new_rows += 1;
-            match pinned_rows {
-                None if new_rows == Self::WINDOW => {
-                    return unsupported(
-                        "a list with a second full block of rows past the window (the reads are not pinned)",
-                    );
-                }
-                Some(n) if new_rows > n => {
-                    return unsupported("a long view that grew while the client read it to its end (not pinned)");
-                }
-                _ => {}
-            }
         }
-        st.borrow_mut().window_eof = true;
-        st.borrow_mut().window_whole = true;
-        if new_rows == 0 {
-            return unsupported("a list of exactly one window (the reads past it are not pinned)");
-        }
-        Ok(())
+        Ok((new_rows, false))
     }
 
     /// `Last` past a full window reads the last row it holds again, then every row after it in one go (corpus

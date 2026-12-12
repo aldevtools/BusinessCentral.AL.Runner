@@ -113,6 +113,18 @@ fn page_instance(handle: &PageHandle, f: &mut dyn FnMut(&Rc<RefCell<Instance>>))
     }
 }
 
+/// How the open of a list whose repeater has a control with an Editable expression read past the window (`open_read_on.rs`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum OpenReadOn {
+    /// It did not (another page, or a view that ends inside the window).
+    #[default]
+    No,
+    /// It read to the end of the view: the client holds every row.
+    ToTheEnd,
+    /// It read one block of 20 rows and stopped before the end of the view, until `Last` reads the rest.
+    OneBlock,
+}
+
 /// How a page was opened by the test client.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageMode {
@@ -490,6 +502,12 @@ pub struct PageState {
     pub window_eof: bool,
     /// The window holds every row of the view, read by `Last` past a full window (see `last_past_the_window`).
     pub window_whole: bool,
+    /// How the open read past the window, as a list whose repeater has a control with an Editable expression does
+    /// (`open_read_on.rs`).
+    pub open_read_on: OpenReadOn,
+    /// `TestPage.Filter` is reading the new view (`filter_changed`): it reads as the open does, the read on of
+    /// `open_read_on.rs` included.
+    pub filter_read: bool,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes
@@ -993,6 +1011,9 @@ pub struct PageState {
     /// Per row of a repeater (its key): the page variables the Editable and Enabled expressions of its controls read, as the
     /// row's OnAfterGetRecord left them: (global slot, value) (writer RT's corpus:"LT RT Ed Tests").
     pub row_prop_vars: RowKeyed<RowVars>,
+    /// The row whose `row_prop_vars` its OnAfterGetCurrRecord noted last, while no OnAfterGetRecord ran with that row since: the
+    /// values as OnAfterGetRecord and then OnAfterGetCurrRecord left them (`format.rs` `row_prop_bool`).
+    pub agcr_prop_row: Option<Vec<Value>>,
     /// The row OnAfterGetRecord ran with last (its fields after the trigger): the next OnAfterGetRecord sees it as xRec;
     /// `None` before the first fetch, when xRec is a blank row (corpus:"LT QI SP Tests"/QI_HostSaveRecord_ChangedValue `L.AGR(D1/10000|d1 l1 x=/0)`).
     pub agr_xrec: Option<Vec<Value>>,
@@ -1250,6 +1271,15 @@ impl PageState {
         self.empty_list_row_behind = behind;
         self.empty_list_rec_left = rec_left;
         self.empty_list_action_pinned = action_pinned;
+    }
+
+    /// Forgets how the rows the client holds were read, before a new read of them: from the first row of the view, to its end,
+    /// the whole view, past the window at the open (`open_read_on.rs`).
+    pub(crate) fn forget_window_reads(&mut self) {
+        self.window_from_start = false;
+        self.window_eof = false;
+        self.window_whole = false;
+        self.open_read_on = OpenReadOn::No;
     }
 
     /// The page is one the test's own `TestPage.OpenEdit` opened, at the top level: not a page AL code ran that the test

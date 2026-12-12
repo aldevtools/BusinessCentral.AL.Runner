@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::state::OpenReadOn;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -447,9 +448,7 @@ impl Session {
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
-        st.borrow_mut().window_from_start = false;
-        st.borrow_mut().window_eof = false;
-        st.borrow_mut().window_whole = false;
+        st.borrow_mut().forget_window_reads();
         st.borrow_mut().view_read_to_end = false;
         st.borrow_mut().window_top_unread = false;
         st.borrow_mut().moved_rec_open_partial = None;
@@ -724,6 +723,8 @@ impl Session {
         if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
+        // A list whose repeater has a control with an Editable expression reads on past the window (`open_read_on.rs`).
+        self.open_reads_on_flat(st)?;
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
@@ -1554,7 +1555,15 @@ impl Session {
         let whole_find_view = st.borrow().view_read_to_end
             && st.borrow().window_whole
             && self.filtered_find_list_without_row_triggers(st);
-        if how == PageMethod::Last && st.borrow().window.len() == Self::WINDOW && !whole_find_view {
+        if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
+            // Last after an open that read one block past the window reads on to the end first (`open_read_on.rs`).
+            if self.leaves_a_later_block_to_main(st)? {
+                return Ok(None);
+            }
+            if let Some(moved) = self.last_after_one_block_read_on(st)? {
+                return Ok(Some(moved));
+            }
+        } else if how == PageMethod::Last && self.last_reads_past_the_rows_held(st, whole_find_view) {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
@@ -1647,6 +1656,13 @@ impl Session {
             PageMethod::Previous if at > 0 => at - 1,
             _ => return Ok(None),
         };
+        if how == PageMethod::Next && target + 1 == window.len() {
+            // Next onto the last row held after an open that read one block reads the next block first (`open_read_on.rs`).
+            if self.leaves_a_later_block_to_main(st)? {
+                return Ok(None);
+            }
+            self.next_onto_the_last_row_held(st)?;
+        }
         let line_ran = how == PageMethod::Last && !find_page && st.borrow().new_line && st.borrow().host.is_none();
         // Only a list that offers the blank line: a view-mode list goes straight to the last row (misc/lt-probes-needed-6/
         // corpus:"LT PnF Find List Moves"/FindList_PlainDescending `plain3_last` = `R1;R1;C`).
@@ -1925,26 +1941,9 @@ impl Session {
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
             // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
-            let rec = self.page_rec(st);
-            let last = st.borrow().window[idx].stored.clone();
-            rec.borrow_mut().fields = last.into();
-            self.populate_current(st)?;
-            let mut new_rows = 0;
-            while new_rows < Self::WINDOW && self.nav_next(st, 1)? {
-                let key = self.row_key(&rec)?;
-                let stored = rec.borrow().fields.to_vec();
-                self.populate_current(st)?;
-                let shown = rec.borrow().fields.to_vec();
-                st.borrow_mut()
-                    .window
-                    .push(crate::pages::WindowRow { key, stored, shown });
-                new_rows += 1;
-            }
-            if new_rows < Self::WINDOW {
-                let mut s = st.borrow_mut();
-                s.window_eof = true;
-                s.window_whole = true;
-            }
+            // After an open that read one block on, a block that ends the view leaves Last a move over the rows held (corpus PR
+            // 2180 Flat60_GoToKeyBack `gotokey61` `...;RC20;RC20;RC20;CC20;RO12;RO12;CO12;`, `last` `RC20;RC20;CC20;`).
+            self.read_on_from_the_last_row_held(st, Some(Self::WINDOW))?;
         }
         // In a key other than the primary key each step of the scan reads its row once more, as Next does: pinned for a view the
         // client holds whole (corpus:"LT RM Init Key Tests"/RM_List_OpenEdit `goto log` =
