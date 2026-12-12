@@ -2,6 +2,7 @@
 //! the same triggers in the same order with it true and false
 //! (corpus:"LT Y13 SP Tests", corpus master).
 
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -63,4 +64,33 @@ fn a_report_with_use_system_printer_runs_as_one_without_it() {
 #[test]
 fn print_of_a_processing_only_report_with_use_system_printer_runs_it_without_a_request_page() {
     assert_eq!(text(al_testkit::run_in(SRC, "C", "P")), "init;row 1;row 2;post;");
+}
+
+/// Report.Print of a processing-only report with UseSystemPrinter raises SubstituteReport (assumption
+/// substitute-report-every-layout); a report a subscriber sets that is not such a report is not measured and refuses.
+#[test]
+fn print_refuses_a_substituted_report_that_does_not_run_as_execute() {
+    let src = SRC.to_string()
+        + r#"
+report 69935 "SY Render" { UseRequestPage = false; dataset { dataitem(Row; "SY Row") { } } }
+codeunit 69936 "SY Substitute"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure OnSubstitute(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    begin
+        if ReportId = 69931 then NewReportId := 69935;
+    end;
+}
+codeunit 69937 D
+{
+    procedure P() begin Report.Print(69931, ''); end;
+}
+"#;
+    match al_testkit::run_in(&src, "D", "P") {
+        Err(Signal::Unsupported(why)) => assert!(
+            why.contains("SubstituteReport set report 69935 for a Report.Print"),
+            "{why}"
+        ),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }

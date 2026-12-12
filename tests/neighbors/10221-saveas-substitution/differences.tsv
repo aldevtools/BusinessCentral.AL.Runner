@@ -1,0 +1,8 @@
+# key	entry
+Substitute Tests::SaveAsAppliesSubstitution	ASSUMED substitute-report-every-layout (corpus PR 1903; issue 10221)
+N10221 Tests::Xml_NoLayout_Swap_TargetRuns	ASSUMED substitute-report-every-layout (corpus PR 1903)
+N10221 Tests::Pdf_NoLayout_Swap_TargetLayoutError	ASSUMED substitute-report-every-layout (corpus PR 1903)
+N10221 Tests::Print_ProcessingOnly_Swap_TargetRuns	ASSUMED substitute-report-every-layout (corpus PR 1903)
+N10221 Tests::Xml_NoLayout_ReadyReplaces	ASSUMED substitute-report-every-layout (corpus PR 1903)
+N10221 Tests::Xml_Variable_NoLayout_ReadyReplaces	ASSUMED substitute-report-every-layout (corpus PR 1903)
+N10221 Tests::Print_ProcessingOnly_SwapToRenderingReport_Refused	REFUSED SubstituteReport set report 50111 for a Report.Print

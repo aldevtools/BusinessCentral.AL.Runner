@@ -27,14 +27,19 @@ pub(crate) struct ReportFacts {
     pub empty_tree: Option<DataItems>,
 }
 
-pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
-    let report = schema.report();
-    let kind = match report.default_layout_kind.as_str() {
+/// The kind of a report's default layout (`ir::Report::default_layout_kind`).
+pub(crate) fn layout_kind(report: &al_ir::Report) -> Kind {
+    match report.default_layout_kind.as_str() {
         "rdlc" => Kind::Rdlc,
         "word" => Kind::Word,
         "excel" => Kind::Excel,
         _ => Kind::Other,
-    };
+    }
+}
+
+pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportFacts {
+    let report = schema.report();
+    let kind = layout_kind(report);
     let data_items = match report.items.as_slice() {
         [_] => DataItems::One,
         [top, inner] if top.parent.is_none() && inner.parent == Some(0) => DataItems::ParentAndChild,

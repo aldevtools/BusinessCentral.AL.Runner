@@ -289,11 +289,7 @@ impl Session {
                     return unsupported("Report.GetSubstituteReportId with an id that is not an integer");
                 };
                 let n = *n;
-                if !self
-                    .engine
-                    .events
-                    .is_subscribed(crate::events::REPORTING_TRIGGERS, "substitutereport")
-                {
+                if !self.reporting_subscribed("substitutereport") {
                     return Ok(Value::Integer(n));
                 }
                 match self.raise_substitute(n, 0, Value::Text(String::new().into()))? {
@@ -644,7 +640,9 @@ impl Session {
                     && matches!(&args[1], Value::Text(t) if t.is_empty())
                     && self.report_print_runs_as_execute(args.first()) =>
             {
-                let (inst, schema) = self.report_by_number(id, args.first())?;
+                // SubstituteReport is raised first, RunMode Print (`substitute::print_substitute`).
+                let number = self.print_substitute(args.first())?;
+                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
@@ -2325,9 +2323,8 @@ impl Session {
         let format = format.to_string();
         // ADR-040: a rendering save of a listed report runs it and writes nothing; a Pdf save may write a placeholder.
         let mut output = SaveOutput::Dataset;
-        // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
-        let mut document_ready = false;
-        let (inst, schema, quit) = if at == 0 {
+        // OnDocumentReady follows the Xml dataset (`substitute`).
+        let (inst, schema, quit, document_ready) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             let schema = self.report_schema(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
@@ -2337,66 +2334,11 @@ impl Session {
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
-            // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
-            // `OnDocumentReady(69860,in=No);`).
-            if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
-                document_ready = true;
-            }
-            (inst, schema, quit)
+            let ready = self.variable_save_document_ready(&schema, &format, &parameters, record_ref, &target);
+            (inst, schema, quit, ready)
         } else {
-            let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
-            let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
-            // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
-            // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
-            // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
-            // in=-1);B-init;` and `Report 91651 is a processing-only report.`, corpus master); without parameters too
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `procOnly saveas xml` `SubstituteReport(86147,SaveAs,in=-1);`).
-            if format == "Xml"
-                && record_ref.is_none()
-                && matches!(target, SaveTarget::Stream(_))
-                && schema.report().processing_only
-            {
-                if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
-                    (inst, schema) = self.report_by_number(id, Some(&n))?;
-                }
-            }
-            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
-            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
-            // subscriber that substitutes another report is not pinned.
-            if record_ref.is_none()
-                && matches!(target, SaveTarget::Stream(_))
-                && self.format_unsupported_by_layout(&schema, &format)
-                && self
-                    .engine
-                    .events
-                    .is_subscribed(crate::events::REPORTING_TRIGGERS, "substitutereport")
-                && self
-                    .raise_substitute_report(&schema, Value::Text(parameters.to_string().into()))?
-                    .is_some()
-            {
-                return unsupported("SubstituteReport set another report for an Html SaveAs (not pinned)");
-            }
-            // With parameters or a record as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas static params xml`, `saveas static record xml`); the
-            // parameters are the RequestPageXml (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB `xmlLen=155`, corpus master).
-            if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
-                let xml = Value::Text(parameters.to_string().into());
-                if let Some(new_id) = self.raise_substitute_report(&schema, xml)? {
-                    let (i, s) = self.report_by_number(id, Some(&Value::Integer(new_id)))?;
-                    dependency_items::require_pinned_entry(s.report(), pinned)?;
-                    if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
-                        return unsupported(format!(
-                            "SubstituteReport set report {new_id} \"{}\" for an Xml SaveAs: only a report with an RDLC layout \
-                             is pinned",
-                            s.name()
-                        ));
-                    }
-                    (inst, schema) = (i, s);
-                }
-                document_ready = true;
-            }
-            (inst, schema, false)
+            let (inst, schema, ready) = self.static_save_start(id, args, &format, &parameters, record_ref, &target)?;
+            (inst, schema, false, ready)
         };
         let custom = if format == "Xml" {
             None
@@ -2589,11 +2531,11 @@ impl Session {
                     };
                     return self.render_custom_layout(&schema, &format, layout, bytes, &blob, filter_views);
                 }
-                if document_ready {
+                if matches!(document_ready, substitute::Fact::Pinned | substitute::Fact::Assumed) {
                     let SaveTarget::Stream(blob) = &target else {
                         unreachable!("only a stream target raises the events")
                     };
-                    if let Some(document) = self.raise_document_ready(&schema)? {
+                    if let Some(document) = self.raise_document_ready(&schema, document_ready)? {
                         al_builtins::stream::write_bytes(blob, &document);
                         return Ok(Value::Boolean(true));
                     }
@@ -2609,48 +2551,6 @@ impl Session {
                 self.save_trigger_error(e, &schema, call.after(&output, changes))
             }
             Err(other) => Err(other),
-        }
-    }
-
-    /// Whether this `SaveAs` raises the platform's `SubstituteReport` before the run (static form only) and `OnDocumentReady`
-    /// after it. Pinned for Xml to a stream of a report with an RDLC layout: the static form also with parameters or a record,
-    /// the variable form without them (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents, corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport, corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms, reports 69860 and 69861 of
-    /// PeVFixtures.al). For any other SaveAs whether the events are raised is not pinned, and they are not
-    /// (docs/probes-needed.md).
-    fn save_as_raises_events(
-        &self,
-        schema: &Schema,
-        format: &str,
-        parameters: &str,
-        record_ref: Option<&Value>,
-        target: &SaveTarget,
-        static_call: bool,
-    ) -> bool {
-        let report = schema.report();
-        format == "Xml"
-            && (static_call || (parameters.is_empty() && record_ref.is_none()))
-            && matches!(target, SaveTarget::Stream(_))
-            && report.layout == ir::ReportLayout::Rdlc
-            && !report.processing_only
-            && (self
-                .engine
-                .events
-                .is_subscribed(crate::events::REPORTING_TRIGGERS, "substitutereport")
-                || self
-                    .engine
-                    .events
-                    .is_subscribed(crate::events::REPORTING_TRIGGERS, "ondocumentready"))
-    }
-
-    /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` for an Xml SaveAs and
-    /// answers the report a subscriber put in its place. Pinned (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents, corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport): ReportId, RunMode `SaveAs`,
-    /// NewReportId -1 on entry, and a NewReportId a subscriber sets runs that report. Not pinned, and passed as BC most
-    /// likely does (docs/probes-needed.md): RequestPageXml empty and RecordRef unopened.
-    fn raise_substitute_report(&mut self, schema: &Schema, request_page_xml: Value) -> Result<Option<i32>, Signal> {
-        let report_id = self.object_id_of(schema.object as u32)? as i32;
-        match self.raise_substitute(report_id, 4, request_page_xml)? {
-            n if n == -1 || n == report_id => Ok(None),
-            n => Ok(Some(n)),
         }
     }
 
@@ -2684,104 +2584,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the
-    /// report id a subscriber set in its place, if it set another one.
-    fn substitute_static(&mut self, number: Option<&Value>, run_mode: i32, xml: &str) -> Result<Option<Value>, Signal> {
-        let Some(Value::Integer(n)) = number else {
-            return Ok(None);
-        };
-        if !self
-            .engine
-            .events
-            .is_subscribed(crate::events::REPORTING_TRIGGERS, "substitutereport")
-        {
-            return Ok(None);
-        }
-        let new = self.raise_substitute(*n, run_mode, Value::Text(xml.to_string().into()))?;
-        Ok((new != -1 && new != *n).then_some(Value::Integer(new)))
-    }
-
-    /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
-    /// NewReportId -1 on entry, and answers NewReportId as the subscribers left it.
-    fn raise_substitute(&mut self, report_id: i32, run_mode: i32, request_page_xml: Value) -> Result<i32, Signal> {
-        let members: std::sync::Arc<[String]> = ["Normal", "ParametersOnly", "Execute", "Print", "SaveAs", "RunModal"]
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let names: Vec<String> = ["ReportId", "RunMode", "RequestPageXml", "RecordRef", "NewReportId"]
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
-        let mut args = vec![
-            Value::Integer(report_id),
-            Value::Option(run_mode, members),
-            request_page_xml,
-            Value::Library(
-                "RecordRef".into(),
-                Rc::new(RefCell::new(al_builtins::value::LibraryValue::Empty)),
-            ),
-            Value::Integer(-1),
-        ];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "substitutereport",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        match args[4] {
-            Value::Integer(n) => Ok(n),
-            ref other => unsupported(format!("SubstituteReport set NewReportId to {}", other.describe())),
-        }
-    }
-
-    /// Raises `OnDocumentReady(ObjectId, ObjectPayload, DocumentStream, var TargetStream, var Success)` once the Xml
-    /// dataset is made, and answers what a subscriber that set Success wrote to TargetStream: SaveAs saves that instead of
-    /// the dataset (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_Second). ObjectId is the report that ran (corpus:"LT V Platform Event Tests"/SubstituteReport_SubscriberChangesTheReport) and Success is false on entry
-    /// (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents). Not pinned, and refused: a use of ObjectPayload, a read of DocumentStream, and a TargetStream written
-    /// without Success.
-    fn raise_document_ready(&mut self, schema: &Schema) -> Result<Option<Vec<u8>>, Signal> {
-        use al_builtins::stream::{Encoding, InState};
-        use al_builtins::value::LibraryValue;
-        let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
-        let document = al_builtins::stream::new_blob();
-        document.borrow_mut().render_pending = Some(schema.name().into());
-        let output = al_builtins::stream::new_blob();
-        let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
-            .iter()
-            .map(|n| n.to_string())
-            .collect();
-        let source = LibraryValue::InStream(InState::live(document, Encoding::Utf8));
-        let target = LibraryValue::out_stream(output.clone(), Encoding::Utf8);
-        let mut args = vec![
-            Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            al_builtins::json::unpinned_object("the ObjectPayload of OnDocumentReady is not pinned"),
-            stream("InStream", source),
-            stream("OutStream", target),
-            Value::Boolean(false),
-        ];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "ondocumentready",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        let written = output.borrow().written;
-        match args[4] {
-            Value::Boolean(true) => Ok(Some(output.borrow().bytes.clone())),
-            Value::Boolean(false) if !written => Ok(None),
-            _ => unsupported(format!(
-                "OnDocumentReady of report \"{}\": a subscriber wrote TargetStream without setting Success (not pinned)",
-                schema.name()
-            )),
-        }
     }
 
     fn report_run_modal_done_on(&self, inst: &Inst) -> bool {
@@ -3716,6 +3518,7 @@ mod request_unshown;
 mod running;
 mod save_processing_only;
 mod save_trigger_error;
+mod substitute;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
