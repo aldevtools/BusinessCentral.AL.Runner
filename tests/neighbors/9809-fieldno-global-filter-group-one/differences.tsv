@@ -1,0 +1,5 @@
+# key	entry
+FNN Tests::FieldNo_FreshVariable_OtherHoldsGroup1	ASSUMED fieldno-ignores-global-filter-group-one (corpus PR 1751: FieldNoGlobalFilter.al)
+FNN Tests::FieldNo_FreshVariable_SetRangeAndKeyFilterInGroup1	ASSUMED fieldno-ignores-global-filter-group-one,ran-after-refused-step (corpus: FieldNoGlobalFilterForms.al)
+FNN Tests::FieldNo_FreshVariable_FieldRefSetRangeInGroup1	ASSUMED fieldno-ignores-global-filter-group-one,ran-after-refused-step (corpus: FieldNoGlobalFilterForms.al, a RecordRef setter via FieldRef.SetRange)
+FNN Tests::FieldNo_FreshVariable_PageRecOnOpenPageInGroup1	ASSUMED fieldno-ignores-global-filter-group-one,ran-after-refused-step (corpus: FieldNoGlobalFilterForms.al, Rec set in a page OnOpenPage)

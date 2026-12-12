@@ -888,7 +888,28 @@ impl Session {
                 step,
             });
         }
+        // The calls above that already run stay clean. FieldNo reads metadata only: its answer is the same for every record
+        // while the entry holds filters on Integer fields only (FieldNoGlobalFilter.al, FieldNoGlobalFilterForms.al; corpus
+        // PR 1751 and its follow-up). A temporary RecordRef setter (`setter` None) is measured by no cell and keeps the refusal.
+        if matches!(op, Group1Op::Record(RecordOp::FieldNo))
+            && entry.setter.is_some()
+            && self.entry_integer_fields_only(rec, entry)
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldNoIgnoresGlobalFilterGroupOne);
+            return Ok(Group1Use::Own);
+        }
         self.group1_refusal(taken_back, op)
+    }
+
+    /// Every filter of the entry is on an Integer field of the table, in whatever form (SetFilter, SetRange, SetView), key or
+    /// not: the shapes FieldNoGlobalFilter.al and FieldNoGlobalFilterForms.al measure.
+    fn entry_integer_fields_only(&self, rec: &Rec, e: &Entry) -> bool {
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        e.filters
+            .iter()
+            .all(|f| t.fields.get(f.field).is_some_and(|d| d.ty == RtType::Integer))
     }
 
     fn group1_refusal<T>(&self, taken_back: bool, op: Group1Op) -> Result<T, Signal> {
