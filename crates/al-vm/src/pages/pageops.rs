@@ -12,6 +12,16 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        let page = Self::opening_row_page(recv.as_deref());
+        self.opening_row_call(method, page, |s| s.page_op_on_row(method, recv, args))
+    }
+
+    fn page_op_on_row(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {

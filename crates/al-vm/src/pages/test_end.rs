@@ -28,6 +28,8 @@ impl Session {
             if let Value::TestPage(st) = v
                 && let st = st_of(st)
                 && st.borrow().open
+                // An open page whose opening row is not pinned stays refused, as on main (`opening_row.rs`).
+                && { self.refuse_unmeasured_opening_row(st)?; true }
                 // A page whose save failed at Close() is left alone (pages/close_save_failed.rs).
                 && !st.borrow().close.save_failed()
                 && !pages.iter().any(|p| Rc::ptr_eq(p, st))

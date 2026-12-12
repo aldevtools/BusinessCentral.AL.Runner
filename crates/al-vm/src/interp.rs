@@ -912,6 +912,8 @@ impl Session {
                 // is constructed at first use.
                 Value::TestPage(st) => {
                     let st = crate::pages::into_st(st);
+                    // The procedure reads Rec: not while the row the page opened on is not pinned (`pages/opening_row.rs`).
+                    self.refuse_unmeasured_opening_row(&st)?;
                     let i = self.construct_page(&st)?;
                     self.note_outside_page_call(&st, &f.instance);
                     lagged = self.enter_server_row(&st);

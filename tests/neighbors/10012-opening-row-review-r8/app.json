@@ -1,0 +1,11 @@
+{
+  "id": "6b1f3c52-0a7e-4d19-9c3e-10012a0b0c08",
+  "name": "Neighbors opening row unstored start facts",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 81430, "to": 81469 }],
+  "dependencies": []
+}

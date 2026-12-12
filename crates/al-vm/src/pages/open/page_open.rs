@@ -340,8 +340,7 @@ impl Session {
             s.window_from_start = false;
             s.window_eof = false;
             s.window_whole = false;
-            s.opened_on_moved_rec = false;
-            s.onopenpage_kept_rec = false;
+            s.forget_row_marks_at_open();
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
@@ -1126,7 +1125,9 @@ impl Session {
                     self.page_first_row(st)
                 };
             }
-            self.read_rec_in_its_key(st)?;
+            if self.read_rec_in_its_key(st)? {
+                return self.page_first_row(st);
+            }
             if self.rec_moved_by_onopenpage(st)? {
                 return self.open_on_rec_moved_by_onopenpage(st);
             }
@@ -1147,8 +1148,10 @@ impl Session {
     /// when the page opens on that row. Pinned by corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ModifyAndInsert_InOnOpenPage
     /// RS_RequestPageRec_ModifyAndInsert_InOnOpenPage (Rec inserted on `N/1`, the handler reads `docno = N`, `descr = inserted`) and
     /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers (FindFirst then Next, the handler reads `A` and `second`). A blank key or Rec on the
-    /// first row opens on the first row, as before. A temporary source, another key, a filter, Rec on a key no row has or holding
-    /// values its row does not, and the find and record triggers of the page are not pinned for a moved Rec: refused.
+    /// first row opens on the first row, as before. A temporary source, another key and the find and record triggers of
+    /// the page are not pinned for a moved Rec: refused at the open, as before. Rec on a key no row has, holding values its row
+    /// does not, or with a filter set on its stored row: the open goes on and only First and Last may leave the opening row
+    /// (assumption `opening-row-no-stored-row`, corpus PR 1902); another filtered start is refused as before.
     pub(super) fn request_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
@@ -1167,19 +1170,17 @@ impl Session {
                 return Ok(false);
             }
         }
-        let refuse = |what: &str| -> Result<bool, Signal> {
-            unsupported(format!(
+        let why = |what: &str| {
+            format!(
                 "a request page whose OnOpenPage left Rec on a row other than the first of its view, {what} (which row it opens on is not pinned)"
-            ))
+            )
         };
+        let refuse = |what: &str| -> Result<bool, Signal> { unsupported(why(what)) };
         if rec.borrow().temporary {
             return refuse("over a temporary source");
         }
         if rec.borrow().key != 0 {
             return refuse("in a key other than the primary key");
-        }
-        if !rec.borrow().filters.is_empty() {
-            return refuse("with a filter set");
         }
         if [
             "onfindrecord",
@@ -1192,13 +1193,18 @@ impl Session {
         {
             return refuse("with find or record triggers");
         }
-        match self.stored_row(&rec)? {
-            None => refuse("on a key no row has"),
-            Some(stored) if !Self::same_values(&stored, &rec.borrow().fields) => {
-                refuse("holding values its stored row does not")
-            }
-            Some(_) => Ok(true),
-        }
+        // Rec after OnOpenPage, against its stored row. A stored row unchanged and unfiltered is pinned (above). Every other
+        // start is a measured cell of corpus PR 1902 (`unstored_start.rs`: Req_NoRow_*, Req_Changed_*, Req_Filtered_*) or keeps
+        // the refusal main raised for it.
+        let filtered = !rec.borrow().filters.is_empty();
+        let stored = self.stored_row(&rec)?;
+        let what = match &stored {
+            _ if filtered => "with a filter set",
+            None => "on a key no row has",
+            Some(row) if Self::same_values(row, &rec.borrow().fields) => return Ok(true),
+            Some(_) => "holding values its stored row does not",
+        };
+        self.leave_unstored_start(st, &why(what)).map(|()| false)
     }
 
     /// A Card or List over a database table opened without a record, in a key other than the primary key, whose Rec is still the
@@ -1244,11 +1250,12 @@ impl Session {
     /// (`"No." := 'C'` without a read opens on `C|bravo`: the stored row's Name is what the key finds from),
     /// QS_KeyWhere_Card_GetD `O:D;R:D;R:C;C:C;` (D is outside the view's WHERE, read all the same), QS_KeyWhere_Card_Run_GetD
     /// (Page.Run). A card run modally does not read first (QS_KeyDesc_Card_RunModal_FindLast `O:D;R:D;C:D;`); a list run modally
-    /// in such a key, and a key no row has, are not pinned. A blank primary key reads nothing (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`).
-    pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<(), Signal> {
+    /// in such a key, and a key no row has, are not pinned (a Rec that is not a stored row: `leave_unstored_start`; the others `leave_opening_row_unmeasured`). A blank primary key reads nothing
+    /// (QS_KeyAsc_Card_NoMove `O:;R:D;C:D;`). True when the open left the opening row unmeasured: the page opens on its first row.
+    pub(super) fn read_rec_in_its_key(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         if rec.borrow().key == 0 || rec.borrow().temporary {
-            return Ok(());
+            return Ok(false);
         }
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         // A Worksheet over a database table reads the row first by every route, run modally and in lookup mode too
@@ -1260,7 +1267,7 @@ impl Session {
                 || st.borrow().lookup
                 || self.declares(st, "onnextrecord"))
         {
-            return Ok(());
+            return Ok(false);
         }
         let mut pk = self.row_key(&rec)?;
         let table = self.table(&rec)?;
@@ -1272,23 +1279,28 @@ impl Session {
             .map(|ty| self.default_value(ty))
             .collect();
         if Self::same_key(&pk, &blank) {
-            return Ok(());
+            return Ok(false);
         }
         if st.borrow().modal && !worksheet {
             if self.is_list(st) {
-                return unsupported(
-                    "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
-                );
+                return self
+                    .leave_opening_row_in_a_key(
+                        st,
+                        "a list run modally without a record whose OnOpenPage left Rec on a row in a key other than the primary key (not pinned)",
+                    )
+                    .map(|()| true);
             }
-            return Ok(());
+            return Ok(false);
         }
         self.ret_used = true;
         if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
-            return unsupported(
-                "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)",
-            );
+            let why = "a page opened without a record whose OnOpenPage left Rec, in a key other than the primary key, on a primary key no row has (not pinned)";
+            // A measured cell (`unstored_start.rs`, corpus PR 1902 CardDbKey_*, ListDbKey_*, CardDbSetKey_*, ListDbSetKey_*) opens
+            // on the first row; any other is refused.
+            self.leave_unstored_start(st, why)?;
+            return Ok(true);
         }
-        self.populate_current(st)
+        self.populate_current(st).map(|()| false)
     }
 
     /// A page without OnFindRecord opened without a record, whose OnOpenPage left Rec on a key that is neither blank nor the
@@ -1300,7 +1312,8 @@ impl Session {
     /// C with filter A..B, :279 QR_Card_OpenEdit_Get, :292-396 the same for a List, :540 QR_Card_PageRun_Get, :555
     /// QR_List_PageRun_Get, :600 QR_Card_RunModal_Get, :615 QR_List_RunModal_FindLast). A temporary source OnOpenPage fills opens
     /// on the row Rec was left on too (:409 QR_TempCard_OpenView_NoMove `D` after the inserts, :474 QR_TempList_OpenView_NoMove,
-    /// :422-526, :570, :585, :630). Another page type, a page in lookup mode or with OnNextRecord are not pinned: refused (a
+    /// :422-526, :570, :585, :630). Another page type, a page in lookup mode or with OnNextRecord are not pinned
+    /// (`leave_opening_row_unmeasured`: the first read of the row refuses; a
     /// temporary source of another page type keeps the first row, as before: corpus:"Test TmpInt ListPart"/TempIntegerPart_SelfLoaded_FirstRowIsNumberOne,
     /// corpus:"TP Var Control Caption"/PrecompiledPage_PageVariableControl_NoCaption_IsTheControlName, corpus:"BNR Blank Part Tests"/NoRow_TempListInsertingInOnOpenPage_ShowsARow do not tell the two apart). A part is
     /// not asked (the caller checks). Tests-ERM 134710 EmptySetup reaches it (Payment Registration Setup inserts the user's row
@@ -1364,9 +1377,12 @@ impl Session {
                 _ => false,
             };
             if !pinned {
-                return unsupported(
-                    "a temporary Worksheet whose row was set before it opened, in this mode, key or with these find triggers (which row it opens on is not pinned)",
-                );
+                return self
+                    .leave_opening_row_unmeasured(
+                        st,
+                        "a temporary Worksheet whose row was set before it opened, in this mode, key or with these find triggers (which row it opens on is not pinned)",
+                    )
+                    .map(|()| false);
             }
             return Ok(true);
         }
@@ -1457,9 +1473,12 @@ impl Session {
             return Ok(true);
         }
         if !pinned_type || (st.borrow().lookup && !pinned_lookup) || self.declares(st, "onnextrecord") {
-            return unsupported(
-                "a page opened without a record whose OnOpenPage left Rec on a row other than the first of its view (which row it opens on is not pinned)",
-            );
+            return self
+                .leave_opening_row_unmeasured(
+                    st,
+                    "a page opened without a record whose OnOpenPage left Rec on a row other than the first of its view (which row it opens on is not pinned)",
+                )
+                .map(|()| false);
         }
         Ok(true)
     }
@@ -1544,9 +1563,11 @@ impl Session {
         let landed = self.row_key(&rec)?;
         if list && first.as_ref().is_some_and(|f| Self::same_key(f, &landed)) {
             if find || temp_ws_key {
-                return unsupported(
+                self.leave_opening_row_unmeasured(
+                    st,
                     "a temporary Worksheet whose row was set before it opened, landing on the first row of its view from a row outside it (not pinned)",
-                );
+                )?;
+                return self.page_first_row(st);
             }
             return self.page_first_row(st);
         }

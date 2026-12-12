@@ -94,6 +94,22 @@ codeunit 69975 C
         Seed();
         P.OpenEdit();
     end;
+    procedure MovedRead(): Text
+    var P: TestPage "IK Moved";
+    begin
+        Seed();
+        P.OpenEdit();
+        exit(P.LineNo.Value());
+    end;
+    procedure MovedFirstRead(): Text
+    var P: TestPage "IK Moved";
+    begin
+        Seed();
+        P.OpenEdit();
+        if not P.First() then
+            exit('no row');
+        exit(P.LineNo.Value());
+    end;
 }
 "#;
 
@@ -118,10 +134,22 @@ fn a_card_opens_on_the_first_row_of_its_view() {
     assert_eq!(text(run_in(SRC, "C", "CardView")), "4|R:4;C:4;");
 }
 
+// The Rec OnOpenPage leaves on a key no row has: the open goes on (assumption `opening-row-no-stored-row`, corpus PR 1902
+// ListDbKey_Open_*), the opening row is not served (a read refuses) and First leaves it.
 #[test]
-fn an_onopenpage_that_moves_rec_onto_a_key_no_row_has_is_refused() {
+fn an_onopenpage_that_moves_rec_onto_a_key_no_row_has_opens() {
+    assert!(run_in(SRC, "C", "Moved").is_ok());
+}
+
+#[test]
+fn a_read_of_the_row_a_key_no_row_has_opens_on_is_refused() {
     assert!(matches!(
-        run_in(SRC, "C", "Moved"),
+        run_in(SRC, "C", "MovedRead"),
         Err(al_builtins::native::Signal::Unsupported(_))
     ));
+}
+
+#[test]
+fn first_leaves_the_row_a_key_no_row_has_opens_on() {
+    assert_eq!(text(run_in(SRC, "C", "MovedFirstRead")), "4");
 }

@@ -38,6 +38,7 @@ impl Session {
         e: &Signal,
         caught_before: u64,
     ) -> Result<(), Signal> {
+        self.refuse_unmeasured_opening_row(st)?;
         if self.relation_closed_in_handler(st) {
             return self.close_relation_lookup_after_handler_error(st);
         }

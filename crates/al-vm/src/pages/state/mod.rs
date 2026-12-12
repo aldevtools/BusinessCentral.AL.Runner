@@ -7,7 +7,7 @@
 //! out of a value this code owns with `into_st`, and build a value with `page_value` (one new reference, as
 //! `Value::TestPage(st.clone())` was).
 //!
-//! The test client's state of one page (`PageState`, 282 fields, `Default`; `PageState::closed` names
+//! The test client's state of one page (`PageState`, 297 fields, `Default`; `PageState::closed` names
 //! only the starting values that are not the default), its helper types (`PageMode`, `LookupKind`
 //! (what put the page into lookup mode), `WindowRow`, `Cursor`, `ReadBackwards`, `ControlRef`,
 //! `ControlTarget`) and the bridge to the handles in a `Value` (ADR-072 decision 3; moved here from
@@ -21,6 +21,7 @@ mod control_onvalidate;
 mod list_view;
 mod lookup_left;
 mod mode_actions;
+mod opening_row;
 mod part_kept_view;
 mod refresh;
 mod row_keyed;
@@ -31,6 +32,7 @@ pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};
+pub use opening_row::OpeningRow;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_keyed::{RowKeyed, same_key};
@@ -544,6 +546,8 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
+    /// The row the page opened on is not pinned and no call has observed it yet (`opening_row.rs`).
+    pub opening_row: OpeningRow,
     /// A record was handed to the page (Page.Run(Id, Rec)) and its OnOpenPage left Rec on a primary key other than the handed one
     /// (`handed_moved.rs`).
     pub handed_rec_moved_by_onopenpage: bool,
@@ -1492,6 +1496,13 @@ impl PageState {
         self.coded_typed_view = None;
         self.coded_typed_begin_at = None;
         self.coded_typed_save_at = None;
+    }
+
+    /// The page opens: the marks of what an earlier open did to its row are gone.
+    pub(crate) fn forget_row_marks_at_open(&mut self) {
+        self.opened_on_moved_rec = false;
+        self.onopenpage_kept_rec = false;
+        self.opening_row.forget();
     }
 
     /// The page opens: the captions its controls and fields resolved on the last run are gone.

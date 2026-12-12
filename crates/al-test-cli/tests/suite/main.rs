@@ -178,6 +178,7 @@ mod np_blockers_69;
 mod numeric_extends_target;
 mod one_row_behind_empty_list;
 mod open_new_temp_navigate_page;
+mod opening_row_unstored_start;
 mod openview_no_row_part_curr_record;
 mod option_enum_bigtext;
 mod or_group_page_rec;

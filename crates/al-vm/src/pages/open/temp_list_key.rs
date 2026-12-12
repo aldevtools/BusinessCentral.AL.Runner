@@ -31,7 +31,8 @@ impl Session {
     /// - :271 G519_EmptyView_BufferFilled (Page.Run) and :325 _OpenView: no row is inserted: the page shows no row, GoToRecord
     ///   and First answer false; Page.Run runs OnAfterGetCurrRecord on a blank Rec (`C:0`), OpenView runs no trigger.
     ///
-    /// Run modally, in lookup mode, with OnFindRecord or OnNextRecord, or another page type is not pinned and is refused.
+    /// Run modally, in lookup mode, with OnFindRecord or OnNextRecord, or another page type is not pinned: the page opens on
+    /// the first row and the first read of it refuses (`leave_opening_row_unmeasured`).
     ///
     /// A tree Worksheet (`temp_tree_worksheet_in_key`) is pinned on a row its Rec's primary key has only. So is a Worksheet without
     /// a tree, by OpenView, Page.Run, RunModal and in lookup mode, with OnNextRecord too: SetCurrentKey(Name) and Get(B) open on
@@ -57,9 +58,10 @@ impl Session {
         ) && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord");
         if !pinned {
-            return unsupported(
-                "a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view (not pinned)",
-            );
+            let why = "a list over a temporary source opened without a record whose OnOpenPage changed its key and left Rec on a row other than the first of its view (not pinned)";
+            self.leave_opening_row_in_a_key(st, why)?;
+            self.page_first_row(st)?;
+            return Ok(TempListKeyOpen::Opened);
         }
         let rec = self.page_rec(st);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -73,9 +75,12 @@ impl Session {
         self.ret_used = true;
         let on_row = has_rows && matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true));
         if (tree_ws || flat_ws) && !on_row {
-            return unsupported(
-                "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)",
-            );
+            let why =
+                "a temporary Worksheet whose OnOpenPage changed its key and left Rec on a key no row has (not pinned)";
+            // A measured cell (`unstored_start.rs`, corpus PR 1902 WsTempKey_*) opens on the first row; any other is refused.
+            self.leave_unstored_start(st, why)?;
+            self.page_first_row(st)?;
+            return Ok(TempListKeyOpen::Opened);
         }
         if !has_rows {
             let fields = self.initial_fields(rec.borrow().table as usize);

@@ -334,6 +334,7 @@ mod moved_onto_deleted;
 mod never_run_update;
 mod next_held_row_read;
 mod no_source_events;
+mod opening_row;
 use no_source_events::NoSourceNew;
 mod open;
 pub(crate) mod pinned_shape;
@@ -963,6 +964,8 @@ impl Session {
         if !engine.events.is_subscribed(object, event) {
             return Ok(allow.unwrap_or(true));
         }
+        // A subscriber reads Rec: not while the row the page opened on is not pinned (`opening_row.rs`).
+        self.refuse_unmeasured_opening_row(st)?;
         if engine.program.objects[object].rec_slot.is_none() {
             return self.no_source_page_event(st, event, allow);
         }
@@ -1157,6 +1160,8 @@ impl Session {
         inst: Rc<RefCell<al_builtins::value::Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        // Page code reads Rec: not while the row the page opened on is not pinned (`opening_row.rs`).
+        self.refuse_unmeasured_opening_row(st)?;
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;

@@ -210,6 +210,9 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         self.require_open(st)?;
+        // The close triggers read Rec and the row goes back to the caller: not while the row the page opened on is not pinned
+        // (`opening_row.rs`).
+        self.refuse_unmeasured_opening_row(st)?;
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;

@@ -1,0 +1,18 @@
+# key	entry
+# Main refused these at the open; the head opens and the move below does not depend on the row it opened on. The result after
+# the move is the pinned behavior the citation names.
+OR Pass Tests::Lookup_LastMarked_FirstThenWalk	PINNED corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_TempRec First and Next over a marked temporary list run modally (the reporter's shape)
+OR Pass Tests::NoLookup_LastMarked_FirstThenWalk	PINNED corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_TempRec main ran it after a refused test
+OR Pass Tests::Lookup_FirstMarked_FirstThenWalk	PINNED corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_TempRec main ran it after a refused test
+OR Pass Tests::Lookup_LastMarked_LastThenWalkBack	PINNED corpus:"LT PnF Find List Moves"/FindList_PlainDescending Last and Previous on a list without find triggers
+OR Pass Tests::Lookup_LastMarked_GoToKeyThenNext	PINNED corpus:"PG6 EW Enabled Walk"/List_OpenView_EnabledAfterEachMove GoToKey then Next
+OR Pass Tests::Lookup_LastMarked_GoToRecordThenRead	PINNED corpus:"PG6 EW Enabled Walk"/List_OpenView_EnabledAfterEachMove GoToRecord
+OR Pass Tests::Lookup_LastMarked_FirstOKThenGetRecord	PINNED corpus:"LT P82 Page Run"/PageVar_LookupMode_GetRecord LookupOK, then GetRecord
+OR Pass Tests::DbListKey_RunModal_FirstThenRead	PINNED corpus:"LT PnF Find List Moves"/FindList_PlainDescending First on a list in another key
+OR Pass Tests::TempListKey_RunModal_FirstThenWalk	PINNED corpus:"LT Y50 TK Tests"/G519_Rows_LastInserted_KeyDesc First and Next on a temporary list whose OnOpenPage changed its key
+OR Pass Tests::Document_OpenView_FirstThenRead	PINNED corpus:"Probe Close Action Types"/TestPageClose_IsOk_ForEveryPageType First, then Close() of a Document page
+OR Pass Tests::Lookup_SubscriberOnOpenPageEvent	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order OnOpenPageEvent runs after OnOpenPage and before the first OnAfterGetRecord, so the subscriber reads the row OnOpenPage left (Id 4)
+# OR Handler Error Tests (review round 1): main and head both refuse every test there, so none has an entry.
+OR Request Tests::RequestPage_FirstThenOK	ASSUMED opening-row-no-stored-row corpus PR 1902 Req_Filtered_First
+# Refused on both sides. The head opens a measured cell (flagged at the open) and refuses at the first read, move or close main does not measure.
+OR Request Tests::RequestPage_OKWithoutMove	ASSUMED opening-row-no-stored-row corpus PR 1902: the open is the assumed step; the test still refuses, later
