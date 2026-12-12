@@ -15,8 +15,8 @@
 //! typed (a Name typed first: the runtime's page inserts a blank-key row there) keep the refusing xRec.
 //! The record side adds the table and the call site.
 
-use super::*;
 use super::pinned_shape::TestCall;
+use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -53,10 +53,15 @@ impl Session {
         };
         // Only OpenNew and SetValue before the cause, the key typed at most once, and then before every other field.
         let key_write = |c: &TestCall| matches!(c, TestCall::Write(i) if !self.control_outside_key(st, *i));
-        let typed_only = before.iter().all(|c| matches!(c, TestCall::Write(_) | TestCall::Page(PageMethod::OpenNew)))
+        let typed_only = before
+            .iter()
+            .all(|c| matches!(c, TestCall::Write(_) | TestCall::Page(PageMethod::OpenNew)))
             && match before.iter().filter(|c| key_write(c)).count() {
                 0 => true,
-                1 => before.iter().find(|c| matches!(c, TestCall::Write(_))).is_some_and(key_write),
+                1 => before
+                    .iter()
+                    .find(|c| matches!(c, TestCall::Write(_)))
+                    .is_some_and(key_write),
                 _ => false,
             };
         typed_only
@@ -87,9 +92,9 @@ impl Session {
         let fresh = self.initial_fields(table.object as usize);
         let key_only = {
             let r = rec.borrow();
-            (0..r.fields.len()).filter(|f| !table.keys[0].contains(f)).all(|f| {
-                Self::same_values(std::slice::from_ref(&r.fields[f]), std::slice::from_ref(&fresh[f]))
-            })
+            (0..r.fields.len())
+                .filter(|f| !table.keys[0].contains(f))
+                .all(|f| Self::same_values(std::slice::from_ref(&r.fields[f]), std::slice::from_ref(&fresh[f])))
         };
         let measured = key_only
             && self.key_typed(&rec)
