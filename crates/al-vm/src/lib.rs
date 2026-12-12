@@ -540,7 +540,7 @@ impl Engine {
         let mut unevaluable_init = std::collections::HashMap::new();
         for (i, o) in heads.iter().enumerate() {
             for (pos, f) in o.table.iter().flat_map(|t| t.fields.iter().enumerate()) {
-                if let Some(message) = records::unevaluable_init_value(f) {
+                if let Some(message) = records::initial::unevaluable_init_value(f) {
                     unevaluable_init.insert((i as u32, pos), message);
                 }
             }

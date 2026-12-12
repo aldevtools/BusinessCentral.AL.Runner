@@ -80,7 +80,7 @@ mod time_rollover;
 pub(crate) use stale_rule::{TrappedRollback, same_key};
 pub(crate) use time_rollover::rolled_read_end_for_operands;
 mod guarded_run_body;
-mod initial;
+pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
@@ -2926,28 +2926,6 @@ impl Session {
 #[allow(dead_code)]
 fn _uses(_: RtType, a: &[Value], b: &[Value]) -> std::cmp::Ordering {
     key_cmp(a, b)
-}
-
-/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
-/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
-/// literal (`C20260101D`) on a Date. Every other form is `None`.
-pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
-    use al_builtins::value::RtType;
-    let text = f.init_text.as_deref()?.trim();
-    if f.init.is_some() {
-        return None;
-    }
-    match &f.ty {
-        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
-            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
-        }
-        RtType::Date => {
-            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
-            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
-                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
-        }
-        _ => None,
-    }
 }
 
 impl Session {
