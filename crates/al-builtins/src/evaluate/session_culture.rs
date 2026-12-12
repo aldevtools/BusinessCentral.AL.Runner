@@ -1,7 +1,8 @@
 //! The measured de-DE cells of `Evaluate` (ADR-012 amendment 2026-12-08, al-runner issue 10456): the texts a real
-//! Business Central de-DE session produced on 2026-12-08, in the shapes of `docs/probes-needed.md` rows
-//! `session-culture-de-evaluate-*`. A cell no probe measured refuses through [`crate::culture`], never falling back to
-//! the en-US reader.
+//! Business Central de-DE session produced between 2026-12-08 and 2026-12-12, in the shapes of
+//! `docs/probes-needed.md` rows `session-culture-de-evaluate-*`. A cell no probe measured refuses through
+//! [`crate::culture`]; the cells a probe measured and no culture changes (a Char, an Integer, a BigInteger, a Guid, a
+//! DateFormula, and the measured Option cells of `session_culture_option`) take the en-US reader.
 
 use super::{Parsed, Value, decimal};
 use crate::culture::{self, CultureBuiltin};
@@ -12,7 +13,14 @@ use rust_decimal::Decimal;
 /// Boolean, a Guid, an Enum, ...), so the caller takes its own path. A number of ASCII digits with an optional sign is
 /// culture-free; every other text of a number or a date asks the culture owner, which serves the measured cells and
 /// refuses the rest.
-pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Option<Result<Parsed, Signal>> {
+pub(super) fn read(
+    culture: &str,
+    text: &str,
+    number: i64,
+    target: &Value,
+    ret_used: bool,
+    variable_option: bool,
+) -> Option<Result<Parsed, Signal>> {
     use crate::culture::{CultureBuiltin as B, measured, refusal_named};
     use crate::describe::Describe;
     // The culture-free targets keep the en-US path (measured in a de-DE session on 2026-12-09): a Char, an Integer,
@@ -23,6 +31,18 @@ pub(super) fn read(culture: &str, text: &str, number: i64, target: &Value) -> Op
     ) {
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateCultureFree);
         return None;
+    }
+    // The Option cells a de-DE session measured (2026-12-12) keep the Option readers; every other Option cell and
+    // every platform option refuses (`session_culture_option`).
+    if let Value::Option(_, members) = target {
+        if super::session_culture_option::measured_cell(text, members, number, ret_used, variable_option) {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateOption);
+            return None;
+        }
+        return Some(Err(refusal_named(
+            &format!("Evaluate into {}", target.describe()),
+            culture,
+        )));
     }
     let builtin = match target {
         Value::Decimal(_) => B::EvaluateDecimal,

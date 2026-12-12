@@ -14,6 +14,7 @@ mod option_blank;
 mod option_text;
 mod platform_options;
 pub(crate) mod session_culture;
+mod session_culture_option;
 mod short_us_date;
 mod table_filter_names;
 mod table_filter_value;
@@ -2149,6 +2150,19 @@ fn closing_date_read(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64) 
     }))
 }
 
+/// The session-culture read of `Evaluate` (`--culture`, ADR-012 amendment 2026-12-08): `None` where the culture does
+/// not decide the target, so the caller runs its own reader.
+fn culture_read(
+    c: &dyn Ctx,
+    culture: Option<&'static str>,
+    text: &str,
+    number: i64,
+    target: &Value,
+    variable_option: bool,
+) -> Option<Result<Parsed, Signal>> {
+    culture.and_then(|culture| session_culture::read(culture, text, number, target, c.ret_used(), variable_option))
+}
+
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2213,7 +2227,7 @@ fn evaluate_with_max(
     {
         return read;
     }
-    let parsed = if let Some(read) = culture.and_then(|culture| session_culture::read(culture, &text, number, &a[0])) {
+    let parsed = if let Some(read) = culture_read(c, culture, &text, number, &a[0], variable_option) {
         read?
     } else {
         match &a[0] {
@@ -2806,5 +2820,6 @@ mod tests {
         }
     }
 
+    mod session_culture_option_tests;
     mod session_culture_tests;
 }
