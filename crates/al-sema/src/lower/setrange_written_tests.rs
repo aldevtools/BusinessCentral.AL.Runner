@@ -58,10 +58,10 @@ fn one_label_in_a_setfilter_takes_the_label_id() {
         first_call_id("L: Label 'x', Locked = true;", "F.SetFilter('<>%1', L);"),
         "FieldRef.SetFilterLabel#1"
     );
-    // A Label in SetRange, or with a second value, keeps the catalog id.
+    // A Label in SetRange, or in a pair no cell measures (Label, Label is measured: `a_label_pair_takes_the_label_id_only_in_the_measured_orders`), keeps the catalog id.
     for (body, id) in [
         ("F.SetRange(L);", "FieldRef.SetRange#1"),
-        ("F.SetFilter('%1|%2', L, L);", "FieldRef.SetFilter#1"),
+        ("F.SetFilter('%1|%2|%3', L, L, L);", "FieldRef.SetFilter#1"),
     ] {
         assert_eq!(first_call_id("L: Label 'x', Locked = true;", body), id, "{body}");
     }
