@@ -107,6 +107,8 @@ pub enum NotThawed {
     /// The session's store does not take the rows the login wrote: it lacks a table the login changed row by row (a
     /// base of another shape than the image's).
     Rows,
+    /// The image's own data is broken (its arena): what the thaw found (`thaw::make`).
+    Image(&'static str),
 }
 
 impl NotThawed {
@@ -116,6 +118,7 @@ impl NotThawed {
             NotThawed::Engine => "an image of another engine".to_string(),
             NotThawed::Target(field) => format!("the target is not a new session: {field}"),
             NotThawed::Rows => "the target's store does not take the rows the login wrote".to_string(),
+            NotThawed::Image(what) => format!("the image's own data is broken: {what}"),
         }
     }
 }
@@ -349,12 +352,24 @@ impl Session {
         }
         // Every table the login changed row by row is one the start's base held; a target whose base has its shape (the
         // replay's gate compares them) holds each, and another target is refused here, before anything changes.
-        image.rows.put_on(&mut self.store).ok_or(NotThawed::Rows)?;
+        // The new store counts a rollback and a commit among this thread's store operations, which the SQL counters
+        // compare (`sqlcount.rs`): a refused thaw gives that count back, as no store of `self` did them.
+        let ops = al_data::memory::store_ops();
+        let store = image.rows.put_on(&self.store).ok_or(NotThawed::Rows)?;
+        // The graph is built before anything changes: an image whose own data is broken leaves `self` as it was.
+        let thawn = match thaw::make(self, image, store.change_counter()) {
+            Ok(thawn) => thawn,
+            Err(broken) => {
+                al_data::memory::set_store_ops(ops);
+                return Err(NotThawed::Image(broken));
+            }
+        };
+        self.store = store;
         // The counters a baseline carries are plain fields (next_guid, autoinc, sequences, isolated storage, last_stamp,
         // the copies, the restamped rows), and `parts` gives the committed row version and the baseline origin.
         image.plain.give(self);
         image.parts.give(self);
-        thaw::thaw(self, image);
+        thawn.install(self);
         Ok(())
     }
 
