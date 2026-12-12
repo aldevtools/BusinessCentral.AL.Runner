@@ -228,6 +228,8 @@ pub struct TestArgs {
     pub license: Option<PathBuf>,
     /// `--environment saas|onprem`: what Environment Information answers (default saas, as probed).
     pub environment: Option<al_host::Environment>,
+    /// `--culture de-DE`: the session's language and locale (al-runner issue 10456). `None`: en-US, the default.
+    pub culture: Option<al_host::SessionCulture>,
     /// `--companies NAME[,NAME...]|all` (ADR-046 decision 2): the companies of the database. `None`: one company.
     pub companies: Option<al_host::Companies>,
     /// Not a command line option: a serve request's `companies` field set `companies`, so a message names that field.
@@ -1257,6 +1259,12 @@ OTHER
                          SetTestability* calls change them; Microsoft's own test suites expect this,
                          for example codeunit 134614). The on-prem values are an unprobed assumption
                          (docs/probes-needed.md). Business Central online is not measured.
+    --culture NAME       The session's culture (ADR-012 amendment 2026-12-08): de-DE, en-GB, fr-FR,
+                         ja-JP, da-DK, en-US, nl-NL, de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE,
+                         nb-NO or de-AT. en-US is the default; only de-DE is measured (Evaluate of
+                         a Decimal, Date, Time and DateTime, Format of a Decimal and a Date). Every
+                         other culture-dependent builtin refuses (an assumption until the corpus
+                         probe lands; al-runner issue 10456).
     --companies NAMES    The companies of the database, comma separated, the session company first, or
                          `all` (every company of the restored test data, the session company first). The
                          per-company install code of the apps under test runs once in each company, then
@@ -1748,9 +1756,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
             "--files-dir" => a.files_dir = Some(text()?.into()),
             "--license" => a.license = Some(text()?.into()),
             "--environment" => a.environment = Some(text()?.parse().map_err(|e| format!("--environment: {e}"))?),
-            "--companies" => {
-                a.companies = Some(al_host::Companies::parse(&text()?).map_err(|e| format!("--companies {e}"))?)
-            }
+            "--culture" => a.culture = Some(parse_culture(&text()?)?),
+            "--companies" => a.companies = Some(parse_companies(&text()?)?),
             "--server-url" => {
                 a.server_url = Some(al_host::check_server_url(&text()?).map_err(|e| format!("--server-url: {e}"))?)
             }
@@ -2350,6 +2357,16 @@ pub(crate) fn parse_test_driver(v: &str) -> Result<al_testrun::runtime::TestDriv
 /// The value of `--color`.
 fn parse_color(v: &str) -> Result<crate::style::ColorMode, String> {
     crate::style::ColorMode::parse(v).ok_or_else(|| format!("--color needs auto, always or never, got `{v}`"))
+}
+
+/// `--culture NAME`: a culture whose behavior is measured (al-runner issue 10456).
+fn parse_culture(v: &str) -> Result<al_host::SessionCulture, String> {
+    al_testrun::host::parse_culture(v).map_err(|e| format!("--culture: {e}"))
+}
+
+/// `--companies NAMES|all` (ADR-046 decision 2).
+fn parse_companies(v: &str) -> Result<al_host::Companies, String> {
+    al_host::Companies::parse(v).map_err(|e| format!("--companies {e}"))
 }
 
 /// `--company-data KIND`: where the company's data comes from.

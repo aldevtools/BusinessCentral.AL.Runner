@@ -192,7 +192,7 @@ older.
 | RT-12 | Microsoft's own test buckets run | `.github/workflows/ms-bucket.yml` | Partial | `al-runner test-microsoft` runs them by Microsoft's recipe (PRs 5646, 5648, 5653). Missing: about half of Microsoft's tests are still not run (`docs/alrunner-buckets.md`). |
 | RT-13 | Refused by design: SMTP, outbound HTTP, files, OData/SOAP, printers, scheduler, rendering | `docs/scope.md` section 3 | Done | Same list (`what-works.md`, "Refused by design"). Outbound HTTP works through `[HttpClientHandler]`. |
 | RT-14 | BC versions 27.0 to 28.5 (nine minors) | `.github/bc-versions.txt` | Partial | One binary for BC 27, 28 and 29 (ADR-015). Missing: each major is checked against one minor only (27.5, 28.5, 29.0). |
-| RT-15 | Culture en-US by default (session option: ADR-012 amendment 2026-12-08); Production environment; on-premises topology | `docs/limitations.md` | Done | en-US; `--environment saas` (the default, probed) or `onprem` (`--help`, OTHER). The default differs from v2: a SaaS sandbox, not Production. |
+| RT-15 | Culture en-US by default (session option: ADR-012 amendment 2026-12-08); Production environment; on-premises topology | `docs/limitations.md` | Done | en-US; `--culture` for the 14 regions the corpus pins, of which only de-DE is measured (Evaluate of a Decimal, Date, Time and DateTime; Format of a Decimal and a Date; every other culture-dependent builtin refuses); `--environment saas` (the default, probed) or `onprem` (`--help`, OTHER). The default differs from v2: a SaaS sandbox, not Production. |
 
 ## 8. Distribution and CI use
 

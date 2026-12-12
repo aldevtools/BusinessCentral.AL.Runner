@@ -618,3 +618,7 @@ Each can be accepted or rejected on its own.
   JUnit property, exit 1 on such a flip.
 - A differential test: the base variant of a run with this dimension equals a run with `strict_order` and
   `replay_every_dependent` (before ADR-066 amendment 12: a normal `--strict-order` run).
+
+## Amendment 2 (Proposed, 2026-12-08): the session culture
+
+`--culture` is a run setting, not a stability dimension; the decision is ADR-012's amendment 2026-12-08 (Accepted), and the `session.language` and `session.region` dimensions stay `pin first`.

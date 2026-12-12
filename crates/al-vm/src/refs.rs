@@ -1073,6 +1073,9 @@ impl Session {
 
     pub(crate) fn recordref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        if let Some(signal) = self.recordref_culture_refusal(method, lib, args) {
+            return Err(signal);
+        }
         // A RecordRef on a table whose filter group 1 holds an entry (`group1_sessions.rs`).
         let mut group1 = None;
         if self.global_group1.has_tables()
@@ -1113,6 +1116,40 @@ impl Session {
             }
         }
         r
+    }
+
+    /// The culture gate of a RecordRef's view and filter-list text, as on a Record (`ctx.rs` `culture_filter_refusal`):
+    /// the one filter shape a real de-DE session measured on 2026-12-09 is served (assumption
+    /// `session-culture-de-view-text`); every other one refuses.
+    fn recordref_culture_refusal(&self, method: &str, lib: &Lib, args: &[Value]) -> Option<Signal> {
+        if !matches!(method, "GetFilters" | "GetView" | "SetRecFilter" | "SetView") {
+            return None;
+        }
+        let culture = self.session_culture?;
+        let rec = match &*lib.borrow() {
+            LibraryValue::RecordRef(rec) => rec.clone(),
+            _ => return None,
+        };
+        // An unopened ref keeps its own error; the gate names no text.
+        let Ok(table) = self.table(&rec) else { return None };
+        let measured = match method {
+            "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table),
+            "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table),
+            _ => args
+                .first()
+                .and_then(al_builtins::native::text_of)
+                .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
+        };
+        if measured {
+            match method {
+                "SetRecFilter" => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts)
+                }
+                _ => al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText),
+            }
+            return None;
+        }
+        Some(al_builtins::culture::refusal_named("a filter text", culture))
     }
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {

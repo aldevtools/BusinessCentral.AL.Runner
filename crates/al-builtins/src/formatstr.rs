@@ -200,6 +200,178 @@ pub fn format_with_field_places(
     places: (u32, bool),
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
+    // A format string is a cell of its own: under a session culture only the cells a probe measured are served
+    // (ADR-012 amendment 2026-12-08). de-DE measured an undefined Date with `<day,2><month,2><year4>` and lengths 0
+    // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
+    // other format string refuses.
+    if let Some(culture) = ctx.session_culture() {
+        /// The measured date-code families (2026-12-09): explicit `<Day,n>`, `<Month,n>`, `<Year>`, `<Year4>` and `<Closing>`
+        /// codes with separators only. They are culture-free; any other code or text returns false.
+        fn de_date_codes_only(template: &str) -> bool {
+            let mut rest = template;
+            let mut codes = 0;
+            let plain = |t: &str| t.chars().all(|c| matches!(c, ' ' | '.' | '-' | '/'));
+            while let Some(i) = rest.find('<') {
+                if !plain(&rest[..i]) {
+                    return false;
+                }
+                let Some(j) = rest[i..].find('>') else { return false };
+                let code = &rest[i + 1..i + j];
+                let ok = code == "Year"
+                    || code == "Year4"
+                    || code == "Closing"
+                    || code
+                        .strip_prefix("Day,")
+                        .or_else(|| code.strip_prefix("Month,"))
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+                if !ok {
+                    return false;
+                }
+                codes += 1;
+                rest = &rest[i + j + 1..];
+            }
+            codes > 0 && plain(rest)
+        }
+
+        /// The measured de-DE Decimal format-string family: `[<Precision,a:b>]<Sign><Integer,n><Filler Character,0><Decimals>`
+        /// (2026-12-09: `3.05167` gives `03,052`, `13.5671` gives `0013,5671`). Any other code or order returns `None`; a
+        /// negative value is not measured.
+        fn de_decimal_codes_cell(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<String> {
+            let Value::Decimal(d) = v else { return None };
+            if d.is_sign_negative() && !d.is_zero() {
+                return None;
+            }
+            // `<@n,m@>` expands to the precision family (customer file: `<@4,0@>` -> `0014`, `<@5,1@>` -> `00013,6`).
+            let expanded;
+            let template = if let Some(inner) = template.strip_prefix("<@") {
+                let inner = inner.strip_suffix("@>")?;
+                let (n, m) = inner.split_once(',')?;
+                let n: u32 = n.parse().ok()?;
+                let m: u32 = m.parse().ok()?;
+                expanded = format!("<Precision,{m}:{m}><Sign><Integer,{n}><Filler Character,0><Decimals>");
+                expanded.as_str()
+            } else {
+                template
+            };
+            let rest = template;
+            let (prec, rest) = match rest.strip_prefix("<Precision,") {
+                Some(r) => {
+                    let (p, rest) = r.split_once('>')?;
+                    let (a, b) = p.split_once(':')?;
+                    let a: u32 = a.parse().ok()?;
+                    let b: u32 = b.parse().ok()?;
+                    if a != b {
+                        return None;
+                    }
+                    (Some(b), rest)
+                }
+                None => (None, rest),
+            };
+            // TestFormatPrecision (measured 2026-12-09): `<Precision,0:0><Standard Format,0>` writes the value
+            // rounded to zero places in the standard-0 text (`1.9` gives `2`); any other pairing refuses.
+            if rest == "<Standard Format,0>" {
+                if prec != Some(0) {
+                    return None;
+                }
+                let rounded = d.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+                return format_value(&Value::Decimal(rounded), 0, 0, ctx).ok();
+            }
+            let rest = rest.strip_prefix("<Sign>").unwrap_or(rest);
+            let (pad, bare, rest) = match rest.strip_prefix("<Integer,") {
+                Some(r) => {
+                    let (n, rest) = r.split_once('>')?;
+                    let n: usize = n.parse().ok()?;
+                    (Some(n), false, rest.strip_prefix("<Filler Character,0>")?)
+                }
+                None => match rest.strip_prefix("<Integer>") {
+                    Some(r) => (None, true, r),
+                    None => (None, false, rest),
+                },
+            };
+            let decimals = rest == "<Decimals>";
+            if (!decimals && !rest.is_empty()) || (bare && !decimals) {
+                return None;
+            }
+            let (int, frac) = match (prec, decimals) {
+                (Some(b), true) => {
+                    let rounded = d.round_dp_with_strategy(b, RoundingStrategy::MidpointAwayFromZero);
+                    let text = rounded.to_string();
+                    let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+                    (int.to_string(), format!("{frac:0>width$}", width = b as usize))
+                }
+                (Some(_), false) => (
+                    d.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                        .trunc()
+                        .to_string(),
+                    String::new(),
+                ),
+                (None, true) => {
+                    let text = d.to_string();
+                    let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+                    (int.to_string(), frac.to_string())
+                }
+                (None, false) => (d.trunc().to_string(), String::new()),
+            };
+            let int = match (pad, bare) {
+                (Some(n), _) => format!("{int:0>width$}", width = n),
+                (None, true) => int,
+                (None, false) => String::new(),
+            };
+            let comma = if decimals && !frac.is_empty() { "," } else { "" };
+            Some(format!("{int}{comma}{frac}"))
+        }
+
+        // An empty format string expands to `<Standard Format,0>` (customer file ExpandFormat).
+        let template = if template.is_empty() {
+            "<Standard Format,0>"
+        } else {
+            template
+        };
+        // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
+        // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
+        if let Some(text) = de_decimal_codes_cell(v, template, ctx) {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
+            return Ok(text);
+        }
+        if template == "<Standard Format,0>" {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatStandardZero);
+            return crate::format::format_value(v, length, 0, ctx).map_err(|f| match f {
+                crate::format::FormatFail::Unsupported(s) => s,
+                crate::format::FormatFail::Error { message, .. } => message,
+            });
+        }
+        let undefined_date =
+            matches!(v, Value::Date(0, _)) && template == "<day,2><month,2><year4>" && matches!(length, 0 | 8);
+        let decimal = matches!(v, Value::Decimal(_))
+            && template == "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>"
+            && length == 0;
+        let date_codes = matches!(v, Value::Date(..)) && de_date_codes_only(template);
+        // The measured clock template on a Time (2026-12-09, probe app 51100, test P33) falls through to the ordinary
+        // code path; every other Time template and length refuses with it.
+        let time_codes = matches!(v, Value::Time(_))
+            && template == "<Hours24,2><Filler Character,0>:<Minutes,2>:<Seconds,2>"
+            && length == 0;
+        if !undefined_date && !decimal && !date_codes && !time_codes {
+            return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
+        if undefined_date {
+            // The measured cell: the empty text with length 0, 8 spaces with length 8.
+            return Ok(" ".repeat(length.max(0) as usize));
+        }
+        if decimal {
+            // The measured cell `00013,6`: the Decimal rounded to one place, its integer part zero-padded to five,
+            // the comma and the decimals. A negative value is not measured.
+            let Value::Decimal(d) = v else { unreachable!() };
+            if d.is_sign_negative() && !d.is_zero() {
+                return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+            }
+            let rounded = d.round_dp(1);
+            let text = rounded.to_string();
+            let (int, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+            return Ok(format!("{int:0>5},{frac}"));
+        }
+    }
     let out = format_with_places(v, length, template, places, ctx)?;
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.

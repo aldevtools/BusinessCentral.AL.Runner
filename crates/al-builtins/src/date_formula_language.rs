@@ -18,7 +18,7 @@ fn letters(language: i32) -> Option<&'static [(char, char)]> {
 
 /// Format 0 of the stored formulas no rule above answers, as pinned (corpus:"LT GL Date Formula"):
 /// under 1030 `1K` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'1K') and `UD1` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'UD1', corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030); under 1031 the Evaluate cells (corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031) and the cells after
-/// `Evaluate(DF, text, 9)` (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031). Danish `K` is Q and `UD` WD; German `T` is D, `J` Y, `L` C and `WT` WD. `None` for
+/// `Evaluate(DF, text, 9)` (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031). Danish `K` is Q and `UD` WD; German `T` is D, `J` Y, `L` C and `WT` WD. The nine further 1031 cells are measured, not corpus-pinned (2026-12-09, probe app 51100, tests P27-P31). `None` for
 /// every other text.
 fn reported_format_zero(text: &str, language: i32) -> Option<&'static str> {
     Some(match (language, text) {
@@ -32,6 +32,16 @@ fn reported_format_zero(text: &str, language: i32) -> Option<&'static str> {
         (1031, "1Y+1M+1D") => "1J+1M+1T",
         (1031, "-CW") => "-LW",
         (1031, "WD1") => "WT1",
+        // Measured 2026-12-09 in a real de-DE session: the cells with a letter the self-map does not serve.
+        (1031, "14D") => "14T",
+        (1031, "10WD") => "10WT",
+        (1031, "2Q") => "2Q",
+        (1031, "4Y") => "4J",
+        (1031, "3M+2D") => "3M+2T",
+        (1031, "CW") => "LW",
+        (1031, "Q3") => "Q3",
+        (1031, "CM+1M") => "LM+1M",
+        (1031, "M3-15D") => "M3-15T",
         _ => return None,
     })
 }
@@ -287,6 +297,32 @@ fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The measured cells of 2026-12-09 (real de-DE BC 27.5, probe app 51100, tests P27-P31): the formula Evaluate
+    // stored from the bracketed text, Format standard 0 in language 1031.
+    #[test]
+    fn the_measured_german_format_zero_cells() {
+        for (text, shown) in [
+            ("6W", "6W"),
+            ("14D", "14T"),
+            ("3M", "3M"),
+            ("10WD", "10WT"),
+            ("2Q", "2Q"),
+            ("4Y", "4J"),
+            ("1W", "1W"),
+            ("0W", "0W"),
+            ("3M+2D", "3M+2T"),
+            ("CW", "LW"),
+            ("Q3", "Q3"),
+            ("CM+1M", "LM+1M"),
+            ("M3-15D", "M3-15T"),
+            ("+1W", "+1W"),
+        ] {
+            assert_eq!(format_zero(text, 1031), Ok(shown.to_string()), "{text}");
+        }
+        // A formula outside the measured cells keeps the refusal.
+        assert!(format_zero("2D", 1031).is_err());
+    }
 
     #[test]
     fn danish_and_german_letters() {

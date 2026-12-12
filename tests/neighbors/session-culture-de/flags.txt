@@ -1,0 +1,2 @@
+# The de-DE cells (ADR-012 amendment 2026-12-08).
+--culture de-DE

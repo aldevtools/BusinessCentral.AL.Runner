@@ -3,6 +3,8 @@
 //! Entry points: `FilterExpr`, `parse_filter`, `parse_filter_with`, `FieldFilter`.
 
 use crate::describe::Describe;
+use crate::filter_culture::{de_culture, de_date_day, de_datetime_filter_text, view_text};
+use crate::filter_date::date_filter_value;
 use crate::native::Signal;
 use crate::ops::compare;
 use crate::value::Value;
@@ -626,7 +628,12 @@ fn datetime_filter_text(t: &str) -> Option<Value> {
 /// The day a DateTime filter text names when it is a date alone, in an English session: `MM/DD/YY`, `M/DD/YY` or `YYYY-MM-DD`
 /// (corpus:"LT P136 Filter" UN_DateTimeFilter_DateAlone* types/P136Filter.al:447-586). A date alone stands for the
 /// whole day, from 00:00:00 to 23:59:59 (a row at 23:59:59.999 is not matched). `None` for any other text.
-fn datetime_filter_day(t: &str) -> Option<i32> {
+pub(crate) fn datetime_filter_day(t: &str) -> Option<i32> {
+    if de_culture() {
+        return de_date_day(t).inspect(|_| {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeDatetimeFilters);
+        });
+    }
     let ctx = DATE_CONTEXT.with(std::cell::Cell::get)?;
     if ctx.language != 1033 {
         return None;
@@ -692,6 +699,11 @@ pub struct DateFilterContext {
     pub today: i32,
     pub work_date: i32,
     pub language: i32,
+    /// The session culture (ADR-012 amendment 2026-12-08); `Some("de-DE")` reads a DateTime filter text in the de-DE form.
+    pub culture: Option<&'static str>,
+    /// A view text (`SetView`), whose Decimal values are the invariant point text (`FILTER(>20.5)`) and not the session
+    /// culture's text (measured 2026-12-09, assumption `session-culture-de-view-text`).
+    pub view_text: bool,
     /// The fiscal year of the work date, read from the Accounting Period table when the filter text holds a `Y` (the session
     /// fills it; `None`: not looked up or not decidable from the rows the runtime holds).
     pub fiscal_year: Option<(i32, i32)>,
@@ -721,22 +733,8 @@ pub fn fiscal_year_of(rows: &[i32], work_date: i32) -> Option<(i32, i32)> {
     Some((start, end))
 }
 
-/// The Tuesday of ISO week `week` (1 to 7) of the ISO year of `work_date`, which `T-<week>D` stands for in a Date filter; `T-D`
-/// (`week` 0) is the Tuesday of the week of the work date itself (corpus:"LT Y81 Date Filter Letters"/Y81_Letters_TFamily
-/// Y81_Letters_TFamily; needs corpus bump).
-fn tuesday_of_iso_week(work_date: i32, week: i32) -> i32 {
-    // 2024-01-01 was a Monday.
-    let monday_of = |d: i32| d - (d - crate::format::day_from_civil(2024, 1, 1)).rem_euclid(7);
-    let this_monday = monday_of(work_date);
-    if week == 0 {
-        return this_monday + 1;
-    }
-    let iso_year = crate::format::civil_from_day(this_monday + 3).0;
-    monday_of(crate::format::day_from_civil(iso_year, 1, 4)) + (week - 1) * 7 + 1
-}
-
 thread_local! {
-    static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
+    pub(crate) static DATE_CONTEXT: std::cell::Cell<Option<DateFilterContext>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs `f` with the date context of the session in force for the Date filters it parses.
@@ -1359,6 +1357,21 @@ impl Parser<'_> {
                     format!("`{text}` is not a BigInteger")
                 }
             })?),
+            // A de-DE session reads the culture's number form: the comma is the decimal separator and the point the group
+            // separator (`>20,5` is 20.5; measured 2026-12-09, assumption `session-culture-de-filter-texts`). A view text
+            // keeps the invariant point form.
+            T::Decimal if de_culture() && !view_text() => {
+                crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFilterTexts);
+                match crate::evaluate::session_culture::de_decimal_value(&text) {
+                    Some(Ok(d)) => Value::Decimal(d),
+                    Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
+                    None => match decimal_filter_text(&text) {
+                        Some(Ok(d)) => Value::Decimal(d),
+                        Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
+                        None => return Err(format!("`{text}` is not a Decimal")),
+                    },
+                }
+            }
             T::Decimal => match decimal_filter_text(&text) {
                 Some(Ok(d)) => Value::Decimal(d),
                 Some(Err(())) => return Err(not_evaluated("Decimal", &text)),
@@ -1387,6 +1400,10 @@ impl Parser<'_> {
             // _MoreHourForms_3 `15.01.25`, `15.01.25 08:30` types/P136Filter.al:447-586).
             T::DateTime if dotted_datetime_text(text.trim()) => {
                 return Err(not_evaluated("DateTime", text.trim()));
+            }
+            T::DateTime if de_culture() && de_datetime_filter_text(text.trim()).is_some() => {
+                crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeDatetimeFilters);
+                de_datetime_filter_text(text.trim()).unwrap_or(Value::DateTime(0))
             }
             T::DateTime if datetime_filter_text(text.trim()).is_some() => {
                 datetime_filter_text(text.trim()).unwrap_or(Value::DateTime(0))
@@ -2039,154 +2056,6 @@ fn date_letter_filter(t: &str) -> Option<Result<FilterExpr, String>> {
             ));
         }
     }))
-}
-
-/// `T-D` (0) and `T-1D` to `T-7D` (n): the texts that stand for a Tuesday of an ISO week ([`tuesday_of_iso_week`]).
-fn t_weeks(t: &str) -> Option<i32> {
-    let n = t.strip_prefix("T-")?.strip_suffix('D')?;
-    match n {
-        "" => Some(0),
-        _ if n.len() == 1 => n.parse().ok().filter(|w| (1..=7).contains(w)),
-        _ => None,
-    }
-}
-
-/// The value of one Date filter text, or the error: `INVALID_DATE` and the text for a German session or an English text of a
-/// shape the corpus pins as invalid, a refusal otherwise.
-fn date_filter_value(t: &str) -> Result<Value, String> {
-    let ctx = DATE_CONTEXT.with(std::cell::Cell::get);
-    let german = ctx.is_some_and(|c| c.language == 1031);
-    let english = ctx.is_some_and(|c| c.language == 1033);
-    let needs_session =
-        || format!("text filter value `{t}` for Date: the session's dates are not known here (not pinned)");
-    match t {
-        "T" | "t" => return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session),
-        "W" | "w" => return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session),
-        _ if english && ctx.is_some() && t_weeks(t).is_some() => {
-            let week = t_weeks(t).unwrap_or(0);
-            return Ok(Value::Date(
-                tuesday_of_iso_week(ctx.map_or(0, |c| c.work_date), week),
-                false,
-            ));
-        }
-        "CD" if english => return ctx.map(|c| Value::Date(c.today, true)).ok_or_else(needs_session),
-        "cd" | "0D" if english => return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session),
-        _ => {}
-    }
-    // The words for today and the work date, in any case, and `*` (P81DateFilters.al:SetFilter_Date_OtherKeywordLetters
-    // `TODAY`, `Today`, `WORKDATE`; SetFilter_Date_InvalidTexts `*`).
-    if english {
-        if t.eq_ignore_ascii_case("today") || t == "*" {
-            return ctx.map(|c| Value::Date(c.today, false)).ok_or_else(needs_session);
-        }
-        if t.eq_ignore_ascii_case("workdate") {
-            return ctx.map(|c| Value::Date(c.work_date, false)).ok_or_else(needs_session);
-        }
-    }
-    // The dotted spelling reads like the slashed one in German: `1.1.2027` is the first of January, `17.01.27` has no month 17.
-    let slashed;
-    // In an English session `03.01.2020` reads as `03/01/2020` too (corpus:"LT RcA SetFilter"/SetFilter_Decimal_Date_Boolean_Option_Enum, SetFilter_Decimal_Date_
-    // Boolean_Option_Enum `dateDotted`); pinned for two digits, two digits and four digits only.
-    let english_dotted = english && {
-        let p: Vec<&str> = t.split('.').collect();
-        p.len() == 3
-            && [2, 2, 4]
-                .iter()
-                .zip(&p)
-                .all(|(n, x)| x.len() == *n && x.bytes().all(|b| b.is_ascii_digit()))
-    };
-    let text = if (german && !t.contains('/') && t.matches('.').count() == 2) || english_dotted {
-        slashed = t.replace('.', "/");
-        slashed.as_str()
-    } else {
-        t
-    };
-    if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, text) {
-        return Ok(v);
-    }
-    // Dashes read like slashes in an English session when the year has four digits (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts
-    // `01-01-2026`), and with two-digit numbers throughout (corpus:"LT DTF Tests":
-    // GetRange_DateTextForms_English `separators_short_year` `02-01-26`, GetRange_DayAboveTwelve_English `mm_dd_yy_separators`).
-    let dashed_short = t.split('-').count() == 3
-        && t.split('-')
-            .all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_digit()));
-    if english {
-        let b = text.as_bytes();
-        if (b.len() == 10
-            && b[2] == b'-'
-            && b[5] == b'-'
-            && b.iter()
-                .enumerate()
-                .all(|(i, c)| i == 2 || i == 5 || c.is_ascii_digit()))
-            || dashed_short
-        {
-            if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &text.replace('-', "/")) {
-                return Ok(v);
-            }
-        }
-    }
-    // Six digits read as month, day, year in an English or a German session: `020126` is 2026-02-01 and `040126` is 2026-04-01
-    // (corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Closed, corpus:"LT RMM Range MinMax Types"/GetRange_Date_Record_Open, corpus:"LT RMM Range MinMax Types"/GetRange_Date_FieldRef_Open, filters of a Date field; corpus:"LT DTF Tests":
-    // GetRange_SixDigits_German). Eight digits read the same way with a four-digit year in both (corpus:"LT DTF Tests":
-    // GetRange_SixDigits_German `eight_digits`); seven digits in an English session (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms
-    // `01012026`, SetFilter_Date_InvalidTexts `0101202`).
-    let digits_only = text.bytes().all(|b| b.is_ascii_digit());
-    if (english || german) && digits_only {
-        match text.len() {
-            6 => {
-                let spelled = format!("{}/{}/{}", &text[0..2], &text[2..4], &text[4..6]);
-                if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &spelled) {
-                    return Ok(v);
-                }
-            }
-            7 | 8 if english || text.len() == 8 => {
-                let (m, d, y): (u32, u32, i32) = (
-                    text[0..2].parse().unwrap_or(0),
-                    text[2..4].parse().unwrap_or(0),
-                    text[4..].parse().unwrap_or(0),
-                );
-                if (1..=12).contains(&m) && y >= 1 && d >= 1 && d <= crate::iso::days_in_month(y, m) {
-                    return Ok(Value::Date(crate::format::day_from_civil(y, m, d), false));
-                }
-            }
-            _ => {}
-        }
-    }
-    // Four digits are month and day, the year is the work date's (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
-    // `four_digits` 0201 with work date 2031 gives 2031-02-01, GetRange_FourDigits_OtherWorkDate with 2038 gives 2038; German
-    // :GetRange_SixDigits_German `four_digits`; `0113` reads, `1301` does not).
-    if (english || german) && text.len() == 4 && digits_only {
-        if let Some(c) = ctx {
-            let year = crate::format::civil_from_day(c.work_date).0;
-            let spelled = format!("{}/{}/{year:04}", &text[0..2], &text[2..4]);
-            if let Some(v) = crate::evaluate::read_text(&crate::value::RtType::Date, &spelled) {
-                return Ok(v);
-            }
-        } else {
-            return Err(needs_session());
-        }
-    }
-    // A month and a day without a year, and slash forms with impossible numbers (`date_filter_forms`).
-    if let Some(c) = ctx.filter(|_| english)
-        && let Some(read) = crate::date_filter_forms::english_date(text, c.work_date)
-    {
-        return read.map_err(|()| format!("{INVALID_DATE}{t}"));
-    }
-    // The texts the corpus pins as invalid: a number of 4 to 8 digits that is no date, `0`, a text with a letter no
-    // date formula uses (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts, EmptyAndZeroForms `0`, `000000`), and three two-digit
-    // numbers split by dashes (corpus:"LT DTF Tests"/GetRange_DayAboveTwelve_English `dd_mm_yy_separators`).
-    let invalid_shape = (digits_only && matches!(text.len(), 4..=8))
-        || dashed_short
-        || text == "0"
-        || text
-            .chars()
-            .any(|c| c.is_ascii_alphabetic() && !"CDMQTWY".contains(c.to_ascii_uppercase()));
-    if german || (english && invalid_shape) {
-        return Err(format!("{INVALID_DATE}{t}"));
-    }
-    Err(format!(
-        "text filter value `{t}` for Date: no form pinned for this language (formulas and other region formats are not pinned, docs/probes-needed.md)"
-    ))
 }
 
 /// A DateFormula filter value of one step without brackets: digits and an upper-case unit (`1M`, `10D`).

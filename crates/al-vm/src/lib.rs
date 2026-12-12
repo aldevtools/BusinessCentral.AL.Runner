@@ -1334,6 +1334,10 @@ pub struct Session {
     pub(crate) work_date: Option<i32>,
     /// The language `GlobalLanguage(Id)` set (`session_language.rs`).
     pub(crate) global_language: session_language::SessionLanguage,
+    /// The session culture `--culture` set at session start (ADR-012 amendment 2026-12-08, al-runner issue 10456):
+    /// `None` is en-US. Distinct from `global_language` (AL sets that) and from the profile locale; no builtin
+    /// changes it (`culture.rs`, `al-builtins`).
+    pub(crate) session_culture: Option<&'static str>,
     /// What `CaptionClassTranslate` translated in this session: (class text, GlobalLanguage then, caption). Cleared by
     /// `SelectLatestVersion` (types/PSCaptionClass.al:94-115).
     pub(crate) caption_translations: Vec<(String, i32, String)>,
@@ -1487,6 +1491,7 @@ impl Session {
             .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
+            session_culture: host.session_culture.map(|c| c.name),
             caption_translations: Vec::new(),
             full_get_rows: Default::default(),
             ui_caption_translated: Vec::new(),

@@ -1094,6 +1094,14 @@ fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
         .collect()
 }
 
+/// The host values a run sets before its sessions start: `--environment` and `--culture` (al-runner issue 10456).
+fn set_host_values(a: &TestArgs) {
+    if let Some(env) = a.environment {
+        al_testrun::host::set_environment(env);
+    }
+    al_testrun::host::set_culture(a.culture);
+}
+
 fn test_inner(
     a: &TestArgs,
     mut warm: Option<&mut WarmCtx>,
@@ -1145,9 +1153,7 @@ fn test_inner(
             al_testrun::compile_cache::runtime_build();
         });
     }
-    if let Some(env) = a.environment {
-        al_testrun::host::set_environment(env);
-    }
+    set_host_values(a);
     // ADR-042: --server-url, else $ALRUNNER_SERVER_URL, else the default. A request of a server sets it for that run.
     let server_url = match &a.server_url {
         Some(u) => Some(u.clone()),

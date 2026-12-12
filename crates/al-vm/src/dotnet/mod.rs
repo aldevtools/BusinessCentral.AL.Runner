@@ -589,6 +589,9 @@ impl Session {
             Target::Static(d) => d.name.clone(),
             Target::Host(_, t) | Target::Internal(_, t) | Target::Boxed(_, t) => t.clone(),
         };
+        if let Some(signal) = self.dotnet_culture_refusal(&target, kind, &member, &values) {
+            return Err(signal);
+        }
         let shown = if kind == MemberKind::Construct {
             format!("new {clr_type}")
         } else {
@@ -1543,6 +1546,25 @@ impl Session {
         let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
         let reply = session.invoke(DotNetTarget::Static(decl), "Split", args);
         self.type_reply(reply, shown)
+    }
+
+    /// The culture refusal of a call whose .NET result the culture changes: the text of a `System.DateTime`
+    /// variable's `ToString()` (assumption `dotnet-datetime-tostring-plain-space`; review round 2). Every other call
+    /// keeps its path, its result does not depend on the sidecar's thread culture.
+    fn dotnet_culture_refusal(
+        &self,
+        target: &Target,
+        kind: MemberKind,
+        member: &str,
+        values: &[Value],
+    ) -> Option<Signal> {
+        let culture = self.session_culture?;
+        let observable = matches!(
+            (target, kind, values, member),
+            (Target::Boxed(DotNetValue::DateTime(_), t), MemberKind::Call, [], m)
+                if t.eq_ignore_ascii_case("System.DateTime") && m.eq_ignore_ascii_case("ToString")
+        );
+        observable.then(|| al_builtins::culture::refusal_named("DotNet System.DateTime.ToString", culture))
     }
 
     fn dotnet_ready(&mut self, clr_type: &str, member: &str) -> Result<(), Signal> {

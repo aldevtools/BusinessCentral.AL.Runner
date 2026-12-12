@@ -121,6 +121,8 @@ fn run() -> Result<ExitCode, String> {
     if let Some(env) = args.environment {
         al_test_cli::host::set_environment(env);
     }
+    // `--culture` (al-runner issue 10456): the session's language and locale, en-US unless set.
+    al_test_cli::host::set_culture(args.culture);
     // The corpus pins that real BC's web address in its CI is http, has a port and the path /BC, and that its host is
     // not `localhost` (corpus:"LT GetUrl Shape"/QA_GetUrl_Web_NoArgument_Whole#'web alone'); the host name itself
     // is masked there and stays the host setting of ADR-042. So the corpus tool runs with an address of that shape

@@ -306,6 +306,37 @@ pub const USER_SECURITY_ID: [u8; 16] = [
 /// The LCID of en-US, the culture of the runtime (ADR-013, decision 3).
 pub const LCID_EN_US: i32 = 1033;
 
+/// The culture a run sets for its session (`--culture`, ADR-012 amendment 2026-12-08, al-runner issue 10456): the
+/// name the install baseline key holds and the language `GlobalLanguage()` answers at session start. The culture
+/// itself is a session setting of its own (`Host::session_culture`), distinct from AL's `GlobalLanguage` and from
+/// the profile locale `SessionSettings.Init` reads: a real de-DE session kept both Init values of its user profile.
+/// Which names exist and which LCID each carries is `al_builtins::format::Region`'s (`al_testrun::host::parse_culture`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionCulture {
+    /// The culture's name (`de-DE`).
+    pub name: &'static str,
+    /// The language id `GlobalLanguage()` answers at session start (an LCID).
+    pub language: i32,
+}
+
+impl SessionCulture {
+    /// de-DE, the culture of the reporter's session in al-runner issues 10444 and 10456.
+    pub const DE_DE: SessionCulture = SessionCulture {
+        name: "de-DE",
+        language: 1031,
+    };
+    /// en-US, the default.
+    pub const EN_US: SessionCulture = SessionCulture {
+        name: "en-US",
+        language: LCID_EN_US,
+    };
+
+    /// The name the culture is written with (`de-DE`): the install baseline key holds it.
+    pub fn name(self) -> &'static str {
+        self.name
+    }
+}
+
 impl Identity for AlRunnerIdentity {
     fn user_id(&self) -> String {
         "TESTUSER".into()
@@ -399,6 +430,75 @@ impl Identity for InEnvironment {
     }
     fn global_language(&self) -> i32 {
         self.inner.global_language()
+    }
+    fn locale_id(&self) -> i32 {
+        self.inner.locale_id()
+    }
+    fn time_zone(&self) -> String {
+        self.inner.time_zone()
+    }
+    fn current_client_type(&self) -> ClientType {
+        self.inner.current_client_type()
+    }
+    fn default_client_type(&self) -> ClientType {
+        self.inner.default_client_type()
+    }
+    fn company_id(&self) -> [u8; 16] {
+        self.inner.company_id()
+    }
+    fn host_name(&self) -> String {
+        self.inner.host_name()
+    }
+    fn server_base_url(&self) -> String {
+        self.inner.server_base_url()
+    }
+    fn time_zones(&self) -> Vec<TimeZoneInfo> {
+        self.inner.time_zones()
+    }
+    fn companies(&self) -> Companies {
+        self.inner.companies()
+    }
+}
+
+/// An identity whose session runs in another culture (`--culture`, [`SessionCulture`]).
+struct InCulture {
+    inner: Box<dyn Identity>,
+    culture: SessionCulture,
+}
+
+impl Identity for InCulture {
+    fn environment(&self) -> Environment {
+        self.inner.environment()
+    }
+    fn user_id(&self) -> String {
+        self.inner.user_id()
+    }
+    fn user_security_id(&self) -> [u8; 16] {
+        self.inner.user_security_id()
+    }
+    fn company_name(&self) -> String {
+        self.inner.company_name()
+    }
+    fn session_id(&self) -> i32 {
+        self.inner.session_id()
+    }
+    fn service_instance_id(&self) -> i32 {
+        self.inner.service_instance_id()
+    }
+    fn tenant_id(&self) -> String {
+        self.inner.tenant_id()
+    }
+    fn gui_allowed(&self) -> bool {
+        self.inner.gui_allowed()
+    }
+    fn is_service_tier(&self) -> bool {
+        self.inner.is_service_tier()
+    }
+    fn windows_language(&self) -> i32 {
+        self.inner.windows_language()
+    }
+    fn global_language(&self) -> i32 {
+        self.culture.language
     }
     fn locale_id(&self) -> i32 {
         self.inner.locale_id()
@@ -925,6 +1025,9 @@ pub struct Host {
     /// How far each read of the clock by AL code moves it, in milliseconds (ADR-045: 1; ADR-058 `clock.stepMs`).
     /// Always positive: two reads must differ.
     pub clock_step_ms: i64,
+    /// The session culture `--culture` set (ADR-012 amendment 2026-12-08), `None` for en-US. A session value of its
+    /// own: `Format` and `Evaluate` read it, AL `GlobalLanguage` does not change it.
+    pub session_culture: Option<SessionCulture>,
 }
 
 /// The seed a session's `Random` starts from on the default host.
@@ -940,6 +1043,7 @@ impl Host {
             guid_seed: None,
             run_seed: seed::FIXED_RUN_SEED,
             clock_step_ms: 1,
+            session_culture: None,
         }
     }
 
@@ -971,6 +1075,19 @@ impl Host {
             inner: self.identity,
             environment,
         });
+        self
+    }
+
+    /// The same host whose session runs in `culture` (`--culture`, al-runner issue 10456).
+    pub fn with_culture(mut self, culture: SessionCulture) -> Host {
+        if culture.language == LCID_EN_US {
+            return self;
+        }
+        self.identity = Box::new(InCulture {
+            inner: self.identity,
+            culture,
+        });
+        self.session_culture = Some(culture);
         self
     }
 
@@ -1165,5 +1282,39 @@ mod tests {
         let h = Host::default();
         assert_eq!(h.clock.now_utc_millis(), DEFAULT_INSTANT_MILLIS);
         assert_eq!(h.identity.current_client_type(), ClientType::Web);
+    }
+
+    /// `--culture de-DE` (al-runner issue 10456): the session's language and locale are 1031; the Windows language
+    /// and every other value stay the default identity's.
+    #[test]
+    fn a_culture_sets_the_session_language_only() {
+        let h = Host::default().with_culture(SessionCulture::DE_DE);
+        // The culture sets `GlobalLanguage` at start; the profile locale `SessionSettings.Init` reads stays the
+        // identity's (a real de-DE session kept its profile's 1031, not the culture's value).
+        assert_eq!(h.identity.global_language(), 1031);
+        assert_eq!(h.identity.locale_id(), LCID_EN_US);
+        assert_eq!(h.identity.windows_language(), LCID_EN_US);
+        assert_eq!(h.identity.time_zone(), "UTC");
+        assert_eq!(h.identity.user_id(), "TESTUSER");
+        assert_eq!(h.session_culture, Some(SessionCulture::DE_DE));
+        // en-US is the default and changes nothing.
+        let h = Host::default().with_culture(SessionCulture::EN_US);
+        assert_eq!(h.identity.global_language(), LCID_EN_US);
+        assert_eq!(h.session_culture, None);
+    }
+
+    /// A culture carries its name (the install baseline key holds it) and the global language its parser gave it.
+    #[test]
+    fn a_culture_keeps_its_name_and_its_language() {
+        assert_eq!(SessionCulture::DE_DE.name(), "de-DE");
+        let fr = SessionCulture {
+            name: "fr-FR",
+            language: 1036,
+        };
+        assert_eq!(fr.name(), "fr-FR");
+        let h = Host::default().with_culture(fr);
+        assert_eq!(h.identity.global_language(), 1036);
+        assert_eq!(h.session_culture, Some(fr));
+        assert_eq!(h.identity.locale_id(), LCID_EN_US);
     }
 }

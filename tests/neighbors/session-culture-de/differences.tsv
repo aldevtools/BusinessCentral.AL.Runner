@@ -1,0 +1,3 @@
+# No entry: this app runs the measured de-DE cells on the head. The main binary of the comparison does not
+# take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side for it; the app is the de-DE cell
+# app for the head and for a later main that carries the option.

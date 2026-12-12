@@ -7,7 +7,7 @@
 //! read once per process), `host_perturbed` and `host_in_company` (a session's host on a given
 //! `RunClock`), `DirFileSystem`.
 
-use al_host::{AlRunnerIdentity, Clock, FileSystem, Host};
+use al_host::{AlRunnerIdentity, Clock, FileSystem, Host, SessionCulture};
 use std::path::{Component, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -111,6 +111,51 @@ static ENVIRONMENT: OnceLock<al_host::Environment> = OnceLock::new();
 /// `--environment saas|onprem` (owner decision 2026-10-15, ADR-014 amendment).
 pub fn set_environment(environment: al_host::Environment) {
     let _ = ENVIRONMENT.set(environment);
+}
+
+/// The session culture `--culture` names (al-runner issue 10456). The default is en-US, the culture the corpus runs
+/// in (ADR-013); set once at start-up, and a server sets it per request.
+static SESSION_CULTURE: std::sync::RwLock<Option<SessionCulture>> = std::sync::RwLock::new(None);
+
+/// Sets the session culture of the run; `None`, and `en-US`, keep en-US.
+pub fn set_culture(culture: Option<SessionCulture>) {
+    let culture = culture.filter(|c| c.language != al_host::LCID_EN_US);
+    if let Ok(mut w) = SESSION_CULTURE.write() {
+        *w = culture;
+    }
+}
+
+/// The session culture set by [`set_culture`].
+pub fn culture() -> Option<SessionCulture> {
+    #[cfg(test)]
+    if let Some(set) = tests::CULTURE.with(std::cell::Cell::get) {
+        return set;
+    }
+    SESSION_CULTURE.read().ok().and_then(|r| *r)
+}
+
+/// The session culture as text, for the install baseline key; `None` for en-US (a normal run's key is unchanged).
+pub fn culture_text() -> Option<&'static str> {
+    culture().map(SessionCulture::name)
+}
+
+/// The culture a `--culture` name names (al-runner issue 10456): the names `al_builtins::format::Region` pins, each
+/// with the LCID of its culture from the same table. `zz-ZZ` is no culture, and every name that table does not have,
+/// is refused. Both command lines call this, so the names and their LCIDs have one owner.
+pub fn parse_culture(name: &str) -> Result<SessionCulture, String> {
+    al_builtins::format::Region::parse(name)
+        .and_then(|r| {
+            r.lcid().map(|lcid| SessionCulture {
+                name: r.name(),
+                language: lcid,
+            })
+        })
+        .ok_or_else(|| {
+            format!(
+                "`{name}` is not a culture with a measured behavior: de-DE, en-GB, fr-FR, ja-JP, da-DK, en-US, nl-NL, \
+                 de-CH, it-IT, es-ES, es-ES_tradnl, sv-SE, nb-NO, de-AT (al-runner issue 10456)"
+            )
+        })
 }
 
 /// The server base address of the run (`--server-url`, ADR-042). A server sets it per request, so it is not set-once.
@@ -286,6 +331,11 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
         p.environment
             .unwrap_or_else(|| ENVIRONMENT.get().copied().unwrap_or_default()),
     );
+    // `--culture` (al-runner issue 10456): the session's language and locale, en-US unless the run set one.
+    let host = match culture() {
+        Some(c) => host.with_culture(c),
+        None => host,
+    };
     let host = host.with_server_url(&server_url().0);
     match FILES_DIR.get() {
         Some(dir) => host.with_files(DirFileSystem::new(dir.clone())),
@@ -361,6 +411,11 @@ impl FileSystem for DirFileSystem {
 mod tests {
     use super::*;
 
+    // While `Some`, [`culture`] answers it on this thread: the setting is read once per process, so a test sets it here.
+    thread_local! {
+        pub(super) static CULTURE: std::cell::Cell<Option<Option<SessionCulture>>> = const { std::cell::Cell::new(None) };
+    }
+
     /// How often [`read_real_clock_env`] asked the environment.
     pub(super) static REAL_CLOCK_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -391,6 +446,66 @@ mod tests {
                 .company_name(),
             "Empty Company"
         );
+    }
+
+    /// `--culture de-DE` (al-runner issue 10456): every session of the run gets the session language and locale 1031,
+    /// and the default stays en-US.
+    #[test]
+    fn a_session_culture_reaches_the_sessions_host() {
+        assert_eq!(host_in_company(RunClock::At(0), None).identity.global_language(), 1033);
+        CULTURE.with(|c| c.set(Some(Some(SessionCulture::DE_DE))));
+        let host = host_in_company(RunClock::At(0), None);
+        // The culture sets the session language; the profile locale stays the identity's (1033). The session itself
+        // reports the culture's LCID as its locale (`Session::session_locale`, 1031/1031), which
+        // `session_settings_init_reports_the_measured_culture_locale` pins at the VM level.
+        assert_eq!(host.identity.global_language(), 1031);
+        assert_eq!(host.identity.locale_id(), al_host::LCID_EN_US);
+        assert_eq!(al_builtins::culture::locale_id("de-DE"), Some(1031));
+        assert_eq!(culture_text(), Some("de-DE"));
+        CULTURE.with(|c| c.set(Some(None)));
+        assert_eq!(host_in_company(RunClock::At(0), None).identity.global_language(), 1033);
+        assert_eq!(culture_text(), None);
+        CULTURE.with(|c| c.set(None));
+    }
+
+    /// `--culture` (al-runner issue 10456): every region the corpus pins is a culture, with the LCID of its culture;
+    /// `zz-ZZ` is no culture and an unknown name refuses.
+    #[test]
+    fn every_pinned_region_is_a_culture_with_its_lcid() {
+        for (name, lcid) in [
+            ("de-DE", 1031),
+            ("en-GB", 2057),
+            ("fr-FR", 1036),
+            ("ja-JP", 1041),
+            ("da-DK", 1030),
+            ("en-US", 1033),
+            ("nl-NL", 1043),
+            ("de-CH", 2055),
+            ("it-IT", 1040),
+            ("es-ES", 3082),
+            ("es-ES_tradnl", 1034),
+            ("sv-SE", 1053),
+            ("nb-NO", 1044),
+            ("de-AT", 3079),
+        ] {
+            let c = parse_culture(name).unwrap();
+            assert_eq!((c.name(), c.language), (name, lcid), "{name}");
+            let host = host_in_company(RunClock::At(0), None).with_culture(c);
+            // The culture sets the session language; the profile locale stays the identity's. The session reports the
+            // culture's LCID as its locale where a probe measured it: de-DE only (1031/1031).
+            assert_eq!(host.identity.global_language(), lcid, "{name}");
+            assert_eq!(host.identity.locale_id(), al_host::LCID_EN_US, "{name}");
+            assert_eq!(
+                al_builtins::culture::locale_id(name),
+                (name == "de-DE").then_some(1031),
+                "{name}"
+            );
+            // en-US is the default and sets no culture.
+            let expected = (lcid != al_host::LCID_EN_US).then_some(c);
+            assert_eq!(host.session_culture, expected, "{name}");
+        }
+        assert!(parse_culture("zz-ZZ").unwrap_err().contains("10456"));
+        assert!(parse_culture("ru-RU").unwrap_err().contains("10456"));
     }
 
     #[test]

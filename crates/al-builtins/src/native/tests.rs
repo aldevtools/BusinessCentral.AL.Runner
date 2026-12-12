@@ -52,6 +52,18 @@ pub(crate) struct TestCtx {
     pub(crate) procedures: Option<(&'static [&'static str], bool)>,
     /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
     pub(crate) language: Option<i32>,
+    /// What `session_culture` answers: `None` for en-US, the default (ADR-012 amendment 2026-12-08).
+    pub(crate) session_culture: Option<&'static str>,
+}
+impl TestCtx {
+    /// A context whose session runs in `culture` (`de-DE`), with the language of that culture's session start.
+    pub(crate) fn with_culture(culture: &'static str, language: i32) -> TestCtx {
+        TestCtx {
+            session_culture: Some(culture),
+            language: Some(language),
+            ..Default::default()
+        }
+    }
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
@@ -59,6 +71,9 @@ impl FormatCtx for TestCtx {
     }
     fn language(&self) -> i32 {
         self.language.unwrap_or(1033)
+    }
+    fn session_culture(&self) -> Option<&'static str> {
+        self.session_culture
     }
 }
 impl Ctx for TestCtx {

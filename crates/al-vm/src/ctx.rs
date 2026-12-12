@@ -19,6 +19,10 @@ impl al_builtins::format::FormatCtx for Session {
             .or(self.report.run_language)
             .unwrap_or(self.global_language())
     }
+    /// The session culture `--culture` set at start, `None` for en-US (ADR-012 amendment 2026-12-08).
+    fn session_culture(&self) -> Option<&'static str> {
+        self.session_culture
+    }
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
@@ -474,11 +478,14 @@ impl al_builtins::native::Ctx for Session {
         self.personalization_of_session_user()
     }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
-        Some((
-            self.global_language(),
-            self.host.identity.locale_id(),
-            self.host.identity.time_zone(),
-        ))
+        // A measured session culture reports its LCID as the locale (de-DE: 1031/1031; review round 2, measured
+        // 2026-12-09). The identity's own profile locale stays untouched; a culture whose locale is not measured
+        // keeps the profile value here, and `SessionSettings.Init` refuses that culture.
+        let locale = self
+            .session_culture
+            .and_then(al_builtins::culture::locale_id)
+            .unwrap_or_else(|| self.host.identity.locale_id());
+        Some((self.global_language(), locale, self.host.identity.time_zone()))
     }
     fn module_at_frame(&self, depth: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let at = self.frames.len().checked_sub(1 + depth)?;
@@ -1042,6 +1049,117 @@ impl Session {
 }
 
 impl Session {
+    /// Why a Record filter operation refuses under a session culture (ADR-012 amendment 2026-12-08): a filter text is
+    /// a cell of its own and no probe measured it in any culture, so every one of them refuses instead of reading or
+    /// writing en-US text. The measured de-DE cells (`SetFilter` of `1,5` on a Decimal and its `GetFilter`) follow
+    /// with the probe, which needs the field type and the stored filter text.
+    fn culture_filter_refusal(
+        &self,
+        method: al_builtins::record_op::RecordOp,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) -> Option<al_builtins::native::Signal> {
+        use al_builtins::record_op::RecordOp;
+        let culture = self.session_culture?;
+        // A Text, Code, Guid or Option field's filter text has no culture effect (measured in a de-DE session on
+        // 2026-12-09): SetFilter `ABC|DE` and SetRange `ABC` read back as written, a Guid filter as its canonical
+        // `{...}` text and an Option filter as the option name.
+        // Every other field type's filter text is culture-dependent and unmeasured, and so is every filter operation
+        // that lists several fields.
+        if matches!(method, RecordOp::SetFilter | RecordOp::SetRange | RecordOp::GetFilter)
+            && let Ok(table) = self.table(rec)
+            && let Some(field) = match args.first() {
+                // The first argument is the field's position in the table's schema (`setrange_convert`), not its id.
+                Some(Value::Integer(n)) => usize::try_from(*n).ok().and_then(|p| table.fields.get(p)),
+                Some(value) => al_builtins::native::text_of(value)
+                    .and_then(|t| table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(t.as_str()))),
+                None => None,
+            }
+        {
+            // A Boolean filter text is the session language's word (`Ja`/`Nein` in German, measured 2026-12-09); the
+            // words of every other language the corpus does not pin refuse.
+            if matches!(field.ty, al_builtins::value::RtType::Boolean) {
+                if !al_builtins::filter_boolean_words::words_pinned(Some(self.global_language())) {
+                    return Some(al_builtins::culture::refusal_named(
+                        &format!("a filter on a Boolean field in language {}", self.global_language()),
+                        culture,
+                    ));
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeBooleanFilters);
+                return None;
+            }
+            if matches!(
+                field.ty,
+                al_builtins::value::RtType::Text(_)
+                    | al_builtins::value::RtType::Code(_)
+                    | al_builtins::value::RtType::Guid
+                    | al_builtins::value::RtType::Option(_)
+                    | al_builtins::value::RtType::DateTime
+                    | al_builtins::value::RtType::Integer
+                    | al_builtins::value::RtType::Date
+                    | al_builtins::value::RtType::Enum(_)
+                    | al_builtins::value::RtType::Decimal
+            ) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts);
+                return None;
+            }
+            return Some(al_builtins::culture::refusal_named(
+                &format!(
+                    "a filter on a {} field",
+                    al_builtins::describe::Describe::describe(&field.ty)
+                ),
+                culture,
+            ));
+        }
+        // The view cell a real de-DE session measured on 2026-12-09 (assumption `session-culture-de-view-text`): one
+        // `>` filter on a Decimal field is the one text GetView, GetFilters, CopyFilter and SetView serve.
+        if let Ok(table) = self.table(rec) {
+            let measured = match method {
+                RecordOp::GetView | RecordOp::GetFilters | RecordOp::CopyFilter => {
+                    crate::Session::culture_filters_measured(rec, &table)
+                }
+                RecordOp::SetView => args
+                    .first()
+                    .and_then(al_builtins::native::text_of)
+                    .is_some_and(|view| self.culture_view_text_measured(&table, view.as_str())),
+                // A wholesale copy writes no text of its own; every field it filters must serve its text under a
+                // culture (assumption `session-culture-de-filter-texts`).
+                RecordOp::CopyFilters => match args.first() {
+                    Some(Value::Record(src)) => self
+                        .table(src)
+                        .is_ok_and(|st| crate::Session::culture_copied_filters_measured(src, &st)),
+                    _ => false,
+                },
+                RecordOp::SetRecFilter => crate::Session::culture_rec_filter_fields_measured(rec, &table),
+                _ => false,
+            };
+            if measured {
+                match method {
+                    RecordOp::CopyFilters | RecordOp::SetRecFilter => al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::SessionCultureDeFilterTexts,
+                    ),
+                    _ => {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SessionCultureDeViewText)
+                    }
+                }
+                return None;
+            }
+        }
+        matches!(
+            method,
+            RecordOp::CopyFilter
+                | RecordOp::CopyFilters
+                | RecordOp::GetFilter
+                | RecordOp::GetFilters
+                | RecordOp::GetView
+                | RecordOp::SetFilter
+                | RecordOp::SetRange
+                | RecordOp::SetRecFilter
+                | RecordOp::SetView
+        )
+        .then(|| al_builtins::culture::refusal_named("a filter text", culture))
+    }
+
     /// A Record method called from AL code (`Ctx::record`); `written` says how the values of `Record.SetRange` are written
     /// where lowering tells it (al-vm `setrange_convert`).
     fn al_record(
@@ -1058,6 +1176,9 @@ impl Session {
                 // A Record write inside a CaptionClass expression whose runs have no pinned number (`pages/caption_runs.rs`).
                 if let Some(why) = self.caption_write_refusal(method) {
                     return Err(Signal::unsupported(why));
+                }
+                if let Some(signal) = self.culture_filter_refusal(method, &rc, args) {
+                    return Err(signal);
                 }
                 let kind = crate::sequence_start::TableCall::Record {
                     op: crate::sequence_start::RecordCall::of(method, args),

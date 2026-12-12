@@ -23,6 +23,11 @@ pub trait FormatCtx {
     fn language(&self) -> i32 {
         1033
     }
+    /// The session culture (`--culture`, ADR-012 amendment 2026-12-08), `None` for en-US. It is set once when the
+    /// session starts and no builtin changes it; AL `GlobalLanguage` is a separate setting.
+    fn session_culture(&self) -> Option<&'static str> {
+        None
+    }
     /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
     /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     /// `GlobalLanguage(2067)` is not.
@@ -492,6 +497,268 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
+/// `format_value` in a session culture (`--culture`, ADR-012 amendment 2026-12-08, al-runner issue 10456). One
+/// allowlist decides: `crate::culture` names the builtins a probe measured and the cultures it measured them in; a
+/// measured cell is served, every other value, standard, length or culture refuses with the typed refusal. Nothing
+/// falls back to en-US silently, and there is no list of types expected to differ: a value that is not in the
+/// allowlist refuses. `None` where no culture is set.
+fn session_culture_format(
+    v: &Value,
+    length: i32,
+    standard: i32,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, FormatFail>> {
+    let culture = ctx.session_culture()?;
+    Some(de_format(v, length, standard, culture, ctx))
+}
+
+/// The measured de-DE cells of `Format` (a real de-DE session, 2026-12-08): a Decimal (0, 2, 9), a Date (0 to 4, 6,
+/// 9), a Time (0, 2, 9), a DateTime (0, 2, 9), a Boolean (0) and a closing Date (0), with the lengths measured. Every
+/// other value, standard and length refuses through the culture owner.
+fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+    use crate::culture::CultureBuiltin as B;
+    // A Text, a Code, a Char, a Guid, an Integer, a BigInteger, an Enum and an Option keep their path: their text no
+    // culture changes (the Enum and Option captions follow the language). Checked before the builtin list, so the
+    // early `measured` refusal does not swallow them.
+    if matches!(v, Value::Library(name, _) if name == "KeyRef") {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
+    if matches!(
+        v,
+        Value::Text(_)
+            | Value::Code(_)
+            | Value::Char(_)
+            | Value::Guid(_)
+            | Value::Enum(..)
+            | Value::Option(..)
+            | Value::DateFormula(_)
+    ) {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
+    // An Integer and a BigInteger have no culture text; the corpus pins `1234567` in every region
+    // (reports/runtime/YReportPropsTests.al:34-148). Standards 0 and 9 stay its own path: the test framework's runner
+    // formats codeunit ids with `Format(id, 0, 9)`, and refusing that would refuse every test under a culture. Another
+    // standard refuses (review round 2).
+    if matches!(v, Value::Integer(_) | Value::BigInteger(_)) {
+        if !matches!(standard, 0 | 9) {
+            return Err(FormatFail::Unsupported(
+                crate::culture::reason_named(
+                    &format!("Format of {} with standard format {standard}", type_phrase(v)),
+                    culture,
+                )
+                .to_string(),
+            ));
+        }
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
+    let builtin = match v {
+        Value::Decimal(_) => B::FormatDecimal,
+        Value::Date(_, true) => B::FormatClosingDate,
+        Value::Date(..) => B::FormatDate,
+        Value::Time(_) => B::FormatTime,
+        Value::DateTime(_) => B::FormatDateTime,
+        Value::Boolean(_) => B::FormatBoolean,
+        _ => B::FormatOther,
+    };
+    if !crate::culture::measured(builtin, culture) {
+        let name = format!("Format of {}", type_phrase(v));
+        return Err(FormatFail::Unsupported(
+            crate::culture::reason_named(&name, culture).to_string(),
+        ));
+    }
+    crate::assumptions::assume(match builtin {
+        B::FormatDecimal => crate::assumptions::Assumption::SessionCultureDeFormatDecimal,
+        B::FormatDate => crate::assumptions::Assumption::SessionCultureDeFormatDate,
+        _ => crate::assumptions::Assumption::SessionCultureDeFormatOther,
+    });
+    let refuse = |what: String| FormatFail::Unsupported(what);
+    match v {
+        // Format 0 groups with the point and writes the comma (`1,5`, `-0,5`, `1.234,5`, and `     1,5` with length
+        // 8); 2 and 9 keep the en-US point (`1234.5678`, `1234.5`). Other lengths, standards and formats refuse.
+        Value::Decimal(_) => match (standard, length) {
+            (0, 0) | (0, 8) => {
+                let en = format_value(v, length, standard, &WithoutRegion(ctx))?;
+                Ok(en
+                    .chars()
+                    .map(|c| match c {
+                        ',' => '.',
+                        '.' => ',',
+                        c => c,
+                    })
+                    .collect())
+            }
+            (2, 0) | (9, 0) => format_value(v, length, standard, &WithoutRegion(ctx)),
+            (n, len) => Err(refuse(format!(
+                "Format of a Decimal in session culture {culture} with standard format {n} and length {len} (not measured)"
+            ))),
+        },
+        Value::Date(day, true) if *day != 0 => {
+            // The measured closing Date cell is standard format 0 without a length: `U05.03.24`.
+            let Ok(mark) = closing_mark(Some(0), ctx.language()) else {
+                return Err(refuse(format!(
+                    "Format of a closing Date in session culture {culture} (the closing letter is not measured)"
+                )));
+            };
+            if (standard, length) != (0, 0) {
+                return Err(refuse(format!(
+                    "Format of a closing Date in session culture {culture} with standard format {standard} and length {length} (not measured)"
+                )));
+            }
+            let (y, m, d) = civil_from_day(*day);
+            let yy = y.rem_euclid(100);
+            let y2 = if TWO_DIGIT_YEARS.contains(&y) {
+                format!("{yy:02}")
+            } else {
+                format!("{y:04}")
+            };
+            Ok(format!("{mark}{d:02}.{m:02}.{y2}"))
+        }
+        // An unassigned Date in standard format 0 (measured 2026-12-09): the empty text with length 0, eight spaces
+        // with length 8; standard format 9 is empty (measured 2026-12-09, probe app 51100, test P33). Every other
+        // standard and length refuses.
+        Value::Date(0, false) => match (standard, length) {
+            (0 | 9, 0) => Ok(String::new()),
+            (0, 8) => Ok("        ".to_string()),
+            (n, len) => Err(refuse(format!(
+                "Format of an unassigned Date in session culture {culture} with standard format {n} and length {len} (not measured)"
+            ))),
+        },
+        Value::Date(..) if matches!(v, Value::Date(0, _)) => Err(refuse(format!(
+            "Format of an unassigned Date in session culture {culture} (not measured)"
+        ))),
+        Value::Date(day, false) => {
+            let text = de_date_text(*day, false, standard, ctx.language())?;
+            match (standard, length) {
+                (_, 0) => Ok(text),
+                (0, 10) => Ok(format!("{text:>10}")),
+                (n, len) => Err(refuse(format!(
+                    "Format of a Date in session culture {culture} with standard format {n} and length {len} (not measured)"
+                ))),
+            }
+        }
+        Value::Time(t) => {
+            let ms = t - 1;
+            match (standard, length) {
+                (0, 0) => Ok(de_time_text(ms)),
+                (0, 5) => Ok(de_time_text(ms).chars().take(5).collect()),
+                (2, 0) => Ok(format!(
+                    "{:02}{:02}{:02}T",
+                    ms / 3_600_000,
+                    ms / 60_000 % 60,
+                    ms / 1000 % 60
+                )),
+                (9, 0) => Ok(de_time_text(ms)),
+                (n, len) => Err(refuse(format!(
+                    "Format of a Time in session culture {culture} with standard format {n} and length {len} (not measured)"
+                ))),
+            }
+        }
+        Value::DateTime(t) => {
+            let ms = t - 1;
+            let day = ms.div_euclid(86_400_000);
+            let in_day = ms.rem_euclid(86_400_000);
+            let (y, m, d) = civil_from_day(day as i32 + 1);
+            let yy = y.rem_euclid(100);
+            let (h, mi, se) = (in_day / 3_600_000, in_day / 60_000 % 60, in_day / 1000 % 60);
+            if length != 0 {
+                return Err(refuse(format!(
+                    "Format of a DateTime in session culture {culture} with length {length} (not measured)"
+                )));
+            }
+            match standard {
+                // `05.03.24 09:05` (the hour and minute, no seconds).
+                0 | 2 => Ok(format!("{d:02}.{m:02}.{yy:02} {h:02}:{mi:02}")),
+                // `2024-03-05T08:05:07Z` was the measured text; the hour there is the service tier's local clock, and
+                // the runtime's time model is UTC (ADR-045), so the stored time is written with the Z it pins.
+                9 => Ok(format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{se:02}Z")),
+                n => Err(refuse(format!(
+                    "Format of a DateTime in session culture {culture} with standard format {n} (not measured)"
+                ))),
+            }
+        }
+        // The words follow the session language, which the culture set to German at start: `Ja` and `Nein`.
+        Value::Boolean(_) if standard == 0 && length == 0 => {
+            format_value(v, 0, 0, &WithoutRegion(ctx)).map_err(|f| match f {
+                FormatFail::Unsupported(_) => FormatFail::Unsupported(format!(
+                    "Format of a Boolean in session culture {culture} in language {} (the words are not measured)",
+                    ctx.language()
+                )),
+                other => other,
+            })
+        }
+        // The culture-free types keep their en-US text (measured in a de-DE session on 2026-12-09: `abc`, `1234`,
+        // `1234` in format 9, a Guid in its canonical form). An Enum or Option caption follows the language, which the
+        // culture set to its LCID; the language path serves only the languages the corpus pins and refuses the rest.
+        Value::Text(_) | Value::Code(_) | Value::Char(_) | Value::Guid(_) | Value::Enum(..) | Value::Option(..) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+            format_value(v, length, standard, &WithoutRegion(ctx))
+        }
+        _ => Err(refuse(format!(
+            "Format of {} in session culture {culture} (not measured)",
+            type_phrase(v)
+        ))),
+    }
+}
+
+/// The measured de-DE Time text: `09:05:07` (24-hour clock, two digits each) for standard formats 0 and 9.
+fn de_time_text(ms: i64) -> String {
+    format!("{:02}:{:02}:{:02}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60)
+}
+
+/// The measured de-DE texts of a Date: `05.03.24` (0 and 1), `050324D` (2), `24.03.05` (3), `5. März 2024` (4),
+/// `240305` (6), ` 5. Mrz 2024` (7) and `2024-03-05` (9), as a real de-DE session produced them on 2026-12-08 for
+/// 5 March 2024. The month names of 4 and 7 follow the language and are pinned for German only (1031); another
+/// language, another standard and a closing date refuse.
+fn de_date_text(day: i32, closing: bool, standard: i32, lang: i32) -> Result<String, FormatFail> {
+    if closing {
+        return Err(FormatFail::Unsupported(
+            "Format of a closing Date in session culture de-DE (not measured)".into(),
+        ));
+    }
+    let (y, m, d) = civil_from_day(day);
+    let yy = y.rem_euclid(100);
+    let y2 = if TWO_DIGIT_YEARS.contains(&y) {
+        format!("{yy:02}")
+    } else {
+        format!("{y:04}")
+    };
+    let month = |_: bool| -> Result<&'static str, FormatFail> {
+        if lang != 1031 {
+            return Err(FormatFail::Unsupported(format!(
+                "Format of a Date in session culture de-DE in language {lang} (the month name is not measured)"
+            )));
+        }
+        let i = (m as usize).saturating_sub(1);
+        MONTHS_DE
+            .get(i)
+            .copied()
+            .ok_or_else(|| FormatFail::Unsupported("Format of a Date in session culture de-DE (no month)".into()))
+    };
+    Ok(match standard {
+        0 | 1 => format!("{d:02}.{m:02}.{y2}"),
+        2 => format!("{d:02}{m:02}{y2}D"),
+        3 => format!("{yy:02}.{m:02}.{d:02}"),
+        4 => format!("{d}. {} {y:04}", month(false)?),
+        6 => format!("{yy:02}{m:02}{d:02}"),
+        // Format 7 refuses: the corpus pins `März` for language 1031 (corpus:"LT AX Language Formats"/Months_Format7_German)
+        // and the de-DE measurement of 2026-12-08 gives `Mrz`; the two evidences disagree, so neither is served.
+        7 => {
+            return Err(FormatFail::Unsupported(
+                "Format of a Date in session culture de-DE with standard format 7 (the corpus pins `März` for the language, the de-DE measurement `Mrz`; not measured)".into(),
+            ));
+        }
+        9 => format!("{y:04}-{m:02}-{d:02}"),
+        n => {
+            return Err(FormatFail::Unsupported(format!(
+                "Format of a Date in session culture de-DE with standard format {n} (not measured)"
+            )));
+        }
+    })
+}
+
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
 pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     if let Some(r) = format_unread(v, length, standard) {
@@ -511,6 +778,9 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     }
     if let Some(region) = region_in_force(ctx) {
         return format_in_region(v, length, standard, &region, ctx);
+    }
+    if let Some(formatted) = session_culture_format(v, length, standard, ctx) {
+        return formatted;
     }
     let s = match v {
         Value::Null => String::new(),
@@ -907,6 +1177,9 @@ fn type_phrase(v: &Value) -> String {
         Value::TestPage(_) => "a TestPage",
         Value::TestControl(_) => "a TestPage control",
         Value::Query(_) => "a Query",
+        Value::Duration(_) => "a Duration",
+        Value::Integer(_) => "an Integer",
+        Value::BigInteger(_) => "a BigInteger",
         Value::DotNet(_) => "a DotNet value",
         Value::Library(name, _) => return format!("a {name}"),
         // The remaining types have a text form, so this is only reached when one is added
@@ -1870,6 +2143,228 @@ mod tests {
         assert_eq!(format_value(&Value::Boolean(true), 0, 9, &L(1036)).unwrap(), "true");
     }
 
+    /// A session culture (`--culture`, ADR-012 amendment 2026-12-08, al-runner issue 10456): the de-DE cells a real
+    /// de-DE session produced on 2026-12-08 are served, and every cell no probe measured refuses with the typed
+    /// refusal naming the builtin and the culture.
+    #[test]
+    fn a_de_de_session_writes_the_measured_decimal_and_date_texts() {
+        struct CultureCtx(&'static str, i32);
+        impl FormatCtx for CultureCtx {
+            fn enum_name(&self, _id: u32, _ordinal: i32) -> String {
+                String::new()
+            }
+            fn language(&self) -> i32 {
+                self.1
+            }
+            fn session_culture(&self) -> Option<&'static str> {
+                Some(self.0)
+            }
+        }
+        let de = CultureCtx("de-DE", 1031);
+        let day = Value::Date(day_from_civil(2024, 3, 5), false);
+        // Decimal: format 0 groups with the point and writes the comma, 2 and 9 keep the en-US point.
+        assert_eq!(try_format(&dec("1.5"), 0, 0, &de), Ok("1,5".to_string()));
+        assert_eq!(try_format(&dec("-0.5"), 0, 0, &de), Ok("-0,5".to_string()));
+        assert_eq!(try_format(&dec("1234.5"), 0, 0, &de), Ok("1.234,5".to_string()));
+        assert_eq!(try_format(&dec("1234.5678"), 0, 0, &de), Ok("1.234,5678".to_string()));
+        assert_eq!(try_format(&dec("1234.5678"), 0, 2, &de), Ok("1234.5678".to_string()));
+        assert_eq!(try_format(&dec("1234.5"), 0, 9, &de), Ok("1234.5".to_string()));
+        assert_eq!(try_format(&dec("1.5"), 8, 0, &de), Ok("     1,5".to_string()));
+        assert_eq!(try_format(&dec("0.5"), 0, 0, &de), Ok("0,5".to_string()));
+        // Date: 5 March 2024.
+        for (standard, text) in [
+            (0, "05.03.24"),
+            (1, "05.03.24"),
+            (2, "050324D"),
+            (3, "24.03.05"),
+            (4, "5. März 2024"),
+            (6, "240305"),
+            (9, "2024-03-05"),
+        ] {
+            assert_eq!(
+                try_format(&day, 0, standard, &de),
+                Ok(text.to_string()),
+                "date format {standard}"
+            );
+        }
+        assert_eq!(try_format(&day, 10, 0, &de), Ok("  05.03.24".to_string()));
+        // An unassigned Date in standard format 0 (measured 2026-12-09): empty with length 0, eight spaces with length 8;
+        // standard format 9 is empty too (measured 2026-12-09, probe app 51100, test P33).
+        let unassigned = Value::Date(0, false);
+        assert_eq!(try_format(&unassigned, 0, 0, &de), Ok(String::new()));
+        assert_eq!(try_format(&unassigned, 8, 0, &de), Ok("        ".to_string()));
+        assert_eq!(try_format(&unassigned, 0, 9, &de), Ok(String::new()));
+        assert!(try_format(&unassigned, 10, 0, &de).is_err());
+        assert!(try_format(&unassigned, 8, 9, &de).is_err());
+        assert!(try_format(&unassigned, 0, 1, &de).is_err());
+        // A Time with the measured clock template (measured 2026-12-09, probe app 51100, test P33): the ordinary code
+        // path writes it; another template or length stays refused.
+        let clock = "<Hours24,2><Filler Character,0>:<Minutes,2>:<Seconds,2>";
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Time(100), 0, clock, &de),
+            Ok("00:00:00".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Time(86_400_000), 0, clock, &de),
+            Ok("23:59:59".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&Value::Time(100), 0, "<Hours24,2>:<Minutes,2>", &de).is_err());
+        assert!(crate::formatstr::format_with_string(&Value::Time(100), 5, clock, &de).is_err());
+        // Time, DateTime, Boolean and a closing Date, measured on 2026-12-09.
+        let time = Value::Time(9 * 3_600_000 + 5 * 60_000 + 7 * 1000 + 1);
+        assert_eq!(try_format(&time, 0, 0, &de), Ok("09:05:07".to_string()));
+        assert_eq!(try_format(&time, 0, 2, &de), Ok("090507T".to_string()));
+        assert_eq!(try_format(&time, 0, 9, &de), Ok("09:05:07".to_string()));
+        assert_eq!(try_format(&time, 5, 0, &de), Ok("09:05".to_string()));
+        let stamp = Value::DateTime(
+            (i64::from(day_from_civil(2024, 3, 5)) - 1) * 86_400_000 + 9 * 3_600_000 + 5 * 60_000 + 7 * 1000 + 1,
+        );
+        for (standard, text) in [
+            (0, "05.03.24 09:05"),
+            (2, "05.03.24 09:05"),
+            (9, "2024-03-05T09:05:07Z"),
+        ] {
+            assert_eq!(
+                try_format(&stamp, 0, standard, &de),
+                Ok(text.to_string()),
+                "datetime {standard}"
+            );
+        }
+        assert_eq!(try_format(&Value::Boolean(true), 0, 0, &de), Ok("Ja".to_string()));
+        assert_eq!(try_format(&Value::Boolean(false), 0, 0, &de), Ok("Nein".to_string()));
+        let closing = Value::Date(day_from_civil(2024, 3, 5), true);
+        assert_eq!(try_format(&closing, 0, 0, &de), Ok("U05.03.24".to_string()));
+        // The culture-free types are served by the full `format_value` path, early `measured` check included.
+        assert_eq!(
+            format_value(&Value::Text("abc".into()), 0, 0, &de).ok(),
+            Some("abc".to_string())
+        );
+        assert_eq!(
+            format_value(&Value::Integer(1234), 0, 0, &de).ok(),
+            Some("1234".to_string())
+        );
+        // Standards 0 and 9 stay culture-free for an Integer and a BigInteger under a culture (the test framework's
+        // own runner formats codeunit ids with `Format(id, 0, 9)`); another standard refuses (review round 2).
+        assert_eq!(
+            format_value(&Value::Integer(1234), 0, 9, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert_eq!(
+            format_value(&Value::BigInteger(1234), 0, 9, &de).ok(),
+            Some("1234".to_string())
+        );
+        assert!(format_value(&Value::Integer(1234), 0, 2, &de).is_err());
+        assert!(format_value(&Value::BigInteger(1234), 0, 2, &de).is_err());
+        assert!(format_value(&Value::Guid([0x11; 16]), 0, 0, &de).is_ok());
+        // A Duration still refuses through the culture owner, and the reason names the type.
+        assert!(matches!(
+            format_value(&Value::Duration(2), 0, 0, &de),
+            Err(FormatFail::Unsupported(ref why)) if why.contains("a Duration")
+        ));
+        // `<Standard Format,0>` selects the measured standard-0 cell; every other format string refuses.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,0>", &de),
+            Ok("1.234,5".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&Value::Boolean(true), 0, "<Standard Format,0>", &de),
+            Ok("Ja".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, "<Standard Format,9>", &de).is_err());
+        // A Precision whose two numbers differ is no measured cell (the customer file gives only `a:b` with `a = b`).
+        assert!(crate::formatstr::format_with_string(&dec("3.05167"), 0, "<Precision,3:2><Decimals>", &de).is_err());
+        // The measured date-code families (2026-12-09): explicit Day/Month/Year/Closing codes, culture-free.
+        let feb = Value::Date(day_from_civil(2001, 2, 1), false);
+        assert_eq!(
+            crate::formatstr::format_with_string(&feb, 0, "<Day,2><Month,2><Year><Closing>", &de),
+            Ok("010201".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&feb, 0, "<Closing><Year><Month,2><Day,2>", &de),
+            Ok("010201".to_string())
+        );
+        assert!(crate::formatstr::format_with_string(&feb, 0, "<Day,2> x", &de).is_err());
+        // TestFormatPrecision (measured 2026-12-09): `<Precision,0:0><Standard Format,0>` on `1.9` gives `2`.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Precision,0:0><Standard Format,0>", &de),
+            Ok("2".to_string())
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Precision,3:3><Standard Format,0>", &de).is_err()
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("1.9"), 0, "<Standard Format,0><Precision,0:0>", &de).is_err()
+        );
+        // The customer file's FormatVariant cells (StringInterpolation.Codeunit.al, Tests 14-24).
+        // `<@,0@>` expands to a bare `<Integer>` (Tests 31 and 32): `2.5` and `2.5116` give `3`.
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("2.5"), 0, "<Precision,0:0><Sign><Integer><Decimals>", &de),
+            Ok("3".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("2.5116"), 0, "<Precision,0:0><Sign><Integer><Decimals>", &de),
+            Ok("3".to_string())
+        );
+        assert!(
+            crate::formatstr::format_with_string(&dec("2.5"), 0, "<Sign><Integer><Filler Character,0>", &de).is_err()
+        );
+        for (v, template, want) in [
+            (dec("3.5"), "<Sign><Integer,5><Filler Character,0>", "00003"),
+            (dec("3.05167"), "<Precision,3:3><Decimals>", ",052"),
+            (
+                dec("13.5671"),
+                "<Precision,0:0><Sign><Integer,4><Filler Character,0><Decimals>",
+                "0014",
+            ),
+            (dec("13.5671"), "<@4,0@>", "0014"),
+            (dec("13.5671"), "<@5,1@>", "00013,6"),
+            (dec("13.5671"), "<@5,2@>", "00013,57"),
+            (Value::Date(day_from_civil(2003, 2, 1), false), "", "01.02.03"),
+            (Value::Time(5 * 3_600_000 + 1), "", "05:00:00"),
+            (Value::Text("bla".into()), "", "bla"),
+            (Value::Integer(10), "", "10"),
+            (Value::Boolean(true), "", "Ja"),
+        ] {
+            assert_eq!(
+                crate::formatstr::format_with_string(&v, 0, template, &de),
+                Ok(want.to_string()),
+                "{template}"
+            );
+        }
+        assert_eq!(
+            crate::formatstr::format_with_string(
+                &dec("3.05167"),
+                0,
+                "<Precision,3:3><Sign><Integer,2><Filler Character,0><Decimals>",
+                &de
+            ),
+            Ok("03,052".to_string())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&dec("13.5671"), 0, "<Integer,4><Filler Character,0><Decimals>", &de),
+            Ok("0013,5671".to_string())
+        );
+        // A format string refuses too.
+        assert!(crate::formatstr::format_with_string(&dec("1.5"), 0, "<Integer>", &de).is_err());
+        // Unmeasured cells of the measured types refuse.
+        for (v, standard, length) in [
+            (dec("1.5"), 1, 0),
+            (day.clone(), 5, 0),
+            (day.clone(), 7, 0),
+            (time, 0, 4),
+        ] {
+            assert!(
+                matches!(try_format(&v, length, standard, &de), Err(e) if e.contains("session culture de-DE")),
+                "{} format {standard}",
+                type_phrase(&v)
+            );
+        }
+        // Another culture refuses the same cells (fr-FR is accepted, not measured).
+        let fr = CultureCtx("fr-FR", 1036);
+        assert!(matches!(try_format(&dec("1.5"), 0, 0, &fr), Err(e) if e.contains("session culture fr-FR")));
+        assert!(matches!(try_format(&day, 0, 0, &fr), Err(e) if e.contains("session culture fr-FR")));
+    }
+
     #[test]
     fn a_format_region_rewrites_date_and_decimal_and_refuses_the_rest() {
         // corpus:"LT PnC Report Language"/Language_SetAndRead
@@ -2209,5 +2704,45 @@ mod tests {
             ml_text_in_language("ENU = 'First', ESP = 'Primero'", 1034).unwrap(),
             "Primero"
         );
+    }
+
+    /// The four measured de-DE cells of 2026-12-09 that Core reported as not run: the format-string overload of an
+    /// undefined Date and of a Decimal, and the two German Evaluate error texts (in evaluate.rs).
+    #[test]
+    fn a_de_de_session_serves_the_measured_format_string_cells() {
+        struct C;
+        impl FormatCtx for C {
+            fn enum_name(&self, _id: u32, _o: i32) -> String {
+                String::new()
+            }
+            fn language(&self) -> i32 {
+                1031
+            }
+            fn session_culture(&self) -> Option<&'static str> {
+                Some("de-DE")
+            }
+        }
+        let de = C;
+        let undef = Value::Date(0, false);
+        assert_eq!(
+            crate::formatstr::format_with_string(&undef, 8, "<day,2><month,2><year4>", &de),
+            Ok("        ".into())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(&undef, 0, "<day,2><month,2><year4>", &de),
+            Ok(String::new())
+        );
+        assert_eq!(
+            crate::formatstr::format_with_string(
+                &dec("13.5671"),
+                0,
+                "<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>",
+                &de
+            ),
+            Ok("00013,6".into())
+        );
+        // Every other format string still refuses.
+        assert!(crate::formatstr::format_with_string(&dec("1.5"), 0, "<Integer>", &de).is_err());
+        assert!(crate::formatstr::format_with_string(&undef, 4, "<day,2><month,2><year4>", &de).is_err());
     }
 }

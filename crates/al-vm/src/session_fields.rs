@@ -433,6 +433,9 @@ macro_rules! session_fields {
                 companies,
                 // Made from the shared test-data provider, the same in every session of the run.
                 backed_companies,
+                // Made from the host before any code runs (ADR-012 amendment 2026-12-08): the session culture, which no
+                // builtin changes.
+                session_culture,
             }
         }
     };

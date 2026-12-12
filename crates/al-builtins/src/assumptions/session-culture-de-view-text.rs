@@ -1,0 +1,11 @@
+SessionCultureDeViewText => {
+    id: "session-culture-de-view-text",
+    assumed: "In a session whose culture is de-DE (`--culture de-DE`, ADR-012 amendment 2026-12-08), the view and filter-list text serves every filter on a field whose text no culture changes (Text, Code, Guid, Option, Integer, BigInteger, Enum) beside a Decimal filter: a view writes a Decimal value with a point (`GetView` = `VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))`, two filters as `WHERE(Code3=FILTER(BAUM|NICHTBAUM),Dec=FILTER(>20.5))`), while `GetFilter` and `GetFilters` of that field write the culture text (`GetFilter` = `>20,5`, `GetFilters` = `Dec: >20,5`). `SetView` accepts a view whose FILTER fields are those types and whose Decimal values are the point text, in the VERSION, SORTING and ORDER forms the en-US view writer produces, and stores the filter so `GetFilter` reads `>20,5`; `CopyFilter` copies it. A Record serves GetView, GetFilters, SetView and CopyFilter this way, a RecordRef serves GetView, GetFilters and SetView (al-vm `views.rs` `culture_filters_measured`, `culture_view_text_measured`); a filter on another field type (a Date, DateTime, Time or Boolean included), a view part other than VERSION, SORTING, ORDER and WHERE, and a view text whose Decimal FILTER value holds a comma refuse through `crate::culture`.",
+    tests: "No Microsoft test. A real de-DE Business Central session (probe app 51100) measured on 2026-12-09 produced, after `RecordRef.Field(3).SetFilter('>20,5')` on a Decimal field named `Dec`, `RecordRef.GetView` = `VERSION(1) SORTING(Cell) WHERE(Dec=FILTER(>20.5))` and `GetFilter` = `>20,5`. The customer test NAVTest `TestGetFilterViewByVariant` does this for a Decimal and a Code filter on one record, sets the `GetView` text of each back with `SetView`, and asserts `GetFilter` = `>20,5` and `BAUM|NICHTBAUM`.",
+    probe: "A corpus case run in a de-DE session: SetFilter `>20,5` on a Decimal field beside a Code filter, GetView, GetFilters, GetFilter, the same view text back through SetView, and a refused view text outside the shape.",
+    awaiting: Awaiting {
+        issues: &[10444, 10456],
+        cases: &["no-open-probe:SessionCultureProbe"],
+        since: "2026-12-09",
+    },
+}

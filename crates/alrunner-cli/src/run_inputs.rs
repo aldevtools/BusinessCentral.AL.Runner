@@ -195,6 +195,8 @@ impl RunInputs {
             files_dir,
             license,
             environment,
+            // `--culture` changes how builtins read and write text: a test whose outcome it changes is a changed input.
+            culture,
             companies,
             // Which name a message about the companies gives (the option or the serve field): the outcomes are the same.
             companies_from_request: _,
@@ -317,6 +319,8 @@ impl RunInputs {
             must_exist: true,
         });
         r.outcome.push(("environment", text(environment)));
+        // The session's language and locale, which builtins that read or write text follow (al-runner issue 10456).
+        r.outcome.push(("culture", text(&culture)));
         // The companies the install code of the apps runs in (ADR-046 decision 2).
         r.outcome.push(("companies", text(companies)));
         r.outcome.push(("server_url", text(server_url)));
@@ -447,7 +451,7 @@ mod tests {
     type Change = fn(&mut TestArgs, &Path);
 
     /// One change per outcome input, by the name `RunInputs::of` gives it. The path is a file that exists.
-    const CHANGES: [(&str, Change); 44] = [
+    const CHANGES: [(&str, Change); 45] = [
         ("country", |a, _| a.country = Some("de".into())),
         ("bc_version", |a, _| a.bc_version = Some("27.5".into())),
         ("isolation", |a, _| {
@@ -491,6 +495,7 @@ mod tests {
         ("files_dir", |a, f| a.files_dir = Some(f.to_path_buf())),
         ("license", |a, f| a.license = Some(f.to_path_buf())),
         ("environment", |a, _| a.environment = Some(al_host::Environment::OnPrem)),
+        ("culture", |a, _| a.culture = Some(al_host::SessionCulture::DE_DE)),
         ("companies", |a, _| a.companies = Some(al_host::Companies::All)),
         ("server_url", |a, _| a.server_url = Some("https://bc.example/".into())),
         ("company_name", |a, _| a.company_name = Some("Lane".into())),

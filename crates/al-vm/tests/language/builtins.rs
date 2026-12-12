@@ -529,6 +529,45 @@ fn session_settings_defaults_of_an_instance_nobody_set() {
     assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
 }
 
+/// Runs `s: SessionSettings` on a session whose culture is `culture`.
+fn settings_in(culture: al_host::SessionCulture, body: &str) -> Result<String, Signal> {
+    let src = format!("codeunit 50100 C {{ procedure F(): Text var s: SessionSettings; begin {body} end; }}");
+    let l = al_testkit::compile(&src);
+    let blocked = al_testkit::blocked(&l);
+    let engine = Engine::new(l.program, blocked);
+    let mut s = Session::with_host(engine, al_host::Host::default().with_culture(culture));
+    let oi = s.engine.program.objects.iter().position(|o| o.name == "C").unwrap();
+    let ri = s.engine.program.objects[oi]
+        .routines
+        .iter()
+        .position(|r| r.name == "F")
+        .unwrap();
+    let inst = s.instance(oi);
+    match s.call(oi, ri, inst, vec![]).map(|(v, _)| v)? {
+        Value::Text(t) | Value::Code(t) => Ok(t.to_string()),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn session_settings_init_reports_the_measured_culture_locale() {
+    // Measured 2026-12-09 in a real de-DE BC 27.5 session: Init answers LanguageId 1031 and LocaleId 1031.
+    let r = settings_in(
+        al_host::SessionCulture::DE_DE,
+        "s.Init(); exit(Format(s.LanguageId()) + '|' + Format(s.LocaleId()));",
+    );
+    assert_eq!(r.unwrap(), "1031|1031");
+    // A culture whose locale no probe measured refuses the read with the culture refusal naming SessionSettings.Init.
+    let fr = al_host::SessionCulture {
+        name: "fr-FR",
+        language: 1036,
+    };
+    match settings_in(fr, "s.Init(); exit('');") {
+        Err(Signal::Unsupported(m)) => assert!(m.contains("SessionSettings.Init") && m.contains("fr-FR"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+}
+
 // ---------------------------------------------------------------- Notification
 
 fn notification(body: &str) -> Result<String, Signal> {

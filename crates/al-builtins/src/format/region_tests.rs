@@ -254,3 +254,36 @@ fn dataset_columns_of_each_region() {
         assert_eq!(columns(r).as_deref(), Some(w), "{r}");
     }
 }
+
+/// The one name-to-LCID table a session culture reads (al-runner issue 10456): every region's name parses, its LCID
+/// maps back to it, and `zz-ZZ` is no culture.
+#[test]
+fn every_region_has_its_name_and_lcid() {
+    for (name, lcid) in [
+        ("de-DE", 1031),
+        ("en-GB", 2057),
+        ("fr-FR", 1036),
+        ("ja-JP", 1041),
+        ("da-DK", 1030),
+        ("en-US", 1033),
+        ("nl-NL", 1043),
+        ("de-CH", 2055),
+        ("it-IT", 1040),
+        ("es-ES", 3082),
+        ("es-ES_tradnl", 1034),
+        ("sv-SE", 1053),
+        ("nb-NO", 1044),
+        ("de-AT", 3079),
+    ] {
+        let r = Region::parse(name).unwrap();
+        assert_eq!(r.name(), name);
+        assert_eq!(r.lcid(), Some(lcid), "{name}");
+        assert_eq!(Region::from_lcid(lcid), Some(r), "{name}");
+    }
+    assert_eq!(Region::parse("zz-ZZ").map(Region::lcid), Some(None));
+    assert_eq!(Region::from_lcid(9999), None);
+    // The decimal separator a session culture reads.
+    assert_eq!(Region::FrFR.decimal_separator(), ',');
+    assert_eq!(Region::EnGB.decimal_separator(), '.');
+    assert_eq!(Region::DeCH.decimal_separator(), '.');
+}
