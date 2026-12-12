@@ -82,6 +82,9 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // The test session starts with the pages the install opened: their first open in a test is not their object's
+        // first (`PageState::first_open_of_object`), which only narrows what reads as a first open.
+        opened_page_objects: _,
         client_depth,
         code_close_vetoes,
         open_vetoed,

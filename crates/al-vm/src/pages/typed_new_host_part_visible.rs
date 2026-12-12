@@ -91,6 +91,8 @@ impl Session {
             unlinked: true,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         if !self.part_pages_are(child, &pin)? {
             return Ok(false);

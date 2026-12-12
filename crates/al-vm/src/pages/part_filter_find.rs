@@ -38,6 +38,8 @@ const FIND_PAGES: PinnedPart = PinnedPart {
     unlinked: true,
     sibling_parts: true,
     user_filter: true,
+    host_temporary: false,
+    part_temporary: false,
 };
 
 /// The rule that asks `Session::find_part_calls`.
@@ -172,6 +174,19 @@ impl Session {
             s.fn_open_skipped = false;
         }
         s.find_window_at_view_start = s.landed_from_view_start;
+    }
+
+    /// Whether the open read of a list that serves its rows from OnFindRecord and OnNextRecord, having read `rows` rows to the
+    /// end of the view, reads its first row again before the step back. A view of one row is not read again before
+    /// OnNextRecord(-1) (corpus:"LT AI List Navigation Order"/Next_OneRow_Nav `F:=><=Yes;R:R1001;N:1=0;N:-1=0`,
+    /// corpus:"LT AI List Navigation Order"/Next_OneRow_NavCurr; testpage/corpus:"LT AN TestPage Tests"/An11_DeleteOnlyRow
+    /// `F=><>A;RA;N1>0A;N-1>0A;`); two rows are (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav). So is the first row
+    /// of a window found with OnFindRecord(`-`) after a TestPart filter in a part with OnAfterGetCurrRecord
+    /// (corpus:"TP PF Part Filter Expression"/Periods_FilterThreeDays_FirstNextNextNext `P.agr=5` for three rows). The
+    /// measured unlinked part without that trigger is not (`unlinked_part.rs`, corpus PR 2107 NoRowHostNeighbors.al:569,
+    /// :666 `F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;`): only those two paths land from the view's start.
+    pub(super) fn open_read_reads_first_again(&self, st: &St, rows: usize) -> bool {
+        rows > 1 && !(st.borrow().landed_from_view_start && !self.declares(st, "onaftergetcurrrecord"))
     }
 
     /// The step back of the open read of a list that serves its rows from OnNextRecord: OnNextRecord(-1) after the first row

@@ -331,6 +331,34 @@ impl Session {
         }
     }
 
+    /// A call that only reads, on a page or a control, and runs no page code: a field's value (`field_read`; a `Value` with
+    /// an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable, Enabled, Visible,
+    /// HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded). Its answer does not depend on
+    /// what a part shows, and it changes nothing. The filter's reads are `filter_read`.
+    pub(super) fn method_only_reads(m: PageMethod) -> bool {
+        Self::field_read(m)
+            || matches!(
+                m,
+                PageMethod::AssertEquals
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+                    | PageMethod::Enabled
+                    | PageMethod::Visible
+                    | PageMethod::HideValue
+                    | PageMethod::ShowMandatory
+                    | PageMethod::OptionCount
+                    | PageMethod::GetOption
+                    | PageMethod::ValidationErrorCount
+                    | PageMethod::GetValidationError
+                    | PageMethod::IsExpanded
+            )
+    }
+
+    /// A call on the test's filter that only reads it: `GetFilter`, `CurrentKey`.
+    pub(super) fn filter_read(m: PageMethod) -> bool {
+        matches!(m, PageMethod::GetFilter | PageMethod::CurrentKey)
+    }
+
     /// A call that reads a field's value and changes nothing.
     pub(super) fn field_read(name: PageMethod) -> bool {
         matches!(

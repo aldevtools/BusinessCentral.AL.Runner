@@ -1620,12 +1620,22 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
 }
 
 impl Session {
-    /// Before page `s` takes the open `now` (opened by the test, mode): on a second open (`!first_run`), binds the built-in View and
+    /// Before page `s` takes the open `now` (opened by the test, mode): counts the open (`PageState::opens`) and notes whether
+    /// it is the second, after a bare `OpenView` and `Close` of the test and its `Clear` of a codeunit (`PageState::test_reopen_cleared`), and whether this
+    /// open is the first of the page's object in the session (`PageState::first_open_of_object`). On a second open (`!first_run`), binds the built-in View and
     /// Edit actions taken on the earlier open to it (`ModeActions::page_reopens`, with the mode and the close it left and the test
     /// method it opened in) and clears the flags of the first open that `forget_earlier_open_flags` names. Every open records the
     /// test method it opens in (`PageState::opened_in_test_method`).
-    fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+    fn forget_flags_at_reopen(&mut self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+        s.first_open_of_object = self.pages.opened_page_objects.insert(s.object);
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        let reopened = !first_run
+            && s.opens == 1
+            && now == (true, PageMode::View)
+            && earlier_test_method == self.pages.test_methods_started
+            && earlier_open_was_bare_test_view(s);
+        s.test_reopen_cleared = if reopened { self.reopen_clears() } else { None };
+        s.opens = s.opens.saturating_add(1);
         if first_run {
             return;
         }
@@ -1642,6 +1652,81 @@ impl Session {
         };
         forget_earlier_open_flags(s, &reopen);
     }
+
+    /// The codeunit `c` when the open that runs now is the test method's own statement `H.OpenView()` right after its
+    /// statements `H.OpenView(); H.Close(); X.Clear();` (OpenFirstRowWhich.al:995-998): each a statement of the test method
+    /// itself, in the same statement list, the page calls on the same TestPage variable, `X.Clear()` a call of procedure
+    /// Clear with no argument of codeunit `c`, and no other statement between them. A cell that clears its log so knows
+    /// that the log the test reads holds only this open's entries, and that nothing ran between the two opens but the
+    /// Close and the Clear (Claude sanity check of al-runner PR 10669 after READY, HIGH 1). Read at the open itself: a
+    /// later landing runs at a later statement. `None` for every other open.
+    fn reopen_clears(&self) -> Option<usize> {
+        use al_builtins::builtin_id::ids::{TESTPAGE_CLOSE_1, TESTPAGE_OPENVIEW_1};
+        use al_ir::{Expr, Stmt};
+        let base = self.test_frame_base();
+        let (f, &object) = (self.call_stack.get(base)?, self.frames.get(base)?);
+        let engine = self.engine.clone();
+        let o = &engine.program.objects[object];
+        let r = (o.routines.get(f.routine)).filter(|_| !f.event && Self::is_test_codeunit(o))?;
+        let page_call = |s: &Stmt, call| match s {
+            Stmt::Expr(Expr::Builtin {
+                id,
+                receiver: Some(h),
+                args,
+                ..
+            }) if *id == call && args.is_empty() => Some(h.clone()),
+            _ => None,
+        };
+        let cleared = |s: &Stmt| match s {
+            Stmt::Expr(Expr::Call {
+                object,
+                routine,
+                args,
+                try_call: false,
+                ..
+            }) if args.is_empty()
+                && engine.program.objects[*object].routines[*routine]
+                    .name
+                    .eq_ignore_ascii_case("Clear") =>
+            {
+                Some(*object)
+            }
+            _ => None,
+        };
+        r.body.read(|stmts| {
+            let at = stmts.iter().position(|s| *s == Stmt::Pos(f.pos))?;
+            let code = |s: &&Stmt| !matches!(s, Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_));
+            let h = stmts[at..]
+                .iter()
+                .find(code)
+                .and_then(|s| page_call(s, TESTPAGE_OPENVIEW_1))?;
+            let before: Vec<&Stmt> = stmts[..at].iter().filter(code).collect();
+            match before.as_slice() {
+                [.., open, close, clear]
+                    if page_call(open, TESTPAGE_OPENVIEW_1).as_ref() == Some(&h)
+                        && page_call(close, TESTPAGE_CLOSE_1).as_ref() == Some(&h) =>
+                {
+                    cleared(clear)
+                }
+                _ => None,
+            }
+        })
+    }
+}
+
+/// The open `s` still holds was the test's own `OpenView` of a top page, as it opened, and the test called nothing on the
+/// page or its parts but the `Close` that closed it before the open that runs now: the first open of
+/// OpenFirstRowWhich.al:995-996 (review of al-runner PR 10669: an open after other calls, or after an `OpenEdit` switched
+/// to view, is not measured).
+fn earlier_open_was_bare_test_view(s: &crate::pages::PageState) -> bool {
+    use crate::pages::pinned_shape::TestCall::Page;
+    use al_builtins::page_op::PageMethod::{Close, OpenView};
+    let calls = s.tree_calls.iter().map(|c| (c.part, c.call));
+    s.test_open_view()
+        && !s.mode_switched_since_open
+        && s.closed_by == Some(crate::pages::ClosedBy::TestClose)
+        && !s.tree_calls_unknown
+        && calls.eq([(None, Page(Close)), (None, Page(OpenView))])
 }
 
 /// A second open of a TestPage variable: how the test opened it before and now, and the page's type.

@@ -930,6 +930,18 @@ pub struct PageState {
     pub test_opened_new: bool,
     /// The last open was the test's own `TestPage.OpenEdit`, `OpenView` or `OpenNew` (not a run by AL code).
     pub opened_by_test: bool,
+    /// How many times the variable opened, this open included (`forget_flags_at_reopen`).
+    pub opens: u32,
+    /// `Some(c)`: this open of the variable is its second, the one before it was the test's own `OpenView`, as it opened (no
+    /// Edit or View action), with no call of the test on it or its parts before the test's `Close`, in the same test
+    /// method, and the test method's own statements right before this open are `H.OpenView(); H.Close(); X.Clear();` on
+    /// the variable, `X` a variable of codeunit `c` (`forget_flags_at_reopen`, `Session::reopen_clears`). `None` for every
+    /// other open. The measured cells of `pages/open/unlinked_part.rs` open their host so, `c` their log, before the open
+    /// they observe (OpenFirstRowWhich.al:995-998).
+    pub test_reopen_cleared: Option<usize>,
+    /// This open is the first of the page's object in the session, as a page or as a part
+    /// (`PageClients::opened_page_objects`). The first-open cells of `pages/open/unlinked_part.rs` read so.
+    pub first_open_of_object: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
