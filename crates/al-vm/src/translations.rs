@@ -120,9 +120,7 @@ impl Session {
             && p.objects.iter().any(|e| {
                 e.kind.extended() == Some(al_ir::ObjKind::Table)
                     && e.extends_id == o.id
-                    && e.properties
-                        .iter()
-                        .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
+                    && extension_declares_caption(e)
             });
         if o.kind != al_ir::ObjKind::Table
             || !declares("Caption")
@@ -166,7 +164,7 @@ impl Session {
             return Some(self.caption(t));
         };
         match (
-            self.table_caption_translation(object, why),
+            self.table_caption_translation(object, why, false),
             self.record_id_caption_shape(object),
         ) {
             // No unit for the caption: the source caption, as `TableCaption` gives it.
@@ -336,11 +334,7 @@ impl Session {
 
     /// Whether an extension of object `object` exists: the texts it adds or changes (`modify`) are the extension's units, or
     /// texts of an app with no file, which are not looked up; such reads keep the step 1 refusal.
-    pub(crate) fn page_extended(&self, object: usize) -> bool {
-        self.extended(object)
-    }
-
-    fn extended(&self, object: usize) -> bool {
+    pub(crate) fn extended(&self, object: usize) -> bool {
         let p = &self.engine.program;
         let Some(base) = p.objects.get(object) else {
             return false;
@@ -747,22 +741,40 @@ impl Session {
     /// The caption of table `object` in the language in force, for a read step 1 refuses with `why`
     /// (`Session::caption_refused`): `Ok(None)` for the source caption. The unit `Table <table> - Property Caption` of the
     /// table's app gives it (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options TableCaption and corpus:"LT TA Xliff Tests"/TA_Captions_And_Options RecordRef.Caption under 1043, the
-    /// source under 1031 at corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File). Refused: a table with `CaptionML`, a table an extension extends, and a caption step 1
-    /// refuses for another reason (`al_ir::CAPTION_REFUSED`).
-    pub(crate) fn table_caption_translation(&self, object: usize, why: String) -> Result<Option<String>, String> {
+    /// source under 1031 at corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File). Refused: a table with `CaptionML`, an
+    /// extension that makes its caption undecidable ([`Self::caption_extension_refuses`] with
+    /// `allow_own_app_extension`, else any extension [`Self::extended`]), and a caption step 1 refuses for another reason
+    /// (`al_ir::CAPTION_REFUSED`).
+    /// `allow_own_app_extension`: a table that only its own app's extensions extend, none declaring a Caption or CaptionML,
+    /// still reads the owning app's unit. Caption reads (`TableCaption`, `RecordRef.Caption`) pass `true`; `Format(RecordId,
+    /// 0, 1)` passes `false`, its measured shapes being [`Self::record_id_caption_shape`].
+    pub(crate) fn table_caption_translation(
+        &self,
+        object: usize,
+        why: String,
+        allow_own_app_extension: bool,
+    ) -> Result<Option<String>, String> {
         let Some(o) = self.engine.program.objects.get(object) else {
             return Err(why);
         };
         let caption = |k: &str| o.properties.iter().any(|(p, _)| p.eq_ignore_ascii_case(k));
+        let extension_refuses = if allow_own_app_extension {
+            self.caption_extension_refuses(object)
+        } else {
+            self.extended(object)
+        };
         if o.kind != al_ir::ObjKind::Table
             || !caption("Caption")
             || caption("CaptionML")
             || o.properties
                 .iter()
                 .any(|(k, _)| k == al_ir::CAPTION_REFUSED || k == al_ir::EXT_CAPTION_OVER_OWN)
-            || self.extended(object)
+            || extension_refuses
         {
             return Err(why);
+        }
+        if allow_own_app_extension && self.extended(object) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffOwnAppExtensionCaption);
         }
         let xliff = format!(
             "{} - {}",
@@ -770,6 +782,19 @@ impl Session {
             al_ir::xliff_part("Property", "Caption")
         );
         self.app_translation(o.app as usize, &xliff, &|| format!("the caption of table {}", o.name))
+    }
+
+    /// Whether an extension of table `object` makes its caption undecidable from the owning app's unit: one that belongs
+    /// to another app, or one that declares a `Caption` or `CaptionML`. An extension in the table's own app that declares
+    /// neither sets no caption, so the owning app's unit gives it (BC 27.5, GlobalLanguage 1031: table "No. Series" in
+    /// Business Foundation, extended by that app's own tableextension 308 which declares no Caption, reads `Nummernserie`
+    /// from the app's de-DE unit `Table 1351594800 - Property 2879900210`). A table no extension extends: `false`.
+    fn caption_extension_refuses(&self, object: usize) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(object) else {
+            return false;
+        };
+        o.id.is_some() && extensions_of(p, o).any(|e| e.app != o.app || extension_declares_caption(e))
     }
 
     /// The OptionCaption of field `pos` of `t` in the language in force, for a read step 1 refuses with `why`: `Ok(None)` for
@@ -867,6 +892,13 @@ impl Session {
         self.app_translation(index, xliff, &|| what.to_string())
             .map_err(Signal::unsupported)
     }
+}
+
+/// Whether extension object `e` declares a `Caption` or `CaptionML` (`record_id_caption_shape` and `caption_extension_refuses`).
+fn extension_declares_caption(e: &al_ir::Object) -> bool {
+    e.properties
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
 }
 
 /// The text unit `unit` gives (`None`: no unit, the source text stays). A unit without a state gives its target

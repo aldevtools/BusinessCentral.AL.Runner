@@ -1046,3 +1046,149 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
     let (_, outcome, _) = find(&got, "FormatOfAnOptionOfAnAppWithoutAFile");
     assert!(matches!(outcome, Outcome::Fail(m) if m == "Second"), "{outcome:?}");
 }
+
+/// BC 27.5, GlobalLanguage 1031: a table that only its own app's table extension extends, the extension declaring no
+/// Caption or CaptionML, takes its caption from the owning app's translation unit. Table 308 "No. Series" (Business
+/// Foundation) is extended by that app's own legacy tableextension 308 and reads `Nummernserie` from the app's de-DE unit
+/// `Table 1351594800 - Property 2879900210`. An extension from another app keeps the refusal.
+const OWN_EXT_APP: &str = r#"
+table 50830 "ALR Own Captioned"
+{
+    Caption = 'Own Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+tableextension 50831 "ALR Own Captioned Ext" extends "ALR Own Captioned"
+{
+    fields { field(50831; Note; Text[30]) { } }
+}
+table 50832 "ALR Cross Captioned"
+{
+    Caption = 'Cross Captioned';
+    fields { field(1; "No."; Code[20]) { } }
+    keys { key(PK; "No") { } }
+}
+"#;
+
+const OWN_EXT_FOREIGN_APP: &str = r#"
+tableextension 50833 "ALR Cross Captioned Ext" extends "ALR Cross Captioned"
+{
+    fields { field(50833; Note; Text[30]) { } }
+}
+"#;
+
+const OWN_EXT_TESTS: &str = r#"
+codeunit 50834 "ALR Own Caption Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OwnAppExtension_TableCaption_German()
+    var
+        R: Record "ALR Own Captioned";
+        Observed: Text;
+    begin
+        GlobalLanguage(1031);
+        Observed := R.TableCaption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure OwnAppExtension_RecordRefCaption_German()
+    var
+        RecRef: RecordRef;
+        Observed: Text;
+    begin
+        RecRef.Open(50830);
+        GlobalLanguage(1031);
+        Observed := RecRef.Caption();
+        GlobalLanguage(1033);
+        Error('%1', Observed);
+    end;
+
+    [Test]
+    procedure CrossAppExtension_TableCaption_Refused()
+    var
+        R: Record "ALR Cross Captioned";
+    begin
+        GlobalLanguage(1031);
+        Error('%1', R.TableCaption());
+    end;
+}
+"#;
+
+fn run_own_extension_caption() -> Vec<(String, Outcome, Vec<al_testrun::assumptions::Assumption>)> {
+    let mut m = manifest(true);
+    m.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/App.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: {
+            let mut u = vec![
+                (
+                    unit(&[("Table", "ALR Own Captioned"), ("Property", "Caption")]),
+                    "Eigene Beschriftung".to_string(),
+                ),
+                (
+                    unit(&[("Table", "ALR Cross Captioned"), ("Property", "Caption")]),
+                    "Kreuz Beschriftung".to_string(),
+                ),
+            ];
+            u.sort();
+            u
+        },
+        error: None,
+        states: Vec::new(),
+    }];
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("tests", &["app", "foreign"], OWN_EXT_TESTS),
+            app("app", &[], OWN_EXT_APP),
+            app("foreign", &["app"], OWN_EXT_FOREIGN_APP),
+        ],
+        vec![al_sema::AppKind::Workspace; 3],
+        &[manifest(false), m, manifest(false)],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    )
+    .expect("the run starts");
+    rt.results()
+        .iter()
+        .map(|r| (r.test.clone(), r.outcome.clone(), r.assumptions.clone()))
+        .collect()
+}
+
+#[test]
+fn an_own_app_extension_without_a_caption_takes_the_tables_caption_from_the_owning_apps_unit() {
+    let got = run_own_extension_caption();
+    for test in [
+        "OwnAppExtension_TableCaption_German",
+        "OwnAppExtension_RecordRefCaption_German",
+    ] {
+        let (_, outcome, assumed) = find(&got, test);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == "Eigene Beschriftung"),
+            "{test}: {outcome:?}"
+        );
+        assert_eq!(
+            assumed,
+            &[al_testrun::assumptions::Assumption::XliffOwnAppExtensionCaption],
+            "{test}"
+        );
+    }
+}
+
+#[test]
+fn a_foreign_app_extension_keeps_the_table_caption_refused() {
+    let got = run_own_extension_caption();
+    let (_, outcome, _) = find(&got, "CrossAppExtension_TableCaption_Refused");
+    assert!(
+        matches!(outcome, Outcome::NotRun(why) if why.contains(
+            "the caption of table ALR Cross Captioned under GlobalLanguage 1031"
+        )),
+        "{outcome:?}"
+    );
+}

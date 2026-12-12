@@ -521,8 +521,9 @@ impl Session {
         let Some(why) = self.caption_refused(t.object as usize) else {
             return Ok(self.caption(t));
         };
-        // A caption a translation file of its app gives in the language in force (ADR-053 step 2).
-        match self.table_caption_translation(t.object as usize, why) {
+        // A caption a translation file of its app gives in the language in force (ADR-053 step 2), also when only the
+        // table's own app extends it without a Caption.
+        match self.table_caption_translation(t.object as usize, why, true) {
             Ok(Some(text)) => Ok(text),
             Ok(None) => Ok(self.source_caption(t)),
             Err(why) => Err(Signal::unsupported(why)),
