@@ -1606,7 +1606,7 @@ impl Session {
                 r.ascending = true;
                 r.field_descending = 0;
                 // Reset sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                r.read_isolation = 0;
+                r.set_read_isolation(0);
                 // Reset drops the SetLoadFields request: the next fetch loads every field, the fields in hand stay loaded until
                 // then (record/ResetClearsLoadFields.al:59-179, after AddLoadFields and with filters too; Init
                 // keeps the request, :181, and Clear drops it, :196).
@@ -2286,7 +2286,7 @@ impl Session {
         r.field_descending = 0;
         r.position = None;
         // Clear sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-        r.read_isolation = 0;
+        r.set_read_isolation(0);
         // Clear sets SecurityFiltering back to the value the variable was declared with, also after a SecurityFiltering(x) call.
         r.security_filtering_clear();
         // A Clear leaves the record's record of what it fetched: the fields in hand stay loaded for a later

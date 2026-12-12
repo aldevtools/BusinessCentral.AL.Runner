@@ -681,6 +681,11 @@ pub struct RecordState {
     pub marked_only: bool,
     /// `ReadIsolation` and `SecurityFiltering` as member indexes of their platform option types.
     pub read_isolation: i32,
+    /// `read_isolation` came with a by-value copy of a record under ReadCommitted (assumption `by-value-read-committed-view`, al-vm
+    /// `records/by_value_view/read_committed.rs`): what `ReadIsolation()` reads on the copy is not measured, so the read is
+    /// refused. Kept by `Copy` and a RecordRef's GetTable and SetTable with the level ([`RecordState::take_read_isolation`]); set
+    /// again by an assignment of the level, by `LockTable` and by `Clear` to a level of its own.
+    pub read_isolation_unpinned: bool,
     pub security_filtering: i32,
     /// The SecurityFiltering value the variable was declared with (`[SecurityFiltering(x)]`, else Validated): `Clear` sets
     /// `security_filtering` back to it. An assignment and `Copy` change neither (al-vm `Session::slot_default`). A copy that is a
@@ -806,14 +811,29 @@ pub struct RecordState {
 /// written into it: the record of the group A cells of assumption `by-value-hand-on-view` (al-vm
 /// `records/codeunit_read.rs`, which sets and ends it).
 ///
-/// `Clone` gives `false`: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
+/// `Clone` gives [`ReadStep::None`]: a copy of a record state (`:=`, Record.Copy, a record passed by value, xRec, a RecordRef's
 /// record) is not the variable that read the row, and no cell measures one.
 #[derive(Debug, Default)]
-pub struct CodeunitRead(pub bool);
+pub struct CodeunitRead(pub ReadStep);
+
+/// How the row of a [`CodeunitRead`] came into the buffer.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ReadStep {
+    /// No such read (or one a later method ended).
+    #[default]
+    None,
+    /// One `Get` statement that found its row.
+    Get,
+    /// One `FindFirst` statement that found its row.
+    FindFirst,
+    /// One `FindFirst` statement and then one `Next` statement that moved to a row (assumption
+    /// `by-value-next-after-find-first`).
+    FindFirstNext,
+}
 
 impl Clone for CodeunitRead {
     fn clone(&self) -> Self {
-        CodeunitRead(false)
+        CodeunitRead(ReadStep::None)
     }
 }
 
@@ -1368,6 +1388,29 @@ impl RecordState {
         let mut st = self.copy_as_new_variable();
         st.security_filtering_unmeasured_copy(self);
         st
+    }
+
+    /// An assignment, `Reset`, `Clear` or `LockTable` gives the record the level `level` of its own, which is measured.
+    pub fn set_read_isolation(&mut self, level: i32) {
+        self.read_isolation = level;
+        self.read_isolation_unpinned = false;
+    }
+
+    /// The level of ReadIsolation `s` holds comes over to `self` (`Copy`, RecordRef.GetTable and SetTable: corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations,
+    /// corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord), with the mark that its value is not measured.
+    pub fn take_read_isolation(&mut self, level: i32, unpinned: bool) {
+        self.read_isolation = level;
+        self.read_isolation_unpinned = unpinned;
+    }
+
+    /// The value `ReadIsolation()` reads, refused when it came with a by-value copy ([`RecordState::read_isolation_unpinned`]).
+    pub fn read_isolation_read(&self) -> Result<i32, crate::native::Signal> {
+        if self.read_isolation_unpinned {
+            return Err(crate::native::Signal::unsupported(
+                "ReadIsolation() of a by-value copy of a record that held ReadCommitted: the level the copy holds is not measured (assumption by-value-read-committed-view)",
+            ));
+        }
+        Ok(self.read_isolation)
     }
 
     /// The value `SecurityFiltering()` reads, refused when the corpus does not pin it.

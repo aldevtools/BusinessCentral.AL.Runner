@@ -1464,7 +1464,8 @@ impl Session {
                 }
             }
             "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
-            "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
+            // RecordRef.CurrentKey keeps the field's name (`row-version-current-key-timestamp` serves the Record method only).
+            "CurrentKey" => self.record_meta_op_through_recordref(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
             // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
@@ -1614,7 +1615,7 @@ impl Session {
             let mut d = dst.borrow_mut();
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
-            d.read_isolation = s.read_isolation;
+            d.take_read_isolation(s.read_isolation, s.read_isolation_unpinned);
             let write = crate::records::whole_write_cells::WholeWrite::SetTable {
                 args: args.len(),
                 source_temporary: s.temporary,

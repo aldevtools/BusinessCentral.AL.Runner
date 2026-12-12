@@ -11,18 +11,27 @@ use crate::records::Rec;
 use crate::state::WriteOfAl;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RecordState, Value};
+use al_builtins::value::{ReadStep, RecordState, Value};
 use std::rc::Rc;
 
 impl Session {
     /// AL code's record method `method` on `rec` returned `r`: a `Get` or `FindFirst` on a Record variable (not through a
     /// RecordRef) that found its row, run by the test codeunit's own procedures ([`Session::test_codeunit_code_at`]), marks
     /// `rec`. Each fact is a cell's: `A_Validate_Proc_NoView` (ByValueHandOnView.al:876) reads with `Get`,
-    /// `A_Validate_Proc_Group0FindFirst` (:697) with `FindFirst`, both in the test codeunit's own method.
-    pub(crate) fn note_codeunit_read(&self, method: RecordOp, rec: &Rec, r: &Result<Value, Signal>) {
-        let read = matches!(method, RecordOp::Get | RecordOp::FindFirst) && matches!(r, Ok(Value::Boolean(true)));
-        if read && self.test_codeunit_code_at(0) && !self.through_recordref {
-            rec.borrow_mut().codeunit_read.0 = true;
+    /// `A_Validate_Proc_Group0FindFirst` (:697) with `FindFirst`, both in the test codeunit's own method. A `Next` statement
+    /// that moved to a row (`Next` returns 1) right after the mark of a `FindFirst` (`before`: the mark before the method
+    /// ran, which the method ended) makes it [`ReadStep::FindFirstNext`], the `FindFirst(); Next();` of the cells
+    /// `OwnTrigger_TableProcedure_Filters1` and `_Filters3` (corpus PR 2154 (open, at 6ca747f0),
+    /// record/filters/ByValueRecordViewOwnTrigger.al:764-794); a second `Next` and a `Get` then `Next` are not measured.
+    pub(crate) fn note_codeunit_read(&self, method: RecordOp, rec: &Rec, r: &Result<Value, Signal>, before: ReadStep) {
+        let step = match (method, r) {
+            (RecordOp::Get, Ok(Value::Boolean(true))) => ReadStep::Get,
+            (RecordOp::FindFirst, Ok(Value::Boolean(true))) => ReadStep::FindFirst,
+            (RecordOp::Next, Ok(Value::Integer(1))) if before == ReadStep::FindFirst => ReadStep::FindFirstNext,
+            _ => return,
+        };
+        if self.test_codeunit_code_at(0) && !self.through_recordref {
+            rec.borrow_mut().codeunit_read.0 = step;
         }
     }
 
@@ -64,10 +73,19 @@ impl Session {
             Some(RecordOp::Validate) => true,
             Some(RecordOp::Insert) => self.tx.write_of_al == Some(WriteOfAl::Insert),
             Some(RecordOp::Modify) => self.tx.write_of_al == Some(WriteOfAl::Modify),
+            // The reads of the cells' `Describe(var Row)` between the Validates (ByValueRecordViewOwnTrigger.al:116-123):
+            // they change neither the row nor the view, and only a row of `FindFirst` and `Next` keeps the mark through them.
+            Some(
+                RecordOp::GetFilters
+                | RecordOp::Count
+                | RecordOp::CurrentKey
+                | RecordOp::Ascending
+                | RecordOp::FilterGroup,
+            ) => s.codeunit_read.0 == ReadStep::FindFirstNext,
             _ => false,
         };
         if !kept {
-            s.codeunit_read.0 = false;
+            s.codeunit_read.0 = ReadStep::None;
         }
     }
 }

@@ -460,11 +460,31 @@ impl Session {
             self.enum_ml_filter_check(t, &f)?;
             parts.push(format!(
                 "{}: {}",
-                self.field_caption(t, f.field),
+                self.get_filters_caption(rec, t, &f, record),
                 self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?
             ));
         }
         Ok(parts.join(", "))
+    }
+
+    /// The name `get_filters` prints before the filter `f` of `rec`: the field's caption, and for the one filter of a record
+    /// on SystemRowVersion `timestamp` (assumption `row-version-filter-timestamp`: probe `JobShape_RowVersionKey_NoReadIsolation_Run`
+    /// of corpus PR 2154 (open, at 6ca747f0), record/filters/ByValueRecordViewOwnTrigger.al, `Row.SetFilter(SystemRowVersion, '>%1&<=%2', 0,
+    /// 9223372036854775807L)` then `Row.GetFilters()` prints `timestamp: >0&<=9223372036854775807`). Every fact by equality:
+    /// the record method GetFilters (`record`), the only filter of the record, in filter group 0, on the field
+    /// SystemRowVersion. RecordRef.GetFilters, a second filter or another group keep the field's caption.
+    fn get_filters_caption(&self, rec: &Rec, t: &TableDef, f: &FieldFilter, record: bool) -> String {
+        let r = rec.borrow();
+        let only_row_version_filter = record
+            && r.filters.len() == 1
+            && f.group == 0
+            && r.filter_group == 0
+            && t.fields[f.field].id == crate::refs::SYSTEM_ROW_VERSION_ID;
+        if only_row_version_filter {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RowVersionFilterTimestamp);
+            return "timestamp".to_string();
+        }
+        self.field_caption(t, f.field)
     }
 
     /// The filters `get_filters` lists, in declaration order, except where a filter on a FlowField and a filter on a FlowFilter

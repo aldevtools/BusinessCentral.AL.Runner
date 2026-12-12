@@ -1,0 +1,17 @@
+# key	entry
+# By-value copy under ReadIsolation ReadCommitted: main refused at the copy first read of its view (corpus PR 2154 (open, at 6ca747f0), JobShape_*).
+NB BV T50010::RC_ReadCommitted_Group0Filter	ASSUMED by-value-read-committed-view (probe JobShape_DeclaredKey_ReadIsolation_Run)
+NB BV T50011::RC_ReadCommitted_AdHocKeyOtherField	ASSUMED by-value-read-committed-view (key not read: the copy has the primary key; JobShape_RowVersionKey_ReadIsolation_Run measures an ad hoc key)
+NB BV T50012::RC_ReadCommitted_DeclaredKey_SecondHop	ASSUMED by-value-read-committed-view (JobShape_DeclaredKey_ReadIsolation_Run, second hop of the copy)
+NB BV T50027::RC_ReadCommitted_TableProcedure	ASSUMED by-value-read-committed-view (second step: the copy handed to Row.Proc(Row) from a codeunit, a pinned step)
+NB BV T50025::RC_ReadCommitted_GetterOnCopy	REFUSED ReadIsolation() of a by-value copy
+# FindFirst, one Next, then Validate whose OnValidate hands Rec on (OwnTrigger_TableProcedure_Filters1 and _Filters3).
+NB BV T50031::Next_FindFirstNext_Proc	ASSUMED by-value-next-after-find-first (OwnTrigger_TableProcedure_Filters1)
+NB BV T50032::Next_FindFirstNext_RecProc	ASSUMED by-value-next-after-find-first (OwnTrigger_TableProcedure_Filters1, Rec.Proc(Rec))
+NB BV T50033::Next_FindFirstNext_ThreeFilters	ASSUMED by-value-next-after-find-first (OwnTrigger_TableProcedure_Filters3)
+NB BV T50034::Next_FindFirstNext_TwoFilters	ASSUMED by-value-next-after-find-first (two filters: served between the measured one and three)
+NB BV T50046::Next_FindFirstNextGetFiltersThenValidate	ASSUMED by-value-next-after-find-first (the cells call Describe(Row) between Next and Validate)
+NB BV T50047::Next_FindFirstNextCountThenValidate	ASSUMED by-value-next-after-find-first (the cells call Describe(Row) between Next and Validate)
+# SystemRowVersion names.
+NB BV T50049::RV_GetFilters_OneFilter	ASSUMED row-version-filter-timestamp (JobShape_RowVersionKey_NoReadIsolation_Run)
+NB BV T50050::RV_CurrentKey_OneField	ASSUMED row-version-current-key-timestamp (JobShape_RowVersionKey_NoReadIsolation_Run)
