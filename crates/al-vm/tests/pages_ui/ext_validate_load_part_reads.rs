@@ -493,12 +493,13 @@ fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
 }
 
 fn refused(routine: &str) {
+    refused_by(routine, "on a control bound to a variable (not pinned)")
+}
+
+fn refused_by(routine: &str, reason: &str) {
     match run(routine) {
         (Err(Signal::Unsupported(why)), false, false) => {
-            assert!(
-                why.contains("on a control bound to a variable (not pinned)"),
-                "{routine}: {why}"
-            )
+            assert!(why.contains(reason), "{routine}: {why}")
         }
         other => panic!("{routine}: expected a refusal, got {other:?}"),
     }
@@ -543,5 +544,10 @@ fn load_part_reads_the_probe_does_not_measure_are_still_refused() {
     refused("CurrRecLinesColumnVisible");
     refused("EditableLinesColumnVisible");
     refused("SameAppExtendedLinesColumnVisible");
-    refused("OpenNewLinesColumnVisible");
+    // The first read of a part without a link on OpenNew's new host refuses earlier, in its own owner
+    // (`new_host_part_access.rs`): this host page's field triggers are not a shape the probes measure.
+    refused_by(
+        "OpenNewLinesColumnVisible",
+        "of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record",
+    );
 }

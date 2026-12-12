@@ -1646,7 +1646,7 @@ impl Session {
                 s.host.as_ref().and_then(|(h, _)| h.upgrade()),
             )
         };
-        shape && host.is_some_and(|h| h.borrow().host_stored_blank_key)
+        shape && host.is_some_and(|h| h.borrow().host_stored_by_part_access)
     }
 
     /// A key typed on a host row that a part access stored with its blank key: the key's OnValidate has run (it logged the
@@ -1658,7 +1658,7 @@ impl Session {
             let s = st.borrow();
             let stored = s.host.is_none() && !s.draft && s.cursor == Cursor::Row;
             (
-                s.host_stored_blank_key && stored,
+                s.host_stored_by_part_access && stored,
                 s.typed_before_key && stored && s.parts.len() == 1,
             )
         };
@@ -2176,7 +2176,7 @@ impl Session {
         host.borrow_mut().agr_xrec = Some(saved.into_vec());
         // The host row a part access stored with its blank key: after the save the parts read their rows again, three times as at
         // the insert (corpus:"LT Y80 NH Tests" Y80_NH_Card_NameThenLineOnly `line log` = `HM:|N1;LN:;LN:;LN:`).
-        if host.borrow().host_stored_blank_key {
+        if host.borrow().host_stored_by_part_access {
             self.sync_parts(&host)?;
         }
         Ok(())
@@ -2196,7 +2196,7 @@ impl Session {
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"
                     // Y80_NH_Card_LineOnlyThenNo `no log` = `LI:/10000|d1;HV:A1`).
-                    if !st.borrow().host_stored_blank_key {
+                    if !st.borrow().host_stored_by_part_access {
                         al_builtins::assumptions::assume(
                             al_builtins::assumptions::Assumption::PartRowSavedBeforeHostSetValue,
                         );
@@ -2316,85 +2316,6 @@ impl Session {
         Ok(())
     }
 
-    /// A call reaches part `child` of a Document host that is a new, unsaved record: a read of a part field, the part's First,
-    /// Visible() or Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read their rows
-    /// again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
-    /// QH_BlankRows_ReadPart_Stored, :2032 QH_NoRows_ReadPartControl, :2057 QH_OtherKeyRows_ReadPartControl, :2083
-    /// QH_BlankRows_PartFirst, :2142 QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a field-linked part of a host
-    /// nothing was typed into, reached the first time; any other call on such a part while it shows rows of the blank key is
-    /// refused. `Ok(true)`: the call was handled here.
-    fn new_host_on_part_access(
-        &mut self,
-        host: &St,
-        child: &St,
-        m: PageMethod,
-        field_read: bool,
-        reached_before: bool,
-    ) -> Result<bool, Signal> {
-        let new_host = {
-            let h = host.borrow();
-            h.open && h.host.is_none() && h.draft && !h.draft_stored && h.cursor != Cursor::None
-        };
-        // After a swallowed insert nothing tries again (`part_insert_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
-        if !new_host || !self.has_source(host) || host.borrow().part_insert_swallowed {
-            return Ok(false);
-        }
-        let shows_rows = host.borrow().new_host_part_rows;
-        let o = host.borrow().object as usize;
-        let engine = self.engine();
-        let idx = child.borrow().host.as_ref().map(|(_, c)| *c);
-        let field_linked = idx.is_some_and(|i| {
-            page_of(&engine, host).controls[i]
-                .part_link
-                .as_ref()
-                .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
-        });
-        // Visible() and Editable() of the part insert the host as a first field read does, with or without rows of the blank
-        // key, on a Document and on a Card host (pages/parts/PartLineBeforeHostKey.al:3726 R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
-        // :2696 R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, :2768 R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
-        // R6920_*_OpenNew_* tests: `visible_log` / `editable_log` = `[H.OnInsert:]`).
-        let pinned_call = field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable);
-        let host_type = self.engine.object_facts[o].page_type.clone();
-        if !matches!(host_type, Some(al_ir::PageType::Document | al_ir::PageType::Card)) || !field_linked {
-            if shows_rows {
-                return unsupported(format!(
-                    "{m} on a part while its new host shows rows of the blank key in another part (not pinned)"
-                ));
-            }
-            return Ok(false);
-        }
-        if !pinned_call || reached_before || host.borrow().dirty {
-            if shows_rows {
-                return unsupported(format!(
-                    "{m} on a part whose new, unsaved host shows rows of the blank key, other than a first field read or First of a host nothing was typed into (not pinned)"
-                ));
-            }
-            // Kept, not pinned: a call other than a field read or First on the part of a new host whose part shows no rows
-            // inserts nothing, as before (the write paths save the host themselves: `save_unsaved_host_first`).
-            return Ok(false);
-        }
-        let used = self.ret_used;
-        let writes = self.write_mark();
-        let fields = self.page_rec(host).borrow().fields.clone();
-        host.borrow_mut().dirty = true;
-        let r = self.save_row(host);
-        self.ret_used = used;
-        match r {
-            // A failed insert that Visible() or Editable() tried is swallowed (`part_insert_swallowed.rs`; corpus:"LT DL Tests"
-            // R7031_*).
-            Err(Signal::Error(e)) if matches!(m, PageMethod::Visible | PageMethod::Editable) => {
-                self.swallow_part_prop_insert(host, m, &e, writes, &fields)?;
-                return Ok(true);
-            }
-            r => r?,
-        }
-        host.borrow_mut().new_host_part_rows = false;
-        // corpus:"LT Y80 NH Tests" Y80_NH_{Card,Doc}_*: `read log at open` = `HI:|;LN:;LN:;LN:`.
-        let stored = !host.borrow().draft;
-        host.borrow_mut().host_stored_blank_key = stored;
-        Ok(true)
-    }
-
     /// The first call that reaches part `child` since its host opened, while the Document host holds an unsaved edit of a
     /// stored row: a read of a part field saves the host first, its OnModifyRecord and the table's OnModify, and nothing reads
     /// again (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue and corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue
@@ -2420,7 +2341,7 @@ impl Session {
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
-        if self.new_host_on_part_access(&host, child, m, field_read, reached_before)? {
+        if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
         if reached_before {

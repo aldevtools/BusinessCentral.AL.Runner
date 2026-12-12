@@ -354,6 +354,8 @@ mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod list_card_action;
+mod new_host_part_access;
+mod new_host_part_bodies;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
