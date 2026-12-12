@@ -392,7 +392,7 @@ codeunit 79670 "NB OFR Tests"
             Error('current [%1], want [%2]; log [%3], want [%4]', Current, Want, Dump, WantLog);
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1293: after the served open the part's filter reads from - and shows R2; First reads nothing. Served.
     [Test]
     procedure Cell_ThenSetFilterRange_Reads()
     var
@@ -412,7 +412,7 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1326: a filter that leaves R2 only. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1326: a filter that leaves R2 only. Served.
     [Test]
     procedure Cell_ThenSetFilterOne_Reads()
     var
@@ -432,7 +432,7 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1359: SetCurrentKey reads the view again from - and shows R1. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1359: SetCurrentKey reads the view again from - and shows R1. Served.
     [Test]
     procedure Cell_ThenSetCurrentKey_Reads()
     var
@@ -452,7 +452,7 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1392: Ascending(false) reads the view from - in descending order and shows R3. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1392: Ascending(false) reads the view from - in descending order and shows R3. Served.
     [Test]
     procedure Cell_ThenDescending_Reads()
     var
@@ -472,7 +472,7 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1425: the host's filter reads nothing in the part, which stays on R1. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1425: the host's filter reads nothing in the part, which stays on R1. Served.
     [Test]
     procedure Cell_ThenHostFilter_Keeps()
     var
@@ -492,7 +492,7 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // PR 2151 (a8a1b2c0) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
+    // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
     [Test]
     procedure Cell_ThenFirst_Keeps()
     var

@@ -10,12 +10,12 @@ NB NRH Tests::Card_NoRow_ThenNext	ASSUMED no-row-host-unlinked-part-reads (corpu
 NB NRH Tests::Card_NoRow_ThenLast	ASSUMED no-row-host-unlinked-part-reads (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:642)
 NB NRH Tests::Card_NoRow_ThenSetFilter	ASSUMED no-row-host-unlinked-part-reads,unlinked-part-filter-lands-at-start (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:569)
 NB NRH Tests::DocRow_ThenSetFilter	ASSUMED unlinked-part-filter-lands-at-start (corpus PR 2107, merged as 330f396, not pinned: NoRowHostNeighbors.al:666)
-NB NRH Tests::NrxCard_FirstOpen_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612)
-NB NRH Tests::NrxCard_Again_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1865, its open)
-NB NRH Tests::NrxCard_PartOpenedBefore_NoRow	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612; the first open of host A is served, host B keeps main)
+NB NRH Tests::NrxCard_FirstOpen_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, merged as 6bf578b, not pinned, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612)
+NB NRH Tests::NrxCard_Again_Reads	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, merged as 6bf578b, not pinned, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1865, its open)
+NB NRH Tests::NrxCard_PartOpenedBefore_NoRow	ASSUMED no-row-host-unlinked-part-reads-more (corpus PR 2151, merged as 6bf578b, not pinned, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1612; the first open of host A is served, host B keeps main)
 NB NRH Refused Tests::NrxCard_SetFilterNameOther	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::NrxCard_FirstNextSetFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
-NB NRH Tests::NrxCard_SetFilterName_Reads	ASSUMED no-row-host-unlinked-part-reads-more,unlinked-part-filter-lands-at-start-more (corpus PR 2151, open, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1917)
+NB NRH Tests::NrxCard_SetFilterName_Reads	ASSUMED no-row-host-unlinked-part-reads-more,unlinked-part-filter-lands-at-start-more (corpus PR 2151, merged as 6bf578b, not pinned, asserted at 0b30e9ca: NoRowHostNeighborsMore.al:1917)
 NB NRH Refused Tests::Card_NoRow_ThenSetFilterOneRow	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Card_NoRow_ThenFirstThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Doc_NoRow_ThenFirst	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

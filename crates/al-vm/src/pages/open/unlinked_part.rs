@@ -16,7 +16,7 @@
 //! - The same file: the test's `Filter.SetFilter("No.", 'R2..R3')` on the part 68789, as its first call after the open, on
 //!   the Card host with no row (:569) and on the Document host with a row (:666): the new view is read from `-` with no step
 //!   back (`call_log` `F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;`, `after` `R2`). Assumption::UnlinkedPartFilterLandsAtStart.
-//! - Corpus PR 2151 (open; its cells (1) to (4) asserted at 0b30e9ca, the same on BC 27.5, 28.5 and 29.0),
+//! - Corpus PR 2151 (merged into corpus master as 6bf578b, not in the pin yet; its cells (1) to (4) asserted at 0b30e9ca, the same on BC 27.5, 28.5 and 29.0),
 //!   tests/al-language/pages/onopenpage-moves-rec/NoRowHostNeighborsMore.al, the parts of PR 2107 with their own log 68582
 //!   (:54): the first open of a host and its part in the session reads as a later one, on a Document (:1580), ListPlus
 //!   (:1596) or Card (:1612) host with no trigger, a Card host with an empty OnOpenPage (:1628), and for the stored part with
