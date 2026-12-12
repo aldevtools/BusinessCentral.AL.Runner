@@ -186,7 +186,7 @@ impl Session {
             },
             // No session is started in a test run, so no id but the running session's is a session: StopSession answers false for
             // 0, a negative id, a huge id and the id a refused StartSession left (metadata/session-system/
-            // P94Session.al:Stop_*). The running session's own id is never stopped there and is not pinned: refused.
+            // corpus:"LT P94 Session Start":Stop_*). The running session's own id is never stopped there and is not pinned: refused.
             ids::SESSION_STOPSESSION_1 => match args.first() {
                 Some(Value::Integer(n)) if *n != self.session_id() => {
                     self.stop_of_hub_session(*n).map(|()| Value::Boolean(false))

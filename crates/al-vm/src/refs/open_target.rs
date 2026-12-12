@@ -50,8 +50,8 @@ impl Session {
             }
         }
         // The OnPrem tables the runtime serves (al_builtins::platform ONPREM_OPEN_BY_TARGET, corpus:"LT PT OnPrem Tables";
-        // Server Instance, Y21EnvColumnsOnPrem.al:276-301) opened from a Cloud-target app: Document Service Scenario fails
-        // from BC 28 on and opens on BC 27 (onprem metadata/PtOnPremTables.al:290-312, CloudRunner_RefusesOnPremTables). The
+        // Server Instance, corpus:"LT Y21 Env Columns OnPrem"/Y21_ServerInstance_OwnRow) opened from a Cloud-target app: Document Service Scenario fails
+        // from BC 28 on and opens on BC 27 (onprem corpus:"LT PT Cloud Runner OnPrem"/CloudRunner_RefusesOnPremTables, CloudRunner_RefusesOnPremTables). The
         // others, and a caller whose target is not known, are not pinned.
         if u32::try_from(no).is_ok_and(|n| al_builtins::platform::ONPREM_OPEN_BY_TARGET.contains(&n))
             && self.table_object(no).is_some()

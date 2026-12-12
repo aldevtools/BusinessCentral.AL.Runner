@@ -822,8 +822,8 @@ fn field_relations(
         row[pos(t, 5)] = Value::Integer(arm.related_table as i32);
         row[pos(t, 6)] = Value::Integer(arm.related_field as i32);
         row[pos(t, 11)] = Value::Boolean(validate);
-        // The declared names of the own table and field and of the related ones (corpus:"LT PnE Platform Probes":
-        // 122-125, `Table Name=LT PnE Rel Source;Field Name=Ref;Related Table Name=LT PnE Rel Target;Related Field Name=Code`).
+        // The declared names of the own table and field and of the related ones (
+        // corpus:"LT PnE Platform Probes"/TableRelations_FilterConditions, `Table Name=LT PnE Rel Source;Field Name=Ref;Related Table Name=LT PnE Rel Target;Related Field Name=Code`).
         let related = c
             .objects
             .iter()

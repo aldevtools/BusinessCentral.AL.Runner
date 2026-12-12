@@ -25,9 +25,9 @@ use std::sync::Arc;
 type St = Rc<RefCell<PageState>>;
 type Rec = Rc<RefCell<RecordState>>;
 
-/// corpus testpage/lifecycle/TestPageTeardown.al:227, testpage/lifecycle/TestPageClosingActions.al:338
+/// corpus:"TPT Teardown Tests", corpus:"TPC Closing Action Tests"
 const NOT_OPEN: &str = "The TestPage is not open.";
-/// corpus testpage/lifecycle/TestPageClosingActions.al:339
+/// corpus:"TPC Closing Action Tests"
 const ALREADY_OPEN: &str = "The TestPage is already open.";
 
 enum Left {
@@ -643,7 +643,7 @@ impl Session {
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
-        // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312
+        // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, corpus:"LT QI RV Tests"/QI_RV_Part_Navigation
         // QI_RV_Part_Navigation: every row shows its own `agr N | cur N` after every move).
         if declared && result.is_ok() && (name == "onaftergetrecord" || (name == "onaftergetcurrrecord" && stored_row))
         {

@@ -97,7 +97,7 @@ pub fn layout(ws: &Workspace, members: &MemberTable<'_>, oi: usize) -> QueryLayo
     };
     // Procedures, variables and OnBeforeOpen run on the query they belong to
     // (corpus:"QDB Table Filter Tests"/PrecompiledQuery_SetSourceFilter_NoThrow, corpus:"Test Manual ObjectEvent"/QueryEvent_ManualIntegrationEvent_Subscriber_Fires,
-    // queries/TestQueryOnBeforeOpenVariablesContracts.al:104-140). Only OnBeforeOpen exists as a trigger.
+    // corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Only OnBeforeOpen exists as a trigger.
     for r in ast::routines_in(obj.syntax()) {
         if r.is_trigger() && !r.name().eq_ignore_ascii_case("OnBeforeOpen") {
             b.reasons.push(format!("query trigger {} is not supported", r.name()));
@@ -236,7 +236,7 @@ impl Builder<'_> {
                     None => self.reason(format!("dataitem {name}: DataItemLink on the top-level dataitem")),
                 },
                 "sqljointype" => match value.trim().to_ascii_lowercase().as_str() {
-                    // Corpus queries/TestQueryJoin.al:79,117: InnerJoin drops the parent without a
+                    // Corpus corpus:"QJ Query Join Tests"/InnerJoin_PairsParentWithChild_DropsUnmatchedParent: InnerJoin drops the parent without a
                     // child, LeftOuterJoin keeps it.
                     "innerjoin" => self.items[idx].left_outer = false,
                     "leftouterjoin" => self.items[idx].left_outer = true,
@@ -373,7 +373,7 @@ impl Builder<'_> {
                 },
                 // `filter('>=2')`: a filter written as one AL string is that filter's text
                 // (corpus:"Probe Query Cross Join"/CrossJoin_DataItemTableFilters_ApplyToBothItems filters Id >= 2 and Qty > 5 this way).
-                // `filter('')` selects the blank value, as `const('')` (queries/TestQueryDataItemTableFilter.al:374
+                // `filter('')` selects the blank value, as `const('')` (corpus:"QDTF Table Filter Tests"/Sq_EmptyFilterTerm_Rows
                 // Sq_EmptyFilterTerm_Rows, Code and Text fields): its filter text is the quoted empty literal.
                 CondValue::Filter(raw) => ir::CalcValue::Filter(match whole_literal(raw) {
                     Some(inner) if inner.is_empty() => "''".to_string(),
@@ -488,10 +488,10 @@ impl Builder<'_> {
             Some(ir::QueryMethod::Sum | ir::QueryMethod::Average) => {
                 // Decimal sources (corpus:"QJ Query Aggregation Tests") and Integer sources keep
                 // their type: Sum of an Integer column is an Integer and its Average is truncated
-                // (queries/TestQueryRuntimeContracts.al:Query_Average_IntegerColumnTruncates_...,
+                // (corpus:"Probe Query Contracts":Query_Average_IntegerColumnTruncates_...,
                 // :Query_ScalarAggregates_OverNoRows_...). BigInteger and Duration sources keep their type too, the
                 // Average truncated (corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues `3 BigInteger`, `1 BigInteger`;
-                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration Aggregates_OverDuration).
+                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration).
                 if !matches!(ty, Ty::Decimal | Ty::Integer | Ty::BigInteger | Ty::Duration) {
                     self.reason(format!(
                         "column {name}: Sum and Average over a field that is not Decimal, Integer, BigInteger or Duration"
@@ -632,14 +632,14 @@ impl Builder<'_> {
     /// facts (QueryOuterFlowBelowJoin.al:99-281), each required:
     /// - three dataitems in one chain, top > child > grandchild, each linked to the one above by one field; the child joined with
     ///   InnerJoin or LeftOuterJoin, the grandchild with LeftOuterJoin, each written or by default (SqlJoinType is LeftOuterJoin
-    ///   when left out, and the default chain at :203 is measured); no DataItemTableFilter, no right or full outer join;
+    ///   when left out, and the default chain at corpus:query:"LT QOJ Outer Outer Column" is measured); no DataItemTableFilter, no right or full outer join;
     /// - no Method column, no ColumnFilter, no ReverseSign in the query; TopNumberOfRows not set (`top`);
-    /// - OrderBy ascending on a column of the top dataitem, then ascending on a column of the child (:102, :128);
-    /// - the columns of the top dataitem and the child are plain columns over normal fields (:108, :115);
+    /// - OrderBy ascending on a column of the top dataitem, then ascending on a column of the child (corpus:query:"LT QOJ Inner Outer Filter");
+    /// - the columns of the top dataitem and the child are plain columns over normal fields (corpus:query:"LT QOJ Inner Outer Filter");
     /// - the field is a Lookup FlowField of type Text, a Count of type Integer or an Exist of type Boolean, whose CalcFormula is
-    ///   not negated and links by `field(..)` conditions only (table 75089 at :52-75);
-    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (:99, :151, :203), plain columns with InnerJoin and
-    ///   LeftOuterJoin on the child (:125, :177).
+    ///   not negated and links by `field(..)` conditions only (table 75089 at corpus:table:"LT QOJ Header");
+    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Inner Outer Column", corpus:query:"LT QOJ Outer Outer Column"), plain columns with InnerJoin and
+    ///   LeftOuterJoin on the child (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Outer Outer Filter").
     fn outer_flow_below_join_pinned(
         &self,
         c: &ir::QueryColumn,

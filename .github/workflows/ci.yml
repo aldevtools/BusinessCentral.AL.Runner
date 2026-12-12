@@ -197,6 +197,10 @@ jobs:
   #   docs/probes-needed.md            al-builtins assumptions.rs tests, suite/refusal_keys.rs, `--assumptions-doc`
   #   docs/corpus-coverage.*, docs/corpus-behavior-coverage.*   written by al-test-cli (not committed)
   #   crates/**, tools/**, .github/**  suite/no_microsoft_source_in_repo.rs reads every tracked file there
+  #   docs/** that may hold an old     the old citation ratchet (old_citation_ratchet.rs) counts its citations; the check
+  #   corpus citation                   (tools/old_citation_gate.py) reads the file, under both names of a rename, before
+  #                                     and after the change (a merge to main runs no push, so the pull request is where
+  #                                     a raise is caught)
   # The push `paths` filter (`on:` above) re-includes the same files. A failed API call, or a pull request with 3,000
   # files or more (the API's limit), leaves the output unset, and every job runs.
   docs-check:
@@ -212,7 +216,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
       - name: Does the pull request change markdown files only?
         id: paths
         continue-on-error: true
@@ -234,6 +243,13 @@ jobs:
             echo "Every job runs: $f is not a markdown file, or a test or tool reads it." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           done <<<"$files"
+          # The old citation ratchet counts the old citations of every file under docs/ (tools/old_citation_gate.py):
+          # a changed docs file that may hold one before or after the change runs every job. Both names of a rename
+          # are read. A file that cannot be read runs every job.
+          if reason=$(python3 tools/old_citation_gate.py docs-only) && [ -z "$reason" ]; then :; else
+            echo "Every job runs: ${reason:-the old citation check failed}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "Markdown only: none of the $count changed files is read by a test or tool. Only the legal guard runs." | tee -a "$GITHUB_STEP_SUMMARY"
           echo "docs_only=true" >> "$GITHUB_OUTPUT"
 
@@ -409,6 +425,16 @@ jobs:
         with:
           binary: ./target/debug/al-test-cli
           versions: --all-versions
+      # The caps of the old citation ratchet may not rise against the commit the pull request is tested against
+      # (old_citation_ratchet.rs): the step sets OLD_CITATION_BASE_TABLE to the table at the base commit, or to `absent` when
+      # the API answered 404. Any other answer fails the step; a pull request run without the variable fails the test.
+      - name: Old citation caps of the base commit
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/old_citation_gate.py base-table
       # Without the cli-e2e feature: `dev_tooling` runs in the corpus job and `corpus_harness` in the release-tests job.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.

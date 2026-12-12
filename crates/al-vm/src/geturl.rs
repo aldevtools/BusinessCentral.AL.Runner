@@ -164,7 +164,7 @@ impl Session {
             ));
         }
         // The Web host name with port 7085, for Default and Windows, alone and with a page
-        // (session-system/session/GetUrlShape.al:465-468, GU6924_DefaultAndWindows_PortNumber; :379 `default`).
+        // (corpus:"LT GetUrl Shape"/GU6924_DefaultAndWindows_PortNumber, GU6924_DefaultAndWindows_PortNumber; :379 `default`).
         let with_client_port = with_port(base.trim_end_matches('/'), 7085);
         let rest = &with_client_port["http://".len()..];
         let company = match args.get(1) {
@@ -402,7 +402,7 @@ impl Session {
             return refuse("a server address other than http");
         }
         // The service address has the scheme, host name and instance of the web address, with port 7047 for SOAP and 7048
-        // for OData, ODataV4 and Api (session-system/session/GetUrlShape.al:374-379, GU6924_ServiceForms_ShareWebHost;
+        // for OData, ODataV4 and Api (corpus:"LT GetUrl Shape"/GU6924_ServiceForms_ShareWebHost, GU6924_ServiceForms_ShareWebHost;
         // with a company :404-405).
         let base = with_port(base.trim_end_matches('/'), if kind == "SOAP" { 7047 } else { 7048 });
         let url = match (kind, company.is_empty()) {
@@ -418,8 +418,8 @@ impl Session {
 
     /// `GetUrl(ClientType::Phone | Tablet | Desktop, ...)`: the scheme `ms-dynamicsnav`, the web address after `http://`
     /// without a trailing slash, then the query of the web form directly after it (no `/` before the `?`). Pinned by
-    /// metadata/session-system/TGetUrl.al:248-255, 263-270, 278-285 (alone, a company, the empty company, page 21, report
-    /// 69367, a page with a record and UseFilters false), lt-system-database-members/GetUrlCtMain.al:111-115, 153-157,
+    /// corpus:"LT T GetUrl Tests"/GetUrl_ClientPhone, corpus:"LT T GetUrl Tests"/GetUrl_ClientTablet, corpus:"LT T GetUrl Tests"/GetUrl_ClientDesktop (alone, a company, the empty company, page 21, report
+    /// 69367, a page with a record and UseFilters false), corpus:"LT P95 GetUrl CT Main"/GetUrl_Phone, corpus:"LT P95 GetUrl CT Main"/GetUrl_Tablet,
     /// 195-199 (CompanyName()) and corpus:"LT P109 GetUrl"/P109_GetUrl_Overload1_ClientTypes (a company and page 99999). Every other form
     /// is refused.
     fn get_url_mobile(&mut self, args: &[Value]) -> Result<Value, Signal> {
@@ -526,7 +526,7 @@ impl Session {
             }
             if args.len() > 4 {
                 // A record of another object kind than a page: no address (GetUrlShape.al:152-163 `table_record`;
-                // the report and query forms are pinned only to have no '?', GetUrlBookmarkFilter.al:`report`, `query`).
+                // the report and query forms are pinned only to have no '?', corpus:"LT GUB GetUrl Bookmark Filter":`report`, `query`).
                 let rec = record_arg(self, args.get(4))?;
                 if key == "report" || key == "query" {
                     // A report or a query with a record has no address: the empty text (corpus:"LT T GetUrl Tests"/GetUrl_Web_ReportQueryCodeunitWithRecord,

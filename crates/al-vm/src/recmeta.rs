@@ -301,8 +301,8 @@ impl Session {
                 self.caption_class_translate(&class)
             }
             // A CaptionClass that is an expression runs once per read, with the record that reads it (record/lt-qd-captionclass-
-            // areas/QdCaptionClassAreas.al:323-347 Expression_PerRead_CallCount, :350-372 Expression_ChangesRec), and its
-            // result goes through the same resolvers as a literal (:262-296 Expressions_FieldCaption, :376-418
+            // corpus:"LT QD CaptionClass Areas"/Expression_PerRead_CallCount, corpus:"LT QD CaptionClass Areas"/Expression_ChangesRec), and its
+            // result goes through the same resolvers as a literal (corpus:"LT QD CaptionClass Areas"/Expressions_FieldCaption, corpus:"LT QD CaptionClass Areas"/Expressions_FieldRefCaption
             // Expressions_FieldRefCaption).
             WrittenCaption::Expr(expr) => {
                 let class = self.field_caption_class_value(t, pos, rec, &expr)?;
@@ -348,7 +348,7 @@ impl Session {
         }
         // A field with a CaptionClass: `3,<text>` reads as <text> ('3,' alone as the Caption); a numeric area other than 3
         // or an empty area goes to the platform's translation, which raises OnResolveCaptionClass and keeps what it translated
-        // for the session (record/captions/QdCaptionClassAreas.al:233-258 Literals_FieldCaption: '2,0,x' reads
+        // for the session (corpus:"LT QD CaptionClass Areas"/Literals_FieldCaption: '2,0,x' reads
         // `x Excl. VAT`, '5,3,' `Bill-to County` through Base Application's subscribers; pages/triggers/
         // corpus:"LT P84 Cap Tests": a text no subscriber resolves stays as written, and a second read raises no event). A non-numeric
         // area goes the same way: OnResolveCaptionClass with the area, the rest and the session language, the caption a
@@ -836,7 +836,7 @@ impl Session {
                 // GetTable_CopiesBufferFiltersKeyDirection, `rr_ascending` No).
                 match args.first() {
                     None => Ok(Value::Boolean({
-                        // Primary key fields after the key do not count (RecordSortAscendingViews.al:P161_SetAscending_Single_
+                        // Primary key fields after the key do not count (corpus:"LT P161 Sort Views":P161_SetAscending_Single_
                         // AscendingMethodAndTies `back.asc`).
                         let r = rec.borrow();
                         let key_bits = (1u32 << t.keys[r.key].len().min(31)) - 1;
@@ -854,7 +854,7 @@ impl Session {
             // it raises `Cannot call <method> on field <field> because it is not part of the current sorting.` (code DB:Ok;
             // corpus:"LT P68 Ascending"/Field_Not_In_Key, Composite_Key_Default). Each field of a
             // composite key has a direction of its own, the rest of the sorting stays ascending (corpus:"LT P68 Ascending":
-            // Composite_Key_First_Descending, _Second_Descending, _Both_Descending; record/W4SortKeys.al:
+            // Composite_Key_First_Descending, _Second_Descending, _Both_Descending; corpus:"W4 Sort Tests", corpus:"W4 RecRef Sort Tests", corpus:"W4 Key Tests":
             // SetAscending_TwoFieldKey_OneFieldAtATime). Single field: corpus:"Test Record Sort"/Record_SetAscending_SetFalse_DescendingOrder (SetAscending(Amount, false)
             // makes FindFirst return the largest), corpus:"Test Record Sort"/Record_Ascending_DescendingOrder_FindFirstReturnsLast, corpus:"Test Record Sort"/Record_GetAscending_AscendingField_ReturnsTrue, corpus:"Test Record Sort"/Record_GetAscending_DescendingField_ReturnsFalse (GetAscending).
             // The companies are the session company and the rows of the Company table; a record in
@@ -954,7 +954,7 @@ impl Session {
                 Ok(Value::Text(
                     t.keys[key]
                         .iter()
-                        // The hidden key on SystemId (recordref-fieldref/recordref/TestRecordRefKeyIndexSetRecFilterContracts.al:101); a field with
+                        // The hidden key on SystemId (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound); a field with
                         // a Caption shows it (records/lt-record-meta/RcBMeta*.al:CurrentKey_Default_And_Set `Identifier`).
                         .map(|&p| {
                             if t.fields[p].id == 2_000_000_000 {
@@ -985,7 +985,7 @@ impl Session {
                 self.record_set_view(rec, t, &view).map(|()| Value::Null)
             }
             // Returns the group it sets, or the current one without an argument (corpus
-            // record/TestRecordRuntimeTextsAndViews.al:Record_FilterGroup_ReturnsTheGroupJustSet_...).
+            // corpus:"Probe Record Texts":Record_FilterGroup_ReturnsTheGroupJustSet_...).
             RecordOp::FilterGroup => Self::filter_group(rec, args),
             // Doc (Record.SetRecFilter): filters the primary key fields to the current values; the
             // filters on other fields stay (corpus:"Probe Record View Copy Mark"/SetRecFilter_KeepsFiltersOnOtherFields_AndFiltersOnThePrimaryKey,
@@ -1155,7 +1155,7 @@ impl Session {
         // ReadIsolation comes over with Copy (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations); SecurityFiltering stays the
         // target's (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         d.read_isolation = s.read_isolation;
-        // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
+        // The marks come over with Copy, not with an assignment (corpus:"LT RcA CountMark", corpus:"LT RcA Position View", corpus:"LT RcA LoadFields":
         // Mark_Separate_Variables_Do_Not_Share `copied`).
         d.marks = s.marks;
         d.marked_only = s.marked_only;
@@ -1466,7 +1466,7 @@ impl Session {
         let mut parts = Vec::new();
         for &p in &t.keys[0] {
             let mut value = self.message_value(&r.fields[p])?;
-            // A double quote is written as it is when the value needs no quotes around it (record/crud/RcAMisc.al:
+            // A double quote is written as it is when the value needs no quotes around it (corpus:"LT RcA CountMark", corpus:"LT RcA Position View", corpus:"LT RcA LoadFields":
             // GetPosition_Text_With_Special_Characters `a"b`); inside quotes it is not pinned.
             if value.contains(['(', ')']) {
                 if value.contains('"') {
@@ -1655,9 +1655,9 @@ impl Session {
         }
         // From another table the buffer keeps its own SystemId and SystemRowVersion, so a stale buffer stays stale and a current
         // one modifies fine, and it takes the source's four audit fields as they are (record/crud/
-        // CnTransferFieldsModify.al:11-16, :250-479 QE_TF_Other_*; :501 QH_TF_Other_ByFields_SourceFromDb for SystemCreatedBy and
+        // CnTransferFieldsModify.al:11-16, :250-479 QE_TF_Other_*; corpus:"LT CN TF Modify"/QH_TF_Other_ByFields_SourceFromDb for SystemCreatedBy and
         // SystemModifiedBy): a source built in memory, or a temporary row after Insert, holds blank At and null By fields and the
-        // buffer gets those (:543 QH_TF_Other_SourceInMemory_AuditFields, :612 _SourceTemporary_, :717
+        // buffer gets those (corpus:"LT CN TF Modify"/QH_TF_Other_SourceInMemory_AuditFields, :612 _SourceTemporary_, :717
         // _TargetInMemory_SourceInMemory_); a temporary row filled from a database row keeps that row's stamps (:670).
         if src_table != t.object as usize {
             for id in 2_000_000_001..=2_000_000_004 {
@@ -2054,7 +2054,7 @@ impl Session {
 
     /// A Text or Code value longer than the target Text field: DB:TypeMisMatch with the size text, the target field keeps its value,
     /// and the fields copied before it stay copied (record/crud/P130TransferTypes.al:424-480
-    /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; :366 for the text; record/transferfields-cross-app/
+    /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; corpus:"LT P130 Transfer Types"/P130_Transfer_DifferentNameAndType_OrdinaryValues for the text; record/transferfields-cross-app/
     /// corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
     /// whose caption differs is not pinned.
     fn transfer_too_small(
@@ -2856,7 +2856,7 @@ pub(crate) enum ExprCaption {
     /// `3,<text>`: <text> (pages/extensions/TableExtCaptionClass.al:124-149).
     Text(String),
     /// A numeric area other than 3, or an empty one: the platform translates it as a literal ('2,0,x', '5,3,', '9,x', '2,x',
-    /// '101,0,..', '1,1,1', QdCaptionClassAreas.al:262-296).
+    /// '101,0,..', '1,1,1', corpus:"LT QD CaptionClass Areas"/Expressions_FieldCaption).
     Translate,
     /// A text with no comma, or with an area that is not a number: the caption is the text as it is
     /// (`Session::expression_plain_caption`).

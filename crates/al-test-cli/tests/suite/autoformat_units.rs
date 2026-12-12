@@ -1,5 +1,5 @@
 //! A decimal control with `AutoFormatType` 1, 2, 4 or 5 (on the control or on the table field). Pinned by
-//! format-evaluate/autoformat/PWAutoFormatTypes.al (BC 27.5): types 1 and 4 are amounts, 2 and 5 unit amounts. With no
+//! corpus:"PW AutoFormat Probe" (BC 27.5): types 1 and 4 are amounts, 2 and 5 unit amounts. With no
 //! currency (a blank expression) an amount has 2:2 places and a unit amount 2:5, whatever General Ledger
 //! Setup says (:98-128, :131-175). A currency code that exists gives the places of the currency, its
 //! "Amount Decimal Places" for the amounts and its "Unit-Amount Decimal Places" for the unit amounts
@@ -280,7 +280,7 @@ fn a_table_field_expression_is_evaluated_with_the_row() {
     assert_eq!(al_testkit::text(al_testkit::run_in(&src, "T", "F")), "ok");
 }
 
-// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever QI_TableFieldExpression_Card_ShowCurrencyNever (`nocur_t1`
+// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_Card_ShowCurrencyNever (`nocur_t1`
 // 1,234.57, `nocur_t2` 1,234.56789 with General Ledger Setup 2:2 and 2:5): a code that is no currency reads General Ledger
 // Setup's "Amount Decimal Places" for the amounts and its "Unit-Amount Decimal Places" for the unit amounts.
 #[test]
@@ -319,7 +319,7 @@ fn a_code_that_is_no_currency_without_a_setup_row_is_refused() {
     );
 }
 
-// corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls QI_Type10Procedure_Card_Calls (`after-open` fmt();fmt(A);,
+// corpus:"LT QI Table Field AutoFormat"/QI_Type10Procedure_Card_Calls (`after-open` fmt();fmt(A);,
 // `after-t10-read` empty): BC runs a table field's AutoFormatExpression that calls a procedure when the page fetches the row,
 // not when the control's text is read. The runtime evaluates it on read, so a procedure there is refused.
 #[test]

@@ -1,9 +1,9 @@
 //! `Microsoft.Dynamics.Nav.SystemEnvironment.SystemEnvironment`, the server class behind System Application's
 //! "Type Helper".NewLine and "XML DOM Management" (al-runner issue 6924, item 2.4). Pinned by
-//! tests/al-language-onprem-dotnet/dotnet/server-helpers/Y58ServerHelpers.al (real BC 27.5, 28.5 and 29.0):
+//! corpus:"LT Y58 PasswordGenerator", corpus:"LT Y58 VSCodeRequestHelper", corpus:"LT Y58 ALSearch" (real BC 27.5, 28.5 and 29.0):
 //!
-//! - the constructor (:408-439 SystemEnvironment_New_NewLine): `IsNull` is Yes before it and No after it.
-//! - `NewLine` (:408-439): the corpus pins only that its last character is code 10 (the Linux CI containers measured LF;
+//! - the constructor (corpus:"LT Y58 ALSearch"/SystemEnvironment_New_NewLine): `IsNull` is Yes before it and No after it.
+//! - `NewLine` (corpus:"LT Y58 ALSearch"/SystemEnvironment_New_NewLine): the corpus pins only that its last character is code 10 (the Linux CI containers measured LF;
 //!   the case ignores the rest). The runner answers CR LF on every host, as a Windows service tier does: Microsoft's own
 //!   TestNewLine (TypeHelperUnitTests.Codeunit.al:508-515) asserts NewLine = CRLFSeparator. That value is the registered
 //!   assumption `type-helper-new-line-crlf`; the call marks it, so a test that passes through it is a flagged pass. The probe

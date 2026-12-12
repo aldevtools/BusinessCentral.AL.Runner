@@ -130,7 +130,7 @@ impl Session {
         if st.borrow().host.is_none() && !st.borrow().inited {
             st.borrow_mut().inited = true;
             // OnInit reads the page's own Editable, not what the variable was set to before (pages/PWPageVariableEditable.al:221-240;
-            // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
+            // corpus:"LT PnD Page Editable"/ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
             let r = self.page_trigger(st, "oninit", vec![]);
@@ -389,7 +389,7 @@ impl Session {
         }
         let has_source = self.has_source(st);
         // SourceTableView is the page's own view of its table (corpus
-        // pages/triggers/TestPageFindRecord.al:192 PlainPage_WithoutTheTriggers_WalksTheTableDescending);
+        // corpus:"ALT Page Find Record Tests"/PlainPage_WithoutTheTriggers_WalksTheTableDescending);
         // how it combines with the view of a record handed to Page.Run is pinned by corpus:"LT P145 Page Run View".
         let source_view = engine.program.objects[st.borrow().object as usize]
             .properties
@@ -455,7 +455,7 @@ impl Session {
             let rec = self.page_rec(st);
             let table = self.table(&rec)?;
             // The platform applies the view in filter group 2: the page's own AL reads it with
-            // FilterGroup(2) and finds group 0 empty (corpus testpage/TestPageSourceTableView.al:
+            // FilterGroup(2) and finds group 0 empty (corpus:"Test Page Source Table View":
             // FiltersAreInFilterGroup2WhenOnOpenPageRuns).
             // The filters the handed record carries in group 2 (Bank Acc. Reconciliation.OpenWorksheet sets the statement there) stay: the view
             // adds its own to the group instead of replacing it (corpus:"LT P145 Page Run View"/P145_A_RecFilterInGroup2).
@@ -591,7 +591,7 @@ impl Session {
                 self.page_rec(st).borrow_mut().unpinned_buffer = None;
             }
             // An error out of the OnOpenPage of a request page with a source table, with its handler bound, is not pinned: it could
-            // leave the handler queued for a later codeunit (corpus reports/request-page/RsRequestPageRec.al:153, report 88563;
+            // leave the handler queued for a later codeunit (corpus:report:"LT RS RP Modify Raises", report 88563;
             // al-runner issue 5756). Without a handler the run fails before OnOpenPage (corpus:"LT Y Request Page Tests"/RS_RequestPageRec_NoHandler_FailsBeforeOnOpenPage).
             if let Err(Signal::Error(_)) = &opened {
                 if has_source && self.is_request_page(st) {
@@ -704,7 +704,7 @@ impl Session {
     }
 
     /// A List page (not a part) with OnFindRecord, a descending filtered SourceTableView and no row trigger: its moves ask the
-    /// page nothing, as on an ascending view (testpage/PnF06FindListMoves.al:825-908 QV_DescKind_FindOnly_Moves
+    /// page nothing, as on an ascending view (corpus:"LT PnF Find List Moves"/QV_DescKind_FindOnly_Moves
     /// and QV_DescKind_FindNext_Moves, every move's log empty; AL Runner issue 5682). A part is not pinned.
     pub(super) fn descending_find_list_pinned(&self, st: &St) -> bool {
         st.borrow().host.is_none()
@@ -844,7 +844,7 @@ impl Session {
 
     /// An AL error escaping the first row a TestPage reads when it opens. OpenEdit of a card turns an error of OnFindRecord,
     /// OnAfterGetRecord or OnAfterGetCurrRecord into "Page <caption> has to close." (corpus testpage/
-    /// CcPageLeads.al:520-557, TriggerError_OnFindRecord, _OnAfterGetRecord, _OnAfterGetCurrRecord). OpenView raises the error
+    /// corpus:"LT CC Page Leads"/TriggerError_OnFindRecord, TriggerError_OnFindRecord, _OnAfterGetRecord, _OnAfterGetCurrRecord). OpenView raises the error
     /// itself (corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_Act_RaisesNotOpen, corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_SetValue_RaisesNotOpen, corpus:"TPT Teardown Tests"/CardTrigger_FailedOpen_First_RaisesNotOpen, CardTrigger_FailedOpen_*), and an error of a control
     /// expression comes out as it is at OpenEdit too (corpus:"AFT Expression Timing Tests"/FailingFormat_OpenEditRaisesTheExpressionError
     /// FailingFormat_OpenEditRaisesTheExpressionError). What OpenEdit of another page type raises for such a trigger error is
@@ -906,7 +906,7 @@ impl Session {
                 return Err(self.no_source_open_new_denied(st)?);
             }
             // A page over no table shows its one implicit row: the expressions, then OnAfterGetCurrRecord. A card runs no
-            // OnAfterGetRecord (P146PageExprSetValue.al:420 QG_NoSource_OpenEdit_StepLog, :440 QG_NoSource_OpenView_StepLog
+            // OnAfterGetRecord (P146PageExprSetValue.al:420 QG_NoSource_OpenEdit_StepLog, corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenView_StepLog
             // `qg open;qg agcr;`), nor does any page type `no_source_type_pinned` names (corpus:"LT PNS Events"/NoSourceList_OpenView_EventLog
             // NoSourceList_OpenView_EventLog `List.page.OnOpenPage;List.OnOpenPageEvent;List.page.OnAfterGetCurrRecord;...`, and the
             // same log for every page type there); for another page type it is not pinned and stays as it was.
@@ -960,7 +960,7 @@ impl Session {
             // `F:=>=Yes;R:R1005;...;R:R1012;N:1=0;R:R1005;N:-1=-1;R:R1004;...;R:R1001;N:-1=0`, corpus:"LT AI List Paging Order"/PageRun_RecordWithFilterOnFifthRow).
             // A card is asked `=` once, after OnOpenPage, with Rec as OnOpenPage left it, over a temporary or a database
             // table (pages/triggers/BeCardOnFindRecord.al:292 CardTempFind_PageRun_TempRec `F:=:1/passed/in memory`,
-            // :309 CardTempFind_PageRun_StoredRec, and the CardDbFind_* tests).
+            // corpus:"LT BE Card OnFindRecord Tests"/CardTempFind_PageRun_StoredRec, and the CardDbFind_* tests).
             if self.declares(st, "onfindrecord") && self.stored_row(&rec)?.is_some() {
                 let which = if self.is_list(st) { "=>" } else { "=" };
                 // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow,
@@ -1238,8 +1238,8 @@ impl Session {
     /// A Card or List over a database table opened without a record, whose OnOpenPage left Rec on a row in a key other than the
     /// primary key (a SourceTableView sorting or a SetCurrentKey): before the page finds its row, it reads the row of Rec's
     /// primary key, filters aside, and runs OnAfterGetRecord on it; it then finds from that row in Rec's key.
-    /// Pinned by corpus pages/onopenpage-moves-rec/QrMovedTests.al:228 QR_Card_OpenView_SetCurrentKeyGet `O:B;R:B;R:B;C:B;`,
-    /// :345 QR_List_OpenView_SetCurrentKeyGet, and the QS_KeyAsc_*, QS_KeyDesc_* and QS_KeyWhere_* tests from :856: QS_KeyAsc_Card_GetC
+    /// Pinned by corpus:"LT QR Moved Tests"/QR_Card_OpenView_SetCurrentKeyGet `O:B;R:B;R:B;C:B;`,
+    /// corpus:"LT QR Moved Tests"/QR_List_OpenView_SetCurrentKeyGet, and the QS_KeyAsc_*, QS_KeyDesc_* and QS_KeyWhere_* tests from :856: QS_KeyAsc_Card_GetC
     /// `O:C;R:C;R:C;C:C;`, QS_KeyAsc_Card_FindFirst `O:D;R:D;R:D;C:D;` (on the first row of the view too), QS_KeyAsc_Card_KeyAssigned
     /// (`"No." := 'C'` without a read opens on `C|bravo`: the stored row's Name is what the key finds from),
     /// QS_KeyWhere_Card_GetD `O:D;R:D;R:C;C:C;` (D is outside the view's WHERE, read all the same), QS_KeyWhere_Card_Run_GetD
@@ -1295,12 +1295,12 @@ impl Session {
     /// first row of the view: true when the page opens `=><` from Rec as OnOpenPage left it. A Card or List page, opened by
     /// TestPage OpenView/OpenEdit, Page.Run or Page.RunModal, opens on the row Rec was left on, in the view OnOpenPage set, and
     /// on the nearest row of the view when Rec is outside the filter it set (corpus
-    /// pages/onopenpage-moves-rec/QrMovedTests.al:175 QR_Card_OpenView_Get `C|bravo`, :188 _FindLast, :201 _FindFirstNext,
-    /// :214 _SetRangeFindLast, :227 _SetCurrentKeyGet, :240 _KeyAssigned `C` without a read, :253 _GetThenFilterExcludes `B` for
-    /// C with filter A..B, :279 QR_Card_OpenEdit_Get, :292-396 the same for a List, :540 QR_Card_PageRun_Get, :555
-    /// QR_List_PageRun_Get, :600 QR_Card_RunModal_Get, :615 QR_List_RunModal_FindLast). A temporary source OnOpenPage fills opens
-    /// on the row Rec was left on too (:409 QR_TempCard_OpenView_NoMove `D` after the inserts, :474 QR_TempList_OpenView_NoMove,
-    /// :422-526, :570, :585, :630). Another page type, a page in lookup mode or with OnNextRecord are not pinned: refused (a
+    /// corpus:"LT QR Moved Tests"/QR_Card_OpenView_Get `C|bravo`, corpus:"LT QR Moved Tests"/QR_Card_OpenView_FindLast, corpus:"LT QR Moved Tests"/QR_Card_OpenView_FindFirstNext,
+    /// corpus:"LT QR Moved Tests"/QR_Card_OpenView_SetRangeFindLast, corpus:"LT QR Moved Tests"/QR_Card_OpenView_SetCurrentKeyGet, corpus:"LT QR Moved Tests"/QR_Card_OpenView_KeyAssigned `C` without a read, corpus:"LT QR Moved Tests"/QR_Card_OpenView_GetThenFilterExcludes `B` for
+    /// C with filter A..B, corpus:"LT QR Moved Tests"/QR_Card_OpenEdit_Get, :292-396 the same for a List, corpus:"LT QR Moved Tests"/QR_Card_PageRun_Get, corpus:"LT QR Moved Tests"/QR_List_PageRun_Get
+    /// QR_List_PageRun_Get, corpus:"LT QR Moved Tests"/QR_Card_RunModal_Get, corpus:"LT QR Moved Tests"/QR_List_RunModal_FindLast). A temporary source OnOpenPage fills opens
+    /// on the row Rec was left on too (corpus:"LT QR Moved Tests"/QR_TempCard_OpenView_NoMove `D` after the inserts, corpus:"LT QR Moved Tests"/QR_TempList_OpenView_NoMove,
+    /// :422-526, corpus:"LT QR Moved Tests"/QR_List_PageRun_Get, corpus:"LT QR Moved Tests"/QR_TempCard_PageRun_Get, corpus:"LT QR Moved Tests"/QR_List_RunModal_FindLast). Another page type, a page in lookup mode or with OnNextRecord are not pinned: refused (a
     /// temporary source of another page type keeps the first row, as before: corpus:"Test TmpInt ListPart"/TempIntegerPart_SelfLoaded_FirstRowIsNumberOne,
     /// corpus:"TP Var Control Caption"/PrecompiledPage_PageVariableControl_NoCaption_IsTheControlName, corpus:"BNR Blank Part Tests"/NoRow_TempListInsertingInOnOpenPage_ShowsARow do not tell the two apart). A part is
     /// not asked (the caller checks). Tests-ERM 134710 EmptySetup reaches it (Payment Registration Setup inserts the user's row
@@ -1342,12 +1342,12 @@ impl Session {
         if set_before {
             // A temporary Worksheet whose row was set before the open (a procedure of the page variable filled it and left Rec
             // on a row; OnOpenPage left Rec as it was) opens on that row as a List does, `=><` from Rec (corpus
-            // pages/onopenpage-moves-rec/QrMovedTests.al:2410 QT_TempWs_RunModal_B `O:B;R:B;R:C;R:D;R:B;R:A;R:B;R:B;C:B;`,
-            // :2426 _BB_Between `C`, :2442 _E_PastLast `D`, :2490 QT_TempWs_Lookup_B, :2506 _Lookup_BB_Between, :2665
-            // QT_TempWs_Run_B, :2679 _Run_BB_Between). With OnNextRecord it opens there too, run modally, in lookup mode or not
-            // (:2538 QT_TempWsNext_RunModal_B, :2554 _BB_Between, :2570 QT_TempWsNext_Lookup_B); with OnFindRecord and
-            // OnNextRecord, run modally outside lookup mode, it is asked `=>` (:2586 QT_TempWsFind_RunModal_B `F:=>>B`, :2602).
-            // In a key other than the primary key it is pinned run modally outside lookup mode, without either trigger (:2458
+            // corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_B `O:B;R:B;R:C;R:D;R:B;R:A;R:B;R:B;C:B;`,
+            // corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_BB_Between `C`, corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_E_PastLast `D`, corpus:"LT QR Moved Tests"/QT_TempWs_Lookup_B, corpus:"LT QR Moved Tests"/QT_TempWs_Lookup_BB_Between, corpus:"LT QR Moved Tests"/QT_TempWs_Run_B
+            // QT_TempWs_Run_B, corpus:"LT QR Moved Tests"/QT_TempWs_Run_BB_Between). With OnNextRecord it opens there too, run modally, in lookup mode or not
+            // (corpus:"LT QR Moved Tests"/QT_TempWsNext_RunModal_B, corpus:"LT QR Moved Tests"/QT_TempWsNext_RunModal_BB_Between, corpus:"LT QR Moved Tests"/QT_TempWsNext_Lookup_B); with OnFindRecord and
+            // OnNextRecord, run modally outside lookup mode, it is asked `=>` (corpus:"LT QR Moved Tests"/QT_TempWsFind_RunModal_B `F:=>>B`, corpus:"LT QR Moved Tests"/QT_TempWsFind_RunModal_B).
+            // In a key other than the primary key it is pinned run modally outside lookup mode, without either trigger (corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_ByName_B
             // QT_TempWs_RunModal_ByName_B). The other forms are past the pins.
             let (modal, lookup) = {
                 let s = st.borrow();
@@ -1407,7 +1407,7 @@ impl Session {
             }
             return Ok(true);
         }
-        // A temporary List whose row was set before the open opens on that row in lookup mode too (QrMovedTests.al:2650
+        // A temporary List whose row was set before the open opens on that row in lookup mode too (corpus:"LT QR Moved Tests"/QT_TempList_Lookup_B
         // QT_TempList_Lookup_B `O:B;R:B;R:C;R:D;R:B;R:A;R:B;R:B;C:B;`); a List whose OnOpenPage moved Rec, in lookup mode, is not
         // pinned.
         let pinned_lookup = st.borrow().lookup
@@ -1487,7 +1487,7 @@ impl Session {
     }
 
     /// Opens a Card or List on the row OnOpenPage left Rec on (see `rec_moved_by_onopenpage`): `=><` from Rec, so a Rec outside
-    /// the view it set lands on the nearest row of the view (QrMovedTests.al:253 QR_Card_OpenView_GetThenFilterExcludes `B` for
+    /// the view it set lands on the nearest row of the view (corpus:"LT QR Moved Tests"/QR_Card_OpenView_GetThenFilterExcludes `B` for
     /// C with filter A..B, `O:C;R:B;C:B;`). In a key other than the primary key the row was read before (`read_rec_in_its_key`),
     /// and a list reads each row once more (`reads_once_more_in_its_key`). A list's open read goes on above the row (`read_rows_above_the_moved_rec`); its rows then start at the first row of the
     /// view. A view with no row is not pinned.
@@ -1497,8 +1497,8 @@ impl Session {
         let temp_key = rec.borrow().key != 0 && rec.borrow().temporary;
         // A temporary Worksheet in a key set before the open (`rec_moved_by_onopenpage` lets only the pinned form through) reads
         // as a list over a database table in such a key does: the row of Rec's primary key first, then each row once more
-        // (QrMovedTests.al:2458 QT_TempWs_RunModal_ByName_B `O:B;R:B;R:B;R:A;R:B;R:C;R:D;R:B;R:B;R:B;C:B;`, next `R:A;R:A;R:A;C:A;`,
-        // as :345 QR_List_OpenView_SetCurrentKeyGet).
+        // (corpus:"LT QR Moved Tests"/QT_TempWs_RunModal_ByName_B `O:B;R:B;R:B;R:A;R:B;R:C;R:D;R:B;R:B;R:B;C:B;`, next `R:A;R:A;R:A;C:A;`,
+        // as corpus:"LT QR Moved Tests"/QR_List_OpenView_SetCurrentKeyGet).
         let mut temp_ws_key = temp_key && self.temp_worksheet_set_before_open(st);
         // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19).
         let list = self.is_list(st);
@@ -1531,8 +1531,8 @@ impl Session {
         } else {
             None
         };
-        // A temporary Worksheet with OnFindRecord whose row was set before the open is asked `=>` (QrMovedTests.al:2586
-        // QT_TempWsFind_RunModal_B `O:B;F:=>>B;...`, :2602 _BB_Between `F:=>>C`).
+        // A temporary Worksheet with OnFindRecord whose row was set before the open is asked `=>` (corpus:"LT QR Moved Tests"/QT_TempWsFind_RunModal_B
+        // QT_TempWsFind_RunModal_B `O:B;F:=>>B;...`, corpus:"LT QR Moved Tests"/QT_TempWsFind_RunModal_BB_Between `F:=>>C`).
         if !self.nav_find(st, if find { "=>" } else { "=><" })? {
             return unsupported(
                 "a page opened without a record whose OnOpenPage left Rec where its view has no row (not pinned)",
@@ -1658,10 +1658,10 @@ struct Reopen {
 ///
 /// Every other flag keeps carrying, as before; the probe sets none of them where it would show:
 /// - `action_ran` (corpus:"PG6 FL Reopen State"/ActionRan_CloseReopen_InvokeAgain): its one reader, `moved_onto_deleted_shape`, needs a repeater, so a Card logs the same either way;
-/// - `expr_set_no_source` (:437): the probe's control is bound to a page variable, and only a control bound to an expression
+/// - `expr_set_no_source` (corpus:"PG6 FL Reopen State"/NoSourceVariableSet_CloseReopen_ReadAgain): the probe's control is bound to a page variable, and only a control bound to an expression
 ///   sets the flag;
-/// - `save_aborted` (a save that ModifyAllowed = false denied; the probe aborts the save through OnModifyRecord, :386);
-/// - `gone_temp_list` (a read-only temporary list that lost its only row; the probe's list keeps two rows, :469).
+/// - `save_aborted` (a save that ModifyAllowed = false denied; the probe aborts the save through OnModifyRecord, corpus:"PG6 FL Reopen State"/SaveAborted_CloseReopen_SaveAgain);
+/// - `gone_temp_list` (a read-only temporary list that lost its only row; the probe's list keeps two rows, corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain).
 fn forget_earlier_open_flags(s: &mut crate::pages::PageState, r: &Reopen) -> bool {
     let edit = (true, PageMode::Edit);
     r.earlier == edit

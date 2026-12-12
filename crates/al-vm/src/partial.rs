@@ -8,8 +8,8 @@
 //!   load (corpus:"Test Record Partial Load"/PartialLoad_SetLoadFieldsNoArgs_ResetsToFullLoad, corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse). `AddLoadFields` adds to a request that exists.
 //! - A record that fetched nothing reports nothing loaded, the primary key included (corpus:"Test Record Partial Load"/PartialLoad_AreFieldsLoaded_BeforeFetch_ReturnsFalse, corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue).
 //! - A fetch loads the request, the fields of the current key and the fields of every active
-//!   filter (:193-285).
-//! - Reading an omitted field loads it (:144-190).
+//!   filter (record/TestRecordPartialLoad.al:193-285).
+//! - Reading an omitted field loads it (record/TestRecordPartialLoad.al:144-190).
 //! - The loaded set only grows until `Clear`: a narrower request after a full fetch keeps the
 //!   fields in hand, even across a re-fetch of the row, and a wider one loads nothing until the
 //!   next fetch (corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_NoRefetch_ReportsBufferInHand, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterNarrowFetch_WidenNoRefetch_StaysUnloaded, corpus:"Test Rec Partial Load Narrow"/PartialLoadNarrow_AfterFetch_WithRefetch_KeepsTheFieldLoaded).
@@ -122,8 +122,8 @@ impl Session {
     /// the row, and one under SetLoadFields of a row a full `Get` through another variable read answers whether the row
     /// comes back fully loaded, with what the SetLoadFields list asked for. The session company, the primary key current,
     /// no write of the row (each write stamps a new SystemRowVersion), no Commit and no rollback between the two Gets, both
-    /// in one test. Pinned for these lists of system fields (record/load-fields/P81LoadFields.al:451-481
-    /// LoadFields_SystemId_Only, :485-519 LoadFields_SystemTimestamps_Only, :521-555 LoadFields_SystemCreatedBy_Only: every
+    /// in one test. Pinned for these lists of system fields (corpus:"LT P81 LoadFields"/LoadFields_SystemId_Only
+    /// LoadFields_SystemId_Only, corpus:"LT P81 LoadFields"/LoadFields_SystemTimestamps_Only, corpus:"LT P81 LoadFields"/LoadFields_SystemCreatedBy_Only: every
     /// field loaded, Blob, Media, FlowField and FlowFilter too). Any other list whose every field is
     /// [`row_cache_field_measured`], and a list of FlowFields and FlowFilters only, is assumption `load-fields-full-get-row`,
     /// taken where `AreFieldsLoaded` answers. A list with another field, RecordRef.SetLoadFields(0) and a list that
@@ -185,7 +185,7 @@ impl Session {
         have.extend(key.iter().copied());
         have.extend(r.filters.iter().map(|f| f.field));
         // SystemId and the four audit fields are always loaded (record/load-fields/P81LoadFields.al:172-190
-        // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; :1047-1120 `key_before_loaded_System*`).
+        // LoadFields_Name_Get_LoadedFlags `a_loaded_SystemId` to `a_loaded_SystemModifiedBy`; corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich `key_before_loaded_System*`).
         have.extend((0..t.fields.len()).filter(|&p| system_field(&t, p)));
         have.sort_unstable();
         have.dedup();
@@ -372,7 +372,7 @@ impl Session {
             if let Some(p) = read {
                 return Err(self.jit_row_gone(&t, &fields, &[p]).unwrap_or_else(|e| e));
             }
-            // LoadFields on a row that is gone raises nothing and loads nothing (P170JitLoadGone.al:689-711
+            // LoadFields on a row that is gone raises nothing and loads nothing (corpus:"LT PG Jit Load Gone"/PG_LoadFieldsStatement_AfterGone
             // PG_LoadFieldsStatement_AfterGone, :713 _TwoFields_).
             if only.is_some() {
                 return Ok(());
@@ -461,10 +461,10 @@ impl Session {
             // The request and the answers: `load_fields_request` (corpus:"LT Y67 LF Tests").
             RecordOp::SetLoadFields | RecordOp::AddLoadFields => self.set_or_add_load_fields(method, rec, t, wanted),
             RecordOp::SetBaseLoadFields => {
-                // Only the full-load case is pinned as callable (record/TestRecordExtended.al:71-80);
+                // Only the full-load case is pinned as callable (corpus:"Test Record Extended"/Record_SetBaseLoadFields_IsCallable);
                 // what the base set holds is not.
                 // After SetLoadFields(Cd), SetBaseLoadFields loads the whole row again (session/
-                // TestProbeSessionMiscContracts.al:PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
+                // corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded, `baseloadfields_txt` Yes).
                 // The statement form reads no list: its answer is discarded.
                 if self.ret_used && rec.borrow().load.list.request().is_some() {
                     return unsupported(
@@ -490,7 +490,7 @@ impl Session {
                 // corpus:"LT P81 LoadFields"/RN_JitRead_UnloadedField_LoadsWhich, `_loaded_KindFilter`). After a fetch of the whole
                 // row both read as loaded too (corpus:"LT Y67 LF Tests"/Record_NoRequest_SetStatement
                 // `1 none` loaded=YesYesYesYesYesYes). On a record that fetched nothing they follow the stored fields: No after
-                // Clear, Init or SetLoadFields, Yes once a field was assigned (record/load-fields/Y87RecordRefLoadFields.al,
+                // Clear, Init or SetLoadFields, Yes once a field was assigned (corpus:"LT Y87 RecordRef LoadFields", corpus:"LT Y87 AreFieldsLoaded Clear",
                 // codeunit 94656 Rec_Cleared, Rec_Init, Rec_KeyAssigned, Ref_*).
                 let r = rec.borrow();
                 let Some(b) = &r.load.buffer else {
@@ -518,7 +518,7 @@ impl Session {
                 let partial = !matches!(b.have, FieldSet::All);
                 // After Clear a partial buffer holds no field (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear
                 // SetLoadFields_ThenRead_AndClear `afterClear.name` No), and so does a whole fetched row (record/load-fields/
-                // Y87RecordRefLoadFields.al codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). Neither pin writes to the
+                // corpus:"LT Y87 AreFieldsLoaded Clear"/Rec_AfterClearOfFetched codeunit 94656 Rec_AfterClearOfFetched `NoNoNoNoNoNo`). Neither pin writes to the
                 // record after the Clear; any write since (an assignment, Validate, TransferFields, FieldRef.Value, Insert)
                 // is not pinned (al-runner issue 7632).
                 if b.cleared {

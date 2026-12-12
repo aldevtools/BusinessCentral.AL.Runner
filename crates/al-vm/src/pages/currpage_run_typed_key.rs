@@ -58,9 +58,9 @@ impl Session {
         Ok(())
     }
 
-    /// The entry condition. Every fact is what PageVarOpenRow.al:788 has (handler `TempPickHandler` at :832, `TryTypeTemp` at
+    /// The entry condition. Every fact is what corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow has (handler `TempPickHandler` at :832, `TryTypeTemp` at
     /// :703), and all of them are required:
-    /// - the page (page 63425, :221): PageType List, a temporary source without code, in its primary key (one field),
+    /// - the page (page 63425, corpus:page:"PNL OR Temp Pick"): PageType List, a temporary source without code, in its primary key (one field),
     ///   ascending, no filter, no marks; its only code the five page triggers of `CODE`; a repeater of fields of Rec; no part,
     ///   no action, no page extension, no subscriber (`page_code_is`); on its own;
     /// - how it opened: `CurrPage.Run()` in a procedure of the page (and no other page of its object lives, so the caller is

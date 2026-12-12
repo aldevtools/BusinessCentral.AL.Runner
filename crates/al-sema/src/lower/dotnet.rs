@@ -199,8 +199,8 @@ impl Lowerer<'_> {
     }
 
     /// A `[RunOnClient]` variable handed to a DotNet parameter. To a `var` parameter, the parameter stands for the client
-    /// variable, so a call on it runs on the client (corpus master 92fdde19, onprem-dotnet/lt-bg-runonclient/BgRunOnClient.al:
-    /// 282-302 Y16_RunOnClient_CreateThroughVarParameter; :264-280 for the Camera page's OnOpen). Nothing comes back: the
+    /// variable, so a call on it runs on the client (corpus master 92fdde19,
+    /// corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter; :264-280 for the Camera page's OnOpen). Nothing comes back: the
     /// variable only ever holds null. To a by-value parameter it goes as `run_on_client_value`. `None` for any other argument.
     pub(crate) fn run_on_client_arg(&self, by_var: bool, ty: &Ty, a: &SyntaxNode) -> Option<ir::Arg> {
         if !matches!(ty, Ty::DotNet(_)) {

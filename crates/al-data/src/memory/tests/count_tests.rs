@@ -121,7 +121,7 @@ impl Backing for SamePkSources {
 }
 
 /// Al-runner issue 8597 under a count: X copied from A, counted in the band of (Group, No.), the copy taken back, then X
-/// copied from B. X holds B's rows (session-system/company/Y22CopyCompany.al:65, :262-288), so Count and IsEmpty answer
+/// copied from B. X holds B's rows (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows, corpus:"LT Y22 Copy Transaction Tests"/Y22_CopyCompany_InWriteTransaction), so Count and IsEmpty answer
 /// for them, not from the order of A's rows.
 #[test]
 fn a_count_after_a_company_is_copied_again_from_another_source_answers_for_the_new_rows() {

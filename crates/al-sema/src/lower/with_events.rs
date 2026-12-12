@@ -164,7 +164,7 @@ impl Lowerer<'_> {
     }
 
     /// `ClearAll` (`id`) in a routine of an object that holds a WithEvents Timer ([`WITH_EVENTS_TIMER_ELAPSED`]), or of an
-    /// extension of one (in a page extension ClearAll resets the base page's globals too, CyClearAllExtensions.al:166-193): the
+    /// extension of one (in a page extension ClearAll resets the base page's globals too, corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InPageExtension_OnAfterGetRecord): the
     /// probe measures `Clear` of the Timer only (corpus:"N4 WE Elapsed Only"/ClearIt), so ClearAll is refused. So is ClearAll in a
     /// codeunit with a [`WITH_EVENTS_NO_TRIGGER`] variable: codeunit 2001 makes no such call.
     pub(crate) fn with_events_clear_all(&mut self, id: &str) -> L<()> {

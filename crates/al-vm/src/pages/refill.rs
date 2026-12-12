@@ -133,9 +133,9 @@ impl Session {
 
     /// After a filter field's OnValidate refilled the rows: the client stays on the row it stood on when the refill has its key,
     /// else on the row Rec was left on. From the first row of the view it reads the rows from there on (up to a window), then the
-    /// row twice and runs OnAfterGetCurrRecord (RmTempRefill.al:215 RM_Filter_B_FromOpen `R:B1;R:B2;R:B1;R:B1;C:B1;`, :254 from
-    /// row 23, :302 RM_Filter_BThenCleared `R:A1;...;R:A20;R:A1;R:A1;C:A1;` then 27 rows). From a later row of a view the window
-    /// holds whole it reads the row, the rows from it on, the rows before it, then the row twice (:279 RM_Filter_B_FromRow2_Previous
+    /// row twice and runs OnAfterGetCurrRecord (RmTempRefill.al:215 RM_Filter_B_FromOpen `R:B1;R:B2;R:B1;R:B1;C:B1;`, corpus:"LT RM Refill Tests"/RM_Filter_B_FromRow23 from
+    /// row 23, corpus:"LT RM Refill Tests"/RM_Filter_BThenCleared `R:A1;...;R:A20;R:A1;R:A1;C:A1;` then 27 rows). From a later row of a view the window
+    /// holds whole it reads the row, the rows from it on, the rows before it, then the row twice (corpus:"LT RM Refill Tests"/RM_Filter_B_FromRow2_Previous
     /// `R:B2;R:B2;R:B1;R:B2;R:B2;C:B2;`, shows B2). A held row that is gone while Rec stands on a row other than the first of the
     /// view, and a later row of a longer view, are not pinned.
     /// `expanded` is the rows of a tree the client had expanded before the field was validated.
@@ -220,8 +220,8 @@ impl Session {
             );
         }
         // A view longer than a window refilled while the client stood on its first row: the reads of a later walk differ from
-        // the ones built (RmTempRefill.al:798 TD_RefillMany_WithCurrRecord_3To25 `walk log length` 444, :812 _25To22 372);
-        // from another row they match (:826 _30To21_FromRow25).
+        // the ones built (corpus:"LT RM Refill Tests"/TD_RefillMany_WithCurrRecord_3To25 `walk log length` 444, corpus:"LT RM Refill Tests"/TD_RefillMany_WithCurrRecord_25To22 372);
+        // from another row they match (corpus:"LT RM Refill Tests"/TD_RefillMany_WithCurrRecord_30To21_FromRow25).
         if rows.len() > Self::WINDOW
             && self.declares(st, "onaftergetcurrrecord")
             && Self::same_key(&table.primary_key(&rows[0]), held)
@@ -297,7 +297,7 @@ impl Session {
         if self.declares(st, "onaftergetcurrrecord") {
             // With two rows or more the client first reads Rec's row (the first), then each row once, the first twice more, then
             // OnAfterGetCurrRecord (RmTempRefill.al:616 TD_RefillFewer_WithCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;R:R1;C:R1;`,
-            // :629 _25To2, :642 _25To3, :681 _25To2_FromRow23 `R:R23;R:R1;R:R1;R:R2;R:R1;R:R1;C:R1;`, :694 _3To2_FromRow3).
+            // corpus:"LT RM Refill Tests"/TD_RefillFewer_WithCurrRecord_25To2, corpus:"LT RM Refill Tests"/TD_RefillFewer_WithCurrRecord_25To3, corpus:"LT RM Refill Tests"/TD_RefillFewer_WithCurrRecord_25To2_FromRow23 `R:R23;R:R1;R:R1;R:R2;R:R1;R:R1;C:R1;`, corpus:"LT RM Refill Tests"/TD_RefillFewer_WithCurrRecord_3To2_FromRow3).
             // With one row: each row once, the first twice more (`R:R1;R:R1;R:R1;C:R1;`).
             if rows.len() > 1 {
                 self.read_refilled_row(st, &rec, &rows[0])?;
@@ -306,7 +306,7 @@ impl Session {
             return Ok(true);
         }
         // Without OnAfterGetCurrRecord and with two rows or more, the row the client stood on is read once more when it is not
-        // the first row (RmTempRefill.al:707 TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, :772 _25To2_FromRow23
+        // the first row (corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_3To2 `R:R1;R:R1;R:R1;R:R2;R:R1;`, corpus:"LT RM Refill Tests"/TD_RefillFewer_NoCurrRecord_25To2_FromRow23
         // `R:R23;R:R23;R:R1;R:R1;R:R2;R:R1;`): the rule behind it is not built.
         if rows.len() > 1 {
             return unsupported(

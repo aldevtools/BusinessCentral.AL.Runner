@@ -319,11 +319,11 @@ impl Session {
         let o = &engine.program.objects[object];
         let keep: Vec<usize> = match o.kind {
             al_ir::ObjKind::Codeunit | al_ir::ObjKind::Table => o.rec_slot.into_iter().collect(),
-            // A table extension keeps its record, fields and filters, as a table does (corpus:"LT CY ClearAll Extensions":
-            // 137-162, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InTableExtension_WhatIsCleared); the base table's globals are reset below.
+            // A table extension keeps its record, fields and filters, as a table does (
+            // corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InTableExtension_And_BaseTable, corpus:"Probe ClearAll Key Hyperlink"/ClearAll_InTableExtension_WhatIsCleared); the base table's globals are reset below.
             al_ir::ObjKind::TableExtension => o.rec_slot.into_iter().chain(o.xrec_slot).collect(),
             // A page extension keeps Rec, xRec and CurrPage, as a page does; the base page's globals are reset below
-            // (`clear_all_base_page`, pages/extensions/CyClearAllExtensions.al:166-193).
+            // (`clear_all_base_page`, corpus:"LT CY ClearAll Extensions"/CY_ClearAll_InPageExtension_OnAfterGetRecord).
             al_ir::ObjKind::PageExtension => o
                 .rec_slot
                 .into_iter()
@@ -604,7 +604,7 @@ impl Session {
                 None => Ok(Value::Char(0)),
             };
         }
-        // A lone half reads as itself (ADR-068; text/CrTextLeads.al:425-442 through the corpus's `Codes`,
+        // A lone half reads as itself (ADR-068; corpus:"LT CR Text Leads"/Utf16_SurrogatePairs through the corpus's `Codes`,
         // corpus:"LT TxA Index 1"/LT_BU_Index_SurrogatePairs).
         let units: Vec<u16> = t.units();
         match units.get(i as usize - 1) {
@@ -816,7 +816,7 @@ impl Session {
             Some(v) => match v {
                 // A procedure of a reportextension called through the report variable runs on the extension's
                 // instance of that variable, which keeps the extension's globals and added data items
-                // (reports/extensions/W3RpExtProcedures.al:ExtensionProcedure_*).
+                // (corpus:"W3 ExtProc Probe":ExtensionProcedure_*).
                 Value::Codeunit(i)
                     if self.engine.program.objects[object].report_ext.is_some()
                         && i.borrow().object as usize != object =>
@@ -1508,9 +1508,9 @@ impl Session {
     }
 
     /// For each `var` Text or Code parameter of the callee: the declared length of the variable or field the argument names
-    /// (text/text-methods/MaxStrLen.Codeunit.al:91-151, LT_BU_MaxStrLen_TextParameters), `i32::MAX` for one without a
+    /// (corpus:"LT TxB MaxStrLen"/LT_BU_MaxStrLen_TextParameters, LT_BU_MaxStrLen_TextParameters), `i32::MAX` for one without a
     /// length. A `var` parameter of the caller handed on keeps the length the caller got for it, through any number of hops
-    /// and whatever length the parameter on the way declares (:146-170, PYC_MaxStrLen_VarParameterHops: `three hops text30`
+    /// and whatever length the parameter on the way declares (corpus:"LT TxB MaxStrLen"/PYC_MaxStrLen_VarParameterHops, PYC_MaxStrLen_VarParameterHops: `three hops text30`
     /// = 30, `hop through text30 param field` = 100); `None` when the caller did not get one. Empty when no such parameter
     /// is passed.
     fn var_lens_of(&self, object: usize, routine: usize, args: &[ir::Arg], f: &Frame) -> Vec<Option<i32>> {
@@ -1938,7 +1938,7 @@ impl Session {
         }
         self.refuse_marked_field_store(p, &v)?;
         // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+        // (corpus:"Test Filter Page Builder":FilterPageBuilder_Assignment_*).
         let v = match v {
             Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
                 al_builtins::library_kind::LibraryKind::FilterPageBuilder,
@@ -2558,7 +2558,7 @@ impl Session {
         // A one-dimensional array passed to a parameter declared with more elements: reading or writing past the argument's
         // elements is an index error (corpus:"LT PnE Array Arg"/SmallerArray_VarParameter, SmallerArray_ByValue).
         if flat >= arr.borrow().len() && dims.len() == 1 {
-            // GetLastErrorText(true) leaves the text of a write past the end (errors/last-error/LastErrorFlagRuntimeCodes.al:
+            // GetLastErrorText(true) leaves the text of a write past the end (corpus:"ERR LastErr Codes Test":
             // 188-189, :194) and of a read (IndexSites_ExcludeFlag `arrayread_true`; corpus pull request 1327).
             return al_builtins::native::raise_same_text("Index out of bounds.", "IndexOutOfBounds");
         }

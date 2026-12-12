@@ -100,8 +100,8 @@ impl Session {
     /// `apply_run_parameters`.
     ///
     /// Pinned for the static Execute in every shape above; for the static SaveAs a filter on the first item's table and the
-    /// second item's table (:556-575, :598-617); for the variable's Execute and SaveAs a filter on the first item's table only
-    /// (:514-554, :577-596), each with a filter, the primary key and ascending order. Refused: other shapes of those calls
+    /// second item's table (reports/runtime/ExecuteParametersWithRecordRef.al:556-575, corpus:"RPT ExecRef Tests"/SaveAs_ParametersWithFilter_RecordRefOnSecondDataItemTable); for the variable's Execute and SaveAs a filter on the first item's table only
+    /// (reports/runtime/ExecuteParametersWithRecordRef.al:514-554, reports/runtime/ExecuteParametersWithRecordRef.al:577-596), each with a filter, the primary key and ascending order. Refused: other shapes of those calls
     /// (another key, descending, no filter), a RecordRef not open outside the static Execute, a table two data items read
     /// and a table only a reportextension's item reads (not pinned). Returns the RecordRef whose view the run applies, or
     /// none for an unopened one.
@@ -157,7 +157,7 @@ impl Session {
     }
 
     /// Loads the parameters string of a `SaveAs` into the data items' records, the way a request
-    /// page does before the run (reports/TestReportRunRequestPage.al:TestReport_CapturedParameters_
+    /// page does before the run (corpus:"Test Report RunRequestPage":TestReport_CapturedParameters_
     /// ReplayThroughSaveAs_FilterTheDataset), or of an `Execute`. Which forms of the text are understood,
     /// per call: `apply_request_parameters` and `ParamsCall`.
     pub(super) fn apply_run_parameters(

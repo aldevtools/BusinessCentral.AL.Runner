@@ -760,10 +760,10 @@ impl Session {
 
     /// Per parameter of subscriber `s` (`map`: the publisher's parameter each one takes) of the raise of `publisher`
     /// ([`Session::event_publisher`]), one of `subscribers` the raise reaches, what the corpus pins of it
-    /// (record/filters/ByValueRecordView.al:286-308, `ByValue_EventSubscriberParameter` :964-978). [`EventArg::Measured`],
+    /// (record/filters/ByValueRecordView.al:286-308, corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter). [`EventArg::Measured`],
     /// every fact by equality: the publisher's own facts are the cell's ([`EventPublisher`]); its parameter is a Record of a
     /// table that is not TableType = Temporary, passed by value (:294); `s` is the event's only subscriber, of a codeunit that
-    /// states no property (:299-300), a `local` procedure with exactly one parameter, a Record of the same table, by value
+    /// states no property (corpus:"BVV Subscriber"), a `local` procedure with exactly one parameter, a Record of the same table, by value
     /// (:302), under `[EventSubscriber(.., '', false, false)]`: no element, SkipOnMissingLicense and SkipOnMissingPermission
     /// false (:301).
     /// [`EventArg::PublisherByValue`]: the publisher's parameter is a by-value Record, another fact differs.
@@ -923,7 +923,7 @@ impl Session {
     ///   Application's codeunit 5530 "Calc. Item Availability" calls table 5530 "Inventory Event Buffer".TransferInventoryQty
     ///   this way (al-runner issue 8385). A call from the code of the callee's or the parameter's table, and a table
     ///   extension's procedure (an object of its own kind), are not measured.
-    /// - `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al codeunit 78731, merged, not pinned yet): a report's
+    /// - `by-value-report-procedure` (corpus PR 1450, corpus:"BVV By Value View Tests" codeunit 78731, merged, not pinned yet): a report's
     ///   procedure called from the report itself, from a codeunit or from a page. A data item trigger hands its data item to a
     ///   local procedure in `ByValue_ReportProcedure_DataItemAfterReset` (:1327) and `_ChildDataItemLink` (:1357),
     ///   OnPreReport hands a local record in `_FromOnPreReport` (:1556), the request page's OnOpenPage in `_FromRequestPage`
@@ -1315,7 +1315,7 @@ impl Session {
         let measured = self.measured_callee(call, param, source, index);
         let callee_kind = self.engine.program.objects[call.callee].kind;
         // A data item that still holds its DataItemTableView, handed from its OnAfterGetRecord to a codeunit's procedure or to
-        // its report's own procedure: BC hands none of those filters (corpus PR 1450, record/filters/ByValueRecordView.al
+        // its report's own procedure: BC hands none of those filters (corpus PR 1450, corpus:"BVV By Value View Tests"
         // :1675 `ByValue_ReportProcedure_DataItemView` and :1690 `_DataItemViewToCodeunit`: `callee f={} n=3 key=Id asc=Yes
         // grp=0`), also read descending on the primary or a secondary key and to a codeunit whose table procedure reads
         // ReadIsolation (corpus PR 1544, open, record/filters/ByValueDataItemView.al:220, :234 and :248, al-runner issue
@@ -1423,7 +1423,7 @@ impl Session {
             None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
-            // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
+            // A FlowField key with a filter, another order or marks: no cell has it (each cell of corpus:"LT PW FlowField Key Rule", corpus:"LT W9 FlowField Key Kinds", corpus:"LT OR Exist FlowField Range" and of
             // corpus PR 1450 hands a plain view), and main kept the caller's view where BC hands a fresh one.
             Some(FLOWFIELD_KEY) => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             Some(_) => {}

@@ -1,6 +1,6 @@
 //! The captions an Option filter value may name, in the call shapes whose owner (al-vm `records/option_caption_filter.rs`)
 //! lets them: SetFilter on an Option field with an OptionCaption reads a member's caption as that member
-//! (record/filters/FilterNonMemberOptionEnum.al:172-174; corpus PR 1861). The parser asks [`member`] after the member names;
+//! (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033; corpus PR 1861). The parser asks [`member`] after the member names;
 //! [`with_captions`] says which kind of match it made, so the owner decides what the match rests on.
 //!
 //! Entry points: `with_captions`, `member`.

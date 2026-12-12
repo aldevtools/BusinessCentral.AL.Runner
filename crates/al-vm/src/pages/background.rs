@@ -633,7 +633,7 @@ impl Session {
 
     /// The error a write by a background task worker raises: the session is read-only. Only the
     /// pinned writes have a text (corpus:"Test Page BgTask Tests", the three
-    /// `..._RefusedByReadOnlySession` arms; pages/background-tasks/W2BackgroundTasks.al:487-496 Worker_Delete).
+    /// `..._RefusedByReadOnlySession` arms; corpus:"W2 Bg Tests"/Worker_Delete).
     pub(crate) fn bg_refuse_write(&self, table: usize, method: &str) -> Result<(), Signal> {
         if self.pages.bg_worker.is_none() {
             return Ok(());

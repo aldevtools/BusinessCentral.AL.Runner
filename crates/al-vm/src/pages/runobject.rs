@@ -96,8 +96,8 @@ impl Session {
         // What the codeunit did to the host's row is shown like the effects of an OnAction.
         self.settle_after_action(st)?;
         // A list whose edit was saved before the codeunit reads its rows again first, then its row as below
-        // (pages/actions/Y45SaveBeforeAction.al:431 List_SetName_RunObjectCodeunit `cu H1 ...;R H1;R H2;R H1;R H1;C H1`).
-        // A Document host saved that way reads its parts after its row (:670 Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).
+        // (corpus:"LT Y45 Save Before Action"/List_SetName_RunObjectCodeunit `cu H1 ...;R H1;R H2;R H1;R H1;C H1`).
+        // A Document host saved that way reads its parts after its row (corpus:"LT Y45 Save Before Action"/Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).
         let saved = std::mem::take(&mut st.borrow_mut().saved_before_run_object);
         if saved && self.is_list(st) {
             let rec = self.page_rec(st);
@@ -119,7 +119,7 @@ impl Session {
     /// its OnOpenPage (and OnNewRecord) before BC looks for a handler, and nothing bound is no
     /// error for an ordinary page, while a dialog is refused afterwards (corpus
     /// corpus:"TPARONH Tests": arms 1 and 7-9;
-    /// testpage/TestPageCreateModeNewRecordArgs.al:ActionCreate_NoHandler_*, DialogCreate_NoHandler_*).
+    /// corpus:"ARPX Tests":ActionCreate_NoHandler_*, DialogCreate_NoHandler_*).
     pub(super) fn run_object_page(&mut self, st: &St, ro: &ir::RunObject) -> Result<St, Signal> {
         let engine = self.engine();
         let target = ro.object.expect("a page target");
@@ -313,7 +313,7 @@ impl Session {
             // An Option and a Date field are filled too (corpus:"LT Y41 RunPageLink Open"/RPL_Card_OptionLink `kind=B`, corpus:"LT Y41 RunPageLink Open"/RPL_Card_DateLink); a FlowFilter
             // field of Code is filled with nothing, the link stays its filter (:458 RPL_List_FlowFilterLink `code= ... filters=Code
             // Filter: P1`), and so does a Date FlowFilter whose host filter is a range (pages/lt-y61-page-probes/
-            // Y61RunPageLinkCopyFilter.al:407 G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`, `code=P1`). A
+            // corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter `getfilter date=03/01/24..03/31/24`, `code=P1`). A
             // FlowFilter of Code, Integer or Date from a host FlowFilter keeps the host's filter, an expression too, and one the host
             // has no filter on adds none (corpus:"LT Y72 RunPageLink FlowFilter" header, `HasFilter Yes`).
             let flow_filter = self.engine.field_facts[table.object as usize][pf].class == ir::FieldClass::FlowFilter;

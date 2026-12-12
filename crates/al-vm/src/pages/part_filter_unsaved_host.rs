@@ -2,7 +2,7 @@
 //!
 //! The corpus shows the typed key in the filter there (corpus:"LT New Line Stamps Filters"/PYB_OpenNew_NoThenType_Steps
 //! PYB_OpenNew_NoThenType_Steps `after_no.filter_b` `[HN]`), while the part's rows link to a blank value until the host is
-//! saved (pages/parts/PartLineBeforeHostKey.al:398, :400). The runtime filters the part on the blank value,
+//! saved (corpus:page:"LT PYB DL Card"). The runtime filters the part on the blank value,
 //! so it would answer an empty filter: refused.
 
 use super::*;

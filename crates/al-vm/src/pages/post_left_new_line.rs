@@ -237,10 +237,10 @@ impl Session {
     /// OnAfterGetCurrRecord `n` times more.
     ///
     /// Without the new-row line the list stands on the blank Rec as when Rec keeps the deleted row's key
-    /// (`settle_on_blank_rec`; pages/RtFilteredGoneRow.al:640 TD_LeavesKey_Line1WithUpdate_OneLine `R:10000;N:B1:0;C:B1:0;`,
-    /// :700 _OtherBatchRowRemains; al-runner issue 6027). With two to six rows shown before the action BC 28 runs OnNewRecord
-    /// and OnAfterGetCurrRecord once more, BC 27 and BC 29 twice (:656 TD_LeavesKey_Line1WithUpdate_ThreeLines, :679
-    /// _TwoLines, :701 _FourLines, :724 _FiveLines, :747 _SixLines, `#if BC28PLUS and not BC29PLUS`; the reporter's page
+    /// (`settle_on_blank_rec`; corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_OneLine `R:10000;N:B1:0;C:B1:0;`,
+    /// corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_OtherBatchRowRemains; al-runner issue 6027). With two to six rows shown before the action BC 28 runs OnNewRecord
+    /// and OnAfterGetCurrRecord once more, BC 27 and BC 29 twice (corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_ThreeLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_TwoLines
+    /// _TwoLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FourLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_FiveLines, corpus:"LT RT Uf Tests"/TD_LeavesKey_Line1WithUpdate_SixLines, `#if BC28PLUS and not BC29PLUS`; the reporter's page
     /// corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_TwoLines, corpus:"LT Y1 Post Worksheet Tests"/Y1_Post_ThreeLines; al-runner issues 6292, 7197): the settle
     /// runs the first, the caller the second.
     ///

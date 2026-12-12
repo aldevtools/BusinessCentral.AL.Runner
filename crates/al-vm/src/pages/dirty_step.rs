@@ -14,16 +14,16 @@ use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
     /// A RunObject action on a top-level page whose row holds an edit: the row is saved first and nothing is read before the
-    /// target runs (Y45SaveBeforeAction.al:98 Card_SetName_RunObjectCodeunit `step` `pM ...;eAM db=new/1;cu H1 rec=new/1
-    /// db=new/1`, :128 Card_SetName_RunObjectPage `peek open f=H1 db=new/1`, :431 and :461 the same on a List, :670 on a
-    /// Document page, :1596 Card_New_CodeThenName_RunObjectCodeunit on the row a SetValue inserted).
+    /// target runs (corpus:"LT Y45 Save Before Action"/Card_SetName_RunObjectCodeunit `step` `pM ...;eAM db=new/1;cu H1 rec=new/1
+    /// db=new/1`, corpus:"LT Y45 Save Before Action"/Card_SetName_RunObjectPage `peek open f=H1 db=new/1`, :431 and :461 the same on a List, :670 on a
+    /// Document page, corpus:"LT Y45 Save Before Action"/Card_New_CodeThenName_RunObjectCodeunit on the row a SetValue inserted).
     /// What is saved before action control `idx` of page `st` runs, besides the page's own edit (which the action path saves
     /// in the shape each page needs). A part saves its own row first, as it always did (corpus
-    /// testpage/TestPageAutoSplitKey_Tests.al:TestPage_ActionInvoke_OnANewSubpageRow_*), so nothing is read again before the
-    /// action (Y45SaveBeforeAction.al:847 Doc_SetLine_LineAction `lpM...;lM ...;lact 10000 rec=new`); a part action saves the
-    /// host's edit before that (:700 Doc_SetName_LineAction, :1015 CardPart_SetName_LineAction `pM ...;eAM db=new/1;lact 10000
-    /// ... head=new/1`). A host action saves the edit or new line of each part first (:817 Doc_SetLine_Action, :1045
-    /// CardPart_SetLine_Action `lpM ...;lM ...;R H1;act H1 ... l1=new`, :1748 Doc_Existing_NewLine_Action, :1778
+    /// corpus:"ASK Tests":TestPage_ActionInvoke_OnANewSubpageRow_*), so nothing is read again before the
+    /// action (corpus:"LT Y45 Save Before Action"/Doc_SetLine_LineAction `lpM...;lM ...;lact 10000 rec=new`); a part action saves the
+    /// host's edit before that (corpus:"LT Y45 Save Before Action"/Doc_SetName_LineAction, corpus:"LT Y45 Save Before Action"/CardPart_SetName_LineAction `pM ...;eAM db=new/1;lact 10000
+    /// ... head=new/1`). A host action saves the edit or new line of each part first (corpus:"LT Y45 Save Before Action"/Doc_SetLine_Action, corpus:"LT Y45 Save Before Action"/CardPart_SetLine_Action
+    /// CardPart_SetLine_Action `lpM ...;lM ...;R H1;act H1 ... l1=new`, corpus:"LT Y45 Save Before Action"/Doc_Existing_NewLine_Action, corpus:"LT Y45 Save Before Action"/CardPart_Existing_NewLine_Action
     /// CardPart_Existing_NewLine_Action `lpI 30000 nl;eBIL nl;lI ...;R H1;act`).
     pub(super) fn save_before_action(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         self.refuse_action_on_new_host_with_parts(st)?;
@@ -70,12 +70,12 @@ impl Session {
 
     /// SetValue on a control bound to a page variable saves the row the page holds an edit of first, then validates (inside the
     /// repeater on a page that has one); a control bound to a field of Rec saves nothing (al-runner issue 6629; corpus pages/actions/
-    /// Y45SaveBeforeAction.al NextField_*, pinned since corpus 2c42c8aa, the same on BC 27.5, 28.5, 29.0: :2051 NextField_Worksheet_NameThenPageVar
+    /// corpus:"LT Y45 Save Before Action" NextField_*, pinned since corpus 2c42c8aa, the same on BC 27.5, 28.5, 29.0: corpus:"LT Y45 Save Before Action"/NextField_Worksheet_NameThenPageVar
     /// `set act` `pM new/old db=old/1;eBM new t=Yes db=old/1;tM new/old db=old/1;eAM db=new/1;pvAct rec=new/1 db=new/1`, the
-    /// same on a Card :2206, a List :2356, a Document header :2445 and after GoToRecord :2534; :2085 NameThenRecField `set qty`
-    /// `vQty 5;pvQty 5 db=old/1`). A new row is inserted first (:2603 NextField_Card_New_CodePageVarName `pI N1 ;eBI N1
-    /// t=Yes;tI N1  db=none;pvAct rec=/0 db=/0`), a part saves its own line (:2704 NextField_Part_DescThenPageVar `lpM new/a
-    /// db=a/1;lM new/a db=a/1;lpvAct rec=new/1 db=new/1 head=old/1`, :2883 NextField_Part_New_DescThenPageVar `lpI 30000 x;lI
+    /// same on a Card corpus:"LT Y45 Save Before Action"/NextField_Card_NameThenPageVar, a List corpus:"LT Y45 Save Before Action"/NextField_List_NameThenPageVar, a Document header corpus:"LT Y45 Save Before Action"/NextField_Doc_NameThenPageVar and after GoToRecord corpus:"LT Y45 Save Before Action"/NextField_Worksheet_GoToRecord_NameThenPageVar; corpus:"LT Y45 Save Before Action"/NextField_Worksheet_NameThenRecField NameThenRecField `set qty`
+    /// `vQty 5;pvQty 5 db=old/1`). A new row is inserted first (corpus:"LT Y45 Save Before Action"/NextField_Card_New_CodePageVarName `pI N1 ;eBI N1
+    /// t=Yes;tI N1  db=none;pvAct rec=/0 db=/0`), a part saves its own line (corpus:"LT Y45 Save Before Action"/NextField_Part_DescThenPageVar `lpM new/a
+    /// db=a/1;lM new/a db=a/1;lpvAct rec=new/1 db=new/1 head=old/1`, corpus:"LT Y45 Save Before Action"/NextField_Part_New_DescThenPageVar `lpI 30000 x;lI
     /// 30000 x db=none;lpvAct`).
     pub(super) fn save_before_page_var_validate(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         st.borrow_mut().rec_before_var_validate = None;
@@ -262,8 +262,8 @@ impl Session {
 
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
-    /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
-    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
+    /// (corpus:"LT Y45 Save Before Action"/Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
+    /// corpus:"LT Y45 Save Before Action"/Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
     fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
             Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
@@ -279,8 +279,8 @@ impl Session {
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
-    /// and Next run nothing and raise nothing, Next answers No (Y45SaveBeforeAction.al:1296 Card_ValidateError_Action and :1427
-    /// List_ValidateError_Action `step` empty, :1342 Card_ValidateError_Next `next` No).
+    /// and Next run nothing and raise nothing, Next answers No (corpus:"LT Y45 Save Before Action"/Card_ValidateError_Action and corpus:"LT Y45 Save Before Action"/List_ValidateError_Action
+    /// List_ValidateError_Action `step` empty, corpus:"LT Y45 Save Before Action"/Card_ValidateError_Next `next` No).
     fn refused_entry_held(&self, st: &St) -> bool {
         let s = st.borrow();
         s.host.is_none() && s.dirty && !s.trigger_errors.is_empty() && !s.errors.is_empty()
@@ -334,7 +334,7 @@ impl Session {
         if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
             return answer;
         }
-        // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (Y45SaveBeforeAction.al:1684
+        // New() on a part of a host opened with OpenNew whose row a SetValue already inserted: the host's edit is saved first (corpus:"LT Y45 Save Before Action"/Doc_New_HeadThenLine_Action
         // Doc_New_HeadThenLine_Action `set line` `pM nn/ db=/0;eBM nn t=Yes db=/0;tM nn/ db=/0;eAM db=nn/0;lpN;lC 0;vDesc nl/`).
         if name == PageMethod::New && !Rc::ptr_eq(&top, st) {
             let stored_new = {

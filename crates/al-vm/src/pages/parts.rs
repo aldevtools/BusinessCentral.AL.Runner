@@ -287,8 +287,8 @@ impl Session {
     }
 
     /// The filter a `field(filter(F))` link entry puts on a part's (or a run page's) field of type `ty`, from host field `hf` of
-    /// `host`: the host field's value read as a filter text, as SetFilter reads it (corpus:"LT Y37 LF Tests":
-    /// 183-202 `A1`, `A1|A3`, `A1..A3`, `A*`, `<>A2`; corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter a formatted RecordId on a RecordId field; corpus:"LT Y37 LF Tests"/LT_C311_Link_FlowFilterTarget a FlowFilter
+    /// `host`: the host field's value read as a filter text, as SetFilter reads it (
+    /// corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterValue `A1`, `A1|A3`, `A1..A3`, `A*`, `<>A2`; corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter a formatted RecordId on a RecordId field; corpus:"LT Y37 LF Tests"/LT_C311_Link_FlowFilterTarget a FlowFilter
     /// target); a blank value sets no filter (corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterBlank); a FlowFilter host field gives its filter text (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter). A value too
     /// long for a Code or Text target raises no error and finds no row (corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterNotParsable). `None` for no filter.
     pub(super) fn link_filter_of_host_field(
@@ -606,10 +606,10 @@ impl Session {
                             && self.kept_view_at_host_move(st, *i, child)?
                     };
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
-                    // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
+                    // corpus:"LT QJ Part Propagation Tests"/QJ_Both_PartModifiesHost_ThenHostSave `log-open`, corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_StoredRow
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
-                    // (:3963 QT_HostCard_OpenEdit_GoToKey_PartUpdate and :4135 QT_HostListPlus_ `log-gotokey = H.AGR(H1 t=1
-                    // x=H1) H.AGCR(H1 t=1 x=H1)`, with Both :4049 and :4221; :2128 QN_Card_PartUpdate_HostRowUnchanged `log-open`).
+                    // (corpus:"LT QJ Part Propagation Tests"/QT_HostCard_OpenEdit_GoToKey_PartUpdate and :4135 QT_HostListPlus_ `log-gotokey = H.AGR(H1 t=1
+                    // x=H1) H.AGCR(H1 t=1 x=H1)`, with Both :4049 and :4221; corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged `log-open`).
                     let document_host = matches!(
                         self.engine.object_facts[st.borrow().object as usize].page_type,
                         Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
@@ -769,9 +769,9 @@ impl Session {
 
     /// A part reads its rows again where it stands: the current row, the rows after it to the end of the view, the rows before
     /// it back to the start, the current row twice more, then OnAfterGetCurrRecord (testpage/parts/QiHostSaveParts.al:362 on row
-    /// 10000 of 2 `L.AGR(10000);L.AGR(20000);L.AGR(10000);L.AGR(10000);L.AGCR(10000)`, :412 on row 20000 of 2 `20000;10000;
-    /// 20000;20000`, :580 on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
-    /// A part that shows a row a sibling saved first reads the row it stands on (:580 `U.AGR(D1/10000 x=D1/30000)` before the
+    /// 10000 of 2 `L.AGR(10000);L.AGR(20000);L.AGR(10000);L.AGR(10000);L.AGCR(10000)`, corpus:"LT QI SP Tests"/QI_HostSaveRecord_PartMovedToSecondRow on row 20000 of 2 `20000;10000;
+    /// 20000;20000`, corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord on row 30000 of 3 `30000;20000;10000;30000;30000`; the unlinked part of 3 and 4 rows on its first).
+    /// A part that shows a row a sibling saved first reads the row it stands on (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord `U.AGR(D1/10000 x=D1/30000)` before the
     /// read from there). Views of 2 to 4 rows are pinned; others are refused.
     fn reread_part_in_place(&mut self, child: &St) -> Result<(), Signal> {
         let rec = self.page_rec(child);
@@ -868,7 +868,7 @@ impl Session {
     /// The host's own code (its OnAfterGetCurrRecord as it opens or moves) called a procedure of a part that ran
     /// `CurrPage.Update`: once the host's parts have followed its row, such a part fills its rows again from the first, as
     /// it does when it opens (corpus:"LT HP UpdateFalse Tests"/UpdateFalse_ExprInvisible_OpenEdit and
-    /// HiddenPartCurrPageUpdateTrue.al:196-198: `part-OnAfterGetRecord:1 | :2 | :1` after `host-end`, twice at open, once
+    /// corpus:"LT HP UpdateTrue Tests"/UpdateTrue_ExprInvisible_OpenEdit: `part-OnAfterGetRecord:1 | :2 | :1` after `host-end`, twice at open, once
     /// after Next). `before` are the parts that waited already before the host's code ran. Pinned for a part without a
     /// SubPageLink hidden by a Visible expression, standing on no row typed into; any other part is refused.
     /// `pinned` is false for a host move other than Next; `skipped_unlinked` says the move left the parts without a link alone.
@@ -963,7 +963,7 @@ impl Session {
                 // part with no condition on the field (Y80_SV_F1..F4).
                 found = after.starts_with("const(") || single_value_filter(after);
                 // Pinned for a part that serves its rows from the table (Y80_SV_*). A part with OnFindRecord or OnNextRecord reads
-                // and logs its filter groups differently (corpus:"LT SM F3 Part Filters", F3PartTests.al): refused as before.
+                // and logs its filter groups differently (corpus:"LT SM F3 Part Filters", corpus:"LT F3 Part Reads", corpus:"LT F3 Part Of Closed Page"): refused as before.
                 if !after.starts_with("const(")
                     && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord"))
                 {
@@ -1574,8 +1574,8 @@ impl Session {
         // and parts without rows (:181-183); what the page does after that is not understood (the shape conflicts with
         // pages/parts/PartLineBeforeHostKey.al:401, a Document page that stores nothing). The row is
         // stored, and every later call on the page or its parts but Close is refused.
-        // A part a Visible expression hid reads again like a shown one (testpage/parts/HiddenPartOutsideChain.al:320
-        // Chain_FbHidden_OpenNewTypeKey `keyed` `[fb-row()]`, as its shown twin :334; :348 and :362 on a Card without a Provider).
+        // A part a Visible expression hid reads again like a shown one (corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey
+        // Chain_FbHidden_OpenNewTypeKey `keyed` `[fb-row()]`, as its shown twin corpus:"LT HO Outside Chain"/Chain_FbShown_OpenNewTypeKey; corpus:"LT HO Outside Chain"/Plain_FbHidden_OpenNewTypeKey and corpus:"LT HO Outside Chain"/Plain_FbShown_OpenNewTypeKey on a Card without a Provider).
         let parts = Self::open_parts_with_hidden(st);
         let linked_on_key = parts_linked_on(page, &parts, pos);
         let new_card = {
@@ -1590,7 +1590,7 @@ impl Session {
         // host's (its "Group Code"). A Card whose two parts both relate to the host (pages/triggers/
         // corpus:"LT New Line Stamps Filters"/PartB_OpenNewHeader_NoThenType) carries on as before.
         // A Card with a SourceTableView: typing the key stores a header with a blank key, and the card and its parts' lines keep
-        // the blank key (NewLineStampsFilters.al:534-597 QO_HostB_OpenNew_DelayedPart_NoThenType, QO_HostB_OpenNew_PartB_NoThenType:
+        // the blank key (corpus:"LT New Line Stamps Filters"/QO_HostB_OpenNew_DelayedPart_NoThenType, QO_HostB_OpenNew_PartB_NoThenType:
         // `after_no.headers = 1 [|A]`, `typed = |A|A`, corpus bump 45). The rule is not understood: refused.
         if new_card && linked_on_key >= 1 && self.engine.object_facts[st.borrow().object as usize].has_source_table_view
         {
@@ -1704,7 +1704,7 @@ impl Session {
     /// A part list that shows rows of the host's own table, edited through SetValue on the host's current row: the host card reads that
     /// row's new values and runs its OnAfterGetCurrRecord once more, so its fields show the edit, whatever `UpdatePropagation` says
     /// (corpus:"LT AA Part List Tests"/AA_UpdatePropagation_Both line 191, _SubPart line 218, _Default line 245). The part
-    /// saves its row later, when its cursor leaves it (testpage/parts/TestPartCloseLinkEditableContracts.al:Parts_EnabledReadsTheControl_
+    /// saves its row later, when its cursor leaves it (corpus:"Probe Part Close Link":Parts_EnabledReadsTheControl_
     /// EditableFalseDoesNotBlockWrites). Pinned for a host card over the same table, without OnFindRecord; any other pairing keeps the
     /// earlier behavior.
     pub(super) fn refresh_host_after_part_edit(&mut self, st: &St) -> Result<(), Signal> {
@@ -1779,9 +1779,9 @@ impl Session {
     /// change. Over a stored part row the part's typed edit is dropped (Update(false) reads the line again; the part's
     /// OnAfterGetCurrRecord sees the typed row as xRec). With Both the host's triggers run first and then its parts read their rows;
     /// with SubPart or none the part reads its rows first, then the host's triggers run. Pinned by
-    /// pages/parts/QjPartPropagation.al:508 (QJ_Both_), :545 (QJ_SubPart_) and :582 (QJ_Default_PartModifiesHost_
-    /// ThenHostSave `log-part-edit`). A new part row with Both is pinned below; with SubPart or none it is refused (QjPartPropagation.al:
-    /// 1034 and :1071 pin it, but their first observation, Last and New on the part, is not built yet).
+    /// corpus:page:"LT QL Note Host Both" (QJ_Both_), corpus:page:"LT QL Note Host SubPart" (QJ_SubPart_) and corpus:page:"LT QL Note Host Default" (QJ_Default_PartModifiesHost_
+    /// ThenHostSave `log-part-edit`). A new part row with Both is pinned below; with SubPart or none it is refused (
+    /// corpus:"LT QJ Part Propagation Tests"/QL_SubPart_NewPartRow_PartModifiesHost and corpus:"LT QJ Part Propagation Tests"/QL_Default_NewPartRow_PartModifiesHost pin it, but their first observation, Last and New on the part, is not built yet).
     /// Returns whether the part's own refresh was done here.
     pub(super) fn host_after_part_update(&mut self, st: &St) -> Result<bool, Signal> {
         let Some((host, c)) = st
@@ -1831,7 +1831,7 @@ impl Session {
             return self.new_part_row_update_without_both(st, &host, false, true);
         }
         // A new part row with Both: the part keeps its typed row (no read of the part, the row is inserted at Close) and the host
-        // reads its row again, its triggers seeing the row read before as xRec (pages/parts/QjPartPropagation.al:997
+        // reads its row again, its triggers seeing the row read before as xRec (corpus:"LT QJ Part Propagation Tests"/QL_Both_NewPartRow_PartModifiesHost
         // QL_Both_NewPartRow_PartModifiesHost `log-part-edit` = `L.Qty.V(5 x=0) L.Qty.V.end H.AGR(t=6 ... x.t=1) H.AGCR(t=6 ... x.t=1)`,
         // `part-qty-after-part` 5.00, `lines-after-close` with 20000:q=5).
         if !part_stored {
@@ -1871,18 +1871,18 @@ impl Session {
     /// A part ran `CurrPage.Update(false)` in a trigger of a SetValue on a stored part row, and its code left the host's stored row
     /// as the host read it. On a Document host the part reads its rows again and drops the typed value; with Both the host reads its
     /// row first (and its parts after it), with SubPart or none the host is not read again (pages/parts/
-    /// QjPartPropagation.al:1106 QL_Both_PartUpdate_HostRowUnchanged `log-part-edit = N.Amt.V(5 x=1) N.Amt.V.end H.AGR(t=1 x.t=1)
+    /// corpus:"LT QJ Part Propagation Tests"/QL_Both_PartUpdate_HostRowUnchanged `log-part-edit = N.Amt.V(5 x=1) N.Amt.V.end H.AGR(t=1 x.t=1)
     /// H.AGCR(t=1 x.t=1) N.AGR(10000 a=1 x.a=1) N.AGR(10000 a=1 x.a=1) N.AGCR(10000 a=1 x.a=5)`, :1134 _SubPart_ and :1162
     /// _Default_ `N.Amt.V(5 x=1) N.Amt.V.end N.AGR(10000 a=1 x.a=1) N.AGR(10000 a=1 x.a=1) N.AGCR(10000 a=1 x.a=5)`, `lines-after-
     /// close = 10000:q=1,a=1`). Another host type, a new part row and a host with an unsaved edit are refused.
     ///
-    /// Card and ListPlus hosts behave as the Document host on a stored part row (QjPartPropagation.al:2128
-    /// QN_Card_PartUpdate_HostRowUnchanged, :2156 QN_CardBoth_, :2184 QN_ListPlus_, :2212 QN_ListPlusBoth_). On a new part row the
+    /// Card and ListPlus hosts behave as the Document host on a stored part row (corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged
+    /// QN_Card_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged QN_CardBoth_, corpus:"LT QJ Part Propagation Tests"/QN_ListPlus_PartUpdate_HostRowUnchanged QN_ListPlus_, corpus:"LT QJ Part Propagation Tests"/QN_ListPlusBoth_PartUpdate_HostRowUnchanged QN_ListPlusBoth_). On a new part row the
     /// part does what it does when its code changed the host row: with Both on a Document or ListPlus host the host reads its row
-    /// again and the part keeps the typed row (:2030 QN_Both_NewPartRow_PartUpdate_HostRowUnchanged `log-part-edit = N.Amt.V(5 x=0)
-    /// N.Amt.V.end H.AGR(t=1 x.t=1) H.AGCR(t=1 x.t=1)`, `lines-after-close` with 20000:q=0,a=5; :2266 QN_ListPlusBoth_); with
-    /// SubPart or not set on a Document host, or not set on a Card host, the part drops the typed row (:2061 QN_SubPart_, :2092
-    /// QN_Default_, :2235 QN_Card_NewPartRow_). A new row of a Card host with Both, or of a ListPlus host without it, is not pinned.
+    /// again and the part keeps the typed row (corpus:"LT QJ Part Propagation Tests"/QN_Both_NewPartRow_PartUpdate_HostRowUnchanged `log-part-edit = N.Amt.V(5 x=0)
+    /// N.Amt.V.end H.AGR(t=1 x.t=1) H.AGCR(t=1 x.t=1)`, `lines-after-close` with 20000:q=0,a=5; corpus:"LT QJ Part Propagation Tests"/QN_Card_NewPartRow_PartUpdate_HostRowUnchanged QN_ListPlusBoth_); with
+    /// SubPart or not set on a Document host, or not set on a Card host, the part drops the typed row (corpus:"LT QJ Part Propagation Tests"/QN_Both_NewPartRow_PartUpdate_HostRowUnchanged QN_SubPart_, corpus:"LT QJ Part Propagation Tests"/QN_SubPart_NewPartRow_PartUpdate_HostRowUnchanged
+    /// QN_Default_, corpus:"LT QJ Part Propagation Tests"/QN_ListPlusBoth_PartUpdate_HostRowUnchanged QN_Card_NewPartRow_). A new row of a Card host with Both, or of a ListPlus host without it, is not pinned.
     fn part_update_host_unchanged(&mut self, st: &St, host: &St, c: usize, both: bool) -> Result<bool, Signal> {
         let o = host.borrow().object as usize;
         let prec = self.page_rec(st);
@@ -2022,8 +2022,8 @@ impl Session {
     /// A ListPart on a stored row other than the first of its view, after its control's OnValidate ran `CurrPage.Update` on a
     /// Document host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
-    /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
-    /// :1162). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// reads as the part read again with its host (`sync_part`, pinned: corpus:page:"LT QN Host SplitOnly",
+    /// corpus:page:"LT QN Host Plain"). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -2079,13 +2079,13 @@ impl Session {
     /// A new part row whose code changed the host's stored row and ran `CurrPage.Update(false)`, UpdatePropagation SubPart or not
     /// set: the part reads its rows again and drops the typed row (it is never inserted), comes back to its blank line, then the
     /// host reads its row again, its triggers seeing the row read before as xRec (pages/parts/
-    /// QjPartPropagation.al:1032 QL_SubPart_NewPartRow_PartModifiesHost and :1069 QL_Default_ `log-part-edit = L.Qty.V(5 x=0)
+    /// corpus:"LT QJ Part Propagation Tests"/QL_SubPart_NewPartRow_PartModifiesHost and corpus:"LT QJ Part Propagation Tests"/QL_Default_NewPartRow_PartModifiesHost QL_Default_ `log-part-edit = L.Qty.V(5 x=0)
     /// L.Qty.V.end L.AGR(10000 q=1 x.q=0) L.AGR(10000 q=1 x.q=1) L.AGR(10000 q=1 x.q=1) L.AGCR(10000 q=1 x.q=1) L.AGCR(0 q=0
     /// x.q=0) H.AGR(t=6 ... x.t=1) H.AGCR(t=6 ... x.t=1)`, `part-qty-after-part = 0.00`, `lines-after-close = 10000:q=1,a=1`).
     /// The pinned part declares no OnNewRecord: whether it runs on the way back to the blank line is not pinned, so a part that
     /// can observe it is refused, and so is a part whose whole view the client does not hold or that shows more than one row (one row is pinned).
     /// `card_ok`: a Card host is pinned too; `read_host`: the host reads its row again after the part (not when the host row did
-    /// not change: QjPartPropagation.al:2061 QN_SubPart_NewPartRow_PartUpdate_HostRowUnchanged, :2092, :2235 end their `log-part-edit`
+    /// not change: corpus:"LT QJ Part Propagation Tests"/QN_SubPart_NewPartRow_PartUpdate_HostRowUnchanged, corpus:"LT QJ Part Propagation Tests"/QN_Card_NewPartRow_PartUpdate_HostRowUnchanged end their `log-part-edit`
     /// with the part's `N.AGCR(0 a=0 x.a=0)`).
     fn new_part_row_update_without_both(
         &mut self,
@@ -2166,8 +2166,8 @@ impl Session {
             return Ok(());
         }
         self.save_row(&host)?;
-        // The host's next read sees the saved row as xRec (QjPartPropagation.al:2297 QN_Both_HostEdited_PartUpdate_HostRowUnchanged
-        // `H.MODR(t=9 x.t=1) ... H.AGR(t=9 x.t=9)`; :1332 QJ_Both_HostEdited_PartModifiesHost_ThenHostSave `H.AGR(t=5 ... x.t=1)`
+        // The host's next read sees the saved row as xRec (corpus:"LT QJ Part Propagation Tests"/QN_Both_HostEdited_PartUpdate_HostRowUnchanged
+        // `H.MODR(t=9 x.t=1) ... H.AGR(t=9 x.t=9)`; corpus:"LT QJ Part Propagation Tests"/QJ_Both_HostEdited_PartModifiesHost_ThenHostSave `H.AGR(t=5 ... x.t=1)`
         // after saving t=1): the saved row counts as the host's last read.
         let saved = hrec.borrow().fields.clone();
         host.borrow_mut().agr_xrec = Some(saved.into_vec());
@@ -2316,8 +2316,8 @@ impl Session {
     /// A call reaches part `child` of a Document host that is a new, unsaved record: a read of a part field, the part's First,
     /// Visible() or Editable() inserts the host (page OnInsertRecord and table OnInsert, nothing typed), and the parts link to it and read their rows
     /// again, with or without rows of the blank key (pages/parts/PartLineBeforeHostKey.al:1967
-    /// QH_BlankRows_ReadPart_Stored, :2032 QH_NoRows_ReadPartControl, :2057 QH_OtherKeyRows_ReadPartControl, :2083
-    /// QH_BlankRows_PartFirst, :2142 QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a field-linked part of a host
+    /// QH_BlankRows_ReadPart_Stored, corpus:"LT DL Tests"/QH_NoRows_ReadPartControl, corpus:"LT DL Tests"/QH_OtherKeyRows_ReadPartControl, corpus:"LT DL Tests"/QH_BlankRows_PartFirst
+    /// QH_BlankRows_PartFirst, corpus:"LT DL Tests"/QH_BlankRows_ReadPartControlTwice_TraceHost). Pinned for a field-linked part of a host
     /// nothing was typed into, reached the first time; any other call on such a part while it shows rows of the blank key is
     /// refused. `Ok(true)`: the call was handled here.
     fn new_host_on_part_access(
@@ -2347,8 +2347,8 @@ impl Session {
                 .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
         });
         // Visible() and Editable() of the part insert the host as a first field read does, with or without rows of the blank
-        // key, on a Document and on a Card host (pages/parts/PartLineBeforeHostKey.al:3726 R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
-        // :2696 R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, :2768 R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
+        // key, on a Document and on a Card host (corpus:"LT DL Tests"/R6920_CardIssue_BlankRows_OpenNew_VisibleFirst,
+        // corpus:"LT DL Tests"/R6920_DocAfterGet_BlankRows_OpenNew_EditableFirst, corpus:"LT DL Tests"/R6920_DocAfterGet_NoRows_OpenNew_VisibleFirst and the other
         // R6920_*_OpenNew_* tests: `visible_log` / `editable_log` = `[H.OnInsert:]`).
         let pinned_call = field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable);
         let host_type = self.engine.object_facts[o].page_type.clone();
@@ -2554,7 +2554,7 @@ impl Session {
 
     /// First and Last on a part of `find_part_view_held` that stands on a stored row it did not change:
     /// - First on the first row runs nothing and the row keeps the values it shows, also when the table changed
-    ///   (Y17ExprRefresh.al:711 RF_PartFirst_Linked `first` `true/10000/10.00` after the test stored 100, `first log` empty);
+    ///   (corpus:"LT Y17 RF Tests"/RF_PartFirst_Linked `first` `true/10000/10.00` after the test stored 100, `first log` empty);
     /// - Last runs the blank line below the last row once (OnNewRecord, OnAfterGetCurrRecord) and comes back to the last row, read
     ///   as a move onto a row the client holds, through OnFindRecord (:583 RF_PartNext_NewLineSaved `last log`
     ///   `new 30000;agcr 30000;agr 20000;find;agr 20000;agcr 20000`, `last` `true/20000`).
@@ -2601,14 +2601,14 @@ impl Session {
     ///
     /// - Last() from a stored row: the client runs the blank line below the last row once (OnNewRecord with the last row as
     ///   xRec, OnAfterGetCurrRecord on the blank row with a blank xRec) and comes back to the last row, read as a move from the
-    ///   row it stood on (QjPartPropagation.al:1290 QL_PartLastNew_TwoLines `log-1-last = S.NEW(x=4 x.ln=40000) S.AGCR(0 r=0
-    ///   x=0) S.AGCR(40000 r=4 x=3)`, from row 30000; :1374 QL_PartLastNewNew and :925 QJ_SubformSaveRecord_NewRow on the only
-    ///   row; :995 QL_Both_NewPartRow_PartModifiesHost `log-new` with OnAfterGetRecord: `L.AGCR(0 q=0 x.q=0) L.AGR(10000 q=1
+    ///   row it stood on (corpus:"LT QJ Part Propagation Tests"/QL_PartLastNew_TwoLines `log-1-last = S.NEW(x=4 x.ln=40000) S.AGCR(0 r=0
+    ///   x=0) S.AGCR(40000 r=4 x=3)`, from row 30000; corpus:"LT QJ Part Propagation Tests"/QL_PartLastNewNew and corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_NewRow on the only
+    ///   row; corpus:"LT QJ Part Propagation Tests"/QL_Both_NewPartRow_PartModifiesHost `log-new` with OnAfterGetRecord: `L.AGCR(0 q=0 x.q=0) L.AGR(10000 q=1
     ///   x.q=0) L.AGR(10000 q=1 x.q=1) L.AGCR(10000 q=1 x.q=1)`). It answers Yes.
-    /// - First() on the first row of a part without OnAfterGetRecord reads nothing and answers Yes (:1318
+    /// - First() on the first row of a part without OnAfterGetRecord reads nothing and answers Yes (corpus:"LT QJ Part Propagation Tests"/QL_PartFirstNew_TwoLines
     ///   QL_PartFirstNew_TwoLines `log-1-first` empty).
     /// - Last() on a part that shows no row runs OnNewRecord and OnAfterGetCurrRecord twice, OnNewRecord with the xRec of
-    ///   `PageState::empty_part_xrec`, and answers No (:1346 QL_PartLastNew_NoLines `log-1-last = S.NEW(x=3 x.ln=30000)
+    ///   `PageState::empty_part_xrec`, and answers No (corpus:"LT QJ Part Propagation Tests"/QL_PartLastNew_NoLines `log-1-last = S.NEW(x=3 x.ln=30000)
     ///   S.AGCR(0 r=0 x=0) S.NEW(x=3 x.ln=30000) S.AGCR(0 r=0 x=0)`, `last-result = No`).
     pub(super) fn part_last_first(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         if matches!(how, PageMethod::Last | PageMethod::First) && self.part_stays_after_lookup_refresh(st) {
@@ -2624,7 +2624,7 @@ impl Session {
                 s.cursor == Cursor::NewLine && s.draft && !s.dirty && s.window.is_empty()
             };
             // Last() on a part whose view holds no row runs its blank line again and answers No: twice on a stored host
-            // (QjPartPropagation.al:2441 QN_EmptyPart_OpenEdit_FirstHostEmpty `log-last = S.NEW(x=0 x.ln=0) S.AGCR(0 r=0 x=0)` two
+            // (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_OpenEdit_FirstHostEmpty `log-last = S.NEW(x=0 x.ln=0) S.AGCR(0 r=0 x=0)` two
             // times), OnNewRecord seeing the xRec the part held as it
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
@@ -2701,12 +2701,12 @@ impl Session {
                 return Ok(None);
             }
             // Also with OnAfterGetRecord or without OnAfterGetCurrRecord (QjPartPropagation.al:2824 QN_PartAGR_First_OnFirstRow
-            // `log-first` empty, :2860 QN_PartNoAGCR_First_OnFirstRow).
+            // `log-first` empty, corpus:"LT QJ Part Propagation Tests"/QN_PartNoAGCR_First_OnFirstRow).
             return Ok(Some(true));
         }
         // Without OnAfterGetCurrRecord too: OnNewRecord runs once with the last row as xRec and the part lands on the last row
-        // (QjPartPropagation.al:2644 QN_PartNoAGCR_Last_TwoLines `log-last = A.NEW(x=4 x.ln=40000 b=Yes)`, :2674 _OneLine, :2734
-        // QN_PartNewOnly_Last_TwoLines, :2764 _OneLine).
+        // (corpus:"LT QJ Part Propagation Tests"/QN_PartNoAGCR_Last_TwoLines `log-last = A.NEW(x=4 x.ln=40000 b=Yes)`, corpus:"LT QJ Part Propagation Tests"/QN_PartNoAGCR_Last_OneLine, corpus:"LT QJ Part Propagation Tests"/QN_PartNewOnly_Last_TwoLines
+        // QN_PartNewOnly_Last_TwoLines, corpus:"LT QJ Part Propagation Tests"/QN_PartNewOnly_Last_OneLine).
         let before = self.page_xrec_fields(st);
         let last = window.len() - 1;
         self.set_xrec_fields(st, window[last].stored.clone());
@@ -2743,9 +2743,9 @@ impl Session {
     }
 
     /// The xRec OnNewRecord of `New()` on a part sees: the last row of the part's view, also when the cursor stands on another
-    /// row or on the untouched blank line (QjPartPropagation.al:1318 QL_PartFirstNew_TwoLines `log-2-new = S.NEW(x=4 x.ln=40000)`
-    /// after First on row 30000; :1374 QL_PartLastNewNew `log-3-new = S.NEW(x=1 x.ln=10000)` from the blank line; :1266
-    /// QL_PartNew_WithoutLast); on a part that shows no row, `PageState::empty_part_xrec` (:1346 QL_PartLastNew_NoLines
+    /// row or on the untouched blank line (corpus:"LT QJ Part Propagation Tests"/QL_PartFirstNew_TwoLines `log-2-new = S.NEW(x=4 x.ln=40000)`
+    /// after First on row 30000; corpus:"LT QJ Part Propagation Tests"/QL_PartLastNewNew `log-3-new = S.NEW(x=1 x.ln=10000)` from the blank line; corpus:"LT QJ Part Propagation Tests"/QL_PartNew_WithoutLast
+    /// QL_PartNew_WithoutLast); on a part that shows no row, `PageState::empty_part_xrec` (corpus:"LT QJ Part Propagation Tests"/QL_PartLastNew_NoLines
     /// `log-2-new = S.NEW(x=3 x.ln=30000)`). `None` for any other page or state.
     pub(super) fn part_new_xrec(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         if !self.part_view_held(st) {
@@ -2776,8 +2776,8 @@ impl Session {
         if let Some(last) = last {
             // Every part shape: AutoSplitKey and DelayedInsert (the `LT QJ Save Lines` part), DelayedInsert only, AutoSplitKey
             // only, neither, with OnAfterGetRecord, without OnAfterGetCurrRecord (QjPartPropagation.al:2921
-            // QN_PartDelayedOnly_New_FromFirstRow `D.NEW(x=4 x.ln=40000 b=Yes)` from row 30000, :3027 QN_PartSplitOnly_*, :3133
-            // QN_PartPlain_*, :3239 QN_PartAGR_*, :3345 QN_PartNoAGCR_*; each also after Next, Last and a typed New).
+            // QN_PartDelayedOnly_New_FromFirstRow `D.NEW(x=4 x.ln=40000 b=Yes)` from row 30000, corpus:"LT QJ Part Propagation Tests"/QN_PartSplitOnly_New_FromFirstRow, corpus:"LT QJ Part Propagation Tests"/QN_PartPlain_New_FromFirstRow
+            // QN_PartPlain_*, corpus:"LT QJ Part Propagation Tests"/QN_PartAGR_New_FromFirstRow, corpus:"LT QJ Part Propagation Tests"/QN_PartNoAGCR_New_FromFirstRow; each also after Next, Last and a typed New).
             return Ok(Some(last));
         }
         // Only OnNewRecord's xRec comes from here; the link value is stamped and validated as for any New() (`start_draft`).

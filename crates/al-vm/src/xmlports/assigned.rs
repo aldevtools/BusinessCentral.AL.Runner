@@ -34,7 +34,7 @@ pub(super) fn default_separators(inst: &Inst, xp: &ir::XmlPort) -> bool {
 impl Session {
     /// `FieldDelimiter`, `FieldSeparator`, `RecordSeparator` and `TableSeparator` of a text xmlport. The setter stores the text
     /// as given; the getter reads the separator as an export uses it (`separator`): a value the program set as it was given
-    /// (metadata/session-system/P94XpDelim.al:Getters_*, Setters_*, *_Variants), a declared one with its tokens read as
+    /// (corpus:"LT P94 Xp Delim":Getters_*, Setters_*, *_Variants), a declared one with its tokens read as
     /// `text_separator` reads them (corpus:"XP SepG Tests"/SepG_FieldDelimiterAndSeparatorTokens for <>, <None>, <none>,
     /// <TAB>, <tab>, <LF>, <CR>, <CR/LF>, <NewLine>, ;<TAB>, <TAB><TAB>; corpus:"XP SepG Tests"/SepG_RecordAndTableSeparatorTokens for <none>, <tab>, ;<LF>, <None> as record and
     /// table separators), an undeclared one as the default.

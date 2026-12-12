@@ -83,7 +83,7 @@ fn field_property(program: &al_ir::Program, (table, pos): (usize, usize), name: 
 impl Session {
     /// The `decimalformatter` of a Decimal column: from `DecimalPlaces` of the column, else of the field (`dataset::decimal_formatter`).
     /// Without either it is `#,##0.00` on every version (reports/runtime/YReportPropsTests.al:40, 1234567.891;
-    /// reports/W3ReportObjectIdPreviewLanguage.al:448). BC follows General Ledger Setup "Amount Decimal Places" as the
+    /// corpus:"W3 ObjId Probe"/ObjectId_CurrReport_InOnPreReport). BC follows General Ledger Setup "Amount Decimal Places" as the
     /// session first read it; the corpus tests read it at the default 2:2 after SelectLatestVersion (corpus bump 28: the
     /// earlier BC 28 `#,##0.00###` was a value left by an earlier test).
     ///

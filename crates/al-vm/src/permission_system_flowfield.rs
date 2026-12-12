@@ -173,7 +173,7 @@ impl Session {
     }
 
     /// Shape 2 ("Guided Experience Item"."Extension Name", reached by the same tests through the AL call `Record.CalcFields`; the
-    /// issue's repro; permissions/SysFlowFieldPerm.al:94 `PARead_Found_CalcNamePublisher`, :113 `PARead_Found_CalcExistCount`): a FlowField of an app table (id below 2000000000) that `Record.CalcFields` calculates on a record that is
+    /// issue's repro; corpus:"SFP SysFlow Perm"/PARead_Found_CalcNamePublisher, corpus:"SFP SysFlow Perm"/PARead_Found_CalcExistCount): a FlowField of an app table (id below 2000000000) that `Record.CalcFields` calculates on a record that is
     /// not temporary, not negated, with exactly the conditions ID = field(F), F a stored Guid field, and "Tenant Visible" = const(true), that is a Lookup of Published Application
     /// Name or Publisher, an Exist or a Count. The stack holds that FlowField and "Tenant Visible", asked for by the condition
     /// of a source row.

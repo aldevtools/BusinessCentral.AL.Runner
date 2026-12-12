@@ -53,7 +53,7 @@ impl Session {
         if !self.view_rows(&rec, 1)?.is_empty() {
             return Ok(());
         }
-        // No assumption here: the readers that serve a marked answer pass it (TestPagePageVarValidationError_Tests.al:59, :81
+        // No assumption here: the readers that serve a marked answer pass it (corpus:"TP PageVar Validation Error"/PageVariableControl_GetValidationError_HasNoRefreshSuffix, corpus:"TP PageVar Validation Error"/PageVariableControl_GetValidationError_SuffixPresenceIsStated
         // read only main's ValidationErrorCount and GetValidationError after such an error).
         let call = Self::top_page(st).borrow().tree_calls.len() - 1;
         let mut s = st.borrow_mut();
@@ -137,7 +137,7 @@ impl Session {
 
     /// A landing on the new-row line of an empty view on a page with the failed step shows the line one time fewer:
     /// OnNewRecord and OnAfterGetCurrRecord once on a Worksheet or a List, twice on a part (without the failed step twice,
-    /// pages/triggers/FilterChangeNewLine.al:158, and three times on a part, StaleUpdateNewLineFacts.al
+    /// corpus:"LT FltNew Lands On New Line"/OpenNew_FilterSetFilter_ThenSetValueDescr_StoresRowWithFilterKey, and three times on a part, StaleUpdateNewLineFacts.al
     /// PartMethod_FilterSetFilter_NoBoom). Measured: Filter.SetFilter (`page_first_row`; StaleUpdateNewLine.al:2166, :2724;
     /// StaleUpdateNewLineFacts.al:1073 the part, :1674 Plain_EmptyToEmpty_Boom, :1631 Plain_RowsBack_Boom after the rows of
     /// another filter) and the refresh of a batch switch with CurrPage.Update(true) or Update(false) from rows

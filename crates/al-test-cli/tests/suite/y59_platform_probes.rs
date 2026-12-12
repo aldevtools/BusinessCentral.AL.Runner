@@ -1,5 +1,5 @@
 //! Gap cycle 6, batch 6a: the platform-table shapes corpus writer Y59 pinned (corpus PR 1003, corpus master 9cf26907), and the
-//! Tenant Profile Setting rows of lt-y35-stored-tables/Y35StoredTables.al. AL source -> compile against the System app of the
+//! Tenant Profile Setting rows of corpus:"LT Y35 Webhook Tables", corpus:"LT Y35 MCP Tool Table", corpus:"LT Y35 Tenant Profile Setting". AL source -> compile against the System app of the
 //! corpus packages -> run as a test codeunit `T`; the values are the ones real BC produced there.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
@@ -137,7 +137,7 @@ codeunit 50000 "T" { Subtype = Test;
 // G6-01b: Metadata Permission Set Rel. has a row per include (also one a permission set extension adds) and per exclude, in key
 // order, Related Role ID upper case; none for a set without includes; a non-assignable set's rows are listed; Get with lower-case
 // Role IDs finds a row; writes raise the read-only error (corpus:"LT Y59 Perm Set Rel"/Y59_Rel_Get_And_IsEmpty,
-// corpus:"LT Y59 Perm Set Rel"/Y59_Rel_AppIdColumns, corpus:"LT Y59 Perm Set Rel"/Y59_Rel_FilterByType, corpus:"LT Y59 Perm Set Rel"/Y59_Rel_Writes).
+// :221-229, :297-304).
 #[test]
 fn metadata_permission_set_rel_lists_includes_and_excludes() {
     passes(

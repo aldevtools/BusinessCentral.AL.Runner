@@ -243,7 +243,7 @@ impl Session {
                 | (Triggers::Row, false, Opened::OpenEdit, Leave::Update)
                 // Page 97039: corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_RowBefore_ModifiesTheLine, corpus:"LT NI Tests"/ListNewLine_NoPageTriggers_FieldValidateInserts_Update_EmptyView_ModifiesTheLine.
                 | (Triggers::Quiet, true, Opened::OpenEdit, Leave::Update)
-                // ListNewLineSaveRecordUpdate.al, page 97472 (:105-170): :429-559, :739; page 97473 (:172-208): :561-675, :757-782.
+                // corpus:"LT NS Tests", page 97472 (:105-170): :429-559, corpus:"LT NS Tests"/ListNewLine_SaveRecordUpdateFalse_RowBefore_CloseSavesTheValue; page 97473 (:172-208): :561-675, corpus:"LT NS Tests"/ListNewLine_Quiet_RunModalFiltered_SaveRecordUpdateFalse_RowBefore_OkSavesTheValue, corpus:"LT NS Tests"/ListNewLine_Quiet_RunModalFiltered_UpdateTrue_RowBefore_OkSavesTheValue.
                 | (
                     Triggers::Row | Triggers::Quiet,
                     true,
@@ -332,8 +332,8 @@ impl Session {
 
     /// The page's triggers and whether it declares AutoSplitKey, for a measured page: PageType List (`is_list_page`, :105) over a
     /// database table, with no page extension and no event subscriber, that declares only PageType, SourceTable, AutoSplitKey (as
-    /// true), ApplicationArea and UsageCategory (:105-109, :169-172, :347-351; ListNewLineSaveRecordUpdate.al
-    /// :105-111, :172-178, :210-216), and the triggers of `Triggers`: no part, except the one FactBox of `Triggers::FactboxHost`.
+    /// true), ApplicationArea and UsageCategory (:105-109, :169-172, :347-351; corpus:"LT NS Tests"
+    /// corpus:page:"LT NS Lines", corpus:page:"LT NS Lines Quiet", corpus:page:"LT NS Lines Part"), and the triggers of `Triggers`: no part, except the one FactBox of `Triggers::FactboxHost`.
     fn code_inserted_page(&self, st: &St) -> Result<Option<(Triggers, bool)>, Signal> {
         let (shape, split, triggers, no_parts) = {
             let engine = self.engine();

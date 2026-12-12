@@ -387,7 +387,7 @@ impl Session {
             out.extend_from_slice(text.as_bytes());
             Ok(out)
         } else if variable && encoding == Some("utf16") {
-            // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; XpTEncoding.al:135, 31 characters in 64 bytes).
+            // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_XmlUtf16Property characters in 64 bytes).
             let mut out = vec![0xFF, 0xFE];
             out.extend(Encoding::Utf16.encode(&text));
             Ok(out)
@@ -679,7 +679,7 @@ pub(super) fn split_overlapping(text: &str, fsep: &str, rsep: &str, delim: &str)
 }
 
 /// Whether `kids` are two table elements of which the second names the first in LinkTable (the second is the first's following
-/// sibling, R6924eLinkSibling.al xmlports 95355 VariableText and 95356 FixedText).
+/// sibling, corpus:"LT R6924e Link Sibling Tests", corpus:"LT R6924e Link Text Tests" xmlports 95355 VariableText and 95356 FixedText).
 fn linked_pair(schema: &Schema, kids: &[usize]) -> bool {
     let [first, second] = kids else { return false };
     schema.node(*second).link_node == Some(*first) && super::pass::link_sibling(schema, *second)

@@ -2,7 +2,7 @@
 //! dependency app or an app under test, its publisher known and not Microsoft) that a `Global Triggers`
 //! `GetDatabaseTableTriggerSetup` subscriber of the codeunit's own app changes when a partner login subscriber's write
 //! makes the test session ask the setup of a table. The test session asks again for a table the install session asked
-//! (Y69InstallTriggerSetup.al:134, `d_setup_61180`), so with an install codeunit this ask runs in the login too. That the
+//! (corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession#'d_setup_61180', `d_setup_61180`), so with an install codeunit this ask runs in the login too. That the
 //! test session keeps what the ask left, for every later read, is assumption `partner-login-setup-ask-cache` (open corpus
 //! PR 1662, cells A1-A3, B1-B2, C1, D1-D3 and E4 of `corpus-pr1662:"LT LA Ask Cache Tests"/AskCaches_FirstTest`), judged
 //! by `partner_login::kept`.

@@ -7,9 +7,9 @@
 //!   TestValidation error `Your entry of '<n>' ...` where `<n>` is the ordinal the control HOLDS, and Value then shows that
 //!   ordinal (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_DecimalAndControlList); a member name as a Text in a Variant (`'None'`, `'published only'`, `'D'`) is `The value "<t>" can't be
 //!   evaluated into type Option.` (Evaluate:Format) and the control keeps its value (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger);
-//! - an Integer field: `Value '3' is not a valid value. The following values can be used: 1;5.` (:280-286);
-//! - a Decimal field: `Value '2.00' ...: 1.5;2.` although 2 is listed, and `Value '1.70' ...` (:292-306);
-//! - an Enum field whose control has a ValuesAllowed of its own: the control's list replaces the field's (:292-306).
+//! - an Integer field: `Value '3' is not a valid value. The following values can be used: 1;5.` (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger);
+//! - a Decimal field: `Value '2.00' ...: 1.5;2.` although 2 is listed, and `Value '1.70' ...` (pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:292-306);
+//! - an Enum field whose control has a ValuesAllowed of its own: the control's list replaces the field's (pages/values-allowed-table-field/Y65ValuesAllowedTableField.al:292-306).
 //!
 //! A NavigatePage adds no Refresh hint, a Card does, a List does not (`validation_suffix`). What the file does not pin stays
 //! refused.
@@ -19,7 +19,7 @@ use super::*;
 impl Session {
     /// The hint a TestValidation error of control `idx` ends with: a table-field control with a row on a page that is not a
     /// list adds ` (Select Refresh to discard errors)` (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused;
-    /// a list adds none, testpage/PnC07TestPage.al). A NavigatePage adds none (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues,
+    /// a list adds none, corpus:"LT PnC TestPage Insert", corpus:"LT PnC TestPage Validation"). A NavigatePage adds none (corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumValues,
     /// corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_EnumTextAndInteger, corpus:"LT Y65 VA Tests"/Y65_ValuesAllowed_Wizard_OptionAndInteger) for a control over a table field with ValuesAllowed.
     /// Whether control `idx` shows an Integer field of the primary key on a draft row (a card opened with OpenNew): the
     /// SetValue of a text it cannot take then gives the bare message, with no Refresh hint (localization/app-xliff/

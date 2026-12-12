@@ -80,7 +80,7 @@ fn a_send_notification_handler_that_never_fires_fails_the_test() {
     assert!(matches!(&o[0].1, Outcome::Fail(_)), "{o:?}");
 }
 
-// ui-handlers/TestNotificationSendRecallContracts.al:59-75, 123-131 (BC 27.5): a notification nobody set has an
+// corpus:"Probe Notification Send"/Notification_NothingSet_HasEmptyDefaults_AndSendGivesAnId, corpus:"Probe Notification Send"/Recall_NeverSent_ReturnsFalse (BC 27.5): a notification nobody set has an
 // empty message, LocalScope, no data and the null Guid for an id; Send without a handler shows nothing, raises
 // nothing, returns true and gives it an Id; Recall of a sent notification returns true, of one never sent false; of one
 // given an Id and never sent true (corpus:"LT RN Recall Never Sent" Recall_IdSetNeverSent_NoHandler).

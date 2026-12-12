@@ -1,8 +1,8 @@
 //! Neighbor shapes of four pinned page cases (AL Runner issues 7770, 7788, 7789, 7771):
 //! - corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument, corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocumentWithPart: SetValue on a variable control of an OpenNew Document inserts the
 //!   header first (no part, or one empty linked ListPart);
-//! - pages/currpage/SelectionFilterNoRow.al:372: Update(false) after an action fills an empty edit-mode Worksheet;
-//! - pages/currpage/SelectionFilterNoRow.al:346: SetSelectionFilter on an empty modal Worksheet.
+//! - corpus:"LT SSN Tests"/TestPage_Update_NewWorksheetRow_IsSelectable: Update(false) after an action fills an empty edit-mode Worksheet;
+//! - corpus:"LT SSN Tests"/Page_SetSelectionFilter_EmptyModalWorksheet_FiltersDefaultKey: SetSelectionFilter on an empty modal Worksheet.
 //!
 //! Each shape here flips one fact of the pinned page: the new path must not run, and the case refuses or keeps main's outcome.
 
@@ -18,7 +18,7 @@ fn not_run_with(outcomes: &[(String, Outcome)], reason: &str, shape: &str) {
 
 const NEW_DOCUMENT_REFUSAL: &str = "outside the measured OpenNew focus move";
 
-/// The pinned Document of TestPageBlankKeyInsert.al:256 (page 67997, table 60572 "TPBK Row") with `page_code` added to the
+/// The pinned Document of corpus:"TPBK Tests"/TestPage_OpenNew_VariableControlCanModifyDocument (page 67997, table 60572 "TPBK Row") with `page_code` added to the
 /// page, `part` added to its content area, `table_code` added to the table and `extra` objects next to it.
 fn new_document(page_code: &str, part: &str, table_code: &str, extra: &str, before: &str) -> String {
     format!(
@@ -176,7 +176,7 @@ fn new_document_part_shapes_outside_the_pin_refuse() {
     }
 }
 
-/// The pinned Worksheet of SelectionFilterNoRow.al:372 (page 67996) with `page_code` added to the page and `extra` objects next
+/// The pinned Worksheet of corpus:"LT SSN Tests"/TestPage_Update_NewWorksheetRow_IsSelectable (page 67996) with `page_code` added to the page and `extra` objects next
 /// to it. `properties` replaces the page's properties after SourceTable. The table has the extension and the manual
 /// subscriber "ALT Universal" has in the corpus run (`REFRESH_TABLE_EXTENSION`, `REFRESH_TABLE_SUBSCRIBER`).
 fn refresh_sheet(properties: &str, page_code: &str, extra: &str) -> String {
@@ -273,7 +273,7 @@ fn empty_worksheet_refresh_outside_the_pin_keeps_mains_refusal() {
     }
 }
 
-/// The pinned modal Worksheet of SelectionFilterNoRow.al:346 (page 67999) with `extra` objects next to it.
+/// The pinned modal Worksheet of corpus:"LT SSN Tests"/Page_SetSelectionFilter_EmptyModalWorksheet_FiltersDefaultKey (page 67999) with `extra` objects next to it.
 fn modal_worksheet(extra: &str) -> String {
     format!(
         r#"
@@ -464,7 +464,7 @@ fn new_document_key_and_rows_outside_the_pin_refuse() {
     }
 }
 
-/// Facts of the pinned Worksheet refresh (SelectionFilterNoRow.al:372, page 67996, table "ALT Universal") flipped one at a
+/// Facts of the pinned Worksheet refresh (corpus:"LT SSN Tests"/TestPage_Update_NewWorksheetRow_IsSelectable, page 67996, table "ALT Universal") flipped one at a
 /// time keep main's refusal of SetSelectionFilter on no row: the table empty before the action (the pin holds the HIDDEN
 /// row), an action that changes the range value, OnOpenPage left in filter group 2, a primary key of two fields, an action
 /// that changes Rec's key after Update(false), and an OnOpenPage without its `FindFirst`.

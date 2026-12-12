@@ -932,7 +932,7 @@ impl Lowerer<'_> {
                             // A member of the field's enum, by name; a blank-named member too
                             // (corpus:"BEI Blank Enum Init Tests").
                             // A member named in single quotes, `InitValue = 'G/L Account';` (al-runner issue 6585;
-                            // corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_AfterInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_FreshVariable, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_InsertGet, corpus:"LT Y47 Enum Init Quoted"/CountGl, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_SingleQuoted_RecordRefInit, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Lower, corpus:"LT Y47 Enum Init Quoted"/Y47_InitValue_Space).
+                            // record/crud/Y47EnumInitQuoted.al:146-209, :332, :458).
                             Ty::Enum(_) => {
                                 let file = self.ws.objects[f.declared_in.unwrap_or(oi)].file;
                                 let v = v.trim();
@@ -1119,11 +1119,11 @@ impl Lowerer<'_> {
                         ));
                     }
                     // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
-                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al): `'<>'''''` is `<>''`,
+                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures corpus:table:"LT QZ CF Line", corpus:table:"LT QZ CF Head"): `'<>'''''` is `<>''`,
                     // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
                     // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
                     // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
-                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
+                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
                     // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
                     // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).
@@ -1175,7 +1175,7 @@ impl Lowerer<'_> {
                     } else if matches!(src_fields[pos].ty, Ty::Date) && bare.eq_ignore_ascii_case("=0D") {
                         // `filter(= 0D)` and `filter(=0D)` match the empty rows as `filter(0D)` does, also when a FlowField
                         // filters on such a FlowField (record/flowfields/CalcFormulaDateLiteral.al:47-61,76-95,
-                        // tests :205-280 EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
+                        // tests corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
                         ir::CalcValue::Filter("''".into())
                     } else {
                         ir::CalcValue::Filter(rewrite_quotes(raw))
@@ -1189,7 +1189,7 @@ impl Lowerer<'_> {
         }
         // Two conditions on one source field: only a link replaced by a
         // field(filter()) on the same field is pinned (corpus
-        // record/TestCalcFormulaFlowFiltersTests.Codeunit.al:230); anything
+        // corpus:"CFF Tests"/Record_CalcFields_FieldFilter_OnASourceFieldAlreadyLinked_ReplacesTheLink); anything
         // else is refused rather than guessed.
         for (i, c) in conds.iter().enumerate() {
             for d in &conds[i + 1..] {

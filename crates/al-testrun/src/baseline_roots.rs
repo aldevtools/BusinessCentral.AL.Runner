@@ -213,7 +213,7 @@ impl RootRun<'_> {
 
     /// The Company Triggers of an app's install session in `company` (`session_company`: the session company), the way
     /// `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`)
-    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, G1sInstallSessionTests.al:99). The
+    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode). The
     /// caller began the app's install session ([`RootRun::begin_install_session`]).
     fn open_company(
         &mut self,
@@ -286,8 +286,8 @@ impl RootRun<'_> {
     /// selected companies, then the database part. `partner`: the app is one of the partner apps, installed after every
     /// Microsoft app (amendment 7, `install_orders.rs`); its install session raises the Company Triggers in the session
     /// company before its per-company roots, as for an app under test ([`crate::install::company_open`]): its own
-    /// subscribers run there (record/BfInstallTests.al:125-140; an OnAfterLogin subscriber of a cross app, raised in its own
-    /// install session: install-upgrade/G1sInstallSessionTests.al:99 with tests/al-language-xapp-a/G1sXaInstall.al:116-124),
+    /// subscribers run there (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; an OnAfterLogin subscriber of a cross app, raised in its own
+    /// install session: corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode with corpus:"LT G1S XA Log"/OnAfterLogin),
     /// and those of the apps installed before it (assumption `install-company-triggers-all-apps`). How Microsoft's apps
     /// came into the database is not measured: their install keeps the plain run of the roots, and in backup companies
     /// main's Company Triggers call (no session shape, a client).
@@ -309,8 +309,8 @@ impl RootRun<'_> {
         let app = self.lowered.program.objects[self.roots[company_roots[0]].0].app;
         for company in companies {
             // Each company of an install session starts from the initial SingleInstance state: a backup company
-            // (amendment 9), and a partner app's install session, a session of its own (record/BfInstallTests.al:21-22,
-            // :125 `fixture counter=0`).
+            // (amendment 9), and a partner app's install session, a session of its own (the file header of corpus:"LT BF Install Tests",
+            // corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder `fixture counter=0`).
             session.reset_single_instances();
             session.set_company(&company);
             let mut skipped: Vec<_> = self

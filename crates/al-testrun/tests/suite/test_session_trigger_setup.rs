@@ -1,8 +1,8 @@
 //! The test session is a session of its own: its first write of a table asks the `Global Triggers` subscribers for the
 //! table's setup again, although the install session asked for the same table (pinned: the setup is asked once per table
-//! in the test session for a table the install code wrote, install-upgrade/install-triggers/Y69InstallTriggerSetup.al:104,
-//! :134 `d_setup_61180`; a later test of the same session does not ask again, events/platform-triggers/
-//! TableTriggerSetupCalls.al:103-125).
+//! in the test session for a table the install code wrote, corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession,
+//! corpus:"LT Y69 Install Trigger Setup"/Y69_InstallTriggerSetup_SubscribersInATestSession#'d_setup_61180' `d_setup_61180`; a later test of the same session does not ask again, events/platform-triggers/
+//! corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite).
 
 use al_sema::workspace::AppSource;
 use al_testrun::runtime::CorpusRuntime;

@@ -190,7 +190,7 @@ pub struct MemStore {
     committed_emptied: crate::pmap::PMap<Slot, ()>,
     /// The tables (object index, in any company) the runtime marked as written ([`MemStore::note_written`]). It follows
     /// `tables` through commit and rollback, so a rolled-back write leaves no mark (al-runner issue 9277; asserterror undoes
-    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit QU_C07_AssertErrorAroundCommit, body
+    /// the writes since the last Commit, corpus:"LT QU Codeunit A"/QU_C07_AssertErrorAroundCommit, body
     /// corpus:"LT QU Probe"/ObserveAssertErrorCommit), and every copy of the store (a clone, a snapshot, a frozen store, the bytes of a baseline) keeps the
     /// committed mark with the committed rows.
     written: std::collections::BTreeSet<u32>,
@@ -251,7 +251,7 @@ pub struct MemStore {
     /// Per table with noted columns, the Modifies since its last other write (`held_cols::ModifyRun`).
     modify_runs: std::collections::HashMap<Slot, held_cols::ModifyRun>,
     /// A virtual table took a change (a Feature Key's Enabled) since the last commit: whether a rollback undoes it is
-    /// not settled (metadata/platform-tables/AwTests.al:557-576, a Linux suspect), so the session refuses that rollback.
+    /// not settled (corpus:"LT AW Feature Key Tests"/FeatureKey_D_ModifyThenRollback, a Linux suspect), so the session refuses that rollback.
     virtual_write_pending: bool,
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
@@ -1250,7 +1250,7 @@ impl MemStore {
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212). Part of the open transaction.
+    /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
         let moved: Vec<Slot> = self
             .tables

@@ -246,7 +246,7 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
         .collect();
     v.sort_by_key(|&i| t.fields[i].id);
     // A platform table lists its primary key fields first: Active Session is `2, 3, 1, 4, ...` and Time Zone
-    // `3, 1, 2` (session-system/W6SessionTimeZone.al:ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
+    // `3, 1, 2` (corpus:"W6 Session TimeZone":ColumnNames_*, BC 27.5 and 29.0). The order of a table of an app
     // is by number, as before.
     // The FlowFields come after the other fields: Custom Report Layout lists 1, 2, 4, ..., 15 and then its FlowField 3
     // (corpus:"LT CRL Columns"/Columns_Schema). The FlowFilters come between the normal
@@ -257,7 +257,7 @@ fn enumerable_fields_of(s: &Session, t: &TableDef) -> Vec<usize> {
         _ => 0,
     };
     // The FlowFields of a platform table come last there too: Permission lists 1, 3, 4, 6-11, then its FlowFields 2, 5, 12;
-    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (permissions/W6PermissionColumns.al:180-181).
+    // Metadata Permission 1, 2, 4, 5, 7-12, 14, then 3, 6, 13, 15 (corpus:"W6 Permission Columns"/ColumnNames_Permission_MetadataPermission_AllProfile).
     if t.fields.first().is_some_and(|_| {
         s.engine.program.objects[t.object as usize]
             .id
@@ -587,7 +587,7 @@ impl Session {
             )),
             // The methods below raise "The record is not open." on a RecordRef never opened or closed
             // (corpus:"LT RfT Open"/Closed_Errors, corpus:"LT P92 Position"/GetPosition_UnopenedAndNotFound,
-            // corpus:"LT P92 Counts"/CountApprox_Unopened, corpus:"LT P92 ReadIsolation"/ReadIsolation_Unopened, P92Fields.al:FieldExist).
+            // corpus:"LT P92 Counts"/CountApprox_Unopened, corpus:"LT P92 ReadIsolation"/ReadIsolation_Unopened, corpus:"LT P92 Fields":FieldExist).
             l if not_open(l)
                 && what.strip_prefix("RecordRef.").is_some_and(|m| {
                     matches!(
@@ -722,7 +722,7 @@ impl Session {
         };
         self.recordref_open_target_check(no)?;
         let Some(table) = self.table_object(no) else {
-            // A moved table: the open fails with AL:MetadataNotFound (AwTests.al:440). Opened by the test method itself, the
+            // A moved table: the open fails with AL:MetadataNotFound (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite). Opened by the test method itself, the
             // text names the test runner (corpus:"LT AW Moved Tests"/MovedTable_OwnApp_ReadAndWrite).
             // Opened from a helper or inside a try function it is not pinned.
             if self.only_moved_table(no) {
@@ -914,7 +914,7 @@ impl Session {
             other => return unsupported(format!("RecordRef.Get of {}", other.describe())),
         };
         // The ref fetches the whole row whatever SetLoadFields asked for, and the Record form does not
-        // (record/load-fields/Y87RecordRefLoadFields.al codeunit 94656 Ref_SetLoadFieldsNameThenGet and
+        // (corpus:"LT Y87 AreFieldsLoaded Clear"/Ref_SetLoadFieldsNameThenGet codeunit 94656 Ref_SetLoadFieldsNameThenGet and
         // Ref_SetLoadFieldsCntThenGet `YesYesYesYesYesYes` against Rec_SetLoadFieldsNameThenGet `YesYesNoYesYesYes`;
         // corpus:"W4 Platform Tests"/PartialRecords_RecordRefLoadFields `recref_loaded_txt` Yes). What a later fetch loads is not pinned: the
         // request is kept for it.
@@ -946,7 +946,7 @@ impl Session {
     /// (corpus:"LT Y70 Probes"/RecordRefIsDirty_Shapes, RecordRefIsDirty_Shapes: after GetTable of a read row No, changed,
     /// Init'd or with only the key set Yes, a key with no stored row Yes, a blank buffer with no stored row No). Stored fields only (a FlowField is not part of the row). On a
     /// partial load a field that was written without being loaded is dirty whatever it holds, and one that was never
-    /// loaded is not compared (RecordRefIsDirtyEdges.al:IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
+    /// loaded is not compared (corpus:"LT RecRef IsDirty Edges":IsDirty_SetLoadFields_*). A value that cannot be compared (a Blob)
     /// is refused: nothing pins it.
     fn rr_is_dirty(&mut self, rec: &Rec, t: &TableDef) -> Result<Value, Signal> {
         let fields = rec.borrow().fields.clone();
@@ -1044,7 +1044,7 @@ impl Session {
     }
 
     /// The position of the field the name argument of RecordRef.Field/FieldExist names: matched case-insensitively,
-    /// not trimmed, against the field names only (P107RecRefNames.al:25-44, 72-81). Not pinned, so refused: a name that
+    /// not trimmed, against the field names only (corpus:"LT P107 RecRef Names"/P107_FieldByName, corpus:"LT P107 RecRef Names"/P107_FieldExistByName). Not pinned, so refused: a name that
     /// reaches a removed or disabled field or a system field, and a missing name that could be a system field's.
     fn field_by_name(&self, t: &TableDef, args: &[Value], method: &str) -> Result<Option<usize>, Signal> {
         let Some(name) = args.first().and_then(al_builtins::native::text_of) else {
@@ -1171,7 +1171,7 @@ impl Session {
             // RecordRef.Copy(FromRecordRef [, ShareTable]): the opened target takes the source's buffer, filters, key,
             // direction and current row as Record.Copy does; a target that was never opened raises "The record is
             // not open." (RecordNotOpened); ShareTable is accepted only for two temporary records, which then share
-            // the table (types/PWMisc.al:RecordRef_Copy_*, corpus:"W4 RecRef Sort Tests"/RecordRef_Ascending, BC 27.5 and
+            // the table (corpus:"PX2 Misc Probe":RecordRef_Copy_*, corpus:"W4 RecRef Sort Tests"/RecordRef_Ascending, BC 27.5 and
             // 29.0). A Record as the source: `recordref_copy::copy_source_record`.
             "Copy" => {
                 let dst = match &*lib.borrow() {
@@ -1263,7 +1263,7 @@ impl Session {
             // field with the same and with another value, after Modify, after Find, after Init, after Validate).
             "IsDirty" => self.rr_is_dirty(&rec, &t),
             "FilterGroup" => {
-                // The getter and the setter for any group are pinned (record/filters/W4Filters.al:RecordRef_FilterGroup_*,
+                // The getter and the setter for any group are pinned (corpus:"W4 Filter Tests":RecordRef_FilterGroup_*,
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_RecordRef).
                 Self::filter_group(&rec, args)
             }
@@ -1433,7 +1433,7 @@ impl Session {
                 let i = int_arg(args, 0)?;
                 // Past the count the index reaches the system fields in number order: $systemId,
                 // SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy (corpus
-                // recordref-fieldref/recordref/TestRecordRefRuntimeContracts.al:RecordRef_FieldCount_ExcludesSystemFields_...);
+                // corpus:"Probe RecordRef Contracts":RecordRef_FieldCount_ExcludesSystemFields_...);
                 // what follows them is not pinned.
                 // Index 0 is the timestamp field, number 0, on every major (misc/lt-probes-needed-4/
                 // corpus:"LT PnD Removed Field Ref"/FieldByIndex `index0`).
@@ -1530,7 +1530,7 @@ impl Session {
         }
         let done = self.rr_set_table_into(rec, lib, args);
         crate::blob_transfer::recordref_set_table_ran(rec);
-        // A key moved this way is no cell of TempBlobEmptyInsertShare.al (`temp_blob_share::measured_detach`).
+        // A key moved this way is no cell of corpus:"LT TBS Key Change", corpus:"LT TBS Sequence", corpus:"LT TBS Variants", corpus:"LT TBS Excel Read" (`temp_blob_share::measured_detach`).
         if let Some(Value::Record(dst)) = args.first()
             && let Some(id) = &dst.borrow().temp_id
         {
@@ -1607,7 +1607,7 @@ impl Session {
         // current record and the filters pass (corpus:"LT SetTblTmp Rows":
         // SetTable_TempIntoPermanent_State, _Insert, _ModifyDelete, _FilteredSource, SetTable_PermanentIntoTemporary_State).
         // The record keeps its own SecurityFiltering, also one a SecurityFiltering(x) call set (al-language/reports/runtime/
-        // SFSecurityFilteringFlow.al:236-250, :261-265); ReadIsolation passes, below.
+        // corpus:"LT SF Flow"/SF_RecordRef); ReadIsolation passes, below.
         if !Rc::ptr_eq(rec, dst) {
             let s = rec.borrow();
             // SetTable does not move the target either (:123-127); GetTable takes the company.
@@ -1725,10 +1725,10 @@ impl Session {
             return unsupported(why);
         }
         // A Blob of a stored row read without CalcFields: a record's own field answers HasValue true and its stream reads
-        // nothing (corpus:"Test InOutStream" InOutStream_WriteText_BlobHasValue, corpus:"Test Blob"
+        // nothing (corpus:"Test InOutStream"/InOutStream_WriteText_BlobHasValue, corpus:"Test Blob"/Blob_Get_WithoutCalcFields_InStreamReadsEmpty
         // Blob_Get_WithoutCalcFields_InStreamReadsEmpty), and the value FieldRef.Value hands out is an empty Blob:
         // HasValue No, Length 0, an empty text (Format `*`), after Get + RecordRef.GetTable and after RecordRef.Open + FindFirst
-        // (corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
+        // (corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields, corpus:"LT RfT Values"/QP_Blob_OpenFind_ValueWithoutCalcFields:QP_Blob_GetTable_ValueWithoutCalcFields, QP_Blob_OpenFind_ValueWithoutCalcFields).
         // Microsoft's Temp Blob Impl.FromFieldRef relies on it (it asks HasValue, then CalcField).
         if let Value::Blob(b) = &v {
             let unloaded = {
@@ -2100,8 +2100,8 @@ impl Session {
             }
             // No filter on these fields can be set (SetFilter and SetRange on the FieldRef are refused below, a view that names one
             // is refused in `view_where_field`), so GetFilter is the empty text, as BC gives it with no filter (al-runner issue
-            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b, corpus:"LT Y64 UN Filter Tests":
-            // 85-108).
+            // 6645; corpus branch al-runtime-rs-staging-y64 85d86e7b,
+            // corpus:"LT Y64 UN Filter Tests"/Y64_UserNameFields_FieldRefGetFilter_NoFilter).
             "GetFilter" if args.is_empty() => Ok(Value::Text("".into())),
             "Value" if args.is_empty() => match value {
                 Some(v) => Ok(Value::Text(v.into())),
@@ -2492,8 +2492,8 @@ fn own_unloaded_blobs(copy: &mut al_builtins::value::RecordState) {
 }
 
 /// The field numbers a RecordRef that is not open (never opened, closed, cleared) answers without an error: SystemIdNo is
-/// 2000000000 (recordref-fieldref/recordref/W4RecordRefGetUnopened.al:178-194, Y30_SystemIdNo_NotOpen), the audit fields 2000000001-2000000004,
-/// as when it is open (corpus master ac3499d6, recordref-fieldref/recordref/W4RecordRefGetUnopened.al:317, Y40_SystemAuditFieldNos_NotOpen;
+/// 2000000000 (corpus:"W4 RecRef Get Tests"/Y30_SystemIdNo_NotOpen, Y30_SystemIdNo_NotOpen), the audit fields 2000000001-2000000004,
+/// as when it is open (corpus master ac3499d6, corpus:"W4 RecRef Get Tests"/Y40_SystemAuditFieldNos_NotOpen, Y40_SystemAuditFieldNos_NotOpen;
 /// BC 27.5/28.5/29.0).
 fn unopened_system_field_no(lib: &Lib, method: &str) -> Option<i32> {
     if !not_open(&lib.borrow()) {

@@ -41,7 +41,7 @@
 //! (`DOTNET_BRIDGE_OVERWRITTEN`). Not measured, so not served: another ZipArchiveMode over a fresh OutStream, the B
 //! states on a stored table's record not declared temporary (read, inserted or neither), another encoding or leaveOpen
 //! in part 2 (for either archive), two archives over the streams of two CreateOutStreams, an AL change other than the
-//! measured ones (a Clear, then a rewrite through a new OutStream, with or without a later .NET append, :48 and :69:
+//! measured ones (a Clear, then a rewrite through a new OutStream, with or without a later .NET append, SgDotNetStreams.al:48 and SgDotNetStreams.al:69:
 //! those cells pin only the length and the entries, and corpus PR 1640's cell D6 measures that BC keeps the rewrite's
 //! bytes in front of .NET's first write, which the whole-archive answer does not give; al-runner issue 9351), another
 //! writer, start, end or length in part 3, a .NET append with no AL change before the Dispose. A change of the Blob

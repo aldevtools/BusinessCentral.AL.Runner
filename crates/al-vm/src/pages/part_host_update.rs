@@ -27,7 +27,7 @@ pub(crate) enum DeferredReread {
 impl Session {
     /// corpus:"PAG CardPartDrilldown Tests"/DrilldownRefreshesTheHeaderBeforeTheNextScan: after a drilldown of a CardPart (UpdatePropagation = Both,
     /// corpus:page:"Probe Packing Document") that changed the stored header and called Update(false)
-    /// (TestCardPartDrilldownRefresh1Fixture51737.al:23-32), the Document host the test opened with OpenEdit (:22) still shows
+    /// (TestCardPartDrilldownRefresh1Fixture51737.al:23-32), the Document host the test opened with OpenEdit (corpus:page:"Probe Package Actions") still shows
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
     /// reread (`end_deferred_host_reread`). Any other host keeps main's result (no reread).

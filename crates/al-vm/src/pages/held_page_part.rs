@@ -86,7 +86,7 @@ impl Session {
                 found
             }
             // After its RunModal returned (closed with the OK or Cancel action), the page's code reaches a part that was
-            // shown: a procedure of the part reads the rows the part's record holds (pages/parts/WdPartAfterRunModal.al:75-100
+            // shown: a procedure of the part reads the rows the part's record holds (corpus:"LT WD Part After RunModal"/WD_Part_ReadAfterRunModalOK
             // WD_Part_ReadAfterRunModalOK `count` 1 `value` A, WD_Part_ReadAfterRunModalCancel `count` 1 `value` B;
             // corpus branch al-runtime-rs-staging-1030c, al-runner issue 6321). Posted Purchase Document Lines.CopyLineToDoc
             // reads `CurrPage.PostedRcpts.PAGE` after its RunModal returned.

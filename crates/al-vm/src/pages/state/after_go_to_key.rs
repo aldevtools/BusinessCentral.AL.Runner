@@ -5,7 +5,7 @@
 //! `PageState::after_goto`.
 #![deny(clippy::wildcard_enum_match_arm)]
 //! What a TestPage GoToKey left on a list without OnAfterGetCurrRecord when it moved the cursor: the client reads the row once
-//! more before every later action (pages/list-order/AiListOrderTests.al:39 Keep_Nav `update` = `R:R1002;R:R1002;A:filter...`;
+//! more before every later action (corpus:"LT AI List Update Order"/Keep_Nav `update` = `R:R1002;R:R1002;A:filter...`;
 //! QgGoToKeyNextCall.al:297 Plain_GoToKey_ThenActionWithoutUpdate_Twice `second_action_log`), until a move clears it. The mark
 //! carries what came between that GoToKey and the next call (`GoToKeyLeft`). The rules that read it are at the callers in
 //! `pages/pageops.rs`, `pages/controls.rs` and `pages/actions.rs`.
@@ -20,12 +20,12 @@ pub struct AfterGoToKey(Option<GoToKeyLeft>);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GoToKeyLeft {
     /// A call that is not pinned (a property read, an `As*` read) came in between: whether the row is still read again before
-    /// an action is not pinned (the action is refused). A Value read and SetValue are pinned (QgGoToKeyNextCall.al:236, :317)
+    /// an action is not pinned (the action is refused). A Value read and SetValue are pinned (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenPrevious)
     /// and do not set it.
     doubt: bool,
     /// The GoToKey ran no page trigger (the key is among the rows the client holds): Close then reads the row once
-    /// (pages/list-order/QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose `close_log`
-    /// `R:R1003`). A GoToKey that read rows leaves Close reading nothing (testpage/TestPageSystemPartListWindowContracts.al:219).
+    /// (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `close_log`
+    /// `R:R1003`). A GoToKey that read rows leaves Close reading nothing (corpus:"Probe Page Window"/List_Window_SmallTable).
     quiet: bool,
     /// A SetValue came in between.
     set: bool,

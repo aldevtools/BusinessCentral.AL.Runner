@@ -10,9 +10,9 @@
 //!   `Dispose` an AL write goes over the .NET bytes from the AL position (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite, corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_DisposeThenALWrite) and a .NET `WriteByte` still succeeds
 //!   (corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite, what it wrote is never read there, so the Blob is marked: `DOTNET_WRITE_AFTER_CLOSE`);
 //! - over an `InStream`: `ReadByte` reads from the start without moving the AL stream, and after AL read the stream to its end
-//!   `ReadByte` answers -1 (:383-395);
-//! - an `OutStream` assigned to a System.Object raises NotSupportedType "The type NavOutStream is unknown." (:247-264);
-//! - Base Application's `DotNet_Stream.FromOutStream` then `WriteByte` (:431-446).
+//!   `ReadByte` answers -1 (corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead);
+//! - an `OutStream` assigned to a System.Object raises NotSupportedType "The type NavOutStream is unknown." (corpus:"LT SG DotNet Streams"/SG_OutStreamToObject);
+//! - Base Application's `DotNet_Stream.FromOutStream` then `WriteByte` (corpus:"LT SG DotNet Streams"/SG_BaseAppDotNetStream_FromOutStream).
 //!
 //! `Position` after an AL read, a `Position` set and the stream assigned back to an `InStream`: blob_stream_position.rs.
 //!
@@ -409,7 +409,7 @@ pub(super) fn untouched<'a>(
 }
 
 /// Whether the stream is an OutStream side no .NET read or write touched: its `Position` is the AL write position (`sync`) and
-/// its `Length` the Blob's (Y51BlobStreamPosition.al:224-254 BlobStream_Position_AfterWrites: 3|3, 4|4, 8|8, 9|9 after
+/// its `Length` the Blob's (corpus:"LT Y51 Blob Stream Position"/BlobStream_Position_AfterWrites: 3|3, 4|4, 8|8, 9|9 after
 /// WriteText 'abc', Write(Byte), Write(Integer) and WriteText('x', 1)).
 fn follows_al_writes(state: &RefCell<Vec<Value>>) -> bool {
     is_out(state) && !matches!(state.borrow()[S_TOUCHED], Value::Boolean(true))

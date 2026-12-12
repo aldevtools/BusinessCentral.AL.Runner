@@ -326,7 +326,7 @@ fn temporary(rec: &Rec) -> bool {
 /// (:2692), 8 and 10 (:3377), 100 and 255 (:3384), each of 2-255 (:3370), and the cross-column OR group (:2698); filter group 1,
 /// the global one, only on a worker's record that set it itself while the test session held none (:3391, `own_group1`: the
 /// test session's read in it and a record that reads another record's group 1 are not measured). BC drops a filter set in a
-/// group past 255 (record/crud/RcAFilterInfo.al FilterGroup_Numbers_Past_The_Range_BQ), which the runner does not model.
+/// group past 255 (corpus:"LT RcA FilterInfo"/FilterGroup_Numbers_Past_The_Range_BQ), which the runner does not model.
 fn cached_filter_group(group: i32, own_group1: bool) -> bool {
     group == al_builtins::filter::OR_GROUP || matches!(group, 0 | 2..=255) || group == 1 && own_group1
 }

@@ -51,7 +51,7 @@ impl Session {
 
     /// Whether a denied Read of table object `table` by codeunit `by`, whose Permissions property grants it, is in the shape
     /// corpus:"LT IA Inherent Lower Case" measures with an attribute on the stack whose letter does not cover the read: `'m'` on the writer
-    /// (`ModifyM`, Y19InherentAttrIndirect.al:59-66, op 2) or on its caller (`ModifyOnCaller`, :47-48, op 6) and `'d'` on the
+    /// (`ModifyM`, Y19InherentAttrIndirect.al:59-66, op 2) or on its caller (`ModifyOnCaller`, corpus:"LT IA With Perms"/ModifyOnCaller, op 6) and `'d'` on the
     /// writer (`DeleteD`, :68-76, op 3), each denied as `IndirectRead` (:168-177); the frames as
     /// [`Session::inherent_letter_frames`]; the sets give nothing on the table, which runs no trigger.
     pub(crate) fn indirect_read_measured(&self, access: Access, table: usize, by: usize) -> bool {

@@ -27,12 +27,12 @@ impl Session {
     /// `field(..)` entries, BC leaves the refresh for later. The Lookup runs no OnAfterGetRecord or OnAfterGetCurrRecord on the host or
     /// the part, and reading a control after it runs no trigger: the field shows the picked value, the globals the row
     /// triggers set and the part keep what they showed before (corpus writer Y26,
-    /// testpage/Y15LookupThreeFieldLink.al:314 Y26_ThreeLinkCurr_LookupRefresh `lookup log`
-    /// `lookup;h-fn R1;validate R2;h-fn R1`, `current no` `R1/`, `part current` `R1/`, every read log empty; :574
-    /// Y26_ThreeLinkCurr_RegionsSet; two entries the same: :379 Y26_TwoLinkCurr_LookupRefresh, :509 Y26_TwoLinkPlain_LookupRefresh;
+    /// corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh `lookup log`
+    /// `lookup;h-fn R1;validate R2;h-fn R1`, `current no` `R1/`, `part current` `R1/`, every read log empty; corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_RegionsSet
+    /// Y26_ThreeLinkCurr_RegionsSet; two entries the same: corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkCurr_LookupRefresh, corpus:"LT Y15 Lookup Three Link Tests"/Y26_TwoLinkPlain_LookupRefresh;
     /// al-runner issue 6519). Y26 measured one part, Y63 a second one (below); with others the Lookup is left as it was. BC computes the host's function controls within the Lookup (`h-fn`),
     /// which this runtime does not: a host with an expression control that calls anything is left as it was. The refresh
-    /// runs at the next Lookup, Next or TestPart move (:639 Y26_ThreeLinkCurr_LookupTwice, :314 `next log`, :722 Y54 `part next
+    /// runs at the next Lookup, Next or TestPart move (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupTwice, :314 `next log`, :722 Y54 `part next
     /// log`); `lookup_refresh_deferred_call` runs it where that is built and refuses the other calls.
     pub(super) fn defer_lookup_refresh(&mut self, st: &St) {
         let shape = {
@@ -136,8 +136,8 @@ impl Session {
 
     /// TestPage call `method` on page `st` (of control `target`) while a Lookup of its tree left its refresh for later
     /// (`defer_lookup_refresh`): reading a control that is a field, a variable or (on the host) an expression that calls nothing
-    /// runs no trigger (Y15LookupThreeFieldLink.al:314, every `.. log` of a read empty), and Close runs none either (`close log` empty);
-    /// any other call runs the refresh first (:639 `second lookup log`, :314 `next log`, :722 `part next log`), built for a TestPart
+    /// runs no trigger (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh, every `.. log` of a read empty), and Close runs none either (`close log` empty);
+    /// any other call runs the refresh first (corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupTwice `second lookup log`, corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh `next log`, :722 `part next log`), built for a TestPart
     /// move and a second Lookup on the measured shape below, refused otherwise.
     pub(super) fn lookup_refresh_deferred_call(
         &mut self,
@@ -219,7 +219,7 @@ impl Session {
         }
         // Measured on a host with OnAfterGetCurrRecord only, whose part declares no row trigger: there the refresh is the
         // host's OnAfterGetCurrRecord (Y15LookupThreeFieldLink.al:991 Y54_Y15Host_PartWalkAfterLookup `part next log` `agcr R1`,
-        // the page's `open log` at :213). With OnAfterGetRecord BC reads the host's rows as when the page opens (:722 `part next
+        // the page's `open log` at corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupShowsPickedResource). With OnAfterGetRecord BC reads the host's rows as when the page opens (:722 `part next
         // log`), which `run_refresh` does not.
         // A host with a second part (Y63): the first call on any part runs the refresh with every part, as the page opens
         // (`part next log`, `other next log`, `card next log`), which `run_refresh` does not: refused.
@@ -428,9 +428,9 @@ impl Session {
     /// first TestPart move ran the refresh a Lookup left (`lookup_refresh_deferred_call`); `None` when the usual rules apply.
     /// `clean`: the call succeeded and the page's code called no `CurrPage` method.
     /// - That move, and the part's later Next, First, Previous and Last, leave every control showing the values as they are now
-    ///   (Y15LookupThreeFieldLink.al:991 Y54_Y15Host_PartWalkAfterLookup `part walk log` empty, `host` `R2|R1`; :722
+    ///   (corpus:"LT Y15 Lookup Three Link Tests"/Y54_Y15Host_PartWalkAfterLookup `part walk log` empty, `host` `R2|R1`; corpus:"LT Y15 Lookup Three Link Tests"/Y54_ThreeLinkCurr_PartNextAfterLookup
     ///   Y54_ThreeLinkCurr_PartNextAfterLookup `after part next`, `part next again log` empty).
-    /// - The host's Next then moves as usual and its controls show the new row (:991 `next` `true|R2|R2|R2`, `next log`
+    /// - The host's Next then moves as usual and its controls show the new row (corpus:page:"LT Y26 3Link Plain Schedule" `next` `true|R2|R2|R2`, `next log`
     ///   `agcr R2`; :722 `after next`). It ends the rule, as does any other call but a control's Value or Visible.
     pub(super) fn lookup_refresh_used_effect(
         &mut self,

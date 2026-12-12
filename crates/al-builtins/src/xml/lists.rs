@@ -46,9 +46,9 @@ fn list_origin(r: &Option<&mut Value>) -> ListOrigin {
 
 /// The lists whose `Get` out of range the corpus pins: the call, the kind of node it was called on, the count and the indexes.
 const PINNED_GET: &[(ListCall, &str, i32, &[i32])] = &[
-    // xml/DeXmlSelectLeads.al:241 Get_WithoutBoolean_Indexes: `Root.GetChildElements('b')` of three.
+    // corpus:"LT DE XmlNodeList Get"/Get_WithoutBoolean_Indexes: `Root.GetChildElements('b')` of three.
     (ListCall::ChildElementsNamed, "XmlElement", 3, &[-1, 0, 4]),
-    // xml/DeXmlSelectLeads.al:279 Get_WithoutBoolean_EmptyList: `Root.GetChildNodes()` of an empty element.
+    // corpus:"LT DE XmlNodeList Get"/Get_WithoutBoolean_EmptyList: `Root.GetChildNodes()` of an empty element.
     (ListCall::ChildNodes, "XmlElement", 0, &[1]),
 ];
 

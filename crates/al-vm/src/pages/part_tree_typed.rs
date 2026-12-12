@@ -33,7 +33,7 @@ impl Session {
     /// it as a part in another key does (the row twice more, the row before it, the row three times, OnAfterGetCurrRecord), and
     /// then goes to the first row of its view: that row three times and OnAfterGetCurrRecord on it. Pinned for an action that
     /// leaves two rows with Rec on the second, on a part with both row triggers and without OnFindRecord or OnNextRecord
-    /// (al-runner issue 6889; pages/parts/R6889RealShape.al:1213 RunStep4, :1400 PG6889RS_Step4_ `line after action`
+    /// (al-runner issue 6889; corpus:"PG R6889 RS Probe"/RunStep4, corpus:"PG R6889 RS Probe"/PG6889RS_Step4_EmptyPartFilteredHostTypeResetsFields PG6889RS_Step4_ `line after action`
     /// `10000/O10000/L0`, `log action` `...;T.INS(20);R20;R20;R20;R10;R20;R20;R20;C20;R10;R10;R10;C10`). Pinned on the host and
     /// tree of that step (`on_pinned_tree_host`) and for an action that called neither CurrPage.Update nor CurrPage.SaveRecord
     /// (:430 NewChildCodeunit: `Lines.NewChildLine(Rec); Rec.Next();`). Another row count or place of Rec, another host, open mode

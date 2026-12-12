@@ -13,7 +13,7 @@ or more pull requests gets an item here and there, in the change that fixes it.
 6. **Assumption registry and probe rows** (registry or row 7, flag lost 5). Each entry clause has a gate line. Flag every pass. Marks survive every copy.
 7. **State that outlives its shape** (6). Clear a flag on every move, close, host change and exit. Key values by their run or session.
 7a. **A value stamped at a measured landing outlives the landing.** Keep it off the record except while the measured read runs.
-8. **Citations** (6). `file:line` in the pinned corpus, same move and kinds. An unpinned probe is an assumption entry.
+8. **Citations** (6). `file:line` in the pinned corpus, same move and kinds. An unpinned probe is an assumption entry. A citation placer or checker that accepts a member only because it is named near the span: take only a member that covers the span in some revision of the corpus file; a name near the span only chooses among those.
 9. **Caps, budgets and ratchets** (5). Never raise one. Measure a hot-path cost before and after.
 10. **Checks run on one major only, or on an old binary** (4). `--baseline-diff` on BC 27, 28 and 29 with the head binary.
 11. **The answer says more than the pin** (4). No exact value where only the sign is pinned. No composed error text.

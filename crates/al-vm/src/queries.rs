@@ -994,7 +994,7 @@ impl Session {
 
     /// The aggregated queries whose Read after a write is pinned: Read reads the groups again with the table as it is now and
     /// goes on after the last group it returned, in the query's order, as a plain query does. Pinned facts, each required:
-    /// - one dataitem with no DataItemTableFilter (queries/read-lifecycle/QueryAggregatedWriteInLoop.al:41-84,
+    /// - one dataitem with no DataItemTableFilter (corpus:query:"LT QAW Overlap", corpus:query:"LT QAW Overlap Descending", corpus:query:"LT QAW Sum By Kind",
     ///   corpus:query:"LT P160 QLiveAgg");
     /// - every column a column of a normal field of type Code or Integer (a group column), or a Count column, or a Sum over a
     ///   normal Integer or Decimal field; no filter element, ColumnFilter or ReverseSign (the same lines);
@@ -1680,7 +1680,7 @@ impl Session {
                             match &c.ty {
                                 // An Integer column averages to an Integer, truncated: 1.33 and 1.5
                                 // both give 1 (Query_Average_IntegerColumnTruncates_...). So do a BigInteger column
-                                // (queries/W7QueryAggregates.al:163 `1`, :172 -14 / 3 = `-4`; corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues) and
+                                // (corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger `1`, corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger -14 / 3 = `-4`; corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues) and
                                 // a Duration column (W7QueryAggregates.al:239 5000 / 3 = 1.666 s).
                                 RtType::Decimal => {
                                     // A Decimal column keeps 18 places less the digits before the point:
@@ -1820,7 +1820,7 @@ fn sum_fits_column(ty: &RtType, sum: Decimal) -> bool {
 ///   (QueryAggregatedWriteInLoop.al:57-72, :318-328).
 ///
 /// In the two filtered cells the filtered columns and the first free one hold every field of the table's primary key, so no
-/// two groups tie on what the re-read resumes after (the probe's key is Header No., Line No., :34).
+/// two groups tie on what the re-read resumes after (the probe's key is Header No., Line No., corpus:table:"LT QAW Line").
 fn aggregated_reread_cell(
     def: &ir::Query,
     table: &al_data::TableDef,

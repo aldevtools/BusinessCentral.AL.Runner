@@ -1,8 +1,8 @@
 //! The xRec a new line of an AutoSplitKey ListPart hands to OnInsertRecord when SetValue moves the focus to a second control
 //! and the line is inserted there: the row the line was started below, also when that row is the last row of the view
-//! (tests/al-language/pages/parts/PartSplitKeyInsertTiming.al:530 Timing_Card_Two_DescrSeq, `INS 35000 x=20000` :552; :560
-//! Timing_Card_Two_SeqDescr, :590 Timing_Card_Two_QtyDescr, :620 Timing_Card_Three; :899 Timing_CardPK_Two, `INS 50000
-//! x=40000`, :929 Timing_CardPK_Three; :1175 TableTrig_Card_DescrSeq, :1205 TableTrig_Card_SeqDescr, :1262
+//! (corpus:"PG ST Insert Timing"/Timing_Card_Two_DescrSeq, `INS 35000 x=20000` corpus:"PG ST Insert Timing"/Timing_Card_Two_DescrSeq; corpus:"PG ST Insert Timing"/Timing_Card_Two_SeqDescr
+//! Timing_Card_Two_SeqDescr, corpus:"PG ST Insert Timing"/Timing_Card_Two_QtyDescr, corpus:"PG ST Insert Timing"/Timing_Card_Three; corpus:"PG ST Insert Timing"/Timing_CardPK_Two, `INS 50000
+//! x=40000`, corpus:"PG ST Insert Timing"/Timing_CardPK_Three; corpus:"PG ST Insert Timing"/TableTrig_Card_DescrSeq, corpus:"PG ST Insert Timing"/TableTrig_Card_SeqDescr, corpus:"PG ST Insert Timing"/TableTrig_Card_Three
 //! TableTrig_Card_Three with table code). Only the measured shape takes it; every other shape keeps the earlier path (the
 //! blank xRec after the last row, `insert_draft`).
 //!

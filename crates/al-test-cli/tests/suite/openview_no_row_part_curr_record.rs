@@ -34,7 +34,7 @@ codeunit 62914 T
 
 #[test]
 fn a_part_with_on_after_get_curr_record_runs_it_once_on_the_blank_row_and_the_open_passes() {
-    // Pinned: PartLineBeforeHostKey.al:1813 QH_OpenView_NoRow_TraceHost `CP.OnAfterGetCurrRecord:/0`.
+    // Pinned: corpus:"LT DL Tests"/QH_OpenView_NoRow_TraceHost `CP.OnAfterGetCurrRecord:/0`.
     assert_eq!(outcome("trigger OnAfterGetCurrRecord() begin end;"), Outcome::Pass);
 }
 

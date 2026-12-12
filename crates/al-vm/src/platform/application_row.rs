@@ -2,12 +2,12 @@
 //! Microsoft's apps): a tier always publishes it (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps). When
 //! the dependencies hold its package, al-deps lists it as an app with no files and it gets the row of any other app.
 //!
-//! Pinned by al-language-onprem/metadata/session-system/Y48PublishedApplication.al (corpus Y48, CI BC 27.5, 28.5 and
-//! 29.0): one row (:135 PA_ApplicationRow_Columns `count` 1); Package ID and Runtime Package ID not null and different, equal to
-//! no other app's Package ID, and no AllObjWithCaption row carries it (:154 PA_ApplicationRow_PackageIds); the four version
+//! Pinned by corpus:"LT Y48 Published App" (corpus Y48, CI BC 27.5, 28.5 and
+//! 29.0): one row (corpus:"LT Y48 Published App"/PA_ApplicationRow_Columns `count` 1); Package ID and Runtime Package ID not null and different, equal to
+//! no other app's Package ID, and no AllObjWithCaption row carries it (corpus:"LT Y48 Published App"/PA_ApplicationRow_PackageIds); the four version
 //! parts are Base Application's (and System Application's); Package Type Extension, Published As Global, Tenant ID blank,
 //! Help, Url, EULA and Privacy Statement Microsoft's links, Resource Exposure Policy 7, Applicable To Dev Extension No, Source
-//! Repository Url, Source Commit ID, Build By and Build Url blank (:148-151). Brief ('Application (W1)' there) names the
+//! Repository Url, Source Commit ID, Build By and Build Url blank (corpus:"LT Y48 Published App"/PA_ApplicationRow_Columns). Brief ('Application (W1)' there) names the
 //! localization, which the runtime does not know; Description, Logo, the hashes and the blobs hold content no test pins: those
 //! columns, and every other one, stay unknown.
 

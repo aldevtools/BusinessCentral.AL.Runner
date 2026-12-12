@@ -313,7 +313,7 @@ fn raise_cover(inf: &Inflater, stream: &[u8], buffer: usize) -> Cover {
     let quiet = inf.out_before == 0;
     let one_chunk = stream.len() <= buffer;
     match (inf.member, quiet) {
-        // A plain first member at any size and layout: corpus:"GZZ GZip Trailer", corpus:"GZZ GZip Trailer Text 1MB", GZipTrailerSizes.al,
+        // A plain first member at any size and layout: corpus:"GZZ GZip Trailer", corpus:"GZZ GZip Trailer Text 1MB", corpus:"GZZ GZip Trailer Sizes",
         // a bad first block :583-607 (FF, 07, stored lengths). A first block of type 3 that is not the last (FE, 06):
         // GZipHeaderShapes.al:115-126.
         (1, _) if plain_header(member) => {

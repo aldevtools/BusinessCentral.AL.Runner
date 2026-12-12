@@ -6,7 +6,7 @@
 //!
 //! members of a RecordRef that is not open and of a KeyRef never assigned, and `RecordRef.GetTable`
 //! of a Variant that holds no record, where the corpus measures them (corpus:"LT UH Unopened RecordRef",
-//! UhUntouchedStreamsAfter.al); a RecordRef never opened whose Open raised or whose Get left it not
+//! corpus:"LT UH Streams After Import", corpus:"LT UH RecordRef After Calls"); a RecordRef never opened whose Open raised or whose Get left it not
 //! open counts as closed (`after_open_attempt`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
 //! `get_table_variant_not_record`, `keyref_unassigned_measured`.
@@ -215,7 +215,7 @@ impl Session {
     /// `Some` with "Microsoft.Dynamics.Nav.Runtime.NavKeyRef variable not initialized." (NotInitialized) for the members of a
     /// KeyRef nothing assigned that corpus:"LT UH Unopened RecordRef" measured, each with its result used: FieldCount and Active
     /// (corpus:"LT UH Unopened RecordRef"/Try `kr_fieldcount`, `kr_active`; tests corpus:"LT UH Unopened RecordRef"/KeyRef_FieldCount, corpus:"LT UH Unopened RecordRef"/KeyRef_Active), FieldIndex(1) (corpus:"LT UH Unopened RecordRef"/Try, test corpus:"LT UH Unopened RecordRef"/KeyRef_FieldIndex) and Record (corpus:"LT UH Unopened RecordRef"/Try,
-    /// test corpus:"LT UH Unopened RecordRef"/KeyRef_Record); and on a KeyRef that held a key, after `Clear`, Active with its result used (UhUntouchedStreamsAfter.al:285-299
+    /// test corpus:"LT UH Unopened RecordRef"/KeyRef_Record); and on a KeyRef that held a key, after `Clear`, Active with its result used (corpus:"LT UH RecordRef After Calls"/TryKeyRef
     /// `TryKeyRef`, test :418; FieldCount there is observed, not asserted, :419). `None` to go on.
     pub(crate) fn keyref_unassigned_measured(
         &self,
@@ -247,7 +247,7 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the receiver of a KeyRef method is the variable shape UhUntouchedStreamsAfter.al measured Active on after `Clear`: a declared
+    /// Whether the receiver of a KeyRef method is the variable shape corpus:"LT UH Streams After Import", corpus:"LT UH RecordRef After Calls" measured Active on after `Clear`: a declared
     /// local variable of a procedure of a codeunit (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`), named as such
     /// (`blob_transfer::measured_local`). A parameter, a global, an array element and a returned value are not.
     pub(crate) fn keyref_receiver_measured(&self, receiver: Option<&crate::ir::Arg>, f: &crate::Frame) -> bool {
@@ -273,7 +273,7 @@ pub(crate) fn open_attempt_on_new_ref(method: &str, lib: &LibraryValue) -> bool 
 /// ([`measured_member`], `Measured::NeverOpened`), which then keep their answer before the probe (a refusal). An `Open(0)` that
 /// raised nothing on a RecordRef never opened leaves `EmptiedRef::ZeroOpenedRecordRef`: it answers as one never opened
 /// ([`al_builtins::recordref_closed::not_open`]; Open_Zero_Members, recordref-fieldref/recordref/RfTOpen.al:584-641, Number, Name,
-/// FieldCount, KeyCount, IsEmpty, IsTemporary and Count), and [`measured_member`] runs there what UhUntouchedStreamsAfter.al
+/// FieldCount, KeyCount, IsEmpty, IsTemporary and Count), and [`measured_member`] runs there what corpus:"LT UH Streams After Import", corpus:"LT UH RecordRef After Calls"
 /// measured. An `Open` or a `Get` that leaves an emptied RecordRef not open leaves `EmptiedRef::OtherRecordRef`, which no probe
 /// measured.
 pub(crate) fn after_open_attempt(method: &str, lib: &std::cell::RefCell<LibraryValue>, r: &Result<Value, Signal>) {

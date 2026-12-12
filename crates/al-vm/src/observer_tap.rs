@@ -2,7 +2,7 @@
 //! test observed. Report only: it reads the fixture's state and changes nothing AL can see or any outcome.
 //!
 //! A test calls `Observe(name, value)` per question and `Expect(name, value)` per answer of real BC, and `Verify()` compares the
-//! two lists position by position and stops at the first wrong cell (`_fixtures/ProbeObserver.Codeunit.al` `Verify`). The tap
+//! two lists position by position and stops at the first wrong cell (`corpus:"Probe Observer", corpus:"Probe Observer State", corpus:table:"Probe Observer Entry"` `Verify`). The tap
 //! counts the `Expect` calls, and at the entry of `Verify` reads the instance's `Pairs`, `Expected` and `Ignored` variables and
 //! compares them cell by cell the way `Verify` does, past the first wrong cell. A cell is one `Expect` pair; "same position" is
 //! the fixture's own rule, so after one missing observation the later cells are wrong too.
@@ -64,7 +64,7 @@ impl CellRecord {
     }
 
     /// `key: expected X, actual Y` of the first wrong cell; with no wrong cell, the first observation beyond the expected
-    /// ones (review finding 2: `Verify` fails then too, `_fixtures/ProbeObserver.Codeunit.al` `Verify`).
+    /// ones (review finding 2: `Verify` fails then too, `corpus:"Probe Observer", corpus:"Probe Observer State", corpus:table:"Probe Observer Entry"` `Verify`).
     pub fn first_mismatch(&self) -> Option<String> {
         if let Some(m) = self.mismatched.first() {
             return Some(match &m.actual {

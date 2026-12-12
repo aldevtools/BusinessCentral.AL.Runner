@@ -1,10 +1,10 @@
 //! Tells an XmlNode variable that was never assigned apart from one that holds no node for another reason.
 //!
 //! All of them hold `LibraryValue::Empty`, and every reader that does not ask here answers them alike, as main did. The
-//! corpus measures IsXmlText, IsXmlDocument and GetParent on a never-assigned node (xml/XmlNodes.al:331-335
-//! Node_Uninitialized), IsXmlText also after a SelectSingleNode that found nothing (xml/XmlXPathNamespaces.al:690
+//! corpus measures IsXmlText, IsXmlDocument and GetParent on a never-assigned node (corpus:"LT XmT Nodes"/Node_Uninitialized
+//! Node_Uninitialized), IsXmlText also after a SelectSingleNode that found nothing (corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned
 //! SelectSingleNode_Missing_Into_Unassigned), and on a cleared node only IsXmlElement and AsXmlElement
-//! (xml/xml/UlClearXmlRef.al:120-138 ClearXmlNode_SecondVariable). So `Clear` and `ClearAll` ([`mark_cleared`]) and a
+//! (corpus:"LT UL Clear Xml Ref"/ClearXmlNode_SecondVariable). So `Clear` and `ClearAll` ([`mark_cleared`]) and a
 //! SelectSingleNode that found nothing ([`mark_not_found`]) mark the cell they leave, and those three members answer
 //! only for the state their pin measured ([`never_assigned`], [`not_found`]). The mark is keyed by the cell: a copy that
 //! shares the cell keeps it, a new value clears it, the login image carries it to the new cell ([`emptied_of`],
@@ -18,7 +18,7 @@ use std::cell::Cell;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Emptied {
     Cleared,
-    /// `measured`: the call was XmlDocument.SelectSingleNode(path, N), the shape xml/XmlXPathNamespaces.al:689 measures.
+    /// `measured`: the call was XmlDocument.SelectSingleNode(path, N), the shape corpus:"LT XmT XPath Namespaces"/SelectSingleNode_Missing_Into_Unassigned measures.
     NotFound {
         measured: bool,
     },

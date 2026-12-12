@@ -182,7 +182,7 @@ fn the_data_caption_expression_at_a_handled_page_run() {
 
 // Neighbors of the measured open (review of al-runner PR 8009). The probe hands a record with one SetRange on a Code field, no
 // field argument, ascending on the primary key (DataCaptionExprWorksheet.al:349, :357-359); its OnInit and OnOpenPage write no
-// filter, row or page variable (:369 `OnOpenPage(item=)`), and set CurrPage.Editable at most once, in OnOpenPage (:162-167).
+// filter, row or page variable (:369 `OnOpenPage(item=)`), and set CurrPage.Editable at most once, in (corpus:page:"DCW Worksheet DI"/OnOpenPage).
 const NEIGHBORS: &str = r#"
 table 69960 "DX Row" { fields { field(1; "Item No."; Code[20]) { } field(2; "Vendor No."; Code[20]) { } } keys { key(PK; "Item No.", "Vendor No.") { } } }
 codeunit 69961 "DX Log"

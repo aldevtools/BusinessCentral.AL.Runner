@@ -257,6 +257,12 @@ it on only while the measured read runs and its landing facts still hold, and ta
   is not a record assignment; a stored record is not a temporary one) (al-runner PR 7981).
 - A citation to a probe that is not in the pinned corpus yet is an assumption entry that cites the open
   probe PR, not a plain citation. "Probe queued" is true only when the spec is written down.
+- A citation placer or checker accepts a member only because it is named near the span. A name within two lines can
+  belong to the next span: `Plain_TwoRows (:394), Styles_ArialParagraphStyle (:440)` gave `:394` the second name
+  (`crates/al-vm/src/report_render/shape.rs:16-18` and `crates/al-vm/src/baseline.rs:519`, PR 10381;
+  `crates/al-sema/src/lower/with_events.rs:167`, PR 10364). Accept a member only when it covers the span in some revision
+  of the corpus file and exists at the pin. A name next to the span only chooses among those members: `Name :N` binds the
+  name to the span after it, and `:N _Suffix` resolves to exactly one member. The placer and its checker share one rule.
 
 ## 9. Caps, budgets and ratchets (5 of 34)
 

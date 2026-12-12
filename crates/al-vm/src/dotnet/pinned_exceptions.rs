@@ -103,9 +103,9 @@ pub(super) fn signal(
         );
     }
     // Encoding.GetEncoding: the sidecar registers the code-page provider, as BC's server answers code pages
-    // (corpus tests/al-language-onprem-dotnet/dotnet/dotnet/RaEncodingCodePages.al:115, :131, :152, :244).
-    // Pinned failures: a code page out of range (ArgumentOutOfRange, :168 and :244, 99999) and an unknown
-    // name (Argument, :168). A code page in range that .NET has no data for (NotSupported) is not pinned.
+    // (corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_WindowsCodePage1252, corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_DosCodePages850And437, corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_Latin1_28591, corpus:"LT RA Encoding Code Pages"/RA_DotNetEncodingCodeunit_StreamRoundTrip).
+    // Pinned failures: a code page out of range (ArgumentOutOfRange, corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_UnknownCodePage and corpus:"LT RA Encoding Code Pages"/RA_DotNetEncodingCodeunit_StreamRoundTrip, 99999) and an unknown
+    // name (Argument, corpus:"LT RA Encoding Code Pages"/RA_GetEncoding_UnknownCodePage). A code page in range that .NET has no data for (NotSupported) is not pinned.
     if clr_type.eq_ignore_ascii_case("System.Text.Encoding") && member.eq_ignore_ascii_case("GetEncoding") {
         let code = match (e.clr_type.as_str(), values.first()) {
             ("System.ArgumentOutOfRangeException", Some(Value::Integer(_))) => Some("DotNetInvoke:ArgumentOutOfRange"),

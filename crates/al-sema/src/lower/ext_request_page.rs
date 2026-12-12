@@ -7,9 +7,9 @@
 //!
 //! A field of such an extension bound to its own variable reaches the run (corpus:"LT WD Report Ext Request Page"/WD_ReportExt_RequestPageFieldsReachTheRun
 //! WD_ReportExt_RequestPageFieldsReachTheRun, al-runner issue 6302), as does one bound to a field of a data item or of its own
-//! record variable (corpus:"W3 RpExt Probe"/BindSeed, corpus:"W3 RpExt Probe"/BindControls, corpus:"W3 RpExt Probe"/Bind_ExtControlOnBaseVariable_SetAlone_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtOnlyHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlThenBaseControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindExtThenBaseHandler, corpus:"W3 RpExt Probe"/Bind_BaseControlThenExtControl_SameVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindBaseThenExtHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnDataItemField_ReachesTheRun, corpus:"W3 RpExt Probe"/BindRowFieldHandler, corpus:"W3 RpExt Probe"/Bind_ExtControlOnOwnVariable_ReachesTheRun, corpus:"W3 RpExt Probe"/BindOwnHandler, corpus:"W3 RpExt Probe"/Bind_RunRequestPage_ParametersText_AllBindings, corpus:"W3 RpExt Probe"/BindAllHandler, corpus:"LT OR RpExt Own Record"/Run_OwnRecordControls_ReachOnBeforePreDataItemAndPreReport). A field bound to a variable of the report reads
+//! record variable (reports/extensions/W3RpExtRequestPage.al:325-490, :1250). A field bound to a variable of the report reads
 //! apart from the report's own control (corpus:"W3 RpExt Probe"/Seed `after ext after=6: main=[5]`) and SaveValues keeps the
-//! extension's variables (reports/AqTests.al:479 SavedExt_2_NextRunShows): neither is built, so both stay refused, as does a
+//! extension's variables (corpus:"LT AQ Saved Ext Tests"/SavedExt_2_NextRunShows): neither is built, so both stay refused, as does a
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
 //! corpus:"LT Y60 OP Ext SaveAsXml"); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!

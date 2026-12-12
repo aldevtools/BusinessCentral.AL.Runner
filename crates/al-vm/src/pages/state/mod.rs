@@ -452,10 +452,10 @@ pub struct PageState {
     /// A `Next()` of the page is filling its row.
     pub moving_next: bool,
     /// A fill after the open (a part refilled after its host moved) runs the CaptionClass expressions with its first row
-    /// only, as the open does (record/captions/QdCaptionClassAreas.al:1022-1066 QO_Doc_OpenEdit_HostSteps).
+    /// only, as the open does (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenEdit_HostSteps).
     pub field_captions_fill_first: bool,
     /// The refill comes from a SetValue of the host's link field: when it finds no row it runs nothing
-    /// (QdCaptionClassAreas.al:1068-1100 QO_Doc_OpenNew `no_setvalue`).
+    /// (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenNew `no_setvalue`).
     pub field_captions_link_refill: bool,
     /// A FactBox part of a Provider chain at the refill after its host was inserted by the first call on a part (`stages.rs`).
     pub chain_refill: ChainRefill,
@@ -639,21 +639,21 @@ pub struct PageState {
     /// (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
     pub trigger_errors: Vec<(usize, String)>,
     /// A RunObject action saved the row's edit before its target ran (pages/actions/
-    /// Y45SaveBeforeAction.al:431 List_SetName_RunObjectCodeunit): a list reads its rows again after the codeunit.
+    /// corpus:"LT Y45 Save Before Action"/List_SetName_RunObjectCodeunit): a list reads its rows again after the codeunit.
     pub saved_before_run_object: bool,
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
-    /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
+    /// stored (corpus:"LT Y45 Save Before Action"/Card_SetSameName_Action).
     pub set_value_held: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
     /// A new line of this part was inserted before a host action: the part's refresh after the action stays on it
-    /// (pages/actions/Y45SaveBeforeAction.al:1748 Doc_Existing_NewLine_Action `...;C H1;lC 30000`).
+    /// (corpus:"LT Y45 Save Before Action"/Doc_Existing_NewLine_Action `...;C H1;lC 30000`).
     pub inserted_before_host_action: bool,
     /// The call depth (`Session::frames`) at which the client's save of this page's row last failed, cleared before each step
     /// the client saves for: tells the save before a step from a save the step's own code made.
     pub save_failure_depth: Option<usize>,
-    /// The client's save of this page's row before a step failed (pages/actions/Y45SaveBeforeAction.al:1808
+    /// The client's save of this page's row before a step failed (corpus:"LT Y45 Save Before Action"/Card_ModifyError_Action_PageState
     /// Card_ModifyError_Action_PageState): the page keeps the edit and one validation error; see `pages/dirty_step.rs`.
     pub save_failed: bool,
     /// The started line's insert was refused and the client moved on without raising
@@ -714,10 +714,10 @@ pub struct PageState {
     /// edited (`pages/dirty_step.rs`, al-runner issue 6669).
     pub rec_before_var_validate: Option<Vec<Value>>,
     /// An OnDrillDown turned MarkedOnly on for Rec without `CurrPage.Update`: the client still shows the rows of the view
-    /// without MarkedOnly (testpage/ScDrillDownMarkedOnly.al, DrilldownWithoutUpdateListAndGoTo).
+    /// without MarkedOnly (corpus:"LT SC Marked DrillDown Tests", DrilldownWithoutUpdateListAndGoTo).
     pub marked_only_unshown: bool,
     /// The same OnDrillDown on a list WITH OnAfterGetRecord or OnAfterGetCurrRecord: what the page shows then is not pinned
-    /// (corpus testpage/ScDrillDownMarkedOnly.al:408 covers only a page without them); every TestPage call
+    /// (corpus:"LT SC Marked DrillDown Tests"/OnAfterGetCurrRecordOnlyListAndGoTo covers only a page without them); every TestPage call
     /// but Close is refused until Close.
     pub marked_only_unpinned: bool,
     /// TestField.Lookup writes the text its OnLookup returned through the control's SetValue (`defer_lookup_refresh`).
@@ -862,7 +862,7 @@ pub struct PageState {
     /// on the target row they read again even when the host stayed on it.
     pub walk_synced_parts: bool,
     /// xRec of a part that shows no row as it landed on its blank line: OnNewRecord sees it again on the part's Last() and New()
-    /// (pages/parts/QjPartPropagation.al:1346 QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
+    /// (corpus:"LT QJ Part Propagation Tests"/QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
     /// for the host row before).
     pub empty_part_xrec: Option<Vec<Value>>,
     /// The part stands on the blank line its Last() ran on a view without rows: a part without DelayedInsert and AutoSplitKey
@@ -910,9 +910,9 @@ pub struct PageState {
     /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
     pub link_validate_failed: bool,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
-    /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
-    /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,
-    /// :203). Any TestPage call but First and a field read clears it.
+    /// it: First stays on that row and reads nothing (corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_PlainCurr `after_first` empty).
+    /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow,
+    /// corpus:"LT AI List Update Order"/Same_NavCurr_OnOpenRow). Any TestPage call but First and a field read clears it.
     pub settled_first_row: bool,
     /// The caption was assigned while the page was not open: it stays for every later run of the variable.
     pub caption_assigned_closed: bool,
@@ -1069,7 +1069,7 @@ pub struct PageState {
     /// The record `Page.SetRecord` handed a page variable, shown when the page runs.
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
-    /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
+    /// (corpus:"LT STV Tests":P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
