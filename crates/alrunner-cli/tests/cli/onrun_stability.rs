@@ -49,6 +49,9 @@ codeunit 50983 "R537 No OnRun Tests"
 }
 "#;
 
+/// How the skipped codeunit 50981 would appear in a report: its test-codeunit name and its object name.
+const SKIPPED_NAMES: [&str; 2] = ["Codeunit50981", "R537 OnRun Tests"];
+
 fn onrun_app(root: &Path) -> PathBuf {
     one_file_app(
         root,
@@ -85,6 +88,8 @@ fn a_test_codeunit_whose_on_run_raises_is_skipped_like_the_test_runner_app_on_ev
             "--no-download",
             "--bc-version",
             version,
+            "--seed",
+            "50981",
             "--output-json",
             "--junit",
             junit.to_str().unwrap(),
@@ -96,12 +101,19 @@ fn a_test_codeunit_whose_on_run_raises_is_skipped_like_the_test_runner_app_on_ev
             ["Codeunit50982.QuietPasses", "Codeunit50983.PlainPasses"],
             "{version}: {v}"
         );
-        // Exactly the Test Runner app's shape: nothing in the outputs names the skipped codeunit.
+        // Exactly the Test Runner app's shape: nothing in the outputs names the skipped codeunit. The bare id "50981" is
+        // not searched: the outputs also hold a random seed whose digits can contain it (issue 10752).
         let all = format!("{}{v}", text(&o));
-        assert!(!all.contains("50981") && !all.contains("boom 537"), "{version}: {all}");
+        assert!(
+            !all.contains(SKIPPED_NAMES[0]) && !all.contains(SKIPPED_NAMES[1]) && !all.contains("boom 537"),
+            "{version}: {all}"
+        );
         let x = std::fs::read_to_string(&junit).unwrap();
         assert!(
-            !x.contains("name=\"OnRun\"") && !x.contains("50981") && !x.contains("boom 537"),
+            !x.contains("name=\"OnRun\"")
+                && !x.contains(SKIPPED_NAMES[0])
+                && !x.contains(SKIPPED_NAMES[1])
+                && !x.contains("boom 537"),
             "{version}: {x}"
         );
         // The pass after a declared OnRun rests on the unprobed shape.
