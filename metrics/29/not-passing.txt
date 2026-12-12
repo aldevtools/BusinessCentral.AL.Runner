@@ -2211,8 +2211,6 @@
 93327 Y64_XappReportExtensions_RequestPageOk
 93347 Y65_CueVisible_ComplexGroupExpressions
 93502 Y66_CopyArray_FnResultAsTarget
-93502 Y66_CopyArray_FnResult_SourceKinds
-93502 Y66_CopyArray_ReporterShape
 93503 Y66_XmlPortVar_PropertiesBeforeRun
 93544 Export_ExtensionLayouts_OwnReport
 93631 Validate_Into_G_B

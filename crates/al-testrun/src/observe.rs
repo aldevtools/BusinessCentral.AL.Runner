@@ -583,6 +583,10 @@ impl Walk<'_> {
                 self.expr(a)?;
                 self.expr(b)
             }
+            Expr::IndexOf(a, idx) => {
+                self.expr(a)?;
+                idx.iter().try_for_each(|x| self.expr(x))
+            }
             Expr::Unary(_, a) => self.expr(a),
             Expr::In(a, set) => {
                 self.expr(a)?;

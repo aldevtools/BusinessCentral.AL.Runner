@@ -1086,6 +1086,17 @@ impl Lowerer<'_> {
             IndexExpr if matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::DotNet(_))) => {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
+            // `GetValues()[i]`: an element of the array a procedure returns. A call result is not a place, so the
+            // array is evaluated and the element read off it. One index only: a multi-dimensional result is not lowered.
+            IndexExpr
+                if kids.len() == 2
+                    && kids.first().is_some_and(|k| k.kind() == CallExpr)
+                    && matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::Array(..))) =>
+            {
+                let base = self.expr(&kids[0])?;
+                let idx = kids[1..].iter().map(|k| self.expr(k)).collect::<L<Vec<_>>>()?;
+                Ok(ir::Expr::IndexOf(Box::new(base), idx))
+            }
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;

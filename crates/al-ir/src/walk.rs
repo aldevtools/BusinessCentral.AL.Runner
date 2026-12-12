@@ -593,6 +593,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,

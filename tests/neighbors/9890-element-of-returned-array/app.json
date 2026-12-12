@@ -1,0 +1,12 @@
+{
+  "id": "4e2d9b71-3c8a-4f5e-9d16-2a7b0c5e8f31",
+  "name": "Neighbors element read of a returned array",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    { "from": 50300, "to": 50320 }
+  ],
+  "dependencies": []
+}
