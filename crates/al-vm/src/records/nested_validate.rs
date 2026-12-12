@@ -36,7 +36,7 @@ pub(crate) const XREC_OF_RUNNING_CALL: &str = "xRec in a table procedure called 
 
 /// How many Validates of one record record/validate/XRecNestedValidateShapes.al ran in one another (the two-level cells
 /// `Validate_TwoLevel*_OneXRec`, :1292-1387: "Item No." nests Mode, which nests Grade); the nested one is the third at most.
-const NESTED_VALIDATES_MEASURED: usize = 3;
+pub(super) const NESTED_VALIDATES_MEASURED: usize = 3;
 
 /// The before-image a Validate hands its triggers as xRec: the field values, and the `RecordState::unpinned_buffer` reason
 /// the xRec gets (the procedure xRec's mark when `records.rs` `unmeasured_xrec_mark` holds for it, `validate_before_image`).
@@ -108,6 +108,8 @@ pub(crate) struct ValidateRun {
     pub(crate) depth: usize,
     /// The xRec it hands its trigger and events.
     pub(crate) xrec: Rec,
+    /// The record it validates (`xrec_view_to_rec.rs`).
+    pub(crate) rec: std::rc::Weak<std::cell::RefCell<RecordState>>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
     /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
@@ -258,6 +260,7 @@ impl Session {
             with_value,
             depth: self.call_stack.len(),
             xrec: xrec.clone(),
+            rec: Rc::downgrade(rec),
             entered: rec.borrow().fields.to_vec(),
             touches: Vec::new(),
             kept_by_before_event: false,
@@ -637,9 +640,10 @@ impl Session {
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
     /// nest by corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst, corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec, corpus:"XRS Tests"/Subscriber_VarRec_NestedThroughRecDotProcedure (assign before the nest corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, assign in it corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst,
-    /// filter in it corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec); every measured nest runs through assumption `xrec-one-across-nested-validate`, each fact of its
-    /// entry by equality. `None`, the caller's own copy of the outer before-image (`validate_before_image`), for every other
-    /// nest.
+    /// filter in it corpus:"XRS Tests"/Subscriber_VarRec_NestedProcedureFiltersXRec) and across the other nests corpus:"XNV Tests" measured
+    /// (corpus:"XNV Tests"/Validate_OneProcOuterAssigns_OneXRec, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec,
+    /// corpus:"XNV Tests"/Validate_FromMessageHandler_OneXRec), each fact of `nest_shape_measured` by equality. `None`, the
+    /// caller's own copy of the outer before-image (`validate_before_image`), for every other nest: no cell measures them.
     pub(crate) fn nested_validate_xrec(
         &self,
         handle: usize,
@@ -653,14 +657,29 @@ impl Session {
         }
         let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
         let (first, innermost) = (runs.first()?, runs.last()?);
-        let table = rec.borrow().table as usize;
         let (o, i) = (innermost.depth, self.call_stack.len());
         if o >= i || i != self.frames.len() {
             return None;
         }
         let measured = runs.len() < NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, &first.xrec))
-            && first.site == from_al
+            && self.nest_shape_measured(rec, &runs)
+            && super::XrecView::of(&first.xrec.borrow()).untouched();
+        measured.then(|| first.xrec.clone())
+    }
+
+    /// Whether the Validates `runs` of one record `rec` (the innermost one's trigger in frame `o`, the code running now in
+    /// frame `i - 1`) are the nest record/validate/XRecNestedValidateShapes.al measured, corpus:"XNV Tests": every
+    /// fact by equality, the record untouched. The one place that says what the measured nest is; `nested_validate_xrec` and
+    /// `xrec_view_to_rec` both read it.
+    pub(super) fn nest_shape_measured(&self, rec: &Rec, runs: &[&ValidateRun]) -> bool {
+        let (Some(first), Some(innermost)) = (runs.first(), runs.last()) else {
+            return false;
+        };
+        let from_al = Some(ValidateSite::AlRecordValidate);
+        let table = rec.borrow().table as usize;
+        let (o, i) = (innermost.depth, self.call_stack.len());
+        first.site == from_al
             && first.with_value
             && self.outer_callers_measured(first.depth)
             && self.field_on_validate_at(table, o)
@@ -668,10 +687,8 @@ impl Session {
             && self.own_procedures_between(table, o, i)
             && ((o + 1)..i).all(|d| self.routine_at(d).1.attributes.is_empty())
             && Self::buffer_of_own_insert(&rec.borrow())
-            && self.buffer_version_measured(&rec.borrow(), first.depth, &runs)
+            && self.buffer_version_measured(&rec.borrow(), first.depth, runs)
             && super::XrecView::of(&rec.borrow()).untouched()
-            && super::XrecView::of(&first.xrec.borrow()).untouched();
-        (measured && assumptions::hit(Assumption::XrecOneAcrossNestedValidate)).then(|| first.xrec.clone())
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
@@ -685,7 +702,7 @@ impl Session {
     /// the `:=` either (`HeldVersion::failed_insert_before_copy`; :1876 has none). In both, the buffer holds when the
     /// nested Validate starts the version source it held when the outermost one started (`ValidateRun::version_at_start`),
     /// and no running Validate of the nest saw another record's fields written into the record (`ValidateRun::whole_write`).
-    fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
+    pub(super) fn buffer_version_measured(&self, r: &RecordState, o: usize, runs: &[&ValidateRun]) -> bool {
         let Some(h) = r.version_entry.0.as_ref() else {
             return false;
         };
@@ -727,11 +744,11 @@ impl Session {
     }
 
     /// Whether the trigger of the outermost Validate of a nest, in frame `o`, is called as record/validate/
-    /// XRecNestedValidateShapes.al measured (assumption `xrec-one-across-nested-validate`): from the `[Test]` procedure of a test
+    /// XRecNestedValidateShapes.al measured (corpus:"XNV Tests"): from the `[Test]` procedure of a test
     /// codeunit (also one naming handlers, no other attribute), directly or through one procedure of that codeunit with no
     /// attribute (corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst, corpus:"XRS Tests"/ValidateItemAndObserve), `[TryFunction]` (under no other try scope; its result
     /// used, or as a statement, which the runner does not tell apart) or `[MessageHandler]`; no event or trigger frame between.
-    fn outer_callers_measured(&self, o: usize) -> bool {
+    pub(super) fn outer_callers_measured(&self, o: usize) -> bool {
         let base = self.test_frame_base();
         if !(base + 1..=base + 2).contains(&o) {
             return false;
