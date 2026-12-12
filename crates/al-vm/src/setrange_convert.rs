@@ -919,7 +919,12 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
 /// Every other value refuses; a Label is served only where it holds a Guid text.
 fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
-    let raise = || Cell::Raise(ENTRY_1977, al_builtins::native::invalid_guid_format::<()>().unwrap_err());
+    let raise = || {
+        Cell::Raise(
+            ENTRY_1977,
+            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
+        )
+    };
     if at.filter == Filter::Or {
         return match at.guid_pair {
             GuidPair::No => Cell::Refused(ENTRY_1977),
@@ -969,9 +974,8 @@ enum PairValue {
 fn guid_pair(values: &[Value]) -> GuidPair {
     let [a, b] = values else { return GuidPair::No };
     match (pair_guid_value(a), pair_guid_value(b)) {
-        (Some(PairValue::Xy), Some(PairValue::Xy | PairValue::Plain)) | (Some(PairValue::Plain), Some(PairValue::Xy)) => {
-            GuidPair::Xy
-        }
+        (Some(PairValue::Xy), Some(PairValue::Xy | PairValue::Plain))
+        | (Some(PairValue::Plain), Some(PairValue::Xy)) => GuidPair::Xy,
         (Some(PairValue::Plain | PairValue::Varied), Some(PairValue::Plain | PairValue::Varied)) => GuidPair::Accepted,
         _ => GuidPair::No,
     }

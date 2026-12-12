@@ -822,22 +822,34 @@ fn a_padded_text_into_a_guid_field_runs_through_the_entry_of_corpus_pr_1985() {
 fn the_shapes_of_the_shape_cells_of_corpus_pr_1985_run_through_the_entry() {
     const PAIR: &str = "{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
     for (routine, want) in [
-        ("GuidRecFilterPaddedLabel", Some("<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}")),
+        (
+            "GuidRecFilterPaddedLabel",
+            Some("<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ),
         ("GuidRecFilterPairPadded", Some(PAIR)),
         ("GuidRecFilterPairLowerNoBraces", Some(PAIR)),
         ("GuidRecFilterPairXyVariable", None),
         ("GuidRecFilterFourLetters", None),
-        ("GuidFieldRefFilterHex32Lower", Some("{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}")),
+        (
+            "GuidFieldRefFilterHex32Lower",
+            Some("{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ),
     ] {
         clear_hits();
         match want {
             Some(want) => assert_eq!(filter(routine), want, "{routine}"),
             None => {
                 let error = run_in(SRC, "T", routine).expect_err(routine);
-                assert!(format!("{error:?}").contains("Invalid format of GUID string"), "{routine}: {error:?}");
+                assert!(
+                    format!("{error:?}").contains("Invalid format of GUID string"),
+                    "{routine}: {error:?}"
+                );
             }
         }
-        assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter), "{routine}");
+        assert!(
+            take_hits().contains(&Assumption::SetRangeGuidTextSetFilter),
+            "{routine}"
+        );
     }
 }
 
