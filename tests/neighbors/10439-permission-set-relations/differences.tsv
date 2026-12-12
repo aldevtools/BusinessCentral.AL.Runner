@@ -1,0 +1,20 @@
+# key	entry
+# Measured by corpus PR 2029 (LT PS Perm Set Relations, LT PS Tenant Relations); main refused the member.
+NB39 Relations::DepthFirst_SiblingsByRoleId	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::DepthZero_OwnRelationsOnly	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NegativeDepth_Empty	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::RoleWithoutCase	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::TenantScope_ChainAndCycle	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::TenantScope_NoRowsForMetadataSet	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::UnknownRole_Empty	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::UnknownScope_Errors	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NullAppForMetadataSet_Ignored27And28	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::NullAppForMetadataSet_None29	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Relations::Status_Refused	REFUSED DotNet Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper.GetPermissionSetRelations: Status
+NB39 Other App Extensions::NoExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::OneExtension	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TwoExtensions	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::IncludeNamedTwice	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TwoExtensionsOneInclude	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::ExcludedStays	ASSUMED permission-set-relations (corpus PR 2029)
+NB39 Other App Extensions::TenantSetIncludesExtendedSet	ASSUMED permission-set-relations (corpus PR 2029)

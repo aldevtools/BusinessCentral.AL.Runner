@@ -49,6 +49,10 @@ pub const GRAPH_QUERY: &str = "Microsoft.Dynamics.Nav.AzureADGraphClient.GraphQu
 pub const USER_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo";
 pub const TENANT_INFO: &str = "Microsoft.Dynamics.Nav.LicensingService.Model.TenantInfo";
 pub const USER_ACCOUNT_HELPER: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavUserAccountHelper";
+/// The array `NavUserAccountHelper.GetPermissionSetRelations` answers and one of its items (System Application
+/// `dotnet.al`, assembly `Microsoft.Dynamics.Nav.NavUserAccount`; al-vm `dotnet/permission_set_relations.rs`).
+pub const PERMISSION_SET_RELATION_ARRAY: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation[]";
+pub const PERMISSION_SET_RELATION: &str = "Microsoft.Dynamics.Nav.NavUserAccount.NavPermissionSetRelation";
 /// `System.Environment`: only `GetEnvironmentVariable` is served, and it answers "not set" for every variable (owner
 /// decision 2026-10-30, issue 6222). Its result is a null string, so it is typed as a value known at run time (`Object`).
 pub const ENVIRONMENT: &str = "System.Environment";
@@ -245,6 +249,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     ),
     (USER_ACCOUNT_HELPER, "GetEffectivePermissionForObject", Ret::Text),
     (USER_ACCOUNT_HELPER, "IsPermissionSetAssigned", Ret::Boolean),
+    (USER_ACCOUNT_HELPER, "GetPermissionSetRelations", Ret::Object),
+    (PERMISSION_SET_RELATION_ARRAY, "Length", Ret::Integer),
+    (PERMISSION_SET_RELATION_ARRAY, "GetValue", Ret::Object),
+    (PERMISSION_SET_RELATION, "RoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "AppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "Scope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelatedRoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "RelatedAppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "RelatedScope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelationType", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Indent", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Status", Ret::Integer),
+    (PERMISSION_SET_RELATION, "ExcludedByParent", Ret::Boolean),
+    (PERMISSION_SET_RELATION, "PartiallyIncluded", Ret::Boolean),
     (AKV_PROVIDER, "AzureKeyVaultAppSecretProvider", Ret::Object),
     (
         AKV_PROVIDER,

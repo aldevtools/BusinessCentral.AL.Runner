@@ -1,0 +1,23 @@
+{
+  "id": "7c2e9a41-0b3d-4f6e-8a12-104390000001",
+  "name": "Neighbors 10439 Permission set relations",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 54390,
+      "to": 54419
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "104390a0-0000-4000-8000-0000000000c1",
+      "name": "NB39 Sets App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

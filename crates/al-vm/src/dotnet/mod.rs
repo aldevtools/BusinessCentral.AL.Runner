@@ -29,6 +29,7 @@ use pure::CONSTRUCT;
 mod business_chart_data;
 mod image_handler;
 mod key_vault;
+mod permission_set_relations;
 mod query_metadata;
 pub mod registry;
 mod rendered;

@@ -1007,6 +1007,7 @@ pub fn types() -> Vec<RegistryType> {
     all.extend(super::image_handler::types());
     all.extend(super::system_environment::types());
     all.extend(super::generic_dictionary::types());
+    all.extend(super::permission_set_relations::types());
     all.extend(own_types());
     all.push(camera_provider());
     all
@@ -1300,6 +1301,7 @@ fn user_account_helper() -> RegistryType {
                 Pin::Corpus("session-system/TestSessionCompanyInfoExperienceClose.al:62-90".into()),
                 effective_permission,
             ),
+            super::permission_set_relations::helper_member(),
         ],
     }
 }

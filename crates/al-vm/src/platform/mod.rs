@@ -43,7 +43,7 @@ pub(crate) mod objects;
 mod page_action_promoted;
 mod page_temporary;
 mod pages;
-mod permission_set_rel;
+pub(crate) mod permission_set_rel;
 mod permissions;
 pub(crate) mod profile_settings;
 pub(crate) mod profiles;
