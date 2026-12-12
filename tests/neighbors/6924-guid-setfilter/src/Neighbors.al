@@ -1291,7 +1291,7 @@ codeunit 69241 "N6924 Tests"
         R.SetFilter("Agent UID", '%1|%2', X, Y);
     end;
 
-    // Corpus PR 1985 Rec_P4_LblB11_LblB11 measures a padded Label in a pair; lowering gives that call no written id, so it stays refused.
+    // A Label padded at its start only, next to a Guid: Rec_P4_GuidVar_LblB11 pads both ends, so this stays refused.
     [Test]
     procedure RecSetFilter_Or_PaddedLabelAndGuid()
     var
@@ -1302,5 +1302,162 @@ codeunit 69241 "N6924 Tests"
         Seed(R);
         Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
         R.SetFilter("Agent UID", '%1|%2', GV, L);
+    end;
+
+    // Corpus PR 1985 Rec_P4_LblB11_LblB11: two padded Labels in a pair are read as the Guids.
+    [Test]
+    procedure RecSetFilter_Or_TwoPaddedLabels()
+    var
+        R: Record "N6924 Row";
+        L1: Label ' {00000000-0000-0000-0000-000000000000} ', Locked = true;
+        L2: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', L1, L2);
+    end;
+
+    // Corpus PR 1985 Rec_P4_LblB22_LblB22.
+    [Test]
+    procedure RecSetFilter_Or_TwoPaddedLabelsB22()
+    var
+        R: Record "N6924 Row";
+        L1: Label '  {00000000-0000-0000-0000-000000000000}  ', Locked = true;
+        L2: Label '  {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}  ', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', L1, L2);
+    end;
+
+    // Corpus PR 1985 Rec_P4_GuidVar_LblB11.
+    [Test]
+    procedure RecSetFilter_Or_GuidAndPaddedLabel()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        GV: Guid;
+    begin
+        Seed(R);
+        Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter("Agent UID", '%1|%2', GV, L);
+    end;
+
+    // Corpus PR 1985 Rec_P4_LblB11_GuidVar.
+    [Test]
+    procedure RecSetFilter_Or_PaddedLabelAndGuidBoth()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {00000000-0000-0000-0000-000000000000} ', Locked = true;
+        GV: Guid;
+    begin
+        Seed(R);
+        Evaluate(GV, '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}');
+        R.SetFilter("Agent UID", '%1|%2', L, GV);
+    end;
+
+    // Corpus PR 1985 Rec_P4_Txt_LblB11.
+    [Test]
+    procedure RecSetFilter_Or_TextAndPaddedLabel()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        X: Text;
+    begin
+        Seed(R);
+        X := '{00000000-0000-0000-0000-000000000000}';
+        R.SetFilter("Agent UID", '%1|%2', X, L);
+    end;
+
+    // Corpus PR 1985 Fr_P4_LblB11_LblB11.
+    [Test]
+    procedure FrSetFilter_Or_TwoPaddedLabels()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L1: Label ' {00000000-0000-0000-0000-000000000000} ', Locked = true;
+        L2: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', L1, L2);
+    end;
+
+    // Corpus PR 1985 Fr_P4_Txt_LblB11.
+    [Test]
+    procedure FrSetFilter_Or_TextAndPaddedLabel()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        X: Text;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := '{00000000-0000-0000-0000-000000000000}';
+        F.SetFilter('%1|%2', X, L);
+    end;
+
+    // Refused, not measured: a Label pair with one unpadded Label, the Label XY in a pair, a Label then a Text, and a Label pair in another filter text.
+
+    // Two unpadded Labels.
+    [Test]
+    procedure RecSetFilter_Or_UnpaddedLabels()
+    var
+        R: Record "N6924 Row";
+        L1: Label '{00000000-0000-0000-0000-000000000000}', Locked = true;
+        L2: Label '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', L1, L2);
+    end;
+
+    // The Label XY next to a padded Label.
+    [Test]
+    procedure RecSetFilter_Or_LabelXyAndPaddedLabel()
+    var
+        R: Record "N6924 Row";
+        L1: Label 'XY', Locked = true;
+        L2: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1|%2', L1, L2);
+    end;
+
+    // A Label then a Text.
+    [Test]
+    procedure RecSetFilter_Or_PaddedLabelAndText()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+        X: Text;
+    begin
+        Seed(R);
+        X := '{00000000-0000-0000-0000-000000000000}';
+        R.SetFilter("Agent UID", '%1|%2', L, X);
+    end;
+
+    // Two padded Labels in a range filter.
+    [Test]
+    procedure RecSetFilter_Range_TwoPaddedLabels()
+    var
+        R: Record "N6924 Row";
+        L1: Label ' {00000000-0000-0000-0000-000000000000} ', Locked = true;
+        L2: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1..%2', L1, L2);
+    end;
+
+    // The Label XY next to a padded Label, FieldRef.
+    [Test]
+    procedure FrSetFilter_Or_LabelXyAndPaddedLabel()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L1: Label 'XY', Locked = true;
+        L2: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1|%2', L1, L2);
     end;
 }

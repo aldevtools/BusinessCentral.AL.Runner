@@ -39,7 +39,7 @@ pub(crate) enum Written {
     FieldRefValue,
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
-    /// One value, a Label (`FieldRef.SetFilter` and `Record.SetFilter` only).
+    /// One value, a Label, or a pair `label_pair` names (`FieldRef.SetFilter` and `Record.SetFilter` only).
     Label,
     /// One value, a Text, Code or Label (`Record.SetRange`), a Text or Code (`Record.SetFilter`).
     Text,
@@ -403,6 +403,9 @@ const FR_SETFILTER_PCT1_L: CallKey = key(Call::FieldRefSetFilter, Written::Label
 const FR_SETFILTER_NE_L: CallKey = key(Call::FieldRefSetFilterOther, Written::Label, 1, Filter::NotEqual);
 /// `Record.SetFilter(Field, '%1|%2', X1, X2)`, typed.
 const REC_SETFILTER_OR_XX: CallKey = key(Call::RecordSetFilter, Written::Typed, 2, Filter::Or);
+/// `Record.SetFilter(Field, '%1|%2', X1, X2)` and `FieldRef.SetFilter('%1|%2', X1, X2)` with a Label among the two.
+const REC_SETFILTER_OR_L: CallKey = key(Call::RecordSetFilter, Written::Label, 2, Filter::Or);
+const FR_SETFILTER_OR_L: CallKey = key(Call::FieldRefSetFilterOther, Written::Label, 2, Filter::Or);
 
 /// The calls of corpus PRs 1977 and 1985 (GuidSetFilterTextCells.al, codeunits 94002 and 94003): a typed Text or Code into a
 /// Guid field, and one Label (GuidSetFilterShapeCells.al S4: a padded Label in `%1` and `<>%1`, Record and FieldRef).
@@ -416,6 +419,8 @@ const PR1977_CALLS: &[CallKey] = &[
     REC_SETFILTER_NE_L,
     FR_SETFILTER_PCT1_L,
     FR_SETFILTER_NE_L,
+    REC_SETFILTER_OR_L,
+    FR_SETFILTER_OR_L,
 ];
 
 /// Whether the call `at` on a record in `state` is a shape the cells of `pair` measure, on a field of type `field`.
@@ -647,7 +652,7 @@ impl Session {
             written,
             values: values.len(),
             filter,
-            guid_pair: guid_pair(values),
+            guid_pair: guid_pair(values, written),
         };
         // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
         // and the call and record state `measured_call` names for the pair.
@@ -916,6 +921,9 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
 ///   Guid format error in `%1` and `<>%1` (Rec_*_Letters, Fr_*_Letters, Rec_*_Empty, Fr_*_Empty; Rec_S5_A :6738 ..
 ///   Rec_S5_D31 :7037, Fr_S5_A :8357); the Label `XY` does the same through `GUID_TEXT_ROWS` (Rec_S4_LblXy :6723).
 ///
+/// - A pair with a Label (`label_pair`, `Written::Label`): Rec_P4_LblB11_LblB11 :6568, Rec_P4_LblB22_LblB22 :6581,
+///   Rec_P4_GuidVar_LblB11 :6594, Rec_P4_LblB11_GuidVar :6607, Rec_P4_Txt_LblB11 :6620 and the Fr_P4_* ones: the two Guids.
+///
 /// Every other value refuses; a Label is served only where it holds a Guid text.
 fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
@@ -969,14 +977,39 @@ enum PairValue {
 
 /// The two values of `%1|%2` that the cells of corpus PR 1985 measure (GuidSetFilterMixedCells.al, GuidSetFilterShapeCells.al
 /// P1 to P3). Three or more values, every other value type and every other text are not measured.
-fn guid_pair(values: &[Value]) -> GuidPair {
+fn guid_pair(values: &[Value], written: Option<Written>) -> GuidPair {
     let [a, b] = values else { return GuidPair::No };
+    if written == Some(Written::Label) {
+        return if label_pair(a, b) { GuidPair::Accepted } else { GuidPair::No };
+    }
     match (pair_guid_value(a), pair_guid_value(b)) {
         (Some(PairValue::Xy), Some(PairValue::Xy | PairValue::Plain))
         | (Some(PairValue::Plain), Some(PairValue::Xy)) => GuidPair::Xy,
         (Some(PairValue::Plain | PairValue::Varied), Some(PairValue::Plain | PairValue::Varied)) => GuidPair::Accepted,
         _ => GuidPair::No,
     }
+}
+
+/// The pairs with a Label that GuidSetFilterShapeCells.al P4 measures (Rec_P4_*, Fr_P4_*), by the class of each value: a Label
+/// that holds the Guid with one blank at either end (LblB11) or two (LblB22), a Guid (GuidVar) and a plain Guid text (Txt).
+/// Two LblB11, two LblB22, GuidVar then LblB11, LblB11 then GuidVar, and Txt then LblB11. A Label of another text is not
+/// measured, nor is the text `XY` (the other pair kinds measure it).
+fn label_pair(a: &Value, b: &Value) -> bool {
+    let padded = |v: &Value, blanks: usize| match v {
+        Value::Text(s) | Value::Code(s) => {
+            let inner = s.trim_matches(' ');
+            let pad = " ".repeat(blanks);
+            s.len() == inner.len() + 2 * blanks && s.starts_with(&pad) && s.ends_with(&pad) && pair_guid_text(inner)
+        }
+        _ => false,
+    };
+    let guid = |v: &Value| matches!(v, Value::Guid(_));
+    let plain = |v: &Value| matches!(v, Value::Text(s) | Value::Code(s) if pair_guid_text(s));
+    (padded(a, 1) && padded(b, 1))
+        || (padded(a, 2) && padded(b, 2))
+        || (guid(a) && padded(b, 1))
+        || (padded(a, 1) && guid(b))
+        || (plain(a) && padded(b, 1))
 }
 
 /// The kind of a value of a pair; `None` for what no cell measures.
