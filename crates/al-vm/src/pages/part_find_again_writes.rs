@@ -2,7 +2,7 @@
 //! (al-runner issue 10668, open item 2): after each, a read of the host's field gives the value computed at the open, and
 //! the next open of the host reads its part twice (`PageState::tree_gap_not_plain`, `Session::plain_writes_since`).
 //!
-//! Measured by corpus PR 2157 (not merged; head 5332479b, the same on BC 27.5, 28.5 and 29.0), OpenFirstRowWhich.al: each
+//! Measured by corpus PR 2157 (merged as c339a45, not yet in the pin; the same on BC 27.5, 28.5 and 29.0), OpenFirstRowWhich.al: each
 //! write of these cells, each with RunTrigger false, gives `U` with an empty log at the next read of `PartUpdate`, and the
 //! next open reads the part twice, whether the write comes before the first call after the OpenView (`_First*_`) or after
 //! a read (the others). The cells are `HostFieldUpdatesPart_Reopen_*_FieldRead` unless named in full:

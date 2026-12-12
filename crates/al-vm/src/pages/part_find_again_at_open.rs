@@ -21,8 +21,8 @@
 //! on another row than the one it shows; here Rec is still on the row shown, R1, after `N:-1=0`.
 //! The Which the part's first read asks (`=>` on BC, `=><` in the runner) is not this module's: al-runner issue 10481 owns it.
 //!
-//! Corpus PR 2157 (not merged; head 5332479b, the same on BC 27.5, 28.5 and 29.0) measures the neighbors, same file, cells
-//! from :1342 to :4863 of its head, on both hosts (68782 cell first, then 68784):
+//! Corpus PR 2157 (merged as c339a45, not yet in the pin; the same on BC 27.5, 28.5 and 29.0) measures the neighbors, same file, cells
+//! from :1342 to :4863, on both hosts (68782 cell first, then 68784):
 //! - every open of the host after the earlier opens of it in the codeunit reads the part twice, also the variable's first
 //!   open (each cell's `first`), and whatever steps that earlier open made, in any number and order: a part Next
 //!   (`_FirstOpenPartNext_Reopen`, :1342 and :1434), two (`_FirstOpenPartTwoNext_Reopen`, :1664 and :1810), a part filter
