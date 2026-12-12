@@ -30,6 +30,12 @@ table 79600 "NB OFR Row"
             FieldClass = FlowField;
             CalcFormula = exist("NB OFR Row");
         }
+        // Review round 14 (H4): a count of the kind corpus PR 2156 measures, of another table tied to the primary key.
+        field(8; Lines; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB OFR Row Two" where("No." = field("No.")));
+        }
     }
     keys
     {
@@ -48,9 +54,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName,AssignCodeFlowFilter,AssignExistFlowField,AssignUnfilteredCount)
     begin
         Mode := NewMode;
     end;
@@ -230,6 +236,12 @@ codeunit 79601 "NB OFR Log"
                 end;
             // Review round 5 (H1): Rec read on R1, then a value that is not stored, or a system field, assigned in its buffer.
             Mode::AssignFlowField:
+                begin
+                    Row.FindFirst();
+                    Row.Lines := 7;
+                end;
+            // Review round 14 (H4): a count of another formula (Rec's own table, no condition) than the measured one.
+            Mode::AssignUnfilteredCount:
                 begin
                     Row.FindFirst();
                     Row.RowCount := 5;
@@ -2160,7 +2172,8 @@ page 79665 "NB OFR Hidden Later Host"
     end;
 }
 
-// Review round 13 (H4): the first part over the database table with two later parts: the cells have one, main's `=><`.
+// The first part over the database table with two later parts, and with none: a count, never a shape (review round 14, H2),
+// so both are served as the one later part of 2156 :1316, `=>`.
 page 79666 "NB OFR Real Two Later Host"
 {
     PageType = Card;
@@ -2188,7 +2201,7 @@ page 79666 "NB OFR Real Two Later Host"
     end;
 }
 
-// Review round 13 (H4): a later CardPart and a later ListPart together: the cells measure one kind at a time, main's `=><`.
+// A later CardPart and a later ListPart together, each a kind measured next to a temporary first part: served, `=>`.
 page 79667 "NB OFR Mixed Later Host"
 {
     PageType = Card;
@@ -2216,7 +2229,7 @@ page 79667 "NB OFR Mixed Later Host"
     end;
 }
 
-// Review round 13 (H4): the first part over the database table with no later part: the cells have one, main's `=><`.
+// The first part over the database table with no later part: served, `=>` (see 79666).
 page 79668 "NB OFR Real Alone Host"
 {
     PageType = Card;
@@ -2374,6 +2387,144 @@ page 79674 "NB OFR Empty Later Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
             part(LinesB; "NB OFR Part Empty") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 14 (H1): a host over a table whose insert event a subscriber answers by writing R4 into the first part's table:
+// no cell has one, main's `=><`.
+table 79675 "NB OFR Host Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+codeunit 79676 "NB OFR Host Row Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB OFR Host Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure WriteR4(var Rec: Record "NB OFR Host Row"; RunTrigger: Boolean)
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Writer";
+    begin
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+page 79677 "NB OFR Subscribed Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Host Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Review round 14 (H3): a host control bound to a FlowField, calculated as the host's row is shown: the cells bind a normal
+// field, main's `=><`.
+page 79678 "NB OFR Count Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            field(HostCount; Rec.RowCount) { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// The plain later part with a control bound to a FlowField: main's `=><`.
+page 79679 "NB OFR Part B Count"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(CountCtl; Rec.RowCount) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+    end;
+}
+
+page 79680 "NB OFR Count Later Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesB; "NB OFR Part B Count") { ApplicationArea = All; }
         }
     }
 

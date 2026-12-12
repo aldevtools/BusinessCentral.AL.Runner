@@ -182,10 +182,17 @@ impl Session {
             .collect();
         let engine = self.engine();
         let schema = engine.program.objects[table.object as usize].table.as_ref();
+        // The cells' FlowField counts the rows of another table whose one field the condition ties to a primary key field
+        // of Rec (`count("LT OFX Other" where("Row No." = field("No.")))`).
         let flow_measured = |i: usize| {
             schema.and_then(|s| s.fields.get(i)).is_some_and(|f| match &f.calc {
                 Some(c) => {
-                    c.method == al_ir::CalcMethod::Count && !c.negate && f.ty == al_builtins::value::RtType::Integer
+                    c.method == al_ir::CalcMethod::Count
+                        && !c.negate
+                        && f.ty == al_builtins::value::RtType::Integer
+                        && c.table != table.object as usize
+                        && matches!(c.conds.as_slice(), [al_ir::CalcCond { value: al_ir::CalcValue::Field(k), .. }]
+                            if table.keys[0].contains(k))
                 }
                 None => f.flow_filter && f.ty == al_builtins::value::RtType::Date,
             })
@@ -281,14 +288,18 @@ impl Session {
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
     /// most an OnOpenPage that inserts the host's own row and calls nothing (`HOST_OPEN`: :899 and every host of 2072,
     /// 2141 and 2156) and an OnAfterGetRecord with an empty body (:1008); no OnOpenPage (:989) leaves the host on no row.
-    /// Controls (`plain_control`): fields bound to a field of Rec; the part, unlinked; after it, other unlinked parts
-    /// (`later_part`) in a measured combination (`later_parts_measured`). Host code that runs before the part's first fill
+    /// Its table runs no trigger and nothing subscribes to it. Controls (`plain_control`): fields bound to a normal field
+    /// of Rec (`binds_a_stored_field`); the part, unlinked; after it, other unlinked parts
+    /// (`later_part`) each of a kind measured next to the first part (`later_parts_measured`). Host code that runs before the part's first fill
     /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046 measure a Get and a
     /// `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
     /// expression, whose reads the runner does not give yet.
     fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {
         use crate::pages::pinned_body::{Names, routine_text};
         const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"«F»\" := '«a»'; Rec.Insert(); end";
+        let Some(table) = self.object_source_table(object) else {
+            return false;
+        };
         let program = &self.engine.program;
         let o = &program.objects[object];
         let Some(page) = o.page.as_ref() else { return false };
@@ -314,7 +325,7 @@ impl Session {
             let measured = plain_control(c)
                 && match c.kind {
                     al_ir::ControlKind::Group => true,
-                    al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(_)),
+                    al_ir::ControlKind::Field => self.binds_a_stored_field(table, c),
                     al_ir::ControlKind::Part if unlinked(c) && i == control => true,
                     al_ir::ControlKind::Part if unlinked(c) && i > control => c
                         .part_page
@@ -327,7 +338,9 @@ impl Session {
                 return false;
             }
         }
-        triggers_measured && later_parts_measured(first.temporary, &later)
+        // The host's insert raises its table's events (`records.rs`), whose subscribers would run before the part's write
+        // count starts: no cell has one, nor a trigger on that table.
+        triggers_measured && self.table_runs_no_trigger(table) && later_parts_measured(first.temporary, &later)
     }
 
     /// The kind of a later part's page (object `object`) when it is one the cells measured (lines of
@@ -366,7 +379,7 @@ impl Session {
                     al_ir::ControlKind::Repeater | al_ir::ControlKind::Group => {
                         c.owner.is_none() && c.binding == al_ir::Binding::None
                     }
-                    al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(_)),
+                    al_ir::ControlKind::Field => self.binds_a_stored_field(table, c),
                     _ => false,
                 }
         });
@@ -503,6 +516,23 @@ impl Session {
         measured.then_some(body)
     }
 
+    /// Control `c` of a page over table `table` is bound to a normal field of Rec, of a type the cells bind (Code, Text,
+    /// Integer): showing it reads nothing more (a FlowField would be calculated as the row is shown, `rows.rs`).
+    fn binds_a_stored_field(&self, table: usize, c: &al_ir::Control) -> bool {
+        use al_builtins::value::RtType;
+        let al_ir::Binding::Field(pos) = c.binding else {
+            return false;
+        };
+        let engine = self.engine();
+        let field = engine.program.objects[table]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(pos));
+        field.is_some_and(|f| {
+            f.stored && f.calc.is_none() && matches!(f.ty, RtType::Code(_) | RtType::Text(_) | RtType::Integer)
+        })
+    }
+
     /// The tables that routines `routines` (object, routine) declare a record of, as a local or a parameter: the bodies of
     /// `later_part_code` write those tables.
     fn record_tables(&self, routines: &[(usize, usize)]) -> Option<Vec<usize>> {
@@ -547,21 +577,18 @@ enum LaterPart {
     DatabaseList,
 }
 
-/// The later parts `later` (in the host's order) next to a first part over a temporary source (`first_temporary`) or a
-/// database table, as the cells combined them: next to a temporary one none (:899), one of any kind but the R4 writer
-/// (:1186; 2141 :836 - :878; the 2156 cells with that first part) or several plain ones (2141 :900, :919); next to one
-/// over a database table, exactly one of any kind but the SetFlag ones (the RealPartHost cells of 2156). Each 2156 kind
-/// was measured alone, so two kinds together, two later parts next to a database first part, or none there, are not.
+/// The later parts `later` next to a first part over a temporary source (`first_temporary`) or a database table: each of
+/// a kind a cell measured next to that first part. Next to a temporary one every kind but the R4 writer (:1186; 2141 :836
+/// to :878; the 2156 cells with that first part); next to one over a database table every kind but the SetFlag ones (the
+/// RealPartHost cells of 2156). How many there are is a count, never a shape (CLAUDE.md, hard rule 3): none, one, two and
+/// three read the same (:899, :1186, 2141 :900, :919), so any number of them, of any of those kinds, is served (review of
+/// al-runner PR 10506, round 14).
 fn later_parts_measured(first_temporary: bool, later: &[LaterPart]) -> bool {
-    let plain = LaterPart::List(Body::Plain);
-    match (first_temporary, later) {
-        (true, []) => true,
-        (true, [k]) => *k != LaterPart::List(Body::InsertIntoFirstTable),
-        (true, ks) => ks.iter().all(|k| *k == plain),
-        (false, [LaterPart::List(Body::SetFlag | Body::SetFlagExtension)]) => false,
-        (false, [_]) => true,
-        (false, _) => false,
-    }
+    later.iter().all(|k| match k {
+        LaterPart::List(Body::InsertIntoFirstTable) => !first_temporary,
+        LaterPart::List(Body::SetFlag | Body::SetFlagExtension) => first_temporary,
+        _ => true,
+    })
 }
 
 /// A control as every cell writes it: no trigger, and no property but a literal ApplicationArea, of its own or from an
