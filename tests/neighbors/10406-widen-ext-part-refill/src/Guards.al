@@ -858,6 +858,11 @@ codeunit 51551 "NBX Effects"
     // Review round 5, HIGH 1: the error at the close read when the host closes by OK or Cancel (no Cancel action on the page: then
     // Close), and when the modal handler returns with the host open. Its own action's CurrPage.Close() is in "NBX Refused Effects".
     local procedure ErrorAtCloseBy(Kind: Text)
+    begin
+        EffectAtCloseBy(Kind, 3);
+    end;
+
+    local procedure EffectAtCloseBy(Kind: Text; Effect: Integer)
     var
         Host: TestPage "NBX Host";
         Seen: Text;
@@ -865,7 +870,7 @@ codeunit 51551 "NBX Effects"
         Seed();
         Host.OpenEdit();
         Host.RefillKind.SetValue(0);
-        Walker.SetEffect(3);
+        Walker.SetEffect(Effect);
         Seen := Host.Code.Value() + '|' + Log.Take();
         case Kind of
             'OK':
@@ -1252,6 +1257,21 @@ codeunit 51551 "NBX Effects"
     procedure ExtFailedFindFirst_AtClose()
     begin
         EffectAtClose(20);
+    end;
+
+    // Review round 7, the class's deciding fact: at the close read the error's code and source decide nothing. A source of
+    // DB:NothingInsideFilter no cell runs (FindLast), and a plain relation by OK, a close no relation cell makes, are served
+    // as the measured members are.
+    [Test]
+    procedure ExtFailedFindLast_AtClose()
+    begin
+        EffectAtClose(22);
+    end;
+
+    [Test]
+    procedure ExtFailedRelation_AtClose_ByOK()
+    begin
+        EffectAtCloseBy('OK', 21);
     end;
 
     [Test]

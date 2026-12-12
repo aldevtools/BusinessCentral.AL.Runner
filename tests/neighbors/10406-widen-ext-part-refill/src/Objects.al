@@ -108,7 +108,8 @@ codeunit 51503 "NBX Walker"
     // 12 runs Report.Run(Id, false) of a report that renders (RDLC), 13 raises an error at its second read from SetEffect on,
     // 14 runs a TestField that fails, 15 runs it at its second read from SetEffect on, 16 modifies a stored row that does not exist,
     // 17 writes stored row 900 and commits, 18 writes stored row 901 and does not commit, 19 runs IsolatedStorage.Get of a missing
-    // key as a statement, 20 runs a FindFirst that finds nothing, 21 validates a relation to a host row that does not exist.
+    // key as a statement, 20 runs a FindFirst that finds nothing, 21 validates a relation to a host row that does not exist,
+    // 22 runs a FindLast that finds nothing.
     procedure SetEffect(NewKind: Integer)
     begin
         EffectKind := NewKind;
@@ -413,6 +414,11 @@ pageextension 51505 "NBX Part Reads" extends "NBX Part"
                     Stored.Init();
                     Stored.Id := 7;
                     Stored.Validate("Host Code", 'NOPE');
+                end;
+            22:
+                begin
+                    Stored.SetRange(Id, -7);
+                    Stored.FindLast();
                 end;
         end;
         Log.Add('XR');

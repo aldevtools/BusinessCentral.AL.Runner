@@ -75,6 +75,29 @@ NBX Effects::ExtError_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-h
 NBX Effects::ExtCommit_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
 NBX Effects::ExtTestField_AtFoundRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
 NBX Effects::ExtFailedModify_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 7: a TestField and a FieldError at the extension's last read back of the refill and at the part's own
+# OnAfterGetRecord (the head closes the host, the log ends at that read); a TestField and a failed Get at the part's own read at
+# the close; a missing IsolatedStorage.Get, a FindFirst that finds nothing and a failed relation at the close read (the close
+# raises them wrapped); a Message and a missing IsolatedStorage.Get after the modal handler's own error (the part is read,
+# RunModal raises the handler's error); a stored write without a Commit after it, rolled back (probe PR 2185, and 2155 for the
+# FindFirst, the relation and the rollback's Commit companion). Main read nothing at the SetValue and raised no error.
+NBX Effects::ExtTestField_AtLastBackRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtFieldError_AtLastBackRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartTestField_AtPartRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartFieldError_AtPartRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartTestField_AtPartRead_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartFailedGet_AtPartRead_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtIsolatedStorageGet_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtIsolatedStorageGet_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtFailedFindFirst_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtFailedRelation_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtWriteNoCommit_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+# Review round 7, the class's deciding fact: at the close read the error's code and source decide nothing (probe PRs 2155
+# and 2185: six codes from sixteen calls by every close kind). A FindLast that finds nothing (a source no cell runs) and a
+# plain relation by OK (a close no relation cell makes) are served as the measured members; main raised nothing.
+NBX Effects::ExtFailedFindLast_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
+NBX Effects::ExtFailedRelation_AtClose_ByOK	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
 # Review round 3 of PR 10521: a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at the refill or at the
 # host's close read: no cell measures them yet; the head refuses, main read nothing at the SetValue.
 NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm

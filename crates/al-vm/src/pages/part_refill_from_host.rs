@@ -650,6 +650,8 @@ impl Session {
     /// and `WD_DayReadHost_OpenEdit_Refill_FindForwardFindsNothing_Close`, probe PR 2117 `..._Trap_..._Close`) and when both
     /// find nothing (probe PR 2117 `..._NoFindFinds_*`).
     fn refill_shaped_part(&mut self, part: &St, shape: RefillPart, at: ReadsAt) -> Result<(), Signal> {
+        // Before the first read: an error there ends the refill before `refill_part_from_find` notes it.
+        assume(ENTRY);
         match shape {
             RefillPart::Plain => self.refill_part(part, RefillFrom::Validate),
             RefillPart::ExtensionReads => {
