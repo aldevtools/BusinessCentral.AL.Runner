@@ -586,7 +586,16 @@ impl Session {
         // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
         // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
         // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
-        self.last_stamp = b.last_stamp.min(self.now_millis());
+        //
+        // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
+        // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        if b.codeunit_left {
+            self.last_stamp = b.last_stamp;
+            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+        } else {
+            self.last_stamp = b.last_stamp.min(self.now_millis());
+        }
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
@@ -1017,5 +1026,32 @@ mod tests {
         older.last_stamp = session.now_millis() - 10_000;
         session.restore_baseline(&older);
         assert!(session.stamp_millis() > older.last_stamp);
+    }
+
+    // ADR-045 (stamps strictly increasing): a session that starts from what a test codeunit left starts its clock no earlier
+    // than the last stamp that codeunit's session wrote, whose clock may have run ahead (an install's Sleep calls,
+    // `restore_install_left`); a session that starts from install code is clamped as above.
+    // the case DLW_G1B_AfterDisabledA of the corpus bump 1210 (LgnDisabledLoginWrites.al:470-493): a login stamped by an earlier
+    // codeunit's session is not later than the end of the next codeunit.
+    #[test]
+    fn a_session_that_starts_from_what_a_codeunit_left_starts_no_earlier_than_its_last_stamp() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let mut session = Session::new(engine);
+        let mut b = sample();
+        b.codeunit_left = true;
+        b.last_stamp = session.now_millis() + 31 * 60_000;
+        session.restore_baseline(&b);
+        assert!(
+            session.now_millis() >= b.last_stamp,
+            "the clock starts behind the carried stamp"
+        );
+        assert!(session.stamp_millis() > b.last_stamp);
+        // A carried stamp in the past moves nothing.
+        let before = session.now_millis();
+        let mut older = sample();
+        older.codeunit_left = true;
+        older.last_stamp = before - 10_000;
+        session.restore_baseline(&older);
+        assert_eq!(session.now_millis(), before);
     }
 }
