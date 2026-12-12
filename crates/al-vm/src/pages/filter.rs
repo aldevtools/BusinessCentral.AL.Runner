@@ -241,6 +241,10 @@ impl Session {
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        let quiet_from = match set_filter {
+            true => self.quiet_parts_key_before_filter(st)?,
+            false => None,
+        };
         // A list that reads each row once more in a key other than its primary key refills as it opens, the first row three times
         // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
@@ -320,9 +324,18 @@ impl Session {
             }
         }
         if st.borrow().host.is_some() {
-            self.sync_dependents(st)
-        } else {
-            self.sync_parts(st)
+            return self.sync_dependents(st);
+        }
+        // The measured host's parts without a link keep their rows (`host_moves_quiet_parts.rs`).
+        let quiet = match quiet_from {
+            Some(key) => self.quiet_parts_after_set_filter(st, &key)?,
+            None => None,
+        };
+        match quiet {
+            Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
+                self.sync_parts_after_move(st, backward)
+            }
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
         }
     }
 }
