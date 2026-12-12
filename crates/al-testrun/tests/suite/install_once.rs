@@ -256,6 +256,41 @@ fn install_code_whose_try_function_failed_runs_per_codeunit() {
     keeps_install_per_codeunit(&src, "", "last=[install-try-error]", "error_raised_in");
 }
 
+/// Install code the runner refuses (a language id it cannot run) or that fails with an AL error leaves only the
+/// diagnostics of the refusal (`fault_site`, `error_raised_in`: AL code never reads them), so the codeunits still share
+/// the one install run.
+fn shares_install_run(install: &str) {
+    let src = app("", install, "", "'x'");
+    let rt = run_with(&src, "", &RunOptions::default());
+    let got = failures(&rt);
+    // The tests run after the refused routine and say so (ADR-083 decision 2) below their own failure text.
+    let own: Vec<(u32, &str)> = got.iter().map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default())).collect();
+    assert_eq!(own, vec![(60510, "x"), (60511, "x")], "{got:?}");
+    assert_eq!(rt.phases.install_runs, 1, "{got:?}");
+    assert_eq!(install_line(&rt), None, "the install code ran once");
+}
+
+#[test]
+fn a_refused_install_routine_still_shares_the_install_run() {
+    shares_install_run("GlobalLanguage(-5);");
+}
+
+#[test]
+fn an_install_routine_that_failed_with_an_error_still_shares_the_install_run() {
+    shares_install_run("Error('stop');");
+}
+
+/// The neighbor: a refused routine that follows a caught error of install code. The error is the last error AL code
+/// reads, so what it left of it still keeps the install code per codeunit.
+#[test]
+fn a_refused_install_routine_after_a_caught_error_still_runs_per_codeunit() {
+    let src = app("Try: Codeunit \"Io Try\";", "if Try.Fails() then; GlobalLanguage(-5);", "", "'x'");
+    let rt = run_with(&src, "", &RunOptions::default());
+    assert_eq!(rt.phases.install_runs, 2);
+    let line = install_line(&rt).unwrap_or_default();
+    assert!(line.contains("it left `error_raised_in` not as a new session holds it"), "{line}");
+}
+
 #[test]
 fn install_code_that_sets_the_application_area_runs_per_codeunit() {
     let src = app(

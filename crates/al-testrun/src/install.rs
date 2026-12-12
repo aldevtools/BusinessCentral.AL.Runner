@@ -2100,6 +2100,9 @@ pub(crate) struct Stopped {
     root: (usize, usize),
     /// The session language and WorkDate right before `root` ran.
     before: al_vm::CarriedState,
+    /// The session's diagnostics right before `root` ran: [`Stopped::roll_back`] puts them back when it has read the
+    /// reason, so a session that ran refused install code is held to what AL code can read of it (`Session::forget_refusal`).
+    diagnostics: al_vm::RefusalMark,
     /// The store's change counter when the install code the roll back takes back started: the first of the roots
     /// [`watching_skipped`] ran.
     mark: u64,
@@ -2136,6 +2139,8 @@ impl Stopped {
         let unknown =
             crate::stopped_state::roll_back_stopped_install(lowered, session, self.root, self.before, self.by_runner)
                 .or_else(|| self.leaves.clone());
+        // The reason and the set-back have read the fault site; AL code cannot (`Session::forget_refusal`).
+        session.forget_refusal(self.diagnostics.clone());
         let why = format!(
             "install code {} did not run to its end and what it wrote was rolled back: {}",
             label(lowered, self.root.0, self.root.1),
@@ -2219,12 +2224,14 @@ fn watching_skipped(
     run: impl FnOnce(&mut Session) -> Result<(), Stopped>,
 ) -> Result<(), Stopped> {
     let before = session.carried_state();
+    let diagnostics = session.refusal_mark();
     let mark = session.store_mut().change_counter();
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Refused, run) {
         (Ok(()), Some(why)) => Err(Stopped {
             why,
             root: roots[0],
             before,
+            diagnostics,
             mark,
             by_runner: false,
             leaves: leaves_outside_rows(&session.engine.clone(), lowered, roots),
@@ -2273,10 +2280,12 @@ fn run_install_code(
 ) -> Result<bool, Stopped> {
     let before = session.carried_state();
     let mark = session.store_mut().change_counter();
+    let diagnostics = session.refusal_mark();
     let stopped = |why, by_runner| Stopped {
         why,
         root: (oi, ri),
         before,
+        diagnostics: diagnostics.clone(),
         mark,
         by_runner,
         leaves: None,

@@ -10,9 +10,24 @@
 //! The first call site of a record operation on each table the store's access watch watches (`MemStore::watch`) is kept
 //! too, for the reason of code that reached the rows of install code that did not run to its end (al-runner issue 9114).
 //!
-//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`, `take_watch_sites`.
+//! The diagnostics a routine that did not run to its end leaves (the fault site, the object that raised the error, the
+//! write-back of the failed routine) are put back to what the routine began with by [`Session::forget_refusal`], so a
+//! session that ran such a routine is held to what AL code can read of it, not to its diagnostics (al-runner install
+//! code that is shared once per run, `install_once.rs`).
+//!
+//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`, `take_watch_sites`, `refusal_mark`,
+//! `forget_refusal`.
 
 use crate::Session;
+use al_builtins::native::AlError;
+
+/// What a session held before a routine the runner may stop ([`Session::refusal_mark`]).
+#[derive(Clone)]
+pub struct RefusalMark {
+    caught_errors: u64,
+    last_error: AlError,
+    error_raised_in: Option<usize>,
+}
 
 /// One routine on the stack: its object, its routine index and the statement it was running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -50,6 +65,32 @@ impl Session {
     /// recorded site may then belong to an earlier refusal that was caught.
     pub fn refusal_site(&self) -> Option<&[FaultFrame]> {
         (!self.fault_site_lost && !self.fault_site.is_empty()).then_some(&self.fault_site[..])
+    }
+
+    /// What the session holds before a routine runs that the runner may stop, for [`Session::forget_refusal`].
+    pub fn refusal_mark(&self) -> RefusalMark {
+        RefusalMark {
+            caught_errors: self.caught_errors,
+            last_error: self.last_error.clone(),
+            error_raised_in: self.error_raised_in,
+        }
+    }
+
+    /// The routine ended with a refusal or an error that no AL code caught: it forgets the diagnostics of that end.
+    /// Each is run-internal, or goes with a state the routine did not change:
+    /// - `fault_site`, `fault_site_lost`: read only by the runner for the reason text (`--explain`); AL code cannot read
+    ///   them. The caller reads the site before this.
+    /// - `error_finals`: the write-back of the failed routine, for the AL call site the error reaches next; none does.
+    /// - `error_raised_in`: goes with `last_error`, which AL code reads (`GetLastErrorText`). The uncaught error that
+    ///   ended the routine set it without setting `last_error`, so it goes back to `mark` unless the routine caught an
+    ///   error or changed `last_error` (`caught_errors`, `last_error` differ): then the pair is what AL code left and
+    ///   stays, so a session that is shared must hold it as a new one does.
+    pub fn forget_refusal(&mut self, mark: RefusalMark) {
+        self.clear_fault_site();
+        self.error_finals = None;
+        if self.caught_errors == mark.caught_errors && self.last_error == mark.last_error {
+            self.error_raised_in = mark.error_raised_in;
+        }
     }
 
     /// A record operation on table `table` (object index, `records/op_inner.rs`): between [`Session::arm_watch_sites`] and

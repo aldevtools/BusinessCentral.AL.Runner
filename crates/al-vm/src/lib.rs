@@ -61,7 +61,7 @@ pub use capture::{CaptureConfig, Captured, ClosedBy, LoopRecord, MAX_RECORDS, Me
 pub(crate) use ctx::base_slot_missing;
 pub use debug::{DebugFrame, DebugHook, DebugView, Resume};
 pub use exec::{disassemble as exec_disassemble, report as exec_report};
-pub use faultsite::FaultFrame;
+pub use faultsite::{FaultFrame, RefusalMark};
 pub(crate) use interp::constant;
 #[doc(hidden)]
 pub use platform::{FieldGetByKey, RECORD_LINK, field_get_by_key_pairs};
