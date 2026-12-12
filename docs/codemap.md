@@ -413,6 +413,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `group1_sessions/key_entry.rs`: What another record of the table reads of a group 1 entry on a Code key field. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for `ClientType::Web`, Default, Windows. Entry: `Session::get_url`.
+- `geturl/public_base.rs` (+ `public_base/address.rs`): `GetUrl` on public base addresses. Entry: `Session::get_url_public`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: The two measured setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.

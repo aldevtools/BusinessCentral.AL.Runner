@@ -145,17 +145,21 @@ pub struct SuiteEntry {
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettings {
     /// `DisableWriteInsideTryFunctions=false` (the job "BC TryWrites"): writes inside a TryFunction whose result is used
     /// run, as `--allow-write-in-try-functions` does (al-runner issue 7143).
     pub allow_write_in_try_functions: bool,
+    /// PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl (the job "BC HttpsUrls", corpus PR 2113):
+    /// all four or none, as written.
+    pub public_base_urls: Option<al_host::PublicBaseUrls>,
 }
 
 impl SuiteEntry {
     /// What [`SuiteEntry::server_settings`] asks for; an unknown setting or value is an error.
     pub fn settings(&self) -> Result<ServerSettings, String> {
         let mut out = ServerSettings::default();
+        let mut public: [Option<String>; 4] = Default::default();
         for s in &self.server_settings {
             let (name, value) = s
                 .split_once('=')
@@ -164,13 +168,34 @@ impl SuiteEntry {
                 ("DisableWriteInsideTryFunctions", "false") => out.allow_write_in_try_functions = true,
                 ("DisableWriteInsideTryFunctions", "true") => out.allow_write_in_try_functions = false,
                 _ => {
-                    return Err(format!(
-                        "suite {}: server setting `{s}` is not one the runner follows (only DisableWriteInsideTryFunctions)",
-                        self.name
-                    ));
+                    let slot = [
+                        "PublicWebBaseUrl",
+                        "PublicWinBaseUrl",
+                        "PublicSOAPBaseUrl",
+                        "PublicODataBaseUrl",
+                    ]
+                    .iter()
+                    .position(|n| *n == name.trim());
+                    let Some(slot) = slot else {
+                        return Err(format!(
+                            "suite {}: server setting `{s}` is not one the runner follows (only DisableWriteInsideTryFunctions and the four Public...BaseUrl settings)",
+                            self.name
+                        ));
+                    };
+                    public[slot] = Some(value.trim().to_string());
                 }
             }
         }
+        out.public_base_urls = match public {
+            [None, None, None, None] => None,
+            [Some(web), Some(win), Some(soap), Some(odata)] => Some(al_host::PublicBaseUrls { web, win, soap, odata }),
+            _ => {
+                return Err(format!(
+                    "suite {}: the settings PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl are followed together, all four or none",
+                    self.name
+                ));
+            }
+        };
         Ok(out)
     }
 }
@@ -427,6 +452,45 @@ extra_dirs = ["corpus/tests/al-language-xhandler-lib", "corpus/tests/al-language
     // The corpus CI job "BC TryWrites" runs its app on a service tier with DisableWriteInsideTryFunctions=false (corpus
     // .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`): the suite names the setting, and runs as
     // `--allow-write-in-try-functions` does. A setting the runner does not know is an error, never ignored.
+    // The corpus job "BC HttpsUrls" (corpus PR 2113, `server_settings`): the four public base addresses are followed together.
+    #[test]
+    fn a_suite_names_the_four_public_base_addresses_of_its_job() {
+        let four = r#"["PublicWebBaseUrl=https://w/BC/", "PublicWinBaseUrl=https://x:1/BC/", "PublicSOAPBaseUrl=https://s:2/BC/WS/", "PublicODataBaseUrl=https://o:3/BC/OData/"]"#;
+        let with = |settings: &str| {
+            OracleFile::parse(&format!(
+                r#"{TOML}
+[[version.suite]]
+name = "https-geturl"
+app = "corpus/tests/al-language-https-geturl"
+oracle = "28/junit-https.xml"
+baseline = "metrics/28/not-passing-https.txt"
+server_settings = {settings}
+"#
+            ))
+        };
+        let f = with(four).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        let urls = v.suites[0].settings().unwrap().public_base_urls.unwrap();
+        assert_eq!(
+            (
+                urls.web.as_str(),
+                urls.win.as_str(),
+                urls.soap.as_str(),
+                urls.odata.as_str()
+            ),
+            (
+                "https://w/BC/",
+                "https://x:1/BC/",
+                "https://s:2/BC/WS/",
+                "https://o:3/BC/OData/"
+            )
+        );
+        // Three of the four are no job of the corpus: an error, never a partial set.
+        let three = four.replace(r#", "PublicODataBaseUrl=https://o:3/BC/OData/""#, "");
+        assert!(with(&three).is_err());
+    }
+
+    // (the job "BC TryWrites")
     #[test]
     fn a_suite_names_the_server_settings_of_its_job() {
         let t = format!(
@@ -444,7 +508,8 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
         assert_eq!(
             v.suites[0].settings(),
             Ok(ServerSettings {
-                allow_write_in_try_functions: true
+                allow_write_in_try_functions: true,
+                ..ServerSettings::default()
             })
         );
         let default = t.replace("=false", "=true");

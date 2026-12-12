@@ -1080,6 +1080,8 @@ fn run_version(
     render_note: &mut not_passing::RenderNote,
 ) -> Result<(VersionRun, Option<runtime::KeptCompile>), String> {
     let mut kept_out = None;
+    // The pass's job sets the public base addresses (or none): the passes run one after the other on this thread.
+    al_test_cli::host::set_public_base_urls(pass.settings.public_base_urls.clone());
     let r = run_version_inner(
         args,
         root,

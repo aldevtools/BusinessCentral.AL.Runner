@@ -172,6 +172,7 @@ fn refused_reads(engine: &Engine) -> LinesDigest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RunSettings {
     server_url: (String, bool),
+    public_base_urls: Option<al_host::PublicBaseUrls>,
     companies: al_host::Companies,
     company_name: Option<String>,
 }
@@ -181,6 +182,7 @@ impl RunSettings {
     fn now() -> RunSettings {
         RunSettings {
             server_url: crate::host::server_url(),
+            public_base_urls: crate::host::public_base_urls(),
             companies: crate::host::companies(),
             company_name: crate::host::company_name(),
         }
@@ -1069,6 +1071,7 @@ mod tests {
             isolation: Default::default(),
             run: RunSettings {
                 server_url: ("http://localhost:8080/BC".into(), true),
+                public_base_urls: None,
                 companies: Default::default(),
                 company_name: None,
             },
@@ -1124,10 +1127,12 @@ mod tests {
         // The process settings a request sets, each by content.
         let RunSettings {
             server_url,
+            public_base_urls,
             companies,
             company_name,
         } = run;
         let _: (&(String, bool), &al_host::Companies, &Option<String>) = (server_url, companies, company_name);
+        let _: &Option<al_host::PublicBaseUrls> = public_base_urls;
         for d in digests {
             assert_eq!(std::mem::size_of_val(&d.0), 32);
         }

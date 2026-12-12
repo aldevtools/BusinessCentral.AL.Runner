@@ -1646,3 +1646,210 @@ fn geturl_windows_with_filters_and_the_forms_without_an_address() {
         assert!(matches!(&r, Ok(Value::Text(t)) if t.is_empty()), "{call}: {r:?}");
     }
 }
+
+// Corpus PR 2113 (job "BC HttpsUrls") and the probe apps al-language-https-geturl-hosts-a to -f (assumption `geturl-public-base-urls`):
+// a host with measured public base addresses answers the measured cells, flagged; every other setting shape, client type, company and
+// argument list is refused.
+fn get_url_public(body: &str, urls: Option<al_host::PublicBaseUrls>) -> Result<Value, Signal> {
+    let (engine, oi) = compile(&format!("procedure F(): Text begin {body} end;"));
+    let host = al_host::Host::deterministic().with_public_base_urls(urls);
+    al_builtins::assumptions::clear_hits();
+    call(&mut Session::with_host(engine, host), oi, "F")
+}
+
+fn urls(web: &str, win: &str, soap: &str, odata: &str) -> al_host::PublicBaseUrls {
+    al_host::PublicBaseUrls {
+        web: web.into(),
+        win: win.into(),
+        soap: soap.into(),
+        odata: odata.into(),
+    }
+}
+
+fn measured_urls() -> al_host::PublicBaseUrls {
+    urls(
+        "https://web.example.com/BC/",
+        "https://win.example.com:8443/BC/",
+        "https://soap.example.com:7047/BC/WS/",
+        "https://odata.example.com:7048/BC/OData/",
+    )
+}
+
+// Set A of the probe: paths of `/` only (the instance BC for Win, SOAP and OData, none for Web), no ports.
+fn set_a() -> al_host::PublicBaseUrls {
+    urls(
+        "https://a-web.test/",
+        "https://a-win.test/",
+        "https://a-soap.test/",
+        "https://a-odata.test/",
+    )
+}
+
+// Set F: http for Web and SOAP, an upper case scheme and host, an instance in mixed case, more path segments, the port 65535.
+fn set_f() -> al_host::PublicBaseUrls {
+    urls(
+        "http://f-web.test/Inst",
+        "HTTPS://F-Win.Test/Inst/Sub/Deep",
+        "http://f-soap.test/Inst/Other/",
+        "https://f-odata.test:65535/Inst/Other/x",
+    )
+}
+
+fn assert_served(set: al_host::PublicBaseUrls, cells: &[(&str, &str)]) {
+    for (call, want) in cells {
+        let r = get_url_public(&format!("exit({call});"), Some(set.clone()));
+        assert!(matches!(&r, Ok(Value::Text(t)) if &**t == *want), "{call}: {r:?}");
+        assert_eq!(al_builtins::assumptions::take_hits().len(), 1, "{call}");
+    }
+}
+
+#[test]
+fn geturl_with_the_measured_public_base_addresses_serves_the_cells_flagged() {
+    assert_served(
+        measured_urls(),
+        &[
+            ("GetUrl(ClientType::Default)", "https://win.example.com:8443/BC//"),
+            ("GetUrl(ClientType::Web)", "https://web.example.com:443/BC"),
+            ("GetUrl(ClientType::Tablet)", "ms-dynamicsnav://web.example.com:443/BC"),
+            (
+                "GetUrl(ClientType::Tablet, 'My Company')",
+                "ms-dynamicsnav://web.example.com:443/BC?company=My%20Company",
+            ),
+            (
+                "GetUrl(ClientType::SOAP, 'My Company')",
+                "https://soap.example.com:7047/BC/WS/My%20Company/Services",
+            ),
+            ("GetUrl(ClientType::Api)", "https://odata.example.com:7048/BC/api/"),
+            (
+                "GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21)",
+                "https://web.example.com:443/BC/?company=My%20Company&page=21",
+            ),
+            (
+                "GetUrl(ClientType::Windows, 'My Company', ObjectType::Page, 21)",
+                "https://win.example.com:8443/BC/My%20Company/runpage?page=21",
+            ),
+            (
+                "GetUrl(ClientType::Windows, 'My Company', ObjectType::Report, 6)",
+                "https://win.example.com:8443/BC/My%20Company/runreport?report=6",
+            ),
+            ("GetUrl(ClientType::ODataV4, 'My Company', ObjectType::Page, 21)", ""),
+            ("GetUrl(ClientType::Web, 'My Company', ObjectType::Codeunit, 1)", ""),
+        ],
+    );
+}
+
+#[test]
+fn geturl_with_a_setting_without_an_instance_or_port_serves_the_cells_of_set_a() {
+    assert_served(
+        set_a(),
+        &[
+            ("GetUrl(ClientType::Default)", "https://a-win.test:443/BC//"),
+            ("GetUrl(ClientType::Web)", "https://a-web.test:443/"),
+            (
+                "GetUrl(ClientType::Current, 'My Company')",
+                "https://a-web.test:443/?company=My%20Company",
+            ),
+            (
+                "GetUrl(ClientType::Phone, 'My Company', ObjectType::Page, 21)",
+                "ms-dynamicsnav://a-web.test:443/?company=My%20Company&page=21",
+            ),
+            ("GetUrl(ClientType::SOAP)", "https://a-soap.test:443/BC/WS/Services"),
+            (
+                "GetUrl(ClientType::OData, 'My Company')",
+                "https://a-odata.test:443/BC/ODataV4/Company('My%20Company')",
+            ),
+            (
+                "GetUrl(ClientType::Default, '', ObjectType::Page, 21)",
+                "https://a-win.test:443/BC//runpage?page=21",
+            ),
+            (
+                "GetUrl(ClientType::Web, '', ObjectType::Page, 21)",
+                "https://a-web.test:443/?page=21",
+            ),
+            (
+                "GetUrl(ClientType::Windows, 'My Company', ObjectType::Table, 18)",
+                "https://a-win.test:443/BC/My%20Company/runtable?table=18",
+            ),
+            (
+                "GetUrl(ClientType::Default, 'My Company', ObjectType::Codeunit, 1)",
+                "https://a-win.test:443/BC/My%20Company/runcodeunit?codeunit=1",
+            ),
+            ("GetUrl(ClientType::OData, 'My Company', ObjectType::Query, 9150)", ""),
+        ],
+    );
+}
+
+#[test]
+fn geturl_with_http_case_and_more_path_serves_the_cells_of_set_f() {
+    assert_served(
+        set_f(),
+        &[
+            ("GetUrl(ClientType::Default)", "https://f-win.test:443/Inst//"),
+            ("GetUrl(ClientType::Web)", "http://f-web.test:80/Inst"),
+            ("GetUrl(ClientType::Tablet)", "ms-dynamicsnav://f-web.test:80/Inst"),
+            ("GetUrl(ClientType::SOAP)", "http://f-soap.test:80/Inst/WS/Services"),
+            ("GetUrl(ClientType::Api)", "https://f-odata.test:65535/Inst/api/"),
+            (
+                "GetUrl(ClientType::Web, 'My Company')",
+                "http://f-web.test:80/Inst/?company=My%20Company",
+            ),
+            (
+                "GetUrl(ClientType::Tablet, 'My Company')",
+                "ms-dynamicsnav://f-web.test:80/Inst?company=My%20Company",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn geturl_with_other_public_base_addresses_or_cells_is_refused() {
+    // A setting shape no probe measured: a leading zero in the port, an IPv6 host, a query, a fragment, a path-less setting,
+    // an instance `bc` in a mixed case, an empty first segment, a user, an http Win or OData setting, no scheme, an empty port.
+    for (field, bad) in [
+        ("web", "https://web.example.com:0443/BC/"),
+        ("web", "https://[::1]:443/BC/"),
+        ("web", "https://web.example.com/BC/?x=1"),
+        ("web", "https://web.example.com/BC/#x"),
+        ("web", "https://web.example.com"),
+        ("web", "https://web.example.com/Bc/"),
+        ("web", "https://web.example.com//x"),
+        ("web", "https://u@web.example.com/BC/"),
+        ("web", "https://web.example.com:/BC/"),
+        ("web", "https://web.example.com:65536/BC/"),
+        ("web", "web.example.com/BC/"),
+        ("win", "http://win.example.com:8443/BC/"),
+        ("odata", "http://odata.example.com:7048/BC/OData/"),
+    ] {
+        let mut other = measured_urls();
+        match field {
+            "web" => other.web = bad.into(),
+            "win" => other.win = bad.into(),
+            _ => other.odata = bad.into(),
+        }
+        let r = get_url_public("exit(GetUrl(ClientType::Default));", Some(other));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{bad}: {r:?}");
+    }
+    for call in [
+        // Api with a company needs a row of the Company table; the program has none.
+        "GetUrl(ClientType::Api, 'My Company')",
+        "GetUrl(ClientType::Web, 'Other Company')",
+        "GetUrl(ClientType::Default, 'My Company', ObjectType::Page, 22)",
+        "GetUrl(ClientType::Current, 'My Company', ObjectType::Query, 9150)",
+        "GetUrl(ClientType::SOAP, 'My Company', ObjectType::Table, 18)",
+        "GetUrl(ClientType::Web, 'My Company', ObjectType::Page, 21, 'x', true, 'Layout')",
+        "GetUrl(ClientType::Web, 'My Company ')",
+    ] {
+        let r = get_url_public(&format!("exit({call});"), Some(measured_urls()));
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{call}: {r:?}");
+    }
+}
+
+#[test]
+fn geturl_without_public_base_addresses_keeps_the_http_forms() {
+    let r = get_url_public("exit(GetUrl(ClientType::Web));", None);
+    assert!(
+        matches!(&r, Ok(Value::Text(t)) if &**t == "http://localhost:8080/BC"),
+        "{r:?}"
+    );
+    assert_eq!(al_builtins::assumptions::take_hits(), vec![]);
+}
