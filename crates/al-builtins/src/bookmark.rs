@@ -1,7 +1,7 @@
 //! The bookmark of a record's primary key: the `bookmark=` part of `GetUrl` (escaped there) and `Format(RecordId, 0, 10)`
 //! (unescaped), read back by `Evaluate(RecordId, Text, 10)`. The text is `<size>;<base64>`: the table number (4 bytes, little
 //! endian), then per key field a Code as `02 7b <marker>` and its UTF-16 characters ended by two zero bytes, an Enum or Option
-//! as `00 8b` and its number, an Integer as `00 87` and its number; zero bytes at the end are dropped. `<size>` counts 6, then
+//! as `00 8b` and its number, an Integer as `00 87` and its number, a Guid (GetUrl only) as `00 91` and its 16 bytes; zero bytes at the end are dropped. `<size>` counts 6, then
 //! 5 plus 2 per character for a Code and 6 for a number.
 
 use crate::value::{RtType, Value};
@@ -18,6 +18,16 @@ pub fn url_shape_pinned(shape: &[&RtType]) -> bool {
             | [RtType::Code(Some(20)), RtType::Code(Some(20))]
             | [RtType::Enum(_) | RtType::Option(_), RtType::Code(Some(20))]
             | [RtType::Enum(_)]
+    )
+}
+
+/// The key shapes with a Guid whose bookmark GetUrl serves: one Guid field, or a Guid and a Code[10] field in either order
+/// (corpus PR 2098, assumption `geturl-guid-key-bookmark`: GetUrlGuidKeyBookmark.al, tables 76342 to 76344 and Job Queue Entry).
+/// Not part of `url_shape_pinned`, so `Format(RecordId)` does not take them.
+pub fn url_guid_shape_pinned(shape: &[&RtType]) -> bool {
+    matches!(
+        shape,
+        [RtType::Guid] | [RtType::Guid, RtType::Code(Some(10))] | [RtType::Code(Some(10)), RtType::Guid]
     )
 }
 
@@ -39,6 +49,9 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
     // A key of one Code[20] field: every Code that starts with a digit is pinned (corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_Lengths, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_DigitsThenLetters, corpus:"LT Y6 GetUrl Digit Code"/CodeKey_AllDigits_InsertedRowSameAsNotInserted,
     // corpus master).
     let one_code20 = matches!(shape, [RtType::Code(Some(20))]);
+    // A Guid and a Code: an empty Code and a Code that starts with a letter are measured (GetUrlGuidKeyBookmark.al,
+    // GuidAndCode: `A1` and blank in both orders, corpus PR 2098).
+    let guid_code = shape.len() == 2 && shape.iter().any(|t| matches!(t, RtType::Guid));
     for v in values {
         match v {
             Value::Code(c) => {
@@ -46,7 +59,13 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                 if !s.is_ascii() {
                     return Err("GetUrl bookmark of a Code value with a non-ASCII character (not pinned)".into());
                 }
-                if s.is_empty() && shape.len() > 1 && !two_codes && !enum_code {
+                if guid_code && !s.is_empty() && !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                    return Err(
+                        "GetUrl bookmark of a Code next to a Guid that does not start with a letter (not pinned)"
+                            .into(),
+                    );
+                }
+                if s.is_empty() && shape.len() > 1 && !two_codes && !enum_code && !guid_code {
                     return Err("GetUrl bookmark of an empty Code in a two-field key (not pinned)".into());
                 }
                 // A non-empty Code is marked 0xff, an empty one 0x00 (corpus:"LT T GetUrl Tests"/GetUrl_Web_BookmarkOfCodeKeys `two second empty`,
@@ -96,6 +115,15 @@ pub fn encode(table_id: u32, shape: &[&RtType], values: &[&Value]) -> Result<(us
                 data.extend_from_slice(&[0x00, 0x8b]);
                 data.extend_from_slice(&n.to_le_bytes());
                 size += 6;
+            }
+            // A Guid is marked 0x91 and carries its 16 bytes in .NET order, the first three groups little endian
+            // (corpus PR 2098, GetUrlGuidKeyBookmark.al GuidValues: `{01020304-0506-0708-090A-0B0C0D0E0F10}` gives
+            // `BAMCAQYFCAcJCgsMDQ4PEA`); zero bytes at the end are dropped like any.
+            Value::Guid(g) => {
+                data.extend_from_slice(&[0x00, 0x91]);
+                data.extend_from_slice(&[g[3], g[2], g[1], g[0], g[5], g[4], g[7], g[6]]);
+                data.extend_from_slice(&g[8..]);
+                size += 18;
             }
             Value::Integer(n) => {
                 data.extend_from_slice(&[0x00, 0x87]);
