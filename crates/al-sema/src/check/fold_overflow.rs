@@ -4,7 +4,7 @@
 //! - a product of Integer literals only (`*` alone) that leaves the Integer range at some step, into a BigInteger
 //!   (must-not-compile 1444-biginteger-from-integer-literal-product-overflows.al:1, 10);
 //! - a Decimal literal times an Integer literal, past the Decimal range, into a Decimal (must-not-compile
-//!   3879-decimal-literal-product-overflows.al:1, 9; `* 1` compiles, tests/al-language/types/decimal-integer/DecimalOverflowMore.al).
+//!   3879-decimal-literal-product-overflows.al:1, 10; `* 1` compiles, tests/al-language/types/decimal-integer/DecimalOverflowMore.al).
 //!
 //! Sums, differences, quotients, BigInteger literals, a named constant, a signed literal and every other target
 //! compile as before.

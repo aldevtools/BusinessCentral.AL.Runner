@@ -7,10 +7,10 @@
 //! (corpus:"LT CE Page Run Tests").
 //!
 //! Pinned (corpus 600cb7324): 1633 and 1634, a local RecordRef with `Page.Run`, `Page.RunModal` and `Report.Run`
-//! (runtime 16.1 and from 17.0); 3862-3864 and 3876, the same three calls with a parameter, `var` parameter, global
-//! or named return value RecordRef; 3865-3868, `Page.Run` with a field number, `Report.RunModal`, `Xmlport.Run` and
+//! (runtime 16.1 and from 17.0); 3862-3864 and 3876 (`@from 28`, so from runtime 17.0 only), the same three calls with
+//! a parameter, `var` parameter, global or named return value RecordRef; 3865-3868, `Page.Run` with a field number, `Report.RunModal`, `Xmlport.Run` and
 //! `Codeunit.Run` with a local RecordRef. Beyond these cells the call compiles as before: those four calls with a
-//! RecordRef that is not a local, and any runtime below 16.1 (the cases run at 16.1, 17.0 and 18.0).
+//! RecordRef that is not a local, the three calls with a RecordRef that is not a local below runtime 17.0, and any runtime below 16.1 (the cases run at 16.1, 17.0 and 18.0).
 //!
 //! Judged only in the pinned shapes: the object given by an Integer (`Page::"X"`), the record a RecordRef variable
 //! or parameter in scope.
@@ -105,6 +105,10 @@ impl Checker<'_> {
             .enumerate()
             .filter(|(i, _)| *i == 0 || (call.argc == 3 && *i == 2))
             .all(|(_, t)| matches!(t, Ty::Integer));
+        // The app's runtime: the one it declares, else the catalog's; neither known is the newest compiler's, AL0133.
+        let at = declared.or(self.catalog.runtime());
+        // Below 17.0 only 1633 pins the AL0666: a local RecordRef.
+        let below_17 = at.is_some_and(|at| at < OTHERS_FROM);
         let is_recordref = matches!(&args[call.at], Ty::Builtin(n) if n.eq_ignore_ascii_case("RecordRef"));
         let arg = (node.kind() == SyntaxKind::CallExpr)
             .then(|| node.children().nth(1))
@@ -113,12 +117,11 @@ impl Checker<'_> {
             .filter(|a| a.kind() == SyntaxKind::NameRef && sc_has_var(sc, &name_of(a).to_lowercase()));
         let Some(arg) = arg
             .filter(|a| !call.local_only || is_local_var_ref(a))
+            .filter(|a| !below_17 || is_local_var_ref(a))
             .filter(|_| others_integer && is_recordref && !self.in_dependency(sc.file))
         else {
             return false;
         };
-        // The app's runtime: the one it declares, else the catalog's; neither known is the newest compiler's, AL0133.
-        let at = declared.or(self.catalog.runtime());
         // The runtime of the overloads by name the AL compiler tries instead (1633-page-run-recordref-bc27.al:5): those
         // whose first parameter is the object's name and that take this many arguments, not any tagged overload.
         let since = self

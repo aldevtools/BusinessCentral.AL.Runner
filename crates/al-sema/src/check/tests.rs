@@ -1654,3 +1654,59 @@ fn a_named_or_var_fieldref_receiver_and_a_named_recordref_record_are_rejected() 
         ]
     );
 }
+
+#[test]
+fn a_compound_assignment_of_a_fieldref_value_through_a_non_local_receiver_compiles() {
+    // 3853, 3854, 3869 and 3870 pin a local array, RecordRef and KeyRef only: a global or a parameter one is a second
+    // fact and compiles as before.
+    for (globals, sig, stmt) in [
+        (
+            "var GFRs: array[2] of FieldRef; ",
+            "",
+            "GFRs[1] := FR; I += GFRs[1].Value();",
+        ),
+        ("", "PFRs: array[2] of FieldRef", "I += PFRs[1].Value();"),
+        (
+            "var GRR: RecordRef; ",
+            "",
+            "GRR.Open(50900); I += GRR.Field(2).Value();",
+        ),
+        (
+            "var GRR: RecordRef; ",
+            "",
+            "GRR.Open(50900); I += GRR.FieldIndex(1).Value();",
+        ),
+        ("", "PRR: RecordRef", "I += PRR.Field(2).Value();"),
+        ("", "var PRR: RecordRef", "I += PRR.FieldIndex(1).Value();"),
+        ("", "PKR: KeyRef", "I += PKR.FieldIndex(1).Value();"),
+        ("var GKR: KeyRef; ", "", "I += GKR.FieldIndex(1).Value();"),
+    ] {
+        let src = cu(&format!(
+            "{globals}procedure P({sig}) var RecRef: RecordRef; FR: FieldRef; I: Integer; begin RecRef.Open(50900); \
+             FR := RecRef.Field(2); {stmt} end;"
+        ));
+        assert_eq!(diags_for("29", &[TABLE, &src]), Vec::<String>::new(), "{stmt}");
+    }
+}
+
+#[test]
+fn a_recordref_that_is_not_a_local_as_the_record_of_page_run_below_runtime_17_compiles() {
+    // 1633 is the only pin at runtime 16.1 and has a local RecordRef: a parameter, `var` parameter, global or named
+    // return value compiles as before (3862-3864 and 3876 are @from 28).
+    let three = "Page.Run(Page::\"RR List\", RecRef); Page.RunModal(Page::\"RR List\", RecRef); \
+         Report.Run(Report::\"RR Report\", false, false, RecRef);";
+    for src in [
+        cu(&format!("procedure P(RecRef: RecordRef) begin {three} end;")),
+        cu(&format!("procedure P(var RecRef: RecordRef) begin {three} end;")),
+        cu(&format!("var RecRef: RecordRef; procedure P() begin {three} end;")),
+        cu(&format!("procedure P() RecRef: RecordRef begin {three} end;")),
+    ] {
+        assert_eq!(
+            diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &src]),
+            Vec::<String>::new(),
+            "{src}"
+        );
+    }
+    let local = cu(&format!("procedure P() var RecRef: RecordRef; begin {three} end;"));
+    assert_eq!(diags_declared("29", "16.1", &[RECREF_RUN_OBJECTS, &local]).len(), 3);
+}

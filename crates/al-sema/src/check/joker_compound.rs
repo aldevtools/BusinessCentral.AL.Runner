@@ -13,7 +13,7 @@
 //!   (no length) with `+=` (3856-3858);
 //! - the right side: the FieldRef a parameter, `var` parameter, global or named return value (3855, 3872, 3874,
 //!   3875), an element of an array of FieldRef (3854), `RecRef.Field(<number>)` (3853), `RecRef.FieldIndex(<n>)`
-//!   (3869), `KeyRef.FieldIndex(<n>)` (3870) or a call of a procedure that returns a FieldRef (3871), or `Value`
+//!   (3869), `KeyRef.FieldIndex(<n>)` (3870), the array, RecordRef or KeyRef a local variable in the last three, or a call of a procedure that returns a FieldRef (3871), or `Value`
 //!   without parentheses (3859).
 use super::*;
 
@@ -108,7 +108,12 @@ impl Checker<'_> {
         match receiver.kind() {
             SyntaxKind::NameRef => variable(&receiver),
             // 3854: an element of an array of FieldRef.
-            SyntaxKind::IndexExpr => receiver.children().next().filter(|base| in_scope(base)).map(|_| 1),
+            // The array a local variable (0), else a parameter, `var` parameter or global: a second fact.
+            SyntaxKind::IndexExpr => receiver
+                .children()
+                .next()
+                .filter(|base| in_scope(base))
+                .map(|base| 1 + u8::from(!is_local_var_ref(&base))),
             // 3853, 3869, 3870: `RecRef.Field(<number>)`, `RecRef.FieldIndex(<n>)`, `KeyRef.FieldIndex(<n>)`; 3871: a
             // procedure that returns a FieldRef.
             SyntaxKind::CallExpr => {
@@ -122,7 +127,12 @@ impl Checker<'_> {
                     Some(Res::Builtin(id))
                         if id == "RecordRef.Field#2" || id == "RecordRef.FieldIndex#1" || id == "KeyRef.FieldIndex#1"
                 ) || matches!(res, Some(Res::Proc { .. }));
-                measured.then_some(1)
+                // The RecordRef or KeyRef a local variable (0), else a parameter, `var` parameter, global or return
+                // value: a second fact. A procedure's receiver is not read (3871).
+                let builtin = matches!(res, Some(Res::Builtin(_)));
+                let base = receiver.children().next().and_then(|callee| callee.children().next());
+                let non_local = builtin && !base.is_some_and(|b| is_local_var_ref(&b));
+                measured.then_some(1 + u8::from(non_local))
             }
             _ => None,
         }
