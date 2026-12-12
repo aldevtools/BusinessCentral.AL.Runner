@@ -262,6 +262,16 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
+    procedure GuidSetFilterHexNoHyphensPadded(): Text
+    var R: RecordRef; F: FieldRef; T: Text;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(7);
+        T := ' ABCDEFABCDEFABCDEFABCDEFABCDEFAB';
+        F.SetFilter('%1', T);
+        exit(F.GetFilter());
+    end;
+
     procedure FalseIntoCode(): Text
     var R: RecordRef; F: FieldRef; B: Boolean;
     begin
@@ -405,6 +415,58 @@ codeunit 50291 T
         exit(R.GetFilter(G));
     end;
 
+    procedure GuidRecFilterPaddedLabel(): Text
+    var R: Record SRC; L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', Locked = true;
+    begin
+        R.SetFilter(G, '<>%1', L);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairPadded(): Text
+    var R: Record SRC; T: Text; G1: Guid;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairLowerNoBraces(): Text
+    var R: Record SRC; T: Text; G1: Guid;
+    begin
+        T := '1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairXyVariable(): Text
+    var R: Record SRC; C: Code[50]; G1: Guid;
+    begin
+        C := 'XY';
+        Evaluate(G1, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter(G, '%1|%2', G1, C);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterFourLetters(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := 'ABCD';
+        R.SetFilter(G, '%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidFieldRefFilterHex32Lower(): Text
+    var R: RecordRef; F: FieldRef; T: Text;
+    begin
+        R.Open(Database::SRC);
+        F := R.Field(7);
+        T := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
+        F.SetFilter('%1', T);
+        exit(F.GetFilter());
+    end;
+
     procedure GuidRecFilterNotEqualMeasured(): Text
     var R: Record SRC; T: Text;
     begin
@@ -481,6 +543,29 @@ codeunit 50291 T
         R.SetRange(G, T);
         exit(R.GetFilter(G));
     end;
+    procedure GuidRecFilterLowerLetters(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := 'abcd';
+        R.SetFilter(G, '%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterLabelLetters(): Text
+    var R: Record SRC; L: Label 'ABCD', Locked = true;
+    begin
+        R.SetFilter(G, '%1', L);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairPaddedXy(): Text
+    var R: Record SRC; T: Text; X: Text;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        X := 'XY';
+        R.SetFilter(G, '%1|%2', T, X);
+        exit(R.GetFilter(G));
+    end;
 }
 "#;
 
@@ -553,9 +638,16 @@ fn a_typed_text_that_is_no_guid_in_setfilter_raises_the_guid_format_error() {
         }
     }
     // A text of another form than letters or digits (here: hex digits and a hyphen) is not measured, nor are 32 hexadecimal
-    // digits without hyphens (letters only, main's Guid for an assignment).
+    // characters without hyphens with a blank around them. Exactly 32 are a Guid (corpus PR 1985 GuidSetFilterMixedCells.al
+    // Fr_Hex32Letters_Txt, line 2052; assumption setrange-guid-text-setfilter).
     refused("GuidSetFilterMixed");
-    refused("GuidSetFilterHexNoHyphens");
+    refused("GuidSetFilterHexNoHyphensPadded");
+    clear_hits();
+    assert_eq!(
+        filter("GuidSetFilterHexNoHyphens"),
+        "{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB}"
+    );
+    assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
 }
 
 /// The cells that pass on the earlier conversion are measured on a table that is not temporary only.
@@ -687,14 +779,14 @@ fn a_boolean_longer_than_a_code_field_raises_the_length_error_with_its_format_te
 }
 
 /// GuidFieldTextFilter.al (corpus PR 2022, assumption guid-field-text-filter) measures filter group 0, the filter texts `%1`,
-/// `<>%1` and `>%1` and eleven texts: another filter group, another filter text, another invalid text and a padded text refuse.
+/// `<>%1` and `>%1` and eleven texts: another filter group, another filter text and another invalid text refuse. (A padded
+/// text is measured by corpus PR 1985, the entry setrange-guid-text-setfilter: the test below.)
 #[test]
 fn a_text_into_a_guid_field_outside_the_measured_shape_is_refused() {
     for routine in [
         "GuidRecFilterGroup1",
         "GuidRecFilterOtherText",
         "GuidRecFilterOtherInvalid",
-        "GuidRecFilterPadded",
     ] {
         refused(routine);
     }
@@ -709,6 +801,69 @@ fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
         "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
     );
     assert!(take_hits().contains(&Assumption::GuidFieldTextFilter));
+}
+
+/// A Text with a blank at its start, a Guid, in `Record.SetFilter(G, '<>%1', T)`: not a text of corpus PR 2022, a cell of corpus PR
+/// 1985 (GuidSetFilterTextCells.al Rec_Txt_Padded), served through the entry setrange-guid-text-setfilter.
+#[test]
+fn a_padded_text_into_a_guid_field_runs_through_the_entry_of_corpus_pr_1985() {
+    clear_hits();
+    assert_eq!(
+        filter("GuidRecFilterPadded"),
+        "<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"
+    );
+    assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
+}
+
+/// GuidSetFilterShapeCells.al (corpus PR 1985, assumption setrange-guid-text-setfilter): a text `XY` in a pair (Rec_P1_*), a padded
+/// text and a text without braces in a pair (Rec_P2_*, Rec_P3_*), a padded Label alone (Rec_S4_*), other letter lengths
+/// (Rec_S5_*) and 32 lower-case hexadecimal characters in `FieldRef.SetFilter('%1')` (Fr_S6_*) are served.
+#[test]
+fn the_shapes_of_the_shape_cells_of_corpus_pr_1985_run_through_the_entry() {
+    const PAIR: &str = "{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
+    for (routine, want) in [
+        (
+            "GuidRecFilterPaddedLabel",
+            Some("<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ),
+        ("GuidRecFilterPairPadded", Some(PAIR)),
+        ("GuidRecFilterPairLowerNoBraces", Some(PAIR)),
+        ("GuidRecFilterPairXyVariable", None),
+        ("GuidRecFilterFourLetters", None),
+        (
+            "GuidFieldRefFilterHex32Lower",
+            Some("{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}"),
+        ),
+    ] {
+        clear_hits();
+        match want {
+            Some(want) => assert_eq!(filter(routine), want, "{routine}"),
+            None => {
+                let error = run_in(SRC, "T", routine).expect_err(routine);
+                assert!(
+                    format!("{error:?}").contains("Invalid format of GUID string"),
+                    "{routine}: {error:?}"
+                );
+            }
+        }
+        assert!(
+            take_hits().contains(&Assumption::SetRangeGuidTextSetFilter),
+            "{routine}"
+        );
+    }
+}
+
+/// What the cells of corpus PR 1985 do not measure keeps refusing: a text of lower-case letters, a Label that holds no Guid, a padded
+/// text next to `XY`.
+#[test]
+fn a_value_no_cell_of_corpus_pr_1985_measures_is_refused() {
+    for routine in [
+        "GuidRecFilterLowerLetters",
+        "GuidRecFilterLabelLetters",
+        "GuidRecFilterPairPaddedXy",
+    ] {
+        refused(routine);
+    }
 }
 
 /// GuidFieldTextFilterMore.al (corpus PR 2022): one `FieldRef.Value()` of a Text or Code field, and a temporary record, in each

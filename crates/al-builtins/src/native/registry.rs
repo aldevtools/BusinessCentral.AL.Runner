@@ -37,6 +37,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("FieldRef.SetFilterLabel#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterLabel#1", r, a)
     }),
+    ("FieldRef.SetFilterTextLabel#1", |c, r, a| {
+        c.ref_op("FieldRef.SetFilterTextLabel#1", r, a)
+    }),
     ("FieldRef.SetFilterVariant#1", |c, r, a| {
         c.ref_op("FieldRef.SetFilterVariant#1", r, a)
     }),
@@ -54,8 +57,13 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setrange_variant_fieldref_value(r, a)
     }),
     ("Record.SetFilterVariant#1", |c, r, a| c.record_setfilter_variant(r, a)),
+    ("Record.SetFilterTyped#1", |c, r, a| c.record_setfilter_typed(r, a)),
     ("Record.SetRangeText#1", |c, r, a| c.record_setrange_text(r, a)),
     ("Record.SetFilterText#1", |c, r, a| c.record_setfilter_text(r, a)),
+    ("Record.SetFilterLabel#1", |c, r, a| c.record_setfilter_label(r, a)),
+    ("Record.SetFilterTextLabel#1", |c, r, a| {
+        c.record_setfilter_text_label(r, a)
+    }),
     ("Record.SetFilterFieldRefValue#1", |c, r, a| {
         c.record_setfilter_fieldref_value(r, a)
     }),

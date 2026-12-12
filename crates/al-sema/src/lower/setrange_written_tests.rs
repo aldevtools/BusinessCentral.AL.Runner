@@ -58,10 +58,10 @@ fn one_label_in_a_setfilter_takes_the_label_id() {
         first_call_id("L: Label 'x', Locked = true;", "F.SetFilter('<>%1', L);"),
         "FieldRef.SetFilterLabel#1"
     );
-    // A Label in SetRange, or with a second value, keeps the catalog id.
+    // A Label in SetRange, or in a pair no cell measures (Label, Label is measured: `a_label_pair_takes_the_label_id_only_in_the_measured_orders`), keeps the catalog id.
     for (body, id) in [
         ("F.SetRange(L);", "FieldRef.SetRange#1"),
-        ("F.SetFilter('%1|%2', L, L);", "FieldRef.SetFilter#1"),
+        ("F.SetFilter('%1|%2|%3', L, L, L);", "FieldRef.SetFilter#1"),
     ] {
         assert_eq!(first_call_id("L: Label 'x', Locked = true;", body), id, "{body}");
     }
@@ -104,7 +104,6 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),
         ("V: Variant;", "Rec.SetRange(D, F2.Value(), V);", "Record.SetRange#1"),
-        ("X: Date;", "Rec.SetFilter(D, '%1', X);", "Record.SetFilter#1"),
         (
             "V: Variant;",
             "Rec.SetFilter(D, '%1|%2', V, 20240101D);",
@@ -117,7 +116,6 @@ fn every_other_shape_keeps_the_catalog_id() {
             "Record.SetFilter#1",
         ),
         ("X: Text;", "Rec.SetRange(D, X, X);", "Record.SetRange#1"),
-        ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);", "Record.SetFilter#1"),
         (
             "X: Text;",
             "Rec.SetFilter(D, '%1|%2', X, F2.Value());",
@@ -167,7 +165,21 @@ fn the_shapes_of_corpus_pr_1677_take_their_ids() {
     }
 }
 
-/// A Text, Code or Label value of `Record.SetRange` and `Record.SetFilter`, and one `FieldRef.Value()` of `Record.SetFilter`
+/// The shapes corpus PR 1977 adds (SrcFilterConvertKinds.al, Gsf_RecTxt_*, Gsf_RecCode_*, Gsf_RecTxt_TwoValuesOr):
+/// `Record.SetFilter` with typed values other than one Text, Code or Label (al-runner issue 6924); one Text value keeps
+/// `Record.SetFilterText#1` (the test below).
+#[test]
+fn record_setfilter_with_typed_values_takes_its_id() {
+    for (vars, body) in [
+        ("X: Date;", "Rec.SetFilter(D, '%1', X);"),
+        ("X: Text;", "Rec.SetFilter(D, '%1|%2', X, X);"),
+        ("X: Code[50];", "Rec.SetFilter(D, '<>%1|%2', X, X);"),
+    ] {
+        assert_eq!(first_call_id(vars, body), "Record.SetFilterTyped#1", "{body}");
+    }
+}
+
+/// A Text, Code or Label value of `Record.SetRange`, a Text or Code value of `Record.SetFilter` (a Label has its own id), and one `FieldRef.Value()` of `Record.SetFilter`
 /// and `FieldRef.SetFilter` (al-runner issue 9656, corpus PR 2022: GuidFieldTextFilter.al, GuidFieldTextFilterMore.al).
 #[test]
 fn a_text_value_and_a_fieldref_value_take_their_ids() {
@@ -190,7 +202,7 @@ fn a_text_value_and_a_fieldref_value_take_their_ids() {
         (
             "L: Label 'x', Locked = true;",
             "Rec.SetFilter(D, '<>%1', L);",
-            "Record.SetFilterText#1",
+            "Record.SetFilterLabel#1",
         ),
         (
             "",
@@ -209,5 +221,27 @@ fn a_text_value_and_a_fieldref_value_take_their_ids() {
         ),
     ] {
         assert_eq!(first_call_id(vars, body), id, "{body}");
+    }
+}
+
+/// The pairs with a Label that corpus PR 1985 measures (GuidSetFilterShapeCells.al P4) take the Label id; every other pair with
+/// a Label keeps the id it had.
+#[test]
+fn a_label_pair_takes_the_label_id_only_in_the_measured_orders() {
+    let l = "L: Label 'x', Locked = true; M: Label 'y', Locked = true; G: Guid; X: Text; C: Code[20]; I: Integer;";
+    for (body, id) in [
+        ("Rec.SetFilter(D, '%1|%2', L, M);", "Record.SetFilterLabel#1"),
+        ("Rec.SetFilter(D, '%1|%2', G, L);", "Record.SetFilterLabel#1"),
+        ("Rec.SetFilter(D, '%1|%2', L, G);", "Record.SetFilterLabel#1"),
+        ("Rec.SetFilter(D, '%1|%2', X, L);", "Record.SetFilterTextLabel#1"),
+        ("F.SetFilter('%1|%2', L, M);", "FieldRef.SetFilterLabel#1"),
+        ("F.SetFilter('%1|%2', X, L);", "FieldRef.SetFilterTextLabel#1"),
+        ("Rec.SetFilter(D, '%1|%2', L, X);", "Record.SetFilter#1"),
+        ("Rec.SetFilter(D, '%1|%2', C, L);", "Record.SetFilter#1"),
+        ("Rec.SetFilter(D, '%1|%2', I, L);", "Record.SetFilter#1"),
+        ("Rec.SetFilter(D, '%1|%2|%3', L, M, L);", "Record.SetFilter#1"),
+        ("F.SetFilter('%1|%2', L, X);", "FieldRef.SetFilter#1"),
+    ] {
+        assert_eq!(first_call_id(l, body), id, "{body}");
     }
 }

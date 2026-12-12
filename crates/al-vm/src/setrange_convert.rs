@@ -39,9 +39,11 @@ pub(crate) enum Written {
     FieldRefValue,
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
-    /// One value, a Label (`FieldRef.SetFilter` only).
+    /// One value, a Label, or a pair `label_pair` names (`FieldRef.SetFilter` and `Record.SetFilter` only).
     Label,
-    /// One value, a Text, Code or Label (`Record.SetRange` and `Record.SetFilter` only).
+    /// Two values, a Text then a Label (`FieldRef.SetFilter` and `Record.SetFilter`, GuidSetFilterShapeCells.al Rec_P4_Txt_LblB11).
+    TextLabel,
+    /// One value, a Text, Code or Label (`Record.SetRange`), a Text or Code (`Record.SetFilter`).
     Text,
 }
 
@@ -59,6 +61,7 @@ pub(crate) fn catalog_id(id: &str) -> (&str, Option<Written>) {
         ids::FIELDREF_SETRANGEMIXED_1 => Some(Written::Mixed),
         ids::FIELDREF_SETRANGEFIELDREFVALUE_1 | ids::FIELDREF_SETFILTERFIELDREFVALUE_1 => Some(Written::FieldRefValue),
         ids::FIELDREF_SETFILTERLABEL_1 => Some(Written::Label),
+        ids::FIELDREF_SETFILTERTEXTLABEL_1 => Some(Written::TextLabel),
         _ => None,
     };
     (b.written_base().name(), written)
@@ -109,6 +112,9 @@ enum Pair {
     NumberLongerThanCode(Number),
     /// An Integer, BigInteger or Decimal of this kind into a Text field (`NUMBER_INTO_TEXT`).
     NumberIntoText(Number),
+    /// A typed Text or Code into a Guid field by `Record.SetFilter`, or by `FieldRef.SetFilter` with another filter text than
+    /// `%1`, that `GuidText` does not measure (corpus PRs 1977 and 1985, `PR1977_CALLS`).
+    GuidSetFilter,
     /// A Text or Code into a Guid field in a call `GUID_TEXT_ROWS` names (corpus PR 2022).
     GuidText,
 }
@@ -186,7 +192,7 @@ enum Filter {
     /// `%1|%2`
     Or,
     Other,
-    /// Not read: no row of a number into a Code or Text field applies to the call.
+    /// Not read: no row of a number into a Code or Text field applies to the call, and the field is no Guid field.
     NotRead,
 }
 
@@ -388,10 +394,53 @@ const NUMBER_INTO_TEXT: &[Row] = &[
     },
 ];
 
+/// `Record.SetFilter(Field, '%1', X)`, typed.
+const REC_SETFILTER_PCT1_X: CallKey = key(Call::RecordSetFilter, Written::Typed, 1, Filter::Pct1);
+/// `Record.SetFilter(Field, '<>%1', X)`, typed.
+const REC_SETFILTER_NE_X: CallKey = key(Call::RecordSetFilter, Written::Typed, 1, Filter::NotEqual);
+/// `Record.SetFilter(Field, '%1', L)` and `Record.SetFilter(Field, '<>%1', L)` with one Label.
+const REC_SETFILTER_PCT1_L: CallKey = key(Call::RecordSetFilter, Written::Label, 1, Filter::Pct1);
+const REC_SETFILTER_NE_L: CallKey = key(Call::RecordSetFilter, Written::Label, 1, Filter::NotEqual);
+/// `FieldRef.SetFilter('%1', L)` and `FieldRef.SetFilter('<>%1', L)` with one Label.
+const FR_SETFILTER_PCT1_L: CallKey = key(Call::FieldRefSetFilter, Written::Label, 1, Filter::Pct1);
+const FR_SETFILTER_NE_L: CallKey = key(Call::FieldRefSetFilterOther, Written::Label, 1, Filter::NotEqual);
+/// `Record.SetFilter(Field, '%1|%2', X1, X2)`, typed.
+const REC_SETFILTER_OR_XX: CallKey = key(Call::RecordSetFilter, Written::Typed, 2, Filter::Or);
+/// `Record.SetFilter(Field, '%1|%2', X1, X2)` and `FieldRef.SetFilter('%1|%2', X1, X2)` with a Label among the two.
+const REC_SETFILTER_OR_L: CallKey = key(Call::RecordSetFilter, Written::Label, 2, Filter::Or);
+const FR_SETFILTER_OR_L: CallKey = key(Call::FieldRefSetFilterOther, Written::Label, 2, Filter::Or);
+/// The same with a Text, then a Label.
+const REC_SETFILTER_OR_TL: CallKey = key(Call::RecordSetFilter, Written::TextLabel, 2, Filter::Or);
+const FR_SETFILTER_OR_TL: CallKey = key(Call::FieldRefSetFilterOther, Written::TextLabel, 2, Filter::Or);
+
+/// The calls of corpus PRs 1977 and 1985 (GuidSetFilterTextCells.al, codeunits 94002 and 94003): a typed Text or Code into a
+/// Guid field, and one Label (GuidSetFilterShapeCells.al S4: a padded Label in `%1` and `<>%1`, Record and FieldRef).
+const PR1977_CALLS: &[CallKey] = &[
+    REC_SETFILTER_PCT1_X,
+    REC_SETFILTER_NE_X,
+    REC_SETFILTER_OR_XX,
+    FR_SETFILTER_NE_X,
+    FR_SETFILTER_OR_XX,
+    REC_SETFILTER_PCT1_L,
+    REC_SETFILTER_NE_L,
+    FR_SETFILTER_PCT1_L,
+    FR_SETFILTER_NE_L,
+    REC_SETFILTER_OR_L,
+    FR_SETFILTER_OR_L,
+    REC_SETFILTER_OR_TL,
+    FR_SETFILTER_OR_TL,
+];
+
 /// Whether the call `at` on a record in `state` is a shape the cells of `pair` measure, on a field of type `field`.
 fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
     let (rows, kind) = match pair {
         Pair::Pr1552 => return state == STORED_GROUP_0 && pr1552_call(at, field),
+        Pair::GuidSetFilter => {
+            // One Text, Code or Label value is `Written::Text` (main's id); the rows of corpus PR 1977 name it `Typed`.
+            let written = at.written.map(|w| if w == Written::Text { Written::Typed } else { w });
+            let called = written.map(|written| key(at.call, written, at.values, at.filter));
+            return state == STORED_GROUP_0 && called.is_some_and(|c| PR1977_CALLS.contains(&c));
+        }
         Pair::NumberIntoCode(kind) => (NUMBER_INTO_CODE, kind),
         Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
         Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
@@ -433,6 +482,11 @@ const GUID_TEXT_ROWS: &[GuidTextRow] = &[
     },
     GuidTextRow {
         call: Call::RecordSetFilter,
+        written: Written::Label,
+        filters: &[Filter::Pct1, Filter::NotEqual, Filter::Greater],
+    },
+    GuidTextRow {
+        call: Call::RecordSetFilter,
         written: Written::FieldRefValue,
         filters: &[Filter::Pct1, Filter::NotEqual, Filter::Greater],
     },
@@ -470,6 +524,25 @@ fn guid_text_row(at: CellAt) -> Option<&'static GuidTextRow> {
     GUID_TEXT_ROWS
         .iter()
         .find(|row| at.values == 1 && row.call == at.call && row.written == written && row.filters.contains(&at.filter))
+}
+
+/// The pair a value into a Guid field belongs to: `GuidText` where `GUID_TEXT_ROWS` measures the call and its cell measures the
+/// Text, `GuidSetFilter` for the other `Record.SetFilter` and `FieldRef.SetFilter` calls (corpus PRs 1977 and 1985), else the
+/// cells of corpus PR 1552.
+fn guid_pair_of(v: &Value, at: CellAt) -> Pair {
+    let text = match v {
+        Value::Text(s) | Value::Code(s) => Some(s.as_str()),
+        _ => None,
+    };
+    if text.is_some_and(|s| guid_text_row(at).is_some() && !matches!(guid_text_cell(s), Cell::Unmeasured)) {
+        Pair::GuidText
+    } else if matches!(at.call, Call::RecordSetFilter | Call::FieldRefSetFilterOther)
+        || (at.call == Call::FieldRefSetFilter && at.written == Some(Written::Label))
+    {
+        Pair::GuidSetFilter
+    } else {
+        Pair::Pr1552
+    }
 }
 
 /// The measured calls of corpus PR 1552: the routes of the probe (a, aLit, c: typed SetRange; b: Variant SetRange; d1, d2: a
@@ -527,7 +600,7 @@ impl Session {
     /// The same for `Record.SetRange(Field, ...)` and `Record.SetFilter(Field, Text, ...)` (`args`: the field position and the
     /// rest); `written` is `Some(Variant)` for `Record.SetRange` with one or two values and `Record.SetFilter`, each value
     /// written as a Variant, `Some(FieldRefValue)` for `Record.SetRange(Field, FR.Value())` and `Record.SetFilter(Field, Text,
-    /// FR.Value())`, `Some(Text)` for one Text, Code or Label value, `None` for every other shape (lowering keeps the catalog
+    /// FR.Value())`, `Some(Text)` for one Text or Code value, `Some(Label)` for one Label value, `None` for every other shape (lowering keeps the catalog
     /// id).
     pub(crate) fn record_setrange_convert(
         &mut self,
@@ -564,7 +637,8 @@ impl Session {
         }
         let t = self.table(rec)?;
         let Some(f) = t.fields.get(pos) else { return Ok(()) };
-        // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row may apply.
+        // The filter text of a SetFilter call (`text`) is read only where a number-into-Code or -Text row or a row of corpus PR
+        // 1977 (a Guid field) may apply.
         let number_rows =
             matches!(f.ty, RtType::Code(_) | RtType::Text(_)) && values.iter().any(|v| number_kind(v).is_some());
         // ... and for a Text or Code into a Guid field (`GUID_TEXT_ROWS`).
@@ -586,6 +660,7 @@ impl Session {
             written,
             values: values.len(),
             filter,
+            guid_pair: guid_pair(values, written),
         };
         // The probes' facts: an en-US session, a stored field of the table's own (no FlowField, FlowFilter or system field),
         // and the call and record state `measured_call` names for the pair.
@@ -601,9 +676,7 @@ impl Session {
             let (pair, too_long) = match (&f.ty, kind) {
                 (RtType::Code(_), Some(k)) => (Pair::NumberIntoCode(k), Some(Pair::NumberLongerThanCode(k))),
                 (RtType::Text(_), Some(k)) => (Pair::NumberIntoText(k), None),
-                (RtType::Guid, _) if matches!(v, Value::Text(_) | Value::Code(_)) && guid_text_row(at).is_some() => {
-                    (Pair::GuidText, None)
-                }
+                (RtType::Guid, _) => (guid_pair_of(v, at), None),
                 _ => (Pair::Pr1552, None),
             };
             match self.setrange_cell(v, &f.ty, at) {
@@ -777,6 +850,8 @@ struct CellAt {
     written: Option<Written>,
     values: usize,
     filter: Filter,
+    /// Whether the values are the two of `%1|%2` that `guid_pair` names.
+    guid_pair: GuidPair,
 }
 
 /// `FieldRef.SetRange(V)`: one value, written as a Variant.
@@ -787,31 +862,229 @@ fn variant_setrange(at: CellAt) -> bool {
 /// A Text or Code `s` into a Guid field. SrcFilterConvertKinds.al:1730-1849 (CodeABC_G, Code123_G, TxtXY_G, TxtGuid_G): routes b,
 /// f and gr raise the Evaluate error; the typed SetRange routes (a, c) raise the Guid format error or give the Guid a valid text
 /// gives (main's answer); the typed SetFilter('%1', X) route (e) gives the Guid of a valid text (main's answer) and raises the
-/// Guid format error itself for `ABC`, `123` and `XY`, without the filter error around it; 32 hexadecimal digits without
+/// Guid format error itself for `ABC`, `123` and `XY`, without the filter error around it; 32 hexadecimal characters without
 /// hyphens (main's Guid for an assignment) are not measured there. `Record.SetRange` of one Text that
 /// holds a Guid filters on that Guid (main's answer) in every shape: a text literal in
 /// corpus:"XP TSDC Tests"/TSDC_DeleteAllOtherApp, a Label in
-/// corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites.
+/// corpus:"LT Y35 Tenant Profile Setting"/C303_TenantProfileSetting_RowsAndWrites. `GUID_TEXT_ROWS` calls first
+/// (`guid_text_cell`), then `Record.SetFilter` and `FieldRef.SetFilter` typed: `guid_setfilter_cell`; an empty text in
+/// `FieldRef.SetFilter('%1', X)` raises the same error.
 fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
     let guid = || hyphened_guid(s);
     let hex32 = || hex32_guid(s);
     match (at.call, at.written) {
         (_, Some(Written::Variant)) if !s.is_empty() => Cell::Convert(Err(variant_guid_error(s, from28))),
-        (Call::FieldRefSetRange, Some(Written::Typed)) if !s.is_empty() => Cell::Main(ENTRY),
-        (Call::FieldRefSetFilter, Some(Written::Typed)) if guid() => Cell::Main(ENTRY),
-        (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32() => Cell::Unmeasured,
-        (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
-            Cell::Convert(al_builtins::native::invalid_guid_format())
-        }
         // One value written in any way but a Variant: a `FieldRef.Value()` (its own written id since corpus PR 1677) keeps it.
         (Call::RecordSetRange, None | Some(Written::FieldRefValue | Written::Text)) if at.values == 1 && guid() => {
             Cell::MainEveryShape
         }
-        // GuidFieldTextFilter.al and GuidFieldTextFilterMore.al (corpus PR 2022), `GUID_TEXT_ROWS`.
-        _ if guid_text_row(at).is_some() => guid_text_cell(s),
+        // GuidFieldTextFilter.al and GuidFieldTextFilterMore.al (corpus PR 2022), `GUID_TEXT_ROWS`: a Text it measures.
+        _ if guid_text_row(at).is_some() && !matches!(guid_text_cell(s), Cell::Unmeasured) => guid_text_cell(s),
+        (
+            Call::RecordSetFilter | Call::FieldRefSetFilterOther,
+            Some(Written::Typed | Written::Text | Written::Label | Written::TextLabel),
+        )
+        | (Call::FieldRefSetFilter, Some(Written::Label)) => guid_setfilter_cell(s, at),
+        (Call::FieldRefSetRange, Some(Written::Typed)) if !s.is_empty() => Cell::Main(ENTRY),
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if s.is_empty() => Cell::Raise(
+            Assumption::SetRangeGuidTextSetFilter,
+            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
+        ),
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if guid() => Cell::Main(ENTRY),
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32_exact(s) => {
+            Cell::Main(Assumption::SetRangeGuidTextSetFilter)
+        }
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32() => Cell::Unmeasured,
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if letters(s) || digits(s) => {
+            Cell::Convert(al_builtins::native::invalid_guid_format())
+        }
+        // GuidSetFilterShapeCells.al S5 (Fr_S5_*): the other lengths of letters and digits.
+        (Call::FieldRefSetFilter, Some(Written::Typed)) if not_a_guid_text(s) => Cell::Raise(
+            Assumption::SetRangeGuidTextSetFilter,
+            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
+        ),
         _ => Cell::Unmeasured,
     }
 }
+
+/// A typed Text or Code `s` (a variable or a text literal), or a Label, into a Guid field by `Record.SetFilter` or by
+/// `FieldRef.SetFilter` with another filter text than `%1`, in the calls `PR1977_CALLS` names, and `FieldRef.SetFilter('%1', X)`
+/// for what `guid_cell` leaves (assumption setrange-guid-text-setfilter). Corpus PR 1985, GuidSetFilterTextCells.al (Rec_* from
+/// codeunit 94002 line 298, Fr_* from codeunit 94003 line 632, Txt, Code and Lit sources alike), GuidSetFilterMixedCells.al
+/// (Rec_* from codeunit 94005 line 1039, Fr_* from codeunit 94006 line 1658) and GuidSetFilterShapeCells.al (Rec_* from codeunit
+/// 94023 line 5523, Fr_* from codeunit 94024 line 7142):
+/// - A text that holds a Guid (with or without braces, in any case, with any number of blanks at either end: Rec_*_Null, _Guid,
+///   _NoBraces, _Lower, _Padded; Rec_B22_*, Rec_B10_*, Rec_B01_*, Rec_B20_*, Rec_B02_* and the Fr_ ones) filters on that Guid
+///   (main's answer) in `%1` and `<>%1`; so does a Label that holds one (Rec_S4_LblGuidB11 :6648, Rec_S4_LblGuidB22 :6663,
+///   Fr_S4_LblGuidB11 :8267).
+/// - 32 hexadecimal characters without hyphens or braces, digits or letters, in upper or in lower case (`hex32_exact`), are read
+///   as a Guid in `%1` and `<>%1` (Rec_Hex32_*, Rec_Hex32Letters_*, Fr_Hex32_*, Fr_Hex32Letters_*; Rec_S6_LoHexDigits :7060,
+///   Rec_S6_LoHexLetters :7083, Rec_S6_MixHex :7106, Fr_S6_LoHexDigits :8679, Fr_S6_LoHexLetters :8702); with a blank around
+///   it they refuse.
+/// - Two values in `%1|%2` (`guid_pair`): a Guid variable, Text variable, Code variable and Text literal, in either order, each a
+///   Guid or a text `pair_guid_value` names, or the text `XY` next to such a value (Rec_Mix_*, Fr_Mix_*; Rec_*_TwoValuesOr,
+///   Fr_*_TwoValuesOr; Rec_P2_TxtB22_TxtB22 :5944, Rec_P3_TxtNb_TxtNb :6217, Fr_P2_TxtB22_TxtB22 :7563, Fr_P3_TxtNb_TxtNb :7836).
+///   A pair with `XY` raises the Guid format error (Rec_P1_XyTxt_GuidVar :5528, Rec_P1_XyCode_Code :5684, Fr_P1_XyTxt_GuidVar :7147).
+/// - The text `XY`, the empty text and the other texts of upper-case letters only or of digits only (`not_a_guid_text`) raise the
+///   Guid format error in `%1` and `<>%1` (Rec_*_Letters, Fr_*_Letters, Rec_*_Empty, Fr_*_Empty; Rec_S5_A :6738 ..
+///   Rec_S5_D31 :7037, Fr_S5_A :8357); the Label `XY` does the same through `GUID_TEXT_ROWS` (Rec_S4_LblXy :6723).
+///
+/// - A pair with a Label (`label_pair`, `Written::Label`): Rec_P4_LblB11_LblB11 :6568, Rec_P4_LblB22_LblB22 :6581,
+///   Rec_P4_GuidVar_LblB11 :6594, Rec_P4_LblB11_GuidVar :6607, Rec_P4_Txt_LblB11 :6620 and the Fr_P4_* ones: the two Guids.
+///
+/// Every other value refuses; a Label is served only where it holds a Guid text.
+fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
+    const ENTRY_1977: Assumption = Assumption::SetRangeGuidTextSetFilter;
+    let raise = || {
+        Cell::Raise(
+            ENTRY_1977,
+            al_builtins::native::invalid_guid_format::<()>().unwrap_err(),
+        )
+    };
+    if at.filter == Filter::Or {
+        return match at.guid_pair {
+            GuidPair::No => Cell::Refused(ENTRY_1977),
+            GuidPair::Xy if s == LETTERS_XY => raise(),
+            GuidPair::Xy | GuidPair::Accepted => Cell::Main(ENTRY_1977),
+        };
+    }
+    let one_value = at.values == 1 && matches!(at.filter, Filter::Pct1 | Filter::NotEqual);
+    let label = at.written == Some(Written::Label);
+    if one_value && (measured_guid_text(s) || (!label && hex32_exact(s))) {
+        Cell::Main(ENTRY_1977)
+    } else if one_value && !label && (s.is_empty() || not_a_guid_text(s)) {
+        raise()
+    } else if one_value && label && s == LETTERS_XY {
+        // The Label XY (Rec_S4_LblXy :6723, Fr_S4_LblXy); the other Labels that hold no Guid are not measured.
+        raise()
+    } else {
+        Cell::Refused(ENTRY_1977)
+    }
+}
+
+/// Whether the two values of `%1|%2` are a pair the cells of corpus PR 1985 measure.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GuidPair {
+    /// Not measured.
+    No,
+    /// Each a Guid or a text `pair_guid_value` names, none of them `XY`.
+    Accepted,
+    /// One or both the text `XY`, the other a Guid or a plain Guid text (`pair_guid_text`).
+    Xy,
+}
+
+/// A value of a pair.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PairValue {
+    /// A Guid, or a Guid text in braces and upper case without a blank.
+    Plain,
+    /// A Guid text with blanks, without braces or in lower case.
+    Varied,
+    Xy,
+}
+
+/// The two values of `%1|%2` that the cells of corpus PR 1985 measure (GuidSetFilterMixedCells.al, GuidSetFilterShapeCells.al
+/// P1 to P3). Three or more values, every other value type and every other text are not measured.
+fn guid_pair(values: &[Value], written: Option<Written>) -> GuidPair {
+    let [a, b] = values else { return GuidPair::No };
+    if matches!(written, Some(Written::Label | Written::TextLabel)) {
+        return if label_pair(a, b, written == Some(Written::TextLabel)) {
+            GuidPair::Accepted
+        } else {
+            GuidPair::No
+        };
+    }
+    match (pair_guid_value(a), pair_guid_value(b)) {
+        (Some(PairValue::Xy), Some(PairValue::Xy | PairValue::Plain))
+        | (Some(PairValue::Plain), Some(PairValue::Xy)) => GuidPair::Xy,
+        (Some(PairValue::Plain | PairValue::Varied), Some(PairValue::Plain | PairValue::Varied)) => GuidPair::Accepted,
+        _ => GuidPair::No,
+    }
+}
+
+/// The pairs with a Label that GuidSetFilterShapeCells.al P4 measures (Rec_P4_*, Fr_P4_*), by the class of each value: a Label
+/// that holds the Guid with one blank at either end (LblB11) or two (LblB22), a Guid (GuidVar) and a plain Guid text (Txt).
+/// `text_label` says the call is a Text then a Label (`Written::TextLabel`), else two Labels or a Guid and a Label. Two Labels:
+/// LblB11 twice, LblB22 twice; a Guid and a Label either way round: GuidVar and LblB11; a Text then a Label: Txt and LblB11. A
+/// Label of another text is not measured, nor is the text `XY`, nor a padded Text next to a Label.
+fn label_pair(a: &Value, b: &Value, text_label: bool) -> bool {
+    let padded = |v: &Value, blanks: usize| match v {
+        Value::Text(s) | Value::Code(s) => {
+            let inner = s.trim_matches(' ');
+            let pad = " ".repeat(blanks);
+            s.len() == inner.len() + 2 * blanks && s.starts_with(&pad) && s.ends_with(&pad) && pair_guid_text(inner)
+        }
+        _ => false,
+    };
+    let guid = |v: &Value| matches!(v, Value::Guid(_));
+    let plain = |v: &Value| matches!(v, Value::Text(s) | Value::Code(s) if pair_guid_text(s));
+    if text_label {
+        return plain(a) && padded(b, 1);
+    }
+    (padded(a, 1) && padded(b, 1))
+        || (padded(a, 2) && padded(b, 2))
+        || (guid(a) && padded(b, 1))
+        || (padded(a, 1) && guid(b))
+}
+
+/// The kind of a value of a pair; `None` for what no cell measures.
+fn pair_guid_value(v: &Value) -> Option<PairValue> {
+    match v {
+        Value::Guid(_) => Some(PairValue::Plain),
+        Value::Text(s) | Value::Code(s) if s == LETTERS_XY => Some(PairValue::Xy),
+        Value::Text(s) | Value::Code(s) if pair_guid_text(s) => Some(PairValue::Plain),
+        Value::Text(s) | Value::Code(s) if varied_guid_text(s) => Some(PairValue::Varied),
+        _ => None,
+    }
+}
+
+/// A Guid text in `%1|%2` as Rec_Mix_*, Fr_Mix_*, Rec_*_TwoValuesOr and Fr_*_TwoValuesOr write it: braces, upper case, no blank
+/// (the null Guid and `{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}`).
+fn pair_guid_text(s: &str) -> bool {
+    s.starts_with('{') && s.ends_with('}') && !s.bytes().any(|b| b.is_ascii_lowercase()) && hyphened_guid(s)
+}
+
+/// A Guid text in `%1|%2` as GuidSetFilterShapeCells.al P2 and P3 write it: the plain text with up to two blanks at either end
+/// (B22, B10, B01), or without braces, or in lower case with braces, or in lower case without braces (Nb, Lo, Ln), no blank.
+fn varied_guid_text(s: &str) -> bool {
+    let t = s.trim_matches(' ');
+    if t.len() == s.len() {
+        s == s.trim() && single_case(s) && hyphened_guid(s)
+    } else {
+        let lead = s.len() - s.trim_start_matches(' ').len();
+        lead <= 2 && s.len() - t.len() - lead <= 2 && pair_guid_text(t)
+    }
+}
+
+/// No upper-case and lower-case letter together: the pair cells (P3) measure upper case, lower case, and digits with either.
+fn single_case(s: &str) -> bool {
+    !(s.bytes().any(|b| b.is_ascii_lowercase()) && s.bytes().any(|b| b.is_ascii_uppercase()))
+}
+
+/// A Guid text the cells measure: blanks (spaces) only at the ends, then the Guid with or without braces.
+fn measured_guid_text(s: &str) -> bool {
+    let t = s.trim_matches(' ');
+    t == t.trim() && hyphened_guid(t)
+}
+
+/// Exactly 32 hexadecimal characters, in upper case, in lower case or mixed (Rec_S6_MixHex :7106): no blank, hyphen or brace
+/// (`parse_guid_without_hyphens` trims blanks).
+fn hex32_exact(s: &str) -> bool {
+    s.len() == 32 && hex32_guid(s)
+}
+
+/// A text of upper-case letters only or of digits only that is no Guid: GuidSetFilterShapeCells.al S5 (A, ABC .. ABCDEFGH, GHIJ,
+/// Z, 31 and 33 hexadecimal letters, 32 characters with a G; 1, 12, 12345678; 31 hexadecimal digits, Rec_S5_D31 :7037).
+fn not_a_guid_text(s: &str) -> bool {
+    !s.is_empty()
+        && !hex32_guid(s)
+        && (s.bytes().all(|b| b.is_ascii_uppercase())
+            || s.bytes().all(|b| b.is_ascii_digit())
+            || (s.len() == 31 && s.bytes().all(|b| b.is_ascii_hexdigit()) && single_case(s)))
+}
+
+/// The text of letters that corpus PR 1985 measures in a pair too (`Rec_*_Letters`, `Rec_P1_*`): `XY`.
+const LETTERS_XY: &str = "XY";
 
 /// Whether `s` is a Guid text of 8-4-4-4-12 hexadecimal digits, with or without braces.
 fn hyphened_guid(s: &str) -> bool {

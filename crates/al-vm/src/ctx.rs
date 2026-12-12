@@ -285,12 +285,24 @@ impl al_builtins::native::Ctx for Session {
         let written = Some(crate::setrange_convert::Written::Variant);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
+    fn record_setfilter_typed(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Typed);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
     fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         let written = Some(crate::setrange_convert::Written::Text);
         self.al_record(al_builtins::record_op::RecordOp::SetRange, rec, args, written)
     }
     fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         let written = Some(crate::setrange_convert::Written::Text);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
+    fn record_setfilter_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::Label);
+        self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
+    }
+    fn record_setfilter_text_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let written = Some(crate::setrange_convert::Written::TextLabel);
         self.al_record(al_builtins::record_op::RecordOp::SetFilter, rec, args, written)
     }
     fn record_setfilter_fieldref_value(

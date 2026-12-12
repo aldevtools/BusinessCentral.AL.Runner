@@ -282,12 +282,24 @@ pub trait Ctx: FormatCtx {
     fn record_setfilter_variant(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
+    /// `Record.SetFilter(Field, Text, X, ...)` with every value typed (lowering picks `Record.SetFilterTyped#1`): the same.
+    fn record_setfilter_typed(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
     /// `Record.SetRange(Field, X)` with `X` a Text, Code or Label (lowering picks `Record.SetRangeText#1`): the same.
     fn record_setrange_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetRange, rec, args)
     }
-    /// `Record.SetFilter(Field, Text, X)` with `X` a Text, Code or Label (lowering picks `Record.SetFilterText#1`): the same.
+    /// `Record.SetFilter(Field, Text, X)` with `X` a Text or Code (lowering picks `Record.SetFilterText#1`): the same.
     fn record_setfilter_text(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetFilter(Field, Text, X)` with `X` a Label (lowering picks `Record.SetFilterLabel#1`): the same.
+    fn record_setfilter_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        self.record(crate::record_op::RecordOp::SetFilter, rec, args)
+    }
+    /// `Record.SetFilter(Field, '%1|%2', X, L)` with `X` a Text and `L` a Label (lowering picks `Record.SetFilterTextLabel#1`): the same.
+    fn record_setfilter_text_label(&mut self, rec: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
         self.record(crate::record_op::RecordOp::SetFilter, rec, args)
     }
     /// `Record.SetFilter(Field, Text, FR.Value())` (lowering picks `Record.SetFilterFieldRefValue#1`): the same.

@@ -22,7 +22,7 @@ enum Written {
     /// Two values: a Variant, then a `FieldRef.Value()` call.
     VariantFieldRefValue,
     /// Anything else: a `FieldRef.Value()` call among other values, a FieldRef, a Label (`FieldRef.SetFilter` with one Label
-    /// takes its own id), a type not known, or no value.
+    /// or a pair `is_label_pair` names takes its own id), a type not known, or no value.
     Other,
 }
 
@@ -78,12 +78,36 @@ impl Lowerer<'_> {
         matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_) | Ty::Label)
     }
 
+    /// The kind of the pair of values `args` that corpus PR 1985 measures with a Label into a Guid field (GuidSetFilterShapeCells.al
+    /// P4, `%1|%2`): `Some(false)` for two Labels, a Guid and a Label either way round; `Some(true)` for a Text and then a Label.
+    fn label_pair(&self, args: &[SyntaxNode]) -> Option<bool> {
+        let [a, b] = args else { return None };
+        match (self.ty_of(a), self.ty_of(b)) {
+            (Ty::Label, Ty::Label) | (Ty::Guid, Ty::Label) | (Ty::Label, Ty::Guid) => Some(false),
+            (Ty::Text(_), Ty::Label) => Some(true),
+            _ => None,
+        }
+    }
+
     /// The id lowering gives the call `id` with arguments `args`, `None` for the catalog id. Only the shapes the corpus
     /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
     /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
     /// typed values, `Record.SetRange` with one or two Variant values, one `FieldRef.Value()` or a Variant and a
-    /// `FieldRef.Value()`, `Record.SetFilter` with Variant values.
+    /// `FieldRef.Value()`, `Record.SetFilter` with Variant values; `Record.SetFilter` with typed values (corpus PR 1977).
     pub(super) fn setrange_written_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+        // A Label in a pair (corpus PR 1985, GuidSetFilterShapeCells.al Rec_P4_*, Fr_P4_*): its own id, the Text then Label one apart.
+        let pair = match (id, args.len()) {
+            ("FieldRef.SetFilter#1", 3) => self
+                .label_pair(&args[1..])
+                .map(|t| (t, "FieldRef.SetFilterLabel#1", "FieldRef.SetFilterTextLabel#1")),
+            ("Record.SetFilter#1", 4) => self
+                .label_pair(&args[2..])
+                .map(|t| (t, "Record.SetFilterLabel#1", "Record.SetFilterTextLabel#1")),
+            _ => None,
+        };
+        if let Some((text_first, label, text_label)) = pair {
+            return Some(if text_first { text_label } else { label });
+        }
         match (id, args.len()) {
             ("FieldRef.SetRange#1", _) => match self.values_written(args) {
                 Written::Typed => Some("FieldRef.SetRangeTyped#1"),
@@ -115,7 +139,11 @@ impl Lowerer<'_> {
             ("Record.SetFilter#1", 3..) => match self.values_written(&args[2..]) {
                 Written::Variant => Some("Record.SetFilterVariant#1"),
                 Written::FieldRefValue => Some("Record.SetFilterFieldRefValue#1"),
+                // One Text or Code value is main's (corpus PR 2022); a Label keeps its own id, since corpus PR 1985 measures no Label
+                // into a Guid field next to a padded text; `Record.SetFilterTyped#1` takes every other typed value.
+                _ if args.len() == 3 && matches!(self.ty_of(&args[2]), Ty::Label) => Some("Record.SetFilterLabel#1"),
                 _ if args.len() == 3 && self.is_text_value(&args[2]) => Some("Record.SetFilterText#1"),
+                Written::Typed => Some("Record.SetFilterTyped#1"),
                 _ => None,
             },
             _ => None,
