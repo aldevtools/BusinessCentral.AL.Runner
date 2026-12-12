@@ -1,0 +1,34 @@
+# key	entry	version
+NB RP RunModal Tests::RunModal_NoHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP RunModal Tests::RunModal_OtherIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP RunModal Tests::RunModal_ReadingHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP RunModal Tests::RunModal_SameIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::AfterRaise_Close	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::AfterRaise_FieldRead	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::HostCard_OpenEdit	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenEdit_Extended	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenEdit_NoSource	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenEdit_Subscribed	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenEdit_WithTrigger	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenNew	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::OpenView	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP Tests::Trap_PageRun	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	27
+NB RP RunModal Tests::RunModal_NoHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP RunModal Tests::RunModal_OtherIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP RunModal Tests::RunModal_ReadingHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP RunModal Tests::RunModal_SameIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::AfterRaise_Close	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::AfterRaise_FieldRead	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::HostCard_OpenEdit	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenEdit_Extended	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenEdit_NoSource	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenEdit_Subscribed	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenEdit_WithTrigger	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenNew	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::OpenView	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::Pinned_OpenEdit	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP Tests::Trap_PageRun	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	28
+NB RP RunModal Tests::RunModal_NoHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	29
+NB RP RunModal Tests::RunModal_OtherIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	29
+NB RP RunModal Tests::RunModal_SameIdHandler	ASSUMED report-preview-open-layout-format-error corpus PR 1913 (open)	29

@@ -725,6 +725,13 @@ impl Session {
             .is_some_and(|s| s.handlers.iter().any(|h| h.kind == kind && h.page == Some(page)))
     }
 
+    /// The bound handler of `kind` for `page`, not marked as used, or `None` when the test bound none.
+    pub(crate) fn page_handler_of(&self, kind: UiKind, page: u32) -> Option<BoundHandler> {
+        let scope = self.ui_state.scope.as_ref()?;
+        let h = scope.handlers.iter().find(|h| h.kind == kind && h.page == Some(page))?;
+        Some((h.object, h.routine, h.instance.clone()))
+    }
+
     /// The bound handler of `kind` for `page`, marked as used, or `None` when the test bound
     /// none. A `RunObject` action looks the handler up after the page opened and treats a missing
     /// one differently from `Page.Run` (corpus:"TPARONH Tests").

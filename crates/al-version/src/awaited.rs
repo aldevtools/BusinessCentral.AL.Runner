@@ -32,6 +32,22 @@ pub fn journal_temp_part_reads_after_refresh(target: Option<&Target>) -> Resolve
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether the server's open of a ReportPreview page raises "The identifier 'ReportLayoutFormat' could not be found." (code
+/// Expression) before the page shows: `true` on 27 and 28, `false` on 29 (the page opens, or a request page handler runs).
+/// Open corpus PR 1913, testpage/ReportPreviewOpen.al, the `#if BC27PLUS and not BC29PLUS` guards of the TestPage opens
+/// (:568, :593, :618 and every page variant to :2148, the dependency app's page :2583), Trap with Page.Run (:2194), the Card
+/// host of such a part (:2415, :2436) and Page.RunModal with the RequestPageHandler of the report with the page's id (:2500);
+/// corpus PR 1538 (merged, not yet pinned), testpage/GetFieldByControlId.al:2648 (al-vm pages/open/report_preview.rs,
+/// assumption report-preview-open-layout-format-error).
+pub fn report_preview_open_raises(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether a text that names a member, into an Option or Enum field through `FieldRef.Validate` (and `FieldRef.Value :=` of an
 /// Enum field), raises the Evaluate error `The value "<text>" can't be evaluated into type Option.` (code Evaluate:Format):
 /// `true` on 28 and 29; on 27 it raises `The type NavOption is unknown.` (code NotSupportedType). Open corpus PR 1861,
@@ -265,6 +281,17 @@ mod tests {
         assert_eq!((none.value, none.source), (true, Source::Measured));
         let r = at("30.0");
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
+    }
+
+    #[test]
+    fn the_report_preview_open_raises_on_27_and_28() {
+        let at = |v: &str| report_preview_open_raises(Some(&target(v)));
+        assert_eq!((at("27.5").value, at("27.5").source), (true, Source::Measured));
+        assert!(at("28.5").value);
+        assert_eq!((at("29.0").value, at("29.0").source), (false, Source::Measured));
+        assert!(!report_preview_open_raises(None).value);
+        let r = at("30.0");
+        assert_eq!((r.value, r.source.is_inherited()), (false, true));
     }
 
     #[test]

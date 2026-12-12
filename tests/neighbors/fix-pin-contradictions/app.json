@@ -1,0 +1,13 @@
+{
+  "id": "c3d1a0b4-7e21-4c55-9f0a-fe9764000001",
+  "name": "Neighbors fix-pin-contradictions ReportPreview open",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 70100, "to": 70120 }
+  ],
+  "dependencies": []
+}

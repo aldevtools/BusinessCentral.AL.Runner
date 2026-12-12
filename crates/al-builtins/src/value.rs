@@ -22,6 +22,15 @@ pub const ACTION_MEMBERS: [&str; 9] = [
     "RunSystem",
 ];
 
+/// The `Action` value of member `name` (one of [`ACTION_MEMBERS`]).
+pub fn action_value(name: &str) -> Value {
+    let at = ACTION_MEMBERS
+        .iter()
+        .position(|m| *m == name)
+        .expect("an Action member") as i32;
+    Value::Option(at, ACTION_MEMBERS.iter().map(|m| m.to_string()).collect())
+}
+
 /// The members of the system option `PromptMode` of a PromptDialog page, in docs order.
 pub const PROMPT_MODE_MEMBERS: [&str; 3] = ["Prompt", "Content", "Generate"];
 
