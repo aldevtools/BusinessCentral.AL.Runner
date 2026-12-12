@@ -675,6 +675,15 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         if parsed {
             keyword_variable_names::check(ws, oi, &decls, &mut out);
             keyword_option_members::check(ws, oi, &obj, &types, &mut out);
+        } else {
+            let file = &ws.files[o.file];
+            let offsets: Vec<usize> = ws
+                .diagnostics
+                .iter()
+                .filter(|d| d.code == "AR0000" && d.app == file.app && d.file == file.path)
+                .map(|d| d.offset)
+                .collect();
+            keyword_option_members::check_last_member(ws, oi, &types, &offsets, &mut out);
         }
         keyword_member_names::check(ws, oi, &obj, &mut out);
         match o.kind {
