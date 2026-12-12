@@ -1,5 +1,7 @@
 # key	entry
-# Measured by corpus PR 2029 (LT PS Perm Set Relations, LT PS Tenant Relations); main refused the member.
+# Measured by corpus PR 2029 (LT PS Perm Set Relations, LT PS Tenant Relations, LT PS Other App Extensions); main refused the member.
+# The OnCompanyOpenCompleted subscriber calls the member in the install and the test session.
+<baseline>	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Relations::DepthFirst_SiblingsByRoleId	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Relations::DepthZero_OwnRelationsOnly	ASSUMED permission-set-relations (corpus PR 2029)
 NB39 Relations::NegativeDepth_Empty	ASSUMED permission-set-relations (corpus PR 2029)

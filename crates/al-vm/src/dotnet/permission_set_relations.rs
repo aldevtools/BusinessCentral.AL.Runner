@@ -7,9 +7,14 @@
 //! corpus-pr2029:"LT PS Tenant Relations"):
 //! - depth first walk; each node's relations are listed in the order of the related Role ID, then App ID, then scope; an item
 //!   carries Indent = level (0 for the set's own relations) and is listed when Indent <= maxLevel; a negative maxLevel, an
-//!   unknown role and a set without relations answer an empty array;
-//! - an edge to a set on the path from the root (the root included) is left out, an excluded set's own relations are listed
-//!   under it, and a set that two parents include is listed under both;
+//!   unknown role and a set without relations answer an empty array; an excluded set's own relations are listed under it, and
+//!   a set that two parents include is listed under both;
+//! - an edge to a set on the path from the root (the root included) is left out in the Tenant rows; in the Metadata rows it
+//!   refuses, because an extension of another app can include a set that includes the base set and form a cycle no probe
+//!   measured;
+//! - a Role ID argument that is not ASCII, has a leading or trailing blank, or is longer than 30 characters refuses: its
+//!   Unicode case folding, Code comparison and truncation to the Role ID column were not measured (corpus PR 2029 cells
+//!   for these shapes are proposed, not run);
 //! - Scope System answers the Metadata rows, Scope Tenant the Tenant rows (a row needs no Tenant Permission Set row, a missing
 //!   target is listed); a scope other than 0 and 1 fails with `DotNetInvoke:NotImplemented`, message `Scope`;
 //! - a Tenant row answers none when the App ID argument is not the null App ID (corpus-pr2029:"LT PS Tenant Relations");
@@ -45,7 +50,9 @@ use std::rc::Rc;
 
 /// The pin every member names: the assumption and the open corpus probe behind it.
 pub(super) const PIN: &str = "assumption permission-set-relations: corpus PR 2029 (open), probe \
-    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, LtPsTenantRelations.al (three majors)";
+    tests/al-language-onprem-dotnet/dotnet/permission-set-relations/LtPsPermSetRelations.al, LtPsTenantRelations.al, \
+    LtPsOtherAppExtensions.al (cells LT PS Perm Set Relations, LT PS Tenant Relations, LT PS Other App Extensions; three \
+    majors)";
 
 const METADATA_REL: u32 = 2_000_000_252;
 const TENANT_REL: u32 = 2_000_000_253;
@@ -90,6 +97,24 @@ fn ordinal(v: &Value) -> Option<i32> {
         Value::Option(n, _) | Value::Integer(n) => Some(*n),
         _ => None,
     }
+}
+
+/// The Role ID argument the walk may compare with the stored keys, which the row builder upper-cases as Unicode
+/// (`permission_set_rel.rs`). The ASCII-only fold is measured for an ASCII name (`M_Role_LowerCase`); any other shape was not
+/// probed, so it refuses rather than answer a guessed empty array (corpus PR 2029 cells for these shapes are proposed).
+fn role_argument(role: &str) -> Result<(), Signal> {
+    if !role.is_ascii() {
+        return refuse("a Role ID argument with a non-ASCII character: its case folding was not measured");
+    }
+    if role.trim() != role {
+        return refuse("a Role ID argument with a leading or trailing blank: its Code comparison was not measured");
+    }
+    if role.len() > 30 {
+        return refuse(
+            "a Role ID argument longer than 30 characters: its truncation to the Role ID column was not measured",
+        );
+    }
+    Ok(())
 }
 
 /// The rows of one relation table. The Metadata table has no Related Scope column (its related sets are System). A table the
@@ -302,6 +327,21 @@ impl Tables {
     }
 }
 
+/// Whether a relation to `child` is left out because `child` already sits on `path`: measured for a Tenant chain
+/// (`TenantScope_ChainAndCycle`), but a Metadata edge can form a cycle only through an extension of another app, which no probe
+/// measured, so such an edge refuses.
+fn path_edge(child: &Node, path: &[Node]) -> Result<bool, Signal> {
+    if !path.contains(child) {
+        return Ok(false);
+    }
+    if path.iter().any(|n| n.scope == SYSTEM) {
+        return refuse(
+            "an edge back onto a set on the current path through a Metadata set: an extension can form a cycle no probe measured",
+        );
+    }
+    Ok(true)
+}
+
 struct Walk {
     depth: i32,
     /// The App ID the root items carry: the argument (27.5 and 28.5 echo it for a Metadata set of another app).
@@ -343,7 +383,7 @@ impl Walk {
             return Err(e);
         }
         for (child, i) in children {
-            if path.contains(&child) {
+            if path_edge(&child, path)? {
                 continue;
             }
             let listed = item(&tables.of(s, node.scope)?[i], node.scope, indent, self.root_app);
@@ -401,6 +441,7 @@ pub(super) fn get_permission_set_relations(
             "DotNetInvoke:NotImplemented",
         );
     }
+    role_argument(&role)?;
     let mut tables = Tables {
         system: None,
         tenant: None,
@@ -518,3 +559,7 @@ pub fn types() -> Vec<RegistryType> {
         },
     ]
 }
+
+#[cfg(test)]
+#[path = "permission_set_relations_tests.rs"]
+mod tests;
