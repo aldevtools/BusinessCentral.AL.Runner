@@ -396,20 +396,22 @@ impl Lowerer<'_> {
     }
 
     /// The id for the `FieldRef.Value#1` setter (`FR.Value(X)`, and `FR.Value := X` in `stmt.rs`, `assign`) by how the
-    /// write is written (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// write is written (issue 9264): `FieldRef.ValueInteger#1` and `FieldRef.ValueVariant#1` when, as the cells write it,
     /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
     ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
     ///   FvcIntegerIntoDateRecordStates.al:39-47),
-    /// - and the value is an Integer named alone that is a local variable or a by-value parameter of the routine (the
-    ///   parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of FvcIntegerIntoDateAssertError.al:40).
+    /// - and the value is an Integer or a Variant named alone that is a local variable or a by-value parameter of the
+    ///   routine (the parameter `X` of FvcIntegerIntoDateRecordStates.al:39-47, the local `X` of
+    ///   FvcIntegerIntoDateAssertError.al:40 and :179, the Variant parameter `X` of FvcTemporalIntoNumberPlaces.al:787,
+    ///   the Variant parameter `V` of corpus PR 2088's FvcOptionMemberVariantIntoDate.al:100-109 and its local `V` at
+    ///   :167 and :229, the Variant parameter `V` and local `V` of corpus PR 2097's
+    ///   FvcVariantIntegerSourcesIntoDate.al:131-156 and :260 at 781720a7).
     ///
-    /// It tells al-builtins `fieldref_variant_cells::integer_into_date_field` that the value was written as a typed
-    /// Integer, which the run-time value does not show. It writes as `FieldRef.Value#1` does. Every other receiver (a
-    /// global, an array element, a call such as `RR.Field(2)`, a by-value FieldRef parameter) and every other operand
-    /// keeps `FieldRef.Value#1`: a literal, an expression, a global, a `var` parameter, a field, a call, and a Variant.
-    /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
-    /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
-    /// Variant (LTP89IsMisc.al:187, :208), and the constant formats as its member name (TestCodeCoverageTable.al:100).
+    /// They tell al-builtins `fieldref_variant_cells::integer_into_date_field` how the value was written: only lowering
+    /// knows that, since the run-time value of a Variant holding an Integer is that Integer. Each writes as
+    /// `FieldRef.Value#1` does; every other receiver (a global, an array element, a call such as `RR.Field(2)`, a
+    /// by-value FieldRef parameter) and every other operand (a literal, an expression, a global, a `var` parameter, a
+    /// field, a call) keeps `FieldRef.Value#1`.
     pub(super) fn fieldref_value_written_id(
         &self,
         receiver: Option<&SyntaxNode>,
@@ -429,7 +431,11 @@ impl Lowerer<'_> {
         });
         let value = value?;
         let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
-        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some("FieldRef.ValueInteger#1")
+        match (self.ty_of(value), fieldref, local) {
+            (Ty::Integer, true, true) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Variant, true, true) => Some("FieldRef.ValueVariant#1"),
+            _ => None,
+        }
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {

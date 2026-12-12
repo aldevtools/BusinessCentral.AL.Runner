@@ -1,181 +1,118 @@
 # key	entry	version
-# Main refuses FieldRef.Value(X) and FieldRef.Value := X with X an Integer of 0 to 31 on a Date field (issue 9264). From BC 28
-# head gives the date-format error, flagged, by the facts at the write: X the Integer 0, 1 or 31, a local or by-value
-# parameter of type Integer (a Variant is not served), written through a FieldRef named alone that is a local or a var
-# parameter; a Normal Date field outside the key of a non-temporary record of the session's company; the write directly in
-# a used TryFunction or as the one statement of an asserterror in the routine that runs it, the one trap running (no
-# Codeunit.Run whose result is used around it). No record state and no step
-# is read: corpus PRs 1979 (FvcIntegerIntoDateRecordStates.al:152-374) and 2084 measured fifteen record states, corpus PR
-# 2021 (FvcIntegerIntoDateSteps.al) six steps, all with the same answer. Most FND Tests rows also carry
-# ran-after-refused-step: an earlier test of the codeunit refused, and the run flags what runs after it. BC 27: main's
-# conversion error on both. Same_, Unmeasured_ and the temporary State_ rows: no change.
-FND Same Tests::Step_Commit_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Commit_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_Commit_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_DateFirst_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_DateFirst_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_DateFirst_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_NoOpCall_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_NoOpCall_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_NoOpCall_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Reopen_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_Reopen_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_Reopen_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_RolledBackError_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_RolledBackError_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_RolledBackError_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_SecondRecordRef_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Same Tests::Step_SecondRecordRef_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	28
-FND Same Tests::Step_SecondRecordRef_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	28
-FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_Reopen	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
-FND Tests::Reached_Int0_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorClearBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_AssertErrorReopened	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_CallInsideTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_CommitBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FieldInCallee	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteBigInteger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteDateVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteVariable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableGlobal	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableVarParam	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GlobalLanguageSetBack	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GlobalRecordRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InsertRolledBackBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InsertedThenCommit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_KeyRefBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_LocalCopyInTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_OtherCodeunitCallBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_RecordMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TestMethodCalledAsHelper	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TryInOtherCodeunit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_InTableTrigger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::State_FieldRefIdInsert_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FieldRefIdInsert_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FindFirst_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_FindFirst_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_GetRecordId_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_GetRecordId_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_Init_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_Init_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_StoredDate_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::State_StoredDate_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	28
-FND Tests::Reached_Int1_BlobTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_Duplicate	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteAfterReopen	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_FirstWriteBoolean	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableDateAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableFiltered	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableModified	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_KeyFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_SessionCompanyName	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_RecordRefMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Tests::Reached_Int1_TwoFieldsWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
-FND Same Tests::Step_Commit_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Commit_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_Commit_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_DateFirst_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_DateFirst_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_DateFirst_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_NoOpCall_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_NoOpCall_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_NoOpCall_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Reopen_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_Reopen_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_Reopen_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_RolledBackError_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_RolledBackError_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_RolledBackError_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_SecondRecordRef_AssertError	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Same Tests::Step_SecondRecordRef_AssertErrorValue	ASSUMED fieldref-value-integer-into-date (corpus PR 2021 at 9cc33b52, run 48350196272)	29
-FND Same Tests::Step_SecondRecordRef_TryFunction	ASSUMED fieldref-value-integer-into-date (corpus PR 2021, run 47785122705)	29
-FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int0_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_Reopen	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int1_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Int31_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
-FND Tests::Reached_Int0_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorClearBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_AssertErrorReopened	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_CallInsideTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_CommitBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FieldInCallee	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteBigInteger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteDateVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteValueCall	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteVariable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteVariant	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableGlobal	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableVarParam	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GlobalLanguageSetBack	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GlobalRecordRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InsertRolledBackBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InsertedThenCommit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_KeyRefBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_LocalCopyInTry	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_OtherCodeunitCallBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_RecordMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TestMethodCalledAsHelper	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TryInOtherCodeunit	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_InTableTrigger	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::State_FieldRefIdInsert_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FieldRefIdInsert_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FindFirst_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_FindFirst_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_GetRecordId_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_GetRecordId_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_Init_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_Init_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_StoredDate_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::State_StoredDate_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2084 at e8d2b4d5, run 48346606832)	29
-FND Tests::Reached_Int1_BlobTable	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_Duplicate	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteAfterReopen	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_FirstWriteBoolean	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableDateAssigned	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableFiltered	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableModified	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_GetTableVariantOpenRef	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_KeyFieldWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_SessionCompanyName	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_RecordRefMethodBetween	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
-FND Tests::Reached_Int1_TwoFieldsWritten	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
+# Main (with the typed Integer of issue 9264 served) refuses FieldRef.Value(X) and FieldRef.Value := X with X a Variant
+# holding an Integer on a Date field. From BC 28 head gives the date-format error, flagged, for a Variant local or by-value
+# parameter holding the Integer 0, 1 or 31 when written, whatever filled it, under the facts main serves the typed Integer
+# with: corpus PRs 1629 and 1984 measured a literal (VariantInt rows), corpus PR 2088 an Option member constant
+# (OptionMember_ rows), corpus PR 2097 (merged as c44561ee) nine other sources, corpus PR 2099 (merged as 3dab68aa) five
+# more and corpus PR 2112 (merged as 96e19e10) six more, each of these six in both frames and by both calls (Reached_Variant
+# rows). The I_IssueRepro_ and Int1_ rows are typed Integer writes that main serves too: main runs
+# them after a Variant test of the same codeunit that it refuses, so it adds ran-after-refused-step, which head, serving
+# that Variant test, does not. BC 27: no change.
+FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	28
+FND Tests::I_IssueRepro_Assign	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::I_IssueRepro_ValueCall	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_FetchedRow	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_FieldRefCopied	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_FieldRefThroughVariant	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_GetTableInit	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_GetTableSet	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_GetTableVariantFreshRecord	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_HelperTestMethod	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_InsertedRow	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_OtherFieldWritten	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_RecordRefAssigned	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_RowAssignedAfterGetTable	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::Int1_SameFieldWritten	ASSUMED fieldref-value-integer-into-date (main gives the same pass, flagged also ran-after-refused-step after a Variant test of the codeunit it refuses)	29
+FND Tests::VariantInt0_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
+FND Tests::VariantInt1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
+FND Tests::VariantInt31_AssertErrorAssign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
+FND Tests::VariantInt31_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	28
+FND Tests::Reached_VariantInt1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	28
+FND Tests::OptionMember_Record_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	28
+FND Tests::OptionMember_Record_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	28
+FND Tests::OptionMember_Local_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	28
+FND Tests::OptionMember_Local_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	28
+FND Tests::Reached_VariantTypedInteger_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantIntegerExpression_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantIntegerField_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantRecordOptionMemberA_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantReassignedAfterOption_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	28
+FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2099 (3dab68aa), merged, observe run 48511532335, assert run 48528383985, wrote the copy with 1; 31 written typed by corpus PR 2097 (c44561ee), merged)	28
+FND Tests::Reached_VariantTimeDifference_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantTimeDifference_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantTimeDifference_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantTimeDifference_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteAdd_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteAdd_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteAdd_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteAdd_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteMultiply_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteMultiply_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteMultiply_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantByteMultiply_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantCharAdd_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantCharAdd_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantCharAdd_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantCharAdd_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantProcedureVariant_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantProcedureVariant_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantProcedureVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantProcedureVariant_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantVarParameter_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantVarParameter_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantVarParameter_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::Reached_VariantVarParameter_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	28
+FND Tests::VariantInt0_ValueCall	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
+FND Tests::VariantInt1_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
+FND Tests::VariantInt31_AssertErrorAssign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
+FND Tests::VariantInt31_Assign	ASSUMED fieldref-value-integer-into-date (corpus PRs 1979 (3c7c62f8), 1984 (61c155ed) and 1629 (778b8fc1), merged)	29
+FND Tests::Reached_VariantInt1_GetTableFreshRecord	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (measured facts at the write reached by a way no cell ran; corpus PRs 1979, 2084, 2021, 1629, 1984)	29
+FND Tests::OptionMember_Record_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	29
+FND Tests::OptionMember_Record_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	29
+FND Tests::OptionMember_Local_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	29
+FND Tests::OptionMember_Local_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2088 (245ca3a4), merged)	29
+FND Tests::Reached_VariantTypedInteger_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantIntegerExpression_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantIntegerField_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantRecordOptionMemberA_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantReassignedAfterOption_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2097 (c44561ee), merged, observe run 48495340149, assert run 48504322887)	29
+FND Tests::Reached_VariantCopiedFromVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2099 (3dab68aa), merged, observe run 48511532335, assert run 48528383985, wrote the copy with 1; 31 written typed by corpus PR 2097 (c44561ee), merged)	29
+FND Tests::Reached_VariantTimeDifference_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantTimeDifference_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantTimeDifference_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantTimeDifference_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteAdd_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteAdd_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteAdd_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteAdd_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteMultiply_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteMultiply_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteMultiply_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantByteMultiply_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantCharAdd_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantCharAdd_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantCharAdd_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantCharAdd_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantProcedureVariant_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantProcedureVariant_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantProcedureVariant_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantProcedureVariant_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantVarParameter_TryFunction_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantVarParameter_TryFunction_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantVarParameter_AssertError_Assign	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29
+FND Tests::Reached_VariantVarParameter_AssertError_Value	ASSUMED fieldref-value-integer-into-date,ran-after-refused-step (corpus PR 2112 (96e19e10), merged, observe run 48624570516, assert run 48645143061)	29

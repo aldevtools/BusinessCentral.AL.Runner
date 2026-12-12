@@ -8,8 +8,17 @@
 //! 0, 1 and 31, typed and in a Variant, in a used TryFunction, and corpus PR 1984 (FvcIntegerIntoDateAssertError.al:68-293)
 //! the same under `asserterror`: the date-format error of the text, the field unchanged. Corpus PR 2021
 //! (FvcIntegerIntoDateSteps.al:52-319) measured six steps between the Open and the write in both frames with the same
-//! answer, so the record state and the steps are no fact. Every other operand, value, field, record kind, frame, major and session
-//! keeps main's answer.
+//! answer, so the record state and the steps are no fact. Corpus PR 2088 (FvcOptionMemberVariantIntoDate.al:121-397)
+//! measured a Variant filled with an Option member constant: it holds the Integer 1 and writes as it. Corpus PR 2097
+//! (FvcVariantIntegerSourcesIntoDate.al:168-1437, merged as c44561ee) measured nine other sources of the Integer in
+//! the Variant (a typed Integer, an expression, a stored field, a procedure result, `FieldRef.Value`, `Row.O::A`, a
+//! Variant reassigned after an Option or in the TryFunction) with the same answer, and corpus PR 2099
+//! (FvcVariantIntegerSourcesIntoDate2.al:136-864, merged as 3dab68aa) five more (a Variant copied from a Variant,
+//! `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger`, `Date - Date`). Corpus PR 2112
+//! (FvcVariantIntegerSourcesIntoDate3.al:167-1223, merged as 96e19e10) measured six more with the same answer (`Time - Time`,
+//! Byte and Char arithmetic, a procedure's Variant, a `var` parameter's Variant) and `DateTime - DateTime`, which holds a
+//! Duration and keeps main's answer. Every other operand, value, field,
+//! record kind, frame, major and session keeps main's answer.
 
 use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
@@ -62,6 +71,7 @@ table 50720 TriggerRow
         FR.Value := X;
     end;
 }
+enum 50776 IntoDateEnum { value(0; A) { } value(1; B) { } }
 codeunit 50772 Helper {
     procedure Noop()
     begin
@@ -199,6 +209,64 @@ codeunit 50773 AssertT
         else
             asserterror FR.Value := X;
         exit(GetLastErrorText() + ' | after ' + Format(FR.Value, 0, 9));
+    end;
+    [TryFunction]
+    local procedure TryVariant(var FR: FieldRef; Call: Text; X: Variant)
+    begin
+        if Call = 'value' then
+            FR.Value(X)
+        else
+            FR.Value := X;
+    end;
+    // `V` filled by `Src` (`Kind` of FillVariant), then written into the Date field of a fresh RecordRef.Open, in a used
+    // TryFunction (`Frame` 'try') or as a lone asserterror, as corpus PR 2088 writes it (FvcOptionMemberVariantIntoDate.al:159-397).
+    [Test]
+    procedure VariantFrom(Src: Text; Frame: Text; Call: Text): Text
+    var Row: Record IntoDateRow; RR: RecordRef; FR: FieldRef; V: Variant; Ok: Boolean;
+    begin
+        Row.DeleteAll();
+        FillVariant(Src, V);
+        ClearLastError();
+        RR.Open(Database::IntoDateRow);
+        FR := RR.Field(2);
+        if Frame = 'try' then
+            Ok := TryVariant(FR, Call, V)
+        else begin
+            if Call = 'value' then
+                asserterror FR.Value(V)
+            else
+                asserterror FR.Value := V;
+        end;
+        exit(Format(Ok) + ' | ' + GetLastErrorText() + ' | ' + GetLastErrorCode() + ' | after ' + Format(FR.Value, 0, 9));
+    end;
+    local procedure FillVariant(Src: Text; var V: Variant)
+    var Row: Record IntoDateRow; LocalO: Option A,B,C; E: Enum IntoDateEnum; B: Byte; Bi: BigInteger; D: Decimal;
+        T1: Time; T2: Time; DT1: DateTime; DT2: DateTime;
+    begin
+        case Src of
+            'time_difference': begin T1 := 080000T; T2 := T1 + 1; V := T2 - T1; end;
+            'datetime_difference':
+                begin
+                    DT1 := CreateDateTime(20240101D, 080000T);
+                    DT2 := CreateDateTime(20240101D, 080000.001T);
+                    V := DT2 - DT1;
+                end;
+            'record_member': V := Row.O::B;
+            'local_member': V := LocalO::B;
+            'option_variable': begin LocalO := LocalO::B; V := LocalO; end;
+            'option_field': begin Row.O := Row.O::B; V := Row.O; end;
+            'enum': begin E := E::B; V := E; end;
+            'byte': begin B := 1; V := B; end;
+            'biginteger': begin Bi := 1; V := Bi; end;
+            'decimal': begin D := 1; V := D; end;
+        end;
+    end;
+    // What `V` holds after `Src` (corpus PR 2088 reads IsInteger, IsOption, Format(V) and Format(V, 0, 9)).
+    procedure VariantContent(Src: Text): Text
+    var V: Variant;
+    begin
+        FillVariant(Src, V);
+        exit(Format(V.IsInteger()) + ' ' + Format(V.IsOption()) + ' ' + Format(V) + ' ' + Format(V, 0, 9));
     end;
     // Shapes next to the cells.
     [Test]
@@ -1028,15 +1096,6 @@ codeunit 50770 C {
                         'source_validate': Ok := TryFromSource(FR, 'validate');
                     end;
                 end;
-            // A Variant filled with an Option field's member constant: no cell measures what BC's Variant holds there.
-            'variant_option_member':
-                begin
-                    RR.Open(Database::IntoDateRow);
-                    FR := RR.Field(2);
-                    V := Row.O::B;
-                    ClearLastError();
-                    Ok := TryVariant(FR, 'assign', V);
-                end;
             'run_lone', 'run_try':
                 begin
                     ClearLastError();
@@ -1433,6 +1492,16 @@ fn after(state: &str) -> &'static str {
 
 /// Runs `routine` of codeunit C on a target of BC `version`.
 fn on_version(version: &str, routine: &str, args: Vec<Value>) -> Result<Value, al_builtins::native::Signal> {
+    on_version_in(version, "C", routine, args)
+}
+
+/// Runs `routine` of the codeunit `object` on a target of BC `version`.
+fn on_version_in(
+    version: &str,
+    object: &str,
+    routine: &str,
+    args: Vec<Value>,
+) -> Result<Value, al_builtins::native::Signal> {
     let target = al_version::Target::for_bc(al_version::BcVersion::parse(version).unwrap());
     let apps = vec![al_sema::workspace::AppSource {
         id: "a".into(),
@@ -1447,7 +1516,7 @@ fn on_version(version: &str, routine: &str, args: Vec<Value>) -> Result<Value, a
         .iter()
         .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
         .collect();
-    let oi = l.program.objects.iter().position(|o| o.name == "C").unwrap();
+    let oi = l.program.objects.iter().position(|o| o.name == object).unwrap();
     let ri = l.program.objects[oi]
         .routines
         .iter()
@@ -1493,17 +1562,11 @@ fn refused(run: impl FnOnce() -> Result<Value, al_builtins::native::Signal>) -> 
 /// (0, 1 and 31, typed and in a Variant, in a used TryFunction): the date-format error of the text and the field unchanged,
 /// flagged. The record state is no fact, so every value of the used-TryFunction frame is served in every measured state.
 #[test]
-fn a_used_try_serves_0_1_and_31_typed_and_refuses_them_in_a_variant_in_every_measured_record_state() {
+fn a_used_try_serves_0_1_and_31_typed_or_in_a_variant_in_every_measured_record_state() {
     for state in MEASURED_STATES {
         for x in [0, 1, 31] {
             for call in ["value", "assign"] {
-                assert_eq!(
-                    refused(|| rec_state(state, call, x, false)),
-                    None,
-                    "{state} {x} {call} in a Variant"
-                );
-                {
-                    let typed = true;
+                for typed in [true, false] {
                     clear_hits();
                     assert_eq!(
                         al_testkit::text(rec_state(state, call, x, typed)),
@@ -1524,13 +1587,10 @@ fn a_used_try_serves_0_1_and_31_typed_and_refuses_them_in_a_variant_in_every_mea
 /// FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915, :919-938: 0, 1 and 31, as an Integer and in a Variant, on a
 /// RecordRef `RecordRef.Open` built, flagged.
 #[test]
-fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_and_refuses_in_a_variant() {
+fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_or_in_a_variant() {
     for x in [0, 1, 31] {
         for call in ["value", "assign"] {
-            let variant = || al_testkit::run_with(SRC, "C", "Cell", cell_args(2, call, x, false)).map(|r| r.0);
-            assert_eq!(refused(variant), None, "{x} {call} in a Variant");
-            {
-                let typed = true;
+            for typed in [true, false] {
                 clear_hits();
                 let got =
                     al_testkit::text(al_testkit::run_with(SRC, "C", "Cell", cell_args(2, call, x, typed)).map(|r| r.0));
@@ -1549,14 +1609,10 @@ fn an_integer_of_0_1_or_31_on_a_fresh_open_raises_the_date_format_error_typed_an
 /// FR.Value(X)` and `asserterror FR.Value := X`, X 0, 1 or 31 as an Integer or in a Variant: the date-format error, code
 /// Evaluate:Conversion, the field blank, flagged.
 #[test]
-fn the_issues_asserterror_write_raises_the_date_format_error_typed_and_refuses_in_a_variant() {
+fn the_issues_asserterror_write_raises_the_date_format_error() {
     for x in [0, 1, 31] {
         for call in ["value", "assign"] {
-            let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(false)];
-            let variant = || al_testkit::run_with(SRC, "AssertT", "Cell", args).map(|r| r.0);
-            assert_eq!(refused(variant), None, "{x} {call} in a Variant");
-            {
-                let typed = true;
+            for typed in [true, false] {
                 clear_hits();
                 let args = vec![Value::Text(call.into()), Value::Integer(x), Value::Boolean(typed)];
                 assert_eq!(
@@ -1706,7 +1762,6 @@ fn a_write_in_a_frame_or_through_a_receiver_no_cell_has_keeps_mains_refusal() {
         "nested_tries",
         "run_lone",
         "run_try",
-        "variant_option_member",
         "try_array_fieldref",
         "try_field_call",
     ] {
@@ -1902,6 +1957,169 @@ fn a_variant_write_keeps_mains_conversion_and_ends_before_the_next_write() {
         format!("42 2026-01-15 {}", date_error("1"))
     );
     assert_eq!(take_hits(), vec![Assumption::FieldRefValueIntegerIntoDate]);
+}
+
+/// Corpus PR 2088 (merged at 245ca3a4, not yet pinned), FvcOptionMemberVariantIntoDate.al:121-157: a Variant filled with an
+/// Option member constant, the record's (`V := Row.O::B`) or a local option's (`V := LocalO::B`), holds the Integer 1.
+#[test]
+fn an_option_member_constant_in_a_variant_holds_the_integer() {
+    for src in ["record_member", "local_member"] {
+        let got = al_testkit::run_with(SRC, "AssertT", "VariantContent", vec![Value::Text(src.into())]).map(|r| r.0);
+        assert_eq!(al_testkit::text(got), "Yes No 1 1", "{src}");
+    }
+}
+
+fn variant_from(src: &str, frame: &str, call: &str) -> Vec<Value> {
+    vec![
+        Value::Text(src.into()),
+        Value::Text(frame.into()),
+        Value::Text(call.into()),
+    ]
+}
+
+/// Corpus PR 2088 (merged at 245ca3a4, not yet pinned), FvcOptionMemberVariantIntoDate.al:159-397: that Variant written by
+/// `FR.Value := V` and `FR.Value(V)` into the Date field, in a used TryFunction and as a lone asserterror: from BC 28 the
+/// date-format error of '1' (Evaluate:Conversion), flagged; on BC 27 main's conversion error, unflagged; the TryFunction
+/// returns false and the field stays blank.
+#[test]
+fn an_option_member_constant_in_a_variant_is_served_as_its_integer_in_both_frames() {
+    for src in ["record_member", "local_member"] {
+        for frame in ["try", "asserterror"] {
+            for call in ["value", "assign"] {
+                clear_hits();
+                let got =
+                    al_testkit::run_with(SRC, "AssertT", "VariantFrom", variant_from(src, frame, call)).map(|r| r.0);
+                assert_eq!(
+                    al_testkit::text(got),
+                    format!("No | {} | Evaluate:Conversion | after ", date_text("1")),
+                    "{src} {frame} {call}"
+                );
+                assert_eq!(
+                    take_hits(),
+                    vec![Assumption::FieldRefValueIntegerIntoDate],
+                    "{src} {frame} {call}"
+                );
+                let got = on_version_in("27.5", "AssertT", "VariantFrom", variant_from(src, frame, call));
+                assert_eq!(
+                    al_testkit::text(got),
+                    "No | Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavInteger to System.DateTime. | Conversion | after ",
+                    "27.5 {src} {frame} {call}"
+                );
+                assert!(take_hits().is_empty(), "27.5 {src} {frame} {call}");
+            }
+        }
+    }
+}
+
+/// A Variant that holds no Integer keeps main's answer in both frames, unflagged: filled from an Option variable or field or
+/// an Enum, the date-format error of its member name (main's Variant conversion); from a Byte, a BigInteger or a Decimal,
+/// main's refusal. The entry serves only a Variant's Integer.
+#[test]
+fn a_variant_holding_no_integer_keeps_mains_answer() {
+    for src in [
+        "option_variable",
+        "option_field",
+        "enum",
+        "byte",
+        "biginteger",
+        "decimal",
+    ] {
+        let want = match src {
+            "byte" => "refused: conversion of Byte 1 to Date".to_string(),
+            "biginteger" => "refused: conversion of BigInteger 1 to Date".to_string(),
+            "decimal" => "refused: conversion of Decimal 1 to Date".to_string(),
+            _ => format!("No | {} | Evaluate:Conversion | after ", date_text("B")),
+        };
+        for frame in ["try", "asserterror"] {
+            for call in ["value", "assign"] {
+                clear_hits();
+                let r =
+                    al_testkit::run_with(SRC, "AssertT", "VariantFrom", variant_from(src, frame, call)).map(|r| r.0);
+                let got = match r {
+                    Err(al_builtins::native::Signal::Unsupported(why)) => format!("refused: {why}"),
+                    other => al_testkit::text(other),
+                };
+                assert_eq!(got, want, "{src} {frame} {call}");
+                assert!(take_hits().is_empty(), "{src} {frame} {call}");
+            }
+        }
+    }
+}
+
+/// Corpus PR 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head
+/// 9c0f403b), FvcVariantIntegerSourcesIntoDate3.al:167-326: `V := T2 - T1` of two Times one millisecond apart holds the
+/// Integer 1 (IsInteger Yes, Format 1) and its four writes give the typed Integer's answers: from BC 28 the date-format
+/// error of '1' (Evaluate:Conversion), flagged; on BC 27 main's NavInteger conversion error, unflagged; the TryFunction
+/// returns false and the field stays blank.
+#[test]
+fn a_time_difference_in_a_variant_is_served_as_its_integer_in_both_frames() {
+    let got = al_testkit::run_with(
+        SRC,
+        "AssertT",
+        "VariantContent",
+        vec![Value::Text("time_difference".into())],
+    );
+    assert_eq!(al_testkit::text(got.map(|r| r.0)), "Yes No 1 1");
+    for frame in ["try", "asserterror"] {
+        for call in ["value", "assign"] {
+            let args = || variant_from("time_difference", frame, call);
+            clear_hits();
+            let got = al_testkit::run_with(SRC, "AssertT", "VariantFrom", args()).map(|r| r.0);
+            assert_eq!(
+                al_testkit::text(got),
+                format!("No | {} | Evaluate:Conversion | after ", date_text("1")),
+                "{frame} {call}"
+            );
+            assert_eq!(
+                take_hits(),
+                vec![Assumption::FieldRefValueIntegerIntoDate],
+                "{frame} {call}"
+            );
+            let got = on_version_in("27.5", "AssertT", "VariantFrom", args());
+            assert_eq!(
+                al_testkit::text(got),
+                "No | Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavInteger to System.DateTime. | Conversion | after ",
+                "27.5 {frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "27.5 {frame} {call}");
+        }
+    }
+}
+
+/// Corpus PR 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head
+/// 9c0f403b), FvcVariantIntegerSourcesIntoDate3.al:328-488: `V := DT2 - DT1` of two DateTimes one millisecond apart
+/// holds a Duration (IsInteger No, Format '1 millisecond'). The entry reads only an Integer, so its four writes keep
+/// main's Duration answer, unflagged, which is BC's: from BC 28 the date-format error of '1 millisecond'
+/// (Evaluate:Conversion), on BC 27 the NavDuration conversion error; the field stays blank.
+#[test]
+fn a_datetime_difference_in_a_variant_is_a_duration_the_entry_does_not_serve() {
+    let got = al_testkit::run_with(
+        SRC,
+        "AssertT",
+        "VariantContent",
+        vec![Value::Text("datetime_difference".into())],
+    );
+    assert_eq!(al_testkit::text(got.map(|r| r.0)), "No No 1 millisecond P0DT0H0M0.001S");
+    for frame in ["try", "asserterror"] {
+        for call in ["value", "assign"] {
+            let args = || variant_from("datetime_difference", frame, call);
+            clear_hits();
+            let got = al_testkit::run_with(SRC, "AssertT", "VariantFrom", args()).map(|r| r.0);
+            assert_eq!(
+                al_testkit::text(got),
+                format!("No | {} | Evaluate:Conversion | after ", date_text("1 millisecond")),
+                "{frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "{frame} {call}");
+            let got = on_version_in("27.5", "AssertT", "VariantFrom", args());
+            assert_eq!(
+                al_testkit::text(got),
+                "No | Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavDuration to System.DateTime. | Conversion | after ",
+                "27.5 {frame} {call}"
+            );
+            assert!(take_hits().is_empty(), "27.5 {frame} {call}");
+        }
+    }
 }
 
 /// On a major the corpus does not cover no cell is measured: main's refusal.

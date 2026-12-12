@@ -202,6 +202,9 @@ pub enum WrittenArg {
     /// `FieldRef.Value(X)` or `FieldRef.Value := X`, `X` a local variable or by-value parameter of static type Integer
     /// (`FieldRef.ValueInteger#1`).
     FieldRefValueInteger,
+    /// The same, `X` of static type Variant (`FieldRef.ValueVariant#1`): [`integer_into_date_field`] serves only the
+    /// Integer it holds.
+    FieldRefValueVariant,
 }
 
 /// The error trap a `FieldRef.Value` write runs directly in, as al-vm `fieldref_value_into` sees it.
@@ -233,8 +236,9 @@ pub struct FieldWrite {
 /// FieldRefTextNumberEvaluateErrorFrom28), on a supported major (`supported_major`), in the en-US session: the date-format
 /// error of the value's text, code Evaluate:Conversion; the caller leaves the field unchanged (issue 9264, assumption
 /// `fieldref-value-integer-into-date`). Served by the facts of the write `w`, each by equality: `X` named by a local or
-/// by-value parameter of static type Integer (`w.written`), the field Normal, outside the key, of a non-temporary
-/// record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was measured in:
+/// by-value parameter of static type Integer or Variant (`w.written`), the field Normal, outside the key, of a
+/// non-temporary record of the session's company (`w.measured_field`), and the Integer 0, 1 or 31 in a frame each was
+/// measured in:
 /// - [`WriteFrame::UsedTry`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1629 (merged at
 ///   778b8fc1, not yet pinned), FvcTemporalIntoNumberPlaces.al:832-856, :860-884, :888-915 and :919-938; the typed 1 in nine
 ///   record states, corpus PR 1979 (merged at 3c7c62f8, not yet pinned), FvcIntegerIntoDateRecordStates.al:152-374; the
@@ -243,8 +247,28 @@ pub struct FieldWrite {
 /// - [`WriteFrame::AssertError`]: 0, 1 and 31, typed and in a Variant, by `Value(X)` and `:= X`, corpus PR 1984 (merged at
 ///   61c155ed, not yet pinned), FvcIntegerIntoDateAssertError.al:68-92, :135-159, :202-226 and :269-293.
 ///
-/// Both frames measured the same values, so one match serves both. The cells' Variant is not served (al-sema
-/// `fieldref_value_written_id` says why). The record state and the steps before the write are no
+/// Both frames measured the same values, so one match serves both. A Variant is served by the Integer 0, 1 or 31 it
+/// holds when written, whatever filled it. The measured sources: a literal (corpus PRs 1629 and 1984 above); the member
+/// constant B of a local option and of a record Option field, corpus PR 2088 (merged at 245ca3a4, not yet pinned),
+/// FvcOptionMemberVariantIntoDate.al:121-397; and nine more, corpus PR 2097 (merged as c44561ee, not yet pinned; observe
+/// run 48495340149, assert run 48504322887 at its head 781720a7), FvcVariantIntegerSourcesIntoDate.al:168-1437: a typed
+/// Integer local (1 and 31), `I * 1`, a stored row's Integer field, an Integer procedure result, `FieldRef.Value` of an
+/// Integer field, `Row.O::A`, a Variant set to an Option and then to 1, and a by-value Variant parameter the TryFunction
+/// reassigns to 1 (that frame only); and five more, corpus PR 2099 (merged as 3dab68aa, not yet pinned; observe run
+/// 48511532335, assert run 48528383985 at its head 0b6f2dcd), FvcVariantIntegerSourcesIntoDate2.al:136-864: a Variant
+/// copied from a Variant, `List.Get`, `Dictionary.Get`, `JsonValue.AsInteger` and `Date - Date`; and six more, corpus PR
+/// 2112 (merged as 96e19e10, not yet pinned; observe run 48624570516, assert run 48645143061 at its head 9c0f403b),
+/// FvcVariantIntegerSourcesIntoDate3.al:167-326 and :490-1223: `Time - Time`, `Byte + 0`, `Byte * 1`, `Char + 0`, a
+/// Variant returned by a procedure and one filled through a `var` parameter. Each holds an Integer at the write and
+/// writes as the typed Integer does. `DateTime - DateTime` holds a Duration in BC and in the runner (the same file
+/// :328-488, IsDuration Yes, Format '1 millisecond'), no `Value::Integer`, so this answer does not take it. The
+/// runner also holds `Dec div 1` as an Integer, where BC holds a Decimal (FvcVariantIntegerSourcesIntoDate2.al:866-1011;
+/// al-runner issue 10643):
+/// the match takes it, and from BC 28 BC writes that Decimal 1 as the Integer 1 (the same cells); on BC 27, where BC's
+/// error names NavDecimal, `from28` is false and nothing is served. An Option variable and
+/// an Enum fill a Variant with an Option (LTP89IsMisc.al:185-186, :206-207); the runner holds them, and an Option
+/// field's value, as no `Value::Integer`, so this answer does not take them.
+/// The record state and the steps before the write are no
 /// fact: 1979's nine states, 2084's five and the six steps of corpus PR 2021 (open, at 9cc33b52,
 /// FvcIntegerIntoDateSteps.al:65-607, all 18 cells asserted: := X in both frames, Value(X) under asserterror) give the
 /// same answer. `None` for every other value, written form, field, record, frame, major or session: the caller converts
@@ -260,7 +284,10 @@ pub fn integer_into_date_field(
     let (Value::Integer(n @ (0 | 1 | 31)), RtType::Date) = (v, t) else {
         return None;
     };
-    let written = w.written == Some(WrittenArg::FieldRefValueInteger);
+    let written = matches!(
+        w.written,
+        Some(WrittenArg::FieldRefValueInteger | WrittenArg::FieldRefValueVariant)
+    );
     let frame = matches!(w.frame, Some(WriteFrame::UsedTry | WriteFrame::AssertError));
     let measured = (
         written,
