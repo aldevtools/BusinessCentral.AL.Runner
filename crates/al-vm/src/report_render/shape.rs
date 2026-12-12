@@ -13,9 +13,9 @@
 //! `RX Hash Bound` (:50), whose hand-built RxHashBound.docx binds the two field columns and the expressions `Id * 1234.5`
 //! (`AutoFormatType = 1`) and `DMY2Date(1, 2, 2026)`; one and three rows.
 //!
-//! The cells of reports/html-email-body/RxHtmlWidenTests.al (pinned corpus), each on the Bound report's columns with two rows: Plain_TwoRows (:394, the bound layout), Styles_ArialParagraphStyle (:440),
-//! Theme_FontScheme (:482) and Header_FromSectPr (:568), each the bound layout plus one part; Caption_RxCap_PlainBoundLayout
-//! (:614, a report `Caption`, the title). Numbering_BulletList_NoTabs (:524) keeps Part A: the converter pads the list label
+//! The cells of corpus:"RX Html Widen Tests"/Plain_TwoRows (pinned corpus), each on the Bound report's columns with two rows: (corpus:"RX Html Widen Tests"/Plain_TwoRows, the bound layout), (corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle),
+//! (corpus:"RX Html Widen Tests"/Theme_FontScheme) and (corpus:"RX Html Widen Tests"/Header_FromSectPr), each the bound layout plus one part; Caption_RxCap_PlainBoundLayout
+//! (corpus:"RX Html Widen Tests"/Caption_RxCap_PlainBoundLayout, a report `Caption`, the title). (corpus:"RX Html Widen Tests"/Numbering_BulletList_NoTabs) keeps Part A: the converter pads the list label
 //! by its width in the host's fonts (`content_is_measured`).
 
 use super::layout_facts::LayoutFacts;
@@ -122,7 +122,7 @@ const PARTS: &[&str] = &[
 
 /// The relationship types of the measured layouts' `_rels/.rels` and `word/_rels/document.xml.rels`, each with an internal
 /// target (no `TargetMode`): the four of corpus pull request 1415's layouts, then the styles, theme and header
-/// relationships of RxWdStyles.docx, RxWdTheme.docx and RxWdHeader.docx (RxHtmlWidenTests.al :440, :482, :568).
+/// relationships of RxWdStyles.docx, RxWdTheme.docx and RxWdHeader.docx (corpus:"RX Html Widen Tests"/Styles_ArialParagraphStyle, corpus:"RX Html Widen Tests"/Theme_FontScheme, corpus:"RX Html Widen Tests"/Header_FromSectPr).
 const RELATIONSHIPS: &[&str] = &[
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties",

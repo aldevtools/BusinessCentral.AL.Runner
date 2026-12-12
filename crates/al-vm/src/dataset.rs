@@ -392,7 +392,7 @@ pub(crate) fn decimal_formatter(places: Option<&str>) -> Result<String, Signal> 
 /// (reports/layouts-saveas/TestReportSaveAsColumnTypesContracts.al:12-14, 12:34:56 PM). The hour is not padded
 /// (the culture's pattern; no single-digit hour is measured). Milliseconds are cut off, not rounded: a stored field shows the
 /// value the SQL column rounded (`sqltime`, 13:30:00.999 is stored as 13:30:01), a column bound to a variable its own value
-/// (streams/P132ReportTimeMs.al:181 P132_Dataset_Time_Milliseconds, Y38_P132_Dataset_Time_NearNextSecond,
+/// (corpus:"LT P132 Report Tests"/P132_Dataset_Time_Milliseconds, Y38_P132_Dataset_Time_NearNextSecond,
 /// Y38_P132_Dataset_Time_OtherMilliseconds, and the global-variable column of the Y38 tests: 23:59:59.999 is 11:59:59 PM).
 pub(crate) fn time_text(ms_of_day: i64) -> Result<String, Signal> {
     let (h, m, s) = (ms_of_day / 3_600_000, ms_of_day / 60_000 % 60, ms_of_day / 1000 % 60);
@@ -765,7 +765,7 @@ impl Dataset {
     /// - Under a row, its nested items in run order: each row of a nested item gives its Results; a nested item that ran and read
     ///   no row gives one Result with the columns down to the row (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_A3_Rows A3 C 1/20 and P 2; corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B2_Rows B2 P 2 before its D row, P 3
     ///   after its C row); one that broke in OnPreDataItem gives none (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B3_Rows B3).
-    /// - A Result with no column is not written (:626 B0, column-less items over an Integer loop).
+    /// - A Result with no column is not written (corpus:"LT Y17 RP SaveAsXml Trees"/Y17_SaveAsXml_B0_Rows B0, column-less items over an Integer loop).
     ///
     /// A Decimal column is `xs:decimal` with its value as it is and a `<Name>Format` column after it, the column's
     /// `decimalformatter` (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile, `AmountCFormat` `#,##0.00`; the other formatters: lt-y67-saveasxml-columns/
@@ -982,7 +982,7 @@ impl Dataset {
             out.push_str("  </DataItems>\r\n");
         } else if self.body.is_empty() {
             // A report with no row at all still writes the element, in the XmlWriter's short form `  <DataItems />`
-            // (reports/PTSaveAsEmpty.al:no_rows; corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll).
+            // (corpus:"PT SaveAs Empty Probe":no_rows; corpus:"PW Report SaveAs Columns Probe"/Labels_NoRowAtAll).
             out.push_str("  <DataItems />\r\n");
         }
         out.push_str("</ReportDataSet>");

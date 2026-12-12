@@ -3,7 +3,7 @@
 //! BC runs the part's OnAfterGetCurrRecord on the blank record, after the host's own (corpus:"LT HO Outside Chain"/Chain_FbHidden_OpenNewTypeKey
 //! Chain_FbHidden_OpenNewTypeKey `new` `host-open | fb-open() | host-row() | fb-row()`, the same for the shown part and on a page
 //! without a Provider link, corpus:"LT HO Outside Chain"/Chain_FbShown_OpenNewTypeKey, corpus:"LT HO Outside Chain"/Plain_FbHidden_OpenNewTypeKey, corpus:"LT HO Outside Chain"/Plain_FbShown_OpenNewTypeKey; corpus:"TP HX Hidden Ext Part"/Hidden_OpenNew_TypeKeyAndName_Close `host-agcr() ext-agcr() fb-agcr()`;
-//! pages/parts/HeldSenderPartAccess.al:750 HS07 `sub.curr;f4.curr(0)`). It runs no OnAfterGetRecord. Whether it runs OnNewRecord
+//! corpus:"LT HS Shape Hidden Raw"/HS07_ShapeHiddenRaw_OpenNewSetKeyInvokeAction HS07 `sub.curr;f4.curr(0)`). It runs no OnAfterGetRecord. Whether it runs OnNewRecord
 //! is not measured there: a part that declares it or has a subscriber of its event is refused. Pinned for a top-level Card or
 //! Document host; a hidden part on another host, or with a repeater, is refused as the new row opens
 //! (`refuse_unpinned_hidden_part_on_new_host`).

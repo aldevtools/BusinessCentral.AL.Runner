@@ -2,16 +2,16 @@
 //!
 //! On a List or a ListPlus page of its own (not a part, not a tree) with OnAfterGetRecord and OnAfterGetCurrRecord and without
 //! OnFindRecord and OnNextRecord, a move off the untouched new-row line `New()` started reads the row it lands on twice and then
-//! runs OnAfterGetCurrRecord; it reads no other row (testpage/NewRowThenMove.al, al-runner issue 7452):
-//! - First: the first row (:540 List_TwoStoredRows_OpenEdit_New_First and :663 ListPlus_TwoStoredRows_OpenEdit_New_First
-//!   `log after FIRST` = `R:S1 R:S1 C:S1`; :444 List_TypedRow_New_First and :581 ListPlus_TypedRow_New_First on a list opened with
+//! runs OnAfterGetCurrRecord; it reads no other row (corpus:"PNL New Row Then Move", al-runner issue 7452):
+//! - First: the first row (corpus:"PNL New Row Then Move"/List_TwoStoredRows_OpenEdit_New_First and corpus:"PNL New Row Then Move"/ListPlus_TwoStoredRows_OpenEdit_New_First
+//!   `log after FIRST` = `R:S1 R:S1 C:S1`; corpus:"PNL New Row Then Move"/List_TypedRow_New_First and corpus:"PNL New Row Then Move"/ListPlus_TypedRow_New_First on a list opened with
 //!   OpenNew whose typed row was saved), also when CurrPage.Update(true) in a control's OnValidate saved what was typed on the
-//!   line (:639 ListPlus_TypedRow_New_SecondRowTyped_First). Over an empty view the line is started again (OnNewRecord,
-//!   OnAfterGetCurrRecord) and First answers No (:562 List_EmptyTable_OpenEdit_New_First `N C: `).
-//! - Previous: the last row (:480 List_TypedRow_New_Previous, :617 ListPlus_TypedRow_New_Previous).
-//! - Last: the line is reached twice before the client settles on the last row (:462 List_TypedRow_New_Last, :599
+//!   line (corpus:"PNL New Row Then Move"/ListPlus_TypedRow_New_SecondRowTyped_First). Over an empty view the line is started again (OnNewRecord,
+//!   OnAfterGetCurrRecord) and First answers No (corpus:"PNL New Row Then Move"/List_EmptyTable_OpenEdit_New_First `N C: `).
+//! - Previous: the last row (corpus:"PNL New Row Then Move"/List_TypedRow_New_Previous, corpus:"PNL New Row Then Move"/ListPlus_TypedRow_New_Previous).
+//! - Last: the line is reached twice before the client settles on the last row (corpus:"PNL New Row Then Move"/List_TypedRow_New_Last, corpus:"PNL New Row Then Move"/ListPlus_TypedRow_New_Last
 //!   ListPlus_TypedRow_New_Last `N C: N C: R:FORMULA1 R:FORMULA1 C:FORMULA1`).
-//! - GoToKey onto a stored row (:516 List_TypedRow_New_GoToKey).
+//! - GoToKey onto a stored row (corpus:"PNL New Row Then Move"/List_TypedRow_New_GoToKey).
 //!
 //! Only these shapes are pinned: List or ListPlus with both triggers, `New()` started below the last row of the view (or on an
 //! empty List opened for edit), the row counts and modes named above. Every other move of this kind (First, Previous, Last or
@@ -199,7 +199,7 @@ impl Session {
 
     /// Previous off the new-row line of a list opened on the row its OnOpenPage left Rec on goes back to the last row it holds as a
     /// move between its rows does: the row read twice, then OnAfterGetCurrRecord (corpus
-    /// pages/onopenpage-moves-rec/QrMovedTests.al:585 QR_TempList_PageRun_NoMove `previous log` = `R:D;R:D;C:D;`, :615
+    /// corpus:"LT QR Moved Tests"/QR_TempList_PageRun_NoMove `previous log` = `R:D;R:D;C:D;`, corpus:"LT QR Moved Tests"/QR_List_RunModal_FindLast
     /// QR_List_RunModal_FindLast). `Some(true)` when it did; other lists keep the earlier move. Rec stands on the last row of the
     /// view (`found` by the caller's find).
     pub(super) fn previous_off_new_line_onto_held_row(&mut self, st: &St, found: bool) -> Result<Option<bool>, Signal> {

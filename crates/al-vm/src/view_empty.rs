@@ -60,7 +60,7 @@ impl Session {
     }
 
     /// `SetFilter` of `==` or `=` alone on a Text field, without placeholders: `==` keeps no filter (true), `=` raises the
-    /// filter error (record/views/Y51SetViewShapes.al:343-352 `setfilter_eqeq`, `setfilter_eq`). Other texts:
+    /// filter error (corpus:"LT Y51 SetView Shapes"/SetView_DoubleEquals_RoundTrip `setfilter_eqeq`, `setfilter_eq`). Other texts:
     /// false.
     pub(crate) fn setfilter_equals_text(
         &self,

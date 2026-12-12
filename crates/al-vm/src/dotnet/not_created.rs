@@ -66,7 +66,7 @@ impl Session {
                 "System.Security.Cryptography.Xml.Reference.Uri"
             }
             // BC 29.0 reads NewLine of a variable never constructed; BC 27.5 and 28.5 raise
-            // (Y58ServerHelpers.al SystemEnvironment_NewLine_WithoutConstructor, `#if BC29PLUS`).
+            // (corpus:"LT Y58 ALSearch"/SystemEnvironment_NewLine_WithoutConstructor, `#if BC29PLUS`).
             (MemberKind::Call | MemberKind::Get, system_environment::TYPE)
                 if is("NewLine") && self.engine.target.as_ref().map_or(29, |t| t.bc.major) < 29 =>
             {

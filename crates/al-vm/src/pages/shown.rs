@@ -7,11 +7,11 @@
 //!   RP_SharedState_MainAction, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_main_update`);
 //! - an action on the FactBox refreshes the FactBox only, also with `CurrPage.Update(false)` in it (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxAction
 //!   RP_SharedState_FactBoxAction `after_factbox_action_read`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxActionWithUpdate);
-//! - `First()` on a ListPart that declares OnAfterGetCurrRecord refreshes that part only (:4641 `after_factbox_action`, :4677
+//! - `First()` on a ListPart that declares OnAfterGetCurrRecord refreshes that part only (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_FactBoxAction `after_factbox_action`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState
 //!   `after_set`);
 //! - `Next()` on that part and `Next()` on the card (no OnAfterGetRecord, no OnAfterGetCurrRecord, parts without a link)
-//!   refresh no other page (:4679 `after_sub_next`, :4681 `after_main_next`), and code of the test that changes the state
-//!   refreshes nothing (:4676 `after_set_read`).
+//!   refresh no other page (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_sub_next`, corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_main_next`), and code of the test that changes the state
+//!   refreshes nothing (corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState `after_set_read`).
 //!
 //! Only controls whose expression reads no record and runs no code that writes keep a value (`kept_controls`): computing
 //! them at a refresh changes nothing else. Any other event leaves the page's kept values in doubt: a read then gives the
@@ -186,8 +186,8 @@ impl Session {
                 }
                 // An action of a Card or a NavigatePage over no table without parts (`no_source_expr_set_action_pinned`): the
                 // page refreshes, also after an action that raised, and its expression controls read as they are now
-                // (testpage/no-source-controls/NoSourceArrayAndWizard.al:302 Wizard_SetValues_ThenNextAction_EnabledAndVisible
-                // `after next` ContactNo=C1, DocDescription=first document; :333 after a failed action; corpus:"W1 Controls Tests"/TempRecordControl_SetValue
+                // (corpus:"PNL No Source Array Wizard"/Wizard_SetValues_ThenNextAction_EnabledAndVisible
+                // `after next` ContactNo=C1, DocDescription=first document; corpus:"PNL No Source Array Wizard"/Wizard_SetOneValue_NextActionRaises_ThenSecondValueAndNext after a failed action; corpus:"W1 Controls Tests"/TempRecordControl_SetValue
                 // TempRecordControl_SetValue on a Card).
                 PageMethod::Invoke
                     if is_p
@@ -524,11 +524,11 @@ impl Session {
     }
 
     /// A TestField.Lookup through OnLookup on `root`, whose code noted `notes`, is pinned to show the picked value in a control
-    /// the page does not keep (testpage/ScLookupGlobalRecordField.al, codeunit 89008, every read
+    /// the page does not keep (corpus:"LT SC Lookup Global Rec Tests", codeunit 89008, every read
     /// `shows=[R2]`): the code calls no `CurrPage` method but `CurrPage.Update` of `root`, and
-    /// - without parts: no Update or `Update(false)` (:382 LookupShowsThePickedResource, :434
+    /// - without parts: no Update or `Update(false)` (corpus:"LT SC Lookup Global Rec Tests"/LookupShowsThePickedResource, corpus:"LT SC Lookup Global Rec Tests"/LookupWithoutUpdateShowsThePickedResource
     ///   LookupWithoutUpdateShowsThePickedResource); `Update(true)` there is not pinned;
-    /// - with parts: no Update, `Update(false)` or `Update(true)` (:469, :493, :517, :541, :565, :589), when every other page
+    /// - with parts: no Update, `Update(false)` or `Update(true)` (corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateFalseOnPart, corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateTrueOnPart, corpus:"LT SC Lookup Global Rec Tests"/LookupNoUpdateOnPart, corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateFalseOnLinkedPart, corpus:"LT SC Lookup Global Rec Tests"/LookupUpdateTrueOnLinkedPart, corpus:"LT SC Lookup Global Rec Tests"/LookupNoUpdateOnLinkedPart), when every other page
     ///   of the tree is a ListPart hosted by `root` with no SubPageView or provider and a SubPageLink that is absent or one
     ///   `field(..)` entry (pages 89631 and 89632) or two (corpus:"LT WB Lookup Link Tests"/OnePartWithTwoLinkedFieldsShowsThePickedResource
     ///   OnePartWithTwoLinkedFieldsShowsThePickedResource, al-runner issue 6290), or three (al-runner issue 6466, assumption
@@ -537,7 +537,7 @@ impl Session {
         let with_parts = tree.len() > 1;
         let root_ptr = Rc::as_ptr(root);
         // `Update(false)` of a part of the tree, run by a procedure of the part that OnValidate called, is pinned with parts too
-        // (al-runner issue 6118; corpus writer TW, branch al-runtime-rs-staging-tw, ScLookupGlobalRecordField.al:644
+        // (al-runner issue 6118; corpus writer TW, branch al-runtime-rs-staging-tw, corpus:"LT SC Lookup Global Rec Tests"/TW_LookupOnValidateUpdatesThePart
         // TW_LookupOnValidateUpdatesThePart `shows=[R2]`), as an assumption until that pin is in the corpus.
         let part_update = |x: *const std::cell::RefCell<PageState>| {
             with_parts && tree.iter().any(|q| !Rc::ptr_eq(q, root) && Rc::as_ptr(q) == x)
@@ -604,7 +604,7 @@ impl Session {
         }
         // With two or three entries BC runs the refresh of the OnValidate's `CurrPage.Update(false)` later, not within the
         // Lookup: the host's OnAfterGetCurrRecord is not logged after it, and runs before the next Lookup (corpus writer Y15,
-        // testpage/Y15LookupThreeFieldLink.al:194 `lookup log` `lookup;validate R2`, :278 `log`
+        // testpage/Y15LookupThreeFieldLink.al:194 `lookup log` `lookup;validate R2`, corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_RegionsSetPartFollowsRow `log`
         // `lookup;validate R2;agcr R1;lookup;validate R3`). Without row triggers the refresh shows nothing (al-runner issue
         // 6466, the reporter's page). With them the Lookup left the refresh for later (`defer_lookup_refresh`) and the reads
         // after it show the values as they are now (al-runner issue 6519; corpus writer Y26, corpus:"LT Y15 Lookup Three Link Tests"/Y26_ThreeLinkCurr_LookupRefresh
@@ -614,7 +614,7 @@ impl Session {
         if with_parts && (self.declares(root, "onaftergetrecord") || self.declares(root, "onaftergetcurrrecord")) {
             if !root.borrow().lookup_left.deferred() {
                 // A cancelled Lookup (OnLookup returned false, no OnValidate) shows the values as they are: nothing changed
-                // (Y15LookupThreeFieldLink.al:272 Y15_ThreeLink_LookupCancelled `resource no` '', `part` R1).
+                // (corpus:"LT Y15 Lookup Three Link Tests"/Y15_ThreeLink_LookupCancelled `resource no` '', `part` R1).
                 // Measured with three entries only.
                 return three && notes.is_empty() && !root.borrow().lookup_left.value_set();
             }

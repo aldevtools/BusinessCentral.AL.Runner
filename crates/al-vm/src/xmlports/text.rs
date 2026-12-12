@@ -321,7 +321,7 @@ impl Session {
             _ => None,
         };
         // A leaf text element is a column of a VariableText export of one table element with no nested one
-        // (XpTextTableMixedChildrenAndMinOnce.al:206 XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
+        // (corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
         // elements or a nested one with a text column are not pinned.
         let text_column = |f: &usize| schema.node(*f).kind == ir::XmlNodeKind::Text;
         if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) && (tables.len() != 1 || nested.is_some()) {
@@ -387,7 +387,7 @@ impl Session {
             out.extend_from_slice(text.as_bytes());
             Ok(out)
         } else if variable && encoding == Some("utf16") {
-            // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; XpTEncoding.al:135, 31 characters in 64 bytes).
+            // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; corpus:"LT XpT Encoding"/Encoding_CsvUtf16Length, corpus:"LT XpT Encoding"/Encoding_XmlUtf16Property characters in 64 bytes).
             let mut out = vec![0xFF, 0xFE];
             out.extend(Encoding::Utf16.encode(&text));
             Ok(out)
@@ -420,7 +420,7 @@ impl Session {
     // ---------------------------------------------------------------- export
 
     /// One column of an export row: a field element passes through `xp_field_pass`; a leaf text element writes the text its
-    /// OnBeforePassVariable left in the variable, wrapped as a field is (XpTextTableMixedChildrenAndMinOnce.al:206
+    /// OnBeforePassVariable left in the variable, wrapped as a field is (corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement
     /// XTM_VariableText_TextElementInTableElement: `FieldDelimiter = '<None>'`, TextType Text, MinOccurs default, a value set in
     /// OnBeforePassVariable, the column after a field element). Every other state of the text element is the assumption
     /// `xmlport-text-column-states` (corpus PR 2016, XpTextTableDelimiterAndStates.al:449-569). Skip, Break and Quit in that trigger
@@ -491,7 +491,7 @@ impl Session {
             }
             let mut cells = Vec::new();
             for (i, &f) in fields.iter().enumerate() {
-                // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
+                // The pinned text column is the one right after a field element (corpus:"XP XTM Tests"/XTM_VariableText_TextElementInTableElement).
                 let after_field = i > 0 && schema.node(fields[i - 1]).kind == ir::XmlNodeKind::Field;
                 let v = match me.xp_column_pass(inst, schema, f, (&fdelim, after_field)) {
                     Ok(FieldPass::Value(v)) => v,
@@ -679,7 +679,7 @@ pub(super) fn split_overlapping(text: &str, fsep: &str, rsep: &str, delim: &str)
 }
 
 /// Whether `kids` are two table elements of which the second names the first in LinkTable (the second is the first's following
-/// sibling, R6924eLinkSibling.al xmlports 95355 VariableText and 95356 FixedText).
+/// sibling, corpus:"LT R6924e Link Sibling Tests", corpus:"LT R6924e Link Text Tests" xmlports 95355 VariableText and 95356 FixedText).
 fn linked_pair(schema: &Schema, kids: &[usize]) -> bool {
     let [first, second] = kids else { return false };
     schema.node(*second).link_node == Some(*first) && super::pass::link_sibling(schema, *second)

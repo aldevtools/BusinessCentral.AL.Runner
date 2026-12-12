@@ -11,10 +11,10 @@
 //!   codeunit 0 and an unknown company do not (PlTTaskScheduler.al:162-170, 184-193).
 //!
 //! After the creating transaction commits the task stays as created and never runs, also after a pause and in the next
-//! test of the codeunit (metadata/session-system/Y43TaskAfterCommit.al:121-300, BC 27.5, 28.5, 29.0 and SaaS):
+//! test of the codeunit (corpus:"LT Y43 TS After Commit"/Clean, corpus:"LT Y43 TS After Commit"/Y43_G414_Get_AfterCommit_Ready, corpus:"LT Y43 TS After Commit"/Y43_G414_Get_NextTest_TaskOfEarlierTest, corpus:"LT Y43 TS After Commit"/Y43_G414_Get_AfterCommit_NotReady, corpus:"LT Y43 TS After Commit"/Y43_G414_Count_IsReady_User_AfterCommit, corpus:"LT Y43 TS After Commit"/Y43_G414_FlowField_AfterCommit, corpus:"LT Y43 TS After Commit"/Y43_G414_TaskScheduler_AfterCommit, corpus:"LT Y43 TS After Commit"/Y43_G414_NotBefore_Future_AfterCommit, BC 27.5, 28.5, 29.0 and SaaS):
 //! its row reads the same, TaskExists answers true, SetTaskReady answers true and makes it ready, CancelTask removes it.
-//! Not Before is blank for a task created without one and the given value otherwise (:139-148, :302-317); after
-//! SetTaskReady it is only pinned as not blank (:288), so it is refused when read.
+//! Not Before is blank for a task created without one and the given value otherwise (corpus:"LT Y43 TS After Commit"/Y43_G414_Get_AfterCommit_Ready, corpus:"LT Y43 TS After Commit"/Y43_G414_NotBefore_Future_AfterCommit); after
+//! SetTaskReady it is only pinned as not blank (corpus:"LT Y43 TS After Commit"/Y43_G414_TaskScheduler_AfterCommit), so it is refused when read.
 //!
 //! A task of the open transaction has its row in the Scheduled Task table: Get answers Yes, a filter on ID counts it, and
 //! CancelTask removes it (corpus:"LT WD Scheduled Task Get", corpus branch al-runtime-rs-staging-1030c, al-runner issue
@@ -207,7 +207,7 @@ impl Session {
 
     /// The Company of a task's row, or `None` while it is not known. Without a company argument: the current company
     /// (corpus:"LT CN Task User"/CreateTask_ScheduledTaskUser). With one: the argument as written, its letter case kept and whether such a
-    /// company exists not checked; a blank argument stores the current company (corpus:"LT STC Company Arg":
+    /// company exists not checked; a blank argument stores the current company (
     /// 77-123 STC_Company_OwnCompanyForms `upper`, `lower`, `blank`; :125-152 STC_Company_OtherAndUnknownCompany `another
     /// company`, `unknown company`). An argument longer than the field (`max`) is not measured.
     fn task_company(&self, arg: Option<&Value>, max: Option<u32>) -> Option<Value> {

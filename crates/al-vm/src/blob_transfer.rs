@@ -155,8 +155,8 @@ impl Taker {
 }
 
 /// `RecordState::probed_source` byte: a declared variable on which, since it was made, only Init, Clear(Rec), IsTemporary,
-/// field writes and streams on its Blob fields ran (corpus PR 1375, streams/BlobCopyStates.al `PrepareF` :312-316 states
-/// mem and empty; PR 1387, streams/BlobCopyNeighbors.al `Prep` :200-:212 states mem and empty).
+/// field writes and streams on its Blob fields ran (corpus PR 1375, streams/BlobCopyStates.al corpus:"LT BC3 Lib"/PrepareF states
+/// mem and empty; PR 1387, streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep-:212 states mem and empty).
 const FRESH: u8 = 1;
 /// `RecordState::probed_source` byte: a declared variable on which, since it was made, only the record methods [`after`]
 /// names, the builtins [`builtin_keeps_probed`] names, record assignments between such variables, field writes and streams
@@ -240,7 +240,7 @@ pub(crate) fn probed_reading(r: &RecordState, commits: u64) -> &'static str {
 /// Whether record state `r` may become or stay [`MEASURED`], with `commits` the session's commit count now: a [`FRESH`] or
 /// [`MEASURED`] variable on which no Commit ran since it was made. Every Insert, Modify, Get, CalcFields, FindFirst, record
 /// assignment and SetTable the probes ran on a source ran with no Commit before it in the test (PR 1387
-/// streams/BlobCopyNeighbors.al `Prep` :200-:303, :3205, :3243); a Commit before them is not measured.
+/// streams/BlobCopyNeighbors.al corpus:"LT BC4 Lib"/Prep-:303, :3205, :3243); a Commit before them is not measured.
 fn measured_variable(r: &RecordState, commits: u64) -> bool {
     matches!(r.probed_source, ProbedSource(FRESH | MEASURED, at) if at == commits)
 }
@@ -525,7 +525,7 @@ pub(crate) enum Argument {
 }
 
 /// A read of a record field as the whole right-hand side of an assignment or as a whole call argument: the place a Blob
-/// that moves into a Variant that is not local must come from. Corpus PR 1372 (streams/BlobValueCopyShapes.al) read the
+/// that moves into a Variant that is not local must come from. Corpus PR 1372 (corpus:"LT BCP Empty Source", corpus:"LT BCP Call Forms", corpus:"LT BCP Field Kinds") read the
 /// field of a local temporary record variable (`Src.Data`, :590 V3, :652 V5, :672 GV).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct FieldRead {
@@ -644,12 +644,12 @@ impl BlobMove {
 /// The kind of Blob field a move reads or writes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum FieldKind {
-    /// A normal field the table itself declares, without the `Compressed` property (corpus PR 1369, FieldRefValueBlobCopy.al:
-    /// 23-73; PR 1372, streams/BlobValueCopyShapes.al:38-39 Data and Other, :41 Memo, :64 the second table).
+    /// A normal field the table itself declares, without the `Compressed` property (corpus PR 1369, corpus:"LT FieldRef Blob Copy", corpus:"LT RecRef Blob Copy", corpus:"LT FieldRef Blob Shapes":
+    /// 23-73; PR 1372, corpus:table:"LT BCP Row" Data and Other, corpus:table:"LT BCP Row" Memo, corpus:table:"LT BCP Other" the second table).
     Plain,
-    /// A normal field the table declares with `Compressed = false` (PR 1372 :40).
+    /// A normal field the table declares with `Compressed = false` (PR 1372 corpus:table:"LT BCP Row").
     Variation,
-    /// A normal field a table extension declares without the `Compressed` property (PR 1372 :53). It takes what a
+    /// A normal field a table extension declares without the `Compressed` property (PR 1372 corpus:tableextension:"LT BCP Row Ext"). It takes what a
     /// [`FieldKind::Variation`] field takes, except in the moves only that kind was measured in ([`other_kind_move`]).
     Extension,
     /// A normal field the table declares with `Compressed = true` (corpus PR 1375, corpus:table:"LT BC3 Row"). Measured
@@ -711,7 +711,7 @@ impl FieldKind {
 /// `TransferFields` of a Blob of a row read without CalcFields, and not written since, moves an empty one: the target has no
 /// value, and inserting it stores none (corpus:"LT RcB Transfer"/Transfer_Blob_Field_BQ, Transfer_Blob_Field_BQ `withoutCalcFields`).
 ///
-/// Every other copy is pinned by recordref-fieldref/fieldref/FieldRefValueBlobCopy.al, streams/BlobValueCopyShapes.al,
+/// Every other copy is pinned by corpus:"LT FieldRef Blob Copy", corpus:"LT RecRef Blob Copy", corpus:"LT FieldRef Blob Shapes", corpus:"LT BCP Empty Source", corpus:"LT BCP Call Forms", corpus:"LT BCP Field Kinds",
 /// streams/BlobCopyStates.al and streams/BlobCopyNeighbors.al, for the cells
 /// [`measured`] names. `holder` is the record the source Blob is a field of. `kind` says of which kind the fields are the Blob
 /// moves between; it is asked only for a Blob in such a cell or in one [`refused_before`] names. A Blob outside the measured
@@ -992,8 +992,8 @@ enum Cell {
 }
 
 /// The measured cell a move between [`FieldKind::Plain`] fields belongs to, if any; [`FieldKind::Variation`] fields take the
-/// same cell in the moves [`first_probe_move`] names. P1 is corpus PR 1369 (FieldRefValueBlobCopy.al), P2 is corpus PR 1372
-/// (streams/BlobValueCopyShapes.al).
+/// same cell in the moves [`first_probe_move`] names. P1 is corpus PR 1369 (corpus:"LT FieldRef Blob Copy", corpus:"LT RecRef Blob Copy", corpus:"LT FieldRef Blob Shapes"), P2 is corpus PR 1372
+/// (corpus:"LT BCP Empty Source", corpus:"LT BCP Call Forms", corpus:"LT BCP Field Kinds").
 ///
 /// A loaded source with content (written in memory, or read with CalcFields): a copy. P1 for FieldRef.Value,
 /// FieldRef.Validate, GetTable, SetTable, TransferFields(Source) and a local Variant.
@@ -1087,7 +1087,7 @@ fn by_value_measured(source_temporary: bool, taker: Taker, call: Call) -> bool {
 }
 
 /// The moves in which a [`FieldKind::Variation`] field gives what a plain field gives ([`measured`]). Corpus PR 1372
-/// (streams/BlobValueCopyShapes.al) measured loaded content through GetTable, SetTable and TransferFields(Source) (:1174
+/// (corpus:"LT BCP Empty Source", corpus:"LT BCP Call Forms", corpus:"LT BCP Field Kinds") measured loaded content through GetTable, SetTable and TransferFields(Source) (:1174
 /// Compressed = false, :1190 and :1206 a table extension field), and such a field as the source of FieldRef.Value and of a
 /// local Variant (:1174, :1190). Such a field as the target of FieldRef.Value and FieldRef.Validate copies in every source
 /// state, and a source read with Get only gives an empty target (corpus PR 1375, streams/BlobCopyStates.al, procedure Into,

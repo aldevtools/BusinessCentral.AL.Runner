@@ -1,14 +1,14 @@
 //! The insert of a new host that the first `Visible()` or `Editable()` of a field-linked part tries (`new_host_on_part_access`)
-//! fails. Pinned by pages/parts/PartLineBeforeHostKey.al R7031_* (codeunit 67582, pages 95604-95606; corpus PR 1134, in the
+//! fails. Pinned by corpus:"LT DL Tests" R7031_* (codeunit 67582, pages 95604-95606; corpus PR 1134, in the
 //! pin since c9aac994), the same on all three supported majors and for a part whose Visible is the constant true, a
 //! variable set to false in OnNewRecord or a variable set to true in OnOpenPage:
 //! - the page's OnInsertRecord runs, then the table's OnInsert; when either raises, no error reaches the test and Visible() and
-//!   Editable() answer their normal values (:4032 R7031_ConstTrue_TableError_VisibleFirst `visible = Yes`, `visible_log =
-//!   [P.OnInsertRecord: | H.OnInsert:]`; :4072 R7031_ConstTrue_PageError_VisibleFirst `visible_log = [P.OnInsertRecord:]`: the
+//!   Editable() answer their normal values (corpus:"LT DL Tests"/R7031_ConstTrue_TableError_VisibleFirst `visible = Yes`, `visible_log =
+//!   [P.OnInsertRecord: | H.OnInsert:]`; corpus:"LT DL Tests"/R7031_ConstTrue_PageError_VisibleFirst `visible_log = [P.OnInsertRecord:]`: the
 //!   table's OnInsert does not run after OnInsertRecord raised);
 //! - the host is not stored (`after_visible = 0 hosts, 1 lines`);
 //! - nothing tries again: a second Visible() or Editable() and Close() run no insert trigger and the host stays unsaved
-//!   (`editable_log = []`, `close_log = []`, `after_close = 0 hosts, 1 lines`; :4212 R7031_VarFalse_PageError_EditableFirst).
+//!   (`editable_log = []`, `close_log = []`, `after_close = 0 hosts, 1 lines`; corpus:"LT DL Tests"/R7031_VarFalse_PageError_EditableFirst).
 //!
 //! Only a TestField error of triggers that wrote nothing to the database and changed no field of the record is measured
 //! (whether BC rolls back a write made before the error is not pinned). Any other error, and any later call on the host or its

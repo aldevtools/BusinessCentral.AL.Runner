@@ -4,7 +4,7 @@ use al_builtins::record_op::RecordOp;
 
 /// Whether `method` on a (non-temporary) row of platform table `id` raises "The <table> table is read-only.", code DB:Ok.
 /// - Windows Language, Language Selection and License Permission: Insert with and without triggers, Modify and Delete of a row
-///   that exists, and DeleteAll (metadata/platform-tables/AgPlatformReadOnly.al:14-55; metadata/platform-tables/
+///   that exists, and DeleteAll (corpus:"LT AG Platform Read Only"/WindowsLanguage_Writes_AreRefused; metadata/platform-tables/
 ///   PtCloudTables.al:38-81). A Modify or Delete of a row that does not exist is not pinned (corpus:"LT PT Cloud Tables"/LanguageSelection_InsertModifyDelete is the
 ///   error of the helper's FindFirst): the caller refuses it.
 /// - Feature Key: Insert with and without triggers, of an unknown ID and of a listed one in any casing, and Delete of a listed

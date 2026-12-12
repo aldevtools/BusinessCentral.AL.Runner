@@ -3,7 +3,7 @@
 //! A page's trigger calls a codeunit held in a global of the page, and that codeunit binds a manual subscriber held in a
 //! global of its own (a license controller). A binding lives as long as the bound instance (codeunits/
 //! corpus:"Test Event Manual Binding"/ManualSubscriber_Test09a_BindsAndDeliberatelyNeverUnbinds, corpus:"Test Event Manual Binding"/ManualSubscriber_Test09b_RebindOnSameInstanceAfterPriorTestNeverUnbound, Contract 9), and here the page instance is what holds it. Real BC drops the page
-//! instance, and with it the binding (corpus codeunits/TestEventManualBinding.al, Contract 11):
+//! instance, and with it the binding (corpus:"Test Event Manual Binding", Contract 11):
 //! - while the page is open the binding fires (:277 Test11a);
 //! - a TestPage's page drops it when the TestPage closes, its variable still in scope (:302 Test11c), and so the next test
 //!   does not see it (:291 Test11b);

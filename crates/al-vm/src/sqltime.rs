@@ -23,8 +23,8 @@ pub(crate) fn holds_ms(ms: i64) -> bool {
     round_ms(ms) == ms
 }
 
-/// A Time as the column holds it. A time that rounds to midnight reads 00:00:00 (streams/P132ReportTimeMs.al:190,
-/// :197, 23:59:59.999 shows 12:00:00 AM; :192, :199, 00:00:00.001 too).
+/// A Time as the column holds it. A time that rounds to midnight reads 00:00:00 (corpus:"LT P132 Report Tests"/P132_Dataset_Time_Milliseconds,
+/// corpus:"LT P132 Report Tests"/P132_Dataset_Time_Milliseconds, 23:59:59.999 shows 12:00:00 AM; corpus:"LT P132 Report Tests"/P132_Dataset_Time_Milliseconds, 00:00:00.001 too).
 fn round_time(t: i64) -> i64 {
     if t == 0 {
         return 0;
@@ -265,7 +265,7 @@ fn edge_days() -> (i64, i64, i64, i64) {
 }
 
 /// A Date before 1754-01-01 the column cannot hold, or `None` when it fits. Pinned: 1753-01-01 and 1752-12-31 (also as a
-/// closing date) fail, 0D and 0001-01-01 store (P130DateFilters.al:255-293; 0001-01-01 reads back as it was written, :261-262,
+/// closing date) fail, 0D and 0001-01-01 store (P130DateFilters.al:255-293; 0001-01-01 reads back as it was written, corpus:"LT P130 Date Filters"/BT_DateAndDateTime_SqlRangeOnInsert,
 /// which a blank date would not: corpus:"LT DtT Arithmetic"/Date_Comparisons). Every other date in 1753 fails, a closing date
 /// too, shown as MM/DD/YYYY with a `C` before a closing date (`C06/15/1753`): corpus:"LT SD Floor 1753"/Insert_Date_1753_1
 /// (Insert_Date_1753_1, _2), corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_1, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_2, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_3, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_4, corpus:"LT SD Floor 1753"/Modify_Date_ClosingAndOutside_5 (Modify_Date_ClosingAndOutside_1 to _5), and the reporter of al-runner issue 8006.

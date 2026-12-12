@@ -65,7 +65,7 @@ impl Session {
     /// the tests': while no test has read the value or written a row, a value taken moves to the state after the trigger
     /// once the trigger's rows are committed (BC passes the corpus's MinimumActiveRowVersion cases,
     /// corpus:"LT RV Tests", through runner 130450, whose triggers write rows before each test;
-    /// the commit after OnBeforeTestRun is pinned by tests/al-language-isolation-probe/src/RpReader.Codeunit.al:94-98,
+    /// the commit after OnBeforeTestRun is pinned by corpus:"LT RP Reader"/P4_MethodSeesRowOfOnBeforeTestRun,
     /// ADR-066 P4). Once a test read the value or wrote a row, the value stays: the next test of the codeunit reads the
     /// same value (the probe in the head of this module, lines 105-111).
     pub fn runner_trigger_ran(&mut self, before: i64) {
@@ -104,8 +104,8 @@ impl Session {
     pub(crate) fn minimum_active_row_version(&mut self) -> Result<Value, Signal> {
         if let Some(min) = self.iso_min.value {
             // LastUsedRowVersion() counts committed rows only. After an Insert and a read of its table it grows on BC
-            // (PlTRowVersionValue.al:157-172, `insert open last > start last`), and after a Modify too (corpus:"LT PlT Database":
-            // 220-245, `after_modify_greater`): tests compare the two, so the value is refused while the open transaction
+            // (PlTRowVersionValue.al:157-172, `insert open last > start last`), and after a Modify too (
+            // corpus:"LT PlT Database"/LastUsedRowVersion_Relations, `after_modify_greater`): tests compare the two, so the value is refused while the open transaction
             // holds a Delete, Rename or bulk write whose effect on LastUsedRowVersion() is not pinned.
             if let Err(why) = self.last_used_row_version() {
                 return unsupported(format!(

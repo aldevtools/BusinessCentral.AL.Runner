@@ -31,7 +31,7 @@ pub enum ChainRefill {
 }
 
 /// Where an action of a Document page stands that saved a SetValue of the host before its trigger
-/// (record/captions/QdCaptionClassAreas.al:1015-1049 QO_Doc_OpenEdit_HostSteps `update`).
+/// (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenEdit_HostSteps `update`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ActionSaveCaptions {
     /// No such action.

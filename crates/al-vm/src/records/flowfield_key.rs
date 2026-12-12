@@ -93,8 +93,8 @@ impl Session {
                 // corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder (FlowField, then a stored field, with a filter on it, ascending and descending); al-runner issue
                 // 7427. A lookup of a Boolean, an Integer or a Date field orders the same way, alone, before stored fields and
                 // before the primary key field, with a filter on the stored fields and on the FlowField, a setup row missing
-                // (the type's blank value) and after the looked-up rows changed (corpus:"REC LkKey Tests":
-                // 205-213, corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_TextLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder, corpus:"REC LkKey Tests"/KeyPrefixes_BooleanAndIntegerLookup_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_LoopRecordValues, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_AfterSetupChange). A lookup of another type (Code, Option,
+                // (the type's blank value) and after the looked-up rows changed (
+                // corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_IntegerLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_TextLookupFirst_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_DateLookupFirst_RowOrder, corpus:"REC LkKey Tests"/KeyPrefixes_BooleanAndIntegerLookup_RowOrder, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_LoopRecordValues, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField, corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_AfterSetupChange). A lookup of another type (Code, Option,
                 // ...) is not pinned.
                 // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
                 // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
@@ -134,8 +134,8 @@ impl Session {
 
     /// `SetCurrentKey` on a temporary record with a Lookup FlowField first: BC cannot sort by it. With the answer used it answers
     /// false and the key stays (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy, `SetCurrentKey` false, `CurrentKey` Id, the
-    /// rows in primary key order); as a statement it raises "Sorting cannot be done" for the FlowField (corpus:"LT P166 Key Flow Order":
-    /// 319, a lookup and the primary key field). `None` on any other record or key (a second FlowField in the key, another
+    /// rows in primary key order); as a statement it raises "Sorting cannot be done" for the FlowField (
+    /// corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ, a lookup and the primary key field). `None` on any other record or key (a second FlowField in the key, another
     /// FlowField kind first): the scan decides those.
     pub(super) fn temporary_lookup_key(
         &self,

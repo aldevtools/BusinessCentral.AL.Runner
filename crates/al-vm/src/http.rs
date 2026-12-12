@@ -82,7 +82,7 @@ impl Session {
             );
         }
         // A bound handler is called under every policy, on every major: BC 29 asserted (corpus:"PZ Http Block"/Handler_UnderBlockOutboundRequests_StillAnswers,
-        // corpus:"PZ Http Block"/RS_MockHandler_ReturnsFalse_GivesTheMock; corpus:"LT AY Http Handler" and PyHttpPolicy.al, the BC29PLUS legs). Windows BC 27.5 and 28.5 give the
+        // corpus:"PZ Http Block"/RS_MockHandler_ReturnsFalse_GivesTheMock; corpus:"LT AY Http Handler" and corpus:"LT PY Http Default Policy", corpus:"LT PY Http Allow All", the BC29PLUS legs). Windows BC 27.5 and 28.5 give the
         // same values (Windows check 2026-10-22); the Linux images of 27 and 28 never call the handler (bc-linux issue 192), so the
         // corpus asserts nothing on 27 and 28 (al-runner issue 5777).
         if !self.has_http_handler() {
@@ -145,7 +145,7 @@ impl Session {
         match answer {
             Value::Boolean(false) | Value::Null => {}
             // The handler lets the real request go, with no approval prompt: corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused
-            // and the PY_HandlerTrue_* tests (BC 29, `menu=0`), PyHttpPolicy.al:Handler_AnswersTrue_* (corpus bump 43).
+            // and the PY_HandlerTrue_* tests (BC 29, `menu=0`), corpus:"LT PY Http Default Policy", corpus:"LT PY Http Allow All":Handler_AnswersTrue_* (corpus bump 43).
             // Under BlockOutboundRequests the request may not go out: PZHttpBlock.al:131-155
             // (RS_PassOnHandler_ReturnsTrue_UnderBlockOutboundRequests, BC 29; the handler ran once). BC 27 and 28 are not measured
             // (the corpus discards those legs); refusing there would lose that baseline case, so they raise the same error.
@@ -194,7 +194,7 @@ fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
 
 /// A response whose handler set a status but no `ReasonPhrase` gets the status's reason phrase: 200 keeps "OK"
 /// (corpus:"PZ Http Handler"/EmptyHandler_AnswersADefaultResponse), 404 gives "Not Found" (corpus:"LT AY Http Handler"/Handler_OnlyStatus404), and
-/// the statuses of AyHttpHandler.al:PY_ReasonPhrase_1 to _3 (:486-583, BC 29; Windows BC 27.5 and 28.5 give the same values,
+/// the statuses of corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, BC 29; Windows BC 27.5 and 28.5 give the same values,
 /// Windows check 2026-10-22) give theirs. Another status's phrase is not measured: reading it is refused (`reason_unpinned`).
 fn with_reason_phrase(mut s: TestHttpResponseState) -> Result<TestHttpResponseState, Signal> {
     if !s.reason_set {

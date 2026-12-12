@@ -139,7 +139,7 @@ impl Session {
     }
 
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and
-    /// for `RecordRef.Open` (record/TestChangeCompanyFiltersCopyDeleteContracts.al:225-227, 253-256).
+    /// for `RecordRef.Open` (corpus:"Probe Chg Company Missing"/ChangeCompany_ToAMissingCompany_FalseOrAnError, corpus:"Probe Chg Company Missing"/RecordRefOpen_OnAMissingCompany_RaisesTheSameError).
     pub(crate) fn company_missing(name: &str) -> Signal {
         crate::transactions::al_error_code(&format!("The company \"{name}\" does not exist."), "DB:RecordNotFound")
     }
@@ -238,8 +238,8 @@ impl Session {
     /// - With test data, the restored database says (`TableProvider::holds_rows_in`): BC has what that database holds.
     /// - Without test data the run models the corpus CI database, whose "My Company" holds no row of these Base
     ///   Application tables, the same on the three supported majors: CDS Connection Setup
-    ///   (record/BfInstallTests.al `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
-    ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at :317-318,
+    ///   (corpus:"LT BF Install Tests" `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
+    ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at corpus:"LT BF Install Tests"/SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany,
     ///   corpus issue 811), General Ledger Setup, Sales & Receivables Setup and Company Information (the same file,
     ///   `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany`), Source Code Setup
     ///   (`corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest`). Every other table there holds rows no test pins (Report Selections, No. Series, Job
@@ -269,8 +269,8 @@ impl Session {
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:
     /// the run's own companies are the session company and the declared ones) and `t` a table pinned to hold no row in
     /// such a company as it is made: Company Information, whose primary-key row a test inserts in the company it made
-    /// with `Company.Insert` (session-system/company/Y22CopyCompany.al:90-94; the copy holds that row as it is, :132,
-    /// :154). Its rows there are then what AL code wrote; a copy of the company holds them as the source did.
+    /// with `Company.Insert` (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows; the copy holds that row as it is, corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows,
+    /// corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows). Its rows there are then what AL code wrote; a copy of the company holds them as the source did.
     fn starts_empty_in_made(&self, company: &str, t: &TableDef) -> bool {
         let program = &self.engine.program;
         let obj = &program.objects[t.object as usize];
@@ -356,7 +356,7 @@ impl Session {
             }
         };
         match source_is {
-            // corpus:"LT O Small Builtins"/O_Database_CopyCompany; with the result used: Y22CopyCompany.al Y22_CopyCompany_ReturnValueMissingSource.
+            // corpus:"LT O Small Builtins"/O_Database_CopyCompany; with the result used: corpus:"LT Y22 Copy Return Tests"/Y22_CopyCompany_ReturnValueMissingSource.
             Some(false) if destination_is == Some(false) => {
                 let e = crate::transactions::al_error_code(
                     &format!("The Company does not exist. Identification fields and values: Name='{source}'"),
@@ -374,7 +374,7 @@ impl Session {
                 );
                 statement_only(self, e)
             }
-            // Y22CopyCompany.al Y22_CopyCompany_DestinationNames ('').
+            // corpus:"LT Y22 Copy Name Tests"/Y22_CopyCompany_DestinationNames ('').
             Some(true) if destination.is_empty() => {
                 let e = crate::transactions::al_error_code(
                     "Company name cannot be empty or only consist of spaces.",
@@ -382,7 +382,7 @@ impl Session {
                 );
                 statement_only(self, e)
             }
-            // Y22CopyCompany.al Y22_CopyCompany_DestinationNames (31 characters; the Company name holds 30).
+            // corpus:"LT Y22 Copy Name Tests"/Y22_CopyCompany_DestinationNames (31 characters; the Company name holds 30).
             Some(true) if destination.chars().count() > 30 && destination_is.is_none() => {
                 let e = crate::transactions::al_error_code(
                     &format!(
@@ -393,7 +393,7 @@ impl Session {
                 );
                 statement_only(self, e)
             }
-            // Y22CopyCompany.al Y22_CopyCompany_DestinationNames (the source's name in lower case).
+            // corpus:"LT Y22 Copy Name Tests"/Y22_CopyCompany_DestinationNames (the source's name in lower case).
             Some(true) if destination != source && destination.to_lowercase() == source.to_lowercase() => {
                 let e = crate::transactions::al_error_code(
                     &format!(
@@ -405,7 +405,7 @@ impl Session {
             }
             Some(true) if destination_is == Some(false) && !destination.trim().is_empty() => {
                 self.copy_company_rows(&source, &destination)?;
-                // Y22CopyCompany.al Y22_CopyCompany_ReturnValue: true.
+                // corpus:"LT Y22 Copy Return Tests"/Y22_CopyCompany_ReturnValue: true.
                 Ok(if self.ret_used {
                     Value::Boolean(true)
                 } else {
@@ -431,7 +431,7 @@ impl Session {
                 "Database.CopyCompany of the session company while a test runs: on BC it meets the test runner's own row in Test Method Line (types/variant/OSmallBuiltins.al:87-90; the error is not pinned)",
             );
         }
-        // The copy is part of the session's transaction (Y22CopyCompany.al Y22_CopyCompany_InWriteTransaction: a rollback
+        // The copy is part of the session's transaction (corpus:"LT Y22 Copy Transaction Tests"/Y22_CopyCompany_InWriteTransaction: a rollback
         // removes it). That probe wrote only a shared table before the copy; whether the copy takes the source's own
         // uncommitted rows, or a Company row written in the transaction, is not pinned.
         if self.store.company_changed(source) {
@@ -560,7 +560,7 @@ impl Session {
 
     /// Before a Company row goes: the session company's row stays (not pinned). A company deleted
     /// with or without triggers takes its data with it and a new company of the name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212 with triggers, :425-461
+    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212 with triggers, corpus:"Probe Chg Company Delete False"/DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty
     /// DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty without).
     pub(crate) fn before_company_row_delete(&mut self, name: &str, _run_trigger: bool) -> Result<(), Signal> {
         if !self.cx.company.is_empty() && name == &*self.cx.company {

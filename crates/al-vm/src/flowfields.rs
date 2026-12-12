@@ -263,7 +263,7 @@ impl Session {
         if let Some(reason) = &f.calc_refusal {
             return unsupported(reason.clone());
         }
-        // Corpus record/TestCalcFieldsFieldClass.Codeunit.al:124.
+        // Corpus corpus:"CalcFields Field Class Tests"/Record_CalcFields_NormalTextFieldOnAnotherTable_Throws.
         let Some(calc) = &f.calc else {
             return error(format!(
                 "You must define a CalcFormula for the {} FlowField in the {tcap} table.",
@@ -518,7 +518,7 @@ impl Session {
             )));
         }
         // The one-argument Validate takes the value the variable holds: 0 without CalcFields, the sum after it, or an assigned
-        // value (DiFwWriteTests.al:860-926, QB_ValidateOneArgFlowFieldWithOnValidate).
+        // value (corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate, QB_ValidateOneArgFlowFieldWithOnValidate).
         let held = rec.borrow().fields[pos].clone();
         let new = ops::convert(value.cloned().unwrap_or(held), &f.ty)?;
         let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
@@ -836,9 +836,9 @@ impl Session {
     /// The rows of the source table that pass the `stored` filters and whose condition FlowFields match `flow`. Count, exist
     /// and lookup are pinned (record/flowfields/CalcFormulaDateLiteral.al:76-95, :243-280
     /// EqualsEmptyDate_Chained_GroupOverFlowField: filter(true) on an exist, filter(0) and filter(> 0) on a count), and so are
-    /// sum, -sum, average, min and max over the rows that pass (record/flowfields/Y17SumWhereFlowField.al:197, :227; a condition
+    /// sum, -sum, average, min and max over the rows that pass (corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_Basic, corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_OtherMethods; a condition
     /// FlowField with an unset FlowFilter in its own formula filters nothing and a condition on a sum FlowField works the same,
-    /// :303). A sign on another method is not pinned.
+    /// corpus:"LT Y17 SW Tests"/CalcSumWhereFlowField_ConditionWithFlowFilter). A sign on another method is not pinned.
     #[allow(clippy::too_many_arguments)]
     fn tally_source_rows(
         &mut self,
@@ -921,7 +921,7 @@ impl Session {
                 if calc.negate {
                     d = -d;
                 }
-                // Corpus record/TestCalcFormulaMinMaxAvgTests.Codeunit.al:115: an Integer average of 5.25 or 0.25 is stored as 5
+                // Corpus corpus:"CFM Tests"/Record_CalcFields_Min_ReturnsSmallestSourceValue_IncludingNegatives: an Integer average of 5.25 or 0.25 is stored as 5
                 // and 0; only fractions below one half are pinned (truncation and rounding agree there).
                 return to_number(d, &f.ty, calc.method == M::Average);
             }
@@ -1409,7 +1409,7 @@ impl Session {
 
     /// Whether a row passes the filters set on FlowFields: each is checked
     /// against the field's calculated value for that row (corpus
-    /// record/TestRecordFlowFieldFilterVisitor.al:30,49).
+    /// corpus:"Test Record FF Filter Visitor"/SetRangeOnFlowField_NoChildren_SelectsAllParents, corpus:"Test Record FF Filter Visitor"/SetRangeOnFlowField_WithChildren_ExcludesNonZeroParent).
     pub(crate) fn passes_flow_field_filters(
         &mut self,
         rec: &Rec,
@@ -1612,7 +1612,7 @@ mod tests {
 
     #[test]
     fn a_later_key_field_orders_the_rows_only_when_the_earlier_ones_are_pinned() {
-        // Date's key: (Period Type, Period Start). Corpus record/TestDateVirtualTableFlowField.al:140.
+        // Date's key: (Period Type, Period Start). Corpus corpus:"Test Date Virtual Table FF"/TableRelation_ToDate_AcceptsAPeriodStartCenturiesFromToday.
         let t = table(vec![0, 1], &[RtType::Integer, RtType::Date]);
         assert!(!key_ordered_by(&t, &[], 1));
         assert!(!key_ordered_by(&t, &[range(0)], 1));

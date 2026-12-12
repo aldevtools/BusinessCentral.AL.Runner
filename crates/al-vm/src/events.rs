@@ -516,7 +516,7 @@ pub const FILTER_HELPER_TRIGGERS: usize = usize::MAX - 3;
 pub const COMPANY_TRIGGERS: usize = usize::MAX - 4;
 
 /// The object key under which subscribers to `CaptionClassTranslate` of the platform codeunit `UI Helper Triggers` are
-/// registered: the `CaptionClassTranslate` statement raises it (events/platform-triggers/P114GlobalTriggerEvents.al:309-330,
+/// registered: the `CaptionClassTranslate` statement raises it (corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall,
 /// `pages/ui_caption_translate.rs`). The other events of that codeunit stay in `Registry::unraised`.
 pub const UI_HELPER_TRIGGERS: usize = usize::MAX - 5;
 

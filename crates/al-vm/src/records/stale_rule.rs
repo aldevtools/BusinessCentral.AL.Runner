@@ -3,7 +3,7 @@
 //! A buffer is stale when the last Commit left its row newer than the buffer. Measured on BC 27.5, 28.5 and 29.0
 //! (record/crud/StaleRuleMatrix.al, 133 cells, the same on all three) together with the earlier pins
 //! (corpus:"Test Record Stale Buffer Write", corpus:"LT SB Stale Own Modify", corpus:"LT Y27 Stale Other Var", corpus:"LT Y27B Stale Insert More",
-//! corpus:"LT Y76 Stale Buffers", corpus:"REC Stale2C Probe", record/stale-find/Y89StaleFind.al):
+//! corpus:"LT Y76 Stale Buffers", corpus:"REC Stale2C Probe", corpus:"LT Y89 Stale Find", corpus:"LT Y89 Stale Own Insert 3", corpus:"LT Y89 Stale Own Insert 45"):
 //! 1. A buffer that read an already committed version is refused, whatever the open transaction did.
 //! 2. The open transaction starts at the last Commit, the last return of `if Codeunit.Run` (which commits) or the last rollback;
 //!    only what happened after that point counts. The number of Commits since the buffer's write does not matter.
@@ -205,12 +205,12 @@ impl Session {
                 .ok_or("after a ReadIsolation read that locks, beside a read, write or lock no measured cell covers");
         }
         // Rule step 4 (corpus:"REC StaleMx Probe" TableContact_*, BulkSameTable_*, RowReadUnderLock lf_2c; corpus:"LT SB Stale Own Modify" TE_*,
-        // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; Y89StaleFind.al Y89_Part2_*).
+        // TH_*, Y2_*; corpus:"LT Y76 Stale Buffers" Y76_Part2_*; corpus:"LT Y89 Stale Find", corpus:"LT Y89 Stale Own Insert 3", corpus:"LT Y89 Stale Own Insert 45" Y89_Part2_*).
         if tx.open.locked_tables.contains(&t.object) || table_written {
             return Ok(Contact::Table);
         }
         // Rule step 5: writes and LockTable of other tables only, reads, nothing (corpus:"REC StaleMx Probe" NoContact_*,
-        // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; Y27StaleOwnInsertMore.al:650).
+        // GuardedRun_*, RunStatement_*; corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit; corpus:"LT Y27B Stale Insert More"/Y27B_1C_OnlyLogInserted_Accepted).
         Ok(Contact::Nothing)
     }
 

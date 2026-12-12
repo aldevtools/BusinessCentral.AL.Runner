@@ -25,8 +25,8 @@ impl Session {
         {
             return self.save_as_after_quit(schema, stream, result_used);
         }
-        // The request page's OnInit follows, as in a run without the page (corpus:"LT AE Report Handler":
-        // 133-145 SaveAs_WithReportHandler `OnInitReport;RP OnInit ...;` with an empty parameters string; with parameters the
+        // The request page's OnInit follows, as in a run without the page (
+        // corpus:"LT AE Report Handler"/SaveAs_WithReportHandler `OnInitReport;RP OnInit ...;` with an empty parameters string; with parameters the
         // same error follows and OnPreReport does not run, corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_ProcessingOnlyIsRefused).
         if xml.is_some() && at != 0 {
             self.request_page_init_unshown(inst, schema)?;

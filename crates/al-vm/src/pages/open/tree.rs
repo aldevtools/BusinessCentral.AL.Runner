@@ -136,8 +136,8 @@ impl Session {
     /// Cuts the rows of a tree page (ShowAsTree over an Integer field) to the rows it shows. The cut is what the TestPage shows only:
     /// the page's AL code sees every row of Rec (`hide_tree_cut`). On BC Rec.Count() in OnOpenPage reads 5 of a collapsed tree of 5
     /// rows, Rec.Reset() there changes nothing, and the TestPage shows the rows without a parent in the view plus the children of
-    /// the parent of the row Rec stands on after OnOpenPage or an action (Y28CollapsedTreeTests.al:60 Y28_ResetInOnOpenPage, :77
-    /// Y28_FindSetInOnOpenPage `walk` 1,4,5, :111 Y28_GetChildInOnOpenPage 1,2,3,4, :170 Y28_ActionResetAndUpdate, :190
+    /// the parent of the row Rec stands on after OnOpenPage or an action (corpus:"LT Y28 Collapsed Tree Tests"/Y28_ResetInOnOpenPage, corpus:"LT Y28 Collapsed Tree Tests"/Y28_FindSetInOnOpenPage
+    /// Y28_FindSetInOnOpenPage `walk` 1,4,5, corpus:"LT Y28 Collapsed Tree Tests"/Y28_GetChildInOnOpenPage 1,2,3,4, corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionResetAndUpdate, corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate
     /// Y28_ActionGetChildAndUpdate). That parent is expanded as Expand(true) would; a row whose grandparent is collapsed too is not
     /// pinned.
     pub(in crate::pages) fn apply_tree_cut(&mut self, st: &St) -> Result<(), Signal> {
@@ -278,8 +278,8 @@ impl Session {
                 (false, Some(i)) => {
                     s.expanded.remove(i);
                 }
-                // A second Expand(true) or Expand(false) on a row with children changes nothing (corpus:"LT P82 TestPage":
-                // 283-289 Tree_Expand_IsExpanded, corpus:"LT P82 TestPage"/Tree_Rows_WhileCollapsed; a page without row triggers).
+                // A second Expand(true) or Expand(false) on a row with children changes nothing (
+                // corpus:"LT P82 TestPage"/Tree_Expand_IsExpanded, corpus:"LT P82 TestPage"/Tree_Rows_WhileCollapsed; a page without row triggers).
                 (true, Some(_)) | (false, None) if has_children && !row_triggers => return Ok(()),
                 // The same with OnAfterGetRecord and OnAfterGetCurrRecord on an ExpandAll tree: no row trigger runs, the cursor stays
                 // (corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandFalseOnCollapsed, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueTwice_Walk
@@ -290,7 +290,7 @@ impl Session {
                 // (corpus:"LT Y50 TE Tests"/G517_Flat_ExpandTrueOnFirst_ThenNext, corpus:"LT Y50 TE Tests"/G517_Flat_ExpandTrue_WalkRows FLAT, corpus:"LT Y50 TE Tests"/G517_Mixed_ExpandTrueOnLeafLevel0 MIXED row 40, corpus:"LT Y50 TE Tests"/G517_W2_Flat_ExpandTrueOnLeaf a tree without row triggers or
                 // TreeInitialState). The same for a leaf under a parent, at any level, on a tree with OnAfterGetRecord and
                 // OnAfterGetCurrRecord (pages/tree-expand-leaf/TreeExpandIndentedLeaf.al:294 Collapsed_ExpandTrue_LeafLevel1 `expand 40`
-                // `Yes/No/40:`, :322 _LeafLevel2 `expand 30` `Yes/No/30:`, :348 _LastLeafLevel1, :394 Collapsed_WalkExpandingEveryRow; al-runner
+                // `Yes/No/40:`, corpus:"PAG TreeExpand Leaf Tests"/Collapsed_ExpandTrue_LeafLevel2 `expand 30` `Yes/No/30:`, corpus:"PAG TreeExpand Leaf Tests"/Collapsed_ExpandTrue_LastLeafLevel1, corpus:"PAG TreeExpand Leaf Tests"/Collapsed_WalkExpandingEveryRow; al-runner
                 // issue 6947). A leaf under a parent on a tree without row triggers is not pinned.
                 (true, None)
                     if !has_children

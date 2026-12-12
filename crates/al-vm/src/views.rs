@@ -75,13 +75,13 @@ impl Session {
         parse(text, &[], ty, &enums)
     }
 
-    /// `filter_value`; with `iso` a Date reads `yyyy-mm-dd`, as a view writes it (record/crud/RcAMisc.al:
+    /// `filter_value`; with `iso` a Date reads `yyyy-mm-dd`, as a view writes it (corpus:"LT RcA CountMark", corpus:"LT RcA Position View", corpus:"LT RcA LoadFields":
     /// GetView_Field_Types `date`).
     fn filter_value_with(&self, v: &Value, iso: bool) -> Result<String, Signal> {
         // An enum value with a `CaptionML` shows its caption in the session language, as Format does
         // (corpus:"LT ECR Enum Readers" ECR_FilterTexts_1033, _2067), when the filter was set under that language
         // (`Session::enum_ml_filter_check`, called by the readers of a filter entry).
-        // A blank date shows as two single quotes, like a blank text (record/crud/RcAMisc.al:
+        // A blank date shows as two single quotes, like a blank text (corpus:"LT RcA CountMark", corpus:"LT RcA Position View", corpus:"LT RcA LoadFields":
         // SetRecFilter_Composite_And_Text_Keys `dateBlank`).
         // A blank DateTime too, in a view and in GetFilters (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText
         // `>''&..2025-11-01T23:59:59Z`, `''..''|...`, `Dt: >''&..11/01/25 11:59:59 PM`).
@@ -214,7 +214,7 @@ impl Session {
                 return al_builtins::format::try_format(v, 0, 1, self).map_err(Signal::unsupported);
             }
             // The last second of a day, the end of a date-alone filter, shows its seconds (`01/15/25 11:59:59 PM`, corpus:"LT P136 Filter"
-            // UN_DateTimeFilter_DateAlone types/P136Filter.al:447-586).
+            // corpus:"LT P136 Filter"/UN_DateTimeFilter_DateAlone).
             if *d != 0 && (d - 1) % 86_400_000 == 86_399_000 {
                 return al_builtins::format::try_format(v, 0, 1, self).map_err(Signal::unsupported);
             }
@@ -427,7 +427,7 @@ impl Session {
     }
 
     /// `FilterGroup([Group])` of a record or a RecordRef: the group it sets, or the current one without an
-    /// argument (corpus record/TestRecordRuntimeTextsAndViews.al:Record_FilterGroup_ReturnsTheGroupJustSet_...).
+    /// argument (corpus:"Probe Record Texts":Record_FilterGroup_ReturnsTheGroupJustSet_...).
     pub(crate) fn filter_group(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let mut r = rec.borrow_mut();
         if let Some(v) = args.first() {
@@ -560,7 +560,7 @@ impl Session {
         let mask = mask & key_bits;
         let only_ties_descending = mask == 0 && mask_all != 0;
         if mask != 0 && !(fields == 1 && mask == 1) {
-            // One direction per field of the key: `ORDER(Descending,Ascending)` (record/W4SortKeys.al:
+            // One direction per field of the key: `ORDER(Descending,Ascending)` (corpus:"W4 Sort Tests", corpus:"W4 RecRef Sort Tests", corpus:"W4 Key Tests":
             // SetAscending_TwoFieldKey_OneFieldAtATime). Every field descending, a field of the primary key's part, or the
             // numeric form is not pinned.
             if mask == key_bits {
@@ -595,7 +595,7 @@ impl Session {
             for f in &filters {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
-                // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
+                // (corpus master corpus:"LT ECR Enum Readers"/ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
                 let numeric_option =
                     !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
                 let text = if option_ordinals || numeric_option {
@@ -774,7 +774,7 @@ impl Session {
                                     )
                             })
                             // Only a literal that starts with a comparison operator (`'>10'`, `'>=2'`) is read as a filter; a quoted name such as a
-                            // member with parentheses keeps its quotes (record/TestCalcFormulaQuotedFilterTests.Codeunit.al:60308).
+                            // member with parentheses keeps its quotes (corpus:"CFQ Quoted Filter Tests").
                             .filter(|v| !v.contains('\'') && !v.contains('"') && v.starts_with(['<', '>']))
                             .unwrap_or(value);
                         // `const(0D)` on a Date field is the blank date, in every view (corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Const0D
@@ -790,8 +790,8 @@ impl Session {
                         };
                         let empty = self.empty_view_value(&kind, &ty, value, runtime)?;
                         // `filter('')` on a Date field reaches here as an empty value: it selects the blank date, as `filter(0D)`
-                        // (`''` here) does, in a top-level page's SourceTableView (testpage/CdTestPageLeads.al:842
-                        // SH_SourceTableView_DateFilterBlank_Rows; Item58_SourceTableView_Filter0D at :521 for filter(0D)) and in an
+                        // (`''` here) does, in a top-level page's SourceTableView (corpus:"LT CD TestPage Leads"/SH_SourceTableView_DateFilterBlank_Rows
+                        // SH_SourceTableView_DateFilterBlank_Rows; Item58_SourceTableView_Filter0D at corpus:"LT CD TestPage Leads"/Item58_SourceTableView_Filter0D for filter(0D)) and in an
                         // action's RunPageView, a part's SubPageView, a report's, XMLport's and query's view (pages/view-filters/
                         // corpus:"LT Y76 VB Tests"/Y76_Action_RunPageView_Blank, corpus:"LT Y76 VB Tests"/Y76_Part_SubPageView, corpus:"LT Y76 VB Tests"/Y76_Report_DataItemTableView, corpus:"LT Y76 VB Tests"/Y76_Xmlport_SourceTableView, corpus:"LT Y76 VB Tests"/Y76_Query_DataItemTableFilter).
                         let value = if empty.is_none()
@@ -1051,7 +1051,7 @@ fn ordinals(e: &FilterExpr) -> FilterExpr {
 /// A view written as an AL property (`DataItemTableView`, `SourceTableView`, `SubPageView`) in the
 /// text form `SetView` reads: a double-quoted name inside a condition's value is the AL quoting of an
 /// identifier, which the filter grammar writes with single quotes. Corpus
-/// record/TestCalcFormulaQuotedFilterTests.Codeunit.al:189-215 (the oracle passes a DataItemTableView
+/// corpus:"CFQ Quoted Filter Tests"/DataItemTableView_NegatedQuotedFilter_IteratesEveryOtherMember, corpus:"CFQ Quoted Filter Tests"/DataItemTableView_QuotedFilterWithParentheses_IteratesThatMemberOnly (the oracle passes a DataItemTableView
 /// `filter(<> "Initial Entry")` and `filter("Payment Discount (VAT Excl.)")`) and
 /// corpus:"Test Page Source Table View"/TestPage_SourceTableView_OnAPageFromAnotherApp_FiltersRows (a SourceTableView `const("G/L")`). Field names keep their
 /// quotes (`field_by_name` takes either).
@@ -1222,7 +1222,7 @@ fn property_view_with(raw: &str, unquote_filter: bool) -> String {
                     Some((field, cond)) => match (cond.find('('), cond.find('(').and_then(|o| balanced(&cond[o..]))) {
                         (Some(o), Some((value, tail))) => {
                             // The AL string of `filter('>10')` is the filter text `>10`; in a `const` it stays a quoted
-                            // literal (corpus:"Test Page Source Table View", testpage/PnGFixtures.al:666, 1036).
+                            // literal (corpus:"Test Page Source Table View", corpus:page:"LT PnG Doc Parts", corpus:page:"LT PnG View List").
                             let value = value.trim();
                             let is_filter = unquote_filter && cond[..o].trim().eq_ignore_ascii_case("filter");
                             let whole = value.len() >= 2
@@ -1413,7 +1413,7 @@ mod tests {
     fn a_property_view_reads_al_quoted_names_in_values_as_filter_literals() {
         // corpus:report:"CFQ Negated View Report" and
         // corpus:report:"CFQ Paren View Report" (the oracle passes
-        // record/TestCalcFormulaQuotedFilterTests.Codeunit.al:189-215).
+        // corpus:"CFQ Quoted Filter Tests"/DataItemTableView_NegatedQuotedFilter_IteratesEveryOtherMember, corpus:"CFQ Quoted Filter Tests"/DataItemTableView_QuotedFilterWithParentheses_IteratesThatMemberOnly).
         assert_eq!(
             property_view("sorting(\"Entry No.\") where(\"Entry Type\" = filter(<> \"Initial Entry\"))"),
             "sorting(\"Entry No.\") where(\"Entry Type\" = filter(<> 'Initial Entry'))"

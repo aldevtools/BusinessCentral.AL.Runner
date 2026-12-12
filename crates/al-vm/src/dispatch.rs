@@ -7,8 +7,8 @@
 //!   a trailing parameter may be omitted), and with `IncludeSender` the
 //!   one parameter that matches no publisher parameter is the sender, at any
 //!   position (same file, SenderFirst/Middle/Last).
-//! - `var` parameters write back to the publisher (codeunits/TestEventContracts.al:12,
-//!   record/TestTableEventByRefMutation.al:23).
+//! - `var` parameters write back to the publisher (corpus:"Test Event Contracts",
+//!   corpus:"Test Event ByRef Mut"/CodeunitEvent_VarScalarMutation_VisibleToPublisher).
 //! - An error in a subscriber reaches the publisher's caller
 //!   (corpus:"Test Event Underscore Name", UnderscoredEvent_SubscriberError_Propagates).
 //! - A `Manual` subscriber fires only on instances bound by `BindSubscription`
@@ -342,7 +342,7 @@ impl Session {
         };
         for (s, inst) in targets {
             // A manual instance unbound since the raise began. One that unbound itself in an earlier method of this raise
-            // is not called again (events/ProbeEventSubscriberOrder.al:253
+            // is not called again (corpus:"Probe Event Order Tests"/ManualSubscriber_UnbindsItselfInFirstMethod_SecondMethodInSameRaise
             // ManualSubscriber_UnbindsItselfInFirstMethod_SecondMethodInSameRaise); one another subscriber unbound is not pinned.
             if s.manual && !self.is_bound(&inst) {
                 if self_unbound.iter().any(|i| Rc::ptr_eq(i, &inst)) {
@@ -384,7 +384,7 @@ impl Session {
             // back; with a write pending the event is not isolated and the error propagates
             // (corpus:"Test Isolated Event Sub Error"). The swallowed error becomes the last
             // error, and a subscriber that succeeds has its writes committed (corpus
-            // record/TestTableEventSequenceContracts.al:IsolatedEvent_SubscriberError_BecomesTheLastError_...).
+            // corpus:"Probe Table Events":IsolatedEvent_SubscriberError_BecomesTheLastError_...).
             *self
                 .events
                 .event_stats
@@ -627,7 +627,7 @@ impl Session {
             }
         }
         // Inside one app, subscribers run in ascending codeunit id, a bound manual one among them (corpus
-        // record/TestTableEventSequenceContracts.al:Subscribers_RunInAscendingCodeunitIdOrder_...;
+        // corpus:"Probe Table Events":Subscribers_RunInAscendingCodeunitIdOrder_...;
         // corpus:"LT BW Subscriber Order Tests"/SubscriberOrder_OneEventOfThisApp_FiveSubscriberCodeunits for five codeunits whose names, namespaces and
         // files predict other orders); the sort is stable, so one codeunit's subscribers keep their declaration order.
         let program = &engine.program;
@@ -795,9 +795,9 @@ impl Session {
     }
 
     /// Whether the live manual bindings are none, or exactly the ones the test session's login left
-    /// ([`Session::note_login_end`]). BC's test session always runs the login (LgnLoginChecklistTests.al:13, :140), where
+    /// ([`Session::note_login_end`]). BC's test session always runs the login (the file header of corpus:"LGN Login Checklist Tests", corpus:"LGN Login Checklist Tests"/LoginChecklist_FirstTest_WhatTheSessionSaw), where
     /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
-    /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
+    /// (corpus:"Test Server Setting Contracts"/ServerSetting_Flags_AsConfigured); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
     pub(crate) fn only_login_bindings(&self) -> bool {
         let live: Vec<_> = self.live_binding_instances().collect();
         let login = &self.events.login_bindings;

@@ -355,8 +355,8 @@ pub(super) fn childless_table_root(schema: &Schema, top: usize) -> bool {
 /// A root table element of an Xml export port with `MaxOccurs = Once` and `MinOccurs = Zero`, whose nodes are leaf field elements and
 /// leaf text elements without triggers or MaxOccurs, and whose only trigger, if any, is OnAfterGetRecord. Its export writes the root
 /// with its elements for the first row only, and the XML declaration alone for no row (xmlports/shapes-properties/
-/// XpRootTableOnceZeroExport.al:204 ROZ_Fields_SetRecFilterOneRow, :221 ROZ_Fields_NoRow, :233 ROZ_Fields_TwoRows with field elements
-/// only; :245 ROZ_Warning_SetRecFilterOneRow, :262 ROZ_Warning_NoRow, :274 ROZ_Warning_TwoRows with a text element set in
+/// corpus:"XP ROZ Tests"/ROZ_Fields_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Fields_NoRow, corpus:"XP ROZ Tests"/ROZ_Fields_TwoRows with field elements
+/// only; corpus:"XP ROZ Tests"/ROZ_Warning_SetRecFilterOneRow, corpus:"XP ROZ Tests"/ROZ_Warning_NoRow, corpus:"XP ROZ Tests"/ROZ_Warning_TwoRows with a text element set in
 /// OnAfterGetRecord; BC 27, 28 and 29). Every pinned port declares Encoding = UTF8, FormatEvaluate = Legacy, Direction = Export, a
 /// table element that is not UseTemporary, no namespaces, InlineSchema, PreserveWhiteSpace, LinkTable, SourceTableView or
 /// attributes; any other port keeps the refusal. The rows, flow requests and record state the pass in `pass.rs` serves beyond those six
@@ -378,7 +378,7 @@ pub(super) fn zero_once_table_root(schema: &Schema, top: usize) -> bool {
 }
 
 /// The root table element of `zero_once_table_root` with a linked line table element below it, with or without Encoding = UTF8
-/// (xmlports/shapes-properties/XpRootTableOnceZeroExport.al, ROZL_* of corpus PR 2069, and XpRootLineShapes.al, ROZM_* of corpus
+/// (corpus:"XP ROZ Tests", ROZL_* of corpus PR 2069, and XpRootLineShapes.al, ROZM_* of corpus
 /// PR 2076, assumption `xmlport-root-once-zero-lines`: the gate is `root_lines::measured`). Anything else about the port keeps
 /// main's answer.
 pub(super) fn zero_once_root_with_lines(schema: &Schema, top: usize) -> bool {
@@ -432,7 +432,7 @@ pub(super) fn assume_once_zero_rows(schema: &Schema, node: usize, rows_read: usi
 }
 
 /// The OnAfterGetRecord of the pinned ROZ ports: none, empty, or one assignment of a constant to a global (a text element or
-/// variable), the `Warning := 'Record Deleted'` of XpRootTableOnceZeroExport.al:98.
+/// variable), the `Warning := 'Record Deleted'` of corpus:xmlport:"XP ROZ Warning".
 fn pinned_body(schema: &Schema, node: usize) -> bool {
     let Some(r) = schema.node(node).trigger("onaftergetrecord") else {
         return false;

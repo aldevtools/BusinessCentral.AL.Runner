@@ -107,7 +107,7 @@ impl Session {
                 );
                 if let Some(Value::Text(name)) = args.first() {
                     // An empty name: with a record AL:MetadataNotFound like page 0, without one an uncatchable
-                    // NullReferenceException on BC, refused (pages/missing-object-fqn/Y89FqnMissing.al:125, :153; :113 is no [Test]).
+                    // NullReferenceException on BC, refused (corpus:"LT Y89 Fq Run Tests"/Y89_Fqn_Empty_RunRec, corpus:"LT Y89 Fq Run Tests"/Y89_Fqn_Empty_RunModalRec; :113 is no [Test]).
                     if name.trim().is_empty() {
                         return match args.len() > 1 {
                             true => Err(self.missing_object("Page", 0)),
@@ -382,8 +382,8 @@ impl Session {
                 PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
             ) || (st.borrow().trapped_blank_part_edit && name != PageMethod::Close))
         {
-            // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
-            // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
+            // A new host whose part shows rows of the blank key: Close and New() are pinned (corpus:"LT DL Tests"/QH_ConstLink_Missing_OpenNew_Events
+            // QH_BlankRows_OpenNew_CloseOnly, corpus:"LT DL Tests"/QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
             // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
             // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
             return unsupported(format!(
@@ -403,12 +403,12 @@ impl Session {
         // After a GoToKey that moved a list without OnAfterGetCurrRecord every action reads the row twice before its trigger
         // (`actions.rs`), until a move clears it (corpus:"LT QG GoToKey Next Call", writer QG).
         // A move after it reads only what the move reads: Next (corpus:"LT AI List Paging Order"/Paging_GoToKeyThenWalk_Nav, every
-        // `at` log empty), GoToKey, Last and First (testpage/TestPageRuntimeContracts.al:342-357 on a list with OnAfterGetRecord
+        // `at` log empty), GoToKey, Last and First (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt on a list with OnAfterGetRecord
         // alone). Previous reads nothing and the next action reads the new row twice (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction
         // `previous_log` empty, `action_log` `R:R1002;R:R1002;A:act=R1002`, and Nav_GoToKey_ThenPrevious);
         // what Close reads right after it is not pinned (refused). OK of a lookup-mode page reads the row once (`controls.rs`).
         // Close after a GoToKey that ran no trigger reads the row once, also after field value reads and after an action
-        // (QgGoToKeyNextCall.al:223 Plain_GoToKey_ThenValueRead, :277 Plain_GoToKey_ThenClose, :236 Plain_GoToKey_ThenSetValue_ThenAction,
+        // (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenValueRead, corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose, :236 Plain_GoToKey_ThenSetValue_ThenAction,
         // and the Nav_ tests: `close_log` `R:R1003`); after a GoToKey that read rows it reads nothing (handlers/
         // corpus:"Probe Page Window"/List_Window_SmallTable: the next open's log holds no read of the Close). After a
         // SetValue between them (no action since) Close reads nothing: not pinned, kept for baseline case 68164
@@ -684,8 +684,8 @@ impl Session {
         }
         // CurrPage.SaveRecord() in the OnValidate of a part's control changes neither Rec nor xRec of the stored row; a new
         // row gets its inserted key in Rec while xRec stays the blank new row
-        // (pages/parts/QjPartPropagation.al:733 QJ_SubformSaveRecord_StoredRow `S.V.after(10000 r=5 x=1 ...)`,
-        // :764 QJ_SubformSaveRecord_NewRow `S.V.after(20000 r=5 x=0 x.ln=0 delta=5)`). Pinned for a ListPart only.
+        // (corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_StoredRow `S.V.after(10000 r=5 x=1 ...)`,
+        // corpus:"LT QJ Part Propagation Tests"/QJ_SubformSaveRecord_NewRow `S.V.after(20000 r=5 x=0 x.ln=0 delta=5)`). Pinned for a ListPart only.
         // On the pages `pages/validate_xrec.rs` pins, any save inside a control's validation keeps xRec until the step ends.
         let step_save_xrec = self.validate_step_save_xrec(st)?;
         let keep_xrec = step_save_xrec.is_some()
@@ -724,7 +724,7 @@ impl Session {
         }
         match method.method() {
             // `TestPart.Visible` / `.Enabled` read the part control of the host: a part that is
-            // reachable at all is visible (corpus testpage/parts/TestTestPart.al:TestPart_Visible_*).
+            // reachable at all is visible (corpus:"Test TestPart":TestPart_Visible_*).
             // A part whose Visible expression came out false answers No (corpus:"LT PnG Part Triggers":
             // HiddenPartExpression).
             PageMethod::Visible if method.recv() == PageRecv::TestPart => {
@@ -1268,8 +1268,8 @@ impl Session {
                 self.require_open(st)?;
                 let i = match args.first() {
                     Some(Value::Integer(i)) => *i,
-                    // No index: the page's errors joined by CR LF (testpage/F3ValidationAddinFilter.al:GetValidationError_TwoErrors
-                    // line 238, two errors; one error and none at :225 and :272). Three or more are not pinned.
+                    // No index: the page's errors joined by CR LF (corpus:"LT F3 Validation Error"/GetValidationError_TwoErrors
+                    // line 238, two errors; one error and none at corpus:"LT F3 Validation Error"/GetValidationError_OneError and corpus:"LT F3 Validation Error"/GetValidationError_ErrorThenCorrected). Three or more are not pinned.
                     None => {
                         let s = st.borrow();
                         if s.errors.len() > 2 {

@@ -3,7 +3,7 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// `TestPage.Close()`: the page closes the way a Cancel does (corpus
-    /// testpage/lifecycle/TestPageClosingActions.al:Dialog arms, `qcp:Cancel` after Close()).
+    /// corpus:"TPC Closing Action Tests":Dialog arms, `qcp:Cancel` after Close()).
     pub(in crate::pages) fn page_close(&mut self, st: &St) -> Result<Value, Signal> {
         // Card, List, Document, Worksheet and ListPlus report OK (corpus:"Probe Close Action Types":
         // TestPageClose_IsOk_ForEveryPageType; a Card also in corpus:"Probe Page Close Selection":
@@ -54,13 +54,13 @@ impl Session {
         }
         // A refused TestPage.Close() leaves the variable not open all the same (corpus
         // corpus:"QCV Close Veto Tests": PlainVeto_SecondCloseRaisesNotOpen), and so does an error of OnQueryClosePage
-        // shown as an unhandled message (testpage/CcPageLeads.al:611-621 TriggerError_OnQueryClosePage).
+        // shown as an unhandled message (corpus:"LT CC Page Leads"/TriggerError_OnQueryClosePage).
         let r = match r {
             Err(Signal::Error(e)) if st.borrow().close.error() => {
                 self.mark_closed(st);
                 Err(Signal::Error(e))
             }
-            // An error of OnClosePage comes wrapped, with the code TestWrapped, and the page is closed (CcPageLeads.al:624-633
+            // An error of OnClosePage comes wrapped, with the code TestWrapped, and the page is closed (corpus:"LT CC Page Leads"/TriggerError_OnClosePage
             // TriggerError_OnClosePage `One or more errors occurred while closing the page.\\<text>`: the two CR LF between
             // the parts show as one backslash each in the error text, as `Error` shows a CR LF, corpus:"LT CC Page Leads"/TriggerError_OnClosePage,
             // corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT AC ControlAddIn"/TZ_CallInOnClosePage_TestPageClose). Pinned for an AL
@@ -94,8 +94,8 @@ impl Session {
                 st.borrow_mut().close.test_close_closed_in_handler();
             } else if st.borrow().close.vetoed() {
                 // A Close() the page's own OnQueryClosePage refused returns, and the veto is the last error, also inside a
-                // TryFunction and over an earlier error (testpage/TestPageCloseVeto_Tests.al:245 RP_PlainVeto_LastErrorAfterClose,
-                // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
+                // TryFunction and over an earlier error (corpus:"QCV Close Veto Tests"/RP_PlainVeto_LastErrorAfterClose,
+                // corpus:"QCV Close Veto Tests"/RP_PlainVeto_LastErrorPerOpenMode, corpus:"QCV Close Veto Tests"/RP_PlainVeto_ReplacesAnEarlierLastError, corpus:"QCV Close Veto Tests"/RP_ConfirmNoVeto_LastErrorAfterClose;
                 // al-runner issue 5769). Pinned outside a page handler only.
                 self.last_error = if self.ui_state.page_handler_depth == 0 {
                     al_builtins::native::AlError {
@@ -117,9 +117,9 @@ impl Session {
     /// `Rec.Code := 'CUSTOM'`, the Select Sending Options shape): LookupOK and LookupCancel rename the row, with the other
     /// fields as the page holds them. The table's OnRename runs (xRec the old key), not OnModifyRecord or OnModify, before
     /// OnQueryClosePage; after LookupCancel OnAfterGetCurrRecord runs once more (corpus master 97c29f86,
-    /// pages/save-deleted-row/Y17SaveRowGone.al:459 PgSave_TempKeyChangedByValidate_LookupOK `T.OnRename:CUSTOM x=DEF
-    /// temp=Yes;P.OnQueryClosePage:LookupOK:CUSTOM`, :480 after a Copy from a stored row, :530 _Cancel `T.OnRename:CUSTOM x=DEF
-    /// temp=Yes;P.AGCR:CUSTOM;P.OnQueryClosePage:LookupCancel:CUSTOM`, :551 a database source). Another page type, close action
+    /// corpus:"LT Y17 SR Tests"/PgSave_TempKeyChangedByValidate_LookupOK `T.OnRename:CUSTOM x=DEF
+    /// temp=Yes;P.OnQueryClosePage:LookupOK:CUSTOM`, corpus:"LT Y17 SR Tests"/PgSave_TempKeyChangedByValidate_CopyFromReal after a Copy from a stored row, corpus:"LT Y17 SR Tests"/PgSave_TempKeyChangedByValidate_Cancel `T.OnRename:CUSTOM x=DEF
+    /// temp=Yes;P.AGCR:CUSTOM;P.OnQueryClosePage:LookupCancel:CUSTOM`, corpus:"LT Y17 SR Tests"/PgSave_StoredKeyChangedByValidate_LookupOK a database source). Another page type, close action
     /// or a page with parts keeps the refusal of `save_row`.
     pub(super) fn rename_changed_key_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let shape = {
@@ -436,7 +436,7 @@ impl Session {
             other => other?,
         };
         // A veto of a modal page with open parts answers as one without parts: the parts are asked first, with None, once per
-        // close attempt (PageModalQueryCloseVeto.al:448 RP_ListWithFactBox_HandlerDoesNothing_HostVetoes, :463 _HandlerOk_HostVetoes,
+        // close attempt (corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerDoesNothing_HostVetoes, corpus:"LT Modal Close Veto"/RP_ListWithFactBox_HandlerOk_HostVetoes,
         // :509 RP_CardWithListPart_HostVetoes; al-runner issue 5762).
         st.borrow_mut().close.query_answered(veto == Some(false));
         if veto == Some(false) {
@@ -447,7 +447,7 @@ impl Session {
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
             return Ok(Value::Null);
         }
-        // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
+        // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (corpus:"LT CC Page Leads"/TriggerError_OnClosePage, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
         let refuse_error = |r: Result<Option<Value>, Signal>, what: &str| -> Result<(), Signal> {

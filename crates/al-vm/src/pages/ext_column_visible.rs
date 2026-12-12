@@ -3,7 +3,7 @@
 //! OpenView, also after a GoToKey or a Last). The column reads Yes when the first OnAfterGetRecord of the open's read set
 //! the variable; every other control keeps the value frozen at open (`frozen_visible`).
 //!
-//! The rule enters only on the measured page, every fact by equality: the page (:86-108), its one extension (:175-204) and
+//! The rule enters only on the measured page, every fact by equality: the page (corpus:page:"PAG ExtVis List"), its one extension (:175-204) and
 //! what the three triggers do (`measured_columns`), the two rows (:213-226), and the calls the test made since the open
 //! (`ext_column_shown`).
 //!

@@ -585,8 +585,8 @@ impl Session {
             other => other.and_then(al_builtins::native::text_of).map(String::from),
         };
         // A Variant key that holds an Integer, Decimal, Boolean or Date raises a type-conversion error from every
-        // method in every scope; nothing is stored (corpus:"LT ISK Variant Key":
-        // 125-136 Integer, 160-171 Decimal, 175-186 Boolean, 190-201 Date). Other types are not pinned.
+        // method in every scope; nothing is stored (
+        // corpus:"LT ISK Variant Key"/VariantKey_Code Integer, 160-171 Decimal, 175-186 Boolean, 190-201 Date). Other types are not pinned.
         if key.is_none()
             && matches!(
                 args.first(),

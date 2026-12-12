@@ -113,7 +113,7 @@ pub(crate) fn transaction_stopped() -> Signal {
     al_error_code(TRANSACTION_STOPPED, TRANSACTION_STOPPED_CODE)
 }
 
-/// record/TestTransactionModelAutoRollback.al:ExplicitCommitNotAllowedErr.
+/// corpus:"Test TxModel AutoRollback":ExplicitCommitNotAllowedErr.
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
@@ -177,7 +177,7 @@ pub(crate) fn al_error_code(message: &str, code: &str) -> Signal {
 
 impl Session {
     /// Whether the session holds an open write transaction
-    /// (codeunits/TestWriteTxTestBoundary.al:Test02/Test03, `Database.IsInWriteTransaction`).
+    /// (corpus:"Test Write Tx Test Boundary":Test02/Test03, `Database.IsInWriteTransaction`).
     ///
     /// A page background worker runs in a session of its own, outside the caller's write
     /// transaction, and cannot write to a table (`bg_refuse_write`): its transaction never holds
@@ -222,7 +222,7 @@ impl Session {
 
     /// `Commit()`. The next transaction keeps the type until a set changes it ([`Self::keep_type_at_commit`]). A
     /// `[CommitBehavior(Ignore)]` scope turns it into a no-op, and exempts it from
-    /// the `AutoRollback` refusal (record/TestTransactionModelAutoRollback.al:Test07); the
+    /// the `AutoRollback` refusal (corpus:"Test TxModel AutoRollback":Test07); the
     /// `AutoRollback` refusal outranks `[CommitBehavior(Error)]` (:Test08).
     pub(crate) fn commit_builtin(&mut self) -> Result<(), Signal> {
         if let Some(tally) = self.pages.action_tally.as_mut() {
@@ -292,7 +292,7 @@ impl Session {
                 Some(al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), name).to_string())
             }
             // The OnRun of a guarded `Codeunit.Run` uses the result: what is named is the routine that called the run, when a
-            // helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method
+            // helper of the test method did (corpus:"LT Y68 Small Tests"/RunMode, corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms 'RunMode'). The test method
             // calling the run itself is not pinned.
             n if self.tx.guarded_runs.last() == Some(&(base + n - 1)) => {
                 let (o, r) = (self.frames[base], self.call_stack[base].routine);
@@ -397,7 +397,7 @@ impl Session {
     /// table's own trigger is kept: the pinned table has one (corpus:table:"LT CU Row"/OnInsert), and refusing it would
     /// lose 85310 TryInsertThenError_ExpressionForm, TryInsertThenError_IfNotForm and TryInsertOnly_ExpressionForm. Insert is
     /// named INSERT (corpus:"LT CU Try Tests"), Modify MODIFY, also for a row that does not exist
-    /// (errors/Y68Small.al:263-267, TryModifyOnly).
+    /// (corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ErrorCommitModifyTemporary, TryModifyOnly).
     pub(crate) fn gate_used_try_row_write(
         &mut self,
         t: &al_data::TableDef,
@@ -642,7 +642,7 @@ impl Session {
         let has_property = |name: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
 
         // The nested-run refusal comes from the platform before the run begins, so the guarded
-        // form does not trap it (codeunits/TestCodeunitRunNestedTestCodeunit.al:
+        // form does not trap it (corpus:"NTC Inner Tests", corpus:"NTC Nested Run Tests":
         // CodeunitRun_TestCodeunitFromTest_Guarded_StillThrows, ...VariableFromTest_Throws).
         let is_test = obj
             .properties
@@ -781,7 +781,7 @@ impl Session {
 
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
-        // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
+        // (corpus:"Test Write Tx Test Boundary":Test10_ARunCodeunitMayWriteUnderNone).
         let began_world = self.tx_model == TxModel::None && self.tx.tx_world == 0;
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
@@ -880,7 +880,7 @@ impl Session {
                 Ok(Value::Null)
             }
             // A guarded run traps a TryFunctionWrite error from its OnRun: false, the error text and code set, the run's rows
-            // undone (errors/Y68Small.al:221-225, 249-267). Where the error text is not pinned (the scope
+            // undone (corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ExpressionStatementIfForms, corpus:"LT Y68 Small Tests"/Q6_CodeunitRun_GuardedOnRunWrites_ErrorCommitModifyTemporary). Where the error text is not pinned (the scope
             // name), it is not trapped here.
             Err(Signal::Error(e)) if guarded && e.code == TRY_FUNCTION_WRITE && al_builtins::native::text_unpinned(&e) => {
                 Err(Signal::Unsupported(
@@ -913,7 +913,7 @@ impl Session {
     }
 
     /// Refuses a write to a persistent table while the test body has no transaction. Only
-    /// `Insert` is pinned (codeunits/TestWriteTxTestBoundary.al:Test09_NoneTestCannotWriteDirectly);
+    /// `Insert` is pinned (corpus:"Test Write Tx Test Boundary":Test09_NoneTestCannotWriteDirectly);
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
         if !self.no_transaction() && !self.report.request_only_page {
@@ -936,7 +936,7 @@ impl Session {
 
     /// Runs a TestPage operation. A page begins a transaction of its own, so under
     /// `TransactionModel::None` its writes are allowed and the transaction ends with the
-    /// operation (codeunits/TestWriteTxTestBoundary.al:Test13, Test13c, Test13d). That each
+    /// operation (corpus:"Test Write Tx Test Boundary":Test13, Test13c, Test13d). That each
     /// operation, not the whole open-to-close sequence, ends it is an assumption
     /// (docs/probes-needed.md).
     pub(crate) fn in_page_transaction<T>(

@@ -42,10 +42,10 @@ impl Session {
     /// Whether the refresh after an action reads the list again from row `key` (`read_list_again_from_row_in_view`): a list whose
     /// window starts at the first row of its view, or one walked past its first window whose action left another row in Rec
     /// (`rec_moved_other`) that lies in the first window of the view with a full window from it on. From R3, R20, R21, R25 and R30
-    /// of thirty rows an action that leaves R2 is followed by the same reads, and Next then steps from R2 (testpage/PnGRefresh.al:1204
-    /// BW_GetRow2_FromRow3_InsideFirstWindow, :1240 _FromRow20_LastRowOfFirstWindow, :1276 _FromRow21_FirstRowPastFirstWindow,
-    /// :1312 _FromRow25_BeyondFirstWindow, :1348 _FromRow30_LastRowOfView; al-runner issue 7288). A row nearer the end of the view
-    /// is read back 20 rows only (:1384 BW_GetRow24_FromRow25_RowAboveInWindow, :1420 BW_GetRow28_FromRow25_RowBelowInView),
+    /// of thirty rows an action that leaves R2 is followed by the same reads, and Next then steps from R2 (corpus:"LT PnG Refresh"/BW_GetRow2_FromRow3_InsideFirstWindow
+    /// BW_GetRow2_FromRow3_InsideFirstWindow, corpus:"LT PnG Refresh"/BW_GetRow2_FromRow20_LastRowOfFirstWindow, corpus:"LT PnG Refresh"/BW_GetRow2_FromRow21_FirstRowPastFirstWindow,
+    /// corpus:"LT PnG Refresh"/BW_GetRow2_FromRow25_BeyondFirstWindow, corpus:"LT PnG Refresh"/BW_GetRow2_FromRow30_LastRowOfView; al-runner issue 7288). A row nearer the end of the view
+    /// is read back 20 rows only (corpus:"LT PnG Refresh"/BW_GetRow24_FromRow25_RowAboveInWindow, corpus:"LT PnG Refresh"/BW_GetRow28_FromRow25_RowBelowInView),
     /// which the runtime does not build: those stay refused.
     pub(super) fn reads_again_from_row_held(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
         if st.borrow().window_from_start {

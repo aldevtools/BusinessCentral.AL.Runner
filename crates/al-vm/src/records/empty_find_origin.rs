@@ -84,7 +84,7 @@ impl Session {
     /// The table is empty (DB:TableIsEmpty), with no filter: the text as it is.
     /// - Record: FindFirst and FindLast on every version (corpus:"LT P86 Last Error"/RuntimeError_Other); FindSet, Find('-') and Find('+')
     ///   from BC 28 (corpus:"LT FND Find Flag"/FindOnEmptyTable_ExcludeFlag, guarded with BC28PLUS); a temporary one: FindFirst only
-    ///   (errors/last-error/LastErrorFlagRuntimeCodes.al:146 `empty_true`).
+    ///   (corpus:"ERR LastErr Codes Test"/NothingInsideFilter_TemporaryRecord_ExcludeFlag `empty_true`).
     /// - RecordRef: the five finds of a database table, Find('-') and Find('+') of a temporary one, on BC 27.5, 28.5 and 29.0
     ///   (corpus:"ERR LastErr Codes Test" RecordRef_EmptyTable_NoFilter_ExcludeFlag, RecordRef_Temporary_ExcludeFlag; corpus pull
     ///   request 1327, al-runner issue 7806).

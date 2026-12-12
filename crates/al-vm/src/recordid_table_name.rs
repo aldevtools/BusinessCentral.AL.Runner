@@ -71,10 +71,10 @@ impl Session {
     }
 
     /// The tables whose name starts with `name` (any case), for a text that names no table exactly. One such table is that
-    /// table (N582EvalFieldRefUnused.al:147-148 `LT WA RecId R` with and without a key, :152-157). Several: BC took 97240
-    /// "LT WA RecId Row" for `LT WA RecId` over 97241 "LT WA RecId Two" (:149, :158-160), the table with the lowest id and the
+    /// table (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_Others `LT WA RecId R` with and without a key, :152-157). Several: BC took 97240
+    /// "LT WA RecId Row" for `LT WA RecId` over 97241 "LT WA RecId Two" (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_Others, :158-160), the table with the lowest id and the
     /// first name alike; which rule it follows when the two differ is not pinned, and that case is refused. A text that is
-    /// longer than every table name it starts with names no table (:150 `name followed by text`, :161-164).
+    /// longer than every table name it starts with names no table (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText_Others `name followed by text`, :161-164).
     pub(crate) fn record_id_tables_by_prefix(&self, name: &str) -> Result<Vec<usize>, Signal> {
         if name.is_empty() {
             return Ok(Vec::new());
@@ -176,7 +176,7 @@ impl Session {
     /// corpus:"R7326 RecordId Evaluate 9" (al-runner issue 7326):
     /// - `[NS.Name]` and `[NS."Name"]` name the table `Name` of namespace `NS`, letter case as declared: the text
     ///   Format(RecordId, 0, 9) writes for own tables (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_NamespacedOwnTables, one word, `_`, `-`, `"."`, `/`, spaces) and Base Application
-    ///   tables (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_OneFieldKeys, corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_CompositeKeys), and the name quoted by hand (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_QuotesAddedOrLeftOut); P69NsConsumers.al:214 (a name with spaces).
+    ///   tables (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_OneFieldKeys, corpus:"R7326 RecordId Evaluate 9"/Evaluate9_BaseAppTables_CompositeKeys), and the name quoted by hand (corpus:"R7326 RecordId Evaluate 9"/Evaluate9_HandWritten_QuotesAddedOrLeftOut); corpus:"LT P69 Namespaced Dataitem"/BT_Namespaced_RecordId_Format (a name with spaces).
     /// - A namespace and name that name no table: another or a partial namespace (:309-310, :312), an unquoted name with a dot
     ///   (:281), a table without a namespace given one (:315), no such table (:353), and the whole text in lower case (:313).
     ///   Any other text that differs from a table only in letter case is not pinned and refused.

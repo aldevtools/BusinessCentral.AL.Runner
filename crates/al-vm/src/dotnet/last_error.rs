@@ -197,7 +197,7 @@ pub(crate) fn exception_text(session: &Session, this: &Rc<DotNetObject>) -> Resu
     }
     // The frames are .NET's: an AL frame of a codeunit is `Codeunit<id>.<procedure>()` (a trigger OnRun is `OnRunAsync`), and an error
     // an asserterror caught shows `NavMethodScope.AssertErrorAsync` where a TryFunction shows its own frame (onprem-dotnet/
-    // dotnet/dotnet/Y76DotNet.al Y76_TryFunction_*, Y76_Asserterror_*, Y76_CodeunitRun_ThreeDeep_GetMissing_Division, each pinning one
+    // corpus:"LT Y76 Lek Tests"/Y76_CodeunitRun_ThreeDeep_GetMissing_Division Y76_TryFunction_*, Y76_Asserterror_*, Y76_CodeunitRun_ThreeDeep_GetMissing_Division, each pinning one
     // frame by name). The rest of each line and the frames between are not pinned: the assumption stays.
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ExceptionToStringStackFrames);
     if type_name == AL_EXCEPTION {

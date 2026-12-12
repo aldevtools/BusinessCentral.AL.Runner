@@ -57,11 +57,11 @@ impl Session {
     /// The base object of extension `caller` when its code makes `access` in a shape corpus:"LT PC Probes" measures: an Insert into a
     /// table of the same app that runs no trigger (`LT PC B`, Y19PermExtAndCompose.al:37), the sets giving `imd` or nothing on
     /// it (:214-226) as `Permissions Mock.Set` assigns them (:518-521), from
-    /// - the OnInsert trigger of a table extension (:94-101), started by the statement `Insert(true)` of a Record variable of
+    /// - the OnInsert trigger of a table extension (corpus:tableextension:"LT PC X Plain"/OnInsert), started by the statement `Insert(true)` of a Record variable of
     ///   the base table (:580-583), the one record method that runs, or a procedure of it without attributes (:103-109),
     ///   called by the test codeunit while no record method runs (:600-603); the base table declares no routine (it runs only
     ///   its extension's trigger), DataClassification and optionally `Permissions = tabledata "LT PC B" = imd` (:77-92);
-    /// - the OnOpenPage trigger of a page extension (:187-196, :202-211), run by `TestPage.OpenView` of the base page
+    /// - the OnOpenPage trigger of a page extension (corpus:pageextension:"LT PC PX Plain"/OnOpenPage, :202-211), run by `TestPage.OpenView` of the base page
     ///   (:619-628), a Card that declares no routine and whose properties are PageType, SourceTable and optionally
     ///   `Permissions = tabledata "LT PC B" = imd` (:172-185).
     fn measured_extension_base(&self, access: Access, caller: usize) -> Option<usize> {

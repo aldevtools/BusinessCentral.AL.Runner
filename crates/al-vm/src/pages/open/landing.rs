@@ -215,8 +215,8 @@ impl Session {
                 "=>"
             } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {
                 // A list whose OnOpenPage left Rec on a row that is not the first of its view is asked `=>`
-                // (pages/list-order/AiListOrderTests.al:851 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
-                // `F:=>=Yes;R:R1006;...`, :871 _SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
+                // (corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
+                // `F:=>=Yes;R:R1006;...`, corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage_SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
                 // and keeps `=><`.
                 "=>"
             } else {
@@ -253,7 +253,7 @@ impl Session {
         // A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
         // (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist
         // `part_description=[]`). So does the part of such a host opened for edit over an empty table, which shows no row
-        // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
+        // (`runs_on_blank_record`): corpus:"LT DL Tests"/R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, corpus:"LT DL Tests"/R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
         let engine = self.engine();
@@ -309,7 +309,7 @@ impl Session {
                             .as_ref()
                             .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
                 });
-            // The host is inserted when a part field is read or the part's First runs, not at Close (PartLineBeforeHostKey.al
+            // The host is inserted when a part field is read or the part's First runs, not at Close (corpus:"LT DL Tests"
             // QH_BlankRows_*; :838 reads a part field before Close): `first_part_access`. What else the host and its part may do
             // in this state is refused (`refuse_new_host_part_rows`).
             if let Some((h, _)) = new_host_link {
@@ -363,7 +363,7 @@ impl Session {
                 self.land_on_new_line_over_empty_view(st)?;
             }
             // A list with no row but the blank line reads it twice, as a list of one row reads its row (misc/lt-probes-needed-3/
-            // PnC07TestPage.al:New_OnEmptyPage `OnNewRecord` three times with the New() call, misc/lt-probes-needed-7/
+            // corpus:"LT PnC TestPage Insert"/New_OnEmptyPage `OnNewRecord` three times with the New() call, misc/lt-probes-needed-7/
             // corpus:"LT PnG New Record"/HandedRecordKeyFieldFilter `OnNewRecord;AGCR(FILTERED,FILTERED)` twice).
             // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
@@ -416,8 +416,8 @@ impl Session {
                     .any(|c| c.kind == ir::ControlKind::Repeater);
             // A host over no row: the part runs OnNewRecord once too, with the blank link value and no validation, and
             // OnAfterGetCurrRecord once; the host runs neither (PartLineBeforeHostKey.al:1722 QH_OpenView_NoRow_Document
-            // `[LP.OnNewRecord:]`, :1530 _TraceHost `[TH.OnOpenPage | CP.OnOpenPage | CP.OnNewRecord: below=Yes |
-            // CP.OnAfterGetCurrRecord:/0]`, :1562 _UnlinkedPart, :1602 QH_OpenView_RowFilteredAway after the host's filter
+            // `[LP.OnNewRecord:]`, corpus:"LT DL Tests"/QH_OpenView_NoRow_TraceHost `[TH.OnOpenPage | CP.OnOpenPage | CP.OnNewRecord: below=Yes |
+            // CP.OnAfterGetCurrRecord:/0]`, corpus:"LT DL Tests"/QH_OpenView_NoRow_UnlinkedPart, corpus:"LT DL Tests"/QH_OpenView_RowFilteredAway after the host's filter
             // left no row). Pinned for a Document or Card host, and measured for a ListPlus host (`host_shows_no_row`); another
             // host is refused.
             let view_part_no_host_row = self.has_source(st)
@@ -448,9 +448,9 @@ impl Session {
                 self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
                 self.page_event(st, "onnewrecordevent", None, Some(true))?;
                 // The part then runs OnAfterGetCurrRecord and its event subscribers once on the blank row, after OnNewRecord and
-                // with the link value in place (PartLineBeforeHostKey.al:1813 QH_OpenView_NoRow_TraceHost `CP.OnNewRecord: below=Yes |
-                // CP.OnAfterGetCurrRecord:/0`, :1610 _CurrRecordOnlyPart `OP.OnAfterGetCurrRecord:/0`, :1642 _BlankKeyLinesExist,
-                // :1666 _RowFilteredAway `CP.OnNewRecord:D6 below=Yes | CP.OnAfterGetCurrRecord:D6/0` on a host that stands on a row).
+                // with the link value in place (corpus:"LT DL Tests"/QH_OpenView_NoRow_TraceHost `CP.OnNewRecord: below=Yes |
+                // CP.OnAfterGetCurrRecord:/0`, corpus:"LT DL Tests"/QH_OpenView_NoRow_CurrRecordOnlyPart `OP.OnAfterGetCurrRecord:/0`, corpus:"LT DL Tests"/QH_OpenView_NoRow_BlankKeyLinesExist,
+                // corpus:"LT DL Tests"/QH_OpenView_RowFilteredAway `CP.OnNewRecord:D6 below=Yes | CP.OnAfterGetCurrRecord:D6/0` on a host that stands on a row).
                 self.populate_expressions(st)?;
                 self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
                 self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
@@ -498,7 +498,7 @@ impl Session {
     }
 
     /// The landing of a top-level page on its new-row line or blank record over an empty view. OnNewRecord runs there
-    /// (pages/properties/PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises
+    /// (corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises
     /// there: the reporter of al-runner issue 8340 measured an OnNewRecord that raises an error on a Card opened with OpenEdit
     /// over an empty table, and the open succeeded on BC 29.1. What becomes of the error is not pinned (no corpus case raises
     /// one there), so it is refused, on every page type, also when a filter emptied the view after the open.
@@ -566,12 +566,12 @@ impl Session {
             None
         };
         // The blank line of a part is a started record: the client runs NewRecord when it becomes
-        // current (corpus testpage/TestPagePartDraftLineLink.al:LinkedPart_DraftLine_*,
+        // current (corpus:"TPDL Tests":LinkedPart_DraftLine_*,
         // corpus:"ONRC Tests"). A top-level list does the same, and both then
         // run OnAfterGetCurrRecord on the blank row (corpus:"Probe Part Triggers":
         // 258-273 TopLevelList_BlankLine_RunsOnNewRecord, Part_BlankLine_RunsOnNewRecord).
         // A part whose host record is not saved yet links to a blank value, which is validated like any other
-        // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
+        // (corpus:page:"LT PYB DL Card"; see `sync_part`).
         let stamped = match blank_held {
             None if empty_view_cell => {
                 let blank = self.initial_fields(table).into_vec();

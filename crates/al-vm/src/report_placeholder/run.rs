@@ -1,8 +1,8 @@
 //! `Report.Run`, `RunModal` and `Execute` of a report that renders output, in a test session (ADR-040 amendment of
 //! 2026-11-11): the report runs as on the Xml path (request page, triggers, data items) and writes no output.
 //!
-//! - RDLC or Word default layout: the run goes on and answers as BC does (reports/runtime/LtTkShowPrintStatus.al:960-984
-//!   Layout_T_Run, _RunModal, _Execute and :1009 Layout_F_*: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
+//! - RDLC or Word default layout: the run goes on and answers as BC does (corpus:"LT TK ShowPrintStatus Test"/Layout_T_Run
+//!   Layout_T_Run, _RunModal, _Execute and corpus:"LT TK ShowPrintStatus Test"/Layout_F_Run: OnPreReport, the rows, OnPostReport, Yes). BC renders and raises
 //!   the layout and printer events there (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal, corpus:"LT V Platform Event Tests"/PW_RaisedEvents_Execute, Windows values); this path raises none
 //!   of them, so a subscriber the test can see refuses the run. Assumption `report-run-without-output`.
 //! - Excel default layout: BC refuses the operation before OnPreReport (corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs

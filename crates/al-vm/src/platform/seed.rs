@@ -35,8 +35,8 @@ const TENANT_REPORT_LAYOUT_SELECTIONS: &[(i32, &str)] = &[
     (1306, "StandardSalesInvoiceBlueSimple.docx"),
 ];
 
-/// The OData Edm Type rows of a fresh tenant (PtCloudTables.al:435-482, QX_ODataEdmType_RowsAndEdmXml, 'fresh keys' and
-/// 'fresh count' 6): (Key, Description, Edm Xml as UTF-8 text). Description and Edm Xml: :533 RE_ODataEdmType_FreshDescriptions
+/// The OData Edm Type rows of a fresh tenant (corpus:"LT PT Cloud Tables"/QX_ODataEdmType_RowsAndEdmXml, QX_ODataEdmType_RowsAndEdmXml, 'fresh keys' and
+/// 'fresh count' 6): (Key, Description, Edm Xml as UTF-8 text). Description and Edm Xml: corpus:"LT PT Cloud Tables"/RE_ODataEdmType_FreshDescriptions
 /// and :572-606 (one test per key), the same on BC 27, 28 and 29.
 const ODATA_EDM_TYPES: &[(&str, &str, &str)] = &[
     (
@@ -117,7 +117,7 @@ const WEB_SERVICES: &[(i32, &str, i32)] = &[
 /// The Tenant Web Service rows of a fresh tenant, every column (corpus:"LT AD Plat Rows WebSvc",
 /// 64 rows, count at corpus:"LT AD Plat Rows WebSvc"/Count_TenantWebService): (Object Type ordinal, Service Name, Object ID). Published is Yes and both Exclude columns No on every
 /// row. Microsoft's DemoTool calls CreateTenantWebService for rows that exist and changes nothing (onprem
-/// metadata/PtWebServiceRows.al:229, RD_CreateTenantWebService_DemoToolCalls).
+/// corpus:"LT PT Web Service Rows"/RD_CreateTenantWebService_DemoToolCalls, RD_CreateTenantWebService_DemoToolCalls).
 const TENANT_WEB_SERVICES: &[(i32, &str, i32)] = &[
     (5, "WorkflowActionResponse", 1544),
     (8, "Chart of Accounts", 16),

@@ -146,7 +146,7 @@ pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
 }
 
 /// The `RecordState::unpinned_buffer` reason of a table element record after an export under `SourceTableView` (set in
-/// xmlports.rs `xp_export_table`). The export order is pinned (xmlports/shapes-properties/RaXmlPortExport.al:416, :448, :474,
+/// xmlports.rs `xp_export_table`). The export order is pinned (corpus:xmlport:"LT RD XP Linked Where Link", corpus:xmlport:"LT RD XP Linked None", corpus:"LT RA XP Import Runner",
 /// corpus:"LT AG XP Import"/TableElement_SourceTableView_Export); the key, order, filters and position the record has afterwards are not,
 /// so every read of them refuses until `Reset` or `SetView` gives the record a view of its own ([`XP_BUFFER_AFTER_EXPORT`]
 /// then). Its methods in [`Session::xp_view_after_export_op`].
@@ -196,7 +196,7 @@ pub(crate) const RUN_PAGE_LINK_COPY: &str = "a by-value copy of Rec of a page an
 
 /// [`RUN_PAGE_LINK_COPY`] for a copy taken in the OnOpenPage of the page: it holds Rec's fields and no link filter
 /// (corpus:"ARLG Tests"), but whether it reads rows without the link was probed only after the page opened
-/// (R7138RunPageLinkCopyGet.al, OnAfterGetCurrRecord), so its `Count` and `Get` stay refused.
+/// (corpus:"TP R7138 Probe", OnAfterGetCurrRecord), so its `Count` and `Get` stay refused.
 pub(crate) const RUN_PAGE_LINK_OPEN_COPY: &str = "a by-value copy of Rec in the OnOpenPage of a page an action opened through RunPageLink: real BC hands it Rec's fields and no link filter, whether it reads rows without the link is not pinned";
 
 /// The `RecordState::unpinned_buffer` reason of Rec of a page an action opened through `RunPageLink` handed to a Variant parameter:
@@ -963,7 +963,7 @@ impl Session {
         let (before, after) = self.ext_validate_order(t, field)?;
         // An error in an OnBeforeValidate or OnAfterValidate trigger a table extension adds to the field puts the whole record
         // back too (al-runner issue 6978; corpus
-        // record/TestValidateRaisesAndHandlerAsserterrorContracts.al:167-274, ExtOnBeforeValidate_Raises_RecordAfterwards,
+        // corpus:"Probe Validate Rollback Tests"/ExtOnBeforeValidate_Raises_RecordAfterwards, ExtOnBeforeValidate_Raises_RecordAfterwards,
         // ExtOnAfterValidate_Raises_RecordAfterwards, ExtOnAfterValidate_Raises_FieldOnValidateChangesUndone).
         for &(object, routine) in &before {
             if let Err(e) = self.run_trigger(object, routine, rec, Some(xrec)) {
@@ -1028,7 +1028,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?
                 .is_some())
         };
-        // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
+        // Another row of the same table holding it in the same field keeps it (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
         // and after Commit (TestMediaPngImport.al:441-674 QE_Media_*).
@@ -1448,7 +1448,7 @@ impl Session {
             return Ok(Value::Boolean(false));
         }
         // The fields of the violated key with their values (corpus
-        // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_FullTextAndCode_...).
+        // corpus:"Probe CalcFields Truncate":UniqueIndex_Violation_FullTextAndCode_...).
         let mut parts = Vec::new();
         for &i in &t.keys[key] {
             let v = al_builtins::format::try_format(&row[i], 0, 0, self).map_err(Signal::unsupported)?;

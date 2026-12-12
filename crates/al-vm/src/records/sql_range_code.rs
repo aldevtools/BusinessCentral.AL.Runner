@@ -11,8 +11,8 @@
 //! - The OnModify trigger that sets a Date (`LT SD Floor Trig SetDt`, corpus:table:"LT SD Floor Trig SetDt"): `if Dt = <date> then Dt := <date> else
 //!   Dt := <date>`.
 //! - The subscribers (`LT SD Floor Subscribers`, corpus:"LT SD Floor Subscribers"): one static subscriber per event, whose body is `Log.Add('<text>')`
-//!   on a local of a codeunit whose procedure appends its Text parameter to a Text global (`LT SD Floor Log`, :200-221).
-//! - The After insert subscriber that reads Rec (`LT SD Floor Sub Read`, :257-264): `Log.Add('<text>' + Format(Rec.Dt, 0, 9))`.
+//!   on a local of a codeunit whose procedure appends its Text parameter to a Text global (`LT SD Floor Log`, corpus:"LT SD Floor Log").
+//! - The After insert subscriber that reads Rec (`LT SD Floor Sub Read`, corpus:"LT SD Floor Subscribers"/OnAfterInsertSubRead): `Log.Add('<text>' + Format(Rec.Dt, 0, 9))`.
 
 use al_builtins::builtin_id::ids;
 use al_builtins::format::day_from_civil;

@@ -467,7 +467,7 @@ impl Session {
     }
 
     /// The part lands as the host opens (EmptyPartRecLinkList.al :347), after a GoToRecord that left the row (:379), after one
-    /// that stayed on it (a List with one row and the first of two rows, EmptyPartRecLinkList.al
+    /// that stayed on it (a List with one row and the first of two rows, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_OneHead_GoToSameRow_FactBox_ActionReadsRec, corpus:"PG EPL Tests"/EmptyPart_ListOpenEdit_GoToFirstRow_FactBox_ActionReadsRec
     /// EmptyPart_ListOpenEdit_OneHead_GoToSameRow_FactBox_ActionReadsRec, EmptyPart_ListOpenEdit_GoToFirstRow_FactBox_ActionReadsRec)
     /// or after Next (:434), the move as the test's first call since the open (`first_host_step`).
     fn list_landing_measured(&self, st: &St, host: &St) -> bool {

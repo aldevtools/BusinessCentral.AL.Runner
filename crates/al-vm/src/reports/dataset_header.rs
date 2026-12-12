@@ -17,16 +17,16 @@ impl Session {
     /// The city line follows the address format: of the Country/Region row, of the General Ledger Setup's Local Address Format
     /// without a country (:390-430, no country line then), and City+Post Code for a code without a row, whose country line is the
     /// code (:366-388). With City and Post Code both set:
-    /// - Post Code+City and Blank Line+Post Code+City: the post code, a space and the city, no blank line (:309, :345);
-    /// - City+Post Code: the city, a comma and the post code (:327);
+    /// - Post Code+City and Blank Line+Post Code+City: the post code, a space and the city, no blank line (corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_PostCodeCity, corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CityCountyPostCode);
+    /// - City+Post Code: the city, a comma and the post code (corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CityPostCode);
     /// - City+County+Post Code: the city, a comma, the county, a space and the post code, and no County line; without a county
-    ///   the city, a comma and the post code (:335);
+    ///   the city, a comma and the post code (corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_CityPostCode);
     /// - County is a line of its own in every other format;
-    /// - Custom with the rows Validate writes from City+Post Code: the city, a space and the post code, no County (:366-380).
+    /// - Custom with the rows Validate writes from City+Post Code: the city, a space and the post code, no County (corpus:"LT AH Dataset Header"/RB_Header_AddressFormat_BlankLinePostCodeCity).
     ///
     /// With only one of City and Post Code, or neither, only these are pinned: no country and the local format Post Code+City
-    /// (the post code, a space and the city, leading spaces cut: :125-126, :152-153), and a country of the City+Post Code format
-    /// with neither (:155). Everything else is refused: other partial addresses, Custom rows of another shape, an empty Name with
+    /// (the post code, a space and the city, leading spaces cut: corpus:"LT AH Dataset Header"/Header_AddressLines_Variants, corpus:"LT AH Dataset Header"/Header_AddressLines_PartlyFilled), and a country of the City+Post Code format
+    /// with neither (corpus:"LT AH Dataset Header"/Header_AddressLines_PartlyFilled). Everything else is refused: other partial addresses, Custom rows of another shape, an empty Name with
     /// address lines, a country row without a name, country translations.
     fn company_address_lines(&mut self, rec: &Rec, t: &al_data::TableDef) -> Result<Vec<String>, Signal> {
         let get = |name: &str| -> String {
@@ -59,8 +59,8 @@ impl Session {
         const CUSTOM: i32 = 13;
         let (format, country_line) =
             if country.is_empty() && city.is_empty() && post_code.is_empty() && county.is_empty() {
-                // Nothing the format places: no city line in any format, as before the local format was read (corpus:"LT AH Dataset Header":
-                // 155-156 `all_empty`, `only_country`).
+                // Nothing the format places: no city line in any format, as before the local format was read (
+                // corpus:"LT AH Dataset Header"/Header_AddressLines_PartlyFilled `all_empty`, `only_country`).
                 (POST_CODE_CITY, None)
             } else if country.is_empty() {
                 match self.header_row(98, None, 57)? {
@@ -271,7 +271,7 @@ impl Session {
                             // The other elements write the value of their field (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064).
                             // The logo is the Picture field's bytes in base64 as they were written, a PNG and bytes that are no
                             // picture alike, with no line breaks; empty without a picture (reports/dataset/
-                            // AhDatasetHeader.al:218-248 QV_Header_CompanyLogo_PictureVariants, BC 29; AL Runner issue 5681).
+                            // corpus:"LT AH Dataset Header"/QV_Header_CompanyLogo_PictureVariants, BC 29; AL Runner issue 5681).
                             for (element, field) in dataset::COMPANY_FIELDS {
                                 let Some(i) = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(field)) else {
                                     continue;

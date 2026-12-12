@@ -46,7 +46,7 @@ impl Session {
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all
-    /// rows and stands on Rec's row (ui-handlers/Y41PageVarMarkedOnly.al:240 PVM_SetRecord_MarkedOnly, a record
+    /// rows and stands on Rec's row (corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly, a record
     /// without filters, before any SetTableView). Inside a Page-typed handler, after a SetTableView and with filters on the record
     /// it is not pinned.
     pub(super) fn page_var_set_record_marked_only(&self, st: &St, r: &Rec) -> Result<(), Signal> {
@@ -71,8 +71,8 @@ impl Session {
 
     /// `P.SetSelectionFilter(Sel)` of a Page variable whose page SetTableView handed a record on MarkedOnly, after the page closed
     /// with LookupOK on one of the rows: Sel gets the marked set, not the row (the page's filters, marks and MarkedOnly; `Marked:
-    /// Yes, Group: 1`, count 2), pinned for a Sel without filters or marks by ui-handlers/Y41PageVarMarkedOnly.al:158
-    /// PVM_SetTableView_MarkedOnly_SelectionAfter and :186 _FilterGroups (`Marked: Yes`: the group-2 and OR filters of the view are
+    /// Yes, Group: 1`, count 2), pinned for a Sel without filters or marks by corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_Shown
+    /// PVM_SetTableView_MarkedOnly_SelectionAfter and corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups (`Marked: Yes`: the group-2 and OR filters of the view are
     /// not shown in group 0). Answers false when the page or Sel is not of that kind; another closing action is refused.
     pub(super) fn selection_of_a_closed_marked_only_page(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
         let (closed, set_view, result) = {
@@ -113,7 +113,7 @@ impl Session {
     }
 
     /// The blank new row of a list opened with OpenNew: SetSelectionFilter in OnAfterGetCurrRecord hands the filter on the blank
-    /// key, `Id: 0` and a count of 0 (ui-handlers/Y41SelectionAfterClose.al:309 G401_OpenNew_List_NoView).
+    /// key, `Id: 0` and a count of 0 (corpus:"LT Y41 Sel After Close"/G401_OpenNew_List_NoView).
     pub(super) fn on_open_new_row(&self, st: &St) -> bool {
         let s = st.borrow();
         s.open && s.draft && s.mode == PageMode::New && s.host.is_none() && self.is_list(st)
@@ -195,7 +195,7 @@ impl Session {
             }))
     }
 
-    /// An action on the empty modal Worksheet of pages/currpage/SelectionFilterNoRow.al:346
+    /// An action on the empty modal Worksheet of corpus:"LT SSN Tests"/Page_SetSelectionFilter_EmptyModalWorksheet_FiltersDefaultKey
     /// (Page_SetSelectionFilter_EmptyModalWorksheet_FiltersDefaultKey, page 67999) selects the default key: the selection
     /// filters the primary key on its blank value and finds nothing. Every fact required: the page ran by a statement
     /// `Page.RunModal(Page::X)` without a record and without its return value used, under a typed modal handler that invokes
