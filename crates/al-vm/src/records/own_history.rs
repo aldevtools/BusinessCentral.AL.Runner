@@ -165,11 +165,22 @@ impl Session {
 
     /// The step of own writes the buffer of `rc` stands for: its history, while nothing else changed (see the module).
     pub(super) fn own_step(&self, rc: &Rec) -> Option<OwnStep> {
+        self.history_step(rc, false)
+    }
+
+    /// Whether `rc` stands for its own Insert, as in [`Self::own_step`], except that its key is not the Insert's any more:
+    /// the variable was re-filled with another key (corpus PR 2196, `Tmp_*_SameVariableInsertedOtherRow`).
+    pub(super) fn own_insert_refilled(&self, rc: &Rec) -> bool {
+        self.history_step(rc, true) == Some(OwnStep::Insert)
+    }
+
+    /// The history of `rc` as [`Self::own_step`] reads it; `any_key` takes the key of the history for the buffer's.
+    fn history_step(&self, rc: &Rec, any_key: bool) -> Option<OwnStep> {
         let r = rc.borrow();
         let h = r.own_history.at.as_ref()?;
         let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
         let company = self.company_of(rc);
-        let key = t.primary_key(&r.fields);
+        let key = if any_key { h.key.clone() } else { t.primary_key(&r.fields) };
         let now = Now {
             tx: self.tx.ended,
             company: &company,
@@ -178,6 +189,12 @@ impl Session {
             db_counter: self.db_changes(rc),
         };
         holds(h, &now, || self.other_tables_wrote_only(rc, t, h, &now))
+    }
+
+    /// Whether the temporary record `rec` has a store of its own that nothing wrote to (no row, the counter never moved), as
+    /// the cells of corpus PR 2196 `Tmp_*` have it.
+    pub(super) fn temp_store_unwritten(&self, rec: &Rec) -> bool {
+        matches!(self.store_slot(rec), StoreSlot::Temp(_, false)) && self.store_changes(rec) == 0
     }
 
     /// Whether every write since the history was born that moved a counter was a single-row write of a Record to another table
@@ -198,15 +215,16 @@ impl Session {
                 .open
                 .writes
                 .iter()
-                .filter(|w| Self::write_ended_at(w) > since)
+                .filter(|w| Self::written_since(w, since))
                 .all(|w| kinds.contains(&w.kind) && w.table != t.object && !w.through_recordref)
     }
 
-    /// The change counter after the write `w`: a DeleteAll that found no row moved none.
-    fn write_ended_at(w: &crate::state::TxWrite) -> u64 {
+    /// Whether the write `w` came when the store's change counter was `since` or later. A DeleteAll that found no row moved
+    /// no counter: it counts only when the counter at its end is past `since`.
+    fn written_since(w: &crate::state::TxWrite, since: u64) -> bool {
         match w.bulk {
-            Some(end) if w.kind == crate::state::TxWriteKind::DeleteAll && end.entries == 0 => end.counter,
-            _ => w.after,
+            Some(end) if w.kind == crate::state::TxWriteKind::DeleteAll && end.entries == 0 => end.counter > since,
+            _ => w.before >= since,
         }
     }
 

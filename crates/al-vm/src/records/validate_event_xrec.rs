@@ -162,6 +162,10 @@ const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1195/1263, F:297/397/497
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1217/1285, F:321/421/519
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1239/1307
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:589/631/673/721/769/819/869/913
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:609/651/696/744/793/843/890/934
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRefilled, true, true, Assumption::XrecOwnHistoryStates), // F:957/1003
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRefilled, true, true, Assumption::XrecOwnHistoryStates), // F:979/1025
     // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
     // a base field) measure rows K:314 and K:556 again; H:711 measures row K:326 again; V:840 measures row K:338 again.
 ];

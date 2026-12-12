@@ -34,6 +34,12 @@ tableextension 56701 "NR7 Row Ext" extends "NR7 Row"
     fields
     {
         field(56700; "Ext Plain"; Code[20]) { }
+        field(56701; "Ext Trig"; Code[20])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
     }
 }
 
@@ -87,6 +93,30 @@ codeunit 56704 "NR7 Subs"
         Log.Put('A');
         Rec.ReadX();
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NR7 Row", 'OnAfterValidateEvent', 'Ext Trig', false, false)]
+    local procedure AfterExtTrig(var Rec: Record "NR7 Row"; var xRec: Record "NR7 Row"; CurrFieldNo: Integer)
+    var
+        Log: Codeunit "NR7 Log";
+    begin
+        Log.Put('A');
+        Rec.ReadX();
+    end;
+}
+
+// The subscriber form of a base field (corpus PR 2170 measures it for a never-read variable over a database table; corpus PR 2196 does not).
+codeunit 56707 "NR7 Subs Base"
+{
+    SingleInstance = true;
+
+    [EventSubscriber(ObjectType::Table, Database::"NR7 Row", 'OnAfterValidateEvent', 'Plain', false, false)]
+    local procedure AfterPlain(var Rec: Record "NR7 Row"; var xRec: Record "NR7 Row")
+    var
+        Log: Codeunit "NR7 Log";
+    begin
+        Log.Put('A');
+        Rec.ReadX();
+    end;
 }
 
 codeunit 56705 "NR7 Help"
@@ -101,6 +131,28 @@ codeunit 56705 "NR7 Help"
         R."Code" := 'A';
         R.Name := 'n0';
         R.Insert();
+    end;
+
+    // A value parameter is a copy: the Insert is the callee's (corpus PR 2196 XRecFreshTableStates.al, InsertByValue).
+    procedure InsertByValue(R: Record "NR7 Row"; K: Code[20])
+    begin
+        R.Init();
+        R."Code" := K;
+        R.Name := 'n9';
+        R.Insert();
+    end;
+
+    procedure ServedKey()
+    begin
+        if Log.Value() <> 'A;X x= r=;' then
+            Error('xRec read %1, expected the key-only buffer', Log.Value());
+    end;
+
+    // The buffer of row C with the key A (corpus PR 2196, KeyOnly cells of Tmp_*_SameVariableInsertedOtherRow).
+    procedure ServedRefilledKey()
+    begin
+        if Log.Value() <> 'A;X x=n0 r=n0;' then
+            Error('xRec read %1, expected the buffer of row C', Log.Value());
     end;
 
     procedure Served()

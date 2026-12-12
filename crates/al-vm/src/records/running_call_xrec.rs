@@ -72,6 +72,11 @@ pub(super) enum ValidateState {
     OwnInsertSurrounded,
     /// A temporary record after such an Insert.
     TemporarySurrounded,
+    /// A temporary record that read and wrote no row, its own store never written to (corpus PR 2196, `Tmp_*`).
+    TemporaryFresh,
+    /// A temporary record whose own Insert stored another row, re-filled with another key since (corpus PR 2196,
+    /// `Tmp_*_SameVariableInsertedOtherRow`).
+    TemporaryRefilled,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -566,7 +571,7 @@ impl Session {
                 true,
                 "OnInsert",
                 RecordOp::Insert,
-                self.never_read_record(&r),
+                self.never_read_record(&r, false),
             ),
             (procedures[0], true, "OnModify", RecordOp::Modify, after_get),
             (procedures[0], true, "OnDelete", RecordOp::Delete, after_get),
@@ -1179,7 +1184,7 @@ impl Session {
             (r.temporary, Self::origin_facts(r)) == (true, Some((true, false, false, false, false, NoRead)));
         Self::buffer_of_own_insert(r)
             || self.buffer_after_get(r)
-            || self.never_read_record(r)
+            || self.never_read_record(r, false)
             || temporary_own_insert
             || self.pinned_buffer_cell(r, handle)
     }
@@ -1217,17 +1222,17 @@ impl Session {
     }
 
     /// A record that read and wrote no row and holds no other record's fields (`Way3_FreshRecord` :430-440: Init, then field
-    /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): not temporary, no row origin, no position
-    /// (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another record's fields
-    /// (`RecordState::fields_from_other`).
-    fn never_read_record(&self, r: &RecordState) -> bool {
+    /// assignments; the record the OnInsert cells :567-587 insert, `InsertWith` :527): temporary or not as asked, no row
+    /// origin, no position (`RecordState::position`), no row version, and no `:=`, TransferFields or other copy of another
+    /// record's fields (`RecordState::fields_from_other`).
+    fn never_read_record(&self, r: &RecordState, temporary: bool) -> bool {
         (
             r.temporary,
             r.row_origin,
             r.position.is_none(),
             r.version_entry.0.is_none(),
             r.fields_from_other,
-        ) == (false, None, true, true, false)
+        ) == (temporary, None, true, true, false)
     }
 
     /// Whether the open transaction inserted the row of the buffer `r` and wrote nothing to it since: every store write since
@@ -1291,6 +1296,10 @@ impl Session {
             return match (inserted, own) {
                 (true, Some(Insert)) => Some(ValidateState::Temporary),
                 (true, Some(Surrounded)) => Some(ValidateState::TemporarySurrounded),
+                (true, None) if self.own_insert_refilled(rc) => Some(ValidateState::TemporaryRefilled),
+                (false, _) if self.never_read_record(&r, true) && self.temp_store_unwritten(rc) => {
+                    Some(ValidateState::TemporaryFresh)
+                }
                 _ => None,
             };
         }
@@ -1310,7 +1319,7 @@ impl Session {
             Some(ValidateState::FindFirst)
         } else if self.buffer_of_test_page(&r) {
             Some(ValidateState::PageRead)
-        } else if self.never_read_record(&r) {
+        } else if self.never_read_record(&r, false) {
             self.fresh_table(rc).map(|t| match t {
                 FreshTable::Empty => ValidateState::Fresh,
                 FreshTable::OneRowOfTransaction => ValidateState::FreshOverRow,
