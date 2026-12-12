@@ -3,7 +3,7 @@
 //! stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
 //! tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow (`open`
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Which host
-//! of `HOSTS` it is, and which open of the host, change nothing (corpus PR 2179, open, asserted at 43fef357:
+//! of `HOSTS` it is, and which open of the host, change nothing (corpus PR 2179, merged as df927f4, not in the pin:
 //! NoRowHostCalls.al:1887 - :2374). Until those files are in the corpus pin the shape runs under
 //! Assumption::HostNoRowSelfFilledPartReads.
 //!
@@ -13,25 +13,41 @@
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
 //! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table).
 //! After the served open the host takes `AFTER_SERVED_OPEN`: the test's calls that only read the host or the part run as on
-//! main, and so do the host's OK, Close and the next open; every other call on the host or the part is refused, since main's
-//! answers there rest on the no row it no longer shows (Claude sanity check of al-runner PR 10669, HIGH 1; PR 10724 serves
-//! the calls corpus PR 2151 and 2179 measure). Entry point: `Session::self_filled_part_reads` (by `page_first_row_from`).
+//! main, and so do one filter on the host (then only reads of the host), the host's OK, Close and the next open;
+//! every other call on the host or the part is refused, since main's answers there rest on the no row it no longer shows
+//! (Claude sanity check of al-runner PR 10669, HIGH 1; PR 10724 serves the calls corpus PR 2151 and 2179 measure). Entry
+//! points: `Session::self_filled_part_reads` (by `page_first_row_from`), `Session::self_filled_part_host_filter` (by
+//! `sync_part`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
-use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads};
+use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads, TestCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// The refusal of a call after the served open: main's answers there rest on the no row the part no longer shows, and the
 /// calls corpus PRs 2151 and 2179 measure after it are served by al-runner PR 10724 (issue 10682), not here.
 const NOT_SERVED_AFTER: &str = "a test call after the read of a self-filled part on a host that shows no row is not served yet (al-runner issue 10682)";
 
-/// No call on the part after the served open but those that only read it (`PinnedEnd::part_steps`).
+/// The refusal of a served open after an open of the same log's part that was not served (`self_filled_part_reads`).
+const UNSERVED_BEFORE: &str = "a self-filled part read on a host that shows no row after an earlier open of it that was not \
+                               served is not measured (corpus PR 2187)";
+
+/// The host's `Filter.SetFilter`.
+const HOST_SET_FILTER: PartStep = PartStep::Host(TestCall::Other(PageMethod::SetFilter));
+
+/// No call after the served open but those that only read the host or the part, and one filter on the host
+/// (`PinnedEnd::part_steps`). The filter runs main's code, which lands the part on no row again where BC keeps R1 (corpus
+/// PR 2151, merged as 6bf578b, OpenFirstRowWhich.al:1425; corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554), so
+/// the host then takes `AFTER_HOST_FILTER` (`self_filled_part_host_filter`).
+const AFTER_OPEN_STEPS: &[&[PartStep]] = &[&[HOST_SET_FILTER]];
+
+/// No call on the part, not even a read, and no further call on the host but those that only read it.
 const NO_STEPS: &[&[PartStep]] = &[&[]];
 
 /// What the host lets through after the served open: the calls on the host or the part that only read them
-/// (`call_only_reads`; a part's value read also after a write to the store, its table being temporary), the host's OK,
-/// Close and the next open. Every other call is refused.
+/// (`call_only_reads`; a part's value read also after a write to the store, its table being temporary), one filter on the
+/// host (`AFTER_OPEN_STEPS`), the host's OK, Close and the next open. Every other call is refused.
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     reason: NOT_SERVED_AFTER,
     reads: Reads::Any,
@@ -46,9 +62,20 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     close: true,
     ok: true,
     walk: false,
-    part_steps: NO_STEPS,
+    part_steps: AFTER_OPEN_STEPS,
     reopen: true,
     steps_assumption: None,
+};
+
+/// What the host lets through after its filter that followed the served open: the calls on the host that only read it
+/// (main's answers, which are BC's: the host shows no row, NoRowHostCalls.al:2554 `host_no_after` ''), its OK, Close and
+/// the next open; every call on the part, a read too, is refused, since main's answers there rest on the no row the
+/// filter landed the part on. What BC's Close and OK read after the host's filter is not measured: they keep main's path,
+/// which runs no code of the part, as main passes a test that reads only the host there (rule 3; neighbor
+/// Cell_ThenHostFilter_HostReads).
+const AFTER_HOST_FILTER: PinnedEnd = PinnedEnd {
+    part_steps: NO_STEPS,
+    ..AFTER_SERVED_OPEN
 };
 
 /// The structure `part_pages_are` checks next to the lines below, on host `h`: both pages over temporary tables, the part
@@ -102,8 +129,8 @@ macro_rules! host_lines {
 
 /// The hosts that show no row, line for line, on which an unlinked part reads its rows: the cell's host 68779 "LT OFR Host
 /// No Row" (OpenFirstRowWhich.al:480), a Card host with no trigger, and the same host as a Document or a ListPlus, and each
-/// of the three with an empty OnOpenPage. Which of them the host is changes nothing (corpus PR 2179, open, asserted
-/// at 43fef357: NoRowHostCalls.al:1887 Card, :2015 Document, :2143 ListPlus, :2271
+/// of the three with an empty OnOpenPage. Which of them the host is changes nothing (corpus PR 2179, merged as
+/// df927f4, not in the pin: NoRowHostCalls.al:1887 Card, :2015 Document, :2143 ListPlus, :2271
 /// Card with an empty OnOpenPage, each `open` `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`;
 /// corpus PR 2151, NoRowHostNeighborsMore.al:1729 Document and :1747 ListPlus with an empty OnOpenPage).
 const HOSTS: &[Host] = &[
@@ -208,6 +235,16 @@ const LOG: &[&str] = &[
 ];
 
 impl Session {
+    /// At the host's filter that followed a served open (`AFTER_SERVED_OPEN`), as it syncs part `child`: the host takes
+    /// `AFTER_HOST_FILTER`, and main's code syncs the part (by `sync_part`).
+    pub(in crate::pages) fn self_filled_part_host_filter(&self, host: &St, child: &St) {
+        let after_filter = Self::part_steps_past_reads(child).is_some_and(|steps| steps == [HOST_SET_FILTER]);
+        let mut h = host.borrow_mut();
+        if after_filter && h.pinned_end.is_some_and(|e| e.reason == NOT_SERVED_AFTER) {
+            h.pinned_end = Some(AFTER_HOST_FILTER);
+        }
+    }
+
     /// Whether part `st` reads its rows although its host shows no row, as the cells measure (see the file header): every
     /// fact required.
     /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
@@ -227,30 +264,49 @@ impl Session {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(false);
         };
-        let route = {
-            let h = host.borrow();
-            h.test_open_view() && h.cursor == Cursor::None
-        } && Self::part_steps(st).is_some_and(|steps| steps.is_empty());
-        if !route {
+        // Only the open lands the part here; a later landing of the host keeps main's.
+        if !Self::part_steps(st).is_some_and(|steps| steps.is_empty()) {
             return Ok(false);
         }
-        let mut served = false;
+        let mut log = None;
         for h in HOSTS {
-            if self.part_pages_are(st, &pages(h))? && self.cell_code_is(&host, st, h)? {
-                served = true;
+            if self.part_pages_are(st, &pages(h))?
+                && let Some(l) = self.cell_log(&host, st, h)?
+            {
+                log = Some(l);
                 break;
             }
         }
-        if !served {
+        let Some(log) = log else {
             return Ok(false);
-        }
+        };
+        let route = {
+            let h = host.borrow();
+            h.test_open_view() && h.cursor == Cursor::None
+        };
         let rec = self.page_rec(st);
         let primary_ascending = {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
-        if !primary_ascending || !self.on_first_row_of_view(&rec)? {
+        if !route || !self.log_in_first_row(log) || !primary_ascending || !self.on_first_row_of_view(&rec)? {
+            // Main's landing logs nothing where BC reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2179
+            // NoRowHostCalls.al:2533 on its part 67229): the log now lacks those entries.
+            let mark = (log, self.pages.test_methods_started);
+            self.pages.self_filled_unserved.retain(|&(_, t)| t == mark.1);
+            if !self.pages.self_filled_unserved.contains(&mark) {
+                self.pages.self_filled_unserved.push(mark);
+            }
             return Ok(false);
+        }
+        // A served open after such an open in the same test method would read into a log that lacks the earlier open's
+        // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): refused until corpus
+        // PR 2187 measures this part's histories (hard rule 4; review of al-runner PR 10669 round 5, HIGH 1). An open in an
+        // earlier test method is not counted: each test starts its log as its own (the cells and the neighbors clear it).
+        let test = self.pages.test_methods_started;
+        self.pages.self_filled_unserved.retain(|&(_, t)| t == test);
+        if self.pages.self_filled_unserved.contains(&(log, test)) {
+            return unsupported(UNSERVED_BEFORE);
         }
         assume(Assumption::HostNoRowSelfFilledPartReads);
         let mut h = host.borrow_mut();
@@ -260,9 +316,9 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether the host reads as `h` and the part (with their globals and procedures), the part's table and the log
-    /// codeunit as the cell's, line for line, and the log is in the cell's mode (see `self_filled_part_reads`).
-    fn cell_code_is(&self, host: &St, part: &St, h: &Host) -> Result<bool, Signal> {
+    /// The log codeunit when the host reads as `h` and the part (with their globals and procedures), the part's table and
+    /// the log codeunit as the cell's, line for line (see `self_filled_part_reads`); `None` otherwise.
+    fn cell_log(&self, host: &St, part: &St, h: &Host) -> Result<Option<usize>, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
         let engine = self.engine();
@@ -276,27 +332,30 @@ impl Session {
             && table_is(&engine, table, TABLE, &mut callees, &mut names)
             && names.bound('T') == Some(engine.program.objects[table].name.as_str());
         let Some(&(log, _)) = callees.first() else {
-            return Ok(false);
+            return Ok(None);
         };
-        if !lines
-            || names.bound('L') != Some(engine.program.objects[log].name.as_str())
-            || engine.events.any_subscriber_of(log)
-            || !object_code_reads_as(&engine.program, log, LOG, &mut callees, &mut names)
-            || callees.iter().any(|&(o, _)| o != log)
-        {
-            return Ok(false);
-        }
+        let log_is = lines
+            && names.bound('L') == Some(engine.program.objects[log].name.as_str())
+            && !engine.events.any_subscriber_of(log)
+            && object_code_reads_as(&engine.program, log, LOG, &mut callees, &mut names)
+            && callees.iter().all(|&(o, _)| o == log);
+        Ok(log_is.then_some(log))
+    }
+
+    /// Whether `log` (read as `LOG`) is in the cell's mode FirstRow.
+    fn log_in_first_row(&self, log: usize) -> bool {
         // `Mode`'s members are the cell's (`LOG`), so ordinal 0 is FirstRow. `None` is a log not used yet, whose `Mode` holds
         // ordinal 0 too: that holds only because `LOG` pins SingleInstance = true (`single_global` reads only a
         // single-instance codeunit), so this arm must not outlive that pin.
+        let engine = self.engine();
         let mode = engine.program.objects[log]
             .globals
             .iter()
             .position(|g| g.name.eq_ignore_ascii_case("Mode"));
-        Ok(mode.is_some_and(|g| match self.single_global(log, g) {
+        mode.is_some_and(|g| match self.single_global(log, g) {
             None => true,
             Some(Value::Option(ordinal, _)) => ordinal == 0,
             Some(_) => false,
-        }))
+        })
     }
 }

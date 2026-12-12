@@ -1,20 +1,28 @@
 # key	entry
 NB OFR Tests::Cell_OpenView_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989)
-NB OFR Tests::Cell_FirstOpen_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1887)
-NB OFR Tests::Cell_ThirdOpen_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1919)
-NB OFR Tests::Cell_NoClearBetween_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1902)
-NB OFR Tests::Cell_ModeChangedBetween_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1887; the OneRow open keeps main, the FirstRow one reads)
-NB OFR Tests::Cell_EarlierOpenRead_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1940)
-NB OFR Tests::Cell_EarlierOpenEditViewed_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:1990)
-NB OFR Tests::Document_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:2015)
-NB OFR Tests::ListPlus_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:2143)
-NB OFR Tests::CardOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:2271)
-NB OFR Tests::DocumentOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:2015; corpus PR 2151 NoRowHostNeighborsMore.al:1729)
-NB OFR Tests::ListPlusOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, open, asserted in round 3 at 43fef357: NoRowHostCalls.al:2143; corpus PR 2151 NoRowHostNeighborsMore.al:1747)
+NB OFR Tests::Cell_FirstOpen_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1887)
+NB OFR Tests::Cell_ThirdOpen_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1919)
+NB OFR Tests::Cell_NoClearBetween_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1902)
+NB OFR Tests::Cell_EarlierOpenRead_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1940)
+NB OFR Tests::Cell_EarlierOpenEditViewed_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1990)
+NB OFR Tests::Document_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2015)
+NB OFR Tests::ListPlus_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2143)
+NB OFR Tests::CardOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2271)
+NB OFR Tests::DocumentOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2015; corpus PR 2151 NoRowHostNeighborsMore.al:1729)
+NB OFR Tests::ListPlusOpenEmpty_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2143; corpus PR 2151 NoRowHostNeighborsMore.al:1747)
 NB OFR Tests::Cell_ThenReadOnly_Keeps	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; calls that only read run as on main)
 NB OFR Refused Tests::Cell_ThenSetFilterOne	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
 NB OFR Refused Tests::Cell_ThenSetCurrentKey	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
 NB OFR Refused Tests::Cell_ThenFirst	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
 NB OFR Refused Tests::Cell_ThenNext	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
-NB OFR Refused Tests::Cell_ThenHostFilter	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
-NB OFR Refused Tests::Cell_ThenHostFilter_HostReads	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Refused Tests::Cell_ThenHostFilterThenFirst	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Refused Tests::Cell_ThenHostFilterThenPartRead	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Refused Tests::Cell_ThenHostFilterTwice	REFUSED a test call after the read of a self-filled part on a host that shows no row is not served yet
+NB OFR Tests::Cell_ThenHostFilter_HostReads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2554 `host_no_after` ''; the Close after the host's filter keeps main's path, not measured)
+NB OFR Refused Tests::Cell_ModeChangedBetween	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR Refused Tests::Cell_ModeChangedBetween_NoClear	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR Refused Tests::Cell_OneRowThenArrayClear	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR Refused Tests::Cell_OneRowThenArrayClearIndexSetsMode	REFUSED a self-filled part read on a host that shows no row after an earlier open of it that was not served is not measured
+NB OFR Tests::Cell_ArrayClear_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the Clear through an array element of the log)
+NB OFR Tests::Cell_ArrayClearIndexSetsMode_Reads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2072, merged as e5f2752, not pinned: OpenFirstRowWhich.al:989; the Clear through an array element of the log)
+NB OFR Tests::Cell_FirstOpenThenHostFilter_HostReads	ASSUMED host-no-row-self-filled-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:1887 the first open, :2554 `host_no_after` ''; the Close after the host's filter keeps main's path, not measured)

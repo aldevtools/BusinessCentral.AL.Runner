@@ -1297,6 +1297,9 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        // The host's filter after a served open of a self-filled part on no row narrows what the host lets through
+        // (`self_filled_part.rs`).
+        self.self_filled_part_host_filter(host, child);
         if child.borrow().link_validate_failed {
             return unsupported(
                 "a part read again after its link value failed its validation as the host opened (not pinned)",

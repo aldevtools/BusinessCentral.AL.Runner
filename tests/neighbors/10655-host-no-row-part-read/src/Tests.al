@@ -92,23 +92,6 @@ codeunit 79670 "NB OFR Tests"
         H.Close();
     end;
 
-    // The first open in another mode (OneRow), the cell's FirstRow set between the Close and the second open: the first
-    // open keeps main (this log in OneRow is not measured), the second reads. Served.
-    [Test]
-    procedure Cell_ModeChangedBetween_Reads()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Start(Mode::OneRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        Expect(H.Lines.NoCtl.Value(), 'R1', true);
-        H.Close();
-    end;
-
     // The first open reads the part before the Close: both opens read (PR 2179, :1940 CardNoRow_EarlierOpenReadsPart).
     // Served.
     [Test]
@@ -446,5 +429,79 @@ codeunit 79670 "NB OFR Tests"
         if Calls <> 'NoYesYes' then
             Error('calls [%1]', Calls);
         H.OK().Invoke();
+    end;
+
+    // The host's filter, then reads of the host only and Close: they run main's code, which passes this test (the host shows
+    // no row: corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''). What BC's Close reads after
+    // the host's filter is not measured: it keeps main's path, which runs no code of the part (rule 3).
+    [Test]
+    procedure Cell_ThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
+
+    // The first open in FirstRow, then the log cleared through an element of an array of the log (a constant index): the
+    // Clear reaches the one instance, and the second open reads (review of al-runner PR 10724 round 7). Served.
+    [Test]
+    procedure Cell_ArrayClear_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Logs[1].Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The same with the index from a procedure that sets the mode FirstRow, which the log already holds. Served.
+    [Test]
+    procedure Cell_ArrayClearIndexSetsMode_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Logs[SwitchToFirstRow()].Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The host's filter on the first open of the host, then reads of the host only and Close: main's code, which passes this
+    // test (corpus PR 2179, merged as df927f4, NoRowHostCalls.al:2554 `host_no_after` ''; the first open :1887). Served.
+    [Test]
+    procedure Cell_FirstOpenThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
+
+    local procedure SwitchToFirstRow(): Integer
+    begin
+        Log.SetMode(Mode::FirstRow);
+        exit(1);
     end;
 }
