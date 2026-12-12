@@ -42,6 +42,30 @@ impl Session {
 }
 
 impl Session {
+    /// The new row of an open card over a table, not a part: `(delayed, plain)`, whether the page has DelayedInsert and whether it
+    /// has no page extension and no view of its own; `None` when the page is not that shape.
+    pub(super) fn card_draft_delayed(&self, st: &St) -> Result<Option<(bool, bool)>, Signal> {
+        if !st.borrow().open || !st.borrow().draft || st.borrow().host.is_some() || !st.borrow().parts.is_empty() {
+            return Ok(None);
+        }
+        if !self.has_source(st) || !self.is_card(st) || self.is_request_page(st) {
+            return Ok(None);
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let delayed =
+            effective_prop(&engine, object, "DelayedInsert")?.is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        let extended = engine.program.objects[object]
+            .page
+            .as_ref()
+            .is_some_and(|p| !p.extensions.is_empty());
+        // A filtered view stamps the new row (corpus:"W2 Glob Tests" FilterStamp_*): not this shape.
+        let own_props_pinned = ["SourceTableView", "SourceTableTemporary", "Editable", "InsertAllowed"]
+            .iter()
+            .all(|p| effective_prop(&engine, object, p).ok().flatten().is_none());
+        Ok(Some((delayed, !extended && own_props_pinned)))
+    }
+
     /// The test call that makes the insert is a measured one (see the module header), with only `OpenNew` and SetValue before it.
     fn insert_cause_measured(&self, st: &St, delayed: bool) -> bool {
         let (cause, before) = {
