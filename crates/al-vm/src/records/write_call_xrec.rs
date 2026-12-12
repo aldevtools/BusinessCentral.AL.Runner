@@ -207,7 +207,7 @@ enum RowView {
 
 /// Whether record method `method` on Rec (`None`: a whole record or another record's filters written into it) writes its
 /// view, the filters, the filter group, the key, the marks or the company a `DeleteAll` reads its next row through.
-fn writes_view(method: Option<RecordOp>) -> bool {
+pub(super) fn writes_view(method: Option<RecordOp>) -> bool {
     matches!(
         method,
         None | Some(
@@ -1071,6 +1071,92 @@ impl Session {
                 && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
         });
         subscriber && callers_plain && rec_by_var && self.subscriber_chain_measured(live, rc, t == d)
+    }
+
+    /// Runs `act`, a method on `rec` that only mirrors a view write of its xRec ([`Self::xrec_view_write`]): it is no act of the
+    /// code on Rec for the calls running on it, so each keeps the `touched` flag it had.
+    pub(super) fn mirroring_xrec_view<T>(&mut self, rec: &Rec, act: impl FnOnce(&mut Self) -> T) -> T {
+        let handle = Rc::as_ptr(rec) as usize;
+        let calls: Vec<_> = (self.write_calls.borrow().iter())
+            .filter(|c| c.handle == handle)
+            .map(|c| (c.clone(), c.touched.get()))
+            .collect();
+        let r = act(self);
+        for (c, was) in calls {
+            c.touched.set(was);
+        }
+        r
+    }
+
+    /// Whether `x` is an xRec of a live `Rename`: one it handed out, or the xRec of a trigger of the table or its extensions
+    /// that runs on the Rename's record.
+    pub(super) fn xrec_of_live_rename(&self, x: &Rec) -> bool {
+        let calls: Vec<_> = (self.write_calls.borrow().iter())
+            .filter(|c| c.kind == CallKind::Rename)
+            .cloned()
+            .collect();
+        calls.iter().any(|c| {
+            let of_x = |h: &Rc<RefCell<RecordState>>| Rc::ptr_eq(h, x);
+            c.xrecs
+                .borrow()
+                .iter()
+                .any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x)))
+                || c.rec.upgrade().is_some_and(|rec| {
+                    let table = rec.borrow().table as usize;
+                    self.running_xrecs(table, &rec).iter().any(|(_, r)| of_x(r))
+                })
+        })
+    }
+
+    /// The xRec the own or an extension's trigger of a live `Rename` on `rc` runs with, when that trigger (the newest frame, `f`)
+    /// calls a procedure on Rec: the procedure shares it, so its write shows at every later site of the operation (corpus PR 2109
+    /// XRecOwnWritesTests.al `Rename_TR_Proc*`, `Rename_ER_Proc*`, `Rename_SBR_Proc*`, `Rename_EAR_Proc*`).
+    pub(super) fn rename_trigger_xrec(&self, rc: &Rec, f: &Frame) -> Option<Rec> {
+        // A Rename that opened no call (the caller's view is not measured): its trigger's xRec is the one xRec of the operation too.
+        if let Some((_, r, x)) = self.instance_rec_xrec(f)
+            && Rc::ptr_eq(&r, rc)
+            && self.xrec_operation.of_unmeasured_rename(&x)
+        {
+            return Some(x);
+        }
+        let call = self.live_write_call(rc)?;
+        if call.kind != CallKind::Rename {
+            return None;
+        }
+        let d = self.frames.len().checked_sub(1)?;
+        if self.trigger_of_call_at(&call, rc, d, Reader::ProcedureOrModify) == Some(d) {
+            let (_, r, x) = self.instance_rec_xrec(f)?;
+            return Rc::ptr_eq(&r, rc).then_some(x);
+        }
+        self.rename_subscriber_xrec(&call, rc, f, d)
+    }
+
+    /// The `xRec` a subscriber of the `Rename` event of `call` (the frame the call raised, `d`) got by var, next to Rec
+    /// (`OnBeforeRenameEvent`, `OnAfterRenameEvent`; corpus PR 2109 `Rename_SBR_Proc*`, `Rename_SAR_Proc*`).
+    fn rename_subscriber_xrec(&self, call: &WriteCall, rc: &Rec, f: &Frame, d: usize) -> Option<Rec> {
+        let table = rc.borrow().table as usize;
+        let routine = self.routine_at(d).1;
+        let by_var = |i: usize| routine.by_var.get(i) == Some(&true);
+        let events = ["onbeforerenameevent", "onafterrenameevent"];
+        let subscriptions = self
+            .engine
+            .events
+            .subscriptions_of(self.frames[d], self.call_stack[d].routine);
+        let subscriber = d == call.depth
+            && !routine.is_trigger
+            && matches!(subscriptions.as_slice(), [(p, e)] if *p == table && events.contains(e));
+        match (f.locals.first(), f.locals.get(1)) {
+            (Some(Value::Record(r)), Some(Value::Record(x)))
+                if subscriber
+                    && by_var(0)
+                    && by_var(1)
+                    && Rc::ptr_eq(r, rc)
+                    && (call.xrecs.borrow().iter()).any(|h| std::ptr::eq(h.x.as_ptr(), Rc::as_ptr(x))) =>
+            {
+                Some(x.clone())
+            }
+            _ => None,
+        }
     }
 
     /// The xRec of a procedure of the table (`object`) called on `rc` from frame `f` while a call runs on it: a copy of the

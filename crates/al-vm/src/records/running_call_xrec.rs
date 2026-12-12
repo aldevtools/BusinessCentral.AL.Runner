@@ -198,6 +198,20 @@ impl Session {
         {
             return ProcXrec::PlainWith(x.borrow().fields.clone());
         }
+        // The own or an extension's trigger of a served insert or delete calls a procedure on Rec: it shares the trigger's xRec
+        // (one xRec per operation, corpus PR 2109 `Insert_TI_Proc*`, `Insert_EI_Proc*`).
+        if own
+            && let Some((_, r, x)) = self.instance_rec_xrec(f)
+            && Rc::ptr_eq(&r, rc)
+            && self.rec_of_served_xrec(&x).is_some()
+        {
+            assumptions::assume(Assumption::XrecOnePerOperation);
+            return ProcXrec::Shared(x);
+        }
+        if let Some(x) = self.rename_trigger_xrec(rc, f) {
+            assumptions::assume(Assumption::XrecOnePerOperation);
+            return ProcXrec::Shared(x);
+        }
         // Called from a trigger of a measured Insert, Delete, Modify or Rename call on the record, or from the subscriber chain
         // of an Insert or Delete (`write_call_xrec.rs`).
         if let Some((call, place)) = self.write_call_proc_xrec(object, rc, f) {
@@ -1146,6 +1160,7 @@ impl Session {
 /// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.
 /// Under a nested Validate the two xRecs this runner keeps must agree on all of it at the call, and the shared one must keep
 /// it to the end of the call (`interp.rs`, `ProcXrec::SharedReadOnly`).
+#[derive(Clone)]
 pub(crate) struct XrecView {
     filters: Vec<al_builtins::filter::FieldFilter>,
     filter_group: i32,
@@ -1183,6 +1198,20 @@ impl XrecView {
                 self.ascending,
                 self.field_descending,
             ) == (0, 0, false, 0, false, true, 0)
+    }
+
+    /// [`Self::same`] apart from the filters and the sort (key and direction): what an xRec carries from one trigger to the next.
+    pub(crate) fn same_beside_sort(&self, o: &Self) -> bool {
+        (self.filter_group, self.marks, self.marked_only, self.adhoc)
+            == (o.filter_group, o.marks, o.marked_only, o.adhoc)
+    }
+
+    /// Puts this view's filters and sort into `r`.
+    pub(crate) fn put_sort_into(&self, r: &mut RecordState) {
+        r.filters = self.filters.clone();
+        r.key = self.key;
+        r.ascending = self.ascending;
+        r.field_descending = self.field_descending;
     }
 
     pub(crate) fn same(&self, o: &Self) -> bool {

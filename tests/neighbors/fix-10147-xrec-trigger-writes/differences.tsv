@@ -1,0 +1,25 @@
+# key	entry
+# Corpus PR 2109 (open): XRecOwnWritesTests.al, codeunit "LT XW Tests"; the test names are its cells (rules 1-7 in its header).
+# Main never ran these (its xRec refusal) or ran them with a wrong value (Rename_*_Proc); a head pass runs through xrec-one-per-operation.
+LT XW Tests::Delete_TD_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Delete_TD_C; rule 1)
+LT XW Tests::Delete_TD_Filter	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Delete_TD_Filter; rule 6)
+LT XW Tests::Delete_TD_Proc	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Delete_TD_Proc; rules 1 and 5: a table procedure shares the trigger xRec)
+LT XW Tests::InsertTmp_TI_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al InsertTmp_TI_C; rule 1)
+LT XW Tests::InsertTmp_TI_Filter	REFUSED Record.SetRange() on the xRec of a trigger of an Insert or D
+LT XW Tests::InsertTmp_TI_Reset	REFUSED Record.Reset() on the xRec of a trigger of an Insert or Dele
+LT XW Tests::Insert_EI_C	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_EI_C; rule 1)
+LT XW Tests::Insert_TI_Assign	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_Assign; rule 3)
+LT XW Tests::Insert_TI_Blob	REFUSED a stream write to a Blob field of xRec, whose buffer another
+LT XW Tests::Insert_TI_C	ASSUMED xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_C; rule 1)
+LT XW Tests::Insert_TI_CurKey	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_CurKey; rule 6)
+LT XW Tests::Insert_TI_Filter	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_Filter; rule 6)
+LT XW Tests::Insert_TI_Mark	REFUSED Record.Mark() on the xRec of a trigger of an Insert or Delet
+LT XW Tests::Insert_TI_Proc	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_Proc; rules 1 and 5: a table procedure shares the trigger xRec)
+LT XW Tests::Insert_TI_Reset	ASSUMED ran-after-refused-step,xrec-insert-delete-call,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Insert_TI_Reset; rule 6)
+LT XW Tests::Insert_TI_SetView	REFUSED Record.SetView() on the xRec of a trigger of an Insert or De
+LT XW Tests::Rename_ER_Proc	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Rename_ER_Proc; rules 1 and 5: a table procedure shares the trigger xRec)
+LT XW Tests::Rename_SBR_Proc	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Rename_SBR_Proc; rules 1 and 5: a table procedure shares the trigger xRec)
+LT XW Tests::Rename_TR_CurKey	REFUSED Record.SetCurrentKey() on the xRec of a Rename: its view is 
+LT XW Tests::Rename_TR_Filter	REFUSED Record.SetRange() on the xRec of a Rename: its view is Rec's
+LT XW Tests::Rename_TR_Proc	ASSUMED ran-after-refused-step,xrec-one-per-operation (corpus PR 2109, XRecOwnWritesTests.al Rename_TR_Proc; rules 1 and 5: a table procedure shares the trigger xRec)
+LT XW Tests::Rename_TR_Reset	REFUSED Record.Reset() on the xRec of a Rename: its view is Rec's un

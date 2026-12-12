@@ -134,12 +134,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
+/// a mark of [`every_method_refuses`] it refuses; on [`XREC_OF_INSERT_DELETE_CALL`] it runs and marks `xrec-one-per-operation`
+/// (corpus PR 2109 XRecOwnWritesTests.al `Insert_EBI_C` :9554: the write shows at every later site of the operation).
 /// Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if why == XREC_OF_INSERT_DELETE_CALL {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XrecOnePerOperation);
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
     }
     Ok(())
@@ -2495,6 +2498,7 @@ impl Session {
     pub(crate) fn record_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         // An xRec of a running call reads Rec's view at this moment (`write_call_xrec.rs`).
         self.pull_xrec_view(rec);
+        self.xrec_view_write(method, rec, args)?;
         for a in args.iter() {
             if let Value::Record(r) = a {
                 self.pull_xrec_view(r);

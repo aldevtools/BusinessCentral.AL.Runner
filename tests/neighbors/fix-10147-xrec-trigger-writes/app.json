@@ -1,0 +1,19 @@
+{
+  "id": "5d1b7e2a-8c4f-4a39-b6e1-2f7a9c3d5e81",
+  "name": "Neighbors xRec one per operation",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50458,
+      "to": 50464
+    },
+    {
+      "from": 69160,
+      "to": 69160
+    }
+  ]
+}

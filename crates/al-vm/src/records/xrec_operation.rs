@@ -38,6 +38,24 @@
 //! tables are not measured); a call on any other variable keeps main's blank xRec. A served call that changes the view of
 //! its xRec (a filter, a key) ends the slot: not measured, main's blank xRec after it.
 //!
+//! (3) One xRec per operation (corpus PR 2109, record/xrec-whole/XRecOwnWritesTests.al, `Insert_TI_*` :98 to `Delete_EAD_*`
+//! :11534; rules in its header). Served for a single `Insert(true)` or `Delete(true)` statement that `xrec-insert-delete-call`
+//! serves, and for a `Rename`, on normal and temporary records:
+//! - a write to xRec by the table's own `OnInsert`, `OnDelete` or `OnRename`, by an extension trigger or by a rename subscriber
+//!   (a field of any type, several fields, the key field, `xRec := Rec`, `Init`, `Clear`, `TransferFields`, `Copy`, a callee with
+//!   xRec by var) shows at every later xRec site of the operation and never at an earlier one; Rec and the stored row stay as
+//!   they were (rules 1 to 4). Insert and Delete: `insert_delete_xrec.rs` `LiveCall::trigger_left` hands the fields a trigger left
+//!   to the next trigger's xRec.
+//! - a table procedure that a trigger calls on Rec reads and writes that same xRec (rule 5; `running_call_xrec.rs`
+//!   `ProcXrec::Shared`, for a Rename `write_call_xrec.rs` `rename_trigger_xrec`, also for a Rename that opened no call).
+//! - on a stored record `SetRange`, `SetFilter`, `SetCurrentKey` and `Reset` on xRec also run on Rec, and the view carries to the
+//!   next trigger's xRec (rule 6; `insert_delete_xrec.rs` `xrec_view_write`).
+//!
+//! Refused (each is a test of `tests/neighbors/fix-10147-xrec-trigger-writes`): every other method that writes the view
+//! (`SetView`, `Mark`, `FilterGroup`, ...) on xRec of an Insert or Delete; every view write on the xRec of a temporary record, and
+//! on the xRec of a Rename; a stream write to a Blob or Media field of xRec (`xrec_blobs.rs`). The caller-filter shapes of Insert
+//! and Delete (the caller's record has a filter or a current key) keep main's refusal.
+//!
 //! Entry points: `refs.rs` `variant_record_into_ref` ([`Session::gettable_xrec_copy`]), `records/by_value_view.rs`
 //! `by_value_ref_runs` ([`ref_method_measured`]), `insert_delete_xrec.rs` `run_insert_delete_ext_trigger`
 //! ([`XrecOperation::note_delete_all_row_xrec`]), the Rename arm of `op_inner.rs` ([`Session::renamed`]),
@@ -110,9 +128,28 @@ pub(crate) struct XrecOperation {
     rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
+    /// The xRecs (addresses) of the triggers of a `Rename` that opened no call (`write_call_xrec` answered `None`: the caller's
+    /// view is not measured), while they run: a view method on one refuses (`Session::xrec_view_write`).
+    unmeasured_rename_xrecs: Vec<usize>,
 }
 
 impl XrecOperation {
+    /// Whether `x` is the xRec of a running `Rename` that opened no call.
+    pub(crate) fn of_unmeasured_rename(&self, x: &super::Rec) -> bool {
+        self.unmeasured_rename_xrecs
+            .contains(&(std::rc::Rc::as_ptr(x) as usize))
+    }
+
+    /// The triggers of a `Rename` that opened no call (`start`) run with `x`, or return.
+    pub(crate) fn unmeasured_rename_runs(&mut self, x: &super::Rec, start: bool) {
+        let at = std::rc::Rc::as_ptr(x) as usize;
+        if start {
+            self.unmeasured_rename_xrecs.push(at);
+        } else {
+            self.unmeasured_rename_xrecs.retain(|p| *p != at);
+        }
+    }
+
     /// A table extension trigger of a row of a `DeleteAll(true)` got a served xRec (`insert_delete_xrec.rs`): neither 1864
     /// nor 1876 measures a Variant that keeps it, so clause (1) keeps main's refusal for the rest of the session.
     pub(crate) fn note_delete_all_row_xrec(&mut self) {
@@ -138,6 +175,30 @@ impl Session {
         super::insert_delete_xrec::served_xrec_read();
         assume(Assumption::XrecOnePerOperation);
         Some(copy)
+    }
+
+    /// The events and triggers of a `Rename` of `rec` (table `t`), in BC's order, with `xrec`; `no_call`: the Rename opened no call,
+    /// so its xRec is the one xRec of the operation for a procedure the triggers call ([`XrecOperation::unmeasured_rename_runs`]).
+    pub(crate) fn run_rename_triggers(
+        &mut self,
+        t: &al_data::TableDef,
+        rec: &Rec,
+        xrec: &Rec,
+        no_call: bool,
+    ) -> Result<(), Signal> {
+        if no_call {
+            self.xrec_operation.unmeasured_rename_runs(xrec, true);
+        }
+        let ran = (|| {
+            self.table_event(t, "onbeforerenameevent", rec, Some(xrec), true, None)?;
+            self.run_ext_trigger(t, "OnBeforeRename", rec, Some(xrec))?;
+            if let Some(tr) = self.table_trigger(t, "OnRename") {
+                self.run_trigger(t.object as usize, tr, rec, Some(xrec))?;
+            }
+            self.run_ext_trigger(t, "OnRename", rec, Some(xrec))
+        })();
+        self.xrec_operation.unmeasured_rename_runs(xrec, false);
+        ran
     }
 
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
