@@ -128,6 +128,26 @@ codeunit 80644 "NB NRH Refused Tests"
         Error('not refused');
     end;
 
+    // The stored part of corpus PR 2182 (80626): Next, a write to the store, then the host's Close: what Close reads after
+    // a write is not measured, refused.
+    [Test]
+    procedure Ncl_Stored_NextWriteThenClose()
+    var
+        H: TestPage "NB NCL Card Stored";
+        Row: Record "NB NRH Row";
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        H.Lines.Next();
+        Row.Get('R1');
+        Row.Name := 'alpha2';
+        Row.Modify();
+        H.Close();
+        Error('not refused');
+    end;
+
     // Close after a served First: what Close reads after a call is not measured (corpus PR 2179 NoRowHostCalls.al:1961 measures it after Next and the filter only, `R:R2;`), refused.
     [Test]
     procedure Card_NoRow_ThenFirstThenClose()

@@ -1,8 +1,17 @@
 # key	entry
+NB NCL Scope Tests::A1_ServedOpen_PartFilter_LeftOpen	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:4206, :4222; the end of the test after the part's filter reads the shown row R2)
+NB NCL Scope Tests::A2_ServedOpen_LeftOpen	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:4245; the end of the test after no call reads nothing)
+NB NCL Tests::Card_NoRow_PreviousAtOpen_ReadsNothing	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:1897, :2535; corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2921)
+NB NCL Tests::Card_NoRow_ThenFilterClearedFirstThenOK_Reads	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:1781, :2703)
+NB NCL Tests::Card_NoRow_ThenFilterLastThenClose_ReadsNothing	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:4127)
+NB NCL Tests::Card_NoRow_ThenNextThenClose_Reads	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:2487)
+NB NCL Tests::Nrh_Card_NoRow_PreviousAtOpen_ReadsNothing	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-reads (corpus PR 2179, merged as df927f4, not pinned: NoRowHostCalls.al:2921; corpus PR 2182, green, not merged: NoRowHostClose.al:2535)
+NB NCL Tests::Stored_NoRow_ThenLastThenClose_Reads	ASSUMED no-row-host-unlinked-part-any-open,no-row-host-unlinked-part-calls,no-row-host-unlinked-part-close (corpus PR 2182, green, not merged: NoRowHostClose.al:3848)
 NB NRH Refused Tests::Card_NoRow_ThenFirstThenClose	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Card_NoRow_ThenNextThenOK	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Card_NoRow_ThenSetFilterThenClose	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Card_NoRow_WriteThenClose	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
+NB NRH Refused Tests::Ncl_Stored_NextWriteThenClose	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::NrxCard_FirstNextSetFilter	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Stored_NoRow_ThenNext	REFUSED a test call after an unlinked part read on a host that shows no row is not measured
 NB NRH Refused Tests::Stored_NoRow_WriteThenPartRead	REFUSED a test call after an unlinked part read on a host that shows no row is not measured

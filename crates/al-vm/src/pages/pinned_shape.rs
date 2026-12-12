@@ -96,9 +96,9 @@ pub struct PinnedEnd {
     pub part_moves: bool,
     pub no_writes: bool,
     pub next: NextEnd,
-    /// `Close` of the page is let through.
+    /// `Close` of the page is let through; with `part_steps`, after calls that are the start of one of its lists.
     pub close: bool,
-    /// `OK()` of the page is let through; then only one `Invoke` (of that action) is.
+    /// `OK()` of the page is let through, with `part_steps` as `close`; then only one `Invoke` (of that action) is.
     pub ok: bool,
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
@@ -286,11 +286,15 @@ impl Session {
             // also once the calls no longer tell what the parts show.
             Some(c) if part.is_none() && !end.part_steps.is_empty() && Self::call_only_reads(c) => true,
             Some(_) if part.is_none() && !end.part_steps.is_empty() && Self::host_call_measured(&root, &end) => true,
-            Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
+            Some(TestCall::Page(PageMethod::Close)) => {
+                end.close && part.is_none() && Self::ends_measured_steps(&root, &end)
+            }
             Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
                 end.reopen && part.is_none() && !root.borrow().open
             }
-            Some(TestCall::Page(PageMethod::OK)) if end.ok && part.is_none() => {
+            Some(TestCall::Page(PageMethod::OK))
+                if end.ok && part.is_none() && Self::ends_measured_steps(&root, &end) =>
+            {
                 root.borrow_mut().pinned_end = Some(PinnedEnd {
                     reopen: end.reopen,
                     ..PinnedEnd::after_ok(end.reason)
@@ -350,6 +354,22 @@ impl Session {
             al_builtins::assumptions::assume(a);
         }
         measured
+    }
+
+    /// Whether the test's Close or OK on `host`, the running call, ends calls `end.part_steps` measures: as one of its parts
+    /// sees them, the calls before it are the start of one of the lists. With no lists, any calls.
+    fn ends_measured_steps(host: &St, end: &PinnedEnd) -> bool {
+        if end.part_steps.is_empty() {
+            return true;
+        }
+        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        parts.iter().any(|p| {
+            Self::part_steps_past_reads(p).is_some_and(|steps| {
+                steps
+                    .split_last()
+                    .is_some_and(|(_, before)| end.part_steps.iter().any(|measured| measured.starts_with(before)))
+            })
+        })
     }
 
     /// Whether the test's call on `host` itself is let through by `end.part_steps`, as one of its parts sees it.

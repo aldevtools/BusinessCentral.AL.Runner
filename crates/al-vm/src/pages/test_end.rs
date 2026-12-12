@@ -3,7 +3,8 @@
 //! goes to the test's ConfirmHandler; a veto (the trigger answers false) leaves the test passing. OpenEdit and OpenView are
 //! measured for a page with OnQueryClosePage; a global TestPage is not closed (corpus:"LT Y47 QC Left Open"/Y47_T01_LeftOpen_Enabled_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T02_Read, corpus:"LT Y47 QC Left Open"/Y47_T03_LeftOpen_NotEnabled_ConfirmYes, corpus:"LT Y47 QC Left Open"/Y47_T04_Read, corpus:"LT Y47 QC Left Open"/Y47_T05_LeftOpen_NotEnabled_ConfirmNo, corpus:"LT Y47 QC Left Open"/Y47_T06_Read, corpus:"LT Y47 QC Left Open"/Y47_T07_LeftOpen_Edited_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T08_Read, corpus:"LT Y47 QC Left Open"/Y47_T09_LeftOpen_OpenView_NoHandler, corpus:"LT Y47 QC Left Open"/Y47_T10_Read, corpus:"LT Y47 QC Left Open"/Y47_T11_GlobalVariable_LeftOpen, corpus:"LT Y47 QC Left Open"/Y47_T12_GlobalVariable_NextTest, corpus:"LT Y47 QC Left Open"/TryReadGlobal, corpus:"LT Y47 QC Left Open"/TryCloseGlobal, corpus:"LT Y47 QC Left Open"/Y47_T13_ExplicitClose_NotEnabled_ConfirmYes;
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
-//! (corpus:"LT Y86 Close Order").
+//! (corpus:"LT Y86 Close Order"). A host of an unlinked part served at its open on no row does not close; its part reads the
+//! row it stands on as `open/unlinked_part.rs` says (`unlinked_parts_read_at_test_end`).
 
 use super::*;
 
@@ -22,6 +23,15 @@ impl Session {
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
             return outcome;
+        }
+        // A host of an unlinked part served at its open on no row reads that part's row as the test ends
+        // (`open/unlinked_part.rs`); it does not close.
+        for v in frame.locals.iter().take(routine.locals.len()) {
+            if let Value::TestPage(st) = v
+                && st_of(st).borrow().open
+            {
+                self.unlinked_parts_read_at_test_end(st_of(st))?;
+            }
         }
         let mut pages: Vec<St> = Vec::new();
         for v in frame.locals.iter().take(routine.locals.len()) {
