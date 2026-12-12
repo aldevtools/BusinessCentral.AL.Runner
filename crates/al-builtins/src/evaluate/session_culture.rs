@@ -60,19 +60,26 @@ pub(super) fn read(
     if !measured(builtin, culture) {
         return Some(culture::refuse(builtin, culture));
     }
-    // No probe measured a non-zero format number for a Date, a Time or a DateTime in the culture (review round 2).
-    if number != 0 && matches!(builtin, B::EvaluateDate | B::EvaluateTime | B::EvaluateDateTime) {
+    // No probe measured a non-zero format number for a Decimal, a Date, a Time or a DateTime in the culture (review
+    // round 2); the check comes before the Decimal's culture-free digits path.
+    if number != 0
+        && matches!(
+            builtin,
+            B::EvaluateDecimal | B::EvaluateDate | B::EvaluateTime | B::EvaluateDateTime
+        )
+    {
         return Some(culture::refuse(builtin, culture));
     }
     Some(match builtin {
         B::EvaluateDecimal => {
             // A number of ASCII digits with an optional sign is culture-free and reads as everywhere; the cell is not
-            // yet in a probe, so it carries the de-DE entry and is flagged (review point 7).
+            // yet in a probe, so it carries the de-DE entry and is flagged (review point 7). The measured number is 0,
+            // so the en-US reader takes it with that one.
             if culture_free_number(text) {
                 crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal);
-                decimal(text, number)
+                decimal(text, 0)
             } else {
-                de_decimal(culture, text, number)
+                de_decimal(culture, text)
             }
         }
         B::EvaluateDate => de_date(culture, text),
@@ -83,16 +90,13 @@ pub(super) fn read(
 }
 
 /// The measured de-DE Decimal texts (format 0): `-0,5`, `0,5`, `12,5`, `125`, `1.234,5` (the point is the group
-/// separator and is dropped), `1,5e3`, `+0,5`, `0.5` (5) and `-0.5` (-5). `1,5.5` is the measured error: the pinned
-/// German Decimal text is raised by the caller's rejected path. Every other form refuses.
-fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> {
-    crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal);
-    if number != 0 {
-        return Err(culture::refusal(CultureBuiltin::EvaluateDecimal, culture));
-    }
-    // An invalid text answers false with the corpus-pinned German Decimal text as the last error (with the result
-    // used) or raises it (as a statement); corpus:"LT P175 Eval Dec De"/P175_De_StatementErrorText.
-    let invalid = || {
+/// separator and is dropped), `1,5e3`, `+0,5`, `0.5` (5) and `-0.5` (-5). `1,5.5` is the measured error: with the result
+/// used it is false and leaves the pinned German Decimal text as the last error, and as a statement it raises that
+/// text (measured 2026-12-08; corpus:"LT P175 Eval Dec De"/P175_De_StatementErrorText). Every other form refuses.
+fn de_decimal(culture: &str, text: &str) -> Result<Parsed, Signal> {
+    // The corpus-pinned German Decimal error text (corpus:"LT P175 Eval Dec De"/P175_De_StatementErrorText).
+    let rejected = || {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal);
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateErrorTexts);
         Ok(Parsed::RejectedLastError(
             format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ Decimal ausgewertet werden."),
@@ -100,10 +104,14 @@ fn de_decimal(culture: &str, text: &str, number: i64) -> Result<Parsed, Signal> 
         ))
     };
     match de_decimal_value(text) {
-        Some(Ok(d)) => Ok(Parsed::Value(Value::Decimal(d))),
-        // `1,5.5`: the measured error, raised with the corpus-pinned German Decimal text by the caller.
-        Some(Err(())) => Ok(Parsed::Rejected),
-        None => invalid(),
+        Some(Ok(d)) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal);
+            Ok(Parsed::Value(Value::Decimal(d)))
+        }
+        // `1,5.5`: the measured error.
+        Some(Err(())) => rejected(),
+        // A text outside the measured number shapes refuses; no probe measured a Decimal error text for it.
+        None => Err(culture::refusal(CultureBuiltin::EvaluateDecimal, culture)),
     }
 }
 

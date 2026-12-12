@@ -44,20 +44,33 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
     // The point is the group separator: `0.5` is 5 and `-0.5` is -5.
     assert_eq!(dec(&mut ctx, "0.5"), Some(Decimal::new(5, 0)));
     assert_eq!(dec(&mut ctx, "-0.5"), Some(Decimal::new(-5, 0)));
-    // The measured error: with the result used it is false; as a statement the pinned German Decimal text is raised.
+    // The measured error `1,5.5` (2026-12-08): with the result used it is false and leaves the pinned German
+    // Decimal text as the last error; as a statement it raises the same text.
     assert_eq!(dec(&mut ctx, "1,5.5"), None);
-    // An invalid text answers false with the pinned German Decimal text as the last error.
+    assert_eq!(
+        crate::native::Ctx::last_error(&ctx).message,
+        "Der Wert \u{201e}1,5.5\u{201c} kann nicht in Typ Decimal ausgewertet werden."
+    );
+    ctx.result_ignored = true;
+    let mut a = [Value::Decimal(Decimal::ZERO), Value::Text("1,5.5".into())];
+    let raised = evaluate_with_max(&mut ctx, &mut a, false, None, false, Place::Variable);
+    ctx.result_ignored = false;
+    match raised {
+        Err(Signal::Error(e)) => assert_eq!(
+            e.message,
+            "Der Wert \u{201e}1,5.5\u{201c} kann nicht in Typ Decimal ausgewertet werden."
+        ),
+        _ => panic!("1,5.5 as a statement did not raise the German Decimal text"),
+    }
+    // A text outside the measured number shapes refuses, the empty text and `$5` included: no probe measured a
+    // Decimal error text for it.
     for text in ["12.5pt", "$5", "", " 12,5", "1;5", "1 5"] {
         assert!(
             matches!(
                 de_read(&mut ctx, Value::Decimal(Decimal::ZERO), text),
-                Ok((Value::Boolean(false), _))
+                Err(Signal::Unsupported(_))
             ),
             "text {text}"
-        );
-        assert_eq!(
-            crate::native::Ctx::last_error(&ctx).message,
-            format!("Der Wert \u{201e}{text}\u{201c} kann nicht in Typ Decimal ausgewertet werden.")
         );
     }
     // The culture-free targets are served through the en-US paths (measured 2026-12-09): a Char, an Integer,
@@ -86,6 +99,17 @@ fn a_de_de_session_reads_the_measured_decimal_forms() {
         Ok((Value::Boolean(true), Value::Decimal(d))) if d == Decimal::new(125, 0)
     ));
     assert!(crate::assumptions::take_hits().contains(&crate::assumptions::Assumption::SessionCultureDeEvaluateDecimal));
+    // A Decimal format number other than 0 is not measured, also not for a culture-free digits text: the format
+    // check comes before the digits path (review point 1).
+    for text in ["125", "12,5"] {
+        assert!(
+            matches!(
+                de_read_number(&mut ctx, Value::Decimal(Decimal::ZERO), text, 9),
+                Err(Signal::Unsupported(_))
+            ),
+            "text {text}"
+        );
+    }
 }
 
 /// de-DE Date, Time and DateTime forms of 2026-12-08; every other form refuses.

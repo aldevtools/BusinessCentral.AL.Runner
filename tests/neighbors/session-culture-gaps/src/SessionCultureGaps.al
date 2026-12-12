@@ -238,3 +238,167 @@ codeunit 50740 "NSCG Evaluate Duration"
             Error('Evaluate returned false');
     end;
 }
+
+// Evaluate into a Decimal with format number 0, a digits amount: the measured cell is served.
+codeunit 50743 "NSCG Eval Decimal Fmt0"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Format0_Digits()
+    var
+        D: Decimal;
+    begin
+        D := 0;
+        if not Evaluate(D, '125') then
+            Error('Evaluate returned false');
+        if D <> 125 then
+            Error('got %1, want 125', D);
+    end;
+}
+
+// Evaluate into a Decimal with format number 0, a comma amount: the measured cell is served, the comma is the
+// decimal separator.
+codeunit 50744 "NSCG Eval Decimal Comma"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Format0_Comma()
+    var
+        D: Decimal;
+    begin
+        D := 0;
+        if not Evaluate(D, '12,5') then
+            Error('Evaluate returned false');
+        if D <> 12.5 then
+            Error('got %1, want 12.5', D);
+    end;
+}
+
+// Evaluate into a Decimal with format number 9, a digits amount: no probe measured that cell, so the head refuses
+// it (the format check comes before the culture-free digits path).
+codeunit 50745 "NSCG Eval Decimal Fmt9"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Digits()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '125', 9);
+    end;
+}
+
+// Evaluate into a Decimal with format number 9, a comma amount: no probe measured that cell, so the head refuses it.
+codeunit 50746 "NSCG Eval Decimal Comma9"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Format9_Comma()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '12,5', 9);
+    end;
+}
+
+// The measured malformed input `1,5.5`: with the result used it is false and leaves the pinned German Decimal text
+// as the last error, and as a statement it raises the same text; the variable stays as it was in both forms.
+codeunit 50747 "NSCG Eval Decimal Malformed"
+{
+    Subtype = Test;
+
+    [TryFunction]
+    local procedure TryEval(var D: Decimal; Txt: Text)
+    begin
+        Evaluate(D, Txt);
+    end;
+
+    [Test]
+    procedure Evaluate_Decimal_Malformed()
+    var
+        D: Decimal;
+        Ok: Boolean;
+    begin
+        D := 77;
+        Ok := Evaluate(D, '1,5.5');
+        if Ok then
+            Error('Evaluate returned true');
+        if D <> 77 then
+            Error('the used form changed the variable to %1', D);
+        if GetLastErrorText() <> 'Der Wert „1,5.5“ kann nicht in Typ Decimal ausgewertet werden.' then
+            Error('the used form left the last error [%1]', GetLastErrorText());
+        D := 77;
+        if TryEval(D, '1,5.5') then
+            Error('the statement form returned true');
+        if D <> 77 then
+            Error('the statement form changed the variable to %1', D);
+        if GetLastErrorText() <> 'Der Wert „1,5.5“ kann nicht in Typ Decimal ausgewertet werden.' then
+            Error('the statement form raised [%1]', GetLastErrorText());
+    end;
+}
+
+// Evaluate into a Decimal of the empty text: no probe measured it, so the head refuses the used form.
+codeunit 50748 "NSCG Eval Decimal Empty"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Empty_Used()
+    var
+        D: Decimal;
+        Ok: Boolean;
+    begin
+        Ok := Evaluate(D, '');
+        if Ok then
+            Error('Evaluate returned true');
+    end;
+}
+
+// Evaluate into a Decimal of the empty text as a statement: no probe measured it, so the head refuses it too.
+codeunit 50749 "NSCG Eval Decimal Empty Stmt"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Empty_Statement()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '');
+    end;
+}
+
+// Evaluate into a Decimal of `$5`: no probe measured it, so the head refuses the used form.
+codeunit 50750 "NSCG Eval Decimal Dollar"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Dollar_Used()
+    var
+        D: Decimal;
+        Ok: Boolean;
+    begin
+        Ok := Evaluate(D, '$5');
+        if Ok then
+            Error('Evaluate returned true');
+    end;
+}
+
+// Evaluate into a Decimal of `$5` as a statement: no probe measured it, so the head refuses it too.
+codeunit 50751 "NSCG Eval Decimal Dollar Stmt"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Decimal_Dollar_Statement()
+    var
+        D: Decimal;
+    begin
+        Evaluate(D, '$5');
+    end;
+}

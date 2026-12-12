@@ -1,6 +1,6 @@
 # key	entry
-# No active entry: this app adds no runtime change, so the head and the main binary answer every test alike and any
-# entry would be stale. Under `--culture de-DE` the head reports:
+# No active entry: the main binary of the comparison does not take `--culture`, so `tools/neighbor-diff.sh` cannot
+# produce a main side for this app. Under `--culture de-DE` the head reports:
 #
 # refused, not run, with the typed refusal:
 #   NSCG SetValue Decimal::TestPage_SetValue_Decimal	a test page value in session culture de-DE
@@ -13,9 +13,16 @@
 #   NSCG Integer Format 3::Format_Integer_Standard_3	Format of an Integer with standard format 3 in session culture de-DE
 #   NSCG Integer Format 4::Format_Integer_Standard_4	Format of an Integer with standard format 4 in session culture de-DE
 #   NSCG Evaluate Duration::Evaluate_Duration	Evaluate into Duration (0 ms) in session culture de-DE
+#   NSCG Eval Decimal Fmt9::Evaluate_Decimal_Format9_Digits	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Comma9::Evaluate_Decimal_Format9_Comma	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Empty::Evaluate_Decimal_Empty_Used	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Empty Stmt::Evaluate_Decimal_Empty_Statement	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Dollar::Evaluate_Decimal_Dollar_Used	Evaluate into a Decimal in session culture de-DE
+#   NSCG Eval Decimal Dollar Stmt::Evaluate_Decimal_Dollar_Statement	Evaluate into a Decimal in session culture de-DE
 # served, passing:
 #   NSCG Served::SetFilter_GetFilter_Decimal	GetFilter `>1,5`
 #   NSCG Served::SetFilter_GetFilter_Date	GetFilter `01.04.24`
 #   NSCG Served::SetFilter_GetFilter_Code	GetFilter `ABC|DEF`
-# The main binary of the comparison does not take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side
-# for it.
+#   NSCG Eval Decimal Fmt0::Evaluate_Decimal_Format0_Digits	Evaluate `125` into a Decimal with format 0
+#   NSCG Eval Decimal Comma::Evaluate_Decimal_Format0_Comma	Evaluate `12,5` into a Decimal with format 0
+#   NSCG Eval Decimal Malformed::Evaluate_Decimal_Malformed	used false with the German last error, statement raises it
