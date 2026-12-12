@@ -980,7 +980,11 @@ enum PairValue {
 fn guid_pair(values: &[Value], written: Option<Written>) -> GuidPair {
     let [a, b] = values else { return GuidPair::No };
     if written == Some(Written::Label) {
-        return if label_pair(a, b) { GuidPair::Accepted } else { GuidPair::No };
+        return if label_pair(a, b) {
+            GuidPair::Accepted
+        } else {
+            GuidPair::No
+        };
     }
     match (pair_guid_value(a), pair_guid_value(b)) {
         (Some(PairValue::Xy), Some(PairValue::Xy | PairValue::Plain))
