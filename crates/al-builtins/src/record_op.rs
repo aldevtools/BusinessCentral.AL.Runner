@@ -299,8 +299,8 @@ pub struct MethodTrail {
     pub calls: u32,
     /// How many of them were not `Consistent`.
     others: u32,
-    /// The first two of those, in order.
-    first: [Option<RecordOp>; 2],
+    /// The first four of those, in order.
+    first: [Option<RecordOp>; 4],
 }
 
 impl MethodTrail {
@@ -316,7 +316,7 @@ impl MethodTrail {
         self.others = self.others.saturating_add(1);
     }
 
-    /// Whether the methods other than `Consistent` the variable ran are exactly `ops`, in that order (at most two).
+    /// Whether the methods other than `Consistent` the variable ran are exactly `ops`, in that order (at most four).
     pub fn others_are(&self, ops: &[RecordOp]) -> bool {
         ops.len() <= self.first.len()
             && self.others as usize == ops.len()
