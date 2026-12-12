@@ -1,0 +1,8 @@
+# key	entry
+LLM Neighbor Tests::ProbeHost_SaveWorks	ASSUMED lookup-typed-row-saved-before-value (corpus PR 1467)
+LLM Neighbor Tests::ProbeHost_SaveDenied	ASSUMED lookup-typed-row-saved-before-value (corpus PR 1467)
+LLM Neighbor Tests::ProbeHost_SaveFails	ASSUMED lookup-typed-row-saved-before-value (corpus PR 1467)
+LLM Neighbor Tests::ProbeHost_LookupTwice	ASSUMED lookup-typed-row-saved-before-value (corpus PR 1467)
+LLM Refused Ext Tests::SaveFails	REFUSED a TestField.Lookup whose save of the typed host row fails in the OnModify of a table with an extension or a subscriber
+LLM Refused Sub Tests::SaveFails	REFUSED a TestField.Lookup whose save of the typed host row fails in the OnModify of a table with an extension or a subscriber
+LLM Refused Raise Tests::SaveFails	REFUSED a TestField.Lookup whose save of the typed host row raises an error outside the table's OnModify
