@@ -1,0 +1,1 @@
+Only whether the install code runs once or per codeunit changes, never a test result: the neighbors (caught error kept, refused routine after it) are tests in crates/al-testrun/tests/suite/install_once.rs, and baseline-diff is 0 on BC 27, 28 and 29.
