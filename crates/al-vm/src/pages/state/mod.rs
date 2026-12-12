@@ -798,6 +798,10 @@ pub struct PageState {
     pub stay_answered: bool,
     /// A Next of the test client on this page answered No since it opened (`first_last_stays.rs` `stay_answer_or_move`).
     pub next_answered_no: bool,
+    /// The test's calls on this page that `host_moves_quiet_parts.rs` and `first_last_stays.rs` (the
+    /// First between two served host moves) served as their cells measure them since it opened: a later call of a cell is
+    /// served only after each one before it was.
+    pub cells_calls_served: u8,
     /// The calls the test client made on the page and on its direct parts since it opened, in the order it made them, the
     /// running one last (`pinned_shape.rs`, `Session::part_steps`).
     pub tree_calls: Vec<crate::pages::pinned_shape::TreeCall>,
@@ -1260,6 +1264,11 @@ impl PageState {
         self.opened_by_test && self.mode == PageMode::View && !self.modal && self.host.is_none()
     }
 
+    /// The same for the test's own `TestPage.OpenNew`.
+    pub(crate) fn test_open_new(&self) -> bool {
+        self.opened_by_test && self.mode == PageMode::New && !self.modal && self.host.is_none()
+    }
+
     /// The page is a Page variable's `Run` after `SetTableView` and `SetRecord`, caught by `TestPage.Trap`, not modal: the
     /// trapped route of the probes whose cards open so (`no_row_part_served.rs`, `part_kept_view.rs`).
     pub(crate) fn trapped_run_after_view_and_record(&self) -> bool {
@@ -1437,6 +1446,7 @@ impl PageState {
         self.first_last_stay = false;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
