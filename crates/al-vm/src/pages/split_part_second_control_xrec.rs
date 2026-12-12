@@ -73,6 +73,7 @@ impl Session {
             unlinked: false,
             sibling_parts: false,
             user_filter: false,
+            temporary: false,
         };
         let rec = self.page_rec(st);
         let (root, part) = Self::tree_root(st);

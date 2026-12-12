@@ -39,6 +39,7 @@ const PART_PAGES: PinnedPart = PinnedPart {
     unlinked: false,
     sibling_parts: false,
     user_filter: false,
+    temporary: false,
 };
 
 impl Session {

@@ -252,7 +252,8 @@ impl Session {
         };
         // A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
         // (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist
-        // `part_description=[]`). So does the part of such a host opened for edit over an empty table, which shows no row
+        // `part_description=[]`, a part linked by SubPageLink over a stored table), but for the unlinked temporary part that
+        // filled itself in its own OnOpenPage (`self_filled_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
         // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
@@ -290,7 +291,11 @@ impl Session {
                 })
         };
         let edit_host_no_row = host_shows_no_row_as(false);
-        let host_shows_no_row = host_shows_no_row_as(true) || edit_host_no_row;
+        let view_host_no_row = host_shows_no_row_as(true);
+        drop(engine);
+        // An unlinked ListPart that filled its temporary source in its own OnOpenPage reads its rows on such a Card host
+        // (`self_filled_part.rs`, corpus PR 2072 OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow).
+        let host_shows_no_row = (view_host_no_row && !self.self_filled_part_reads(st)?) || edit_host_no_row;
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =

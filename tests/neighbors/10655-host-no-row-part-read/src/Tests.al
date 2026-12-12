@@ -1,0 +1,450 @@
+codeunit 79670 "NB OFR Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB OFR Log";
+        LogTrig: Codeunit "NB OFR Log Trig";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Start(NewMode: Option)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    // Current: the part's row the test reads; Reads: whether the log shows the part's rows read through R3.
+    local procedure Expect(Current: Text; Want: Text; Reads: Boolean)
+    var
+        Dump: Text;
+    begin
+        Dump := Log.Dump();
+        if Current <> Want then
+            Error('current [%1], want [%2]; log [%3]', Current, Want, Dump);
+        if Reads <> (StrPos(Dump, 'R:R3;') > 0) then
+            Error('reads %1; log [%2]', Reads, Dump);
+    end;
+
+    // The cell (OpenFirstRowWhich.al:989): the test opens the host for view and closes it, then opens it for view again,
+    // and the part reads its rows and shows R1. Served.
+    [Test]
+    procedure Cell_OpenView_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The host's first open reads as the cell's second (corpus PR 2179, NoRowHostCalls.al:1887 CardNoRow_SingleOpenView).
+    // Served.
+    [Test]
+    procedure Cell_FirstOpen_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // A third open reads as the second (PR 2179, :1919 CardNoRow_ThirdOpen). Served.
+    [Test]
+    procedure Cell_ThirdOpen_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The cell without its Log.Clear() between the Close and the second open: each open reads, and the log holds both
+    // (PR 2179, :1902 CardNoRow_OpenCloseOpen_NoClear). Served.
+    [Test]
+    procedure Cell_NoClearBetween_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Dump: Text;
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        // Two full reads (the first find's Which is al-runner issue 10481's, not this PR's).
+        Dump := Log.Dump();
+        if StrPos(CopyStr(Dump, StrPos(Dump, 'R:R3;N:1=0;R:R1;N:-1=0;') + 1), 'R:R3;N:1=0;R:R1;N:-1=0;') = 0 then
+            Error('log [%1]', Dump);
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The first open in another mode (OneRow), the cell's FirstRow set between the Close and the second open: the first
+    // open keeps main (this log in OneRow is not measured), the second reads. Served.
+    [Test]
+    procedure Cell_ModeChangedBetween_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The first open reads the part before the Close: both opens read (PR 2179, :1940 CardNoRow_EarlierOpenReadsPart).
+    // Served.
+    [Test]
+    procedure Cell_EarlierOpenRead_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('first open [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // The first open is an OpenEdit switched to view by the View action: the OpenView after it reads (PR 2179, :1990
+    // CardNoRow_EarlierOpenEditThenView). Served.
+    [Test]
+    procedure Cell_EarlierOpenEditViewed_Reads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenEdit();
+        H.View().Invoke();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    [Test]
+    procedure Cell_OpenEdit()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenEdit();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // Neighbors: each keeps main's no row, but the Document and ListPlus hosts, which read as the Card one (PR 2179,
+    // NoRowHostCalls.al:2015, :2143).
+
+    [Test]
+    procedure Cell_ModeOneRow_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure Cell_ModeReverse_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::Reverse);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure Cell_ModeNoFind_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::NoFind);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure Cell_ModeSecondRow_NoRow()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Start(Mode::SecondRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure Document_Reads()
+    var
+        H: TestPage "NB OFR Doc No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    [Test]
+    procedure ListPlus_Reads()
+    var
+        H: TestPage "NB OFR ListPlus No Row";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    // Hosts whose only trigger is an empty OnOpenPage read as the others (PR 2179, :2271; PR 2151,
+    // NoRowHostNeighborsMore.al:1729, :1747). Served.
+    [Test]
+    procedure CardOpenEmpty_Reads()
+    var
+        H: TestPage "NB OFR Card Open Empty";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    [Test]
+    procedure DocumentOpenEmpty_Reads()
+    var
+        H: TestPage "NB OFR Doc Open Empty";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    [Test]
+    procedure ListPlusOpenEmpty_Reads()
+    var
+        H: TestPage "NB OFR ListPlus Open Empty";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        H.Close();
+    end;
+
+    [Test]
+    procedure LinkedPart_NoRow()
+    var
+        H: TestPage "NB OFR Host Linked";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure HostOnOpenPage_NoRow()
+    var
+        H: TestPage "NB OFR Host OnOpen";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure ReadOnlyPartControl_NoRow()
+    var
+        H: TestPage "NB OFR Host RO Part";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure FindReturnsFalse_NoRow()
+    var
+        H: TestPage "NB OFR Host FindFalse";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure NextStops_NoRow()
+    var
+        H: TestPage "NB OFR Host NextZero";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure AfterGetRecordWrites_NoRow()
+    var
+        H: TestPage "NB OFR Host AgrWrites";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    [Test]
+    procedure TableWithOnInsert_NoRow()
+    var
+        H: TestPage "NB OFR Host Trig";
+    begin
+        LogTrig.Clear();
+        LogTrig.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        LogTrig.Clear();
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]; log [%2]', H.Lines.NoCtl.Value(), LogTrig.Dump());
+        H.Close();
+    end;
+
+    // The log codeunit without SingleInstance: each trigger of the part runs its own instance (Fill's, Find's).
+    [Test]
+    procedure LogNotSingleInstance_NoRow()
+    var
+        H: TestPage "NB OFR Host NoSI";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The log codeunit whose Fill declares its Row parameter temporary: the cell's bodies under another signature.
+    [Test]
+    procedure LogFillParamTemporary_NoRow()
+    var
+        H: TestPage "NB OFR Host TempParam";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        if H.Lines.NoCtl.Value() <> '' then
+            Error('current [%1]', H.Lines.NoCtl.Value());
+        H.Close();
+    end;
+
+    // The cell's part with one more procedure that no trigger calls (the pages' globals and procedures are pinned too).
+    [Test]
+    procedure PartWithExtraProcedure_NoRow()
+    var
+        H: TestPage "NB OFR Host Extra";
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Expect(H.Lines.NoCtl.Value(), '', false);
+        H.Close();
+    end;
+
+    // The cell, then calls that only read the host and the part, a write to the store and a part read after it, and the
+    // host's OK: they run as on main and the part keeps R1 (Claude sanity check of PR 10669, HIGH 1). Served.
+    [Test]
+    procedure Cell_ThenReadOnly_Keeps()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Row: Record "NB OFR Row";
+        Calls: Text;
+    begin
+        Start(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Calls := Format(H.Editable()) + Format(H.HostNo.Visible()) + H.HostNo.Value() + H.Filter.GetFilter("No.")
+            + Format(H.Lines.NoCtl.Visible()) + H.Lines.Filter.GetFilter("No.");
+        Row."No." := 'W1';
+        Row.Insert();
+        Expect(H.Lines.NoCtl.Value(), 'R1', true);
+        if Calls <> 'NoYesYes' then
+            Error('calls [%1]', Calls);
+        H.OK().Invoke();
+    end;
+}

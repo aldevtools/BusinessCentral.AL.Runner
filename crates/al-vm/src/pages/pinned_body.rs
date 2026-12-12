@@ -713,6 +713,7 @@ fn type_text(program: &ir::Program, ty: &RtType) -> Option<String> {
         RtType::Date => "Date".into(),
         RtType::Time => "Time".into(),
         RtType::DateTime => "DateTime".into(),
+        RtType::Guid => "Guid".into(),
         RtType::Option(members) => format!("Option {}", members.join(",")),
         RtType::Dictionary(k, v) => format!("Dictionary of [{}, {}]", type_text(program, k)?, type_text(program, v)?),
         RtType::Record(t, false) => format!("Record \"{}\"", program.objects.get(*t as usize)?.name),
