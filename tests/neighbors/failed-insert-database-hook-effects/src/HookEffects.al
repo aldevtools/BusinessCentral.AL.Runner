@@ -3,7 +3,6 @@
 // BC versions: 27, 28, 29
 // Facts: A duplicate Insert and a following Modify can observe callback reads or changes to the RecordRef filter.
 // Initialize clears both fixture tables and resets the observer.
-// local object: the key order and scoped database observers define the measured behavior.
 
 // local object: the Integer primary key and quantities distinguish the copied source from its target.
 table 59490 "REC Hook Effect Row"
@@ -28,9 +27,26 @@ table 59491 "REC Hook Effect Other Row"
     {
         field(1; Id; Integer) { }
         field(2; Qty; Integer) { }
+        field(3; "Total Qty"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("REC Hook Effect Other Row".Qty);
+        }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
+}
+
+// local object: a query reads the fixture quantity without using a Record method.
+query 59494 "REC Hook Effect Read"
+{
+    elements
+    {
+        dataitem(Other; "REC Hook Effect Other Row")
+        {
+            column(Quantity; Qty) { }
+        }
+    }
 }
 
 // local object: the observer selects and records one callback effect for this test codeunit.
@@ -85,6 +101,7 @@ codeunit 59492 "REC Hook Effect Observer"
     var
         Row: Record "REC Hook Effect Row";
         Other: Record "REC Hook Effect Other Row";
+        Quantities: Query "REC Hook Effect Read";
         OtherRef: RecordRef;
         KeyField: FieldRef;
         RowId: Integer;
@@ -140,6 +157,46 @@ codeunit 59492 "REC Hook Effect Observer"
                     RecRef.MarkedOnly(true);
                     if RecRef.MarkedOnly() then
                         Observed := 1;
+                end;
+            9:
+                begin
+                    Other.Id := 1;
+                    OtherRef.Open(Database::"REC Hook Effect Other Row");
+                    OtherRef.Get(Other.RecordId);
+                    Observed := OtherRef.Field(2).Value;
+                    OtherRef.Close();
+                end;
+            10, 11:
+                begin
+                    OtherRef.Open(Database::"REC Hook Effect Other Row");
+                    if Mode = 10 then begin
+                        KeyField := OtherRef.Field(2);
+                        KeyField.CalcSum();
+                    end else begin
+                        KeyField := OtherRef.Field(3);
+                        KeyField.CalcField();
+                    end;
+                    Observed := KeyField.Value;
+                    OtherRef.Close();
+                end;
+            12:
+                begin
+                    if Other.CountApprox() >= 0 then
+                        Observed := 1;
+                end;
+            13:
+                begin
+                    Quantities.Open();
+                    if Quantities.Read() then
+                        Observed := Quantities.Quantity;
+                    Quantities.Close();
+                end;
+            14:
+                begin
+                    Other.SetLoadFields(Other.Id);
+                    Other.Get(1);
+                    Other.LoadFields(Other.Qty);
+                    Observed := Other.Qty;
                 end;
         end;
     end;
@@ -309,6 +366,102 @@ codeunit 59493 "REC Hook Effect Tests"
     begin
         Initialize();
         CheckCallback(true, 8, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackGetsByRecordId_Saves()
+    // CLAIM: The target saves when RecordRef.Get reads the quantity by RecordId in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 9, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackFieldRefCalcSum_Saves()
+    // CLAIM: The target saves when FieldRef.CalcSum totals the quantity in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 10, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackFieldRefCalcField_Saves()
+    // CLAIM: The target saves when FieldRef.CalcField calculates the total in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 11, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackCountApprox_Saves()
+    // CLAIM: The target saves when CountApprox returns a nonnegative estimate in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 12, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackReadsQuery_Saves()
+    // CLAIM: The target saves when a query reads the quantity in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 13, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateInsertCallbackLoadsFields_Saves()
+    // CLAIM: The target saves when LoadFields fetches the quantity after a partial Get in the Insert callback.
+    begin
+        Initialize();
+        CheckCallback(false, 14, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackGetsByRecordId_Saves()
+    // CLAIM: The target saves when RecordRef.Get reads the quantity by RecordId in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 9, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackFieldRefCalcSum_Saves()
+    // CLAIM: The target saves when FieldRef.CalcSum totals the quantity in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 10, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackFieldRefCalcField_Saves()
+    // CLAIM: The target saves when FieldRef.CalcField calculates the total in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 11, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackCountApprox_Saves()
+    // CLAIM: The target saves when CountApprox returns a nonnegative estimate in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 12, 1);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackReadsQuery_Saves()
+    // CLAIM: The target saves when a query reads the quantity in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 13, 123);
+    end;
+
+    [Test]
+    procedure Record_Modify_DuplicateModifyCallbackLoadsFields_Saves()
+    // CLAIM: The target saves when LoadFields fetches the quantity after a partial Get in the Modify callback.
+    begin
+        Initialize();
+        CheckCallback(true, 14, 123);
     end;
 
     local procedure Initialize()
