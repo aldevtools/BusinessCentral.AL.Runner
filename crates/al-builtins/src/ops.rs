@@ -19,6 +19,8 @@ mod decimal_overflow;
 pub use decimal_overflow::{
     FieldWrite, VarStore, field_write_range, held_at_limit, literal_at_limit, past_field_range,
 };
+mod div_mod_typed;
+pub use div_mod_typed::div_mod_typed;
 mod quotient;
 use quotient::whole_quotient;
 

@@ -287,6 +287,15 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The AL0175 diagnostics of a binary expression's operand types: those of the implicit-conversion matrix, else
+    /// `Char - Text`, and `div` or `mod` of an Enum beside a BigInteger, a Decimal or a Duration.
+    fn al_binary_operand_errors(&mut self, sc: &Scope, node: &SyntaxNode, kids: &[SyntaxNode], l: &Ty, r: &Ty) {
+        if self.conv_binary(sc, node, kids, l, r).is_none() {
+            self.al_char_minus_text(sc, node, kids, l, r);
+        }
+        self.al_div_mod_enum(sc, node, &op_token(node), l, r);
+    }
+
     /// AL0175 for the two shapes must-not-compile 0500 pins (corpus tests/must-not-compile/cases/
     /// 0500-char-minus-text.al:1-2): `Char - Text` and `Text - Char`, both operands variables, the Text one
     /// unbounded. A text literal with a Char compiles (an Integer), and Text[N], Code and other operands are
@@ -1553,9 +1562,7 @@ impl<'a> Checker<'a> {
             BinExpr => {
                 let l = kids.first().map(|k| self.ty(sc, k)).unwrap_or(Ty::Unknown);
                 let r = kids.get(1).map(|k| self.ty(sc, k)).unwrap_or(Ty::Unknown);
-                if self.conv_binary(sc, node, kids.as_slice(), &l, &r).is_none() {
-                    self.al_char_minus_text(sc, node, kids.as_slice(), &l, &r);
-                }
+                self.al_binary_operand_errors(sc, node, kids.as_slice(), &l, &r);
                 let op = op_token(node);
                 if op == "in"
                     && let [a, set] = kids.as_slice()

@@ -1045,30 +1045,11 @@ impl Lowerer<'_> {
                 };
                 let dotnet =
                     matches!(self.ty_ref(&kids[0]), Ty::DotNet(_)) || matches!(self.ty_ref(&kids[1]), Ty::DotNet(_));
-                let op = match op.as_str() {
-                    "=" if dotnet => ir::BinOp::DotNetEq,
-                    "<>" if dotnet => ir::BinOp::DotNetNe,
-                    "<" if dotnet => ir::BinOp::DotNetLt,
-                    "<=" if dotnet => ir::BinOp::DotNetLe,
-                    ">" if dotnet => ir::BinOp::DotNetGt,
-                    ">=" if dotnet => ir::BinOp::DotNetGe,
-                    "+" => ir::BinOp::Add,
-                    "-" => ir::BinOp::Sub,
-                    "*" => ir::BinOp::Mul,
-                    "/" => ir::BinOp::Div,
-                    "div" => ir::BinOp::IntDiv,
-                    "mod" => ir::BinOp::Mod,
-                    "and" => ir::BinOp::And,
-                    "or" => ir::BinOp::Or,
-                    "xor" => ir::BinOp::Xor,
-                    "=" => ir::BinOp::Eq,
-                    "<>" => ir::BinOp::Ne,
-                    "<" => ir::BinOp::Lt,
-                    "<=" => ir::BinOp::Le,
-                    ">" => ir::BinOp::Gt,
-                    ">=" => ir::BinOp::Ge,
-                    other => return Err(format!("operator `{other}`")),
-                };
+                let typed = crate::check::div_mod_type::typed_route(&op, self.ty_ref(&kids[0]), self.ty_ref(&kids[1]));
+                if typed && !self.div_pinned_by_format_text(n, &op, &kids) {
+                    self.assume(al_builtins::assumptions::Assumption::DivModResultType);
+                }
+                let op = binary_ir_op(&op, dotnet, typed)?;
                 Ok(ir::Expr::Binary(op, Box::new(l), Box::new(r)))
             }
             TernaryExpr if kids.iter().any(|k| matches!(self.ty_ref(k), Ty::DotNet(_))) => {
@@ -1550,6 +1531,37 @@ fn textconst_read(texts: &[(String, String)]) -> L<ir::Expr> {
             })
             .collect(),
         ret_used: true,
+    })
+}
+
+/// The IR operator of the binary operator `op`; `dotnet`: an operand is a DotNet value; `typed`: `div` or `mod` of a pair the typed
+/// operators carry (`check::div_mod_type::typed_route`).
+fn binary_ir_op(op: &str, dotnet: bool, typed: bool) -> L<ir::BinOp> {
+    Ok(match op {
+        "=" if dotnet => ir::BinOp::DotNetEq,
+        "<>" if dotnet => ir::BinOp::DotNetNe,
+        "<" if dotnet => ir::BinOp::DotNetLt,
+        "<=" if dotnet => ir::BinOp::DotNetLe,
+        ">" if dotnet => ir::BinOp::DotNetGt,
+        ">=" if dotnet => ir::BinOp::DotNetGe,
+        "+" => ir::BinOp::Add,
+        "-" => ir::BinOp::Sub,
+        "*" => ir::BinOp::Mul,
+        "/" => ir::BinOp::Div,
+        "div" if typed => ir::BinOp::IntDivTyped,
+        "mod" if typed => ir::BinOp::ModTyped,
+        "div" => ir::BinOp::IntDiv,
+        "mod" => ir::BinOp::Mod,
+        "and" => ir::BinOp::And,
+        "or" => ir::BinOp::Or,
+        "xor" => ir::BinOp::Xor,
+        "=" => ir::BinOp::Eq,
+        "<>" => ir::BinOp::Ne,
+        "<" => ir::BinOp::Lt,
+        "<=" => ir::BinOp::Le,
+        ">" => ir::BinOp::Gt,
+        ">=" => ir::BinOp::Ge,
+        other => return Err(format!("operator `{other}`")),
     })
 }
 

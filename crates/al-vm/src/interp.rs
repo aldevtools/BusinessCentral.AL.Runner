@@ -647,6 +647,8 @@ impl Session {
             B::Div => ops::arith(ops::Arith::Div, l, r)?,
             B::IntDiv => ops::arith(ops::Arith::IntDiv, l, r)?,
             B::Mod => ops::arith(ops::Arith::Mod, l, r)?,
+            B::IntDivTyped => ops::div_mod_typed(ops::Arith::IntDiv, l, r)?,
+            B::ModTyped => ops::div_mod_typed(ops::Arith::Mod, l, r)?,
             B::And => Value::Boolean(ops::truthy(l)? & ops::truthy(r)?),
             B::Or => Value::Boolean(ops::truthy(l)? | ops::truthy(r)?),
             B::Xor => Value::Boolean(ops::truthy(l)? ^ ops::truthy(r)?),
@@ -694,6 +696,8 @@ impl Session {
             B::Le => Cmp::Le,
             B::Gt => Cmp::Gt,
             B::Ge => Cmp::Ge,
+            B::IntDivTyped => return al_builtins::sqlcount::arith_typed(ops::Arith::IntDiv, l, r),
+            B::ModTyped => return al_builtins::sqlcount::arith_typed(ops::Arith::Mod, l, r),
             B::Add | B::Sub | B::Mul | B::Div | B::IntDiv | B::Mod => {
                 let a = match op {
                     B::Add => ops::Arith::Add,
@@ -2827,5 +2831,37 @@ pub(crate) fn int(v: &Value) -> Result<i64, Signal> {
         Value::Decimal(d) if d.fract() == rust_decimal::Decimal::ZERO => rust_decimal::prelude::ToPrimitive::to_i64(d)
             .ok_or_else(|| Signal::unsupported(format!("Decimal {d} used as an integer"))),
         other => Err(Signal::unsupported(format!("{} used as an integer", other.describe()))),
+    }
+}
+
+#[cfg(test)]
+mod div_mod_typed_tests {
+    use super::*;
+    use al_builtins::value::{SqlCount, SqlForm, SqlType};
+
+    /// A counter difference of the `Exact` form divided by a Decimal reads its number and answers a Decimal, as `div` and
+    /// `mod` do for any pair with a Decimal operand (review of pull request 10661, round 2 HIGH 3; corpus pull request 2110
+    /// cells, assumption `div-mod-result-type`).
+    #[test]
+    fn typed_div_and_mod_of_an_exact_counter_difference_answer_a_decimal() {
+        let exact = Value::SqlCount(SqlCount {
+            n: 7,
+            form: SqlForm::Exact,
+            ty: SqlType::BigInteger,
+            assumed: Default::default(),
+        });
+        let two = Value::Decimal("2.0".parse().unwrap());
+        for (typed, want) in [(ir::BinOp::IntDivTyped, "3"), (ir::BinOp::ModTyped, "1")] {
+            let got = Session::sql_count_op(typed, &exact, &two).expect("typed operator reads the counter");
+            assert!(
+                matches!(got, Value::Decimal(d) if d == want.parse().unwrap()),
+                "{typed:?}: {got:?}"
+            );
+            let got = Session::sql_count_op(typed, &two, &exact).expect("typed operator reads the counter");
+            assert!(
+                matches!(got, Value::Decimal(_)),
+                "{typed:?} with the counter on the right"
+            );
+        }
     }
 }

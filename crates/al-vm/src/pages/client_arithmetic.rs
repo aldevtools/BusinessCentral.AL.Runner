@@ -403,7 +403,10 @@ fn reads_only(engine: &crate::Engine, object: usize, routine: usize, cell_field:
                 matches!(**rec, ir::Place::Global(g) if Some(g) == o.rec_slot) && cell_field(*f)
             }
             ir::Expr::Binary(op, ..) => {
-                matches!(op, Add | Sub | Mul | Div | IntDiv | Mod | Eq | Ne | Lt | Le | Gt | Ge)
+                matches!(
+                    op,
+                    Add | Sub | Mul | Div | IntDiv | Mod | IntDivTyped | ModTyped | Eq | Ne | Lt | Le | Gt | Ge
+                )
             }
             _ => false,
         };
