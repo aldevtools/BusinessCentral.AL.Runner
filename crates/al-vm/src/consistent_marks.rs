@@ -19,8 +19,10 @@
 //! shape is refused. The posting preview and Post action shapes of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al)
 //! run through `guarded-run-consistent-preview` (`preview_args.rs`).
 //!
-//! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
-//! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
+//! A caller mark held as a guarded run by id starts raises before OnRun runs (`run_start.rs`).
+//!
+//! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start`,
+//! `caller_mark_raises_at_run_start` and `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
 //! TestPage operation); `inconsistent_table` (the test runner's commit at the end of a test).
 
 use crate::Session;
@@ -41,6 +43,7 @@ mod page_args;
 mod page_view;
 mod posting_entry;
 mod preview_args;
+mod run_start;
 mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use page_view::{

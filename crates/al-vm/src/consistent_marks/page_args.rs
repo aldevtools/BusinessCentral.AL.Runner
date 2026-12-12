@@ -112,7 +112,7 @@ impl<'a> ArgFields<'a> {
 
     /// The filter is on a field outside a one-field primary key (Name, Doc Type, Amount of the Three cells, Kind of the
     /// PageMix cells); false for a table whose primary key has more than one field.
-    fn other_than_key(&self, f: &FieldFilter) -> bool {
+    pub(super) fn other_than_key(&self, f: &FieldFilter) -> bool {
         self.single_key().is_some_and(|k| k != f.field)
     }
 

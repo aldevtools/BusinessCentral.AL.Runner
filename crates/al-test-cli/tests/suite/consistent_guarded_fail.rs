@@ -208,6 +208,12 @@ fn guarded_run_fail_probe_shapes() {
     // errors/ConsistentGuardedRunRecFail.al RecX_ModifyRec_MarkRec_MarkYByA_Fails (steps `modrec,frec,fya,err`); the Modify of
     // the argument is not tracked, so this runs as that shape, also through guarded-run-consistent-arg (al-runner issue 9157).
     assert_eq!(get("RecXArgMarksThenHeldFails").0, Outcome::Pass);
+    // A caller mark held as the guarded run starts: the run raises before OnRun runs, a pass of the asserterror with no
+    // id of its own (errors/ConsistentGuardedRunRecArg.al NoRec_CallerMarks_Fails :3393); an earlier refused test of this
+    // codeunit adds `ran-after-refused-step`.
+    let (_, out, hits) = o.iter().find(|(n, _, _)| n == "HeldAgainCallerMark").unwrap();
+    assert_eq!(out, &Outcome::Pass);
+    assert_eq!(hits, &vec![Assumption::RanAfterRefusedStep], "HeldAgainCallerMark");
     let refused = |name: &str, text: &str| match get(name).0 {
         Outcome::NotRun(why) => assert!(why.contains(text), "{name}: {why}"),
         other => panic!("{name}: {other:?}"),
@@ -215,7 +221,7 @@ fn guarded_run_fail_probe_shapes() {
     // One fact flipped from a cell each: the list of marks, the error code, the record argument (a temporary record in a
     // shape PR 1590 does not measure with one, a record with the FieldError, a filter in filter group 2, another SetFilter
     // pattern, a filter the inner codeunit sets, a filtered temporary record of the table marked second, a mark on the
-    // argument's table by another variable), a caller mark, nesting, a temporary variable in the sequence, a Commit inside a
+    // argument's table by another variable), nesting, a temporary variable in the sequence, a Commit inside a
     // run without a record argument.
     for name in [
         "ReleasedAloneFails",
@@ -224,7 +230,6 @@ fn guarded_run_fail_probe_shapes() {
         "FieldErrorTwoMarks",
         "HeldHeldEndsAfterTemporary",
         "HeldAgainNested",
-        "HeldAgainCallerMark",
         "RecTemporaryAgainHeldFails",
         "RecUnmarkedFieldError",
         "RecFilterGroup2HeldAgainFails",

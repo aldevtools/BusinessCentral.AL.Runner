@@ -1,0 +1,8 @@
+# key	entry
+GCS Tests::NoRec_DbMarkHeld_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Ends the error before OnRun, log empty
+GCS Tests::NoRec_DbMarkHeld_Fails	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Fails the error before OnRun, log empty
+GCS Tests::NoRec_ReleasedByAnother_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarksReleasedByB_Ends the error before OnRun
+GCS Tests::NoRec_TempMarkHeld_Ends	ASSUMED guarded-run-consistent-end the error before OnRun (GRA Tests NoRec_CallerMarksTemp_Ends); the end id comes from the temporary Consistent call as on main
+GCS Tests::RecZ_NoFilter_DbMarkHeld_Ends	PINNED corpus:"GRA Tests"/RecZ_CallerMarksReleasedByB_Ends the error before OnRun (also RecZTwo_CallerMarks_Ends)
+GCS Tests::RecZ_TwoFilters_DbMarkHeld_Fails	PINNED corpus:"GRA Tests"/RecZTwo_CallerMarks_Fails the error before OnRun
+GCS Nested Tests::Nested_CallerMarkHeld_Ends	PINNED corpus:"GRA Tests"/NoRec_CallerMarks_Ends the outer run is the top-level run that starts with the caller mark; it raises before its OnRun, so the nested run never starts (main refused it at the end)
