@@ -1,0 +1,2 @@
+{ "id": "10028d00-0000-4000-8000-0000000000b0", "name": "NB Base Stand-In", "publisher": "Neighbor 10028", "version": "1.0.0.0",
+  "platform": "27.0.0.0", "runtime": "15.0", "idRanges": [ { "from": 50290, "to": 50290 } ], "dependencies": [] }

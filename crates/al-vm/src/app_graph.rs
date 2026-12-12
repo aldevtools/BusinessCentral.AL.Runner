@@ -9,11 +9,11 @@
 //! assumption `application-floor-implies-dependencies`, al-runner issue 10087). Every question goes through
 //! [`AppGraph::answer`]: it gives the answer with every edge and, when the program has implied edges, works out the
 //! answer with the declared edges only and marks the assumption when the two differ. A test is flagged only when an
-//! answer it uses rests on an implied edge. [`AppGraph::answer_once`] keeps that comparison per key (one event's order).
+//! answer it uses rests on an implied edge. [`AppGraph::subscriber_app_order`] serves the order of an event's subscribers.
 //! The compile's answers are al-sema's (`workspace/implied_use.rs`): `Program::implied_compile_apps` names the apps whose
 //! compile used an implied edge, and [`AppGraph::mark_reached`] marks a test that reaches an object of one (a routine of
 //! it runs, a record of it is used, a page or report of it opens or runs) or an object one extends.
-//! Entry points: [`AppGraph::of_program`], [`AppGraph::answer`], [`AppGraph::answer_once`], [`AppGraph::mark_reached`].
+//! Entry points: [`AppGraph::of_program`], [`AppGraph::answer`], [`AppGraph::subscriber_app_order`], [`AppGraph::mark_reached`].
 
 use al_builtins::assumptions::{Assumption, assume};
 use std::collections::{HashMap, HashSet};
@@ -121,8 +121,10 @@ pub struct AppGraph {
     all: Graph,
     /// `None`: no app of the program has an implied dependency, and every answer is the declared one.
     declared: Option<Graph>,
-    /// Per key of [`AppGraph::answer_once`]: whether the answer differs without the implied edges.
-    differs: Mutex<HashMap<String, bool>>,
+    /// Per app: whether it is System Application, Business Foundation or Base Application.
+    platform: Vec<bool>,
+    /// Per app: whether it has an implied dependency (a corpus app of a form that gets them).
+    floor: Vec<bool>,
     /// Per object: an object of an app of `Program::implied_compile_apps`, or one such an app extends, or one whose
     /// globals or declaration name an enum such an app extends. Empty when the program names none.
     compiled_through_implied: Vec<bool>,
@@ -214,7 +216,19 @@ impl AppGraph {
         AppGraph {
             all: Graph::new(apps, Edges::All),
             declared: implied.then(|| Graph::new(apps, Edges::Declared)),
-            differs: Mutex::default(),
+            platform: apps
+                .iter()
+                .map(|a| {
+                    [
+                        al_ir::SYSTEM_APPLICATION_APP_ID,
+                        al_ir::BUSINESS_FOUNDATION_APP_ID,
+                        al_ir::BASE_APPLICATION_APP_ID,
+                    ]
+                    .iter()
+                    .any(|id| a.id.eq_ignore_ascii_case(id))
+                })
+                .collect(),
+            floor: apps.iter().map(|a| !a.implied_dependencies.is_empty()).collect(),
             compiled_through_implied: Vec::new(),
             extended_enums: HashSet::new(),
             names_extended_enum: Mutex::default(),
@@ -291,25 +305,27 @@ impl AppGraph {
         answer
     }
 
-    /// [`answer`](Self::answer) for a question asked again and again with the same answers (the order of one event's
-    /// subscribers): the declared answer is worked out once per `key`, the mark repeats on every ask that differed.
-    pub fn answer_once<T: PartialEq>(&self, key: impl FnOnce() -> String, ask: impl Fn(View<'_>) -> T) -> T {
-        let answer = ask(View { graph: &self.all });
-        if let Some(declared) = &self.declared {
-            let key = key();
-            let known = self.differs.lock().ok().and_then(|m| m.get(&key).copied());
-            let differs = known.unwrap_or_else(|| {
-                let differs = ask(View { graph: declared }) != answer;
-                if let Ok(mut m) = self.differs.lock() {
-                    m.insert(key, differs);
-                }
-                differs
-            });
-            if differs {
+    /// The order of the apps `apps` that subscribe to one event, where `ask` gives the order of a set of edges. A program
+    /// with implied edges serves the measured order when every app of `apps` is a Microsoft platform app (System
+    /// Application, Business Foundation, Base Application) or a corpus app that got implied dependencies: every platform
+    /// app's subscribers run before every corpus app's, and each group keeps the order the declared edges give (corpus PR
+    /// 10149 probe `probe-10149-baseapp-subscriber-order`, SubscriberOrderTests.al, BC 27.5, 28.5 and 29.0). Any other set
+    /// keeps the declared order, as does a program without implied edges (`ask` with every edge, which are the declared
+    /// ones). Marks `application-floor-implies-dependencies` when the served order differs from the declared one.
+    pub fn subscriber_app_order(&self, apps: &[usize], ask: impl Fn(View<'_>) -> Vec<usize>) -> Vec<usize> {
+        let Some(declared) = &self.declared else {
+            return ask(self.view_all());
+        };
+        let mut order = ask(View { graph: declared });
+        let measured = |a: &usize| self.platform.get(*a) == Some(&true) || self.floor.get(*a) == Some(&true);
+        if apps.iter().all(measured) {
+            let declared_order = order.clone();
+            order.sort_by_key(|a| self.platform.get(*a) != Some(&true));
+            if order != declared_order {
                 assume(Assumption::ApplicationFloorImpliesDependencies);
             }
         }
-        answer
+        order
     }
 }
 
@@ -424,17 +440,14 @@ mod tests {
     }
 
     #[test]
-    fn answer_once_compares_once_per_key_and_marks_every_ask_that_differed() {
-        let apps = [app("base", &[], &[]), app("b", &["base"], &["base"])];
+    fn subscriber_app_order_puts_platform_apps_first_only_for_platform_and_floor_apps() {
+        let sa = al_ir::SYSTEM_APPLICATION_APP_ID;
+        let apps = [app("1corpus", &[sa], &[sa]), app(sa, &[], &[]), app("2plain", &[], &[])];
         let g = AppGraph::new(&apps);
-        let asks = std::cell::Cell::new(0);
-        let ask = |v: View<'_>| {
-            asks.set(asks.get() + 1);
-            v.depends(1, 0)
-        };
-        assert!(marked(|| assert!(g.answer_once(|| "e".into(), ask))));
-        assert!(marked(|| assert!(g.answer_once(|| "e".into(), ask))));
-        // Two asks the first time (with and without), one after.
-        assert_eq!(asks.get(), 3);
+        let ask = |v: View<'_>| if v.depends(0, 1) { vec![1, 0] } else { vec![0, 1] };
+        // Declared order 0, 1 (the corpus app first); the measured order puts System Application first and marks.
+        assert!(marked(|| assert_eq!(g.subscriber_app_order(&[0, 1], ask), [1, 0])));
+        // An app with no implied dependency in the set: the declared order, unmarked.
+        assert!(!marked(|| assert_eq!(g.subscriber_app_order(&[0, 1, 2], ask), [0, 1])));
     }
 }

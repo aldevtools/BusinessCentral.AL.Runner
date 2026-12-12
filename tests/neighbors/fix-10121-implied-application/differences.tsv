@@ -1,0 +1,9 @@
+# key	entry
+# Guard only: al-runner builds this app (floors + a declared app) through add_implied_dependencies in every form, and
+# never reaches the corpus path this PR changes (al-testrun implied_form_measured). It checks that al-runner keeps the
+# implied dependencies. The corpus path is covered by corpus PR 1878 (tests/al-language-implied-app, run from a scratch
+# root) and the al-testrun deps tests a_corpus_app_with_system_application_and_corpus_apps_declared_sees_through_its_application_floor
+# and an_application_floor_above_the_build_refuses_the_run.
+# Subscriber order against a System Application / Business Foundation subscriber (al-vm app_graph.rs subscriber_app_order):
+# the corpus path is not reachable from al-runner; al-vm tests/language/implied_dependency_order.rs covers a_platform_app_subscriber_*, a_corpus_dependency_with_a_higher_app_id_*,
+# a_system_application_and_a_base_application_subscriber_and_a_corpus_app and the plain-app control.

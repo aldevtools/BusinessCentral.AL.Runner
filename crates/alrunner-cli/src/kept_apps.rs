@@ -468,6 +468,7 @@ mod tests {
             log: Vec::new(),
             build: None,
             application_aggregate: Vec::new(),
+            application_version: None,
             lazy: Vec::new(),
             paths: Vec::new(),
             skipped: Vec::new(),

@@ -652,17 +652,12 @@ impl Session {
         }
         lowest.sort_by_key(|&(_, id)| id);
         let apps: Vec<usize> = lowest.iter().map(|&(a, _)| a).collect();
-        // The order of the apps' blocks; it rests on an implied dependency only where it differs without them
-        // (`app_graph.rs`), worked out once per event and set of apps.
-        let order = engine.events.apps.answer_once(
-            || {
-                format!(
-                    "{object} {event} {}",
-                    apps.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")
-                )
-            },
-            |graph| app_order(program, object, event, &apps, graph),
-        );
+        // The order of the apps' blocks (`app_graph.rs`): where implied dependencies exist and every app is a platform app
+        // or a floor corpus app, platform apps first (probe 10149); else the declared edges' order, as on main.
+        let order = engine
+            .events
+            .apps
+            .subscriber_app_order(&apps, |graph| app_order(program, object, event, &apps, graph));
         // One block per app in `order`, subscribers of one app in ascending subscriber codeunit id.
         let blocks: Vec<(usize, usize)> = order.iter().copied().enumerate().map(|(i, app)| (app, i)).collect();
         let rank = |s: &crate::events::Subscriber| {
