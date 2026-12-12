@@ -1,0 +1,8 @@
+# key	entry
+NR7 Tests::Served_InsertAfterOtherRowInsertedAndDeleted	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:568, three majors agree; issue 6924)
+NR7 Tests::Served_DeleteAllWithRowsThenInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:642, three majors agree; issue 6924)
+NR7 Tests::Served_DeleteAllOfCommittedRowsThenInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:713, three majors agree; issue 6924)
+NR7 Tests::Served_TemporaryInsertThenDatabaseInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:855, three majors agree; issue 6924)
+NR7 Tests::Served_FreshOverEmptyTable	ASSUMED ran-after-refused-step,xrec-validate-event-ext-field-no-trigger (corpus PR 1870 XRecRouteMatrixFieldKindsCallersStates.al:556, three majors agree; issue 6924)
+NR7 Tests::Served_FreshOverOtherRow	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2196 XRecFreshTableStates.al:297, three majors agree; issue 6924)
+NR7 Tests::Served_FreshOverRowAtItsKey	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2196 XRecFreshTableStates.al:397, three majors agree; issue 6924)

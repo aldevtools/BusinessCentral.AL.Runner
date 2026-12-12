@@ -969,8 +969,8 @@ pub enum OwnStep {
     /// store since (corpus PR 1870).
     Insert,
     /// The row's Insert with the other writes of corpus PR 2170 around it (`record/validate/XRecOwnHistoryStates.al`): into a
-    /// table that held the rows of other variables, or a temporary table whose rows were deleted again, or a write to another
-    /// table since.
+    /// table that held the rows of another variable, or an empty table that rows were written to and removed from, or a
+    /// write to another table since.
     Surrounded,
 }
 
@@ -986,6 +986,9 @@ pub struct OwnHistoryAt {
     pub key: Vec<Value>,
     /// The change counter of the record's store right after the write.
     pub counter: u64,
+    /// The change counter of the database store right after the write: the same as `counter` unless the record is
+    /// temporary (its own store has its own counter).
+    pub db_counter: u64,
 }
 
 /// See [`OwnRead`].

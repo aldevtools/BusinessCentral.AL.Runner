@@ -29,6 +29,7 @@
 //! procedure the shared one calls on Rec: `shared_xrec_of_own_procedure`.
 
 use super::nested_validate::{ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use super::own_history::FreshTable;
 use super::xrec_route_cells::{CellChain, CodeunitValidate, RecordSince, Subscribers, measured_cell};
 use crate::records::Rec;
 use crate::{Frame, Session};
@@ -61,8 +62,10 @@ pub(super) enum ValidateState {
     FindFirst,
     /// The record of a page, read by `GoToKey`.
     PageRead,
-    /// A record that read and wrote no row.
+    /// A record that read and wrote no row, over a table that holds no row.
     Fresh,
+    /// The same over a table that holds one row of another variable (corpus PR 2170, `Fresh_*`).
+    FreshOverRow,
     /// A temporary record after its own Insert (`own_history.rs`).
     Temporary,
     /// After the record's own Insert with the other writes of corpus PR 2170 around it (`OwnStep::Surrounded`).
@@ -1308,7 +1311,10 @@ impl Session {
         } else if self.buffer_of_test_page(&r) {
             Some(ValidateState::PageRead)
         } else if self.never_read_record(&r) {
-            Some(ValidateState::Fresh)
+            self.fresh_table(rc).map(|t| match t {
+                FreshTable::Empty => ValidateState::Fresh,
+                FreshTable::OneRowOfTransaction => ValidateState::FreshOverRow,
+            })
         } else {
             None
         }

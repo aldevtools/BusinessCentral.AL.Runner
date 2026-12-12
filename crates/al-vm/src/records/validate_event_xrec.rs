@@ -117,11 +117,12 @@ macro_rules! s {
     };
 }
 
-/// The cells of assumptions `xrec-validate-event-field-kinds` and `xrec-validate-event-ext-field-no-trigger`, one row per
+/// The cells of assumptions `xrec-validate-event-field-kinds`, `xrec-validate-event-ext-field-no-trigger` and
+/// `xrec-own-history-states`, one row per
 /// cell with the assumption it runs through. The trailing comment is the cell's line: `K` is corpus PR 1870 (at f048e5851),
 /// record/validate/XRecRouteMatrixFieldKindsCallersStates.al (its subscribers :88-:121: three parameters in a codeunit that
 /// is not SingleInstance for the table extension fields, `(var Rec; var xRec)` in a SingleInstance codeunit for the base
-/// field); `V` is corpus PR 1870, record/validate/XRecRouteMatrixValidateEvent.al; `S` is corpus PR 2170 (at 869aa6c4a), record/validate/XRecOwnHistoryStates.al (18 of its 48 cells; the other 30 run on rows K:314, K:326, K:338 and the Fresh rows again); `H` is corpus PR 2020 (at d0c6de4df),
+/// field); `V` is corpus PR 1870, record/validate/XRecRouteMatrixValidateEvent.al; `S` is corpus PR 2170 (at 21e8a1824), record/validate/XRecOwnHistoryStates.al (the [Test] line of the ExtPlain cell; the cells of the other two kinds follow in the order of the file; its controls run rows K:314, K:326, K:338, K:556, K:568, K:580 and K:592 again); `F` is corpus PR 2196 (at c4df0bf1d), record/validate/XRecFreshTableStates.al (the [Test] line of the Full cell: the ExtPlain and ExtTrig fields only); `H` is corpus PR 2020 (at d0c6de4df),
 /// record/validate/XRecEventFromTableProcHandOn.al. Not in the table, so refused: `(var Rec)` on these kinds, the
 /// SingleInstance form on a table extension field beyond V:856, three parameters on a base field without a trigger.
 #[rustfmt::skip]
@@ -152,12 +153,15 @@ const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FindFirst, true, true, Assumption::XrecValidateEventFieldKinds), // K:659
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsert, true, false, Assumption::XrecValidateEventExtFieldNoTrigger), // H:695
     s!(ExtTriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsert, true, true, Assumption::XrecValidateEventFieldKinds), // V:856
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:275/346/423/497
-    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:994/1062
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:298/371/447/520
-    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:1016/1086
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:321/396/471/543
-    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:1038/1110
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:275/346/423/497/568/642/713
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:855/994/1062
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:298/371/447/520/592/665/740
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:878/1016/1086
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, OwnInsertSurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:321/396/471/543/616/688/767
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, TemporarySurrounded, true, true, Assumption::XrecOwnHistoryStates), // S:901/1038/1110
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1195/1263, F:297/397/497
+    s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1217/1285, F:321/421/519
+    s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1239/1307
     // H:613 (after Insert), H:647 (fresh), H:662 (through a local table procedure) and H:678 (after an earlier Validate of
     // a base field) measure rows K:314 and K:556 again; H:711 measures row K:326 again; V:840 measures row K:338 again.
 ];
