@@ -189,6 +189,8 @@ pub(crate) struct TxLocks {
     pub(crate) locking_reads: Vec<crate::records::LockingReadNote>,
     /// How many database reads (record methods that read a table that is not temporary) ran since the last Commit or rollback.
     pub(crate) db_reads: u32,
+    /// The one read seen while classifying a failed-Insert database callback, absent outside that callback.
+    pub(crate) failed_insert_hook_get: Option<crate::stale_own_modify::HookGet>,
     /// A read under UpdLock or RepeatableRead whose effect on the write transaction is not pinned ran since the last Commit
     /// (a FindFirst, FindSet, FindLast or another Find under an isolation set in an earlier transaction): `lock_unpinned`
     /// then refuses IsInWriteTransaction. Without it, the pinned reads that set `lock_unpinned` open no write transaction.
@@ -472,6 +474,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// Source row version of a measured failed-Insert Modify with database hooks.
+    pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
     /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
@@ -1084,6 +1088,7 @@ impl OpenTx {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads,
+                    failed_insert_hook_get,
                     locking_read_tx_unpinned,
                 },
             // `Session::start_test_method` sets them before any test code runs.
@@ -1113,6 +1118,7 @@ impl OpenTx {
             && isolation_lock_tables.is_empty()
             && locking_reads.is_empty()
             && *db_reads == 0
+            && failed_insert_hook_get.is_none()
             && !locking_read_tx_unpinned
     }
 }

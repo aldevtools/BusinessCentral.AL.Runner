@@ -36,6 +36,7 @@ mod delete_all_flowfield_filter;
 mod demo_gl_entry_is_empty;
 mod dupkey_after_event;
 mod duplicate_insert_buffer;
+mod failed_insert_database_hooks;
 mod fieldref_blob_unloaded;
 mod fieldref_filter_empty_text;
 mod fieldref_from_fieldref;

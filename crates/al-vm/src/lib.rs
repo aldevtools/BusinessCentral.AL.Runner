@@ -8,7 +8,7 @@
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::ops;
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value, VersionHow};
 use al_ir as ir;
 
 /// A media object a Modify or Delete removed from Tenant Media, kept so a rollback can put it back.
@@ -1348,7 +1348,7 @@ pub struct Session {
     pub(crate) sysid_load: bool,
     /// The row `load` is about to read came from `Find`, `FindFirst`, `FindLast` or `FindSet`: its buffer gets the origin a Get
     /// buffer gets (corpus:"LT Y76 Stale Buffers" Y76_Part1_FindFirst_FindLast, Y76_Part1_FindSet_Assign).
-    pub(crate) find_load: bool,
+    pub(crate) find_load: Option<VersionHow>,
     /// The find about to start runs through a RecordRef: its flagged error text has its own rules (`empty_find_origin.rs`).
     pub(crate) find_through_recordref: bool,
     /// A RecordRef method that forwards to the record method of its name is running: that method, and those nested in it,
@@ -1492,7 +1492,7 @@ impl Session {
             ui_caption_translated: Vec::new(),
             get_load: false,
             sysid_load: false,
-            find_load: false,
+            find_load: None,
             find_through_recordref: false,
             through_recordref: false,
             relation_field_no_refs: Default::default(),

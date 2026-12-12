@@ -977,6 +977,7 @@ impl VersionEntry {
             source: Rc::new(source),
             via: VersionVia::Own,
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
@@ -991,6 +992,7 @@ impl VersionEntry {
             source: Rc::clone(&h.source),
             via,
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
@@ -1006,8 +1008,15 @@ impl VersionEntry {
     }
 }
 
-/// One copy's hold of a [`VersionSource`]. The source is what the read or write stamped and every copy shares it; the
-/// rest is the copy's own.
+/// What the failed Insert or the following Modify observed in its database callback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseHookEffect {
+    Unmeasured,
+    Unchanged,
+    OneReadOrFilter,
+}
+
+/// The shared version source and the facts that belong to this particular copy.
 #[derive(Debug, Clone)]
 pub struct HeldVersion {
     pub source: Rc<VersionSource>,
@@ -1015,6 +1024,8 @@ pub struct HeldVersion {
     pub via: VersionVia,
     /// The guarded Inserts of this copy at this version that answered false.
     pub failed_inserts: u32,
+    /// The effect observed across the duplicate Insert database callback.
+    pub failed_insert_hook: DatabaseHookEffect,
     /// A copy this copy was made from, directly or through other copies, had a guarded Insert at this version that
     /// answered false before the copy ([`HeldVersion::failed_inserts`] counts only this copy's own).
     pub failed_insert_before_copy: bool,
@@ -1056,8 +1067,14 @@ pub struct VersionSource {
 pub enum VersionHow {
     /// `Get`.
     Get,
-    /// FindFirst, FindLast, FindSet, Find or Next.
+    /// A Find or Next that does not carry the specific FindSet provenance below.
     Find,
+    /// An argument-free FindSet on a forward scan.
+    FindSet,
+    /// The first argument-free Next on that same FindSet buffer, in the same transaction.
+    FindSetNext,
+    /// A forward Next in a FindSet loop after the previous row's target was modified.
+    FindSetNextAfterModify,
     /// Another read: GetBySystemId, a read through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
