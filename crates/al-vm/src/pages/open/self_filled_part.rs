@@ -1,29 +1,30 @@
-//! A ListPart that fills its own temporary source in its OnOpenPage reads its rows when its Card host, opened for view,
-//! shows no row (al-runner issue 10668, open item 1, from issue 10655). Business Central reads such a part in full, as on a
-//! host that stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
+//! A ListPart that fills its own temporary source in its OnOpenPage reads its rows when its host, opened for view, shows no
+//! row (al-runner issue 10668, open item 1, from issue 10655). Business Central reads such a part in full, as on a host that
+//! stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
 //! tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow (`open`
-//! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Until that
-//! file is in the corpus pin the shape runs under Assumption::HostNoRowSelfFilledPartReads.
+//! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Which host
+//! of `HOSTS` it is, and which open of the host, change nothing (corpus PR 2179, open, asserted at 43fef357:
+//! NoRowHostCalls.al:1887 - :2374). Until those files are in the corpus pin the shape runs under
+//! Assumption::HostNoRowSelfFilledPartReads.
 //!
-//! Only the cell itself is served: its host and part (with their globals and procedures), table and whole log codeunit
-//! line for line (`pinned_body.rs`), the log
-//! in the cell's mode, the test's own second OpenView right after its statements OpenView, Close and Log.Clear
-//! (`PageState::test_reopen_cleared`), the part landing as the host opens. Every other part of a Document, Card
+//! Served: the cell's part, table and whole log codeunit line for line (`pinned_body.rs`), the log in the cell's mode, on a
+//! host of `HOSTS`, at any OpenView of the test, the part landing as the host opens. Every other part of a Document, Card
 //! or ListPlus host opened for view on no row keeps the pinned "no row" (`page_first_row_from`;
 //! pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist, a part linked by SubPageLink over a stored
-//! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table),
+//! table whose rows have the blank key; :1845 QH_OpenView_NoRow_UnlinkedPart, an unlinked part over an empty stored table).
 //! After the served open the host takes `AFTER_SERVED_OPEN`: the test's calls that only read the host or the part run as on
 //! main, and so do the host's OK, Close and the next open; every other call on the host or the part is refused, since main's
-//! answers there rest on the no row it no longer shows (Claude sanity check of al-runner PR 10669, HIGH 1). Entry point:
-//! `Session::self_filled_part_reads` (by `page_first_row_from`).
+//! answers there rest on the no row it no longer shows (Claude sanity check of al-runner PR 10669, HIGH 1; PR 10724 serves
+//! the calls corpus PR 2151 and 2179 measure). Entry point: `Session::self_filled_part_reads` (by `page_first_row_from`).
 
 use super::super::pinned_body::{Callees, Names, object_code_reads_as, page_is, table_is};
 use super::super::pinned_shape::{NextEnd, PartStep, PinnedEnd, PinnedPart, Reads};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
-/// The refusal of a call after the served open that no cell measures.
-const NOT_MEASURED_AFTER: &str = "a test call after the read of a self-filled part on a host that shows no row is not measured (al-runner issue 10668)";
+/// The refusal of a call after the served open: main's answers there rest on the no row the part no longer shows, and the
+/// calls corpus PRs 2151 and 2179 measure after it are served by al-runner PR 10724 (issue 10682), not here.
+const NOT_SERVED_AFTER: &str = "a test call after the read of a self-filled part on a host that shows no row is not served yet (al-runner issue 10682)";
 
 /// No call on the part after the served open but those that only read it (`PinnedEnd::part_steps`).
 const NO_STEPS: &[&[PartStep]] = &[&[]];
@@ -32,7 +33,7 @@ const NO_STEPS: &[&[PartStep]] = &[&[]];
 /// (`call_only_reads`; a part's value read also after a write to the store, its table being temporary), the host's OK,
 /// Close and the next open. Every other call is refused.
 const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
-    reason: NOT_MEASURED_AFTER,
+    reason: NOT_SERVED_AFTER,
     reads: Reads::Any,
     caption: false,
     part_reads: false,
@@ -50,8 +51,17 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     steps_assumption: None,
 };
 
-/// The structure `part_pages_are` checks next to the lines below: both pages over temporary tables, the part unlinked,
-/// no filter or mark on the part's Rec, no extension or subscriber of the pages or the part's table.
+/// The structure `part_pages_are` checks next to the lines below, on host `h`: both pages over temporary tables, the part
+/// unlinked, no filter or mark on the part's Rec, no extension or subscriber of the pages or the part's table.
+fn pages(h: &Host) -> PinnedPart<'static> {
+    PinnedPart {
+        host_type: h.page_type.clone(),
+        host_triggers: h.triggers,
+        ..PAGES
+    }
+}
+
+/// `pages` on the cell's own host.
 const PAGES: PinnedPart = PinnedPart {
     host_type: ir::PageType::Card,
     host_triggers: &[],
@@ -67,16 +77,66 @@ const PAGES: PinnedPart = PinnedPart {
     temporary: true,
 };
 
-/// The host 68779 "LT OFR Host No Row" (OpenFirstRowWhich.al:480), line for line: no trigger, so it shows no row, and no
-/// global or procedure.
-const HOST: &[&str] = &[
-    "PageType = Card",
-    "SourceTable = \"«T»\"",
-    "SourceTableTemporary = true",
-    "ApplicationArea = All",
-    "UsageCategory = None",
-    "field HostNo in - = No. {applicationarea=All}",
-    "part Lines in - page «P» {applicationarea=All}",
+/// A host the part may stand on: its page type, its triggers and its lines.
+struct Host {
+    page_type: ir::PageType,
+    triggers: &'static [&'static str],
+    lines: &'static [&'static str],
+}
+
+/// The lines every host shares: over a temporary table, a field and the unlinked part, no global or procedure.
+macro_rules! host_lines {
+    ($page_type:literal $(, $trigger:literal)?) => {
+        &[
+            concat!("PageType = ", $page_type),
+            "SourceTable = \"«T»\"",
+            "SourceTableTemporary = true",
+            "ApplicationArea = All",
+            "UsageCategory = None",
+            "field HostNo in - = No. {applicationarea=All}",
+            "part Lines in - page «P» {applicationarea=All}",
+            $($trigger,)?
+        ]
+    };
+}
+
+/// The hosts that show no row, line for line, on which an unlinked part reads its rows: the cell's host 68779 "LT OFR Host
+/// No Row" (OpenFirstRowWhich.al:480), a Card host with no trigger, and the same host as a Document or a ListPlus, and each
+/// of the three with an empty OnOpenPage. Which of them the host is changes nothing (corpus PR 2179, open, asserted
+/// at 43fef357: NoRowHostCalls.al:1887 Card, :2015 Document, :2143 ListPlus, :2271
+/// Card with an empty OnOpenPage, each `open` `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`;
+/// corpus PR 2151, NoRowHostNeighborsMore.al:1729 Document and :1747 ListPlus with an empty OnOpenPage).
+const HOSTS: &[Host] = &[
+    Host {
+        page_type: ir::PageType::Card,
+        triggers: &[],
+        lines: host_lines!("Card"),
+    },
+    Host {
+        page_type: ir::PageType::Document,
+        triggers: &[],
+        lines: host_lines!("Document"),
+    },
+    Host {
+        page_type: ir::PageType::ListPlus,
+        triggers: &[],
+        lines: host_lines!("ListPlus"),
+    },
+    Host {
+        page_type: ir::PageType::Card,
+        triggers: &["onopenpage"],
+        lines: host_lines!("Card", "trigger onopenpage: begin end"),
+    },
+    Host {
+        page_type: ir::PageType::Document,
+        triggers: &["onopenpage"],
+        lines: host_lines!("Document", "trigger onopenpage: begin end"),
+    },
+    Host {
+        page_type: ir::PageType::ListPlus,
+        triggers: &["onopenpage"],
+        lines: host_lines!("ListPlus", "trigger onopenpage: begin end"),
+    },
 ];
 
 /// The part 68773 "LT OFR Part" (:241), line for line: its triggers (:261-:288) call the log codeunit.
@@ -148,18 +208,16 @@ const LOG: &[&str] = &[
 ];
 
 impl Session {
-    /// Whether part `st` reads its rows although its host shows no row, as the cell measures (see the file header): every
+    /// Whether part `st` reads its rows although its host shows no row, as the cells measure (see the file header): every
     /// fact required.
-    /// - The host is the test's own OpenView (`test_open_view`) on no row, its second open, after a first OpenView the test
-    ///   closed with no other call (`test_reopen_cleared`, :995-998), and the test made no call on it or its parts yet
-    ///   (`part_steps`): the part lands as the host opens. The first open, a third, and a reopen after other calls or after
-    ///   an OpenEdit switched to view are not measured (review of al-runner PR 10669).
-    /// - The test method's statements before that open are the cell's `H.OpenView(); H.Close(); Log.Clear();`
-    ///   on the log (`test_reopen_cleared`): a reopen without the Clear or after another statement is not measured.
-    /// - The host and the part (layout and triggers, and globals and procedures), the part's table and the whole log
-    ///   codeunit the part's triggers call read line for line as the cell's (`HOST`, `PART`, `PART_CODE`, `TABLE`, `LOG`,
-    ///   under any object names), with the structure of `PAGES`, and nothing
-    ///   subscribes to the table or the log.
+    /// - The host is the test's own OpenView (`test_open_view`) on no row, and the test made no call on it or its parts yet
+    ///   (`part_steps`): the part lands as the host opens. Which open of the host it is changes nothing: a first open, each
+    ///   open of OpenView, Close, OpenView with or without the log cleared between, a third open, an open after an earlier
+    ///   one that read the part, called it or was an OpenEdit switched to view all read the same (corpus PR 2179,
+    ///   NoRowHostCalls.al:1887, :1902, :1919, :1940, :1961, :1990; OpenFirstRowWhich.al:989 for this part).
+    /// - The host is one of `HOSTS` and the part (layout and triggers, and globals and procedures), the part's table and
+    ///   the whole log codeunit the part's triggers call read line for line as the cell's (`PART`, `PART_CODE`, `TABLE`,
+    ///   `LOG`, under any object names), with the structure of `pages`, and nothing subscribes to the table or the log.
     /// - The log's `Mode` is the cell's FirstRow (`Log.SetMode(Mode::FirstRow)`, :994): Fill inserted R1, R2, R3 and left Rec
     ///   on R1 by FindFirst. Rec stands on the first row of its view, in the primary key ascending, as that leaves it.
     ///
@@ -171,9 +229,19 @@ impl Session {
         };
         let route = {
             let h = host.borrow();
-            h.test_open_view() && h.test_reopen_cleared.is_some() && h.cursor == Cursor::None
+            h.test_open_view() && h.cursor == Cursor::None
         } && Self::part_steps(st).is_some_and(|steps| steps.is_empty());
-        if !route || !self.part_pages_are(st, &PAGES)? || !self.cell_code_is(&host, st)? {
+        if !route {
+            return Ok(false);
+        }
+        let mut served = false;
+        for h in HOSTS {
+            if self.part_pages_are(st, &pages(h))? && self.cell_code_is(&host, st, h)? {
+                served = true;
+                break;
+            }
+        }
+        if !served {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -192,16 +260,15 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether the host and the part (with their globals and procedures), the part's table and the log codeunit are the
-    /// cell's, line for line, and the log is in the
-    /// cell's mode (see `self_filled_part_reads`).
-    fn cell_code_is(&self, host: &St, part: &St) -> Result<bool, Signal> {
+    /// Whether the host reads as `h` and the part (with their globals and procedures), the part's table and the log
+    /// codeunit as the cell's, line for line, and the log is in the cell's mode (see `self_filled_part_reads`).
+    fn cell_code_is(&self, host: &St, part: &St, h: &Host) -> Result<bool, Signal> {
         let table = self.table(&self.page_rec(part))?.object as usize;
         let (host_object, part_object) = (host.borrow().object as usize, part.borrow().object as usize);
         let engine = self.engine();
         let mut callees = Callees::new();
         let mut names = Names::default();
-        let lines = page_is(&engine, host_object, HOST, &mut callees, &mut names)
+        let lines = page_is(&engine, host_object, h.lines, &mut callees, &mut names)
             && page_is(&engine, part_object, PART, &mut callees, &mut names)
             && object_code_reads_as(&engine.program, host_object, &[], &mut callees, &mut names)
             && object_code_reads_as(&engine.program, part_object, PART_CODE, &mut callees, &mut names)
@@ -216,7 +283,6 @@ impl Session {
             || engine.events.any_subscriber_of(log)
             || !object_code_reads_as(&engine.program, log, LOG, &mut callees, &mut names)
             || callees.iter().any(|&(o, _)| o != log)
-            || host.borrow().test_reopen_cleared != Some(log)
         {
             return Ok(false);
         }

@@ -1,4 +1,5 @@
-// The calls after the served open that no cell measures: each test is refused (Claude sanity check of al-runner PR 10669,
+// The calls after the served open, which this PR does not serve (al-runner PR 10724 serves those corpus PRs 2151 and 2179
+// measure): each test is refused (Claude sanity check of al-runner PR 10669,
 // HIGH 1). A refusal flags the tests that run after it in the same codeunit, so they live here, and the codeunit rolls its
 // writes back (TestIsolation = Codeunit) so that no later codeunit reads them.
 codeunit 79679 "NB OFR Refused Tests"
@@ -10,7 +11,7 @@ codeunit 79679 "NB OFR Refused Tests"
         Log: Codeunit "NB OFR Log";
         Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
 
-    // The part's filter 'R2' after the served open: its landing is not measured here (al-runner PR 10724 serves corpus PR 2151's).
+    // The part's filter 'R2' after the served open: not served here (al-runner PR 10724 serves corpus PR 2151's).
     [Test]
     procedure Cell_ThenSetFilterOne()
     var
