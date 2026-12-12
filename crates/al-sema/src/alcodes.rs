@@ -150,6 +150,14 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     ("AL0197", "two objects of one type and name in one app"),
     (
+        "AL0261",
+        "a name that an `IncludedPermissionSets` or `ExcludedPermissionSets` list of a permission set, or the `IncludedPermissionSets` of an extension, names more than once, one diagnostic per occurrence (alcodes/permission_set_lists.rs; cases 4020, 4021, 4023-4026); not judged beside a set that is included and excluded, with a qualified name",
+    ),
+    (
+        "AL0740",
+        "a permission set of the workspace that one permission set includes and excludes, one diagnostic for the include and one for the exclude (alcodes/permission_set_lists.rs; cases 4022, 4027); not judged beside a repeated name",
+    ),
+    (
         "AL0264",
         "two objects of one type with one id in one app; a codeunit or table with the id of one in a direct dependency, except a table kept as the Moved stub of that dependency's table (al-runner issue 7914)",
     ),
@@ -661,6 +669,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         let unread = member_order::check(ws, oi, &obj, &mut order);
         object_properties(ws, oi, &obj, &unread, &mut out);
         permissions_property::check(ws, oi, &obj, &unread, &mut out);
+        permission_set_lists::check(ws, oi, &obj, &unread, &mut out);
         object_triggers(ws, oi, &obj, &mut out);
         label_trailing_commas(ws, o.file, &types, &mut out);
         let parsed = !unparsed.contains(&(ws.files[o.file].app, ws.files[o.file].path.as_str()));
@@ -2730,6 +2739,7 @@ pub(crate) use member_order::Unread;
 mod moved_stub_variables;
 mod page_layout_properties;
 mod page_views;
+mod permission_set_lists;
 mod permissions_property;
 mod scope_verbatim;
 mod subscriber_var_param;

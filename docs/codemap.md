@@ -217,7 +217,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`
+- `alcodes/` (21 files): `enum_variables.rs`, `calc_filter_at_sign.rs`, `keyword_member_names.rs`, `keyword_section_names.rs`, `keyword_option_members.rs`, `keyword_variable_names.rs`, `member_order.rs`, `var_recovery.rs`, `interface_extends.rs` (AL0185 AL0301 AL0582 AL0587 AL0852 AL0867 AL0868: interfaces), `page_layout_properties.rs`, `page_views.rs`, `permission_set_lists.rs` (AL0261 AL0740)
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values, of properties alc reads. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.

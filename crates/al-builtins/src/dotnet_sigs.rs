@@ -150,6 +150,11 @@ pub const STAGED_FILE_ARRAY: &str = "<FileInfo[] of a staged folder>";
 pub const STAGED_FILE_ENUMERATOR: &str = "<enumerator of a staged folder listing>";
 pub const STAGED_FILE_INFO: &str = "<FileInfo of a staged folder>";
 
+/// What `NavUserAccountHelper.GetPermissionSetRelations` answers and one item of it (al-vm `dotnet/permission_set_relations.rs`);
+/// no real CLR type names, so no object of the .NET host takes their members.
+pub const PERMISSION_SET_RELATION_ARRAY: &str = "<NavPermissionSetRelation[] of GetPermissionSetRelations>";
+pub const PERMISSION_SET_RELATION: &str = "<NavPermissionSetRelation of GetPermissionSetRelations>";
+
 /// Microsoft's reader of a query's metadata (al-vm dotnet/query_metadata.rs), the list its `Fields()` answers (no real CLR
 /// type name, so no object of the .NET host takes its members), and one entry of it.
 /// AL declares it without type arguments (Base Application's ODataUtility, al-vm `dotnet/generic_dictionary.rs`).
@@ -245,6 +250,20 @@ pub const SIGS: &[(&str, &str, Ret)] = &[
     ),
     (USER_ACCOUNT_HELPER, "GetEffectivePermissionForObject", Ret::Text),
     (USER_ACCOUNT_HELPER, "IsPermissionSetAssigned", Ret::Boolean),
+    (USER_ACCOUNT_HELPER, "GetPermissionSetRelations", Ret::Object),
+    (PERMISSION_SET_RELATION_ARRAY, "Length", Ret::Integer),
+    (PERMISSION_SET_RELATION_ARRAY, "GetValue", Ret::Object),
+    (PERMISSION_SET_RELATION, "RoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "AppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "Scope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelatedRoleId", Ret::Text),
+    (PERMISSION_SET_RELATION, "RelatedAppId", Ret::Object),
+    (PERMISSION_SET_RELATION, "RelatedScope", Ret::Integer),
+    (PERMISSION_SET_RELATION, "RelationType", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Indent", Ret::Integer),
+    (PERMISSION_SET_RELATION, "Status", Ret::Integer),
+    (PERMISSION_SET_RELATION, "ExcludedByParent", Ret::Boolean),
+    (PERMISSION_SET_RELATION, "PartiallyIncluded", Ret::Boolean),
     (AKV_PROVIDER, "AzureKeyVaultAppSecretProvider", Ret::Object),
     (
         AKV_PROVIDER,

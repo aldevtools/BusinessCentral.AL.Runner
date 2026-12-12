@@ -2148,6 +2148,9 @@ fn the_declared_result_types_match_the_registry() {
         if [
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM,
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
+            // Need the array or item the call makes: corpus PR 2029 "LT PS Perm Set Relations" runs them.
+            al_builtins::dotnet_sigs::PERMISSION_SET_RELATION,
+            al_builtins::dotnet_sigs::PERMISSION_SET_RELATION_ARRAY,
             // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
             al_builtins::dotnet_sigs::IMAGE_HANDLER,
         ]
@@ -2198,6 +2201,14 @@ fn the_declared_result_types_match_the_registry() {
             "FromStream" | "Fields" | "Count" | "Item" | "FieldNo" | "TableNo" | "FieldName" => continue,
             // Need a dictionary made with a capacity, or a pair of one; tests/host/generic_dictionary.rs runs them.
             "Add" | "ContainsKey" | "Key" | "Value" | "Remove" | "TryGetValue" | "Values" => continue,
+            // The relations of a permission set: the call needs these arguments (the members of its array and of its items are
+            // skipped above; corpus PR 2029 "LT PS Perm Set Relations" runs them).
+            "GetPermissionSetRelations" => vec![
+                Value::Text("X".into()),
+                Value::Guid([0; 16]),
+                Value::Integer(0),
+                Value::Integer(0),
+            ],
             // Need a BusinessChartData object; tests/host/business_chart_data.rs runs them.
             "ClearMeasures" | "AddMeasure" | "XDimension" => continue,
             // Need a Key Vault helper or test provider object; tests/host/key_vault.rs runs them.
