@@ -934,9 +934,7 @@ fn guid_setfilter_cell(s: &str, at: CellAt) -> Cell {
     }
     let one_value = at.values == 1 && matches!(at.filter, Filter::Pct1 | Filter::NotEqual);
     let label = at.written == Some(Written::Label);
-    if one_value && measured_guid_text(s) {
-        Cell::Main(ENTRY_1977)
-    } else if one_value && !label && hex32_exact(s) {
+    if one_value && (measured_guid_text(s) || (!label && hex32_exact(s))) {
         Cell::Main(ENTRY_1977)
     } else if one_value && !label && (s.is_empty() || not_a_guid_text(s)) {
         raise()
