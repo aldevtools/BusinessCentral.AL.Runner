@@ -5,7 +5,7 @@ SessionCultureDeEvaluateErrorTexts => {
     probe: "A corpus case run in a de-DE session: both error texts as a statement, with their code, and a refused form.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Statement_Error_And_Substitution"],
         since: "2026-12-09",
     },
 }

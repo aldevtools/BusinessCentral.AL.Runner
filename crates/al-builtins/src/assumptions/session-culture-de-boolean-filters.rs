@@ -5,7 +5,7 @@ SessionCultureDeBooleanFilters => {
     probe: "A corpus case run in a de-DE session: SetFilter `Ja` and `Nein` and SetRange true on a Boolean field, each read back with GetFilter, a Boolean filter in GetFilters, GetView and CopyFilters, and a refused word or language.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_DateTime_And_Integer_Filters"],
         since: "2026-12-09",
     },
 }

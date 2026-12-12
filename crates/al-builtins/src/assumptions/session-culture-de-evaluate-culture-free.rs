@@ -5,7 +5,7 @@ SessionCultureDeEvaluateCultureFree => {
     probe: "A corpus case run in a de-DE session: Evaluate into a Char, an Integer, a BigInteger and a Guid, and a refused Decimal text.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Evaluate_Culture_Free"],
         since: "2026-12-09",
     },
 }

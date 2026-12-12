@@ -1,3 +1,7 @@
 # No test differs: the change adds an opt-in command-line option, and with no option every shape here stays en-US
 # (ADR-013). The session-culture shapes have no neighbor test: main's binary does not take `--culture`. The fr-FR
 # shape goes through a report's CurrReport.FormatRegion, an independent pinned path both binaries share.
+#
+# The DateFormula cells measured only in a de-DE session stay refused on the language alone, in an en-US session that
+# sets GlobalLanguage(1031):
+#   NSC DateFormula Measured::DateFormula_MeasuredCell_LanguageOnly	Format of a DateFormula in session culture de-DE

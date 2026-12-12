@@ -39,6 +39,8 @@ pub enum CultureBuiltin {
     FormatBoolean,
     /// `Format` of a closing Date.
     FormatClosingDate,
+    /// `Format` of a DateFormula (standard formats 0 and 1, the letters of the session language).
+    FormatDateFormula,
     /// `Format` with a format string (the `<...>` codes), which no probe measured.
     FormatString,
     /// `Format` of any other value (Text, Code, Char, Integer, BigInteger, Guid, Enum, Option, Duration, RecordId, ...).
@@ -63,6 +65,7 @@ impl CultureBuiltin {
             CultureBuiltin::FormatDateTime => "Format of a DateTime",
             CultureBuiltin::FormatBoolean => "Format of a Boolean",
             CultureBuiltin::FormatClosingDate => "Format of a closing Date",
+            CultureBuiltin::FormatDateFormula => "Format of a DateFormula",
             CultureBuiltin::FormatString => "Format with a format string",
             CultureBuiltin::FormatOther => "Format of a value",
             CultureBuiltin::EvaluateOther => "Evaluate into a value",
@@ -85,6 +88,7 @@ const MEASURED: &[(&str, &[CultureBuiltin])] = &[(
         CultureBuiltin::FormatDateTime,
         CultureBuiltin::FormatBoolean,
         CultureBuiltin::FormatClosingDate,
+        CultureBuiltin::FormatDateFormula,
     ],
 )];
 

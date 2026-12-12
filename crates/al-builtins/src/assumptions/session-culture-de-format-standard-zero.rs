@@ -5,7 +5,7 @@ SessionCultureDeFormatStandardZero => {
     probe: "A corpus case run in a de-DE session: Format of a Boolean and a Decimal with `<Standard Format,0>`, and a refused format string.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Date_Enum_Filters_And_StandardZero"],
         since: "2026-12-09",
     },
 }

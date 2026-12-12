@@ -12,6 +12,7 @@ table 50730 "NSCG Entry"
         field(2; Amount; Decimal) { }
         field(3; WorkDate; Date) { }
         field(4; TextCode; Code[20]) { }
+        field(5; WorkStamp; DateTime) { }
     }
 
     keys
@@ -238,6 +239,182 @@ codeunit 50740 "NSCG Evaluate Duration"
             Error('Evaluate returned false');
     end;
 }
+
+// The de-DE DateTime filter forms the head rejects or serves: a real day is served, a day the month does not have is the
+// date-format error, and a clock part with a sign is refused.
+codeunit 50752 "NSCG DateTime Served"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure SetFilter_GetFilter_28Feb()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '28.02.2026');
+        Check(R.GetFilter(WorkStamp), '28.02.26 00:00..28.02.26 23:59:59');
+    end;
+
+    [Test]
+    procedure SetFilter_GetFilter_LeapDay()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '29.02.2024');
+        Check(R.GetFilter(WorkStamp), '29.02.24 00:00..29.02.24 23:59:59');
+    end;
+
+    [Test]
+    procedure SetFilter_GetFilter_Clock()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '01.04.2026 12:00');
+        Check(R.GetFilter(WorkStamp), '01.04.26 12:00');
+    end;
+}
+
+codeunit 50753 "NSCG DateTime Invalid Day"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure SetFilter_29Feb_CommonYear_RaisesTheDateError()
+    var
+        R: Record "NSCG Entry";
+    begin
+        asserterror R.SetFilter(WorkStamp, '29.02.2026');
+        Check(GetLastErrorCode(), 'Filter:CSide');
+        if StrPos(GetLastErrorText(), '29.02.2026') = 0 then
+            Error('the error text does not name the value: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure SetFilter_31Feb_RaisesTheDateError_AndKeepsTheOldFilter()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '01.04.2026 12:00');
+        asserterror R.SetFilter(WorkStamp, '31.02.2026');
+        Check(GetLastErrorCode(), 'Filter:CSide');
+        if StrPos(GetLastErrorText(), '31.02.2026') = 0 then
+            Error('the error text does not name the value: %1', GetLastErrorText());
+        Check(R.GetFilter(WorkStamp), '01.04.26 12:00');
+    end;
+
+    [Test]
+    procedure SetFilter_Date_31Feb_RaisesTheDateError_AndKeepsTheOldFilter()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkDate, '01.04.2026');
+        asserterror R.SetFilter(WorkDate, '31.02.2026');
+        Check(GetLastErrorCode(), 'Filter:CSide');
+        if StrPos(GetLastErrorText(), '31.02.2026') = 0 then
+            Error('the error text does not name the value: %1', GetLastErrorText());
+        Check(R.GetFilter(WorkDate), '01.04.26');
+    end;
+}
+
+// A clock part with a sign is no clock part: the head refuses the text.
+codeunit 50754 "NSCG DateTime Signed Clock"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SetFilter_SignedHour()
+    var
+        R: Record "NSCG Entry";
+    begin
+        R.SetFilter(WorkStamp, '01.04.2026 -1:00');
+    end;
+}
+
+// A DateFormula cell measured in a de-DE session is served there.
+codeunit 50755 "NSCG DateFormula Served"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DateFormula_MeasuredCell()
+    var
+        F: DateFormula;
+    begin
+        Evaluate(F, '<14D>');
+        if Format(F) <> '14T' then
+            Error('got [%1], want [14T]', Format(F));
+    end;
+}
+
+// A DateFormula text no probe measured refuses, also in a de-DE session.
+codeunit 50756 "NSCG DateFormula Unmeasured"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DateFormula_UnmeasuredCell()
+    var
+        F: DateFormula;
+    begin
+        Evaluate(F, '<2D>');
+        Format(F);
+    end;
+}
+
+dotnet
+{
+    assembly("mscorlib")
+    {
+        type("System.Text.StringBuilder"; NSCGSb) { }
+    }
+}
+
+// A sidecar-backed .NET call: no probe measured it under a culture, so a de-DE session refuses it.
+codeunit 50757 "NSCG DotNet Call"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SidecarCall()
+    var
+        S: DotNet NSCGSb;
+    begin
+        S := S.StringBuilder();
+        S.Append('xy');
+        if S.ToString() <> 'xy' then
+            Error('StringBuilder gave %1', S.ToString());
+    end;
+}
+
+// `Format` of a host object is its sidecar `ToString()`: refused in a de-DE session.
+codeunit 50758 "NSCG DotNet Format"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FormatHostObject()
+    var
+        S: DotNet NSCGSb;
+    begin
+        S := S.StringBuilder();
+        S.Append('xy');
+        if Format(S) <> 'xy' then
+            Error('Format gave %1', Format(S));
+    end;
+}
+
 
 // Evaluate into a Decimal with format number 0, a digits amount: the measured cell is served.
 codeunit 50743 "NSCG Eval Decimal Fmt0"

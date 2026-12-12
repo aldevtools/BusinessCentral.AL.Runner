@@ -19,28 +19,40 @@ pub(crate) fn view_text() -> bool {
     DATE_CONTEXT.with(std::cell::Cell::get).is_some_and(|c| c.view_text)
 }
 
-/// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text.
+/// The digits-only number a filter part names. `None` for an empty part, a sign or any other character.
+fn digits(s: &str) -> Option<i64> {
+    (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// The day a de-DE DateTime filter text names: `DD.MM.YYYY` (measured 2026-12-09). `None` for any other text, and for
+/// a day the month does not have (31 February, 29 February in a common year).
 pub(crate) fn de_date_day(t: &str) -> Option<i32> {
     let p: Vec<&str> = t.split('.').collect();
     let [d, m, y]: [&str; 3] = p.try_into().ok()?;
-    let num = |s: &str| s.parse::<i32>().ok().filter(|_| s.bytes().all(|b| b.is_ascii_digit()));
     if d.len() != 2 || m.len() != 2 || y.len() != 4 {
         return None;
     }
-    let (d, m, y) = (num(d)?, num(m)?, num(y)?);
-    if !(1..=31).contains(&d) || !(1..=12).contains(&m) || !(1000..=9999).contains(&y) {
+    let (d, m, y) = (digits(d)?, digits(m)?, digits(y)?);
+    if !(1..=12).contains(&m) || !(1000..=9999).contains(&y) {
         return None;
     }
-    Some(crate::format::day_from_civil(y, m as u32, d as u32))
+    let (d, m, y) = (u32::try_from(d).ok()?, m as u32, y as i32);
+    if d < 1 || d > crate::datefns::days_in_month(y, m) {
+        return None;
+    }
+    Some(crate::format::day_from_civil(y, m, d))
 }
 
-/// A de-DE DateTime filter text with a clock: `DD.MM.YYYY HH:MM` or `DD.MM.YYYY HH:MM:SS` (measured 2026-12-09).
+/// A de-DE DateTime filter text with a clock: `DD.MM.YYYY HH:MM` or `DD.MM.YYYY HH:MM:SS` (measured 2026-12-09). Every
+/// clock part is digits only; a sign is no part.
 pub(crate) fn de_datetime_filter_text(t: &str) -> Option<Value> {
     let (date, clock) = t.split_once(' ')?;
     let day = de_date_day(date)?;
     let (h, m, s) = match clock.split(':').collect::<Vec<&str>>().as_slice() {
-        [h, m] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, 0),
-        [h, m, s] => (h.parse::<i64>().ok()?, m.parse::<i64>().ok()?, s.parse::<i64>().ok()?),
+        [h, m] => (digits(h)?, digits(m)?, 0),
+        [h, m, s] => (digits(h)?, digits(m)?, digits(s)?),
         _ => return None,
     };
     if h >= 24 || m >= 60 || s >= 60 {
@@ -73,6 +85,18 @@ mod tests {
         assert!(datetime_filter_day("01.04.26").is_none());
         assert!(de_datetime_filter_text("04/01/2026 12:00").is_none());
         assert!(de_datetime_filter_text("01.04.2026").is_none());
+        // A day the month does not have is no day; a leap day in a leap year is.
+        assert!(datetime_filter_day("31.02.2026").is_none());
+        assert!(de_datetime_filter_text("31.02.2026 12:00").is_none());
+        assert!(datetime_filter_day("29.02.2026").is_none());
+        assert!(de_datetime_filter_text("29.02.2026 12:00").is_none());
+        assert!(datetime_filter_day("29.02.2024").is_some());
+        assert!(de_datetime_filter_text("29.02.2024 12:00").is_some());
+        assert!(datetime_filter_day("28.02.2026").is_some());
+        // A clock part is digits only.
+        assert!(de_datetime_filter_text("01.04.2026 -1:00").is_none());
+        assert!(de_datetime_filter_text("01.04.2026 +5:00").is_none());
+        assert!(de_datetime_filter_text("01.04.2026 12:+5").is_none());
         DATE_CONTEXT.with(|c| c.set(old));
     }
 

@@ -56,4 +56,85 @@ codeunit 50510 "NSCD Neighbors"
             Error('Evaluate returned false');
         Check(Format(D), '1.234,5');
     end;
+
+    [Test]
+    procedure Format_DateFormula_MeasuredCell()
+    var
+        F: DateFormula;
+    begin
+        Evaluate(F, '<14D>');
+        Check(Format(F), '14T');
+    end;
+
+    [Test]
+    procedure StrSubstNo_Text_AndHashWidth()
+    begin
+        Check(StrSubstNo('%1.%2', 'NS', 'Nop'), 'NS.Nop');
+        Check(StrSubstNo('##1##', 'ABCDEF'), '*****');
+    end;
+
+    [Test]
+    procedure Option_Caption_SessionStart()
+    var
+        O: Option "Red","Green";
+    begin
+        O := O::Red;
+        Check(Format(O), 'Red');
+    end;
+
+    [Test]
+    procedure Evaluate_Invalid_ErrorText()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '00.00.0000') then
+            Error('Evaluate returned true');
+        if StrPos(GetLastErrorText(), '00.00.0000') = 0 then
+            Error('the error text does not name the value: %1', GetLastErrorText());
+    end;
 }
+
+// A placeholder of an Integer is no measured kind: refused in a de-DE session.
+codeunit 50511 "NSCD Placeholder Integer"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure StrSubstNo_Percent_Integer()
+    var
+        I: Integer;
+    begin
+        I := 7;
+        StrSubstNo('%1', I);
+    end;
+}
+
+// A Guid placeholder, percent and hash, is no measured kind either.
+codeunit 50512 "NSCD Placeholder Guid"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure StrSubstNo_Hash_Guid()
+    var
+        G: Guid;
+    begin
+        G := CreateGuid();
+        StrSubstNo('#1#', G);
+    end;
+}
+
+// `Evaluate` into a Date of `T` (today) is a measured error the head does not serve: refused in a de-DE session.
+codeunit 50513 "NSCD Evaluate Today"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Evaluate_Today_Text()
+    var
+        D: Date;
+    begin
+        Evaluate(D, 'T');
+    end;
+}
+

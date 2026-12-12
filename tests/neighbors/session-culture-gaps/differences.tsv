@@ -19,6 +19,14 @@
 #   NSCG Eval Decimal Empty Stmt::Evaluate_Decimal_Empty_Statement	Evaluate into a Decimal in session culture de-DE
 #   NSCG Eval Decimal Dollar::Evaluate_Decimal_Dollar_Used	Evaluate into a Decimal in session culture de-DE
 #   NSCG Eval Decimal Dollar Stmt::Evaluate_Decimal_Dollar_Statement	Evaluate into a Decimal in session culture de-DE
+#   NSCG DateTime Signed Clock::SetFilter_SignedHour	SetFilter of a de-DE DateTime text with a signed clock part
+#   NSCG DateFormula Unmeasured::DateFormula_UnmeasuredCell	Format of a DateFormula in session culture de-DE
+#   NSCG DotNet Call::SidecarCall	DotNet new System.Text.StringBuilder in session culture de-DE
+#   NSCG DotNet Format::FormatHostObject	DotNet new System.Text.StringBuilder in session culture de-DE
+# raises the pinned German date-format error (Filter:CSide), existing filter kept:
+#   NSCG DateTime Invalid Day::SetFilter_29Feb_CommonYear_RaisesTheDateError
+#   NSCG DateTime Invalid Day::SetFilter_31Feb_RaisesTheDateError_AndKeepsTheOldFilter
+#   NSCG DateTime Invalid Day::SetFilter_Date_31Feb_RaisesTheDateError_AndKeepsTheOldFilter
 # served, passing:
 #   NSCG Served::SetFilter_GetFilter_Decimal	GetFilter `>1,5`
 #   NSCG Served::SetFilter_GetFilter_Date	GetFilter `01.04.24`
@@ -26,3 +34,9 @@
 #   NSCG Eval Decimal Fmt0::Evaluate_Decimal_Format0_Digits	Evaluate `125` into a Decimal with format 0
 #   NSCG Eval Decimal Comma::Evaluate_Decimal_Format0_Comma	Evaluate `12,5` into a Decimal with format 0
 #   NSCG Eval Decimal Malformed::Evaluate_Decimal_Malformed	used false with the German last error, statement raises it
+#   NSCG DateTime Served::SetFilter_GetFilter_28Feb	GetFilter `28.02.26 00:00..28.02.26 23:59:59`
+#   NSCG DateTime Served::SetFilter_GetFilter_LeapDay	GetFilter `29.02.24 00:00..29.02.24 23:59:59`
+#   NSCG DateTime Served::SetFilter_GetFilter_Clock	GetFilter `01.04.26 12:00`
+#   NSCG DateFormula Served::DateFormula_MeasuredCell	Format `14T`
+# The main binary of the comparison does not take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side
+# for it.

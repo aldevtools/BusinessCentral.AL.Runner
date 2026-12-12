@@ -5,7 +5,7 @@ SessionCultureDeFormatDecimal => {
     probe: "A corpus case run in a de-DE session: Format of the five Decimal values above in standard format 0, `1.5` with length 8, `1234.5678` in format 2 and `1234.5` in format 9, and a refused standard format.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Format"],
         since: "2026-12-08",
     },
 }

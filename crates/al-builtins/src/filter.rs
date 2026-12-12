@@ -678,6 +678,12 @@ fn dotted_datetime_text(t: &str) -> bool {
         && clock.is_none_or(|c| digit_groups(c, ':', 2) && c.split(':').all(|p| p.len() == 2))
 }
 
+/// Whether a de-DE text's date part is dotted (`DD.MM.YYYY`, with or without a clock) but names no day the calendar has.
+fn de_date_text_invalid(t: &str) -> bool {
+    let date = t.split_once(' ').map_or(t, |(date, _)| date);
+    date.matches('.').count() == 2 && !date.contains(['/', '-']) && crate::filter_culture::de_date_day(date).is_none()
+}
+
 /// Whether the Date filter context is an English session.
 fn english_session() -> bool {
     DATE_CONTEXT
@@ -1400,6 +1406,12 @@ impl Parser<'_> {
             // _MoreHourForms_3 `15.01.25`, `15.01.25 08:30` types/P136Filter.al:447-586).
             T::DateTime if dotted_datetime_text(text.trim()) => {
                 return Err(not_evaluated("DateTime", text.trim()));
+            }
+            // A dotted de-DE date whose day the month does not have (31.02, 29.02 in a common year) is the date-format
+            // error, not a day of another month; the existing filter stays set (measured by the `MakeDateFilter` path of
+            // a Date field, same text).
+            T::DateTime if de_culture() && de_date_text_invalid(text.trim()) => {
+                return Err(format!("{INVALID_DATE}{}", text.trim()));
             }
             T::DateTime if de_culture() && de_datetime_filter_text(text.trim()).is_some() => {
                 crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeDatetimeFilters);

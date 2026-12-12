@@ -5,7 +5,7 @@ SessionCultureDeFilterTexts => {
     probe: "A corpus case run in a de-DE session: SetFilter `ABC|DE` and SetRange `ABC` on a Text and on a Code field, each read back with GetFilter, a Guid SetRange and SetFilter read back as the canonical `{...}` text, an Option SetFilter `System` and SetRange 0 read back `System`, Integer SetRange 123, SetFilter `123` and `-5`, and a refused Decimal or Date filter.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Text_Code_Filters"],
         since: "2026-12-09",
     },
 }

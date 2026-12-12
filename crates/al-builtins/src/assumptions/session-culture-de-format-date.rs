@@ -5,7 +5,7 @@ SessionCultureDeFormatDate => {
     probe: "A corpus case run in a de-DE session: Format of 5 March 2024 in the standard formats 0 to 9 and with length 10, in the session's German language, and the refused shapes.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Format"],
         since: "2026-12-08",
     },
 }

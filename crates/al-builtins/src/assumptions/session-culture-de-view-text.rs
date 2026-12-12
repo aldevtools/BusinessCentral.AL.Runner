@@ -5,7 +5,7 @@ SessionCultureDeViewText => {
     probe: "A corpus case run in a de-DE session: SetFilter `>20,5` on a Decimal field beside a Code filter, GetView, GetFilters, GetFilter, the same view text back through SetView, and a refused view text outside the shape.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\""],
         since: "2026-12-09",
     },
 }

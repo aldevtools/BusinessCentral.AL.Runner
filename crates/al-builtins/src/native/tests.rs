@@ -487,6 +487,27 @@ fn strsubstno_fills_hash_fields_to_their_width() {
 }
 
 #[test]
+fn culture_placeholders_serve_only_the_measured_kinds() {
+    let sub = |ctx: &mut TestCtx, args: Vec<Value>| {
+        let f = lookup("Text.StrSubstNo#1").unwrap_or_else(|| panic!("StrSubstNo not registered"));
+        let mut args = args;
+        f(ctx, None, &mut args)
+    };
+    let mut de = TestCtx::with_culture("de-DE", 1031);
+    assert_eq!(text(sub(&mut de, vec![t("%1.%2"), t("NS"), t("Nop")])), "NS.Nop");
+    assert_eq!(text(sub(&mut de, vec![t("##1##"), t("ABCDEF")])), "*****");
+    for kind in [
+        Value::Integer(7),
+        Value::BigInteger(7),
+        Value::Char(u16::from(b'x')),
+        Value::Guid([0; 16]),
+    ] {
+        let why = sub(&mut de, vec![t("%1"), kind]).expect_err("a placeholder of another kind");
+        assert!(matches!(why, Signal::Unsupported(_)), "{why:?}");
+    }
+}
+
+#[test]
 fn error_substitutes_and_raises() {
     let Err(Signal::Error(e)) = call("Dialog.Error#2", vec![t("bad %1"), Value::Integer(3)]) else {
         panic!()

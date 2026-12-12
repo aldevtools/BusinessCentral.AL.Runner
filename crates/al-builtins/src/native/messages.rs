@@ -1,8 +1,9 @@
 use super::*;
 
 /// A placeholder's text (`%1`, `#1`) under a session culture: a Text or Code is its text (measured on a de-DE
-/// session on 2026-12-09: `StrSubstNo('%1.%2', 'NS', 'Nop')` gives `NS.Nop`), a Decimal takes the measured
-/// `Format(Decimal, 0, 0)` cell (`13,5671`), and every Date, Time, DateTime or other value refuses.
+/// session on 2026-12-09: `StrSubstNo('%1.%2', 'NS', 'Nop')` gives `NS.Nop`), and a Decimal, a Date, a Time or a
+/// DateTime takes its measured `Format(value, 0, 0)` cell (`13,5671`). Every other kind (a Char, an Integer, a
+/// BigInteger, a Guid, an Enum, ...) refuses: no probe measured its placeholder under a culture.
 fn placeholder_text(v: &Value, ctx: &dyn crate::format::FormatCtx) -> Result<String, Signal> {
     if let Some(culture) = ctx.session_culture() {
         match v {
@@ -10,19 +11,12 @@ fn placeholder_text(v: &Value, ctx: &dyn crate::format::FormatCtx) -> Result<Str
                 crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDePlaceholders);
                 return Ok(s.to_string());
             }
-            Value::Decimal(_)
-            | Value::Date(..)
-            | Value::Time(_)
-            | Value::DateTime(_)
-            | Value::Char(_)
-            | Value::Integer(_)
-            | Value::BigInteger(_)
-            | Value::Guid(_) => {
+            Value::Decimal(_) | Value::Date(..) | Value::Time(_) | Value::DateTime(_) => {
                 return try_format(v, 0, 0, ctx).map_err(Signal::unsupported);
             }
-            _ => {
+            other => {
                 return Err(crate::culture::refusal_named(
-                    "a placeholder of a Date, a Time, a DateTime or another value",
+                    &format!("a placeholder of type {}", other.describe()),
                     culture,
                 ));
             }

@@ -77,3 +77,84 @@ report 50491 "NSC Culture"
             Error('fr-FR date: got %1', Format(DMY2Date(5, 3, 2024)));
     end;
 }
+
+dotnet
+{
+    assembly("mscorlib")
+    {
+        type("System.Text.StringBuilder"; NSCSb) { }
+    }
+}
+
+// In an en-US session a sidecar-backed call and the Format of the host object it returns keep their path.
+codeunit 50492 "NSC DotNet Served"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure SidecarCall()
+    var
+        S: DotNet NSCSb;
+    begin
+        S := S.StringBuilder();
+        S.Append('xy');
+        Check(S.ToString(), 'xy');
+    end;
+
+    [Test]
+    procedure FormatHostObject()
+    var
+        S: DotNet NSCSb;
+    begin
+        S := S.StringBuilder();
+        S.Append('xy');
+        Check(Format(S), 'xy');
+    end;
+}
+
+// An en-US session that sets GlobalLanguage(1031) serves the DateFormula cells the corpus pins for 1031.
+codeunit 50493 "NSC DateFormula Pinned"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DateFormula_PinnedCell()
+    var
+        F: DateFormula;
+        Lang: Integer;
+    begin
+        Lang := GlobalLanguage();
+        GlobalLanguage(1031);
+        Evaluate(F, '<1D>');
+        if Format(F) <> '1T' then
+            Error('got [%1], want [1T]', Format(F));
+        GlobalLanguage(Lang);
+    end;
+}
+
+// The DateFormula cells measured only in a de-DE session are not served on the language alone: refused in an en-US
+// session that sets GlobalLanguage(1031).
+codeunit 50494 "NSC DateFormula Measured"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DateFormula_MeasuredCell_LanguageOnly()
+    var
+        F: DateFormula;
+        Lang: Integer;
+    begin
+        Lang := GlobalLanguage();
+        GlobalLanguage(1031);
+        Evaluate(F, '<14D>');
+        Format(F);
+        GlobalLanguage(Lang);
+    end;
+}
+

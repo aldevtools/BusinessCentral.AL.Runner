@@ -5,7 +5,7 @@ SessionCultureDeFormatString => {
     probe: "A corpus case run in a de-DE session: the two cells above and a refused format string.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Format_Strings_And_Errors"],
         since: "2026-12-09",
     },
 }

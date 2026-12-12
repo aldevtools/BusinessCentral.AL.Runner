@@ -1,3 +1,8 @@
 # No entry: this app runs the measured de-DE cells on the head. The main binary of the comparison does not
 # take `--culture`, so `tools/neighbor-diff.sh` cannot produce a main side for it; the app is the de-DE cell
 # app for the head and for a later main that carries the option.
+#
+# refused, not run, with the typed refusal (the session starts in German, GlobalLanguage 1031):
+#   NSCD Placeholder Integer::StrSubstNo_Percent_Integer	a placeholder of type Integer in session culture de-DE
+#   NSCD Placeholder Guid::StrSubstNo_Hash_Guid	a placeholder of type Guid in session culture de-DE
+#   NSCD Evaluate Today::Evaluate_Today_Text	Evaluate into a Date in session culture de-DE

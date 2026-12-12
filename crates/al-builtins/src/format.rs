@@ -514,7 +514,13 @@ fn session_culture_format(
 /// The measured de-DE cells of `Format` (a real de-DE session, 2026-12-08): a Decimal (0, 2, 9), a Date (0 to 4, 6,
 /// 9), a Time (0, 2, 9), a DateTime (0, 2, 9), a Boolean (0) and a closing Date (0), with the lengths measured. Every
 /// other value, standard and length refuses through the culture owner.
-fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
+fn de_format(
+    v: &Value,
+    length: i32,
+    standard: i32,
+    culture: &'static str,
+    ctx: &dyn FormatCtx,
+) -> Result<String, FormatFail> {
     use crate::culture::CultureBuiltin as B;
     // A Text, a Code, a Char, a Guid, an Integer, a BigInteger, an Enum and an Option keep their path: their text no
     // culture changes (the Enum and Option captions follow the language). Checked before the builtin list, so the
@@ -525,16 +531,16 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
     }
     if matches!(
         v,
-        Value::Text(_)
-            | Value::Code(_)
-            | Value::Char(_)
-            | Value::Guid(_)
-            | Value::Enum(..)
-            | Value::Option(..)
-            | Value::DateFormula(_)
+        Value::Text(_) | Value::Code(_) | Value::Char(_) | Value::Guid(_) | Value::Enum(..) | Value::Option(..)
     ) {
         crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
         return format_value(v, length, standard, &WithoutRegion(ctx));
+    }
+    // A DateFormula keeps its language path (its letters follow `GlobalLanguage`); the cells measured in a de-DE session
+    // are served only there, and the text outside them refuses.
+    if let Value::DateFormula(f) = v {
+        crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatCultureFree);
+        return date_formula_text(f, length, standard, ctx.language(), Some(culture));
     }
     // An Integer and a BigInteger have no culture text; the corpus pins `1234567` in every region
     // (reports/runtime/YReportPropsTests.al:34-148). Standards 0 and 9 stay its own path: the test framework's runner
@@ -638,6 +644,11 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
                 ))),
             }
         }
+        // The unassigned sentinel is not a time that is one millisecond before midnight: no probe measured its text
+        // under a culture, so it refuses instead of decomposing `0 - 1`.
+        Value::Time(0) => Err(refuse(format!(
+            "Format of an unassigned Time in session culture {culture} (not measured)"
+        ))),
         Value::Time(t) => {
             let ms = t - 1;
             match (standard, length) {
@@ -655,6 +666,9 @@ fn de_format(v: &Value, length: i32, standard: i32, culture: &str, ctx: &dyn For
                 ))),
             }
         }
+        Value::DateTime(0) => Err(refuse(format!(
+            "Format of an unassigned DateTime in session culture {culture} (not measured)"
+        ))),
         Value::DateTime(t) => {
             let ms = t - 1;
             let day = ms.div_euclid(86_400_000);
@@ -862,7 +876,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         Value::Time(t) => format_time(t - 1, standard)?,
         Value::DateTime(t) => format_datetime(t - 1, standard)?,
         Value::Duration(ms) => format_duration(*ms, standard, ctx.language())?,
-        Value::DateFormula(f) => date_formula_text(f, length, standard, ctx.language())?,
+        Value::DateFormula(f) => date_formula_text(f, length, standard, ctx.language(), ctx.session_culture())?,
         // A Version reads `major.minor.build.revision` (corpus:"Test BC Platform Contracts"/NavApp_GetCurrentModuleInfo_AppVersion_MatchesAppJsonManifest
         // compares the formatted AppVersion with the manifest's `1.0.0.0`).
         Value::Library(crate::library_kind::LibraryKind::Version, _) if standard == 9 => {
@@ -1136,12 +1150,20 @@ fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
 /// print the letters of the global language, format 9 the English letters, format 2 the English letters in angle brackets (the
 /// empty formula `<>`), and formats 3 to 8 raise (corpus:"LT Y62 DateFormula Format", writer Y62; see
 /// `date_formula_language`). Formats 3 to 8 in another language than 1033 and the other numbers are refused.
-fn date_formula_text(f: &str, length: i32, standard: i32, language: i32) -> Result<String, FormatFail> {
+fn date_formula_text(
+    f: &str,
+    length: i32,
+    standard: i32,
+    language: i32,
+    session_culture: Option<&'static str>,
+) -> Result<String, FormatFail> {
     date_formula_length(length)?;
     let text = crate::datefns::formula_text(f);
     match standard {
         9 => Ok(text),
-        0 => crate::date_formula_language::format_zero(&text, language).map_err(FormatFail::Unsupported),
+        0 => {
+            crate::date_formula_language::format_zero(&text, language, session_culture).map_err(FormatFail::Unsupported)
+        }
         1 => crate::date_formula_language::format_one(&text, language).map_err(FormatFail::Unsupported),
         2 => Ok(format!("<{text}>")),
         3..=8 if language == 1033 => Err(no_such_format(standard, "Duration")),
@@ -2229,6 +2251,26 @@ mod tests {
                 "datetime {standard}"
             );
         }
+        // An unassigned Time or DateTime is the sentinel, not midnight: no probe measured its text under a culture, so
+        // every measured standard refuses; an initialized midnight keeps its text.
+        for (length, standard) in [(0, 0), (0, 2), (0, 9), (5, 0)] {
+            assert!(
+                try_format(&Value::Time(0), length, standard, &de).is_err(),
+                "unassigned Time {standard}/{length}"
+            );
+        }
+        for standard in [0, 2, 9] {
+            assert!(
+                try_format(&Value::DateTime(0), 0, standard, &de).is_err(),
+                "unassigned DateTime {standard}"
+            );
+        }
+        assert_eq!(try_format(&Value::Time(1), 0, 0, &de), Ok("00:00:00".to_string()));
+        assert_eq!(try_format(&Value::Time(1), 0, 2, &de), Ok("000000T".to_string()));
+        assert_eq!(try_format(&Value::Time(1), 5, 0, &de), Ok("00:00".to_string()));
+        let midnight = Value::DateTime((i64::from(day_from_civil(2024, 3, 5)) - 1) * 86_400_000 + 1);
+        assert_eq!(try_format(&midnight, 0, 0, &de), Ok("05.03.24 00:00".to_string()));
+        assert_eq!(try_format(&midnight, 0, 9, &de), Ok("2024-03-05T00:00:00Z".to_string()));
         assert_eq!(try_format(&Value::Boolean(true), 0, 0, &de), Ok("Ja".to_string()));
         assert_eq!(try_format(&Value::Boolean(false), 0, 0, &de), Ok("Nein".to_string()));
         let closing = Value::Date(day_from_civil(2024, 3, 5), true);
@@ -2242,6 +2284,10 @@ mod tests {
             format_value(&Value::Integer(1234), 0, 0, &de).ok(),
             Some("1234".to_string())
         );
+        // An Option caption in a session that starts in German is its declared member name.
+        let option = Value::Option(0, Arc::from(vec!["Red".to_string(), "Green".to_string()]));
+        assert_eq!(format_value(&option, 0, 0, &de).ok(), Some("Red".to_string()));
+        assert_eq!(format_value(&option, 0, 2, &de).ok(), Some("0".to_string()));
         // Standards 0 and 9 stay culture-free for an Integer and a BigInteger under a culture (the test framework's
         // own runner formats codeunit ids with `Format(id, 0, 9)`); another standard refuses (review round 2).
         assert_eq!(

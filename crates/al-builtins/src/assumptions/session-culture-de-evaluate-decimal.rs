@@ -5,7 +5,7 @@ SessionCultureDeEvaluateDecimal => {
     probe: "A corpus case run in a de-DE session: the nine Decimal texts above with format number 0, `1,5.5` as a statement and with the result used, and the refused forms (`12.5pt`, `$5`, the empty text, blanks), plus the culture-free digits and the Integer/BigInteger shapes.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\"/De_Evaluate"],
         since: "2026-12-08",
     },
 }

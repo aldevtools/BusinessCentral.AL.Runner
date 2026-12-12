@@ -5,7 +5,7 @@ SessionCultureDeSessionSettings => {
     probe: "A corpus case run in a de-DE session: SessionSettings.Init with LanguageId and LocaleId read back, and a refused culture.",
     awaiting: Awaiting {
         issues: &[10444, 10456],
-        cases: &["no-open-probe:SessionCultureProbe"],
+        cases: &["corpus-pr2093:\"SessionCultureDe\""],
         since: "2026-12-09",
     },
 }
