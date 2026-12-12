@@ -474,8 +474,8 @@ pub(crate) struct TxWrite {
     pub(crate) through_recordref: bool,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
     pub(crate) bulk_shape: BulkShape,
-    /// A single-row Insert or Modify, or a DeleteAll, of a Record: the variable that wrote and its RunTrigger argument. `None`
-    /// for other writes.
+    /// A single-row Insert, Modify or Delete, or a ModifyAll or DeleteAll, of a Record: the variable that wrote and its
+    /// RunTrigger argument. `None` for other writes.
     pub(crate) by: Option<WriteBy>,
     /// A single-row Modify of a Record: the ids of the stored fields below the system range (2000000000) whose value it
     /// changed (`Session::modified_fields`). Empty for other writes.
@@ -487,7 +487,7 @@ pub(crate) struct TxWrite {
     pub(crate) writer_ref: Option<InsertBuffer>,
 }
 
-/// Who wrote a Record Insert, Modify or DeleteAll ([`TxWrite::by`]).
+/// Who wrote a Record Insert, Modify, Delete, ModifyAll or DeleteAll ([`TxWrite::by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WriteBy {
     /// The record variable that wrote (`Rc::as_ptr` of its state).
@@ -644,6 +644,11 @@ pub(crate) struct PageClients {
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
     /// (`PageState::opened_in_test_method`).
     pub(crate) test_methods_started: u32,
+    /// How many times each page object opened in this session (`open_page_as_inner`).
+    pub(crate) object_opens: std::collections::HashMap<u32, u32>,
+    /// For each host page of `pages/part_find_again_at_open.rs`, how many of its opens in this session closed as the opens
+    /// the corpus measures before the part's second read (`Session::note_probe_host_closed`).
+    pub(crate) measured_host_opens: std::collections::HashMap<u32, u32>,
     /// Set by a FindFirst or FindLast that found a row on Rec in the OnOpenPage of a page an action opened through
     /// RunPageLink (`records.rs`); taken by `open_page_as` into `PageState::run_page_link_open_moved`.
     pub(crate) run_page_link_open_moved: bool,

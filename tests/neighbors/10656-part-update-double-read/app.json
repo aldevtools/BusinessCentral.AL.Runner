@@ -1,0 +1,18 @@
+{
+  "id": "4e7a1c2d-6b0f-4d93-8a51-106560000001",
+  "name": "Neighbors part Update before first read",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 70650,
+      "to": 70699
+    }
+  ],
+  "features": [
+    "NoImplicitWith"
+  ]
+}

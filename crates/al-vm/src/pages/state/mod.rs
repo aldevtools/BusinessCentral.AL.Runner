@@ -822,14 +822,19 @@ pub struct PageState {
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
     pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
-    /// The last of `tree_calls` runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`.
-    pub tree_call_running: bool,
+    /// The call on the page or its parts that runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`. Kept
+    /// for any number of calls (`tree_calls` keeps only the first ones).
+    pub tree_call_running: Option<crate::pages::pinned_shape::TreeCall>,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
     pub tree_gap: crate::pages::tree_gap::TreeGap,
-    /// Each distinct call the test client made on the page itself since it opened, for any number of calls (`tree_calls`
-    /// keeps only the first ones, in order), and whether since then a call answered No or raised, a call was made on a part,
-    /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
-    pub tree_call_kinds: Vec<crate::pages::pinned_shape::TestCall>,
+    /// A write of the test between two calls since the open was not a plain one (`Session::plain_writes_since`).
+    pub tree_gap_not_plain: bool,
+    /// Each distinct call the test client made on the page and on its direct parts since it opened, for any number of calls
+    /// (`tree_calls` keeps only the first ones, in order), the running one included; a call that answered No or raised joins
+    /// it as it ended too (`TreeCall::no`, `TreeCall::failed`; `pinned_shape.rs` `tree_call_set`).
+    pub tree_call_set: Vec<crate::pages::pinned_shape::TreeCall>,
+    /// Since the page opened a call answered No or raised, a call was made on a part, or the test wrote to the store between
+    /// two calls (`Session::test_calls_since_open_only`).
     pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
     /// only inside a measured read (`empty_part_rec.rs`, `reading_empty_list_rec`).
@@ -888,6 +893,11 @@ pub struct PageState {
     pub mode_actions: ModeActions,
     /// The test method the page last opened in (`PageClients::test_methods_started` at the open).
     pub opened_in_test_method: u32,
+    /// The expression control whose source `part_find_again_at_open.rs` computed at this open, with the value it gave
+    /// (`None` at every other open).
+    pub field_run_at_open: Option<(usize, Value)>,
+    /// This open ended in the state `part_find_again_at_open.rs` serves the next open of its page from (read when it closes).
+    pub open_ended_pinned: bool,
     /// A list with the new-row line lost its only row to an action and stands on that line: its fields show the blank Rec's
     /// values, an Integer key 0 (corpus:"LT RM Ws Gone Row Tests"/RM_WsWithNew_OpenEdit_DeleteAllUpdate `shown after action = 0|`).
     pub gone_blank_shows_line: bool,
@@ -1451,6 +1461,8 @@ impl PageState {
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
     pub(crate) fn forget_pinned_scenario(&mut self) {
+        self.field_run_at_open = None;
+        self.open_ended_pinned = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
         self.first_last_stay = false;
@@ -1461,9 +1473,10 @@ impl PageState {
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;
-        self.tree_call_running = false;
+        self.tree_call_running = None;
         self.tree_gap = Default::default();
-        self.tree_call_kinds = Vec::new();
+        self.tree_gap_not_plain = false;
+        self.tree_call_set = Vec::new();
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();
         self.open_end = None;

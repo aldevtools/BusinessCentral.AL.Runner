@@ -82,6 +82,9 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        // Read only by `part_find_again_at_open.rs`, for TestPage opens of its pinned hosts, which install code cannot make.
+        object_opens: _,
+        measured_host_opens: _,
         client_depth,
         code_close_vetoes,
         open_vetoed,

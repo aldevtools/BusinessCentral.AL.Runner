@@ -1286,7 +1286,7 @@ impl Session {
                     crate::state::TxWriteKind::Delete,
                     &pk,
                     before,
-                    (None, Vec::new()),
+                    (Some(crate::state::WriteBy::of(rec, run)), Vec::new()),
                 );
                 for (i, g) in media {
                     self.release_media(&cx, t, i, g)?;

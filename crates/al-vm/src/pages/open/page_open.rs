@@ -1623,8 +1623,10 @@ impl Session {
     /// Before page `s` takes the open `now` (opened by the test, mode): on a second open (`!first_run`), binds the built-in View and
     /// Edit actions taken on the earlier open to it (`ModeActions::page_reopens`, with the mode and the close it left and the test
     /// method it opened in) and clears the flags of the first open that `forget_earlier_open_flags` names. Every open records the
-    /// test method it opens in (`PageState::opened_in_test_method`).
-    fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+    /// test method it opens in (`PageState::opened_in_test_method`) and counts the open of its page object in the session
+    /// (`PageClients::object_opens`).
+    fn forget_flags_at_reopen(&mut self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
+        *self.pages.object_opens.entry(s.object).or_default() += 1;
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
         if first_run {
             return;

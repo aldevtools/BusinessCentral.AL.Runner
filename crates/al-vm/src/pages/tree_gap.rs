@@ -24,9 +24,12 @@ pub(super) type PageView = (usize, Vec<FieldFilter>);
 /// The store when the last call on a page tree ended (`PageState::tree_call_end`).
 #[derive(Debug, Clone, Copy)]
 pub struct CallEnd {
-    log: WriteLogMark,
-    counter: u64,
-    noted: u64,
+    /// The write log then (`TxState::writes_since`).
+    pub(super) log: WriteLogMark,
+    /// The store's change counter then.
+    pub(super) counter: u64,
+    /// The writes the session had counted then (`WriteCounts::all`).
+    pub(super) noted: u64,
     unmeasured: u64,
 }
 
