@@ -2853,7 +2853,10 @@ mod div_mod_typed_tests {
         let two = Value::Decimal("2.0".parse().unwrap());
         for (typed, want) in [(ir::BinOp::IntDivTyped, "3"), (ir::BinOp::ModTyped, "1")] {
             let got = Session::sql_count_op(typed, &exact, &two).expect("typed operator reads the counter");
-            assert_eq!(got, Value::Decimal(want.parse().unwrap()), "{typed:?}");
+            assert!(
+                matches!(got, Value::Decimal(d) if d == want.parse().unwrap()),
+                "{typed:?}: {got:?}"
+            );
             let got = Session::sql_count_op(typed, &two, &exact).expect("typed operator reads the counter");
             assert!(
                 matches!(got, Value::Decimal(_)),
