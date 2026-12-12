@@ -73,7 +73,7 @@ fn agree(rt: &CorpusRuntime, suite: &str, file: &str) {
             // (al-testrun `discovery.rs` `unpinned_reach`; CLAUDE.md rule 4), also its methods that make none. A refusal is no wrong
             // value; the probe app is not in the Linux legs, so no baseline list holds these cases.
             (_, Outcome::NotRun(why)) if why.contains("ran the OnRun trigger of codeunit 55870") => {}
-            // The cells of DiscoveryOnRunProbe.al (codeunits 61323 to 61329, corpus:"LT DO Cell A" and its siblings) write a key or a sequence
+            // The cells of DiscoveryOnRunProbe.al (codeunits 61323 to 61329, the cells A to G; the name "LT DO Cell A" is in two apps now) write a key or a sequence
             // in their OnRun, and their own test methods read it through a method that names no slot (`Contains`, `Exists`), or the
             // shared one: the unpinned reach refuses them. The other codeunits of the app, which name other keys, run (61309 S1-S6).
             (_, Outcome::NotRun(why))
