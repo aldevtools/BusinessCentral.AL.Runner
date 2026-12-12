@@ -480,6 +480,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
 - `storage_checkpoint/` (2 files): what Function rollback leaves. Files: `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests… Entry: `SequenceStart`.
+- `storage_kind.rs`: Number sequences and isolated storage kept apart. Entry: `StorageKinds`.
 - `sequence_tx.rs`: Number sequences as transactional state.
 - `sequence_tx/commit_site.rs`: Measured sites of a test-body commit. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entries: `fieldref_setrange_convert`, `record_setrange_convert`.

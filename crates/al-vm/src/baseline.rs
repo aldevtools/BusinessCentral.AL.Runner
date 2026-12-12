@@ -9,6 +9,7 @@
 //! (`SkippedInstall`: `tables`, `assumed`, `why`). Entry points: `Baseline`, `SkippedInstall`.
 
 use crate::Session;
+use crate::storage_kind::{StorageKind, StorageKinds};
 
 mod shared;
 pub use shared::{NotShared, SharedBaseline};
@@ -472,10 +473,17 @@ impl Session {
         old
     }
 
-    /// The isolated storage and the number sequences of the session now differ from those of `start` (state a later
-    /// session sees besides the tables).
-    pub fn storage_or_sequences_differ(&self, start: &Baseline) -> bool {
-        self.isolated_storage != start.isolated_storage || self.sequences != start.sequences
+    /// The stores of the session (isolated storage, number sequences) that now differ from those of `start`: state a
+    /// later session sees besides the tables, kept per kind ([`StorageKinds`]).
+    pub fn storage_kinds_differ(&self, start: &Baseline) -> StorageKinds {
+        let mut kinds = StorageKinds::NONE;
+        if self.isolated_storage != start.isolated_storage {
+            kinds = kinds.with(StorageKind::IsolatedStorage);
+        }
+        if self.sequences != start.sequences {
+            kinds = kinds.with(StorageKind::Sequences);
+        }
+        kinds
     }
 
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one

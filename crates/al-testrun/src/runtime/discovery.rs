@@ -382,7 +382,7 @@ fn unpinned_reach(
         return None;
     }
     if let Some((_, id, _, _)) = session.iter().find(|w| w.3)
-        && run.storage_calls
+        && !run.storage_calls.is_empty()
     {
         return Some(format!(
             "BcContainerHelper's discovery pass ran the OnRun trigger of codeunit {id}, and it changed a number sequence or isolated storage, which this codeunit can read: only the rows and SingleInstance state the pass leaves are pinned"
@@ -421,7 +421,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.unknown.clear();
     left.unbounded = false;
     left.as_started = false;
-    if left.everything {
+    if !left.storage.is_empty() {
         left.storage_why = Some(format!(
             "under BcContainerHelper the run called the OnRun trigger of the earlier codeunit {name} inside the runner's isolation, and it changed a number sequence or isolated storage: whether that change stays for the later codeunits is not pinned"
         ));
@@ -521,7 +521,10 @@ pub(super) fn run_pass(
     }
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     tables.extend(touched);
-    let everything = session.storage_or_sequences_differ(&start) || unfinished.is_some();
+    let mut storage = session.storage_kinds_differ(&start);
+    if unfinished.is_some() {
+        storage = al_vm::StorageKinds::ALL;
+    }
     let mut baseline = session.capture_baseline();
     // The install code already ran for this state; the tests must not run it again on top (as `run.rs` carry_disabled).
     baseline.workspace_installs = Some(skipped_installs.to_vec());
@@ -534,9 +537,9 @@ pub(super) fn run_pass(
         },
         tables,
         unbounded,
-        storage_why: unfinished.clone().filter(|_| everything),
+        storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,
-        everything,
+        storage,
         storage_by_reach: false,
         after_refused: None,
         as_started: false,
@@ -579,7 +582,7 @@ pub(super) fn not_known(why: &str) -> Carried {
     Carried {
         unfinished: Some(why.clone()),
         unbounded: true,
-        everything: true,
+        storage: al_vm::StorageKinds::ALL,
         storage_by_reach: true,
         storage_why: Some(why),
         ..Carried::nothing()

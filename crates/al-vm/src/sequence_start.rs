@@ -14,6 +14,7 @@ use crate::Session;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
 use crate::storage_checkpoint::runner_rollback::Committed;
+use crate::storage_kind::{StorageKind, StorageKinds};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, Value};
 use std::collections::{HashMap, HashSet};
@@ -113,8 +114,8 @@ pub(crate) struct Notes {
     /// The sequences `Next` or `Range` took numbers from since [`Session::take_numbers_taken`] (al-testrun
     /// `order_hint.rs`, ADR-070 decision 3).
     taken: std::collections::BTreeSet<Key>,
-    /// The NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
-    storage_calls: u64,
+    /// The kinds of NumberSequence and IsolatedStorage calls since [`Session::start_counting_storage_calls`].
+    storage_calls: StorageKinds,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -480,15 +481,15 @@ impl Session {
 
     /// Counts the NumberSequence and IsolatedStorage calls of this session from zero ([`Session::storage_calls`]).
     pub fn start_counting_storage_calls(&mut self) {
-        self.access_notes.storage_calls = 0;
+        self.access_notes.storage_calls = StorageKinds::NONE;
     }
 
-    /// The NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
+    /// The kinds of NumberSequence and IsolatedStorage calls of this session since [`Session::start_counting_storage_calls`],
     /// made outside the test runner's steps ([`Session::in_runner_step`]) or in [`Session::in_counted_runner_step`].
     /// They are the only calls that read or change what a number sequence or isolated storage holds (`sessionops.rs`
     /// `session_op`), so a session with none saw nothing of it through its tests, their handlers and the counted steps
     /// (al-testrun `carry_after.rs`, the roots main's static reach walked).
-    pub fn storage_calls(&self) -> u64 {
+    pub fn storage_calls(&self) -> StorageKinds {
         self.access_notes.storage_calls
     }
 
@@ -503,10 +504,10 @@ impl Session {
         })
     }
 
-    /// A NumberSequence or IsolatedStorage call begins ([`Session::storage_calls`]).
-    pub(crate) fn note_storage_call(&mut self) {
+    /// A NumberSequence or IsolatedStorage call of `kind` begins ([`Session::storage_calls`]).
+    pub(crate) fn note_storage_call(&mut self, kind: StorageKind) {
         if self.runner_steps <= self.access_notes.storage_counted_steps {
-            self.access_notes.storage_calls += 1;
+            self.access_notes.storage_calls = self.access_notes.storage_calls.with(kind);
         }
     }
 
