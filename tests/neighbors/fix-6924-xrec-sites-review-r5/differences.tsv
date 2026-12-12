@@ -3,3 +3,5 @@ NR5 Tests::Served_InsertIntoEmptyTable	ASSUMED xrec-validate-event-ext-field-no-
 NR5 Tests::Served_VarParameterInsert	ASSUMED xrec-validate-event-ext-field-no-trigger (corpus PR 1870 XRecRouteMatrixFieldKindsCallersStates.al:314, three majors agree; issue 6924)
 NR5 Tests::Served_TemporaryInsert	ASSUMED xrec-validate-event-ext-field-no-trigger (corpus PR 1870 XRecRouteMatrixFieldKindsCallersStates.al:592, three majors agree; issue 6924)
 NR5 Tests::Served_FreshAfterValueParameterInsert	ASSUMED ran-after-refused-step,xrec-validate-event-ext-field-no-trigger (corpus PR 1870 XRecRouteMatrixFieldKindsCallersStates.al:556, three majors agree; issue 6924)
+NR5 Tests::Served_InsertIntoTableWithARowOfAnotherVariable	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:423, three majors agree; issue 6924)
+NR5 Tests::Served_InsertThenInsertIntoAnotherTable	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:275, three majors agree; issue 6924)

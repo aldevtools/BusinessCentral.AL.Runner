@@ -1,0 +1,7 @@
+# key	entry
+NR6 Tests::Served_OtherTableInsert	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:275, three majors agree; issue 6924)
+NR6 Tests::Served_OtherTableModify	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:346, three majors agree; issue 6924)
+NR6 Tests::Served_AfterRowOfOtherVariableCommitted	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:423, three majors agree; issue 6924)
+NR6 Tests::Served_AfterRowOfOtherVariableUncommitted	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:497, three majors agree; issue 6924)
+NR6 Tests::Served_TemporaryAfterRowDeleted	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:994, three majors agree; issue 6924)
+NR6 Tests::Served_TemporaryAfterDeleteAll	ASSUMED xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:1062, three majors agree; issue 6924)

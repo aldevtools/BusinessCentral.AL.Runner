@@ -947,22 +947,31 @@ pub enum RolledReadBy {
 /// and the store's change counter are those it was born with. The store's counter moves with every write of any table, so a
 /// write of another variable, a trigger, a subscriber, a RecordRef or a Rename's cascade ends it without a log of them.
 ///
-/// `Clone` gives `None`: a copy of a record state (a record passed by value, `Copy`, `GetTable`, xRec) is not the variable
-/// that wrote; a var parameter is the same variable and keeps it.
+/// `Clone` gives none and no write: a copy of a record state (a record passed by value, `Copy`, `GetTable`, xRec) is not the
+/// variable that wrote; a var parameter is the same variable and keeps it.
 #[derive(Debug, Default)]
-pub struct OwnHistory(pub Option<OwnHistoryAt>);
+pub struct OwnHistory {
+    pub at: Option<OwnHistoryAt>,
+    /// How many writing methods the variable started (`Session::end_own_history`): 1 at its first Insert.
+    pub writes: u32,
+}
 
 impl Clone for OwnHistory {
     fn clone(&self) -> Self {
-        OwnHistory(None)
+        OwnHistory::default()
     }
 }
 
 /// The sequences of own writes the cells measured. More follow as one variant each, with their cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnStep {
-    /// The row's Insert into a table that held no row.
+    /// The row's Insert into a table that held no row (a temporary table also never written to), and nothing wrote to the
+    /// store since (corpus PR 1870).
     Insert,
+    /// The row's Insert with the other writes of corpus PR 2170 around it (`record/validate/XRecOwnHistoryStates.al`): into a
+    /// table that held the rows of other variables, or a temporary table whose rows were deleted again, or a write to another
+    /// table since.
+    Surrounded,
 }
 
 /// See [`OwnHistory`].

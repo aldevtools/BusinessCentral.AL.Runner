@@ -2,15 +2,19 @@
 //! rule "this variable inserted the row, and nothing else wrote since" that the Validate cells of corpus PR 1870
 //! (`record/validate/XRecRouteMatrixFieldKindsCallersStates.al`) measure (`Session::measured_validate_state` reads it; PR 10433).
 //!
-//! The variable carries the fact; no log of other writers is rebuilt from the transaction's notes. A writing record method ends
-//! the history when it starts (`end_own_history`); only the Insert that stored a row gives a new one (`note_own_insert`, right
-//! after the store call), and only into a table that held no row (`own_table_empty`: the cells begin with `DeleteAll` on the
-//! record, `H.Stored` :193). The history holds while the
-//! open transaction, the company, the row's key and the store's change counter are those it was born with (`own_step`): the
-//! counter moves with every write of the store (another variable, a trigger or subscriber, a RecordRef, the rows of a Rename
-//! in other tables), so none of them needs its own note. A copy of the record state carries nothing (`OwnHistory::clone`).
+//! The variable carries the fact; no log of other writers is rebuilt from the counter alone. A writing record method ends
+//! the history when it starts and counts as one of the variable's writes (`end_own_history`); only the Insert that stored a
+//! row gives a new one (`note_own_insert`, right after the store call), from what its table held (`own_table_before`):
+//! no row (`Insert`: the cells begin with `DeleteAll` on the record, `H.Stored` :193), or the states of corpus PR 2170
+//! (`record/validate/XRecOwnHistoryStates.al`, `Surrounded`: the rows of other variables before the variable's first write, a
+//! temporary table emptied again). The history holds while the open transaction, the company, the row's key and the store's
+//! change counter are those it was born with (`own_step`): the counter moves with every write of the store (another
+//! variable, a trigger or subscriber, a RecordRef, the rows of a Rename in other tables), so none of them needs its own
+//! note; but a move by single-row Inserts and Modifies of other tables of the database alone, as the open transaction's
+//! notes of its writes tell (`only_other_tables_written_since`), is the `Surrounded` cells'. A copy of the record state
+//! carries nothing (`OwnHistory::clone`).
 //!
-//! Entry points: `end_own_history`, `own_table_empty` and `note_own_insert` (by `record_op_inner`), `own_step`.
+//! Entry points: `end_own_history`, `own_table_before` and `note_own_insert` (by `record_op_inner`), `own_step`.
 
 use super::Rec;
 use crate::Session;
@@ -18,10 +22,31 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{OwnHistory, OwnHistoryAt, OwnStep, Value};
 use al_data::{AccessContext, TableDef};
 
-/// The history an Insert that stored a row starts, when the table `was_empty` before it. A write through a RecordRef starts
-/// none (the record is the RecordRef's own copy).
-fn born(was_empty: bool, through_recordref: bool) -> Option<OwnStep> {
-    (was_empty && !through_recordref).then_some(OwnStep::Insert)
+/// What the table of an Insert held when it came (`Session::own_table_before`), as far as a cell measured it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TableBefore {
+    /// No row, and (a temporary table) nothing was ever written to its store: the cells of corpus PR 1870.
+    Untouched,
+    /// A temporary table with no row after rows were inserted and deleted again (`Delete`, `DeleteAll`: corpus PR 2170,
+    /// `Tmp_*_InsertAfterOwnRowInsertedAndDeleted`, `Tmp_*_DeleteAllWithRowsThenInsert`).
+    EmptiedTemporary,
+    /// A database table that held rows: corpus PR 2170, `Db_*_InsertAfterCommittedRow` and `_InsertAfterUncommittedRow`, where
+    /// another variable inserted the row and the variable's Insert was its first write.
+    RowsOfOthers,
+}
+
+/// The history an Insert that stored a row starts, from what its table held (`before`; `None`: a state no cell measured) and
+/// whether it was the variable's `first_write`. A write through a RecordRef starts none (the record is the RecordRef's own
+/// copy).
+fn born(before: Option<TableBefore>, first_write: bool, through_recordref: bool) -> Option<OwnStep> {
+    if through_recordref {
+        return None;
+    }
+    match before? {
+        TableBefore::Untouched => Some(OwnStep::Insert),
+        TableBefore::EmptiedTemporary => Some(OwnStep::Surrounded),
+        TableBefore::RowsOfOthers => first_write.then_some(OwnStep::Surrounded),
+    }
 }
 
 /// The facts the history is checked against now.
@@ -32,14 +57,17 @@ struct Now<'a> {
     counter: u64,
 }
 
-/// The step `h` still stands for now: the open transaction, the company, the key and the store's counter are the ones it
-/// was born with.
-fn holds(h: &OwnHistoryAt, now: &Now) -> Option<OwnStep> {
-    (h.tx == now.tx
-        && h.company == *now.company
-        && super::stale_rule::same_key(&h.key, now.key)
-        && h.counter == now.counter)
-        .then_some(h.step)
+/// The step `h` still stands for now: the open transaction, the company and the key are the ones it was born with, and the
+/// store's counter too, or (`only_other_tables`, asked only when it moved) it moved by the Inserts and Modifies of other
+/// tables of corpus PR 2170 alone.
+fn holds(h: &OwnHistoryAt, now: &Now, only_other_tables: impl FnOnce() -> bool) -> Option<OwnStep> {
+    if !(h.tx == now.tx && h.company == *now.company && super::stale_rule::same_key(&h.key, now.key)) {
+        return None;
+    }
+    if h.counter == now.counter {
+        return Some(h.step);
+    }
+    only_other_tables().then_some(OwnStep::Surrounded)
 }
 
 impl Session {
@@ -47,22 +75,32 @@ impl Session {
     /// a new one when it stores its row).
     pub(super) fn end_own_history(method: RecordOp, rec: &Rec) {
         if method.writes() {
-            rec.borrow_mut().own_history = OwnHistory::default();
+            let mut r = rec.borrow_mut();
+            let writes = r.own_history.writes.saturating_add(1);
+            r.own_history = OwnHistory { at: None, writes };
         }
     }
 
-    /// Whether the table of `rec` holds no row, as the cells' table does when their Insert comes (`H.Stored` clears it first).
-    /// A temporary table also counts only while nothing was ever written to its store: rows inserted and deleted again
-    /// (`DeleteAll` of rows) are an unmeasured step (probe cell requested, see the assumption entries).
-    pub(super) fn own_table_empty(&mut self, rec: &Rec, t: &TableDef, cx: &AccessContext) -> bool {
-        let never_written = !rec.borrow().temporary || self.store_changes(rec) == 0;
-        never_written && self.store_of(rec).0.holds_no_row(cx, t)
+    /// What the table of `rec` holds as the Insert comes (`None`: a state no cell measured). A temporary table that holds a
+    /// row is none.
+    pub(super) fn own_table_before(&mut self, rec: &Rec, t: &TableDef, cx: &AccessContext) -> Option<TableBefore> {
+        let temporary = rec.borrow().temporary;
+        if self.store_of(rec).0.holds_no_row(cx, t) {
+            let written = temporary && self.store_changes(rec) != 0;
+            return Some(if written {
+                TableBefore::EmptiedTemporary
+            } else {
+                TableBefore::Untouched
+            });
+        }
+        (!temporary).then_some(TableBefore::RowsOfOthers)
     }
 
-    /// The Insert of `rec` stored its row: the variable's history of it starts (`was_empty`: `own_table_empty` before the
-    /// store call).
-    pub(super) fn note_own_insert(&mut self, rec: &Rec, t: &TableDef, was_empty: bool) {
-        let Some(step) = born(was_empty, self.through_recordref) else {
+    /// The Insert of `rec` stored its row: the variable's history of it starts (`before`: `own_table_before` before the store
+    /// call).
+    pub(super) fn note_own_insert(&mut self, rec: &Rec, t: &TableDef, before: Option<TableBefore>) {
+        let first_write = rec.borrow().own_history.writes == 1;
+        let Some(step) = born(before, first_write, self.through_recordref) else {
             return;
         };
         let at = OwnHistoryAt {
@@ -72,13 +110,13 @@ impl Session {
             key: t.primary_key(&rec.borrow().fields),
             counter: self.store_changes(rec),
         };
-        rec.borrow_mut().own_history = OwnHistory(Some(at));
+        rec.borrow_mut().own_history.at = Some(at);
     }
 
     /// The step of own writes the buffer of `rc` stands for: its history, while nothing else changed (see the module).
     pub(super) fn own_step(&self, rc: &Rec) -> Option<OwnStep> {
         let r = rc.borrow();
-        let h = r.own_history.0.as_ref()?;
+        let h = r.own_history.at.as_ref()?;
         let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
         let company = self.company_of(rc);
         let key = t.primary_key(&r.fields);
@@ -88,7 +126,23 @@ impl Session {
             key: &key,
             counter: self.store_changes(rc),
         };
-        holds(h, &now)
+        holds(h, &now, || self.only_other_tables_written_since(rc, t, h.counter))
+    }
+
+    /// Whether every write since the store's change counter was `counter` was a single-row Insert or Modify of a record of
+    /// another table of the database (corpus PR 2170: `Db_*_InsertThenOtherTableWrite`, `Db_*_InsertThenOtherTableModify`),
+    /// read from the open transaction's notes of its writes, when every write is noted.
+    fn only_other_tables_written_since(&self, rc: &Rec, t: &TableDef, counter: u64) -> bool {
+        use crate::state::TxWriteKind::{Insert, Modify};
+        matches!(self.store_slot(rc), StoreSlot::Database)
+            && self.stale_writes_noted()
+            && self
+                .tx
+                .open
+                .writes
+                .iter()
+                .filter(|w| w.before >= counter)
+                .all(|w| matches!(w.kind, Insert | Modify) && w.table != t.object && !w.through_recordref)
     }
 
     /// The company `rec` reads and writes: its own (`ChangeCompany`), else the session's.
@@ -152,6 +206,11 @@ mod tests {
 
     /// The step the history stands for when the transaction, company, key and counter are the given ones.
     fn holds_with(tx: u64, company: &str, key: i32, counter: u64) -> Option<OwnStep> {
+        holds_when(tx, company, key, counter, false)
+    }
+
+    /// As [`holds_with`], `only_other_tables` being the answer of the question asked when the counter moved.
+    fn holds_when(tx: u64, company: &str, key: i32, counter: u64, only_other_tables: bool) -> Option<OwnStep> {
         let (company, key) = (Some(company.to_string()), [Value::Integer(key)]);
         holds(
             &at(),
@@ -161,15 +220,24 @@ mod tests {
                 key: &key,
                 counter,
             },
+            || only_other_tables,
         )
     }
 
     /// Only an Insert into a table that held no row, by the variable itself, starts a history.
     #[test]
-    fn only_an_insert_into_an_empty_table_by_the_variable_starts_one() {
-        assert_eq!(born(true, false), Some(OwnStep::Insert));
-        assert_eq!(born(false, false), None, "the table held a row");
-        assert_eq!(born(true, true), None, "a RecordRef's write");
+    fn only_an_insert_by_the_variable_into_a_measured_table_starts_one() {
+        use TableBefore::*;
+        assert_eq!(born(Some(Untouched), false, false), Some(OwnStep::Insert));
+        assert_eq!(born(None, true, false), None, "the table held a row no cell measured");
+        assert_eq!(born(Some(Untouched), false, true), None, "a RecordRef's write");
+        assert_eq!(born(Some(EmptiedTemporary), false, false), Some(OwnStep::Surrounded));
+        assert_eq!(born(Some(RowsOfOthers), true, false), Some(OwnStep::Surrounded));
+        assert_eq!(
+            born(Some(RowsOfOthers), false, false),
+            None,
+            "the variable wrote before the Insert"
+        );
     }
 
     /// The history stands for the step it was born with, and for nothing once a fact it was born with changed.
@@ -184,6 +252,13 @@ mod tests {
         assert_eq!(holds_with(3, "C", 1, 41), None, "something wrote to the store");
         assert_eq!(holds_with(3, "C", 2, 40), None, "the buffer holds another key");
         assert_eq!(holds_with(3, "D", 1, 40), None, "another company");
+        assert_eq!(
+            holds_when(3, "C", 1, 41, true),
+            Some(OwnStep::Surrounded),
+            "the counter moved by writes of other tables only"
+        );
+        assert_eq!(holds_when(4, "C", 1, 41, true), None, "the transaction ended");
+        assert_eq!(holds_when(3, "C", 2, 41, true), None, "another key");
     }
 
     const PROGRAM: &str =
@@ -257,7 +332,7 @@ mod tests {
         t.call("Modify", &[&var], None);
         assert_eq!(t.s.own_step(&var), None, "a write ends it");
         let cloned = var.borrow().clone();
-        assert!(cloned.own_history.0.is_none(), "a clone carries none");
+        assert!(cloned.own_history.at.is_none(), "a clone carries none");
     }
 
     /// Each temporary table has its own store, with its own counter: a write to one never moves another's, and a second

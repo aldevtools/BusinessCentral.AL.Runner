@@ -65,6 +65,10 @@ pub(super) enum ValidateState {
     Fresh,
     /// A temporary record after its own Insert (`own_history.rs`).
     Temporary,
+    /// After the record's own Insert with the other writes of corpus PR 2170 around it (`OwnStep::Surrounded`).
+    OwnInsertSurrounded,
+    /// A temporary record after such an Insert.
+    TemporarySurrounded,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -1270,7 +1274,7 @@ impl Session {
     /// its own Insert, on the variable's history of its writes (`own_history.rs`); `None` for any other buffer. Read by
     /// `validate_event_xrec`.
     pub(super) fn measured_validate_state(&self, rc: &Rec) -> Option<ValidateState> {
-        use al_builtins::value::OwnStep::Insert;
+        use al_builtins::value::OwnStep::{Insert, Surrounded};
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
         let r = rc.borrow();
         // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
@@ -1278,14 +1282,25 @@ impl Session {
         if r.fields_from_other {
             return None;
         }
-        let own_insert = self.own_step(rc) == Some(Insert);
+        let own = self.own_step(rc);
         if r.temporary {
             let inserted = Self::origin_facts(&r) == Some((true, false, false, false, false, NoRead));
-            return (inserted && own_insert).then_some(ValidateState::Temporary);
+            return match (inserted, own) {
+                (true, Some(Insert)) => Some(ValidateState::Temporary),
+                (true, Some(Surrounded)) => Some(ValidateState::TemporarySurrounded),
+                _ => None,
+            };
         }
         if Self::buffer_of_own_insert(&r) {
             let how = r.version_entry.0.as_ref().map(|h| h.source.how);
-            (own_insert && how == Some(al_builtins::value::VersionHow::OwnInsert)).then_some(ValidateState::OwnInsert)
+            if how != Some(al_builtins::value::VersionHow::OwnInsert) {
+                return None;
+            }
+            match own {
+                Some(Insert) => Some(ValidateState::OwnInsert),
+                Some(Surrounded) => Some(ValidateState::OwnInsertSurrounded),
+                None => None,
+            }
         } else if self.buffer_after_get(&r) {
             Some(ValidateState::Get)
         } else if self.read_of_unwritten_insert(&r, (true, true, false, false, false, AlFindFirst)) {

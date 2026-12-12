@@ -1245,9 +1245,9 @@ codeunit 56358 "NXR Tests"
         T.DeleteAll();
         T.Insert();
         T.Name := 'mid';
-        Log.Reset('rename');
+        Log.Reset('');
         ValidateTwoArguments(T, 1);
-        H.Expect('unmeasured');
+        H.Expect('A x=V0/mid/P0/E0/T0 r=V0/mid/P0/E1/T0;X x=V0/mid/P0/E0/T0 r=V0/mid/P0/E1/T0;');
     end;
 
     [Test]
@@ -1260,9 +1260,9 @@ codeunit 56358 "NXR Tests"
         T.DeleteAll();
         T.Insert();
         T.Name := 'mid';
-        Log.Reset('rename');
+        Log.Reset('');
         ValidateTwoArguments(T, 2);
-        H.Expect('unmeasured');
+        H.Expect('A x=V0/mid/P0/E0/T0 r=V0/mid/P0/E0/T1;X x=V0/mid/P0/E0/T0 r=V0/mid/P0/E0/T1;');
     end;
 
     [Test]
@@ -1275,9 +1275,9 @@ codeunit 56358 "NXR Tests"
         T.DeleteAll();
         T.Insert();
         T.Name := 'mid';
-        Log.Reset('rename');
+        Log.Reset('');
         ValidateTwoArguments(T, 3);
-        H.Expect('unmeasured');
+        H.Expect('A x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;X x=V0/mid/P0/E0/T0 r=V0/mid/P1/E0/T0;');
     end;
 
     // Another variable that shares the temporary table (Copy(x, true)) writes to it: the table's log is not the Insert alone.

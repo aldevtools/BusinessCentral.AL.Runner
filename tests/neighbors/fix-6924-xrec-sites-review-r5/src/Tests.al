@@ -108,9 +108,9 @@ codeunit 56456 "NR5 Tests"
         H.Refused();
     end;
 
-    // The table held a committed row when the variable inserted.
+    // The table held a committed row of another variable when the variable inserted: corpus PR 2170 :423, served.
     [Test]
-    procedure Refused_InsertIntoTableWithARow()
+    procedure Served_InsertIntoTableWithARowOfAnotherVariable()
     var
         R: Record "NR5 Row";
         O: Record "NR5 Row";
@@ -123,7 +123,7 @@ codeunit 56456 "NR5 Tests"
         R.Name := 'n0';
         R.Insert();
         Check(R);
-        H.Refused();
+        H.Served();
     end;
 
     [Test]
@@ -140,8 +140,9 @@ codeunit 56456 "NR5 Tests"
         H.Refused();
     end;
 
+    // An Insert into another table after the Insert: corpus PR 2170 :275, served.
     [Test]
-    procedure Refused_InsertThenWriteToAnotherTable()
+    procedure Served_InsertThenInsertIntoAnotherTable()
     var
         R: Record "NR5 Row";
         O: Record "NR5 Other";
@@ -150,7 +151,7 @@ codeunit 56456 "NR5 Tests"
         O.Code := 'X';
         O.Insert();
         Check(R);
-        H.Refused();
+        H.Served();
     end;
 
     [Test]
