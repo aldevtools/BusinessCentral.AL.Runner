@@ -12,6 +12,7 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = Self::by_id_call(control_of(c), method.method())?
         {
@@ -300,7 +301,7 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
-                self.test_call_ended(&st, &moved);
+                self.test_call_ended(method, &st, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -319,7 +320,7 @@ impl Session {
                         })
                     })
                 });
-                self.test_call_ended(&page, &result);
+                self.test_call_ended(method, &page, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -671,6 +672,7 @@ impl Session {
         st.borrow_mut().refresh.ask_by_update(save);
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);

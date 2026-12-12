@@ -218,6 +218,10 @@ impl Session {
         shows_page: bool,
         call: ReportCall,
     ) -> Result<bool, Signal> {
+        let report = schema.report();
+        let processing_or_layout =
+            report.processing_only || matches!(report.default_layout_kind.as_str(), "rdlc" | "word");
+        self.note_report_call(processing_or_layout && report.transaction_type.is_none());
         // Every report run ends the moment it ran at; a run that enters no world keeps it, counted (`Moment::runs`).
         let moment = self.tx.open.moment.take();
         let (differs, update_report) = match schema.report().transaction_type.as_deref() {

@@ -82,6 +82,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         shown_controls,
         trigger_kinds,
         page_opens: _,
+        watched_calls,
         client_depth,
         code_close_vetoes,
         open_vetoed,
@@ -121,6 +122,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_frames.is_empty()
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
+        && watched_calls.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)

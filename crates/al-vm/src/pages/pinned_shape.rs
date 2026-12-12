@@ -397,8 +397,13 @@ impl Session {
         }
     }
 
-    /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// The test's call `method` on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
+    /// A call of the page's own code (`CurrPage.Update` inside a trigger) is no test call (`note_test_call`): the test's call
+    /// that runs it still runs.
+    pub(super) fn test_call_ended(&self, method: PageOp, st: &St, result: &Result<Value, Signal>) {
+        if method.recv() == PageRecv::Page {
+            return;
+        }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();

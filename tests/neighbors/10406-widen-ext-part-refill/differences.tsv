@@ -1,0 +1,114 @@
+# key	entry
+# A ListPart whose one page extension adds OnAfterGetRecord (and a field over its own variable), refilled by its ListPlus host
+# control's OnValidate with one Update(false) (al-runner issue 10515): main left the asked refresh waiting and read nothing;
+# the head reads the part again as BC does, XR after each read (corpus PR 2038, merged, not yet in the pin; probe PR 2064).
+NBX Tests::RunModal_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
+NBX Tests::Trap_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (corpus PR 2038 and probe PR 2064)
+NBX Tests::OpenEdit_ExtPart_Refill_ReadsWithItsExtension	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# Then 21 Previous and Next: main refuses the Previous on the rows held, whose asked refresh still waits (PR 10471).
+NBX Tests::RunModal_ExtPart_Refill_ThenTwentyOnePreviousAndNext	ASSUMED list-previous-on-top-held-row-steps-up,part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# After the refill (review round 1 of PR 10521, probe PR 2064): a '=>' that finds nothing then a '=><' that finds a row, and the
+# host's own Next by OpenEdit; main read nothing at the SetValue and its open read at the host's Next. The head refills.
+NBX Host Moves::FindForwardNothing_ExtPart_FindsBack	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+NBX Host Moves::HostNext_AfterRefill_ExtPart_ReadsAgain	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064)
+# The host's Last by OpenEdit and its Next on the Trap route: not measured; the move keeps main's path on both sides (no refill
+# of the part), but the SetValue before it refills on the head.
+NBX Host Moves::HostLast_AfterRefill_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+NBX Host Moves::TrapHostNext_AfterRefill_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+# Review round 2 of PR 10521 (probe PR 2117): '=>' that finds nothing on the Trap route; '=>' and '=><' that both find nothing
+# at the SetValue and at the host's Next; '=>' that finds nothing at the host's Next. Main read nothing at the SetValue and its
+# open read at the host's Next. The head refills, or shows no row.
+NBX Host Moves::TrapFindForwardNothing_ExtPart_FindsBack	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+NBX Host Moves::HostNext_FindForwardNothing_ExtPart_FindsBack	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+NBX Host Moves::HostNext_BothFindsNothing_ExtPart_ShowsNoRow	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+NBX Finds Nothing::BothFindsNothing_ExtPart_ShowsNoRow	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+# The extension's OnAfterGetRecord changes the shared Rec or writes a stored row (probe PR 2117): the head refills.
+NBX Asks Modifies Effects::RecChange_ExtPart_Refill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+NBX Asks Modifies Effects::StoredWrite_ExtPart_Refill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2117)
+# The host's Next asks two Update(false), one Update(true), or nothing with a refresh left waiting: the Next keeps main's path
+# on both sides (not measured), but the SetValue before it refills on the head. The modify blocks (AddedLiteral,
+# ReplacedLiteral) keep main's path at the SetValue too, and do not differ.
+NBX Asks Modifies Effects::HostNext_TwoUpdates_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+NBX Asks Modifies Effects::HostNext_UpdateTrue_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+NBX Asks Modifies Effects::HostNext_NoAskWithRefreshWaiting_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+# Main's path on both sides (no row): OpenView, Page.RunModal(Id) without a record, a Card host, Update(true), two Updates,
+# two extensions, an extension with OnOpenPage, with an action, with a field's OnDrillDown, and a subscriber of the part.
+# Review rounds 2 and 3 of PR 10521, HIGH 1: the extension's OnAfterGetRecord raises an error, commits, asks
+# CurrPage.Update(false), catches an error, shows a Message, runs Report.Run(Id, false) or reads CurrPage.Editable() from the
+# SetValue on, and raises an error at the refill (the head closes the host) or at the close read (the close raises it wrapped).
+# Main read nothing at the SetValue; the head refills and runs each as probe PR 2155 measures. Read as an app's
+# test reads its host (_HostValues), both sides show the same host values.
+NBX Effects::ExtError_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCommit_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtUpdate_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCaughtError_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtReport_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtEditableRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCommit_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtUpdate_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtCaughtError_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtReport_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtEditableRead_AtRefill_HostValues	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 4, HIGH 1: Report.Run(Id, false) of a report that renders by an RDLC layout, at the refill and at the close read:
+# the head runs it without output as anywhere (probe PR 2155, the RDLC and Word cells).
+NBX Effects::ExtRdlcReport_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads,report-run-without-output (probe PR 2155)
+NBX Effects::ExtRdlcReport_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads,report-run-without-output (probe PR 2155)
+# Review round 5 of PR 10521 (probe PR 2155): the error at the close read when the host closes by OK, Cancel (not found, then
+# Close) or the modal handler's return; an error at the second read of the refill; a
+# TestField that fails at the refill and at the close read; the error at the host's own Next. Main read nothing at the SetValue
+# and raised no error; the head raises it as BC does and closes the host.
+NBX Effects::ExtError_AtClose_ByOK	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose_ByCancel	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtClose_RunModal_ByReturn	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtFoundRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtError_AtHostNext	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 5b: the modal handler raises after the refill; the head reads the part at the close as BC does and RunModal
+# raises the handler's error, the read's error dropped (probe PR 2155, the ByCancel and ByHandlerError cells).
+NBX Effects::ExtError_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 6: a Commit after the modal handler's own error, a TestField on the found row, a failed Modify at the close read
+# (probe PR 2155: ..._CommitOnce_AtClose_ByHandlerError, ..._TestFieldAtFoundRow_AtRefill_*, ..._FailedModifyOnce_AtClose_*).
+NBX Effects::ExtCommit_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtTestField_AtFoundRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtFailedModify_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+# Review round 7: a TestField and a FieldError at the extension's last read back of the refill and at the part's own
+# OnAfterGetRecord (the head closes the host, the log ends at that read); a TestField and a failed Get at the part's own read at
+# the close; a missing IsolatedStorage.Get, a FindFirst that finds nothing and a failed relation at the close read (the close
+# raises them wrapped); a Message and a missing IsolatedStorage.Get after the modal handler's own error (the part is read,
+# RunModal raises the handler's error); a stored write without a Commit after it, rolled back (probe PR 2185, and 2155 for the
+# FindFirst, the relation and the rollback's Commit companion). Main read nothing at the SetValue and raised no error.
+NBX Effects::ExtTestField_AtLastBackRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtFieldError_AtLastBackRow_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartTestField_AtPartRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartFieldError_AtPartRead_AtRefill	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartTestField_AtPartRead_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::PartFailedGet_AtPartRead_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtIsolatedStorageGet_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtIsolatedStorageGet_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtFailedFindFirst_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtFailedRelation_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2155)
+NBX Effects::ExtMessage_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+NBX Effects::ExtWriteNoCommit_AtClose_RunModal_ByHandlerError	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2185)
+# Review round 7, the class's deciding fact: at the close read the error's code and source decide nothing (probe PRs 2155
+# and 2185: six codes from sixteen calls by every close kind). A FindLast that finds nothing (a source no cell runs) and a
+# plain relation by OK (a close no relation cell makes) are served as the measured members; main raised nothing.
+NBX Effects::ExtFailedFindLast_AtClose	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
+NBX Effects::ExtFailedRelation_AtClose_ByOK	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PRs 2155 and 2185)
+# Review round 3 of PR 10521: a Confirm or a static Report.RunModal in the extension's OnAfterGetRecord, at the refill or at the
+# host's close read: no cell measures them yet; the head refuses, main read nothing at the SetValue.
+NBX Refused Effects::ExtConfirm_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm
+NBX Refused Effects::ExtConfirm_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a Confirm
+# Review round 5: an action of the host after the refill: BC reads no row of the host before it (probe PR 2155, the CloseAction
+# cells); the head refuses it, main read nothing at the SetValue.
+NBX Refused Effects::ExtError_AtClose_ByCloseAction_Refused	REFUSED an action of a page whose ListPart with a page extension's OnAfterGetRecord it refilled
+NBX Refused Effects::ExtReportRunModal_AtRefill_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
+NBX Refused Effects::ExtReportRunModal_AtClose_Refused	REFUSED the triggers of a ListPart with a page extension's OnAfterGetRecord made a report run other than Report.Run(Id, false)
+# HIGH 2: the host's Next whose OnAfterGetCurrRecord, or whose page extension's OnAfterGetRecord, asks the part's Update(false):
+# the Next keeps main's path on both sides, but the SetValue before it refills on the head. The plain part's asks at the host's
+# Next (HIGH 3) and the extensions unlike the measured one (HIGH 4) keep main's result and do not differ.
+NBX Guards::HostNext_CurrRecordAsks_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)
+NBX Guards::HostNext_HostExtensionAsks_ExtPart_MainsPath	ASSUMED part-refill-from-host-variable,part-refill-with-extension-reads (probe PR 2064, the SetValue)

@@ -354,6 +354,7 @@ impl Session {
         shown: &str,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.note_dialog_call(kind);
         // A dialog of a CaptionClass run is measured only where `CaptionDialogs` lets it run (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, al-runner issue 7391).
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {
@@ -392,6 +393,7 @@ impl Session {
         h.fired = true;
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        self.note_dialog_handled();
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... corpus:"LT SyT Message"/Message_Long `af235`).
         let bound: Result<Vec<Value>, Signal> = {

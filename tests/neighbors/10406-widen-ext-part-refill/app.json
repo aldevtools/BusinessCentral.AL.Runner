@@ -1,0 +1,10 @@
+{
+  "id": "5b1e4c27-8d3a-4f0e-9c61-105150000001",
+  "name": "Neighbors 10515 part refill with an extension's OnAfterGetRecord",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 51500, "to": 51559 }]
+}
