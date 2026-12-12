@@ -16,16 +16,31 @@
 //! host, part or call takes main's path.
 
 use super::part_refill_at_open::WriteCode;
+use super::pinned_body::{Names, callees_with_calls_are, routine_text};
+use super::state::UnreadEdges;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
+/// The bodies of the action triggers of the cells, as `pinned_body::routine_text` writes them.
+const ACTION_BODIES: &[&str] = &[
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); end",
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.«C».Ask('«b»', false); end",
+    "begin «V».Add('«a»'); end",
+];
+
+/// The procedures those bodies call.
+const ACTION_CALLEES: &[&str] = &[
+    "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
+    "\"«P»\".Ask: begin «V».Add((('U(' + Who) + ')')); CurrPage.Update(Save); end",
+];
+
 impl Session {
     /// The host and its part that page `st` (the host with one part, or that part) belongs to when the part is one of the
     /// shape this module serves: one ListPart over a temporary source without a link, on a ListPlus host the test's OpenEdit
-    /// opened, standing on the row its OnOpenPage left Rec on and not moved since, with only value reads before.
-    fn moved_rec_served_part(&self, st: &St) -> Option<(St, St)> {
-        let engine = self.engine();
+    /// opened, in the primary key ascending on the second of 30 rows as the cells opened it (`moved_rec_open_window`), standing
+    /// there and not moved since, with only value reads before.
+    pub(super) fn moved_rec_served_part(&self, st: &St) -> Option<(St, St)> {
         let (host, part) = match st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) {
             Some(host) => (host, st.clone()),
             None => {
@@ -50,22 +65,33 @@ impl Session {
             &self.engine.object_facts[part.borrow().object as usize].page_type,
             Some(al_ir::PageType::Other(t)) if t == "listpart"
         );
-        let unlinked = host.borrow().parts.first().is_some_and(|(i, _)| {
-            page_of(&engine, &host).controls[*i]
-                .part_link
-                .as_ref()
-                .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
-        });
         (list_plus
             && edit
             && no_hidden
             && top
             && no_other_calls
             && list_part
-            && unlinked
-            && self.page_rec(&part).borrow().temporary
+            && Self::in_primary_key_ascending(&self.page_rec(&part).borrow())
+            && Self::moved_rec_open_window(&part)
             && self.moved_rec_part_moves_measured(&part))
         .then_some((host, part))
+    }
+
+    /// The part opened as the cells of probe PR 2186 `PartOpenMovedRecCodeCalls.al` did: Rec on the second of 30 rows, so the
+    /// window it holds is rows 1 to 21 with the row it stands on second, and rows left unread below it only.
+    fn moved_rec_open_window(part: &St) -> bool {
+        let p = part.borrow();
+        let on = p
+            .part_opened_on_moved_rec
+            .as_ref()
+            .and_then(|o| p.window.iter().position(|w| Self::same_key(&w.key, &o.key)));
+        on == Some(1)
+            && p.window.len() == Self::WINDOW + 1
+            && p.moved_rec_open_partial
+                == Some(UnreadEdges {
+                    above: false,
+                    below: true,
+                })
     }
 
     /// The part an action `idx` of page `st` (the host, or a part) is measured on: `Some((host, part))`.
@@ -77,15 +103,36 @@ impl Session {
             || !c.ext_triggers.is_empty()
             || c.owner.is_some()
             || !self.unextended_unsubscribed(st)
+            || !self.moved_rec_action_body_measured(st, idx)
         {
             return None;
         }
         self.moved_rec_served_part(st)
     }
 
-    /// A value typed into control `idx` of part `st` (or, for `CurrPage.Update(false)` alone, of its host, `moved_rec_running_host_call`)
-    /// whose OnValidate holds nothing or that call alone, and otherwise runs no code (`write_code`): the part reads its row at once, and with the Update its window again too (probe PR
-    /// 2186 `OpenEdit_PartFieldEmptyOnValidate_ThenClose` `setvalue` `A|2|P2;`, `close` empty;
+    /// The OnAction of action `idx` of `st` is a body the cells measured, and the procedures it calls are the ones they called:
+    /// it logs a constant through a log codeunit's `Add`, and the host's may then ask the part's `Update(false)` through the
+    /// part's `Ask` (probe PR 2186 `PartOpenMovedRecCodeCalls.al` pages 56931, 56934 and 56938: `OpenEdit_HostAction_DoesNothing_ThenClose`,
+    /// `OpenEdit_PartAction_DoesNothing_ThenClose`, `OpenEdit_HostActionAsksPart_ThenClose`). Any other body (an `Update(true)`, a
+    /// write, an `Error`, a `Close`, a move of the part's Rec, a call of another page) takes main's path.
+    fn moved_rec_action_body_measured(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") else {
+            return false;
+        };
+        let mut callees = Vec::new();
+        let Some(text) = routine_text(&engine.program, st.borrow().object as usize, r, &mut callees) else {
+            return false;
+        };
+        let mut names = Names::default();
+        ACTION_BODIES.iter().any(|w| names.line_is(&text, w))
+            && callees_with_calls_are(&engine, &callees, ACTION_CALLEES, &mut names)
+    }
+
+    /// A value typed into control `idx` of part `st` (or, for `CurrPage.Update(false)` alone, of its host,
+    /// `moved_rec_running_host_call`) whose OnValidate holds nothing or that call alone, and otherwise runs no code
+    /// (`write_code`): the part reads its row at once, and with the Update its window again too (probe PR 2186
+    /// `OpenEdit_PartFieldEmptyOnValidate_ThenClose` `setvalue` `A|2|P2;`, `close` empty;
     /// `OpenEdit_PartFieldOnValidateUpdates_ThenClose` `setvalue` `A|2|P2;P2;...;P21;P2;P1;`, `close` `P2;`; no OnValidate:
     /// `OpenEdit_PartFieldNoOnValidate_ThenClose` reads nothing, `close` `P2;`).
     pub(super) fn moved_rec_validated_write(&self, st: &St, idx: usize) -> Option<WriteCode> {

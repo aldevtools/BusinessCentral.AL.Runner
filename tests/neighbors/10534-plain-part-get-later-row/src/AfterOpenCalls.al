@@ -149,6 +149,12 @@ page 70660 "NB534A List Part"
     var
         Walker: Codeunit "NB534A Walker";
 
+    procedure MoveRec()
+    begin
+        Rec.Get(4);
+        Walker.Add('M' + Format(Rec."No."));
+    end;
+
     procedure Ask(Who: Text)
     begin
         Walker.Add('U(' + Who + ')');
@@ -358,6 +364,13 @@ page 70664 "NB534A Linked Part"
         Walker.Add('U(' + Who + ')');
         if Walker.Asks() then
             CurrPage.Update(false);
+    end;
+
+    procedure AskTrue(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        if Walker.Asks() then
+            CurrPage.Update(true);
     end;
 
     procedure GoToRow(No: Integer)

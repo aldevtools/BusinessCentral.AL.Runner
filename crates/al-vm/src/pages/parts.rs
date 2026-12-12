@@ -1353,6 +1353,8 @@ impl Session {
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened on a
         // record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2 out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2`
         // after CurrPage.Update).
+        // The part still holds the rows of the host's row before, which the cell's facts read (`moved_rec_linked_return`).
+        let linked_return = self.moved_rec_linked_return(host, control, child)?;
         let inserted_before = std::mem::take(&mut child.borrow_mut().inserted_before_host_action);
         let from_row = {
             let c = child.borrow();
@@ -1383,10 +1385,9 @@ impl Session {
             c.field_captions_settled = false;
             c.field_captions_fill_first = true;
         }
-        let loaded = if self.moved_rec_linked_return(host, control, child) {
-            self.load_moved_rec_linked_return(child)
-        } else {
-            self.load_first_row(child, mode, from_row)
+        let loaded = match linked_return {
+            Some(rows) => self.load_moved_rec_linked_return(child, rows),
+            None => self.load_first_row(child, mode, from_row),
         };
         {
             let mut c = child.borrow_mut();

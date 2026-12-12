@@ -1796,6 +1796,10 @@ impl Control {
     pub fn trigger(&self, name: &str) -> Option<usize> {
         self.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r)
     }
+    /// A part control without a SubPageLink, SubPageView or Provider: its part does not follow its host's row.
+    pub fn part_unlinked(&self) -> bool {
+        (self.part_link.as_ref()).is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

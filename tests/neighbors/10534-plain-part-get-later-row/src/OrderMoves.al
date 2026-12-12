@@ -15,12 +15,14 @@ table 70620 "NB534M Seq Row"
     {
         field(1; "No."; Integer) { }
         field(2; Seq; Integer) { }
+        field(3; Third; Integer) { }
     }
 
     keys
     {
         key(PK; "No.") { Clustered = true; }
         key(BySeq; Seq) { }
+        key(ByThird; Third) { }
     }
 }
 
@@ -41,7 +43,7 @@ table 70621 "NB534M Host Row"
 }
 
 // The log (Add, Take) and the setup a test sets for its part: Rows (N), Target (K), Order (0 none, 1 Seq ascending, 2 Seq
-// descending, 3 MarkedOnly on rows 2, 4, 5 and 6, 4 the primary key descending) and whether the part's OnOpenPage sets it.
+// descending, 3 MarkedOnly on rows 2, 4, 5 and 6, 4 the primary key descending, 5 the third key descending) and whether the part's OnOpenPage sets it.
 codeunit 70622 "NB534M Walker"
 {
     SingleInstance = true;
@@ -85,7 +87,29 @@ codeunit 70622 "NB534M Walker"
                 end;
             4:
                 Row.Ascending(false);
+            5:
+                begin
+                    Row.SetCurrentKey(Third);
+                    Row.Ascending(false);
+                end;
         end;
+    end;
+
+    // Fills rows 1 to Rows and gets row GetNo, which it deletes when Remove (Rec then stands on a row no longer there).
+    procedure FillGet(var Row: Record "NB534M Seq Row"; GetNo: Integer; Remove: Boolean)
+    var
+        No: Integer;
+    begin
+        for No := 1 to RowCount do begin
+            Row.Init();
+            Row."No." := No;
+            Row.Seq := No;
+            Row.Insert();
+        end;
+        Row.Get(GetNo);
+        Add('O' + Format(Row."No."));
+        if Remove then
+            Row.Delete();
     end;
 
     // Sets the order on Rec when the part's OnOpenPage sets it, fills rows 1 to Rows, marks them for MarkedOnly, and gets

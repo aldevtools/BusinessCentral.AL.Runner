@@ -416,6 +416,8 @@ impl Session {
                 HostRefill::Done(RefillFrom::MovedRecHostMove) => HostRefill::Done(RefillFrom::MovedRec),
                 other => other,
             };
+            // A read the move asked and no refresh answered (a move that stayed) is no read of a later move.
+            p.moved_reread_pending = false;
         }
     }
 
@@ -492,12 +494,7 @@ impl Session {
             .iter()
             .filter(|(_, p)| matches!(refilled(p), Some(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)))
             .count();
-        let multi_calls_measured = moved_rec_parts < 2
-            || host
-                .borrow()
-                .calls_after_open
-                .moves()
-                .is_some_and(|m| m.only_host_moves(0) || m.only_host_moves(1));
+        let multi_calls_measured = moved_rec_parts < 2 || Self::moved_rec_set_calls_measured(host);
         if parts
             .iter()
             .filter_map(|(_, p)| refilled(p))

@@ -2,6 +2,7 @@
 //! (`actions.rs` `read_list_again_from_row_in_view`); this module holds its entry and the reads around a full window.
 
 use super::*;
+use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// [`Self::read_list_again_from_row`]; `read_first` false leaves out the read of the row before the others (a refresh after a
@@ -65,5 +66,53 @@ impl Session {
             st.borrow_mut().action_landed_on_new_row = false;
         }
         Ok(held)
+    }
+
+    /// A list whose filters no longer hold the row it stands on, when CurrPage.Update asked for the refresh: which row it
+    /// settles on, and what a move reads then, is pinned only after an action (`read_list_again_from_row`,
+    /// corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain). Tests-SCM 137831
+    /// BinContentsPage_CanSwitchLocationFilterWithoutRenamingRecord reaches it: Bin Contents (page 7374) filters to a location
+    /// without rows in a control's OnValidate.
+    /// On a page without the row triggers, the list settles on the next row of the view after the old key, else the one
+    /// before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
+    /// and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
+    /// with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
+    pub(super) fn settle_list_off_its_row(&mut self, st: &St, rec: &Rec, by_update: bool) -> Result<(), Signal> {
+        if by_update && self.is_list(st) && !st.borrow().dirty {
+            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            self.ret_used = true;
+            if !matches!(
+                self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
+                Value::Boolean(true)
+            ) {
+                let triggers = [
+                    "onfindrecord",
+                    "onnextrecord",
+                    "onaftergetrecord",
+                    "onaftergetcurrrecord",
+                ]
+                .iter()
+                .any(|t| self.declares(st, t));
+                let mut settled = None;
+                if !triggers {
+                    for step in [1, -1] {
+                        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                        self.ret_used = true;
+                        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
+                        {
+                            settled = Some(probe.borrow().fields.clone());
+                            break;
+                        }
+                    }
+                }
+                let Some(fields) = settled else {
+                    return unsupported(
+                        "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
+                    );
+                };
+                rec.borrow_mut().fields = fields;
+            }
+        }
+        Ok(())
     }
 }

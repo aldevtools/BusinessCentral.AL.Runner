@@ -357,6 +357,7 @@ mod list_card_action;
 mod moved_rec_actions;
 mod moved_rec_linked;
 mod moved_rec_parts;
+mod moved_rec_walk;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;

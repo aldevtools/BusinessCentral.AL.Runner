@@ -130,6 +130,14 @@ impl CallsAfterOpen {
         self.last = Some(call);
     }
 
+    /// A custom action of a served moved-Rec part runs (`HostAction`, `PartAction`): the page's own code runs inside it.
+    pub fn in_served_action(&self) -> bool {
+        matches!(
+            self.running,
+            Some(AfterOpenCall::HostAction | AfterOpenCall::PartAction)
+        )
+    }
+
     /// The running call ended: it answered No (`no`) or raised (`failed`); `stepped_up` as at `started`. A part move that
     /// stepped up (`stepped_up` now, not at its start) is the part's Previous on the top row its window held, which steps
     /// up over the rows above (`held_above.rs` `previous_on_top_row_held`). That one answers No and is measured: Close then

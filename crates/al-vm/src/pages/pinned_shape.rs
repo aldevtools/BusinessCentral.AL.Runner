@@ -410,9 +410,10 @@ impl Session {
     }
 
     /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    /// `test_call`: the call is one the test client made (`note_test_call`), not a method the page's own code called on a
-    /// page (`CurrPage.Update` of a part's procedure inside an action): that one ends no call of the test.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>, test_call: bool) {
+    /// `page_code`: the call is one the page's own code made on a page (`CurrPage.Update` of a part's procedure inside an action).
+    /// Inside a custom action of a served moved-Rec part (`moved_rec_actions.rs`) that call ends no call of the test; anywhere
+    /// else it ends the call on record, as it did.
+    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>, page_code: bool) {
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -420,7 +421,7 @@ impl Session {
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
-        if test_call {
+        if !(page_code && r.calls_after_open.in_served_action()) {
             (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         }
         if result.is_err() || no {

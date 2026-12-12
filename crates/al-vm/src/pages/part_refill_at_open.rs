@@ -192,10 +192,9 @@ impl Session {
         if asks.is_none() && asked == 0 && waiting.is_empty() {
             return Ok(true);
         }
-        // Each part asked once, or the same round of asks several times (`moved_rec_parts::ask_flags`): the parts read once.
+        // Each part asked once (`moved_rec_parts::ask_flags`): the parts read once.
         let order: Vec<usize> = moved.iter().map(|(i, _)| *i).collect();
-        let one_each = matches!(&asks, Some((a, false))
-            if if moved.len() == 1 { a.len() == 1 && a[0].0 == order[0] } else { ask_flags(a, &order).is_some() });
+        let one_each = matches!(&asks, Some((a, false)) if ask_flags(a, &order).is_some());
         let mut kept = true;
         for (_, part) in &moved {
             kept = kept && self.moved_rec_part_kept(part)?;
@@ -308,18 +307,10 @@ impl Session {
             };
             route && h.calls_after_open.last_is_host_move() && h.calls_after_open.moves().is_some()
         };
-        // Two parts or more were measured on one Next from the open and nothing else (probe PR 2186
-        // `OpenEdit_ListPlus_{2,3,4}ListParts_*_HostNext`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_*_HostNext`); any other
+        // Two parts or more were measured on one Next from the open and nothing else (`moved_rec_set_calls_measured`); any other
         // move of such a set, after a part's call or a value typed, takes main's path.
-        let set_measured = self.moved_rec_parts_measured(host, &moved, asked) && {
-            let h = host.borrow();
-            moved.len() < 2
-                || (h
-                    .tree_calls
-                    .last()
-                    .is_some_and(|c| c.part.is_none() && c.call == TestCall::Page(PageMethod::Next))
-                    && h.calls_after_open.moves().is_some_and(|m| m.only_host_moves(1)))
-        };
+        let set_measured = self.moved_rec_parts_measured(host, &moved, asked)
+            && (moved.len() < 2 || Self::moved_rec_set_calls_measured(host));
         let order: Vec<usize> = moved.iter().map(|(i, _)| *i).collect();
         // Each part's flag of the asks of the move's read, one round of one ask per part (`ask_flags`).
         let saves = if asked.is_empty() {
@@ -339,8 +330,7 @@ impl Session {
                 } else {
                     asks.len() == 1 && saves.get(n) == asks.first()
                 };
-            let unlinked = (page_of(&self.engine(), host).controls[*idx].part_link.as_ref())
-                .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
+            let unlinked = page_of(&self.engine(), host).controls[*idx].part_unlinked();
             let served = measured_host
                 && set_measured
                 && unlinked
@@ -484,7 +474,7 @@ impl Session {
     pub(super) fn plain_write(&self, page: &St, idx: usize) -> bool {
         match self.write_code(page, idx) {
             Some(WriteCode::None) => true,
-            Some(WriteCode::Empty) => page.borrow().host.is_none(),
+            Some(WriteCode::Empty) => page.borrow().host.is_none() && self.moved_rec_served_part(page).is_some(),
             _ => false,
         }
     }
