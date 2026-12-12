@@ -1543,16 +1543,19 @@ impl Session {
     }
 
     pub(super) fn page_editable(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let props = &engine.program.objects[object].properties;
         // What lookup mode locks depends on the page type (`lookup_lock`).
         st.borrow().mode != PageMode::View
             && !(st.borrow().editable_off && self.open_lock(st) != Some(PageMode::New))
             && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
-            && !props
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
+            && !self.says_editable_false(st)
+    }
+
+    /// Whether page `st`'s own property says `Editable = false`.
+    pub(super) fn says_editable_false(&self, st: &St) -> bool {
+        self.engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
     }
 
     /// The open mode, when the page is read-only only because its OnOpenPage called `CurrPage.Editable(false)`. What that
@@ -1571,13 +1574,22 @@ impl Session {
         if self.failed_step_reads_blank(st, idx) {
             return Ok(false);
         }
+        // A control bound to an element of a page array answers as one bound to a plain page variable, in the states probe
+        // corpus PR 2144 measured (`array_element_editable`); in any other state it is refused.
+        let element = self.array_element_editable(st, idx);
+        if element == ArrayElementEditable::Unmeasured {
+            return unsupported(
+                "Editable() of a control bound to an element of a page array, on a page or route no probe measured (not pinned)",
+            );
+        }
         // A control bound to a page variable stays editable on a read-only page (corpus
         // corpus:"RSV Tests"/OpenView_PageVariableControl_StaysEditable).
         let engine = self.engine();
-        let var_bound = matches!(
-            page_of(&engine, st).controls[idx].binding,
-            ir::Binding::Var(_) | ir::Binding::BaseVar(_)
-        );
+        let var_bound = element == ArrayElementEditable::AsVariable
+            || matches!(
+                page_of(&engine, st).controls[idx].binding,
+                ir::Binding::Var(_) | ir::Binding::BaseVar(_)
+            );
         let open_lock = self.open_lock(st);
         if var_bound && open_lock == Some(PageMode::New) {
             return unsupported(
@@ -1588,10 +1600,7 @@ impl Session {
         // A page whose property says `Editable = false` makes its page-variable controls read No as well, also one with its own
         // `Editable = true` and one in a group outside the repeater: pinned for a List and a Card, opened for edit, for view, by
         // Page.Run and run modally (corpus:"LT RM Ro Var Control Tests"/RM_List_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_List_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_List_PageRun, corpus:"LT RM Ro Var Control Tests"/RM_List_RunModal, corpus:"LT RM Ro Var Control Tests"/ListModalHandler, corpus:"LT RM Ro Var Control Tests"/RM_List_EmptyTable_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenEdit, corpus:"LT RM Ro Var Control Tests"/RM_Card_OpenView, corpus:"LT RM Ro Var Control Tests"/RM_Card_RunModal). Another page type is not.
-        let page_says_read_only = engine.program.objects[st.borrow().object as usize]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
+        let page_says_read_only = self.says_editable_false(st);
         if var_bound && page_says_read_only && !self.is_request_page(st) && !self.is_list_page(st) && !self.is_card(st)
         {
             return unsupported(
@@ -1617,6 +1626,7 @@ impl Session {
         // one shape does not pin for every expression: refused.
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Expr(_))
             && page_of(&engine, st).controls[idx].var_field.is_none()
+            && element == ArrayElementEditable::NotElement
         {
             return unsupported("Editable() of a control bound to an expression (not pinned)");
         }
@@ -1702,10 +1712,7 @@ impl Session {
         drop(s);
         only_view
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && !engine.program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
+            && !self.says_editable_false(st)
             && self.in_repeater(st, idx)
             && self.prop_global_slots(st, idx, "editable").is_some()
     }
