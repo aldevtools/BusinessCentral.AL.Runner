@@ -1,5 +1,5 @@
-//! Where `WriteTo(OutStream)` without XmlWriteOptions writes and where it leaves the stream, as corpus PR 1867 measured it
-//! (assumed `xml-stream-states`, tests/al-language/xml/xml/XmlWriteToStreamWriters.al, codeunits 77584 "XML WriteTo Written
+//! Where `WriteTo(OutStream)` without XmlWriteOptions writes and where it leaves the stream, as the corpus measured it
+//! (pinned, tests/al-language/xml/xml/XmlWriteToStreamWriters.al, codeunits 77584 "XML WriteTo Written
 //! Stream" and 77585 "XML WriteTo Encodings", the same values on BC 27.5, 28.5 and 29.0, through every OutStream encoding):
 //! - the bytes go to the stream's position, over what is there, in UTF-8 whatever the OutStream's encoding (ISO-8859-1 for a
 //!   document that declares it);
@@ -11,7 +11,6 @@
 //! other WriteTo keeps main's write, from main's position or refused where main's state is not there ([`before_main_write`]).
 
 use super::*;
-use crate::assumptions::{Assumption, assume};
 
 /// The UTF-8 byte order mark `WriteTo(OutStream)` writes first at position 0.
 pub(super) const UTF8_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -266,7 +265,7 @@ fn main_after_stop(h: &Handle, w: Written, fresh: bool) -> Result<Option<Vec<u8>
 }
 
 /// Main appends a document or an element at the stream's position. After a `WriteTo` that left another state than main's
-/// ([`note_write_to`]) and something written since, that position is the one corpus PR 1867 measured, not main's, and what a
+/// ([`note_write_to`]) and something written since, that position is the one 77583-77587 measured, not main's, and what a
 /// later `WriteTo` outside [`measured_history`] does there is not measured: refused.
 pub(super) fn refuse_append_after_position_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
@@ -279,18 +278,22 @@ pub(super) fn refuse_append_after_position_write(stream: &Value) -> Result<(), S
 }
 
 /// The places of the value with U+0001 77586 measured after `WriteText('abc')` (`prefix bad`, XmlWriteToStreamReceivers.al:211):
-/// a comment, CDATA or processing instruction written on its own (through an XmlNode, :246-:276), a processing instruction in
+/// a comment, CDATA or processing instruction written on its own (through an XmlNode, :246-:276), an XmlAttribute written on its
+/// own through an XmlNode (`attribute node prefix bad`, :246: nothing kept, the position stays at 3), a processing instruction in
 /// a tree (:355, :369, :383, :399, :406), an attribute of the element written or of the root (:305-:341). The text inside an
 /// element (:413) keeps the 1856 path of `write_to.rs` (`Keep::Partial`), which keeps the same bytes.
-fn measured_after_text(h: &Handle, place: Place) -> bool {
+fn measured_after_text(recv: Receiver, h: &Handle, place: Place) -> bool {
     match place {
-        Place::Alone => matches!(kind(h), "XmlComment" | "XmlCData" | "XmlProcessingInstruction"),
+        Place::Alone => {
+            matches!(kind(h), "XmlComment" | "XmlCData" | "XmlProcessingInstruction")
+                || (recv, kind(h)) == (Receiver::Node, "XmlAttribute")
+        }
         Place::PiInTree | Place::PiBesideRoot | Place::OwnAttribute => true,
         Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute => false,
     }
 }
 
-/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes corpus PR 1867
+/// What `WriteTo(OutStream)` without XmlWriteOptions keeps of `h` when the check stopped at `bad`, for the shapes 77583-77587
 /// measured, the payload U+0001, into an OutStream made without an encoding on an empty Temp Blob: what was written up to the
 /// start of the value ([`Unwritable::value_start`]), none of it for an XmlAttribute without a namespace or prefix; in the
 /// document with a processing instruction first only the value of that instruction (form 31, :380). The streams:
@@ -332,14 +335,13 @@ pub(super) fn kept_before_value(
     let after_text = tos == 0
         && buf.line_breaks.one_text_write(buf.content_edits)
         && (buf.bytes.len(), buf.write_pos) == (3, 3)
-        && measured_after_text(h, place);
+        && measured_after_text(recv, h, place);
     let second = tos == 1 && matches!(place, Place::Alone | Place::TextInElement);
     let history = (fresh || after_text || second) && measured_history(&buf, w, recv, true);
     let measured = (enc, bad.c, history) == (crate::stream::Encoding::MsDos, '\u{1}', true);
     if !measured {
         return Ok(None);
     }
-    assume(Assumption::XmlStreamStates);
     let empty = (buf.bytes.len(), buf.write_pos) == (0, 0);
     let placed = Placed {
         written: w,
@@ -423,10 +425,7 @@ pub(super) fn write_at_position(
     b.borrow_mut().write_pos = after;
     let main_pos = main_write_pos(main_state, w, recv, pos, held, bytes.len());
     // The bytes and the position main's write leaves (a text, comment, CDATA or processing instruction from 0, pinned by
-    // corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream): nothing here is assumed.
-    if main_pos != Some(after) {
-        assume(Assumption::XmlStreamStates);
-    }
+    // corpus:"LT P90 CData Read"/WriteTo_OutStream_TwiceIntoSameStream).
     Ok(Some(Placed {
         written: w,
         recv,

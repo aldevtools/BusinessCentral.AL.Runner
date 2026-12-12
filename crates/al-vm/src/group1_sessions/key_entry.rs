@@ -1,6 +1,6 @@
 //! A group 1 entry that holds one value of a Code field of the primary key: what another record of the table reads of it
 //! (corpus PR 1873, pages/run-modal/empty-lookup-validate/EmptyLookupValidate.al, and corpus PR 1882, pages/run-modal/
-//! empty-lookup-getrecord/GetRecordGlobalFilter.al; assumption `empty-view-open-stamps-key` until they are pinned).
+//! empty-lookup-getrecord/GetRecordGlobalFilter.al).
 //!
 //! The probes set the entry with a Record's `SetRange("No.", 'ORD-X')` in filter group 1 ("No." is a Code field of the
 //! primary key: 1873 :1630-:1632 RunModal0_Empty_PkFg1, 1882 :49-:51 and every `KeyFg1` cell). 1873 leaves it set for the

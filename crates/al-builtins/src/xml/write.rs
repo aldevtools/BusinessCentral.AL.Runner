@@ -84,7 +84,7 @@ pub(super) struct Unwritable {
     /// What was written before the node that holds it.
     pub(super) written: String,
     /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
-    /// 77586 measured (corpus PR 1867, XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
+    /// 77586 measured (XmlWriteToStreamWriters.al:155, XmlWriteToStreamReceivers.al:296-:418), with that place:
     /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
     /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
     /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix

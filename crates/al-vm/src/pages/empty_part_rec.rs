@@ -201,7 +201,7 @@ impl Session {
     }
 
     /// The part's OnAfterGetCurrRecord and its subscribers.
-    fn curr_record_trigger(&mut self, st: &St) -> Result<(), Signal> {
+    pub(in crate::pages) fn curr_record_trigger(&mut self, st: &St) -> Result<(), Signal> {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None).map(|_| ())
     }
