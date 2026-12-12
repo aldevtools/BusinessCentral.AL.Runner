@@ -63,4 +63,80 @@ codeunit 79679 "NB OFR Refused Tests"
         Error('not refused');
     end;
 
+    // An earlier open in OneRow is not served: main logs nothing there where BC reads the part. A later FirstRow open of the
+    // same log would serve a log that lacks those entries, so it is refused, with or without the log cleared between, until
+    // corpus PR 2187 measures this part's histories (hard rule 4).
+    [Test]
+    procedure Cell_ModeChangedBetween()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() = '' then;
+        Error('not refused');
+    end;
+
+    // The same with the log kept between the opens. Refused.
+    [Test]
+    procedure Cell_ModeChangedBetween_NoClear()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() = '' then;
+        Error('not refused');
+    end;
+
+    // The first open in OneRow, the log cleared through an array element (a constant index), then FirstRow. Refused.
+    [Test]
+    procedure Cell_OneRowThenArrayClear()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Logs[1].Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        if H.Lines.NoCtl.Value() = '' then;
+        Error('not refused');
+    end;
+
+    // The first open in OneRow, then the log cleared through an array element whose index procedure sets FirstRow (review
+    // of al-runner PR 10724 round 7). Refused.
+    [Test]
+    procedure Cell_OneRowThenArrayClearIndexSetsMode()
+    var
+        H: TestPage "NB OFR Host No Row";
+        Logs: array[2] of Codeunit "NB OFR Log";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::OneRow);
+        H.OpenView();
+        H.Close();
+        Logs[SwitchToFirstRow()].Clear();
+        H.OpenView();
+        if H.Lines.NoCtl.Value() = '' then;
+        Error('not refused');
+    end;
+
+    local procedure SwitchToFirstRow(): Integer
+    begin
+        Log.SetMode(Mode::FirstRow);
+        exit(1);
+    end;
 }

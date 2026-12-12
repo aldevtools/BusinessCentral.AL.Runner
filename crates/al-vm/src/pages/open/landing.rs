@@ -294,8 +294,9 @@ impl Session {
         let view_host_no_row = host_shows_no_row_as(true);
         drop(engine);
         // The measured unlinked ListParts read their rows on such a host (`unlinked_part.rs`; corpus PR 2072
-        // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al).
-        let unlinked_reads = view_host_no_row && self.unlinked_part_reads(st)?;
+        // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al); opened for edit they are not served, and
+        // `unlinked_part_reads` notes that.
+        let unlinked_reads = (view_host_no_row || edit_host_no_row) && self.unlinked_part_reads(st)?;
         let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row;
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
