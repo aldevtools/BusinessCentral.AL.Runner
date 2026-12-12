@@ -1,13 +1,3 @@
 # key	entry
-NXR CodeunitVar::CodeunitVar	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
-NXR SecondEvent::SecondEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
-NXR CodeunitEvent::CodeunitEvent	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (review r1 probe, BC 29.0 standalone; corpus PR 1885)
-NXR CodeunitRun::CodeunitRun	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
-NXR TryVarUsed::TryVarUsed	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
-NXR TryStatement::TryStatement	ASSUMED xrec-sites-composed,xrec-table-proc-callers-subscribers (corpus PR 1885 dc18b8c41, PR 1891)
-NXR ManualBoundFromTest::ManualBoundFromTest	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
-NXC AssignOtherKey::AssignOtherKey	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
-NXC TransferFieldsOtherTable::TransferFieldsOtherTable	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
-NXC SetTableOtherKey::SetTableOtherKey	ASSUMED xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 dc18b8c41, PR 1891)
-NXR ManualTryFunctionBetween::ManualTryFunctionBetween	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
-NXR ManualBound::ManualBound	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs
+NXC InnerModifyTrue::InnerModifyTrue	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:468)
+NXC InnerRename::InnerRename	ASSUMED xrec-after-nested-write,xrec-sites-composed,xrec-table-proc-routes (corpus PR 1885 4c2b1a54a XRecValidateSteps.al:494)

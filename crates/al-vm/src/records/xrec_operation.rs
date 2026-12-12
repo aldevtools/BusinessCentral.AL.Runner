@@ -142,8 +142,10 @@ impl Session {
 
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
     /// variable's slot (clause (2)) when AL code called the Rename (`from_al`) on a table outside Microsoft's apps; else the
-    /// variable keeps no slot. Answers what the arm returns.
+    /// variable keeps no slot. A Rename by a nested field trigger gives that trigger the xRec (`rename_in_nested_trigger`).
+    /// Answers what the arm returns.
     pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, from_al: bool) -> Result<Value, Signal> {
+        self.rename_in_nested_trigger(rec, xrec);
         let slots = &mut self.xrec_operation.rename_slots;
         slots.retain(|s| s.rec.strong_count() > 0 && !s.of(rec));
         if from_al && !self.of_microsoft_app(self.engine.program.objects[table].app) {

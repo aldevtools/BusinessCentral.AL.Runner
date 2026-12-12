@@ -76,6 +76,9 @@ struct Chain {
     /// The record reached the event through more transfers than the pinned cell's single raise from the trigger: only measured
     /// by the open probe of assumption `xrec-sites-composed`.
     composed: bool,
+    /// A nested trigger wrote the row since the Validate started (`after_nested_write`): only measured by the open probe of
+    /// assumption `xrec-after-nested-write`.
+    nested_write: bool,
 }
 
 impl Chain {
@@ -89,6 +92,7 @@ impl Chain {
             assumed: false,
             routes: false,
             composed: false,
+            nested_write: false,
         }
     }
 }
@@ -232,6 +236,7 @@ impl Session {
             && (!chain.assumed || assumptions::hit(Assumption::XrecTableProcCallersSubscribers))
             && (!chain.routes || assumptions::hit(Assumption::XrecTableProcRoutes))
             && (!chain.composed || assumptions::hit(Assumption::XrecSitesComposed))
+            && (!chain.nested_write || assumptions::hit(Assumption::XrecAfterNestedWrite))
         {
             return match (chain.copy, chain.read_only) {
                 (true, _) => ProcXrec::PlainWith(x.borrow().fields.clone()),
@@ -344,13 +349,7 @@ impl Session {
         // 1885 measured (`measured_transfers_between`), composed.
         let try_function = Self::has_attribute(callee, "TryFunction");
         let frame = (on_run, usize::from(try_function));
-        let (trigger_object, assumed, routes, composed) = self.straight_from_trigger(object, table, rc, frame)?;
-        Some(Chain {
-            assumed,
-            routes,
-            composed,
-            ..Chain::pinned(trigger_object)
-        })
+        self.straight_from_trigger(object, table, rc, frame)
     }
 
     /// Whether frame `f` runs the `OnRun` of a codeunit that is no test codeunit, whose Rec (its TableNo record) is `rc`: the
@@ -427,32 +426,40 @@ impl Session {
     /// extension's xRec. `frame`: whether the codeunit frame is a composed transfer (an OnRun, from a base field only), and
     /// how many TryFunction frames run above the trigger; a TryFunction under assumed callers is composed too (corpus PR 1885
     /// record/validate/XRecFramesToRaise.al:369, :391: the pinned TryFunction cell :1176 runs from the test). The object whose
-    /// trigger runs, which facts are only assumed, and whether composed (`cell_facts`, or the frame).
+    /// trigger runs, which facts are only assumed, and whether composed (`cell_facts`, or the frame). On a base field, a buffer
+    /// that was `AfterGet` when the Validate started and that one write of a nested trigger changed (`after_nested_write`) runs
+    /// through assumption `xrec-after-nested-write`, on the composed steps only.
     fn straight_from_trigger(
         &self,
         object: usize,
         table: usize,
         rc: &Rec,
         (frame_composed, tries_above): (bool, usize),
-    ) -> Option<(usize, bool, bool, bool)> {
+    ) -> Option<Chain> {
         let n = self.frames.len();
         let trigger_object = self.frames[n - 2];
         let ext_field = object == table && self.ext_field_on_validate_at(table, n - 2);
         let shape = self.table_or_its_extension(object, table)
             && !self.iface_frames.contains(&(n - 1))
             && (self.field_on_validate_at(table, n - 2) || ext_field)
-            && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, n - 2)
-            && self.straight_chain_buffer(&rc.borrow(), ext_field);
-        if !shape {
+            && self.sole_validate_from_al_at(Rc::as_ptr(rc) as usize, n - 2);
+        let nested_write = shape && !ext_field && self.after_nested_write(rc, n - 2, n - 1);
+        if !shape || !(nested_write || self.straight_chain_buffer(&rc.borrow(), ext_field)) {
             return None;
         }
         let (assumed, routes, steps) =
             self.cell_facts(rc, self.frames[n - 1], (n - 2, n - 2, tries_above), CellChain::Straight)?;
         let composed = steps || frame_composed || (assumed && tries_above > 0);
-        if ext_field && (assumed || routes || composed) {
+        if (ext_field && (assumed || routes || composed)) || (nested_write && !steps) {
             return None;
         }
-        Some((trigger_object, assumed, routes, composed))
+        Some(Chain {
+            assumed,
+            routes,
+            composed,
+            nested_write,
+            ..Chain::pinned(trigger_object)
+        })
     }
 
     /// Whether frame `i` runs the OnValidate trigger of a field of a table extension of table `table`, not as an event.
@@ -1064,6 +1071,95 @@ impl Session {
             self.buffer_after_get(r)
         } else {
             self.buffer_after_get(r) || Self::buffer_of_own_insert(r)
+        }
+    }
+
+    /// Whether the buffer of `rc` was `AfterGet` when the Validate whose trigger runs in frame `trigger` started, and since then
+    /// one write of a nested trigger changed the row, as corpus PR 1885 (at 4c2b1a54a, merged as 0bab460741, not pinned;
+    /// assumption `xrec-after-nested-write`) measured it in record/validate/XRecValidateSteps.al `Inner_Modify` :416,
+    /// `Inner_Rename` :442, `Inner_Delete` :455, `Inner_Modify_NoWrite` :468 (the table :24-93, the codeunit :218-225), each
+    /// fact by equality:
+    /// - at the start: not temporary, the origin `AFTER_GET`, every store write noted, the open transaction inserted the row of
+    ///   the key and wrote nothing to it before the mark (`ValidateRun::at_start`); the table has one key field and the outer
+    ///   field is not it;
+    /// - the touches of the Validate are exactly a `Record.Validate` with a value of another field by the codeunit procedure in
+    ///   the innermost frame, then, called by that field's OnValidate trigger of the table (not as an event), `Modify(true)`,
+    ///   `Delete(true)` or `Rename` of the record;
+    /// - the writes since the mark are exactly that one: a Modify by the record with RunTrigger, a Delete, or a Rename noted as
+    ///   one write of the row (`TxWriteKind::Rename`: nothing else written during it), of the row of the start key
+    ///   (`Inner_Rename` :442, `Inner_Rename_NoWrite` :494).
+    ///
+    /// `c` is the frame of the codeunit procedure: the frame below the one about to be entered at the table procedure, the
+    /// frame below the nested trigger at its Rename (`Session::rename_in_nested_trigger`).
+    pub(super) fn after_nested_write(&self, rc: &Rec, trigger: usize, c: usize) -> bool {
+        use crate::state::TxWriteKind;
+        use al_builtins::record_op::RecordOp;
+        let handle = Rc::as_ptr(rc) as usize;
+        let r = rc.borrow();
+        let (Some(run), Some(t), Some(outer_field)) = (
+            self.validate_sites
+                .iter()
+                .find(|v| v.handle == handle && v.depth == trigger),
+            self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()),
+            self.routine_at(trigger).1.field,
+        ) else {
+            return false;
+        };
+        let (mark, origin) = run.at_start;
+        let (Some([write]), [validate, touch], [key_field]) =
+            (self.tx.writes_since(mark), run.touches.as_slice(), t.keys[0].as_slice())
+        else {
+            return false;
+        };
+        let before = &self.tx.open.writes[..self.tx.open.writes.len() - 1];
+        let key = t.primary_key(&run.entered);
+        let codeunit = (self.frames[c], self.call_stack[c].routine, false);
+        let Some(inner_field) = Self::al_validate_of(validate, c + 1, codeunit) else {
+            return false;
+        };
+        let by_inner_trigger = touch.depth == c + 2
+            && touch.caller.is_some_and(|(o, routine, event)| {
+                let r = &self.engine.program.objects[o].routines[routine];
+                (o, event, r.is_trigger, r.field) == (self.frames[trigger], false, true, Some(inner_field))
+                    && r.name.eq_ignore_ascii_case("OnValidate")
+            });
+        let by_record = write.by.map(|b| (b.writer, b.run_trigger));
+        let measured_write = match (touch.op, touch.run_trigger, write.kind) {
+            (Some(RecordOp::Modify), true, TxWriteKind::Modify) => by_record == Some((handle, true)),
+            (Some(RecordOp::Delete), true, TxWriteKind::Delete)
+            | (Some(RecordOp::Rename), false, TxWriteKind::Rename) => by_record.is_none(),
+            _ => false,
+        };
+        (r.temporary, origin) == (false, Some(AFTER_GET))
+            && *key_field != outer_field
+            && inner_field != outer_field
+            && by_inner_trigger
+            && measured_write
+            && (write.table, &write.company) == (t.object, &r.company)
+            && super::stale_rule::same_key(&write.pk, &key)
+            && self.stale_writes_noted()
+            && super::write_notes::inserted_unwritten(before, t.object, &r.company, &key)
+    }
+
+    /// The end of a successful `Rename` of `rc`, whose xRec was `xrec` (`Session::renamed`): when the Rename is the nested write
+    /// of `after_nested_write`, called by the nested field OnValidate trigger in the top frame on the chain of
+    /// `straight_from_trigger` (the outer field OnValidate of the table in the frame below the codeunit procedure; the outer
+    /// and the nested Validate the only two of `rc`, both from AL), that trigger reads `xrec` as its own xRec for the rest of
+    /// its run (corpus PR 1885, assumption `xrec-after-nested-write`: `Inner_Rename` :442 and `Inner_Rename_NoWrite` :494,
+    /// `N2 x=L1/NO1/1/MID`). The nested
+    /// Validate's end puts the outer trigger's xRec back (`Session::leave_record`; `P`, `S` and `T2` read `L1/OLDNO/1/MID`).
+    /// Every other caller keeps main's xRec.
+    pub(super) fn rename_in_nested_trigger(&mut self, rc: &Rec, xrec: &Rec) {
+        let n = self.frames.len();
+        let table = rc.borrow().table as usize;
+        let chain = n >= 3
+            && self.field_on_validate_at(table, n - 3)
+            && self.two_validates_from_al_at(Rc::as_ptr(rc) as usize, (n - 3, n - 1))
+            && self.after_nested_write(rc, n - 3, n - 2);
+        let slot = self.engine.program.objects[table].xrec_slot;
+        if let (true, Some(inst), Some(slot)) = (chain, rc.borrow().globals.instance(table as u32), slot) {
+            assumptions::assume(Assumption::XrecAfterNestedWrite);
+            inst.borrow_mut().globals[slot] = Value::Record(xrec.clone());
         }
     }
 

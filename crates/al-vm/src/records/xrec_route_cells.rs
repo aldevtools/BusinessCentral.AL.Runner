@@ -191,9 +191,9 @@ impl Session {
     /// `xrec-sites-composed`): an assignment of a record of the table with the same or another primary key,
     /// `TransferFields` from the table (with and without the key) or from another table, `RecordRef.SetTable`; in the nested
     /// trigger assignments and `Get` of another row, after each of which the outer trigger's xRec held at the table
-    /// procedure, its subscriber and the trigger's end. A `Modify(true)`, `Rename` or `Delete(true)` of the row in the nested
-    /// trigger writes the row and keeps its refusal (`straight_chain_buffer`, issue 10219). `Page.GetRecord` and
-    /// `Page.SetSelectionFilter` keep main's answer: no cell measures them.
+    /// procedure, its subscriber and the trigger's end. A `Modify(true)`, `Delete(true)` or `Rename` of the row in the nested
+    /// trigger writes the row: served by `after_nested_write` in `running_call_xrec.rs` (assumption
+    /// `xrec-after-nested-write`). `Page.GetRecord` and `Page.SetSelectionFilter` keep main's answer: no cell measures them.
     fn codeunit_validate_steps(&self, run: &ValidateRun, trigger: usize) -> bool {
         let Some(c) = self.frames.len().checked_sub(1) else {
             return false;
@@ -260,6 +260,7 @@ impl Session {
                         depth: c + 2,
                         caller: Some(trigger_of_inner),
                         validate: None,
+                        run_trigger: false,
                     };
                 let third = Self::al_validate_of(nested, c + 2, trigger_of_inner)?;
                 (inner_trigger && init_ok && third != inner_field && third != outer_field)
@@ -270,7 +271,7 @@ impl Session {
     }
 
     /// The field of `touch` when it is a `Record.Validate` from AL code with a value, called at `depth` by `caller`.
-    fn al_validate_of(touch: &Touch, depth: usize, caller: (usize, usize, bool)) -> Option<usize> {
+    pub(super) fn al_validate_of(touch: &Touch, depth: usize, caller: (usize, usize, bool)) -> Option<usize> {
         let (field, site, with_value) = touch.validate?;
         let measured = touch.op == Some(RecordOp::Validate)
             && touch.depth == depth
@@ -302,6 +303,7 @@ impl Session {
             depth: caller + 1,
             caller: Some(at(caller)),
             validate: None,
+            run_trigger: false,
         };
         let inner_field = self.routine_at(inner.depth).1.field;
         let is_nest = |nest: &Touch| {
