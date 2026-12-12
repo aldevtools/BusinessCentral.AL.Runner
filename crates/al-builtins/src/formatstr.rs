@@ -205,6 +205,11 @@ pub fn format_with_field_places(
     // and 8, and a Decimal with the expanded `<Precision,1:1><Sign><Integer,5><Filler Character,0><Decimals>`; every
     // other format string refuses.
     if let Some(culture) = ctx.session_culture() {
+        // The culture owner decides which cultures a probe measured (ADR-012 amendment 2026-12-08): the de-DE cells are
+        // served under de-DE only, and every other non-en-US culture refuses, naming the builtin and the culture.
+        if !crate::culture::measured(crate::culture::CultureBuiltin::FormatString, culture) {
+            return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+        }
         /// The measured date-code families (2026-12-09): explicit `<Day,n>`, `<Month,n>`, `<Year>`, `<Year4>` and `<Closing>`
         /// codes with separators only. They are culture-free; any other code or text returns false.
         fn de_date_codes_only(template: &str) -> bool {
@@ -330,6 +335,11 @@ pub fn format_with_field_places(
         // `<Standard Format,0>` selects the measured standard-format-0 cell of every type whose standard 0 is
         // measured (Boolean, Decimal, Date, Time, DateTime); every other type and standard refuses.
         if let Some(text) = de_decimal_codes_cell(v, template, ctx) {
+            // The length is part of the cell: only 0 (no length) and the text's own length are the measured text; any
+            // other length would pad or cut it, and no probe measured that.
+            if length != 0 && usize::try_from(length).ok() != Some(text.chars().count()) {
+                return Err(crate::culture::reason(crate::culture::CultureBuiltin::FormatString, culture).to_string());
+            }
             crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeFormatString);
             return Ok(text);
         }
@@ -2758,5 +2768,45 @@ mod tests {
             Ok(Value::Text(got)) => assert_eq!(got.as_str(), "143059.123"),
             other => panic!("{other:?}"),
         }
+    }
+    /// The length is part of a format-string cell (ADR-012 amendment 2026-12-08): the measured de-DE template serves at
+    /// length 0 and at the length of the text it writes, and refuses every other length instead of ignoring it. A
+    /// culture whose format-string cells no probe measured refuses through `crate::culture`.
+    #[test]
+    fn a_de_de_format_string_serves_only_the_lengths_of_its_cell() {
+        struct Context(&'static str);
+        impl crate::format::FormatCtx for Context {
+            fn enum_name(&self, _: u32, _: i32) -> String {
+                unreachable!()
+            }
+            fn language(&self) -> i32 {
+                if self.0 == "de-DE" { 1031 } else { 1036 }
+            }
+            fn session_culture(&self) -> Option<&'static str> {
+                Some(self.0)
+            }
+        }
+        let de = Context("de-DE");
+        let v = Value::Decimal("13.5671".parse().unwrap());
+        for length in [0, 7] {
+            assert_eq!(
+                super::format_with_string(&v, length, "<@5,1@>", &de),
+                Ok("00013,6".to_string()),
+                "length {length}"
+            );
+        }
+        assert_eq!(
+            super::format_with_string(&v, 10, "<@5,1@>", &de),
+            Err(
+                "Format with a format string in session culture de-DE (not measured; al-runner issue 10456)"
+                    .to_string()
+            )
+        );
+        let fr = Context("fr-FR");
+        assert!(
+            super::format_with_string(&v, 0, "<@5,1@>", &fr)
+                .unwrap_err()
+                .contains("session culture fr-FR")
+        );
     }
 }

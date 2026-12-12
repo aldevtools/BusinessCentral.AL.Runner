@@ -59,6 +59,39 @@ codeunit 50490 "NSC Neighbors"
     begin
         Report.Run(Report::"NSC Culture");
     end;
+
+    // Without `--culture` the filter and format-string paths stay en-US (ADR-012 amendment 2026-12-08).
+    [Test]
+    procedure Record_Filter_EnUs()
+    var
+        R: Record "NSC Entry";
+    begin
+        R.SetFilter(Amount, '>20.5');
+        Check(R.GetFilter(Amount), '>20.5');
+    end;
+
+    [Test]
+    procedure Format_String_EnUs()
+    begin
+        Check(Format(1234.567, 0, '<Precision,2:2><Standard Format,0>'), '1,234.57');
+    end;
+}
+
+// The table the en-US filter test reads.
+table 50492 "NSC Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; KeyNo; Integer) { }
+        field(2; Amount; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; KeyNo) { Clustered = true; }
+    }
 }
 
 // The fr-FR texts a report's `CurrReport.FormatRegion` pins (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat):

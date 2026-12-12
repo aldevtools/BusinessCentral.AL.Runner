@@ -1859,4 +1859,119 @@ mod tests {
             other => panic!("{other:?}"),
         }
     }
+
+    /// A culture the culture owner measured no filter or view cell in refuses the culture-dependent filter and view
+    /// methods, naming the builtin and the culture (ADR-012 amendment 2026-12-08), and serves the field types whose text
+    /// no culture changes; en-US keeps its existing path.
+    #[test]
+    fn a_culture_without_a_measured_filter_cell_refuses_the_filter_texts() {
+        use crate::Session;
+        use al_builtins::native::Signal;
+        use al_builtins::value::Value;
+        let l = al_testkit::compile(
+            "table 50100 FrTexts {
+                 fields {
+                     field(1; K; Integer) { }
+                     field(2; Dec; Decimal) { }
+                     field(3; Day; Date) { }
+                     field(4; Txt; Text[20]) { }
+                 }
+                 keys { key(PK; K) { } }
+             }
+             codeunit 50101 Probe {
+                 procedure SetFilterDecimal(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(Dec, '>20.5');
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure GetDecimal(): Text
+                 var R: Record FrTexts;
+                 begin
+                     exit(R.GetFilter(Dec));
+                 end;
+                 procedure SetRangeDate(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetRange(Day, 20240101D);
+                     exit(R.GetFilter(Day));
+                 end;
+                 procedure SetView(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetView('VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))');
+                     exit(R.GetView());
+                 end;
+                 procedure RefSetView(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     RR.SetView('VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))');
+                     exit(RR.GetView());
+                 end;
+                 procedure FieldSetFilter(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     RR.Field(2).SetFilter('>20.5');
+                     exit(RR.Field(2).GetFilter());
+                 end;
+                 procedure FieldGetFilter(): Text
+                 var RR: RecordRef;
+                 begin
+                     RR.Open(Database::FrTexts);
+                     exit(RR.Field(2).GetFilter());
+                 end;
+                 procedure IntegerFilter(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(K, '1|2');
+                     exit(R.GetFilter(K));
+                 end;
+                 procedure TextFilter(): Text
+                 var R: Record FrTexts;
+                 begin
+                     R.SetFilter(Txt, 'ABC|DEF');
+                     exit(R.GetFilter(Txt));
+                 end;
+             }",
+        );
+        let probe = |s: &Session| {
+            (s.engine.program.objects.iter())
+                .position(|o| o.name == "Probe")
+                .expect("Probe")
+        };
+        let call = |s: &mut Session, routine: usize| {
+            let p = probe(s);
+            let inst = s.codeunit_instance(p);
+            s.call(p, routine, inst, vec![])
+        };
+        let text = |s: &mut Session, routine: usize| match call(s, routine).expect("call").0 {
+            Value::Text(t) => t.as_str().to_string(),
+            other => panic!("{other:?}"),
+        };
+        // en-US: the existing path, unchanged.
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        assert_eq!(text(&mut s, 0), ">20.5");
+        assert_eq!(text(&mut s, 2), "01/01/24");
+        assert_eq!(text(&mut s, 3), "VERSION(1) SORTING(K) WHERE(Dec=FILTER(>20.5))");
+        assert_eq!(text(&mut s, 6), "");
+        // fr-FR: the culture-dependent cells refuse, naming the culture.
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        s.session_culture = Some("fr-FR");
+        s.set_language(1036);
+        for routine in 0..7 {
+            match call(&mut s, routine) {
+                Err(Signal::Unsupported(r)) => assert!(
+                    r.reason().contains("a filter text in session culture fr-FR"),
+                    "routine {routine}: {}",
+                    r.reason()
+                ),
+                other => panic!("routine {routine}: {other:?}"),
+            }
+        }
+        // An Integer and a Text filter text has no culture effect (measured in de-DE), so fr-FR serves it.
+        assert_eq!(text(&mut s, 7), "1|2");
+        assert_eq!(text(&mut s, 8), "ABC|DEF");
+    }
 }

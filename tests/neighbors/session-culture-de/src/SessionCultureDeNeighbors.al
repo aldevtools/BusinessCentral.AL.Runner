@@ -138,3 +138,35 @@ codeunit 50513 "NSCD Evaluate Today"
     end;
 }
 
+
+// The length is part of a format-string cell (ADR-012 amendment 2026-12-08): the measured `<@5,1@>` cell serves at
+// length 0 and at the length of the text it writes.
+codeunit 50514 "NSCD Format String Length"
+{
+    Subtype = Test;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('got [%1], want [%2]', Got, Want);
+    end;
+
+    [Test]
+    procedure Format_String_Length_Zero_And_Seven()
+    begin
+        Check(Format(13.5671, 0, '<@5,1@>'), '00013,6');
+        Check(Format(13.5671, 7, '<@5,1@>'), '00013,6');
+    end;
+}
+
+// Length 10 would write a ten-character text no probe measured; the head refuses it.
+codeunit 50515 "NSCD Format String Length 10"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Format_String_Length_Ten()
+    begin
+        Format(13.5671, 10, '<@5,1@>');
+    end;
+}

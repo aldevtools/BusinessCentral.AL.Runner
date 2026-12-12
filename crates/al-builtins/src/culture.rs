@@ -43,6 +43,8 @@ pub enum CultureBuiltin {
     FormatDateFormula,
     /// `Format` with a format string (the `<...>` codes), which no probe measured.
     FormatString,
+    /// A filter text and a view text written or read by the record filter and view methods.
+    FilterText,
     /// `Format` of any other value (Text, Code, Char, Integer, BigInteger, Guid, Enum, Option, Duration, RecordId, ...).
     FormatOther,
     /// `Evaluate` into any other type (Text, Code, Boolean, Guid, Enum, Option, Duration, Record, ...).
@@ -67,6 +69,7 @@ impl CultureBuiltin {
             CultureBuiltin::FormatClosingDate => "Format of a closing Date",
             CultureBuiltin::FormatDateFormula => "Format of a DateFormula",
             CultureBuiltin::FormatString => "Format with a format string",
+            CultureBuiltin::FilterText => "a filter text",
             CultureBuiltin::FormatOther => "Format of a value",
             CultureBuiltin::EvaluateOther => "Evaluate into a value",
         }
@@ -89,6 +92,8 @@ const MEASURED: &[(&str, &[CultureBuiltin])] = &[(
         CultureBuiltin::FormatBoolean,
         CultureBuiltin::FormatClosingDate,
         CultureBuiltin::FormatDateFormula,
+        CultureBuiltin::FormatString,
+        CultureBuiltin::FilterText,
     ],
 )];
 

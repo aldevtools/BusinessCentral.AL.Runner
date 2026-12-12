@@ -1,0 +1,10 @@
+# The head refuses every filter and format-string cell in a culture the culture owner measured none in (ADR-012
+# amendment 2026-12-08); the main binary serves the de-DE cells for any culture.
+NSCF Neighbors::SetFilter_Decimal	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::GetFilter_Decimal	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::SetFilter_Date	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::GetFilter_Date	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::Record_SetView	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::RecordRef_SetView	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::FieldRef_SetFilter	REFUSED a filter text in session culture fr-FR
+NSCF Neighbors::Format_String	REFUSED Format with a format string in session culture fr-FR

@@ -1140,6 +1140,12 @@ impl Session {
         };
         // An unopened ref keeps its own error; the gate names no text.
         let Ok(table) = self.table(&rec) else { return None };
+        if !al_builtins::culture::measured(al_builtins::culture::CultureBuiltin::FilterText, culture) {
+            return Some(al_builtins::culture::refusal(
+                al_builtins::culture::CultureBuiltin::FilterText,
+                culture,
+            ));
+        }
         let measured = match method {
             "GetFilters" | "GetView" => crate::Session::culture_filters_measured(&rec, &table),
             "SetRecFilter" => crate::Session::culture_rec_filter_fields_measured(&rec, &table),
@@ -1745,6 +1751,9 @@ impl Session {
     /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
     /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
     fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+        if let Some(signal) = self.culture_filter_refusal(record_method(method), rec, a) {
+            return Err(signal);
+        }
         self.setfilter_from_fieldref = method == "SetFilter";
         let r = self.record_op_from_al(record_method(method), rec, a);
         self.setfilter_from_fieldref = false;
@@ -1922,7 +1931,14 @@ impl Session {
                 Ok(Value::Option(ord, m.into()))
             }
             "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
-            "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
+            "GetFilter" => {
+                if let Some(signal) =
+                    self.culture_filter_refusal(RecordOp::GetFilter, &rec, &[Value::Integer(pos as i32)])
+                {
+                    return Err(signal);
+                }
+                self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into()))
+            }
             // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
                 let op = if method == "GetRangeMin" {

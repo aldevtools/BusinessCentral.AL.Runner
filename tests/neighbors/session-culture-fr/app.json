@@ -1,0 +1,15 @@
+{
+  "id": "c4e7b290-8f3d-4a61-b2e8-5d9c1f7a2b34",
+  "name": "Neighbors Session Culture Fr",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50960,
+      "to": 50969
+    }
+  ]
+}
