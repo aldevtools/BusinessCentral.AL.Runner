@@ -40,9 +40,9 @@ codeunit 79601 "NB OFR Log"
         Flag: Text;
         SharedRows: Record "NB OFR Row" temporary;
         Later: Option Plain,DbWrite,Update,Commit,Message,NumberSequence,SharedInsert;
-        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields;
+        Mode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName;
 
-    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields)
+    procedure SetMode(NewMode: Option FirstRow,SecondRow,Filtered,OtherKey,GetFirst,FilteredByName,OneRowNoFind,OneRowFindFirst,ReverseNoFind,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared,AssignNo,InitOnly,FieldDescending,KeyDescending,CopyNoShare,AssignFlowField,AssignFlowFilter,AssignSystemId,StaleRowVersion,AssignRowVersion,CopyNoShareAssignVersion,CopyNoShareSourceAssigned,CopyNoShareSourceStale,CopyNoShareOwnModified,CopyNoShareReassign,CopyNoShareReadAssign,CopyNoShareAssignBack,CopyNoShareValidate,CopyNoShareCalcFields,AssignTwoFields,AssignName)
     begin
         Mode := NewMode;
     end;
@@ -235,6 +235,18 @@ codeunit 79601 "NB OFR Log"
                 begin
                     Row.FindFirst();
                     Row.SystemId := CreateGuid();
+                end;
+            // Corpus PR 2156 measures one field of those kinds assigned; two of them, or a field of the table, are not.
+            Mode::AssignTwoFields:
+                begin
+                    Row.FindFirst();
+                    Row.RowCount := 5;
+                    Row.SystemId := CreateGuid();
+                end;
+            Mode::AssignName:
+                begin
+                    Row.FindFirst();
+                    Row.Name := 'zulu';
                 end;
             // Review round 6 (H1), on the temporary List: Rec read on R1, then R1 modified through a record that shares Rec's
             // store, so Rec's buffer is the stored row with an older SystemRowVersion; or that field assigned.
@@ -1559,6 +1571,132 @@ page 79643 "NB OFR No Repeater Host"
             field(HostNo; Rec."No.") { ApplicationArea = All; }
             part(Lines; "NB OFR Part") { ApplicationArea = All; }
             part(LinesN; "NB OFR Part No Repeater") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// Corpus PR 2156 :1339: a later part that inserts R4 into the database table "NB OFR Row" through a SingleInstance writer.
+codeunit 79644 "NB OFR Writer"
+{
+    SingleInstance = true;
+
+    procedure Insert(var Row: Record "NB OFR Row"; No: Code[10]; RowName: Text[30])
+    begin
+        Row.Init();
+        Row."No." := No;
+        Row.Name := RowName;
+        Row.Insert();
+    end;
+}
+
+page 79645 "NB OFR Part R4"
+{
+    PageType = ListPart;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Own: Record "NB OFR Row";
+        Writer: Codeunit "NB OFR Writer";
+    begin
+        Rec.Init();
+        Rec."No." := 'B1';
+        Rec.Insert();
+        Writer.Insert(Own, 'R4', 'delta');
+    end;
+}
+
+// The R4 later part next to the first part over the database table (measured) and next to the temporary one (not).
+page 79646 "NB OFR Real R4 Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesR4; "NB OFR Part R4") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79647 "NB OFR R4 Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Part") { ApplicationArea = All; }
+            part(LinesR4; "NB OFR Part R4") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+// The SetFlag later part (corpus PR 2141 :857, next to a temporary first part) next to the first part over the database
+// table: not measured.
+page 79648 "NB OFR Real Flag Host"
+{
+    PageType = Card;
+    SourceTable = "NB OFR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB OFR Real Part") { ApplicationArea = All; }
+            part(LinesF; "NB OFR Part Flag") { ApplicationArea = All; }
         }
     }
 

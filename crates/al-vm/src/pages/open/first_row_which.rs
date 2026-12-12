@@ -4,9 +4,9 @@
 //! OnInit on a database source) left Rec on a stored row it is asked `=>` instead, in two shapes:
 //! - pinned: a List (no host) whose Rec is past the first row of its view (pages/list-order/AiListOrderTests.al:851, :871):
 //!   `onopenpage_left_rec_past_the_first_row`;
-//! - assumed until corpus PRs 2044 (merged as 01525ff), 2072 (merged as e5f2752) and 2141 are in the corpus pin
-//!   (`onopenpage-first-row-find-forward`): Rec on the first row of its view, in the cells those probes measured
-//!   (`onopenpage_left_rec_on_the_first_row`).
+//! - assumed until corpus PRs 2044 (merged as 01525ff), 2072 (merged as e5f2752), 2141 (merged as 9a79f35) and 2156
+//!   (merged as 342302b) are in the corpus pin (`onopenpage-first-row-find-forward`): Rec on the first row of its view,
+//!   in the cells those probes measured (`onopenpage_left_rec_on_the_first_row`).
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. Entry point:
 //! `Session::onopenpage_row_asks_forward`.
@@ -58,8 +58,9 @@ impl Session {
     }
 
     /// Rec left on the first row of its view as the page opens, in the shapes corpus PRs 2044 (merged as 01525ff), 2072
-    /// (merged as e5f2752) and 2141 measured, none in the corpus pin yet (2141's cells are cited where they are checked:
-    /// `rec_holds_its_stored_row`, `host_measured`, `later_part_measured`). Lines of
+    /// (merged as e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b) measured, none in the corpus pin yet
+    /// (2141's and 2156's cells are cited where they are checked: `rec_holds_its_stored_row`, `first_row_route_measured`,
+    /// `host_measured`, `later_part_measured`). Lines of
     /// pages/onopenpage-moves-rec/OpenFirstRowWhich.al at e5f2752 on corpus master (2044's cells and 2072's), the same
     /// on 27.5, 28.5 and 29.0: the open's first OnFindRecord gets `=>` (`F:=>=Yes;R:R1;...`) whatever placed Rec on the
     /// first row and whatever the route:
@@ -106,12 +107,18 @@ impl Session {
                 && r.marks.is_empty()
                 && !r.marked_only
         };
+        // The one route the cells measure a buffer that differs from its stored row on: a List the test opened with
+        // OpenView (`rec_holds_its_stored_row`).
+        let list_open_view = {
+            let s = st.borrow();
+            s.host.is_none() && s.opened_by_test && !s.caught_by_trap && s.mode == PageMode::View
+        };
         let served = view_measured
             && self.rec_on_a_stored_row(st)?
-            && self.rec_holds_its_stored_row(&rec)?
+            && self.rec_holds_its_stored_row(&rec, list_open_view)?
             && self.on_first_row_of_view(&rec)?;
         if served {
-            // Not pinned yet: corpus PRs 2044, 2072 and 2141 (`onopenpage-first-row-find-forward`).
+            // Not pinned yet: corpus PRs 2044, 2072, 2141 and 2156 (`onopenpage-first-row-find-forward`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowFindForward);
         }
         Ok(served)
@@ -131,17 +138,26 @@ impl Session {
         others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
     }
 
-    /// Rec's buffer holds its row as stored (found again on a copy), every field equal, FlowFields, FlowFilters and
-    /// system fields too: what every source of the cells leaves, a read, an Insert, a shared `Copy`, or a `Copy(Buffer,
-    /// false)` (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :715 RealList_OpenView_CopyNoShareFirstRow).
-    /// One difference is measured: on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in
-    /// from another temporary store whose Buffer held its stored row (:778 List_OpenView_CopyNoShareFirstRow), while the
-    /// buffer still holds exactly that value, with no method called on it, no read into it and no field of it written
-    /// since, and the row of Rec's own store is not written since (`RecordState::copied_row_version`,
-    /// `forget_copied_row_version`, `copied_row_versions`). A stale or assigned SystemRowVersion, before or after the
-    /// Copy, a buffer read or changed since (a field assigned or validated, a FlowField calculated, any other method,
-    /// the record assigned), or a primary key assigned with no read, is not measured.
-    fn rec_holds_its_stored_row(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    /// Rec's buffer holds its row as stored (found again on a copy), every field: what every source of the cells leaves,
+    /// a read, an Insert, a shared `Copy`, or a `Copy(Buffer, false)` (OpenFirstRowCopyAndMoves.al, corpus PR 2141, merged
+    /// as 9a79f35, :715 RealList_OpenView_CopyNoShareFirstRow). On a List the test opened with OpenView (`list_open_view`),
+    /// the one route the cells measure it on, one field may differ, of a kind a cell measured, on a temporary source and
+    /// on a database one alike (OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b; RealList_* on a database
+    /// source, List_* on a temporary one):
+    /// - a FlowField calculated (:1562, :1835) or assigned (:1585, :1858), or a FlowFilter assigned (:1608, :1881);
+    /// - SystemId assigned (:1631, :1904);
+    /// - on a temporary source, the SystemRowVersion that a `Copy(Buffer, false)` brought in from another temporary store
+    ///   whose Buffer held its stored row (2141 :778 List_OpenView_CopyNoShareFirstRow), while the buffer still holds
+    ///   exactly that value, with no method called on it, no read into it and no field of it written since, and the row
+    ///   of Rec's own store is not written since (`RecordState::copied_row_version`, `forget_copied_row_version`,
+    ///   `copied_row_versions`);
+    /// - on a database source, a Blob field as a read leaves it, not loaded and not written since (2156 :1654
+    ///   BlobList_OpenView_FirstRow; the runner hands each read its own copy, so it never equals the stored one).
+    ///
+    /// Two fields that differ, any other field that differs (a field of the table, a primary key assigned with no read,
+    /// another system field, a SystemRowVersion assigned or stale), or a field that differs on another route, is not
+    /// measured.
+    fn rec_holds_its_stored_row(&mut self, rec: &Rec, list_open_view: bool) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         if !matches!(
@@ -158,10 +174,28 @@ impl Session {
             && buffer
                 .copied_row_version
                 .is_some_and(|(v, own)| version(&buffer.fields) == Some(v) && version(&stored.fields) == Some(own));
-        Ok(table.fields.iter().enumerate().all(|(i, f)| {
-            (carried && f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
-                || Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i])
-        }))
+        let differs: Vec<usize> = (0..table.fields.len())
+            .filter(|&i| !Self::same_values(&stored.fields[i..=i], &buffer.fields[i..=i]))
+            .collect();
+        let measured = |i: usize| {
+            let f = &table.fields[i];
+            match &buffer.fields[i] {
+                Value::Blob(b) if !buffer.temporary => {
+                    let b = b.borrow();
+                    !b.loaded && !b.written
+                }
+                _ => {
+                    !f.stored
+                        || f.id == crate::hostvalues::SYSTEM_ID
+                        || (carried && f.id == crate::hostvalues::SYSTEM_ROW_VERSION)
+                }
+            }
+        };
+        Ok(match differs.as_slice() {
+            [] => true,
+            [i] => list_open_view && measured(*i),
+            _ => false,
+        })
     }
 
     /// What a `Copy(Source, false)` of record `s` into record `d` (before its fields move) keeps for
@@ -194,10 +228,11 @@ impl Session {
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
     /// a trapped static `Page.Run(Id)` or by a static `Page.RunModal(Id)` whose result is not used, in the open's own
-    /// read; or a ListPart over a temporary source without a SubPageLink, at its first fill after its own OnOpenPage,
-    /// in a plain Card over a temporary source that the test opened with OpenView and that stands on a row (:899
-    /// Host_OpenView_PartFirstRow), with the host code and controls of `host_measured`, and no database write since the
-    /// host began to open its parts.
+    /// read; or a ListPart without a SubPageLink, at its first fill after its own OnOpenPage, in a plain Card over a
+    /// temporary source that the test opened with OpenView and that stands on a row (:899 Host_OpenView_PartFirstRow),
+    /// with the host code and controls of `host_measured`. The part over a temporary source or over a database table
+    /// (OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b, :1316 RealPartHostTwoParts_OpenView_PlainLaterPart
+    /// and the other RealPartHost cells); its own open wrote no database row, as in every cell.
     fn first_row_route_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let host = st.borrow().host.clone();
@@ -210,12 +245,9 @@ impl Session {
         };
         let Some(host) = host.upgrade() else { return false };
         let h = host.borrow();
-        // No database write since the host began to open its parts (a later part's code is held to the measured bodies by
-        // `later_part_measured`; corpus PR 2156 measures a database write there, :1103, :1127, :1148).
-        st.borrow().part_first_fill == Some(self.tx.write_counts.all)
-            // The part over a temporary source, as in every host cell (corpus PR 2156 :1083 measures one over a database
-            // table).
-            && self.page_rec(st).borrow().temporary
+        // No database write by the part's own open: no cell writes there. A later part's code is held to the measured
+        // bodies, database writes among them (`later_part_code_measured`).
+        st.borrow().part_first_fill == Some(0)
             && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
             && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
             && h.host.is_none()
@@ -227,7 +259,7 @@ impl Session {
             && h.cursor == Cursor::Row
             && self.page_rec(&host).borrow().temporary
             && self.unextended_unsubscribed(&host)
-            && self.host_measured(h.object as usize, control)
+            && self.host_measured(h.object as usize, control, self.page_rec(st).borrow().temporary)
     }
 
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
@@ -235,12 +267,12 @@ impl Session {
     /// :989 none; :1008 that OnOpenPage and an empty OnAfterGetRecord). Controls: fields bound to a field of Rec, with
     /// no trigger and no property given by an expression; the part, unlinked; after it, other unlinked parts
     /// (`later_part_measured`), any number: none, one, two and three read the same (:899, :1186
-    /// HostTwoParts_OpenView_PartFirstRow; OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :900
+    /// HostTwoParts_OpenView_PartFirstRow; OpenFirstRowCopyAndMoves.al, corpus PR 2141, merged as 9a79f35, :900
     /// HostThreeParts_OpenView_PartFirstRow, :919 HostFourParts_OpenView_PartFirstRow). Host code that runs before the
     /// part's first fill (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 and :1046
     /// measure a Get and a `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update
     /// from a field expression, whose reads the runner does not give yet.
-    fn host_measured(&self, object: usize, control: usize) -> bool {
+    fn host_measured(&self, object: usize, control: usize, first_temporary: bool) -> bool {
         let objects = &self.engine.program.objects;
         let o = &objects[object];
         let Some(page) = o.page.as_ref() else { return false };
@@ -267,7 +299,9 @@ impl Session {
                     al_ir::ControlKind::Part => {
                         unlinked(c)
                             && (i == control
-                                || (i > control && c.part_page.is_some_and(|p| self.later_part_measured(p))))
+                                || (i > control
+                                    && c.part_page
+                                        .is_some_and(|p| self.later_part_measured(p, first_temporary))))
                     }
                     _ => false,
                 }
@@ -275,15 +309,21 @@ impl Session {
         triggers_measured && controls_measured
     }
 
-    /// A later part's page (object `object`) is as the cells' second part: a ListPart over a temporary source whose
-    /// table runs no trigger, declaring no property but the plain ones and SourceTableTemporary; a repeater and fields
-    /// of Rec, with no trigger and no property given by an expression; no subscriber; no procedure, and no trigger but
-    /// OnOpenPage, of its own or of at most one page extension of its own app that adds no control and no procedure;
-    /// that code one of the measured bodies (`later_part_code_measured`). Its OnOpenPage runs before the measured
-    /// part's first fill (`open_parts`), and what it writes the first part may read there; BC asks `=>` all the same
-    /// (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141, :836 HostTwoParts_OpenView_PlainSecondPart, :857
-    /// _SecondPartWritesFlag and :878 _SecondPartExtensionWritesFlag, `F:=>=Yes@B`).
-    fn later_part_measured(&self, object: usize) -> bool {
+    /// A later part's page (object `object`) is one the cells measured (lines of OpenFirstRowCopyAndMoves.al, corpus PR
+    /// 2141, merged as 9a79f35, and of OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b, on corpus master;
+    /// each 2156 line names the cell with the first part over a temporary table, then the one over a database table):
+    /// - a ListPart over a temporary source with a repeater (2141 :836 HostTwoParts_OpenView_PlainSecondPart; 2156
+    ///   :1296, :1316), with any number of page extensions of its own app whose OnOpenPage writes the flag, one of them
+    ///   adding a field (2141 :878; 2156 :1478 / :1743 two, :1498 / :1766 three, :1518 / :1789 a field);
+    /// - a CardPart over a temporary source, no extension (2156 :1438 / :1697);
+    /// - a ListPart over a database table with a repeater and no trigger, no extension (2156 :1458 / :1720).
+    ///
+    /// Each declares no property but the plain ones and SourceTableTemporary; its controls are a repeater, groups and
+    /// fields of Rec, with no trigger and no property given by an expression; its table runs no trigger; nothing
+    /// subscribes to it; it has no procedure and no trigger but OnOpenPage, and that code is one of the measured bodies
+    /// (`later_part_code_measured`). Its OnOpenPage runs before the measured part's first fill (`open_parts`), and what
+    /// it writes the first part may read there (2156 :1339 `R:R4` in the first find); BC asks `=>` all the same.
+    fn later_part_measured(&self, object: usize, first_temporary: bool) -> bool {
         let table_measured = self
             .object_source_table(object)
             .is_some_and(|t| self.table_runs_no_trigger(t));
@@ -291,8 +331,8 @@ impl Session {
         let objects = &engine.program.objects;
         let o = &objects[object];
         let Some(p) = o.page.as_ref() else { return false };
-        let listpart =
-            matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
+        let page_type =
+            |name: &str| matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == name);
         let temporary = o
             .properties
             .iter()
@@ -302,56 +342,83 @@ impl Session {
             crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
         });
         let controls = p.controls.iter().all(|c| {
-            c.owner.is_none()
-                && c.triggers.is_empty()
+            c.triggers.is_empty()
                 && c.ext_triggers.is_empty()
                 && c.props.iter().all(|(_, v)| matches!(v, al_ir::PropVal::Lit(_)))
                 && match c.kind {
-                    al_ir::ControlKind::Repeater | al_ir::ControlKind::Group => c.binding == al_ir::Binding::None,
+                    al_ir::ControlKind::Repeater | al_ir::ControlKind::Group => {
+                        c.owner.is_none() && c.binding == al_ir::Binding::None
+                    }
                     al_ir::ControlKind::Field => matches!(c.binding, al_ir::Binding::Field(_)),
                     _ => false,
                 }
         });
-        let extension = match p.extensions.as_slice() {
-            [] => true,
-            [e] => objects[*e].app == o.app && objects[*e].routines.iter().all(|r| r.is_trigger),
-            _ => false,
-        };
+        // Beside its triggers, an extension holds only the routines the lowering makes for a control's source
+        // (`__source_*`, al-sema `pages::synthetic_name`), which a control bound to a field of Rec never runs.
+        let extensions_of_its_app = p.extensions.iter().all(|e| {
+            objects[*e].app == o.app
+                && (objects[*e].routines.iter()).all(|r| r.is_trigger || r.name.starts_with("__source"))
+        });
         let repeater = p.controls.iter().any(|c| c.kind == al_ir::ControlKind::Repeater);
         let triggers = o.routines.iter().all(|r| r.is_trigger)
             && p.triggers.iter().all(|(n, _)| n == "onopenpage")
             && p.ext_triggers.iter().all(|(n, _, _)| n == "onopenpage");
+        let no_code = p.triggers.is_empty() && p.ext_triggers.is_empty();
+        let shape = match (page_type("listpart"), page_type("cardpart"), temporary) {
+            (true, _, true) => repeater,
+            (_, true, true) => !repeater && p.extensions.is_empty(),
+            (true, _, false) => repeater && no_code && p.extensions.is_empty(),
+            _ => false,
+        };
         table_measured
-            && listpart
-            && temporary
+            && shape
             && properties
             && controls
-            && repeater
-            && extension
+            && extensions_of_its_app
             && triggers
             && !engine.events.any_subscriber_of(object)
-            && self.later_part_code_measured(object)
+            && self.later_part_code_measured(object, first_temporary)
     }
 
-    /// The code of a later part (object `object`) reads, line for line (`pinned_body`), as one of the measured pairs of
-    /// its own OnOpenPage and its extension's, and the procedure it calls is a SingleInstance codeunit's SetFlag that
-    /// only keeps its argument (OpenFirstRowCopyAndMoves.al at 25ff25fa, corpus PR 2141): :836 an Insert of its own row
-    /// alone, :857 that Insert and a SetFlag, :878 that Insert, and a SetFlag in the extension's OnOpenPage. Any other
-    /// code (a database write, a CurrPage call, a Commit, a Message, ...; corpus PR 2156 measures some of them) is not
-    /// served.
-    fn later_part_code_measured(&self, object: usize) -> bool {
+    /// The code of a later part (object `object`) reads, line for line (`pinned_body`), as one of the measured bodies
+    /// (lines as at `later_part_measured`). Its own OnOpenPage: none (2156 :1458); an Insert of its own row (2141 :836;
+    /// 2156 :1296), with a SetFlag next to a temporary first part (2141 :857), an Insert of R4 into the database table
+    /// of a first part over that table (2156 :1339),
+    /// an Insert into another database table (2156 :1367 / :1392) or `CurrPage.Update(false)` (2156 :1418 / :1674). Its
+    /// extensions' OnOpenPage, beside the plain Insert: a SetFlag in the one extension, adding no control, next to a
+    /// temporary first part (2141 :878), or an AddFlag in any number of them (2156 :1478 - :1518, :1743 - :1789). The
+    /// procedures they call are those of a SingleInstance codeunit that keep or append the flag and insert the row, and
+    /// every table a body or those procedures declare a record of runs no trigger. Any other code (a Modify, a Delete, a
+    /// Commit, a Message, another CurrPage call, ...) is not served.
+    fn later_part_code_measured(&self, object: usize, first_temporary: bool) -> bool {
         use crate::pages::pinned_body::{Names, callees_are, routine_text};
-        const INSERT: &str = "begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); end";
-        const INSERT_FLAG: &str =
-            "var «V»: Codeunit \"«T»\"; begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); «V».SetFlag('B'); end";
-        const FLAG: &str = "var «V»: Codeunit \"«T»\"; begin «V».SetFlag('B'); end";
-        const SET_FLAG: &str = "\"«T»\".SetFlag: begin Flag := NewFlag; end";
+        const OWN: [&str; 5] = [
+            "begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); end",
+            "var «V»: Codeunit \"«T»\"; begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); «V».SetFlag('B'); end",
+            "var «W»: Record \"«R»\"; «V»: Codeunit \"«T»\"; begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); \
+             «V».Insert(«W», 'R4', 'delta'); end",
+            "var «V»: Codeunit \"«T»\"; begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); «V».InsertOther('B1', 10); end",
+            "begin Rec.Init(); Rec.\"No.\" := 'B1'; Rec.Insert(); CurrPage.Update(false); end",
+        ];
+        const EXT: [&str; 2] = [
+            "var «V»: Codeunit \"«T»\"; begin «V».SetFlag('B'); end",
+            "var «V»: Codeunit \"«T»\"; begin «V».AddFlag('«a»'); end",
+        ];
+        const CALLEES: [&str; 4] = [
+            "\"«T»\".SetFlag: begin Flag := NewFlag; end",
+            "\"«T»\".AddFlag: begin Flag := (Flag + Letter); end",
+            "\"«T»\".Insert: begin Row.Init(); Row.\"No.\" := No; Row.\"Name\" := RowName; Row.Insert(); end",
+            "\"«T»\".InsertOther: var Other: Record \"«O»\"; begin Other.Init(); Other.\"Row No.\" := RowNo; \
+             Other.\"Line No.\" := LineNo; Other.Insert(); end",
+        ];
         let engine = self.engine();
         let program = &engine.program;
         let Some(p) = program.objects[object].page.as_ref() else {
             return false;
         };
         let mut callees = Vec::new();
+        let mut routines: Vec<(usize, usize)> = p.triggers.iter().map(|(_, r)| (object, *r)).collect();
+        routines.extend(p.ext_triggers.iter().map(|(_, e, r)| (*e, *r)));
         let own: Vec<_> = p
             .triggers
             .iter()
@@ -363,12 +430,48 @@ impl Session {
             .map(|(_, e, r)| routine_text(program, *e, *r, &mut callees))
             .collect();
         let mut names = Names::default();
-        let pair = match (own.as_slice(), ext.as_slice()) {
-            ([Some(o)], []) => names.line_is(o, INSERT) || names.line_is(o, INSERT_FLAG),
-            ([Some(o)], [Some(e)]) => names.line_is(o, INSERT) && names.line_is(e, FLAG),
+        // Each body only beside the first part its cells ran next to: the SetFlag ones (2141) next to a temporary one, the
+        // Insert of R4 next to one over a database table, the others (2156) next to either.
+        let own_measured = |i: usize| match i {
+            1 => first_temporary,
+            2 => !first_temporary,
+            _ => true,
+        };
+        // A SetFlag (`EXT[0]`) only as 2141 :878 has it: the one extension, adding no control, next to a temporary first
+        // part; an AddFlag in any of them. Each extension's own names: AddFlag's letter differs from one to the next.
+        let set_flag_measured = first_temporary && ext.len() == 1 && p.controls.iter().all(|c| c.owner.is_none());
+        let ext_measured =
+            |e: &str| (set_flag_measured && Names::default().line_is(e, EXT[0])) || Names::default().line_is(e, EXT[1]);
+        let bodies = match own.as_slice() {
+            [] => ext.is_empty(),
+            [Some(o)] if ext.is_empty() => {
+                (OWN.iter().enumerate()).any(|(i, w)| own_measured(i) && names.line_is(o, w))
+            }
+            [Some(o)] => names.line_is(o, OWN[0]) && ext.iter().all(|e| e.as_deref().is_some_and(ext_measured)),
             _ => false,
         };
-        pair && callees_are(&engine, &callees, &[SET_FLAG], &mut names)
+        routines.extend(callees.iter().copied());
+        bodies
+            && callees_are(&engine, &callees, &CALLEES, &mut names)
             && callees.iter().all(|(c, _)| engine.object_facts[*c].single_instance)
+            && self.records_of_quiet_tables(&routines)
+    }
+
+    /// Every table that routines `routines` (object, routine) declare a record of, as a local or a parameter, runs no
+    /// trigger (`table_runs_no_trigger`): the bodies of `later_part_code_measured` write those tables.
+    fn records_of_quiet_tables(&self, routines: &[(usize, usize)]) -> bool {
+        let engine = self.engine();
+        let mut tables = Vec::new();
+        for &(o, r) in routines {
+            let Some(routine) = engine.program.objects[o].routines.get(r) else {
+                return false;
+            };
+            tables.extend(routine.locals.iter().filter_map(|l| match l.ty {
+                al_builtins::value::RtType::Record(t, _) => Some(t as usize),
+                _ => None,
+            }));
+        }
+        drop(engine);
+        tables.into_iter().all(|t| self.table_runs_no_trigger(t))
     }
 }

@@ -601,8 +601,8 @@ pub struct PageState {
     pub before_first_open_row: bool,
     /// A part opened (its own OnOpenPage ran) and its host has neither synced nor closed it since (`open_parts`, `sync_part`,
     /// `mark_closed`): `sync_part` keeps it only for its own fill, the first fill of `first_row_which.rs`. It holds the
-    /// session's count of database writes (`WriteCounts::all`) when the host began to open its parts, so that fill can tell
-    /// whether the parts' OnOpenPage wrote the database.
+    /// number of database writes (`WriteCounts::all`) the part's own open made, so that fill can tell whether the part's
+    /// own OnOpenPage wrote the database.
     pub part_first_fill: Option<u64>,
     /// The columns (control indices) that first OnAfterGetRecord turned from hidden to shown (`pages/ext_column_visible.rs`
     /// `ext_column_shown`); set anew by every open.

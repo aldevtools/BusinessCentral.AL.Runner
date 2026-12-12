@@ -148,7 +148,6 @@ impl Session {
         st.borrow_mut().hidden_parts = hidden.clone();
         let mut all: Vec<(usize, St)> = kept.into_iter().chain(hidden).collect();
         all.sort_by_key(|(i, _)| *i);
-        let writes = self.tx.write_counts.all;
         for (_, child) in all {
             // A filter the host's OnOpenPage set on the part's Rec (through a procedure of the part) does not narrow the rows the
             // part shows: it opens on all rows and a new line (corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec
@@ -156,8 +155,9 @@ impl Session {
             if child.borrow().instance.is_some() && self.has_source(&child) {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
+            let writes = self.tx.write_counts.all;
             self.open_page_as(&child, mode, None, None, true)?;
-            child.borrow_mut().part_first_fill = Some(writes);
+            child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
         }
         Ok(())
