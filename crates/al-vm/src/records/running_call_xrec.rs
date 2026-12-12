@@ -66,6 +66,8 @@ pub(super) enum ValidateState {
     Fresh,
     /// The same over a table that holds one row of another variable (corpus PR 2170, `Fresh_*`).
     FreshOverRow,
+    /// The same, the variable filled with its key alone (corpus PR 2196, `Db_*_KeyOnly_*`).
+    FreshOverRowKeyOnly,
     /// A temporary record after its own Insert (`own_history.rs`).
     Temporary,
     /// After the record's own Insert with the other writes of corpus PR 2170 around it (`OwnStep::Surrounded`).
@@ -1281,7 +1283,7 @@ impl Session {
     /// PR 2020 measured the buffer of the record variable `rc` is, by equality on its origin facts and, for the states after
     /// its own Insert, on the variable's history of its writes (`own_history.rs`); `None` for any other buffer. Read by
     /// `validate_event_xrec`.
-    pub(super) fn measured_validate_state(&self, rc: &Rec) -> Option<ValidateState> {
+    pub(super) fn measured_validate_state(&self, rc: &Rec, xrec: &Rec) -> Option<ValidateState> {
         use al_builtins::value::OwnStep::{Insert, Surrounded};
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
         let r = rc.borrow();
@@ -1322,7 +1324,10 @@ impl Session {
         } else if self.never_read_record(&r, false) {
             self.fresh_table(rc).map(|t| match t {
                 FreshTable::Empty => ValidateState::Fresh,
-                FreshTable::OneRowOfTransaction => ValidateState::FreshOverRow,
+                FreshTable::OneRowOfTransaction if self.fill_beyond_key(r.table as usize, &xrec.borrow().fields) => {
+                    ValidateState::FreshOverRow
+                }
+                FreshTable::OneRowOfTransaction => ValidateState::FreshOverRowKeyOnly,
             })
         } else {
             None

@@ -180,7 +180,11 @@ impl Session {
         let h = r.own_history.at.as_ref()?;
         let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
         let company = self.company_of(rc);
-        let key = if any_key { h.key.clone() } else { t.primary_key(&r.fields) };
+        let key = if any_key {
+            h.key.clone()
+        } else {
+            t.primary_key(&r.fields)
+        };
         let now = Now {
             tx: self.tx.ended,
             company: &company,

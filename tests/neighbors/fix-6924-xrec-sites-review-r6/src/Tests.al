@@ -238,6 +238,39 @@ codeunit 56706 "NR7 Tests"
         H.Refused();
     end;
 
+    // A never read database variable with only its key assigned, over a row at its key, the base field (no cell: the key-only
+    // cells of corpus PR 2196 :447 validate the extension field without trigger).
+    [Test]
+    procedure Refused_FreshKeyOnlyOverRowBaseField()
+    var
+        R: Record "NR7 Row";
+        C: Record "NR7 Row";
+    begin
+        R.DeleteAll();
+        Row(C, 'A');
+        C.Insert();
+        R."Code" := 'A';
+        Log.Reset('');
+        R.Validate(Plain, 'p1');
+        H.Refused();
+    end;
+
+    // The same for the extension field with an OnValidate trigger.
+    [Test]
+    procedure Refused_FreshKeyOnlyOverRowExtTrigField()
+    var
+        R: Record "NR7 Row";
+        C: Record "NR7 Row";
+    begin
+        R.DeleteAll();
+        Row(C, 'A');
+        C.Insert();
+        R."Code" := 'A';
+        Log.Reset('');
+        R.Validate("Ext Trig", 't1');
+        H.Refused();
+    end;
+
     local procedure CheckKey(var R: Record "NR7 Row")
     begin
         Log.Reset('');

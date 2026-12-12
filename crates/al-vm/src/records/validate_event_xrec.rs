@@ -162,6 +162,7 @@ const MEASURED_SHAPES: &[(MeasuredShape, Assumption)] = &[
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1195/1263, F:297/397/497
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1217/1285, F:321/421/519
     s!(BaseUntriggered, SingleInstanceRecAndXRec, TestRecordValidate, FreshOverRow, true, true, Assumption::XrecOwnHistoryStates), // S:1239/1307
+    s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, FreshOverRowKeyOnly, true, true, Assumption::XrecOwnHistoryStates), // F:347/447/543 (Db_ExtPlain_KeyOnly_*: the field without trigger only)
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:589/631/673/721/769/819/869/913
     s!(ExtTriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryFresh, true, true, Assumption::XrecOwnHistoryStates), // F:609/651/696/744/793/843/890/934
     s!(ExtUntriggered, RecXRecCurrFieldNo, TestRecordValidate, TemporaryRefilled, true, true, Assumption::XrecOwnHistoryStates), // F:957/1003
@@ -332,7 +333,7 @@ impl Session {
             Some(1) if !holds_rec => (None, false),
             Some(1) if pinned => (Some(None), false),
             Some(1) => {
-                let state = self.measured_validate_state(rc);
+                let state = self.measured_validate_state(rc, xrec);
                 let row = (|| {
                     let shape = MeasuredShape {
                         kind: (*field)?,
