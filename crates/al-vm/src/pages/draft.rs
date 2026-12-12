@@ -575,6 +575,7 @@ impl Session {
             };
             s.draft = true;
             s.new_by_call = true;
+            s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
             s.refused = false;
             if !keep_focus {

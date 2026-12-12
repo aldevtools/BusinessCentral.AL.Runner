@@ -1753,7 +1753,7 @@ impl Session {
                 }
             }
             // A field of a part also answers what its part control says (see `part_field_gate`).
-            PageMethod::Editable => match self.part_field_gate(st, true)? {
+            PageMethod::Editable => match self.part_field_gate(st, idx, true)? {
                 Some(b) => Ok(Value::Boolean(b)),
                 None if self.read_only_expression_control(st, idx) => Ok(Value::Boolean(false)),
                 None => Ok(Value::Boolean(self.control_editable(st, idx)?)),
