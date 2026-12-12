@@ -49,21 +49,21 @@ fn call(s: &mut Session, oi: usize) -> Result<Value, Signal> {
 }
 
 /// Runs `F` on a session whose file system is `fs`; returns the answer and the session.
-fn run_on(fs: MemFileSystem, vars: &str, body: &str) -> (Result<Value, Signal>, Session) {
+pub(crate) fn run_on(fs: MemFileSystem, vars: &str, body: &str) -> (Result<Value, Signal>, Session) {
     let (engine, oi) = compile(&format!("procedure F(): Text var {vars} begin {body} end;"));
     let mut s = Session::with_host(engine, Host::deterministic().with_files(fs));
     let r = call(&mut s, oi);
     (r, s)
 }
 
-fn text(vars: &str, body: &str) -> String {
+pub(crate) fn text(vars: &str, body: &str) -> String {
     match run_on(MemFileSystem::default(), vars, body).0 {
         Ok(Value::Text(t)) => t.to_string(),
         other => panic!("{other:?}"),
     }
 }
 
-fn refused(vars: &str, body: &str) -> String {
+pub(crate) fn refused(vars: &str, body: &str) -> String {
     match run_on(MemFileSystem::default(), vars, body).0 {
         Err(Signal::Unsupported(m)) => m.into_reason(),
         other => panic!("expected a refusal, got {other:?}"),

@@ -1,0 +1,5 @@
+# key	entry
+Neighbors File Seek Tests::SeekAppendTextMode	ASSUMED file-seek-write-lands
+Neighbors File Seek Tests::SeekBeyondEndKeepsLength	PINNED corpus:"LT P110 File Read Seek"/P110_Seek
+Neighbors File Seek Tests::SeekClosedFileError	PINNED corpus:"LT P110 File Errors"/P110_ClosedFileUse
+Neighbors File Seek Tests::SeekNegativeCode	PINNED corpus:"LT P110 File Read Seek"/P110_Seek

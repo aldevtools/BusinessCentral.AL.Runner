@@ -1,0 +1,16 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-10455fe5e001",
+  "name": "Neighbors: File.Seek",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78610,
+      "to": 78619
+    }
+  ],
+  "dependencies": []
+}
