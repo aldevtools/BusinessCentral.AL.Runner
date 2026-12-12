@@ -168,6 +168,7 @@ impl Session {
             version_entry: Default::default(),
             own_read: Default::default(),
             rolled_read: Default::default(),
+            own_history: Default::default(),
             probed_source: Default::default(),
             by_value_ref_source: Default::default(),
             globals: Default::default(),

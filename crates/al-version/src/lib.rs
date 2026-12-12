@@ -18,7 +18,7 @@ pub use awaited::{
     member_text_into_option_evaluate_error, page_save_values_function_measured, runner_function_next_kept_measured,
     runner_function_no_commit_measured, runner_function_storage_measured, section_order_al0926,
     system_table_reads_measured, temporary_table_blob_line_breaks_measured, visible_names_row_field_reads_yes,
-    web_service_client_type_measured, web_service_session_measured,
+    web_service_client_type_measured, web_service_session_measured, xrec_leading_params_measured,
 };
 pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{

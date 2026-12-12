@@ -1,0 +1,37 @@
+# key	entry
+NXS A Tests::A_AfterGet_RegionFromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_AfterGet_RegionFromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_AfterInsert_ValFromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_AfterInsert_ValFromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_Library_CreateThenTestValidates	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_Library_CreateThenTestValidates	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_Library_InsertTrueValidatesModify	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_Library_InsertTrueValidatesModify	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_OwnCreate_InsertTrueThenValidates	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_OwnCreate_InsertTrueThenValidates	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_RegionThenVal_FromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_RegionThenVal_FromTest	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_SubscriberDeclaresAllThree	ASSUMED xrec-sites-composed (pass on main and head; the head no longer carries the mark ran-after-refused-step; issue 6924)	28
+NXS A Tests::A_SubscriberDeclaresAllThree	ASSUMED xrec-sites-composed (pass on main and head; the head no longer carries the mark ran-after-refused-step; issue 6924)	29
+NXS A Tests::A_SubscriberDeclaresOnlyTheRecord	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_SubscriberDeclaresOnlyTheRecord	ASSUMED xrec-sites-composed,xrec-subscriber-leading-params (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_TwoSubscribers_ReaderLeavesOutOne	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_TwoSubscribers_ReaderLeavesOutOne	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS A Tests::A_TwoSubscribers_LeadingReader_UnboundManualSubscriber	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_TwoSubscribers_LeadingReader_UnboundManualSubscriber	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS B Tests::B_AfterValidate_BaseFieldNoTrigger_SingleInstanceRecAndXRec	ASSUMED ran-after-refused-step,xrec-validate-event-field-kinds (corpus PR 1870 XRecRouteMatrixValidateEvent.al:856, :840 and corpus PR 2020 :666; issue 6924)
+NXS B Tests::B_AfterValidate_ExtFieldNoTrigger_AfterGet	ASSUMED ran-after-refused-step,xrec-validate-event-ext-field-no-trigger (corpus PR 2020 :568, :584, :602, :617, :633, :650; issue 6924)
+NXS B Tests::B_AfterValidate_ExtFieldNoTrigger_AfterInsert	ASSUMED ran-after-refused-step,xrec-validate-event-ext-field-no-trigger (corpus PR 2020 :568, :584, :602, :617, :633, :650; issue 6924)
+NXS B Tests::B_AfterValidate_ExtFieldOwnTrigger_AfterGet	ASSUMED xrec-validate-event-field-kinds (corpus PR 1870 XRecRouteMatrixValidateEvent.al:856, :840 and corpus PR 2020 :666; issue 6924)
+NXS B Tests::B_AfterValidate_ExtFieldOwnTrigger_AfterInsert	ASSUMED xrec-validate-event-field-kinds (corpus PR 1870 XRecRouteMatrixValidateEvent.al:856, :840 and corpus PR 2020 :666; issue 6924)
+NXS B Tests::B_AfterValidate_ExtFieldOwnTrigger_LibraryRow	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs	28
+NXS B Tests::B_AfterValidate_ExtFieldOwnTrigger_LibraryRow	REFUSED xRec in a table procedure called through other code on a record whose trigger or procedure runs	29
+NXS B Tests::B_AfterValidate_ExtFieldOwnTrigger_SingleInstanceRecAndXRec	ASSUMED ran-after-refused-step,xrec-validate-event-field-kinds (corpus PR 1870 XRecRouteMatrixValidateEvent.al:856, :840 and corpus PR 2020 :666; issue 6924)
+NXS B Tests::B_BeforeValidate_ExtFieldNoTrigger_AfterInsert	ASSUMED ran-after-refused-step,xrec-validate-event-ext-field-no-trigger (corpus PR 2020 :568, :584, :602, :617, :633, :650; issue 6924)
+NXS A Tests::A_HandlerTest_AfterInsert_ValFromTest	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (test method with [HandlerFunctions]: a handler registration is no AL frame; corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	28
+NXS A Tests::A_HandlerTest_AfterInsert_ValFromTest	ASSUMED ran-after-refused-step,xrec-sites-composed,xrec-subscriber-leading-params,xrec-table-proc-callers-subscribers (test method with [HandlerFunctions]: a handler registration is no AL frame; corpus PR 2020 leading-parameter cells :682, :698; issue 6924)	29
+NXS B Tests::B_HandlerTest_AfterValidate_ExtFieldNoTrigger_AfterInsert	ASSUMED ran-after-refused-step,xrec-table-proc-callers-subscribers,xrec-validate-event-ext-field-no-trigger (test method with [HandlerFunctions]: a handler registration is no AL frame; corpus PR 2020 :568, :584, :602, :617, :633, :650; issue 6924)
+NXS B Tests::B_HandlerTest_AfterValidate_ExtFieldOwnTrigger_AfterInsert	ASSUMED ran-after-refused-step,xrec-table-proc-callers-subscribers,xrec-validate-event-field-kinds (test method with [HandlerFunctions]: a handler registration is no AL frame; corpus PR 1870 XRecRouteMatrixValidateEvent.al:856, :840 and corpus PR 2020 :666; issue 6924)
+NXS Chain Tests::Chain_HandlerTest_AfterValidateEvent_BaseFieldWithTrigger	ASSUMED xrec-table-proc-callers-subscribers (corpus PR 1482 XRecTableProcCallers.al, PR 1583 XRecTableProcRoutes; issue 6924)
+NXS Chain Tests::Chain_HandlerTest_FieldRefValidate_TableProcThenCodeunit	ASSUMED xrec-table-proc-callers-subscribers (corpus PR 1482 XRecTableProcCallers.al, PR 1583 XRecTableProcRoutes; issue 6924)
+NXS Chain Tests::Chain_HandlerTest_OnModify_TableProcThenCodeunit	ASSUMED xrec-table-proc-callers-subscribers (corpus PR 1482 XRecTableProcCallers.al, PR 1583 XRecTableProcRoutes; issue 6924)

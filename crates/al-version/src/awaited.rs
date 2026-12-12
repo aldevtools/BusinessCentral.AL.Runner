@@ -19,6 +19,15 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
+/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
+/// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
+/// covers them. Not an inherited answer (owner decision 2026-12-11): major 27 keeps main's refusal; any other major, and no
+/// target, serve them.
+pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major != 27)
+}
+
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
 /// once more after the host's refresh that follows an action, and runs OnAfterGetCurrRecord on its blank row when a host move
 /// emptied it and left it hidden (corpus:"PG6 HJ Journal Shape", the `#if BC29PLUS` guards of corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByValueThenNextClose, corpus:"PG6 HJ Journal Shape"/Worksheet_OpenViewGoToRecord_SendByVarThenNextClose, corpus:"PG6 HJ Journal Shape"/List_OpenViewGoToRecord_SendByValueThenNextClose,
@@ -328,6 +337,18 @@ mod tests {
             assert_eq!(at(v), Some(true), "{v}");
         }
         assert_eq!(is(http_probe_1424_measured(None)), None);
+    }
+
+    #[test]
+    fn the_leading_parameter_cells_are_not_measured_on_27_and_inherit_nowhere() {
+        let at = |v: &str| xrec_leading_params_measured(Some(&target(v)));
+        for v in ["27.0", "27.5"] {
+            assert!(!at(v), "{v}");
+        }
+        for v in ["28.0", "28.5", "29.1", "30.0"] {
+            assert!(at(v), "{v}");
+        }
+        assert!(xrec_leading_params_measured(None));
     }
 
     #[test]

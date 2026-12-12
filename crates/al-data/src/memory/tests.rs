@@ -975,3 +975,69 @@ fn committed_rows_are_committed_tables_rows_by_reference_in_key_order() {
     assert_eq!(format!("{by_ref:?}"), format!("{expected:?}"));
     assert_eq!((by_ref.len(), entry.len()), (3, 3), "the uncommitted row is not in it");
 }
+
+// Own history of a record variable (al-vm `records/own_history.rs`, PR 10433): it holds while the store's change counter is the
+// one right after the variable's own Insert, so every kind of mutation, of any table, must move it, and a rollback must never
+// give a counter back.
+#[test]
+fn the_change_counter_moves_with_every_kind_of_mutation_and_is_never_reused() {
+    use crate::contract::{cx, row, table};
+    let (c, t) = (cx("C"), table());
+    let mut other = table();
+    other.object = 8;
+    let mut s = MemStore::default();
+    let mut seen = vec![s.change_counter()];
+    let mut moved = |s: &MemStore, what: &str| {
+        let now = s.change_counter();
+        assert!(!seen.contains(&now), "{what} did not move the counter to a new value");
+        seen.push(now);
+    };
+    s.insert(&c, &t, row("A", 1, 1)).unwrap();
+    moved(&s, "an Insert");
+    s.insert(&c, &other, row("A", 1, 1)).unwrap();
+    moved(&s, "an Insert into another table");
+    s.modify(&c, &t, row("A", 2, 1)).unwrap();
+    moved(&s, "a Modify");
+    s.rename(&c, &t, &[Value::Code("A".into())], row("B", 2, 1)).unwrap();
+    moved(&s, "a Rename");
+    s.delete(&c, &t, &[Value::Code("B".into())]).unwrap();
+    moved(&s, "a Delete");
+    s.insert(&c, &t, row("C", 1, 1)).unwrap();
+    moved(&s, "an Insert after a Delete");
+    s.delete_all(&c, &t, &[]).unwrap();
+    moved(&s, "a DeleteAll with rows");
+    let before = s.change_counter();
+    s.delete_all(&c, &t, &[]).unwrap();
+    assert_eq!(before, s.change_counter(), "a DeleteAll of no rows changes nothing");
+    s.insert(&c, &t, row("D", 1, 1)).unwrap();
+    s.commit();
+    let committed = s.change_counter();
+    s.insert(&c, &t, row("E", 1, 1)).unwrap();
+    s.rollback();
+    assert!(
+        s.change_counter() > committed,
+        "a rollback does not give a counter back"
+    );
+    s.insert(&c, &t, row("E", 1, 1)).unwrap();
+    assert!(
+        !seen.contains(&s.change_counter()) && s.change_counter() > committed,
+        "an Insert after a rollback gets a counter no earlier state had"
+    );
+}
+
+// Own history of a record variable (al-vm `records/own_history.rs`): it starts only at an Insert into a table that holds no row.
+#[test]
+fn a_table_holds_no_row_until_a_row_is_inserted_and_after_the_last_one_is_deleted() {
+    use crate::contract::{cx, row, table};
+    let (c, t) = (cx("C"), table());
+    let mut s = MemStore::default();
+    assert!(s.holds_no_row(&c, &t));
+    s.insert(&c, &t, row("A", 1, 1)).unwrap();
+    assert!(!s.holds_no_row(&c, &t));
+    assert!(s.holds_no_row(&cx("D"), &t), "another company's table");
+    s.commit();
+    s.delete(&c, &t, &[Value::Code("A".into())]).unwrap();
+    assert!(s.holds_no_row(&c, &t), "the last row deleted");
+    s.rollback();
+    assert!(!s.holds_no_row(&c, &t), "a rollback gave it back");
+}

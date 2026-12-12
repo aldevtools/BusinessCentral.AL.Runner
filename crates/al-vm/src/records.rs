@@ -60,6 +60,7 @@ mod xrec_route_cells;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
 pub(crate) use nested_validate::{BeforeImage, ProcXrec, ValidateRun, ValidateSite, XREC_OF_RUNNING_CALL};
+use own_history::StoreSlot;
 pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VALIDATE, XrecView};
 mod by_value_view;
 mod codeunit_read;
@@ -81,6 +82,7 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod own_history;
 mod write_notes;
 mod xrec_buffer_cells;
 
@@ -457,23 +459,15 @@ impl Session {
         }
     }
 
-    /// The change counter of `rec`'s store: it reads no row, so it is not refused where [`Self::store_for`] is.
-    pub(crate) fn store_changes(&mut self, rec: &Rec) -> u64 {
-        self.store_of(rec).0.change_counter()
-    }
-
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
-        // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_connection_of(rec)
-            && let Some(s) = self.crm_stores.get_mut(&name)
-        {
-            return (&mut s.store, false);
-        }
-        let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured()));
-        match id {
-            Some((id, unmeasured)) => {
+        match self.store_slot(rec) {
+            StoreSlot::Crm(name) => (
+                &mut self.crm_stores.get_mut(&name).expect("a connection with a store").store,
+                false,
+            ),
+            StoreSlot::Temp(id, unmeasured) => {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
@@ -482,7 +476,7 @@ impl Session {
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
             }
-            None => (&mut self.store, false),
+            StoreSlot::Database => (&mut self.store, false),
         }
     }
 

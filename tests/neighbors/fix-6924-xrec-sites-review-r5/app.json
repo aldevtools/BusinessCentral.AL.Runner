@@ -1,0 +1,11 @@
+{
+  "id": "5d1b7a42-8e3c-4f60-a9d5-2c7e41b0f650",
+  "name": "Neighbors xRec sites review round 5 of issue 6924",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 56450, "to": 56499 }],
+  "dependencies": []
+}

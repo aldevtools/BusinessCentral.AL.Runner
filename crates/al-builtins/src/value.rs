@@ -762,6 +762,8 @@ pub struct RecordState {
     pub own_read: OwnRead,
     /// The read of a row holding a Time stored past the day that the variable's buffer holds (see [`RolledRead`]).
     pub rolled_read: RolledRead,
+    /// The variable's own writes since the row was read or written, as far as a cell measured them (see [`OwnHistory`]).
+    pub own_history: OwnHistory,
     /// The record is a source the Blob copy probes measured (see [`ProbedSource`]).
     pub probed_source: ProbedSource,
     /// The by-value copy is one whose RecordRef members KeyIndex and Blob CalcField are measured (see [`ByValueRefSource`]).
@@ -936,6 +938,45 @@ pub enum RolledReadBy {
     Get,
     /// ModifyAll, for the row it modifies.
     ModifyAll,
+}
+
+/// What a record variable's own writes did to the row its buffer holds, and that nothing else wrote since (al-vm
+/// `records/own_history.rs`: the one owner of the rule; the cells of corpus PR 1870 `record/validate/
+/// XRecRouteMatrixFieldKindsCallersStates.al` read it through `Session::measured_validate_state`). Born by the variable's own
+/// write, only as one of the measured sequences ([`OwnStep`]); it holds while the open transaction, the company, the row's key
+/// and the store's change counter are those it was born with. The store's counter moves with every write of any table, so a
+/// write of another variable, a trigger, a subscriber, a RecordRef or a Rename's cascade ends it without a log of them.
+///
+/// `Clone` gives `None`: a copy of a record state (a record passed by value, `Copy`, `GetTable`, xRec) is not the variable
+/// that wrote; a var parameter is the same variable and keeps it.
+#[derive(Debug, Default)]
+pub struct OwnHistory(pub Option<OwnHistoryAt>);
+
+impl Clone for OwnHistory {
+    fn clone(&self) -> Self {
+        OwnHistory(None)
+    }
+}
+
+/// The sequences of own writes the cells measured. More follow as one variant each, with their cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnStep {
+    /// The row's Insert into a table that held no row.
+    Insert,
+}
+
+/// See [`OwnHistory`].
+#[derive(Debug, Clone)]
+pub struct OwnHistoryAt {
+    pub step: OwnStep,
+    /// `ended` of the session's transactions at the write: a Commit or a rollback ends the history.
+    pub tx: u64,
+    /// The record's company at the write.
+    pub company: Option<String>,
+    /// The row's primary key.
+    pub key: Vec<Value>,
+    /// The change counter of the record's store right after the write.
+    pub counter: u64,
 }
 
 /// See [`OwnRead`].
