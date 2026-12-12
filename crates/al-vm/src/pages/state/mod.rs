@@ -123,6 +123,9 @@ pub enum OpenReadOn {
     ToTheEnd,
     /// It read one block of 20 rows and stopped before the end of the view, until `Last` reads the rest.
     OneBlock,
+    /// A tree's refresh after an action read its first window again: it reads on after its OnAfterGetCurrRecord, as the open
+    /// does (`tree_reads_on_after_the_refresh`).
+    TreeAfterTheRefresh,
 }
 
 /// How a page was opened by the test client.

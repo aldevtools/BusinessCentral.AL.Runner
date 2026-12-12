@@ -125,6 +125,11 @@ impl PageRun {
         self.call == PageRunCall::StaticWithRecord
     }
 
+    /// The run is AL code's static `Page.Run(Id)` without a record ([`PageRunCall::StaticWithoutRecord`]).
+    pub(crate) fn is_static_without_record(&self) -> bool {
+        self.call == PageRunCall::StaticWithoutRecord
+    }
+
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {

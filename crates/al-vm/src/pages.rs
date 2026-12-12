@@ -641,8 +641,8 @@ impl Session {
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
-            // What OnAfterGetCurrRecord left for its row ends with any OnAfterGetRecord, but for the rows a tree's open reads
-            // after it (`open_reads_on_tree` keeps it).
+            // What OnAfterGetCurrRecord left for the row a tree's open landed on ends with any OnAfterGetRecord after that open
+            // (`open_reads_on_tree` notes it once its read on ends).
             s.agcr_prop_row = None;
             s.agr_row = Some(key);
         }
@@ -668,7 +668,7 @@ impl Session {
         // OnAfterGetRecord left them (`row_prop_vars`), and for the current row as OnAfterGetCurrRecord left them (`agcr_prop_row`).
         if declared && result.is_ok() && (name == "onaftergetrecord" || (name == "onaftergetcurrrecord" && stored_row))
         {
-            self.note_row_prop_vars(st, name == "onaftergetcurrrecord")?;
+            self.note_row_prop_vars(st)?;
         }
         // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order,
         // PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;extA..;extB..;sub.OnAfterGetRecordEvent;`). Raised
@@ -717,8 +717,8 @@ impl Session {
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
-    /// controls read (see `row_prop_vars`); `after_agcr`: OnAfterGetCurrRecord ran with the row just now (`agcr_prop_row`).
-    fn note_row_prop_vars(&mut self, st: &St, after_agcr: bool) -> Result<(), Signal> {
+    /// controls read (see `row_prop_vars`), after OnAfterGetRecord or OnAfterGetCurrRecord ran with it.
+    fn note_row_prop_vars(&mut self, st: &St) -> Result<(), Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
@@ -754,9 +754,6 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let mut s = st.borrow_mut();
-        if after_agcr {
-            s.agcr_prop_row = Some(key.clone());
-        }
         s.row_prop_vars.insert(key, values);
         Ok(())
     }

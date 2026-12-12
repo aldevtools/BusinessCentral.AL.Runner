@@ -1511,6 +1511,7 @@ impl Session {
         {
             return Ok(None);
         }
+        Self::note_read_on_used(st);
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
@@ -1556,10 +1557,7 @@ impl Session {
             && st.borrow().window_whole
             && self.filtered_find_list_without_row_triggers(st);
         if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
-            // Last after an open that read one block past the window reads on to the end first (`open_read_on.rs`).
-            if self.leaves_a_later_block_to_main(st)? {
-                return Ok(None);
-            }
+            // Last after a read on that stopped after a block past the window reads on to the end first (`open_read_on.rs`).
             if let Some(moved) = self.last_after_one_block_read_on(st)? {
                 return Ok(Some(moved));
             }
@@ -1635,10 +1633,11 @@ impl Session {
         // nothing either (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `last` `Yes/4:`, after a GoToRecord
         // miss left the cursor on row 4). In another key the same holds for a view of one row (corpus master 97c29f86,
         // corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne `last` `Yes/10:` after a refill to one row); with more
-        // rows it is not pinned and reads the row as before.
+        // rows it is not pinned and reads the row as before. The same after a read on of `open_read_on.rs` that reached the end of
+        // the view (`read_on_reached_the_end`).
         if how == PageMethod::Last
             && at + 1 == window.len()
-            && window.len() < Self::WINDOW
+            && (window.len() < Self::WINDOW || Self::read_on_reached_the_end(st))
             && st.borrow().host.is_none()
             && !st.borrow().new_line
             && !find_page
@@ -1657,10 +1656,7 @@ impl Session {
             _ => return Ok(None),
         };
         if how == PageMethod::Next && target + 1 == window.len() {
-            // Next onto the last row held after an open that read one block reads the next block first (`open_read_on.rs`).
-            if self.leaves_a_later_block_to_main(st)? {
-                return Ok(None);
-            }
+            // Next onto the last row held after a read on that stopped after a block reads the next block first (`open_read_on.rs`).
             self.next_onto_the_last_row_held(st)?;
         }
         let line_ran = how == PageMethod::Last && !find_page && st.borrow().new_line && st.borrow().host.is_none();
@@ -1935,6 +1931,7 @@ impl Session {
     /// then 41 to 50, then 40 again). A second block of 20 rows is not pinned: corpus:"LT PnG GoTo Scan":
     /// GoToKeyOverTheWindowBoundary counts other reads for 60 rows, so that shape is refused.
     pub(super) fn arrive_held(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        Self::note_read_on_used(st);
         let held = st.borrow().window.len();
         if idx + 1 == held && held >= Self::WINDOW && !st.borrow().window_eof {
             // The row the move lands on is the last the client holds and the view may go on: the client reads it, then up to 20 rows

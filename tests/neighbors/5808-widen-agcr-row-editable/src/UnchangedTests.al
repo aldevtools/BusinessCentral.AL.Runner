@@ -1,5 +1,6 @@
 // The shapes next to the measured ones where the head answers as main does (Flat60_GoToKeyMissThenLast through the read on,
-// flagged), in a codeunit of their own so that the tests main refuses in "NB5808 Tests" do not flag them there.
+// flagged), in a codeunit of their own so that the tests main refuses in "NB5808 Tests" do not flag them there. Each one fails
+// when the check of al-vm pages/open_read_on.rs that leaves it to main is removed.
 codeunit 58092 "NB5808 Unchanged Tests"
 {
     Subtype = Test;
@@ -169,42 +170,182 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // 80 rows: the open reads rows 1 to 40, and Next onto row 40 reads rows 40 to 60. The client then holds a later block than
-    // the open's, and the view goes on: the cells do not reach a read on from there, so the head leaves the move to main's path
-    // (al-vm open_read_on.rs `leaves_a_later_block_to_main`). The expected values are main's answers, not measured on BC.
-    local procedure OpenAndReadTheSecondBlock(var P: TestPage "NB5808 Flat")
-    var
-        Row: Record "NB5808 Row";
-    begin
-        Row.FillRows(80);
-        P.OpenEdit();
-        P.GoToKey(39);
-        P.Next();
-        Log.Take();
-    end;
-
-    // Last from a later block into more rows: main's move.
+    // corpus PR 2190 Hidden30_OpenLastFirst: a field hidden by Visible = false does not read on.
     [Test]
-    procedure Flat80_LastPastTheSecondBlock()
+    procedure Hidden30_OpenLast()
     var
-        P: TestPage "NB5808 Flat";
+        P: TestPage "NB5808 Hidden";
     begin
-        OpenAndReadTheSecondBlock(P);
-        Check('last', 'Yes|O27|RO27;CO27;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 
-    // Next onto the last row of a later block, and on, into more rows: main's moves.
+    // Visible = true on the field with the Editable expression: not measured, main's read.
     [Test]
-    procedure Flat80_NextPastTheSecondBlock()
+    procedure VisibleTrue30_OpenLast()
     var
+        P: TestPage "NB5808 Visible True";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A StyleExpr naming a protected Text variable of the page, on a field a page extension adds: not measured, main's read.
+    [Test]
+    procedure ExtStyle30_OpenLast()
+    var
+        P: TestPage "NB5808 Style Base";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Page.Run with a record, caught by TestPage.Trap: BC reads the rows above the row it opens on (corpus PR 2190
+    // Flat30_TrapRecordMiddle); the head keeps main's read.
+    [Test]
+    procedure Flat30_TrapRunWithRecord()
+    var
+        Row: Record "NB5808 Row";
         P: TestPage "NB5808 Flat";
     begin
-        OpenAndReadTheSecondBlock(P);
-        P.GoToKey(59);
+        Stored(10);
+        Row.Get(1);
+        P.Trap();
+        Page.Run(Page::"NB5808 Flat", Row);
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A Page variable after SetRecord, caught by TestPage.Trap (corpus PR 2190 Flat30_TrapVariableSetRecord): main's read.
+    [Test]
+    procedure Flat30_PageVariableSetRecord()
+    var
+        Row: Record "NB5808 Row";
+        FlatPage: Page "NB5808 Flat";
+        P: TestPage "NB5808 Flat";
+    begin
+        Stored(10);
+        Row.Get(1);
+        FlatPage.SetRecord(Row);
+        P.Trap();
+        FlatPage.Run();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // TestPage.Filter after more calls than the page keeps: the calls before it are not known, main's read.
+    [Test]
+    procedure Flat60_FilterAfterManyReads()
+    var
+        P: TestPage "NB5808 Flat";
+        i: Integer;
+        Read: Text;
+    begin
+        Stored(20);
+        P.OpenEdit();
+        for i := 1 to 300 do
+            Read := P.CodeCtl.Value();
         Log.Take();
-        Check('next60', 'Yes|C20|CC20;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
-        Check('next61', 'Yes|H21|' + Reads(61, 80) + 'RH21;CH21;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Filter.SetFilter("Line No.", '31..');
+        Check('filter', 'H11|RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RO14;RC14;RH15;RO15;RC15;RH16;RO16;RC16;RH17;RO17;RH11;RH11;CH11;', P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The refresh after an action of a List: not measured; the client holds the first window, as on main.
+    [Test]
+    procedure ListActions60_InsertBefore()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 List Actions";
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RN0;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('gotokey', 'Yes|N0|RN0;RN0;CN0;', Format(P.GoToKey(0)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The refresh after an action of a page without OnAfterGetCurrRecord: not measured, main's.
+    [Test]
+    procedure NoAgcrActions60_InsertBefore()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 NoAgcr Actions";
+    begin
+        Row.FillRows(60);
+        P.OpenEdit();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RN0;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('gotokey', 'Yes|N0|', Format(P.GoToKey(0)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The refresh after an action of a List, with the cursor past the first window: not measured, main's (whose walk past row
+    // 20 left it reading no longer from the first row).
+    [Test]
+    procedure ListActions30_WalkThenFlip()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 List Actions";
+        I: Integer;
+    begin
+        Row.FillRows(30);
+        P.OpenEdit();
+        for I := 1 to 24 do
+            P.Next();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H9|RH9;RH9;CH9;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // The refresh after an action of a page without OnAfterGetCurrRecord, with the cursor past the first window: main's.
+    [Test]
+    procedure NoAgcrActions30_WalkThenFlip()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 NoAgcr Actions";
+        I: Integer;
+    begin
+        Row.FillRows(30);
+        P.OpenEdit();
+        for I := 1 to 24 do
+            P.Next();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H9|RH9;RH9;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A view of exactly one window, opened and read: no step relies on the end the open knows, so the test passes clean, as on
+    // main.
+    [Test]
+    procedure Flat20_OpenRead()
+    var
+        Row: Record "NB5808 Row";
+        P: TestPage "NB5808 Flat";
+    begin
+        Row.FillRows(20);
+        P.OpenEdit();
+        Check('open', 'H1', P.CodeCtl.Value());
         P.Close();
     end;
 }

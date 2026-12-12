@@ -53,6 +53,12 @@ table 58080 "NB5808 Row"
         if Rec.FindFirst() then;
     end;
 
+    // A row the actions of the pages below insert: N<line no>, an Order row at level 1.
+    procedure AddLine(LineNo: Integer)
+    begin
+        AddRow(LineNo, 'N' + Format(LineNo), Rec.Kind::Order, 1, LineNo);
+    end;
+
     local procedure AddRow(LineNo: Integer; RowCode: Code[10]; RowKind: Option; Indent: Integer; Qty: Integer)
     begin
         Rec.Init();
@@ -72,6 +78,18 @@ codeunit 58081 "NB5808 Log"
 
     var
         Entries: Text;
+        PendingLineNo: Integer;
+
+    // The Line No. of the row the InsertRow actions insert.
+    procedure SetPending(LineNo: Integer)
+    begin
+        PendingLineNo := LineNo;
+    end;
+
+    procedure Pending(): Integer
+    begin
+        exit(PendingLineNo);
+    end;
 
     procedure Add(Entry: Text)
     begin
@@ -663,4 +681,476 @@ page 58098 "NB5808 Editable Literal"
 
     var
         Log: Codeunit "NB5808 Log";
+}
+
+// The flat page with the Editable expression on a field hidden by Visible = false (corpus PR 2190 page 53914: no read on).
+page 58099 "NB5808 Hidden"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Visible = false;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The flat page with Visible = true on the field with the Editable expression: not measured, main's read.
+page 58100 "NB5808 Visible True"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Visible = true;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The flat page with no expression; page extension 58102 adds a field with one (corpus PR 2190 53915, 53916: reads on).
+page 58101 "NB5808 Ext Base"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// A field with an Editable expression over a variable of the extension, which its OnAfterGetRecord sets.
+pageextension 58102 "NB5808 Ext Field" extends "NB5808 Ext Base"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(ExtQtyCtl; Rec.Quantity)
+            {
+                ApplicationArea = All;
+                Editable = ExtIsOrderRow;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        ExtIsOrderRow := Rec.Kind = Rec.Kind::Order;
+    end;
+
+    var
+        ExtIsOrderRow: Boolean;
+}
+
+// The flat page with no expression; page extension 58104 adds a field with a StyleExpr: not measured, main's read.
+page 58103 "NB5808 Style Base"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        if IsOrderRow then
+            BaseStyle := 'Strong'
+        else
+            BaseStyle := 'Standard';
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+
+    protected var
+        BaseStyle: Text;
+}
+
+// A field with StyleExpr = BaseStyle, a protected Text variable of the page its OnAfterGetRecord sets.
+pageextension 58104 "NB5808 Ext Style" extends "NB5808 Style Base"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(ExtQtyCtl; Rec.Quantity)
+            {
+                ApplicationArea = All;
+                StyleExpr = BaseStyle;
+            }
+        }
+    }
+}
+
+// The flat page with actions: InsertRow inserts the row Log.Pending() names, FlipEdit flips IsOrderRow (corpus PR 2190 page 53923).
+page 58105 "NB5808 Actions"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(InsertRow)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "NB5808 Row";
+                begin
+                    Row.AddLine(Log.Pending());
+                end;
+            }
+            action(FlipEdit)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    IsOrderRow := not IsOrderRow;
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// 58105 as a List: the refresh after its action is not measured, main's.
+page 58106 "NB5808 List Actions"
+{
+    PageType = List;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(InsertRow)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "NB5808 Row";
+                begin
+                    Row.AddLine(Log.Pending());
+                end;
+            }
+            action(FlipEdit)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    IsOrderRow := not IsOrderRow;
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// 58105 without OnAfterGetCurrRecord: the refresh after its action is not measured, main's.
+page 58107 "NB5808 NoAgcr Actions"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(InsertRow)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "NB5808 Row";
+                begin
+                    Row.AddLine(Log.Pending());
+                end;
+            }
+            action(FlipEdit)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    IsOrderRow := not IsOrderRow;
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The tree page 58083 with the action FlipEdit (corpus PR 2190 page 53924).
+page 58108 "NB5808 Tree Actions"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                IndentationColumn = Rec.Indentation;
+                IndentationControls = CodeCtl;
+                ShowAsTree = true;
+                TreeInitialState = ExpandAll;
+
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FlipEdit)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    IsOrderRow := not IsOrderRow;
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.FillGroups(10);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
 }

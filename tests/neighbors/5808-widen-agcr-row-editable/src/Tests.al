@@ -1,7 +1,7 @@
 // The open of a list whose repeater has a control with an Editable or Enabled expression reads past the window (al-vm
 // pages/open_read_on.rs, assumption list-open-reads-on-editable-expression). Every test copies cells of corpus PR 2147
-// (testpage/RowEditableAfterGetCurrRecord.al) or 2180 (testpage/EditableExpressionReadOn.al) where the head answers what BC
-// does and main does not; the shapes the head leaves to main are in "NB5808 Unchanged Tests".
+// (testpage/RowEditableAfterGetCurrRecord.al), 2180 (testpage/EditableExpressionReadOn.al) or 2190
+// (testpage/EditableExpressionReadOnEdges.al) where the head answers what BC does and main does not; the shapes the head leaves to main are in "NB5808 Unchanged Tests".
 codeunit 58090 "NB5808 Tests"
 {
     Subtype = Test;
@@ -412,6 +412,121 @@ codeunit 58090 "NB5808 Tests"
             P.Next();
         Check('next45', 'C15|', P.CodeCtl.Value() + '|' + Log.Take());
         Check('last', 'Yes|C20|RC15;RC20;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // corpus PR 2190 ExtBase30_OpenLastFirst: an Editable expression on a field a page extension adds reads on as the page's
+    // own does.
+    [Test]
+    procedure ExtField30_OpenLastFirst()
+    var
+        P: TestPage "NB5808 Ext Base";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|RC10;RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // corpus PR 2190 Flat45_GoToKeyLastRow `last` `Yes|450|`: after a read on that reached the end of the view, Last on the
+    // last row runs no trigger.
+    [Test]
+    procedure Flat45_GoToKeyLastThenLast()
+    var
+        P: TestPage "NB5808 Flat";
+    begin
+        StoredRows(45);
+        P.OpenEdit();
+        P.GoToKey(45);
+        Log.Take();
+        Check('last', 'Yes|C15|', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // corpus PR 2190 Actions60_InsertBefore: the refresh after an action reads on as the open does, and holds a row the action
+    // inserted before the rows held.
+    [Test]
+    procedure Actions60_InsertBefore()
+    var
+        P: TestPage "NB5808 Actions";
+    begin
+        StoredRows(60);
+        P.OpenEdit();
+        Log.Take();
+        Log.SetPending(0);
+        P.InsertRow.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RN0;RH1;RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RH11;RO11;RC11;RH12;RO12;RC12;RH13;RO13;RC13;RH14;RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('gotokey', 'Yes|N0|RN0;RN0;CN0;', Format(P.GoToKey(0)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C20|RH14;RO14;RC14;RH15;RO15;RC15;RH16;RO16;RC16;RH17;RO17;RC17;RH18;RO18;RC18;RH19;RO19;RC19;RH20;RO20;RC20;RC20;CC20;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // corpus PR 2190 Actions30_FlipEdit: the refresh after an action that inserts nothing reads on too.
+    [Test]
+    procedure Actions30_FlipEdit()
+    var
+        P: TestPage "NB5808 Actions";
+    begin
+        StoredRows(30);
+        P.OpenEdit();
+        P.GoToKey(2);
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'O1|RO1;RO1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RC7;RO1;RH1;RO1;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;RO1;RO1;CO1;Yes', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        P.Close();
+    end;
+
+    // corpus PR 2190 TreeAction30_FlipEdit: the refresh of a tree after an action reads on after its OnAfterGetCurrRecord.
+    [Test]
+    procedure TreeActions30_FlipEdit()
+    var
+        P: TestPage "NB5808 Tree Actions";
+    begin
+        Log.Take();
+        P.OpenEdit();
+        Log.Take();
+        P.FlipEdit.Invoke();
+        Check('action', 'H1|RH1;RH1;RH1;RO1;RC1;RH2;RO2;RC2;RH3;RO3;RC3;RH4;RO4;RC4;RH5;RO5;RC5;RH6;RO6;RC6;RH7;RO7;RH1;RH1;CH1;RO7;RC7;RH8;RO8;RC8;RH9;RO9;RC9;RH10;RO10;RC10;No', P.CodeCtl.Value() + '|' + Log.Take() + Format(P.QtyCtl.Editable()));
+        P.Close();
+    end;
+
+    // 80 rows: the open reads rows 1 to 40, and Next onto row 40 reads rows 40 to 60 (corpus PR 2190 Flat80_NextOntoTheLastRowHeld).
+    local procedure OpenAndReadTheSecondBlock(var P: TestPage "NB5808 Flat")
+    var
+        Row: Record "NB5808 Row";
+    begin
+        Row.FillRows(80);
+        P.OpenEdit();
+        P.GoToKey(39);
+        P.Next();
+        Log.Take();
+    end;
+
+    // Last from a later block reads from the last row held to the end, then moves (corpus PR 2190 Flat99_NextOntoTheLastRowHeld
+    // `last` `R800-980;M990;`).
+    [Test]
+    procedure Flat80_LastPastTheSecondBlock()
+    var
+        P: TestPage "NB5808 Flat";
+    begin
+        OpenAndReadTheSecondBlock(P);
+        Check('last', 'Yes|O27|RC20;RH21;RO21;RC21;RH22;RO22;RC22;RH23;RO23;RC23;RH24;RO24;RC24;RH25;RO25;RC25;RH26;RO26;RC26;RH27;RO27;RO27;CO27;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Next onto the last row of a later block reads it again and up to 20 rows after it (corpus PR 2190
+    // Flat80_NextOntoTheLastRowHeld `next onto 600` `R600-800;M600;`).
+    [Test]
+    procedure Flat80_NextPastTheSecondBlock()
+    var
+        P: TestPage "NB5808 Flat";
+    begin
+        OpenAndReadTheSecondBlock(P);
+        P.GoToKey(59);
+        Log.Take();
+        Check('next60', 'Yes|C20|RC20;RH21;RO21;RC21;RH22;RO22;RC22;RH23;RO23;RC23;RH24;RO24;RC24;RH25;RO25;RC25;RH26;RO26;RC26;RH27;RO27;RC20;RC20;CC20;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('next61', 'Yes|H21|RH21;RH21;CH21;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 }
