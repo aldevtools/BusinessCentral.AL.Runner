@@ -66,6 +66,17 @@ fn run_with_dependency_app(
     ws: &str,
     (object, proc): (&str, &str),
 ) -> Result<al_builtins::value::Value, Signal> {
+    run_with_publisher("", dep_id, dep, ws, (object, proc))
+}
+
+/// [`run_with_dependency_app`] with the manifest publisher `publisher` of the dependency app (a Microsoft app is no partner's).
+fn run_with_publisher(
+    publisher: &str,
+    dep_id: &str,
+    dep: &str,
+    ws: &str,
+    (object, proc): (&str, &str),
+) -> Result<al_builtins::value::Value, Signal> {
     use al_sema::workspace::{AppKind, AppSource};
     let app = |id: &str, deps: &[&str], src: &str| AppSource {
         id: id.into(),
@@ -73,7 +84,7 @@ fn run_with_dependency_app(
         dependencies: deps.iter().map(|d| d.to_string()).collect(),
         files: vec![(format!("{id}.al"), src.to_string())],
     };
-    let (w, l) = al_sema::lower::compile_apps_with(
+    let (w, mut l) = al_sema::lower::compile_apps_with(
         vec![app(dep_id, &[], dep), app("ws", &[dep_id], ws)],
         vec![AppKind::Dependency, AppKind::Workspace],
         &Default::default(),
@@ -81,6 +92,7 @@ fn run_with_dependency_app(
         Default::default(),
     );
     assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    std::sync::Arc::make_mut(&mut l.program).apps[0].publisher = publisher.to_string();
     al_testkit::Built::new(l).run_in(object, proc)
 }
 
@@ -584,11 +596,14 @@ fn a_bare_id_subscriber_to_its_own_app_publisher_in_the_app_under_test_runs_flag
     assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
 }
 
-/// The same pair in a dependency app is not measured: raising the event refuses.
+/// The same pair in a dependency app: a dependency app's own codeunit and its own subscriber are measured (corpus PR 2092
+/// SbiCodeunitTests.al:46), so the raise runs flagged.
 #[test]
-fn a_bare_id_subscriber_to_its_own_app_publisher_in_a_dependency_refuses_the_raise() {
-    let m = refused(run_with_dependency(OWN_PUB_SUB, CALL_GO, "C", "F"));
-    assert!(m.contains("by the id 50200"), "{m}");
+fn a_bare_id_subscriber_to_its_own_app_publisher_in_a_dependency_runs_flagged() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let _ = take_hits();
+    assert_eq!(text(run_with_dependency(OWN_PUB_SUB, CALL_GO, "C", "F")), "ran");
+    assert!(take_hits().contains(&Assumption::SubscriberPublisherById));
 }
 
 /// A stand-in for the System Application's codeunit 45 "Auto Format" in a dependency app, with the event it raises.
@@ -631,7 +646,7 @@ fn a_bare_id_auto_format_subscriber_of_the_app_under_test_runs_flagged() {
 #[test]
 fn a_bare_id_subscriber_to_another_apps_auto_format_45_refuses_the_raise() {
     let ws = format!("{AUTO_FORMAT_SUB}{CALL_AUTO_FORMAT}");
-    let m = refused(run_with_dependency(AUTO_FORMAT, &ws, "C", "F"));
+    let m = refused(run_with_publisher("Microsoft", "other", AUTO_FORMAT, &ws, ("C", "F")));
     assert!(m.contains("by the id 45"), "{m}");
 }
 
@@ -639,6 +654,12 @@ fn a_bare_id_subscriber_to_another_apps_auto_format_45_refuses_the_raise() {
 #[test]
 fn a_bare_id_auto_format_subscriber_of_a_dependency_refuses_the_raise() {
     let dep = format!("{AUTO_FORMAT}{AUTO_FORMAT_SUB}");
-    let m = refused(run_with_dependency(&dep, CALL_AUTO_FORMAT, "C", "F"));
+    let m = refused(run_with_publisher(
+        "Microsoft",
+        "dep",
+        &dep,
+        CALL_AUTO_FORMAT,
+        ("C", "F"),
+    ));
     assert!(m.contains("by the id 45"), "{m}");
 }

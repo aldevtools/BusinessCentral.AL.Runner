@@ -405,6 +405,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`: Event publishers and subscribers. Entry: `Registry`.
+- `events/by_id_codeunit.rs`: Bare-id subscribers to codeunit events (corpus PR 2092). Entry: `measured`.
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.

@@ -1,0 +1,5 @@
+# key	entry
+# On main every test that touches a bare-id subscriber to a codeunit's event is not run; the head serves the shapes of corpus PR 2092.
+NB Cu Tests::PartnerCodeunit_Integration_OwnAndAut_Served	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2092 SbiCodeunitTests.al:46)
+NB Cu Tests::PartnerCodeunit_IncludeSender_Served	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2092 SbiCodeunitTests.al:72)
+NB Cu Tests::PartnerCodeunit_Manual_BoundOnly_Served	ASSUMED subscriber-publisher-by-id,ran-after-refused-step (corpus PR 2092 SbiCodeunitTests.al:85)

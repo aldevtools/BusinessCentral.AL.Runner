@@ -51,6 +51,7 @@ mod clear_version;
 mod code_compare;
 mod codeunit_index;
 mod codeunit_run_variant_recordref;
+mod codeunit_subscribers_by_id;
 mod codeunit_this_run;
 mod collections_old_value;
 mod continue_stmt;

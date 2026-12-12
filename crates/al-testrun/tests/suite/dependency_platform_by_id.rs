@@ -1,5 +1,6 @@
-//! A dependency app's subscriber written with the bare id of Global Triggers 2000000002, Caption Class 42, Company Triggers
-//! 2000000003 or Extension Triggers 2000000010: corpus PR 1466 (SbiSubscriberByIdTests.al) measured bare-id subscribers of the
+//! A dependency app's subscriber written with the bare id of Global Triggers 2000000002, Caption Class 42 or Extension Triggers
+//! 2000000010 (Company Triggers 2000000003 is measured for a dependency app by corpus PR 2092, SbiCodeunitTests.al:149, and runs
+//! flagged `subscriber-publisher-by-id`, `a_bare_id_company_triggers_subscriber_of_a_dependency_is_no_refused_step`): corpus PR 1466 (SbiSubscriberByIdTests.al) measured bare-id subscribers of the
 //! app under test only, so every test of the run runs after it as a refused step, flagged `ran-after-refused-step` (ADR-083;
 //! al-vm `Registry::dependency_platform_by_id`). The same subscriber in
 //! the app under test, and the name form in a dependency, keep main's pass. Extension Triggers: `install_subscriber_by_id`.
@@ -36,7 +37,7 @@ codeunit 50251 "DP Sub"
 }
 
 /// (bare id, name form, event, parameters) of the platform codeunits whose bare-id subscriber the probe measured.
-const PLATFORM: [(&str, &str, &str, &str); 3] = [
+const PLATFORM: [(&str, &str, &str, &str); 2] = [
     (
         "2000000002",
         "Codeunit::\"Global Triggers\"",
@@ -49,8 +50,12 @@ const PLATFORM: [(&str, &str, &str, &str); 3] = [
         "OnResolveCaptionClass",
         "CaptionArea: Text; CaptionExpr: Text; Language: Integer; var Caption: Text; var Resolved: Boolean",
     ),
-    ("2000000003", "Codeunit::\"Company Triggers\"", "OnCompanyOpen", ""),
 ];
+
+/// Company Triggers by its bare id from a dependency app is measured (corpus PR 2092 SbiCodeunitTests.al:149): the name form's
+/// result, not a refused step.
+const COMPANY_TRIGGERS: (&str, &str, &str, &str) =
+    ("2000000003", "Codeunit::\"Company Triggers\"", "OnCompanyOpen", "");
 
 /// The outcome of `Runs`; with `dependency` the subscriber is in a dependency app, else in the app under test.
 fn run(sub: String, dependency: bool) -> al_testrun::runtime::TestResult {
@@ -86,7 +91,7 @@ fn a_bare_id_platform_subscriber_of_a_dependency_runs_every_test_flagged() {
 
 #[test]
 fn a_bare_id_platform_subscriber_of_the_app_under_test_keeps_the_pass() {
-    for (id, _, event, params) in PLATFORM {
+    for (id, _, event, params) in PLATFORM.into_iter().chain([COMPANY_TRIGGERS]) {
         let o = run(subscriber(id, event, params), false).outcome;
         assert!(matches!(o, Outcome::Pass), "{id} {event}: {o:?}");
     }
@@ -94,8 +99,21 @@ fn a_bare_id_platform_subscriber_of_the_app_under_test_keeps_the_pass() {
 
 #[test]
 fn a_name_form_platform_subscriber_of_a_dependency_keeps_the_pass() {
-    for (_, name, event, params) in PLATFORM {
+    for (_, name, event, params) in PLATFORM.into_iter().chain([COMPANY_TRIGGERS]) {
         let o = run(subscriber(name, event, params), true).outcome;
         assert!(matches!(o, Outcome::Pass), "{name} {event}: {o:?}");
     }
+}
+
+#[test]
+fn a_bare_id_company_triggers_subscriber_of_a_dependency_is_no_refused_step() {
+    let (id, _, event, params) = COMPANY_TRIGGERS;
+    let r = run(subscriber(id, event, params), true);
+    assert_eq!(r.outcome, Outcome::Pass);
+    // The test session never raises Company Triggers to a dependency subscriber (the name form neither), so nothing asks for
+    // the subscriber and no mark is set; what changed is that the run is no refused step.
+    assert!(
+        !r.assumptions
+            .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
+    );
 }
