@@ -238,15 +238,15 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0133",
-        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 17.0 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments, `Page.Run` with a field number, `Report.Run`, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer, and `Xmlport.Run` from the runtime floor (check/recordref_record_arg.rs; case 1634, and beyond it the assumption `recordref-as-run-record`, cases 3862-3868 and 3876 on corpus pull request 1645); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; the assumption `xmldocument-readfrom-outstream`, issue 9586); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; the assumption `codeunit-to-var-interface`, case 3833 on corpus pull request 1564); other argument conversions are not judged.",
+        "reported only for the assignment form `X.M := v` of a builtin method whose one form takes one XML value, given an XML collection (check/infer.rs; case 2372), and from runtime 16.1 for a RecordRef variable or parameter as the record of `Page.Run` and `Page.RunModal` with two arguments and `Report.Run` with four, and for a local one `Page.Run` with a field number, `Report.RunModal` and `Xmlport.Run` with four and `Codeunit.Run` with two, the object given by an Integer (check/recordref_record_arg.rs; cases 1634 and 3862-3868, 3876); a local OutStream as the first of the two arguments of `XmlDocument.ReadFrom`, the result assigned (check/builtin_args.rs; case 3878); a local codeunit variable that implements the interface, passed to a `var` parameter of that interface type of a procedure without overloads (check/conv.rs; case 3833); other argument conversions are not judged.",
     ),
     (
         "AL0192",
-        "reported only for `TestPage.OK()` and `TestPage.Cancel()` (case 1601) and `KeyRef.FieldCount()` (the assumption `keyref-fieldcount-unused`, issue 9585) called with `()` on a local variable as a plain statement (check/unused_return.rs); other methods whose result must be used are not judged.",
+        "reported only for `TestPage.OK()` and `TestPage.Cancel()` (case 1601) and `KeyRef.FieldCount()` (must-not-compile 3877-keyref-fieldcount-unused.al:1) called with `()` on a local variable as a plain statement (check/unused_return.rs); other methods whose result must be used are not judged.",
     ),
     (
         "AL0371",
-        "reported only for a product of Integer literals that leaves the Integer range, assigned to a BigInteger (case 1444), and a Decimal literal times an Integer literal past the Decimal range, assigned to a Decimal (the assumption `decimal-literal-product-overflow`, issue 9520; check/fold_overflow.rs); other folds are not judged.",
+        "reported only for a product of Integer literals that leaves the Integer range, assigned to a BigInteger (case 1444), and a Decimal literal times an Integer literal past the Decimal range, assigned to a Decimal (case 3879; check/fold_overflow.rs); other folds are not judged.",
     ),
     (
         "AL0196",
@@ -270,7 +270,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0175",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs, al-runner issue 9283, assumption `compound-assign-fieldref-value`); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for `=`, `<>`, `<`, `+`, `-` and `+=` (and `Char - Text` of must-not-compile 0500, and a Variant variable against an Integer literal or an enum value of 0502, and a compound assignment of a FieldRef's value into an Integer (`+=`, `-=`, `*=`, `/=`) or a Decimal, BigInteger or Text (`+=`) variable: check/joker_compound.rs; cases 3834, 3835, 3850-3861, 3869-3875); any other call operand, any other literal right operand, other operators and DotNet operands (the .NET type behind the alias decides) are not decided.",
     ),
     (
         "AL0369",
