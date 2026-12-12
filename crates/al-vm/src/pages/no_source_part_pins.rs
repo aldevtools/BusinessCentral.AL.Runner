@@ -15,7 +15,7 @@
 
 use super::page_run_close::PageRunCall::{self, StaticWithRecord, StaticWithoutRecord, VariableRunOnly};
 use super::pinned_body::{
-    Callees, Names, callees_with_calls_are, object_code_reads_as, page_reads_as, routine_text, table_is,
+    Callees, Names, callees_with_calls_are, object_code_reads_as, page_reads_as, subscribers_are, table_is,
 };
 use super::*;
 
@@ -624,41 +624,4 @@ fn cell_reads_as(
     // The pages' own procedures were compared with their code lines.
     callees.retain(|(o, _)| !pages.contains(o));
     table_ok && subscribers_ok && callees_with_calls_are(engine, &callees, &[LOG_ADD], &mut names)
-}
-
-/// Whether the subscribers of page `object` are `want`'s: none, or one compiled subscriber of its OnAfterGetCurrRecordEvent,
-/// not manual, without ElementName or parameters, whose body reads as `want` (what it calls goes to `callees`); and no
-/// subscriber declared but not compiled.
-fn subscribers_are(
-    engine: &crate::Engine,
-    object: usize,
-    want: Option<&str>,
-    callees: &mut Callees,
-    names: &mut Names,
-) -> bool {
-    let reg = &engine.events;
-    let Some(want) = want else {
-        return !reg.any_subscriber_of(object);
-    };
-    if reg.missing.keys().any(|(o, _)| *o == object) {
-        return false;
-    }
-    let mut events = reg
-        .subscribers
-        .iter()
-        .filter(|((o, _), v)| *o == object && !v.is_empty());
-    let (Some(((_, event), subs)), None) = (events.next(), events.next()) else {
-        return false;
-    };
-    let [sub] = subs.as_slice() else {
-        return false;
-    };
-    let mut inner = Callees::new();
-    let ok = event == "onaftergetcurrrecordevent"
-        && !sub.manual
-        && sub.element.is_empty()
-        && engine.program.objects[sub.object].routines[sub.routine].params == 0
-        && routine_text(&engine.program, sub.object, sub.routine, &mut inner).is_some_and(|b| names.line_is(&b, want));
-    callees.extend(inner);
-    ok
 }
