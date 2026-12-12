@@ -11,7 +11,6 @@ use crate::globaltriggers::GlobalOp;
 use crate::version_entry::FailedInsertModify;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::Signal;
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{DatabaseHookEffect, RecordState, Value, VersionHow, VersionVia};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -22,13 +21,14 @@ type Rec = Rc<RefCell<RecordState>>;
 /// A statement Get through an ordinary Record by a single Integer primary key.
 pub(crate) enum HookGet {
     None,
-    Integer { table: u32, id: i32 },
+    Integer { table: u32, id: i32, accesses: u64 },
     Unmeasured,
 }
 
 struct DatabaseHookBuffer {
     before: RecordState,
     db_reads: u32,
+    accesses: u64,
 }
 
 impl DatabaseHookBuffer {
@@ -72,13 +72,26 @@ impl DatabaseHookBuffer {
         if !self.kept_view_except_filters(rec) || !Session::same_values(&self.before.fields, &rec.fields) {
             return Unmeasured;
         }
+        // The store counts accesses even when a Query, RecordRef or FieldRef bypasses Record dispatch.
+        // Match the entire callback against just the permitted AL call. The logical count also catches
+        // cached reads. A reset of either observation cannot prove a read-free callback.
+        let allowed = match &get {
+            Some(HookGet::None) => 0,
+            Some(HookGet::Integer { accesses, .. }) => *accesses,
+            Some(HookGet::Unmeasured) | None => return Unmeasured,
+        };
+        if session.store.accesses().checked_sub(self.accesses) != Some(allowed) {
+            return Unmeasured;
+        }
         let reads = session.tx.open.locks.db_reads.checked_sub(self.db_reads);
         if crate::records::same_filters(&self.before.filters, &rec.filters) {
             if reads == Some(0) {
                 return Unchanged;
             }
             if reads == Some(1)
-                && let Some(HookGet::Integer { table: get_table, id }) = get
+                && let Some(HookGet::Integer {
+                    table: get_table, id, ..
+                }) = get
             {
                 let read = [Value::Integer(id)];
                 let same_table_row = rec.version_entry.0.as_ref().is_some_and(|held| {
@@ -202,42 +215,46 @@ impl Session {
         of_al: bool,
         [statement, run, keep_id]: [bool; 3],
     ) -> Result<DatabaseHookEffect, Signal> {
-        let before = (!statement && !run && !keep_id && self.tx.try_depth == 0 && !self.through_recordref)
-            .then(|| self.failed_insert_hook_buffer(rec, 0))
-            .flatten();
+        let before = (!statement
+            && !run
+            && !keep_id
+            && self.tx.try_depth == 0
+            && !self.through_recordref
+            && !rec.borrow().temporary
+            && self.global_enabled(t, GlobalOp::Insert)?)
+        .then(|| self.failed_insert_hook_buffer(rec, 0))
+        .flatten();
         self.observe_failed_insert_hook(t, rec, before, |session| {
             session.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)
         })
     }
 
-    pub(crate) fn note_failed_insert_hook_get(&mut self, t: &TableDef, rec: &Rec, method: RecordOp, args: &[Value]) {
-        let observed = &mut self.tx.open.locks.failed_insert_hook_get;
-        if observed.is_none() {
-            return;
-        }
-        let [Value::Integer(id)] = args else {
-            *observed = Some(HookGet::Unmeasured);
-            return;
-        };
+    pub(crate) fn note_failed_insert_hook_get(&mut self, rec: &Rec, args: &[Value], start: u64) {
+        let table = self.table(rec);
         let rec = rec.borrow();
-        *observed = Some(
-            if matches!(observed, Some(HookGet::None))
-                && method == RecordOp::Get
-                && !self.through_recordref
-                && !self.ret_used
-                && t.per_company
-                && t.keys[0].len() == 1
-                && rec.company.is_none()
-                && rec.filters.is_empty()
-            {
-                HookGet::Integer {
-                    table: t.object,
-                    id: *id,
-                }
-            } else {
-                HookGet::Unmeasured
-            },
-        );
+        let next = if let [Value::Integer(id)] = args
+            && matches!(self.tx.open.locks.failed_insert_hook_get, Some(HookGet::None))
+            && !self.through_recordref
+            && !self.ret_used
+            && !rec.temporary
+            && rec.company.is_none()
+            && rec.filters.is_empty()
+            && rec.load.list == Default::default()
+            && rec.auto_calc.is_empty()
+            && let Ok(t) = table
+            && t.per_company
+            && t.keys[0].len() == 1
+            && let Some(accesses) = self.store.accesses().checked_sub(start)
+        {
+            HookGet::Integer {
+                table: t.object,
+                id: *id,
+                accesses,
+            }
+        } else {
+            HookGet::Unmeasured
+        };
+        self.tx.open.locks.failed_insert_hook_get = Some(next);
     }
 
     fn observe_failed_insert_hook(
@@ -276,6 +293,7 @@ impl Session {
             .map(|_| DatabaseHookBuffer {
                 before: buffer.clone(),
                 db_reads: self.tx.open.locks.db_reads,
+                accesses: self.store.accesses(),
             })
     }
 
@@ -292,9 +310,10 @@ impl Session {
         run: bool,
         ret_used: bool,
     ) -> Result<Option<i64>, Signal> {
-        let before_callback = (!run && !ret_used)
-            .then(|| self.failed_insert_hook_buffer(rec, 1))
-            .flatten();
+        let before_callback =
+            (!run && !ret_used && !rec.borrow().temporary && self.global_enabled(t, GlobalOp::Modify)?)
+                .then(|| self.failed_insert_hook_buffer(rec, 1))
+                .flatten();
         let modify_hook = self.observe_failed_insert_hook(t, rec, before_callback, |session| {
             session.global_trigger(t, GlobalOp::Modify, rec, xrec)
         })?;
