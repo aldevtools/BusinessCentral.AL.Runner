@@ -21,7 +21,8 @@
 //!   a GoToKey past the end reads the rest of the view on its walk, and Last then moves over the rows held
 //!   (Flat60_GoToKeyBack); SetValue and the reads of properties run no trigger (Flat60_SetValuePastTheBlock,
 //!   Flat60_PropertyReads);
-//!   Last: `last_after_one_block_read_on`;
+//!   Last: `last_after_one_block_read_on`; a read on from a later block into more rows is not measured and keeps main's
+//!   move (`leaves_a_later_block_to_main`);
 //! - TestPage.Filter.SetFilter reads the new view as the open does (2180 Flat60_Filter, Flat30_Filter `filter`).
 //!
 //! What decides the read on is a repeater control whose Editable or Enabled is an expression: of a page variable, of a field of
@@ -216,15 +217,36 @@ impl Session {
     /// A view of exactly one window: the open reads no row past it and knows the end of the view, so Last is a move over the
     /// rows held (corpus PR 2180 Flat20_OpenLastFirst, FlatNoAgcr20_OpenLastFirst `open`, `last`).
     fn view_ends_with_the_window(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.view_goes_on_past_the_rows_held(st)? {
+            return Ok(false);
+        }
+        Self::knows_the_end_of_the_view(st);
+        Ok(true)
+    }
+
+    /// Whether the view has a row after the last row the client holds (read with a copy of Rec: no trigger runs).
+    fn view_goes_on_past_the_rows_held(&mut self, st: &St) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
         let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
             return Ok(false);
         };
         probe.borrow_mut().fields = last.into();
-        if self.neighbor_row(&probe, 1)?.is_some() {
+        Ok(self.neighbor_row(&probe, 1)?.is_some())
+    }
+
+    /// Whether a move would read on from a later block than the open's (the client holds more than rows 1 to 40) into more rows:
+    /// the cells read on from row 40 (corpus PR 2180 Flat60_NextFrom36To45, Flat60_FirstLastAround; PR 2147 Open102Rows) and,
+    /// past a later block, only to a view that ends there. Main runs that move (the neighbor test
+    /// Flat80_LastPastTheSecondBlock), so it is left to main's path: the read on is forgotten and the caller takes the move
+    /// main takes on a list that holds more than its first block (`window_past_first_block_unpinned`).
+    pub(super) fn leaves_a_later_block_to_main(&mut self, st: &St) -> Result<bool, Signal> {
+        if st.borrow().open_read_on != OpenReadOn::OneBlock
+            || st.borrow().window.len() <= 2 * Self::WINDOW
+            || !self.view_goes_on_past_the_rows_held(st)?
+        {
             return Ok(false);
         }
-        Self::knows_the_end_of_the_view(st);
+        st.borrow_mut().open_read_on = OpenReadOn::No;
         Ok(true)
     }
 

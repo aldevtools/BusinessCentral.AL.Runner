@@ -1,5 +1,5 @@
-// The shapes next to the measured ones where the head answers as main does, in a codeunit of their own so that the tests main
-// refuses in "NB5808 Tests" do not flag them there.
+// The shapes next to the measured ones where the head answers as main does (Flat60_GoToKeyMissThenLast through the read on,
+// flagged), in a codeunit of their own so that the tests main refuses in "NB5808 Tests" do not flag them there.
 codeunit 58092 "NB5808 Unchanged Tests"
 {
     Subtype = Test;
@@ -166,6 +166,45 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Check('gotokey35', 'Yes|O12|' + Moves(1, 35), Format(P.GoToKey(35)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         Check('gotokey61', 'No|O12|' + Moves(1, 59) + 'RC20;' + Moves(60, 60) + 'RO12;RO12;CO12;', Format(P.GoToKey(61)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         Check('last', 'Yes|C20|RC20;RC20;CC20;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // 80 rows: the open reads rows 1 to 40, and Next onto row 40 reads rows 40 to 60. The client then holds a later block than
+    // the open's, and the view goes on: the cells do not reach a read on from there, so the head leaves the move to main's path
+    // (al-vm open_read_on.rs `leaves_a_later_block_to_main`). The expected values are main's answers, not measured on BC.
+    local procedure OpenAndReadTheSecondBlock(var P: TestPage "NB5808 Flat")
+    var
+        Row: Record "NB5808 Row";
+    begin
+        Row.FillRows(80);
+        P.OpenEdit();
+        P.GoToKey(39);
+        P.Next();
+        Log.Take();
+    end;
+
+    // Last from a later block into more rows: main's move.
+    [Test]
+    procedure Flat80_LastPastTheSecondBlock()
+    var
+        P: TestPage "NB5808 Flat";
+    begin
+        OpenAndReadTheSecondBlock(P);
+        Check('last', 'Yes|O27|RO27;CO27;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Next onto the last row of a later block, and on, into more rows: main's moves.
+    [Test]
+    procedure Flat80_NextPastTheSecondBlock()
+    var
+        P: TestPage "NB5808 Flat";
+    begin
+        OpenAndReadTheSecondBlock(P);
+        P.GoToKey(59);
+        Log.Take();
+        Check('next60', 'Yes|C20|CC20;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('next61', 'Yes|H21|' + Reads(61, 80) + 'RH21;CH21;', Format(P.Next()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 }

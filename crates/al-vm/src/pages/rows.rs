@@ -1557,6 +1557,9 @@ impl Session {
             && self.filtered_find_list_without_row_triggers(st);
         if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
             // Last after an open that read one block past the window reads on to the end first (`open_read_on.rs`).
+            if self.leaves_a_later_block_to_main(st)? {
+                return Ok(None);
+            }
             if let Some(moved) = self.last_after_one_block_read_on(st)? {
                 return Ok(Some(moved));
             }
@@ -1655,6 +1658,9 @@ impl Session {
         };
         if how == PageMethod::Next && target + 1 == window.len() {
             // Next onto the last row held after an open that read one block reads the next block first (`open_read_on.rs`).
+            if self.leaves_a_later_block_to_main(st)? {
+                return Ok(None);
+            }
             self.next_onto_the_last_row_held(st)?;
         }
         let line_ran = how == PageMethod::Last && !find_page && st.borrow().new_line && st.borrow().host.is_none();

@@ -25,3 +25,6 @@ NB5808 Tests::FlatNoAgcr60_OpenLastFirst	ASSUMED list-open-reads-on-editable-exp
 NB5808 Tests::Flat60_PropertyReads	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_PropertyReads)
 NB5808 Tests::StyleExpr30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 StyleExpr30_OpenLastFirst)
 NB5808 Tests::FlatNoAgcr60_NextPastTheRowsHeld	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatNoAgcr60_NextFrom36To45)
+NB5808 Unchanged Tests::Flat60_GoToKeyMissThenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_GoToKeyBack; the same answer as main, through the read on)
+NB5808 Unchanged Tests::Flat80_LastPastTheSecondBlock	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 Flat60_NextFrom36To45; Last past a later block keeps main's answer)
+NB5808 Unchanged Tests::Flat80_NextPastTheSecondBlock	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 Flat60_NextFrom36To45; Next past a later block keeps main's answer)
