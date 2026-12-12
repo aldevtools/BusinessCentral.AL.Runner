@@ -710,7 +710,8 @@ codeunit 69241 "N6924 Tests"
         R: Record "N6924 Row";
     begin
         Seed(R);
-        R.SetFilter("Agent UID", '%1|%2', 'XY', 'XY');
+        asserterror R.SetFilter("Agent UID", '%1|%2', 'XY', 'XY');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -770,7 +771,8 @@ codeunit 69241 "N6924 Tests"
         R: Record "N6924 Row";
     begin
         Seed(R);
-        R.SetFilter("Agent UID", '%1', '123');
+        asserterror R.SetFilter("Agent UID", '%1', '123');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1023,7 +1025,8 @@ codeunit 69241 "N6924 Tests"
         Seed(R);
         X := 'XY';
         Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
-        R.SetFilter("Agent UID", '%1|%2', GV, X);
+        asserterror R.SetFilter("Agent UID", '%1|%2', GV, X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1036,7 +1039,8 @@ codeunit 69241 "N6924 Tests"
         Seed(R);
         X := 'XY';
         Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
-        R.SetFilter("Agent UID", '%1|%2', X, GV);
+        asserterror R.SetFilter("Agent UID", '%1|%2', X, GV);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1066,7 +1070,8 @@ codeunit 69241 "N6924 Tests"
         F := RecRef.Field(2);
         X := 'XY';
         Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
-        F.SetFilter('%1|%2', X, GV);
+        asserterror F.SetFilter('%1|%2', X, GV);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1091,7 +1096,8 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         X := 'ABCD';
-        R.SetFilter("Agent UID", '%1', X);
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1102,7 +1108,8 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         X := 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-        R.SetFilter("Agent UID", '%1', X);
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1113,7 +1120,8 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         X := 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ';
-        R.SetFilter("Agent UID", '%1', X);
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1124,7 +1132,8 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         X := 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-        R.SetFilter("Agent UID", '%1', X);
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1135,7 +1144,8 @@ codeunit 69241 "N6924 Tests"
     begin
         Seed(R);
         X := 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-        R.SetFilter("Agent UID", '%1', X);
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     [Test]
@@ -1144,7 +1154,8 @@ codeunit 69241 "N6924 Tests"
         R: Record "N6924 Row";
     begin
         Seed(R);
-        R.SetFilter("Agent UID", '<>%1', 'ABCD');
+        asserterror R.SetFilter("Agent UID", '<>%1', 'ABCD');
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
     end;
 
     // 32 hexadecimal characters in lower case in FieldRef.SetFilter('%1'): the cells write them in upper case.
@@ -1159,5 +1170,137 @@ codeunit 69241 "N6924 Tests"
         F := RecRef.Field(2);
         X := '1f2e3d4c5b6a49788695a4b3c2d1e0f9';
         F.SetFilter('%1', X);
+    end;
+
+    // Corpus PR 1985 Fr_S4_LblGuidB11: a padded Label is read as the Guid.
+    [Test]
+    procedure FrSetFilter_Pct1_LabelPadded()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ', Locked = true;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('%1', L);
+    end;
+
+    // Corpus PR 1985 Fr_S4_LblGuidB11 (<>%1).
+    [Test]
+    procedure FrSetFilter_NotEqual_LabelPadded()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L: Label '  {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', Locked = true;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        F.SetFilter('<>%1', L);
+    end;
+
+    // Corpus PR 1985 Fr_S4_LblXy.
+    [Test]
+    procedure FrSetFilter_Pct1_LabelXy()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        L: Label 'XY', Locked = true;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        asserterror F.SetFilter('%1', L);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    // Corpus PR 1985 Fr_S6_MixHex.
+    [Test]
+    procedure FrSetFilter_Pct1_Hex32Mixed()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        X: Text;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := '1F2E3D4C5B6A49788695a4b3c2d1e0f9';
+        F.SetFilter('%1', X);
+    end;
+
+    // Corpus PR 1985 Fr_S5_A.
+    [Test]
+    procedure FrSetFilter_Pct1_SingleLetter()
+    var
+        RecRef: RecordRef;
+        F: FieldRef;
+        X: Text;
+    begin
+        RecRef.Open(Database::"N6924 Row");
+        F := RecRef.Field(2);
+        X := 'A';
+        asserterror F.SetFilter('%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    // Corpus PR 1985 Rec_S5_D31: 31 hexadecimal digits.
+    [Test]
+    procedure RecSetFilter_Pct1_ThirtyOneHexDigits()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        X := '1F2E3D4C5B6A49788695A4B3C2D1E0F';
+        asserterror R.SetFilter("Agent UID", '%1', X);
+        Check(GetLastErrorCode(), 'InvalidGuidFormat');
+    end;
+
+    // Not measured: a Label that holds no Guid and is not XY.
+    [Test]
+    procedure RecSetFilter_Pct1_LabelLetters()
+    var
+        R: Record "N6924 Row";
+        L: Label 'ABCD', Locked = true;
+    begin
+        Seed(R);
+        R.SetFilter("Agent UID", '%1', L);
+    end;
+
+    // Not measured: letters in lower case.
+    [Test]
+    procedure RecSetFilter_Pct1_LowerLetters()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+    begin
+        Seed(R);
+        X := 'abcd';
+        R.SetFilter("Agent UID", '%1', X);
+    end;
+
+    // Not measured: a padded text next to XY.
+    [Test]
+    procedure RecSetFilter_Or_PaddedTextAndXy()
+    var
+        R: Record "N6924 Row";
+        X: Text;
+        Y: Text;
+    begin
+        Seed(R);
+        X := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9} ';
+        Y := 'XY';
+        R.SetFilter("Agent UID", '%1|%2', X, Y);
+    end;
+
+    // Corpus PR 1985 Rec_P4_LblB11_LblB11 measures a padded Label in a pair; lowering gives that call no written id, so it stays refused.
+    [Test]
+    procedure RecSetFilter_Or_PaddedLabelAndGuid()
+    var
+        R: Record "N6924 Row";
+        L: Label ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}', Locked = true;
+        GV: Guid;
+    begin
+        Seed(R);
+        Evaluate(GV, '{00000000-0000-0000-0000-000000000000}');
+        R.SetFilter("Agent UID", '%1|%2', GV, L);
     end;
 }

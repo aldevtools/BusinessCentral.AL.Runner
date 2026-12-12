@@ -543,6 +543,29 @@ codeunit 50291 T
         R.SetRange(G, T);
         exit(R.GetFilter(G));
     end;
+    procedure GuidRecFilterLowerLetters(): Text
+    var R: Record SRC; T: Text;
+    begin
+        T := 'abcd';
+        R.SetFilter(G, '%1', T);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterLabelLetters(): Text
+    var R: Record SRC; L: Label 'ABCD', Locked = true;
+    begin
+        R.SetFilter(G, '%1', L);
+        exit(R.GetFilter(G));
+    end;
+
+    procedure GuidRecFilterPairPaddedXy(): Text
+    var R: Record SRC; T: Text; X: Text;
+    begin
+        T := ' {1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        X := 'XY';
+        R.SetFilter(G, '%1|%2', T, X);
+        exit(R.GetFilter(G));
+    end;
 }
 "#;
 
@@ -792,18 +815,40 @@ fn a_padded_text_into_a_guid_field_runs_through_the_entry_of_corpus_pr_1985() {
     assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter));
 }
 
-/// Corpus PR 1985 measures a Text, Code and literal source, not a Label or a padded text next to a Guid, not a Guid text without
-/// braces or in lower case in `%1|%2`, not a Text or Code variable of `XY` in `%1|%2`, not four letters (`ABC` is a cell of corpus PR 2022), not 32 lower-case
-/// hexadecimal characters in `FieldRef.SetFilter('%1')`: each refuses (review of PR 10374, rounds 1 to 3).
+/// GuidSetFilterShapeCells.al (corpus PR 1985, assumption setrange-guid-text-setfilter): a text `XY` in a pair (Rec_P1_*), a padded
+/// text and a text without braces in a pair (Rec_P2_*, Rec_P3_*), a padded Label alone (Rec_S4_*), other letter lengths
+/// (Rec_S5_*) and 32 lower-case hexadecimal characters in `FieldRef.SetFilter('%1')` (Fr_S6_*) are served.
 #[test]
-fn a_source_or_value_no_cell_of_corpus_pr_1985_measures_is_refused() {
+fn the_shapes_of_the_shape_cells_of_corpus_pr_1985_run_through_the_entry() {
+    const PAIR: &str = "{00000000-0000-0000-0000-000000000000}|{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
+    for (routine, want) in [
+        ("GuidRecFilterPaddedLabel", Some("<>{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}")),
+        ("GuidRecFilterPairPadded", Some(PAIR)),
+        ("GuidRecFilterPairLowerNoBraces", Some(PAIR)),
+        ("GuidRecFilterPairXyVariable", None),
+        ("GuidRecFilterFourLetters", None),
+        ("GuidFieldRefFilterHex32Lower", Some("{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}")),
+    ] {
+        clear_hits();
+        match want {
+            Some(want) => assert_eq!(filter(routine), want, "{routine}"),
+            None => {
+                let error = run_in(SRC, "T", routine).expect_err(routine);
+                assert!(format!("{error:?}").contains("Invalid format of GUID string"), "{routine}: {error:?}");
+            }
+        }
+        assert!(take_hits().contains(&Assumption::SetRangeGuidTextSetFilter), "{routine}");
+    }
+}
+
+/// What the cells of corpus PR 1985 do not measure keeps refusing: a text of lower-case letters, a Label that holds no Guid, a padded
+/// text next to `XY`.
+#[test]
+fn a_value_no_cell_of_corpus_pr_1985_measures_is_refused() {
     for routine in [
-        "GuidRecFilterPaddedLabel",
-        "GuidRecFilterPairPadded",
-        "GuidRecFilterPairLowerNoBraces",
-        "GuidRecFilterPairXyVariable",
-        "GuidRecFilterFourLetters",
-        "GuidFieldRefFilterHex32Lower",
+        "GuidRecFilterLowerLetters",
+        "GuidRecFilterLabelLetters",
+        "GuidRecFilterPairPaddedXy",
     ] {
         refused(routine);
     }
