@@ -64,7 +64,7 @@ impl Session {
         if !candidate || !self.has_source(st) {
             return Ok(None);
         }
-        Ok(Some(self.row_key(&self.page_rec(st))?))
+        Ok(Some(self.row_key(&self.page_rec(st)?)?))
     }
 
     /// The parts' reads after the host's GoToKey from the row `before` (its key) when the shape is measured, else `None` (main's
@@ -83,12 +83,12 @@ impl Session {
         ) && st.borrow().cells_calls_served == 2;
         if !(first_call || after_go_to_key_first)
             || !key_is(before, 1)
-            || !self.host_filters_are(st, None)
+            || !self.host_filters_are(st, None)?
             || !self.quiet_parts_shape(st)?
         {
             return Ok(None);
         }
-        let now = self.row_key(&self.page_rec(st))?;
+        let now = self.row_key(&self.page_rec(st)?)?;
         let answer = match (first_call, key_is(&now, 1), key_is(&now, 2)) {
             (true, true, _) => Some(QuietParts::None),
             (false, _, true) => Some(QuietParts::Linked { backward: false }),
@@ -119,14 +119,14 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        let now = self.row_key(&self.page_rec(st))?;
+        let now = self.row_key(&self.page_rec(st)?)?;
         let (from, to, filter) = match backward {
             false => (1, 2, Some(2)),
             true => (2, 1, None),
         };
         if !key_is(before, from)
             || !key_is(&now, to)
-            || !self.host_filters_are(st, filter)
+            || !self.host_filters_are(st, filter)?
             || !self.quiet_parts_shape(st)?
         {
             return Ok(None);
@@ -147,14 +147,14 @@ impl Session {
             ])
         );
         Ok(matches!(self.cells_host(st), Some(CellsHost::List | CellsHost::Card))
-            && self.host_filters_are(st, filtered.then_some(2))
+            && self.host_filters_are(st, filtered.then_some(2))?
             && self.cells_rows(st)?)
     }
 
     /// The host's record has no filter but, with `entry`, the one `Filter.SetFilter("Entry No.", '<entry>')` sets on its
     /// primary key, and is not marked only.
-    fn host_filters_are(&self, st: &St, entry: Option<i32>) -> bool {
-        let rec = self.page_rec(st);
+    fn host_filters_are(&self, st: &St, entry: Option<i32>) -> Result<bool, Signal> {
+        let rec = self.page_rec(st)?;
         let r = rec.borrow();
         let engine = self.engine();
         let key = engine.program.objects[r.table as usize]
@@ -169,7 +169,7 @@ impl Session {
             }
             _ => false,
         };
-        filters_ok && !r.marked_only && sorted_by_primary_key(&r)
+        Ok(filters_ok && !r.marked_only && sorted_by_primary_key(&r))
     }
 
     /// A GoToKey of part `st` of a measured host (`host_shape_while_part_moves`, the host on row 1 of the cells' rows) from the first
@@ -193,12 +193,12 @@ impl Session {
         if !part_shape || !first_call || self.cells_part(&host, st).is_none() {
             return Ok(None);
         }
-        let now = self.row_key(&self.page_rec(st))?;
+        let now = self.row_key(&self.page_rec(st)?)?;
         let held: Vec<Vec<Value>> = st.borrow().window.iter().map(|r| r.key.clone()).collect();
         if !Self::same_key(&held[0], &now) || !Self::same_key(&held[1], want) {
             return Ok(None);
         }
-        let host_on_first = key_is(&self.row_key(&self.page_rec(&host))?, 1) && self.host_filters_are(&host, None);
+        let host_on_first = key_is(&self.row_key(&self.page_rec(&host)?)?, 1) && self.host_filters_are(&host, None)?;
         if !host_on_first || !self.host_shape_while_part_moves(&host, st)? || !self.view_keys_are(st, &held)? {
             return Ok(None);
         }
@@ -210,7 +210,7 @@ impl Session {
 
     /// The rows the view of `st` shows now are exactly the rows of `keys`, in order.
     fn view_keys_are(&mut self, st: &St, keys: &[Vec<Value>]) -> Result<bool, Signal> {
-        let rec = self.page_rec(st);
+        let rec = self.page_rec(st)?;
         let positions = self.table(&rec)?.keys[0].clone();
         let rows = self.gate_read(|s| s.view_rows(&rec, keys.len() + 1))?;
         Ok(rows.len() == keys.len()
@@ -244,7 +244,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let on_first = key_is(&self.row_key(&self.page_rec(st))?, 1) && self.host_filters_are(st, None);
+        let on_first = key_is(&self.row_key(&self.page_rec(st)?)?, 1) && self.host_filters_are(st, None)?;
         if !on_first || !self.parts_untouched(st, None) || !self.cells_rows(st)? {
             return Ok(false);
         }
