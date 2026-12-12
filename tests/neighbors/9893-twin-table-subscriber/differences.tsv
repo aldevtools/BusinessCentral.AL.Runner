@@ -1,0 +1,5 @@
+# key	entry
+# A subscriber to a table name two namespaces declare: main refuses the insert of each twin; head binds the twin of the file's own namespace.
+# Twin Page Tests::OpenOwnNamespaceTwinPage keeps main's refusal (page twins are not picked), so it has no row.
+Twin Table Tests::InsertOwnNamespaceTwin	PINNED corpus:"LT SN Own Ns Tests"
+Twin Table Tests::InsertOtherNamespaceTwin	PINNED corpus:"LT SN Own Ns Tests"

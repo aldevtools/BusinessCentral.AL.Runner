@@ -234,10 +234,9 @@ fn a_twin_without_a_namespace_is_not_picked() {
     assert!(why.contains("Shared Name"), "{why}");
 }
 
-/// Table and page twins are not measured: a subscriber to a table or page name two namespaces have is bound to neither, also
-/// through a `using` of one of them, and the event of each twin refuses.
-#[test]
-fn table_and_page_twins_are_not_picked() {
+/// The three apps of [`repro`] with a table or page "Shared Name" in place of the codeunits, and a subscriber in a file with
+/// `using Repro.Copy;` to that name's insert (table) or open (page) event; `Raise` raises the event of the twin of `raised`.
+fn twin_kind(kind: &str, raised: &str) -> Vec<AppSource> {
     let object = |kind: &str, ns: &str, id: u32| match kind {
         "table" => format!(
             "namespace {ns};\ntable {id} \"Shared Name\" {{ fields {{ field(1; K; Integer) {{ }} }} keys {{ key(PK; K) {{ }} }} }}\n"
@@ -249,12 +248,12 @@ fn table_and_page_twins_are_not_picked() {
             "table" => (
                 "ObjectType::Table, Database::\"Shared Name\", 'OnAfterInsertEvent'",
                 "T.K := 1; T.Insert();",
-                "T: Record Repro.Copy.\"Shared Name\"",
+                format!("T: Record {raised}.\"Shared Name\""),
             ),
             _ => (
                 "ObjectType::Page, Page::\"Shared Name\", 'OnOpenPageEvent'",
                 "T.OpenView(); T.Close();",
-                "T: TestPage Repro.Copy.\"Shared Name\"",
+                format!("T: TestPage {raised}.\"Shared Name\""),
             ),
         };
         format!(
@@ -263,13 +262,33 @@ fn table_and_page_twins_are_not_picked() {
              [EventSubscriber({sub}, '', false, false)]\n    local procedure H() begin Ran := true; end;\n}}\n"
         )
     };
-    for kind in ["table", "page"] {
-        let apps = vec![
-            app("base", &[], &object(kind, "Repro.Base", 51650)),
-            app("copy", &["base"], &object(kind, "Repro.Copy", 51655)),
-            app("tests", &["base", "copy"], &tests(kind)),
-        ];
-        let why = refused(run(apps, "Raise").0);
-        assert!(why.contains("Shared Name"), "{kind}: {why}");
-    }
+    vec![
+        app("base", &[], &object(kind, "Repro.Base", 51650)),
+        app("copy", &["base"], &object(kind, "Repro.Copy", 51655)),
+        app("tests", &["base", "copy"], &tests(kind)),
+    ]
+}
+
+/// Table twins are picked as codeunit twins are (al-runner issue 9893, corpus:"LT SN Using Tests" and corpus:"LT SN Own Ns Tests",
+/// TableSubscriber tests): the subscriber runs on the insert of the
+/// twin its `using` names, not on the other twin's.
+#[test]
+fn table_twins_are_picked_as_codeunit_twins_are() {
+    let (r, hits) = run(twin_kind("table", "Repro.Copy"), "Raise");
+    assert!(al_testkit::boolean(r), "the subscriber runs on the insert of 51655");
+    assert!(hits.is_empty(), "{hits:?}");
+    let (r, hits) = run(twin_kind("table", "Repro.Base"), "Raise");
+    assert!(
+        !al_testkit::boolean(r),
+        "51650's insert does not reach a subscriber of 51655"
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}
+
+/// Page twins are not measured: a subscriber to a page name two namespaces have is bound to neither, also through a `using` of one
+/// of them, and the event of each twin refuses.
+#[test]
+fn page_twins_are_not_picked() {
+    let why = refused(run(twin_kind("page", "Repro.Copy"), "Raise").0);
+    assert!(why.contains("Shared Name"), "{why}");
 }

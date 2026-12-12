@@ -65,6 +65,9 @@ impl Workspace {
     /// The one of `twins` that the publisher name `parts`, written in `file`, names; `None` outside the measured shapes. The
     /// shapes are measured on codeunit twins that each have a namespace (events/subscriber-namespace/: two
     /// codeunits "Shared Name" in namespaces of two apps), so `kind` must be `Codeunit` and every twin must have a namespace.
+    /// Table twins are picked by the same shapes except a file of a twin's namespace with a `using` of another twin's, which no
+    /// corpus case measures for tables (corpus:"LT SN Using Tests",
+    /// corpus:"LT SN Own Ns Tests").
     /// Then each shape is required by equality:
     /// - a qualified name in a file with a namespace: the one twin whose namespace is the written one (the reporter's alc 18.1
     ///   compiles `Codeunit::Repro.Copy."Shared Name"` in a file of namespace Repro.Tests, issue 8171;
@@ -74,12 +77,13 @@ impl Workspace {
     /// - a plain name in a file with a namespace that no twin has, whose `using`s name the namespace of exactly one twin (issue
     ///   8171, alc 18.1 binds through `using Repro.Copy;` to 51655; corpus:"LT SN Using Tests"/SubscriberViaUsing_PingBeta).
     ///
-    /// Not picked: table, page and other kinds of twins; a twin without a namespace; an id two objects have; a file without a
+    /// Not picked: page and other kinds of twins; a twin without a namespace; an id two objects have; a file without a
     /// namespace, for a qualified name (not measured) and a plain one (alc ignores its `using`s, AL0789, and reports AL0275,
     /// must-not-compile 3171); `using`s of two twins' namespaces
     /// (AL0275, 3172); no `using` of a twin's namespace (AL0118, 3173); two twins in the namespace that decides.
     fn pick_twin(&self, file: usize, kind: ObjKind, parts: &[String], twins: &[usize]) -> Option<usize> {
-        let measured = kind == ObjKind::Codeunit && twins.iter().all(|&i| self.objects[i].namespace.is_some());
+        let measured = matches!(kind, ObjKind::Codeunit | ObjKind::Table)
+            && twins.iter().all(|&i| self.objects[i].namespace.is_some());
         let by_id = matches!(parts, [one] if one.parse::<u32>().is_ok());
         if !measured || by_id {
             return None;
@@ -104,7 +108,14 @@ impl Workspace {
         }
         let own = in_ns(&file_ns);
         if !own.is_empty() {
-            return only(own);
+            // Table twins: a file that has the namespace of one twin and a `using` of another twin's is not measured
+            // (corpus:"LT SN Own Ns Tests" has no `using`); codeunit twins are, by corpus:"LT SN Own Using Tests".
+            let using_a_twin = f.usings.iter().any(|u| !in_ns(&Some(u.clone())).is_empty());
+            return if kind == ObjKind::Table && using_a_twin {
+                None
+            } else {
+                only(own)
+            };
         }
         only(f.usings.iter().flat_map(|u| in_ns(&Some(u.clone()))).collect())
     }
@@ -194,7 +205,6 @@ mod tests {
         for (header, parts, want_a) in [
             ("namespace S;\nusing B;", &["Pub"][..], false),
             ("namespace A;", &["Pub"][..], true),
-            ("namespace A;\nusing B;", &["Pub"][..], true),
             ("namespace S;\nusing B;", &["A", "Pub"][..], true),
             ("namespace S;\nusing B;", &["B", "Pub"][..], false),
         ] {
@@ -204,6 +214,40 @@ mod tests {
                 got,
                 PublisherRef::Picked {
                     object,
+                    twins: vec![a, b]
+                },
+                "{header:?} {parts:?}"
+            );
+        }
+    }
+
+    const TABLES: (&str, &str) = ("namespace A;\ntable 10 Pub { }", "namespace B;\ntable 20 Pub { }");
+
+    /// Table twins `Pub` in namespaces A and B are picked by the shapes of codeunit twins, except a file of A with a `using` of B.
+    #[test]
+    fn table_twins_are_picked_by_the_codeunit_shapes() {
+        for (header, parts, want_a) in [
+            ("namespace S;\nusing B;", &["Pub"][..], false),
+            ("namespace A;", &["Pub"][..], true),
+            ("namespace S;\nusing B;", &["A", "Pub"][..], true),
+            ("namespace S;\nusing B;", &["B", "Pub"][..], false),
+        ] {
+            let ws = Workspace::load_apps(
+                vec![
+                    app("s", &["a", "b"], &[("s.al", &format!("{header}\n{SUB}"))]),
+                    app("a", &[], &[("a.al", TABLES.0)]),
+                    app("b", &["a"], &[("b.al", TABLES.1)]),
+                ],
+                vec![AppKind::Workspace, AppKind::Dependency, AppKind::Dependency],
+                &Default::default(),
+            );
+            let file = ws.files.iter().position(|f| f.path == "s.al").unwrap();
+            let parts: Vec<String> = parts.iter().map(|p| p.to_string()).collect();
+            let (a, b) = (ix(&ws, 10), ix(&ws, 20));
+            assert_eq!(
+                ws.subscriber_publisher(file, ObjKind::Table, &parts),
+                PublisherRef::Picked {
+                    object: if want_a { a } else { b },
                     twins: vec![a, b]
                 },
                 "{header:?} {parts:?}"
@@ -227,19 +271,26 @@ mod tests {
             assert_eq!(got, PublisherRef::Unpicked(vec![a, b]), "{header:?} {parts:?}");
         }
         // Twins the probe did not measure, in the shapes that pick between two namespaced codeunits: a twin without a namespace,
-        // and table and page twins.
+        // and page twins; table twins in the shapes that pick none between codeunits.
         let global = "codeunit 10 Pub { }";
         let cu_b = "namespace B;\ncodeunit 20 Pub { }";
-        let (tab_a, tab_b) = ("namespace A;\ntable 10 Pub { }", "namespace B;\ntable 20 Pub { }");
+        let (tab_a, tab_b) = TABLES;
         let (page_a, page_b) = ("namespace A;\npage 10 Pub { }", "namespace B;\npage 20 Pub { }");
         for (a_src, b_src, kind, header, parts) in [
             (global, cu_b, ObjKind::Codeunit, "namespace S;\nusing B;", &["Pub"][..]),
             (global, cu_b, ObjKind::Codeunit, "namespace B;", &["Pub"][..]),
             (global, cu_b, ObjKind::Codeunit, "namespace S;", &["B", "Pub"][..]),
             (global, cu_b, ObjKind::Codeunit, "", &["Pub"][..]),
-            (tab_a, tab_b, ObjKind::Table, "namespace S;\nusing B;", &["Pub"][..]),
-            (tab_a, tab_b, ObjKind::Table, "namespace A;", &["Pub"][..]),
+            (tab_a, tab_b, ObjKind::Table, "", &["Pub"][..]),
             (tab_a, tab_b, ObjKind::Table, "", &["A", "Pub"][..]),
+            (tab_a, tab_b, ObjKind::Table, "namespace A;\nusing B;", &["Pub"][..]),
+            (
+                tab_a,
+                tab_b,
+                ObjKind::Table,
+                "namespace S;\nusing A;\nusing B;",
+                &["Pub"][..],
+            ),
             (page_a, page_b, ObjKind::Page, "namespace S;\nusing B;", &["Pub"][..]),
             (page_a, page_b, ObjKind::Page, "", &["B", "Pub"][..]),
         ] {

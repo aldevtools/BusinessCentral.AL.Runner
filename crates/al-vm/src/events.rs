@@ -1179,6 +1179,7 @@ impl Registry {
             ir::PublisherRef::NotSubscriber | ir::PublisherRef::NotVisible => return Some(None),
             ir::PublisherRef::Only(t) => return Some(compiled(*t)),
             // events/subscriber-namespace/SnUsingTests.al:28-56, SnOwnNamespaceTests.al:25-53, SnOwnOverUsingTests.al:26-54.
+            // Table twins: events/subscriber-namespace/SnUsingTests.al, SnOwnNamespaceTests.al (the TableSubscriber tests).
             ir::PublisherRef::Picked { object, .. } => return Some(compiled(*object)),
             ir::PublisherRef::Unpicked(twins) => {
                 let w = written();
