@@ -79,6 +79,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `catalog.rs`: Generating the signature catalog from the docs scrape. Entry: `Catalog`.
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
+- `collections/used_result.rs`: used Boolean result of Set, GetRange.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
 - `refusal.rs`: Typed refusals: `Refusal` (a key and a text. Entry: `Refusal`.
 - `datatransfer.rs`: DataTransfer (install and upgrade code only). Entry: `native_for`.
@@ -106,6 +107,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
+- `formatstr/boolean_number.rs`: Boolean format strings.
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.

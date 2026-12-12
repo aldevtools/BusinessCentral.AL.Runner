@@ -829,7 +829,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     {
         return Ok(s.chars().take(length as usize).collect());
     }
-    length::rest(v, standard, s, length)
+    length::rest(v, standard, s, length, ctx)
 }
 
 /// The value's type in a refusal text: a name, never the value's contents (a Record holds its

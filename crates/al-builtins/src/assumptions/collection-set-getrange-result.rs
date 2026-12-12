@@ -1,0 +1,11 @@
+CollectionSetGetRangeResult => {
+    id: "collection-set-getrange-result",
+    assumed: "The Boolean result of `Dictionary.Set(Key, Value, var OldValue)`, `List.Set(Index, Value)`, `List.Set(Index, Value, var OldValue)` and `List.GetRange(Index, Count, var Result)` when AL code uses it (al-builtins `collections/used_result.rs`). Dictionary.Set answers true when the key was present and false when it added the key, for a key and a value of any of Text, Integer, Decimal, BigInteger, Guid, Boolean, Date, Code, Char and an enum. List.Set and List.GetRange answer true in range, also GetRange of no items from the index Count + 1; out of range they answer false without raising and leave OldValue and Result as they were. The last error after a false answer is 'An invalid argument was passed to a 'List' data type method.' with code ArgumentOutOfRange for Set at any index outside 1..Count (measured at -1, 0, Count + 1, 3 or 4 past Count and, on an empty list, 1 and 2) and for GetRange(0, 1) and GetRange(1, -1), and with code Argument for GetRange(Count + 1, 1), GetRange(Count, 2) and GetRange(Count + 2, 0), each on a list with items; after every other false answer it is an error whose text and code are not pinned. Served for a List of the ten kinds above with Integer index and count; the runner does not know the declared item type of an empty list, so GetRange on an empty list keeps main's answer; Set reads the kind from the value it is given. `List.Set(Index, Value)` in range is main's answer (true, not flagged); only its false answer is served here. Other item, key and value kinds, a non-Integer index or count, and the lists of Enum.Names and Enum.Ordinals keep main's answer. The statement forms are unchanged.",
+    tests: "No Microsoft test. Measured by the probe below on BC on Linux, majors 27, 28 and 29 (standalone extension, then the corpus file).",
+    probe: "Corpus PR 1889, collections/CollSetResult.al (\"LT Coll Set Result\" :23-:379) and collections/CollSetResultTypes.al (\"LT Coll Set Types List\" :26-:3305, \"LT Coll Set Types Dict\" :3306-:4059), al-runner issue 10181.",
+    awaiting: Awaiting {
+        issues: &[10181],
+        cases: &[r#"corpus-pr1889:"LT Coll Set Result""#, r#"corpus-pr1889:"LT Coll Set Types List""#, r#"corpus-pr1889:"LT Coll Set Types Dict""#],
+        since: "2026-12-03",
+    },
+}
