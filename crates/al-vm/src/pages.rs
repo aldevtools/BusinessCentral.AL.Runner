@@ -639,9 +639,9 @@ impl Session {
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
-            if s.agcr_prop_row.as_ref().is_some_and(|k| Self::same_key(k, &key)) {
-                s.agcr_prop_row = None;
-            }
+            // What OnAfterGetCurrRecord left for its row ends with any OnAfterGetRecord, but for the rows a tree's open reads
+            // after it (`open_reads_on_tree` keeps it).
+            s.agcr_prop_row = None;
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for

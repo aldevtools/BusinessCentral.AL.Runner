@@ -1,5 +1,5 @@
-// The pages of the neighbor tests: the shapes corpus PR 2147 measured (a flat Worksheet and a tree Worksheet whose repeater
-// has a control with Editable = IsOrderRow, the variable set in OnAfterGetRecord) and pages that change one fact of them.
+// The pages of the neighbor tests: the shapes corpus PRs 2147 and 2180 measured (a flat Worksheet and a tree Worksheet whose
+// repeater has a control with Editable = IsOrderRow, the variable set in OnAfterGetRecord) and pages that change one fact of them.
 table 58080 "NB5808 Row"
 {
     DataClassification = SystemMetadata;
@@ -36,17 +36,20 @@ table 58080 "NB5808 Row"
     procedure FillRows(Rows: Integer)
     var
         i: Integer;
+        G: Integer;
     begin
         Rec.DeleteAll();
-        for i := 1 to Rows do
+        for i := 1 to Rows do begin
+            G := (i + 2) div 3;
             case i mod 3 of
                 1:
-                    AddRow(i, 'H' + Format(i), Rec.Kind::Header, 0, i);
+                    AddRow(i, 'H' + Format(G), Rec.Kind::Header, 0, i);
                 2:
-                    AddRow(i, 'O' + Format(i), Rec.Kind::Order, 1, i);
+                    AddRow(i, 'O' + Format(G), Rec.Kind::Order, 1, i);
                 0:
-                    AddRow(i, 'C' + Format(i), Rec.Kind::Comment, 1, i);
+                    AddRow(i, 'C' + Format(G), Rec.Kind::Comment, 1, i);
             end;
+        end;
         if Rec.FindFirst() then;
     end;
 
@@ -176,7 +179,7 @@ page 58083 "NB5808 Tree"
         IsOrderRow: Boolean;
 }
 
-// The flat page with an Editable expression over a field of Rec instead of a page variable (not measured: no read on).
+// The flat page with an Editable expression over a field of Rec instead of a page variable (corpus PR 2180 page 69864: reads on).
 page 58084 "NB5808 Rec Expr"
 {
     PageType = Worksheet;
@@ -215,7 +218,7 @@ page 58084 "NB5808 Rec Expr"
         Log: Codeunit "NB5808 Log";
 }
 
-// The flat page with an Enabled expression only (not measured: no read on).
+// The flat page with an Enabled expression only (corpus PR 2180 page 69865: reads on).
 page 58085 "NB5808 Enabled Only"
 {
     PageType = Worksheet;
@@ -307,8 +310,8 @@ page 58086 "NB5808 Find"
         IsOrderRow: Boolean;
 }
 
-// The flat page with the new-row line: InsertAllowed left on, opened for edit (measured over 30 rows, corpus PR 2147 page
-// 69879; Last after a read on that stopped after one block is not).
+// The flat page with the new-row line: InsertAllowed left on, opened for edit (corpus PR 2147 page 69879 over 30 rows, corpus
+// PR 2180 page 69860 over 60 rows).
 page 58087 "NB5808 Flat New Line"
 {
     PageType = Worksheet;
@@ -348,7 +351,7 @@ page 58087 "NB5808 Flat New Line"
         IsOrderRow: Boolean;
 }
 
-// The flat page over a filtered view (SourceTableView with a WHERE; not measured: no read on).
+// The flat page over a view SourceTableView filters (not measured: no read on, as on main).
 page 58088 "NB5808 Filtered"
 {
     PageType = Worksheet;
@@ -404,4 +407,260 @@ page 58089 "NB5808 Host"
             part(Lines; "NB5808 Flat") { ApplicationArea = All; }
         }
     }
+}
+
+// The Editable expression on a field below the repeater only (corpus PR 2180 page 69868: no read on, as on main).
+page 58093 "NB5808 Outside"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+            }
+            group(Below)
+            {
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The flat page whose OnOpenPage sets a range of Line No. (corpus PR 2180 page 69854, view 1: reads on from the first row of
+// the range).
+page 58094 "NB5808 Ranged"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange("Line No.", 11, 40);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The flat page without OnAfterGetCurrRecord (corpus PR 2180 page 69859).
+page 58095 "NB5808 Flat NoAgcr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = IsOrderRow;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Log.Add('R' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        IsOrderRow: Boolean;
+}
+
+// The flat page with no Editable or Enabled expression but StyleExpr = RowStyle, a Text variable OnAfterGetRecord sets (corpus
+// PR 2180 page 67142): it reads on.
+page 58096 "NB5808 Style Expr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    StyleExpr = RowStyle;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        if Rec.Kind = Rec.Kind::Order then
+            RowStyle := 'Strong'
+        else
+            RowStyle := 'Standard';
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        RowStyle: Text;
+}
+
+// The flat page with Visible = ShowQty, set in OnOpenPage, and no other expression (corpus PR 2180 page 67143): no read on.
+page 58097 "NB5808 Visible Expr"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Visible = ShowQty;
+                }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        ShowQty := true;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
+        ShowQty: Boolean;
+}
+
+// The flat page with Editable = false and no expression (corpus PR 2180 page 67144): no read on.
+page 58098 "NB5808 Editable Literal"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(CodeCtl; Rec."Code") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                    Editable = false;
+                }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."Code");
+    end;
+
+    var
+        Log: Codeunit "NB5808 Log";
 }

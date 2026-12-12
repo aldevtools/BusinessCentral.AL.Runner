@@ -505,6 +505,9 @@ pub struct PageState {
     /// How the open read past the window, as a list whose repeater has a control with an Editable expression does
     /// (`open_read_on.rs`).
     pub open_read_on: OpenReadOn,
+    /// `TestPage.Filter` is reading the new view (`filter_changed`): it reads as the open does, the read on of
+    /// `open_read_on.rs` included.
+    pub filter_read: bool,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes

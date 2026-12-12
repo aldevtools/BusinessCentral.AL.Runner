@@ -10,7 +10,6 @@
 //! `tree_open_reads_on`.
 
 use super::pinned_shape::{PinnedCode, TestCall};
-use super::state::OpenReadOn;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -23,29 +22,16 @@ impl Session {
     /// block of 20 new rows, a descending view of a page with OnFindRecord, and a list with the blank line are not pinned.
     pub(super) fn last_past_the_window(&mut self, st: &St, find_page: bool) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
-        // After an open that read one block past the window, Last reads the rest of the view (`open_read_on.rs`).
-        let one_block = st.borrow().open_read_on == OpenReadOn::OneBlock;
-        let whole = if one_block {
-            None
-        } else {
-            self.last_reads_long_view_pinned(st, find_page)?
-        };
+        let whole = self.last_reads_long_view_pinned(st, find_page)?;
         // On the pinned page an OpenEdit reads the same (corpus:"PNL Last On Long List"/OpenEdit_100Rows_Last `81: 20..100`): that page
         // has no OnNewRecord, so the blank line is not seen on the way. Every other list with the blank line keeps the earlier
         // move.
-        if !one_block
-            && ((st.borrow().new_line && whole.is_none())
-                || st.borrow().window_eof
-                || (find_page && !rec.borrow().ascending))
+        if (st.borrow().new_line && whole.is_none()) || st.borrow().window_eof || (find_page && !rec.borrow().ascending)
         {
             return Ok(None);
         }
         let before = self.xrec_before_move(st);
-        if one_block {
-            self.last_after_one_block_read_on(st)?;
-        } else {
-            self.read_block_past_the_window(st, whole)?;
-        }
+        self.read_block_past_the_window(st, whole)?;
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`).
         if !self.declares(st, "onaftergetcurrrecord") {
@@ -94,7 +80,8 @@ impl Session {
 
     /// The client reads the last row it holds again, then the rows after it, each pushed to the window, until the view ends or it
     /// has read `most` new rows (`None`: to the end of the view). Rec is left on the last row read. The new rows read, and whether
-    /// the view ended (then the window holds the whole view from where it starts: `window_eof`, `window_whole`).
+    /// the view ended (then the window holds the whole view from where it starts: `window_eof`, `window_whole`, and an open that
+    /// read one block on has read to the end, `OpenReadOn::ToTheEnd`).
     pub(super) fn read_on_from_the_last_row_held(
         &mut self,
         st: &St,
@@ -109,8 +96,12 @@ impl Session {
         let mut new_rows = 0;
         while most.is_none_or(|m| new_rows < m) {
             if !self.nav_next(st, 1)? {
-                st.borrow_mut().window_eof = true;
-                st.borrow_mut().window_whole = true;
+                let mut s = st.borrow_mut();
+                s.window_eof = true;
+                s.window_whole = true;
+                if s.open_read_on == super::state::OpenReadOn::OneBlock {
+                    s.open_read_on = super::state::OpenReadOn::ToTheEnd;
+                }
                 return Ok((new_rows, true));
             }
             let key = self.row_key(&rec)?;

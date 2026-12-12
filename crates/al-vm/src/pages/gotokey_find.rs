@@ -252,8 +252,8 @@ impl Session {
     /// leaves it to the generic move). Pinned: Next between rows held below the second block of a find list with OnFindRecord,
     /// OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord, after a GoToKey walked into it (pages/lt-y61-page-probes/
     /// corpus:"LT Y61 GoToKey Edges"/G613_Find_45Rows_KeyInSecondBlock `next log` = `R:034;F:==Yes;R:034;C:034`). Next onto the last row held
-    /// (which reads another block) and the other moves are not. After an open that read one block past the window
-    /// (`open_read_on.rs`) only Last is allowed, and it is pinned there.
+    /// (which reads another block) and the other moves are not. The rows a read on of `open_read_on.rs` holds are measured
+    /// there, and left to the generic move.
     pub(super) fn window_past_first_block_unpinned(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let past = {
             let s = st.borrow();

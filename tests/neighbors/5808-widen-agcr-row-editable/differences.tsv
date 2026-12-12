@@ -1,16 +1,27 @@
 # key	entry
-# The cells of corpus PR 2147 (testpage/RowEditableAfterGetCurrRecord.al), copied: main held the first window only, so its
-# open log missed the rows read on, the tree's Last landed on H7, and Editable() after the walk past row 20 was refused; the
-# head reads past the window at the open as BC does (al-vm pages/open_read_on.rs).
+# Cells of corpus PRs 2147 (testpage/RowEditableAfterGetCurrRecord.al) and 2180 (testpage/EditableExpressionReadOn.al), copied.
+# Main held the first window only: its open log misses the rows read on, its Last lands as on a window of 20 rows, it refused
+# Editable() after the walk past row 20, and Last on a view of exactly one window. The head reads past the window as BC does
+# (al-vm pages/open_read_on.rs).
 NB5808 Tests::Flat30_OpenLastFirst_ReadsPastTheWindow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen)
 NB5808 Tests::Flat30_WalkPastRow20_EditableOfLandedRow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 AgcrFlatStored_Walk_EditableOfLandedRow, AgcrFlatStored_WalkLog_TriggersOfLandedRow)
 NB5808 Tests::Tree30_OpenLast_ReadsTheWholeView	ASSUMED agcr-row-editable-after-read-on,list-open-reads-on-editable-expression (probe PR 2147 OpenByTestTree_OpenLog_ReadsOfTheOpen, AgcrTreeTemp_Moves_EditableOfLandedRow)
 NB5808 Tests::Tree30_WalkExpanding_EditableOfLandedRow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 AgcrTreeTemp_Walk_EditableOfLandedRow)
 NB5808 Tests::Flat60_OpenLastFirst_ReadsOneBlockThenTheRest	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 Open60Rows_OpenLog_ReadsOfTheOpen)
 NB5808 Tests::Flat30_NewLine_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenBareInsert_OpenLog_ReadsOfTheOpen)
-# The shapes the head refuses on purpose: after an open that read one block and stopped before the end of the view only Last,
-# Close and field reads are measured; Last with the new-row line after it and a view of exactly one window are not.
-NB5808 Refused Tests::Flat60_NextAfterTheOpen	REFUSED TestPage.Next after the open of a list read one block past the window
-NB5808 Refused Tests::Flat60_SetValueAfterTheOpen	REFUSED SetValue of a control after the open of a list read one block past the window
-NB5808 Refused Tests::Flat60_NewLine_Last	REFUSED Last on a list with the new-row line after its open read one block past the window
-NB5808 Refused Tests::Flat20_Open	REFUSED the open of a list whose repeater has a control with an Editable expression, over a view of exactly one window
+NB5808 Tests::RecExpr30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 RecExpr30_OpenLastFirst)
+NB5808 Tests::EnabledOnly30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 EnabledOnly30_OpenLastFirst)
+NB5808 Tests::Trapped30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatTrapped30_OpenLastFirst)
+NB5808 Tests::Ranged60_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 ViewedRange_OpenLastFirst)
+NB5808 Tests::Flat20_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat20_OpenLastFirst)
+NB5808 Tests::Flat40_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat40_OpenLastFirst)
+NB5808 Tests::Flat60_NextPastTheRowsHeld	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_NextFrom36To45)
+NB5808 Tests::Flat60_PreviousThenGoToRecord	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_PreviousAndNext, Flat60_GoToRecord)
+NB5808 Tests::Flat60_SetValuePastTheBlock	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_SetValuePastTheBlock)
+NB5808 Tests::Flat60_Filter	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_Filter)
+NB5808 Tests::Flat30_FilterToOneWindow	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat30_Filter)
+NB5808 Tests::Flat60_NewLine_Last	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatInsert60_LastFirst)
+NB5808 Tests::FlatNoAgcr60_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatNoAgcr60_LastFirst)
+NB5808 Tests::Flat60_PropertyReads	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_PropertyReads)
+NB5808 Tests::StyleExpr30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 StyleExpr30_OpenLastFirst)
+NB5808 Tests::FlatNoAgcr60_NextPastTheRowsHeld	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatNoAgcr60_NextFrom36To45)

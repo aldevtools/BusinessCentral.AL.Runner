@@ -77,14 +77,9 @@ impl Session {
         Ok(())
     }
 
-    /// The check of `refuse_unpinned_state` for a control call (`no_args`: called without arguments): on a page whose save failed
-    /// at Close, only a field read and a SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
-    pub(super) fn refuse_unpinned_control_state(
-        &self,
-        c: &ControlRef,
-        method: PageOp,
-        no_args: bool,
-    ) -> Result<(), Signal> {
+    /// The check of `refuse_unpinned_state` for a control call: on a page whose save failed at Close, only a field read and a
+    /// SetValue of a control that runs no validate trigger are pinned (corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose, corpus:"LT Y67 CS Tests"/R1_TableModifyError_CorrectedThenClose).
+    pub(super) fn refuse_unpinned_control_state(&self, c: &ControlRef, method: PageOp) -> Result<(), Signal> {
         self.refuse_after_swallowed_part_insert(&c.page, None)?;
         if c.page.borrow().close.save_failed() {
             let ControlTarget::Control(idx) = c.target else {
@@ -104,7 +99,6 @@ impl Session {
             }
         }
         self.refuse_after_list_edit_back_control(c, method.method())?;
-        self.refuse_control_after_one_block_read_on(c, method.method(), no_args)?;
         self.refuse_unpinned_state_only(&c.page)
     }
 }

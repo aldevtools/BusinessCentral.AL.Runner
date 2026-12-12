@@ -273,7 +273,10 @@ impl Session {
             }
             r
         } else {
-            self.page_first_row(st)
+            st.borrow_mut().filter_read = true;
+            let r = self.page_first_row(st);
+            st.borrow_mut().filter_read = false;
+            r
         };
         self.torn_down_on_error(st, r)?;
         if set_filter && self.part_filter_runs_fn_on_new_line(st) {

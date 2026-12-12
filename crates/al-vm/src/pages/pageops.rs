@@ -356,7 +356,6 @@ impl Session {
             ));
         }
         self.refuse_after_list_edit_back(st, name)?;
-        self.refuse_after_one_block_read_on(st, name)?;
         Ok(name)
     }
 

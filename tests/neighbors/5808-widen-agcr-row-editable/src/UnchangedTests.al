@@ -1,4 +1,4 @@
-// The shapes next to the measured ones that keep main's reads (no read on), in a codeunit of their own so that the tests main
+// The shapes next to the measured ones where the head answers as main does, in a codeunit of their own so that the tests main
 // refuses in "NB5808 Tests" do not flag them there.
 codeunit 58092 "NB5808 Unchanged Tests"
 {
@@ -31,6 +31,15 @@ codeunit 58092 "NB5808 Unchanged Tests"
             Result += 'R' + RowCode(I) + ';';
     end;
 
+    // Moves onto rows From to Upto, each over the rows held: the row read twice, then OnAfterGetCurrRecord.
+    local procedure Moves(From: Integer; Upto: Integer) Result: Text
+    var
+        I: Integer;
+    begin
+        for I := From to Upto do
+            Result += 'R' + RowCode(I) + ';R' + RowCode(I) + ';C' + RowCode(I) + ';';
+    end;
+
     local procedure Check(Cell: Text; Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
@@ -45,7 +54,6 @@ codeunit 58092 "NB5808 Unchanged Tests"
         Log.Take();
     end;
 
-
     // A view that ends inside the window reads no more than before.
     [Test]
     procedure Flat10_OpenLast()
@@ -57,34 +65,6 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.OpenEdit();
         P.Last();
         P.QtyCtl.Editable();
-        P.First();
-        P.Close();
-    end;
-
-    // An Editable expression over a field of Rec: no read on, as on main.
-    [Test]
-    procedure RecExpr30_OpenLastFirst()
-    var
-        P: TestPage "NB5808 Rec Expr";
-    begin
-        Stored(10);
-        P.OpenEdit();
-        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        P.Last();
-        P.First();
-        P.Close();
-    end;
-
-    // An Enabled expression only: no read on, as on main.
-    [Test]
-    procedure EnabledOnly30_OpenLastFirst()
-    var
-        P: TestPage "NB5808 Enabled Only";
-    begin
-        Stored(10);
-        P.OpenEdit();
-        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
-        P.Last();
         P.First();
         P.Close();
     end;
@@ -102,7 +82,7 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // A filtered view: no read on, as on main.
+    // A view SourceTableView filters (not measured): no read on, as on main.
     [Test]
     procedure Filtered30_OpenLastFirst()
     var
@@ -129,17 +109,63 @@ codeunit 58092 "NB5808 Unchanged Tests"
         P.Close();
     end;
 
-    // The page run by Page.Run behind TestPage.Trap: no read on, as on main.
+    // The Editable expression on a field below the repeater only (corpus PR 2180 Outside30_OpenLastFirst): no read on, as on
+    // main.
     [Test]
-    procedure Trapped30_OpenLastFirst()
+    procedure Outside30_OpenLastFirst()
+    var
+        P: TestPage "NB5808 Outside";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30) + 'RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // A Visible expression in the repeater (corpus PR 2180 VisibleExpr30_OpenLastFirst): no read on, as on main.
+    [Test]
+    procedure VisibleExpr30_OpenLastFirst()
+    var
+        P: TestPage "NB5808 Visible Expr";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30) + 'RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('first', 'Yes|H1|RH1;RH1;CH1;', Format(P.First()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // Editable = false in the repeater (corpus PR 2180 EditableLiteral30_OpenLastFirst): no read on, as on main.
+    [Test]
+    procedure EditableLiteral30_OpenLastFirst()
+    var
+        P: TestPage "NB5808 Editable Literal";
+    begin
+        Stored(10);
+        P.OpenEdit();
+        Check('open', 'H1|' + Reads(1, 20) + 'RH1;RH1;CH1;', P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C10|' + Reads(20, 30) + 'RC10;CC10;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('first', 'Yes|H1|RH1;RH1;CH1;', Format(P.First()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        P.Close();
+    end;
+
+    // GoToKey of a key past the rows held walks them all, reads the last row once more where the view ends, and returns; Last
+    // then moves over the rows held (corpus PR 2180 Flat60_GoToKeyBack): as on main, the walk read the rest of the view.
+    [Test]
+    procedure Flat60_GoToKeyMissThenLast()
     var
         P: TestPage "NB5808 Flat";
     begin
-        Stored(10);
-        P.Trap();
-        Page.Run(Page::"NB5808 Flat");
-        P.Last();
-        P.First();
+        Stored(20);
+        P.OpenEdit();
+        Log.Take();
+        Check('gotokey50', 'Yes|O17', Format(P.GoToKey(50)) + '|' + P.CodeCtl.Value());
+        Log.Take();
+        Check('gotokey35', 'Yes|O12|' + Moves(1, 35), Format(P.GoToKey(35)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('gotokey61', 'No|O12|' + Moves(1, 59) + 'RC20;' + Moves(60, 60) + 'RO12;RO12;CO12;', Format(P.GoToKey(61)) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
+        Check('last', 'Yes|C20|RC20;RC20;CC20;', Format(P.Last()) + '|' + P.CodeCtl.Value() + '|' + Log.Take());
         P.Close();
     end;
 }
