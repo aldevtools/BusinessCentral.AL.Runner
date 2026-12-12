@@ -247,6 +247,12 @@ fn numbers(s: &str, max: usize) -> Result<Vec<u16>, VersionError> {
         .collect()
 }
 
+/// The target is the major corpus PR 2066's close-save cells were measured on (assumption `close-save-error-page-types`:
+/// their run is BC 29 alone, the CI of that pull request has not measured the other majors). No target is the newest.
+pub fn close_save_probe_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major == 29)
+}
+
 /// The `Microsoft.NETCore.App` major the service tier of BC `major` runs on, measured on the platform artifacts
 /// (`TargetFrameworkAttribute` of the service-tier assemblies; `"tfm"` of `Microsoft.Dynamics.Nav.Server.runtimeconfig.json`
 /// where the artifact has it): 27.5.46862.48827 and 28.1.49838.50621 target `net8.0`; 29.0.54011.56307's

@@ -932,6 +932,8 @@ pub struct Layout {
     pub reasons: Vec<String>,
     /// The `area(...)` sections of `actions`, in source order, with the top-level controls each holds.
     pub action_areas: Vec<al_ir::ActionArea>,
+    /// The names of the controls written directly in the layout's `area(Prompt)`.
+    pub prompt_controls: Vec<String>,
     /// The unprobed assumptions this layout rests on (an extension adding into an implicit category group).
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
 }
@@ -1700,6 +1702,7 @@ impl Tree {
             }
         }
         let mut action_areas = Vec::new();
+        let mut prompt_controls = Vec::new();
         for a in areas {
             let mut roots = Vec::new();
             let area_first = controls.len();
@@ -1718,12 +1721,15 @@ impl Tree {
             }
             if a.in_actions {
                 action_areas.push(al_ir::ActionArea { name: a.name, roots });
+            } else if a.name.eq_ignore_ascii_case("prompt") {
+                prompt_controls.extend(roots.iter().map(|&r| controls[r].name.clone()));
             }
         }
         Layout {
             controls,
             reasons,
             action_areas,
+            prompt_controls,
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
         }
@@ -2359,6 +2365,18 @@ mod tests {
         assert_eq!(names(&l), ["A", "Plain"]);
         let roots: Vec<usize> = l.action_areas.iter().flat_map(|a| a.roots.clone()).collect();
         assert_eq!(roots, [1]);
+    }
+
+    // The controls written directly in `area(Prompt)` of the layout are named, and only those (pages/close_save_failed.rs
+    // `prompt_layout_measured` reads them for the PromptDialog of corpus PR 2066, Y67CloseSaveError.al:9122).
+    #[test]
+    fn the_prompt_area_names_the_controls_written_directly_in_it() {
+        let base = "page 50100 P { PageType = PromptDialog; layout { area(Prompt) { field(Name; Rec.Name) { } } area(Content) { field(Code; Rec.Code) { } field(Note; Rec.Note) { } } } }";
+        assert_eq!(merged(base, &[]).prompt_controls, ["Name"]);
+        let group = "page 50100 P { PageType = PromptDialog; layout { area(Prompt) { group(G) { field(Name; Rec.Name) { } } field(Other; Rec.Note) { } } } }";
+        assert_eq!(merged(group, &[]).prompt_controls, ["G", "Other"]);
+        let none = "page 50100 P { PageType = PromptDialog; layout { area(Content) { field(Code; Rec.Code) { } } } }";
+        assert!(merged(none, &[]).prompt_controls.is_empty());
     }
 
     // A page that declares no `actions` still has the area an extension adds to. Microsoft's own extensions of

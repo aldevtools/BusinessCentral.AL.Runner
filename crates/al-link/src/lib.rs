@@ -1933,6 +1933,7 @@ mod tests {
                     extensions: vec![],
                     ext_triggers: vec![],
                     action_areas: vec![],
+                    prompt_controls: vec![],
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
                 }),

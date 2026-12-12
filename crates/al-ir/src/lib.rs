@@ -1420,6 +1420,10 @@ pub struct Page {
     /// The `area(...)` sections of `actions` (what the Page Action table lists as action containers).
     #[serde(default)]
     pub action_areas: Vec<ActionArea>,
+    /// The names of the controls the page's own layout writes directly in `area(Prompt)` (a PromptDialog's prompt), in source
+    /// order; empty for a page that has none.
+    #[serde(default)]
+    pub prompt_controls: Vec<String>,
     /// Why the page is refused on a BC version whose client fails to compile a BigInteger literal in a control expression
     /// (al_version::Gate::BigIntegerLiteralInControlExpressionFrom28); empty = no such expression.
     #[serde(default)]

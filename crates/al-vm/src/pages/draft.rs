@@ -92,6 +92,10 @@ impl Session {
         if insert_denied {
             return Err(self.new_denied_error(st)?);
         }
+        // After main's own InsertAllowed check: the denial of the API page of the cells (`api_new_denied`).
+        if let Some(denied) = self.api_new_denied(st) {
+            return Err(denied);
+        }
         self.part_new_on_view_host(st)?;
         let (left, origin) = self.traced(st, |s| s.leave_row(st, PageMethod::New));
         if let (Err(Signal::Error(_)), Some("onmodifyrecord")) = (&left, origin.as_deref()) {
@@ -253,15 +257,35 @@ impl Session {
 
     /// Whether control `idx` shows a field of the page's source table outside its primary key.
     pub(super) fn control_outside_key(&self, st: &St, idx: usize) -> bool {
+        self.field_control_in_key(st, idx) == Some(false)
+    }
+
+    /// Whether control `idx` shows a field of the page's source table in its primary key.
+    pub(super) fn control_in_key(&self, st: &St, idx: usize) -> bool {
+        self.field_control_in_key(st, idx) == Some(true)
+    }
+
+    /// Whether control `idx` shows the first field of the page's source table outside its primary key.
+    pub(super) fn control_first_outside_key(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
         };
         let table = self.page_rec(st).borrow().table as usize;
+        self.first_outside_key(table) == Some(pos)
+    }
+
+    /// For a control that shows a field of the page's source table: whether the field is in the primary key.
+    fn field_control_in_key(&self, st: &St, idx: usize) -> Option<bool> {
+        let engine = self.engine();
+        let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
+            return None;
+        };
+        let table = self.page_rec(st).borrow().table as usize;
         engine.program.objects[table]
             .table
             .as_ref()
-            .is_some_and(|t| !t.keys[0].contains(&pos))
+            .map(|t| t.keys[0].contains(&pos))
     }
 
     /// SetValue on a field outside the key of a card whose OnNewRecord inserted the new row: the page inserts the row again
@@ -684,6 +708,11 @@ impl Session {
             (s.cursor, s.draft, s.dirty)
         };
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
+            return Ok(None);
+        }
+        // A ConfirmationDialog and an API page save nothing of the row in the states of `no_save_action`.
+        if st.borrow().client_close_save && self.no_save_action(st).is_some() {
+            st.borrow_mut().dirty = false;
             return Ok(None);
         }
         if draft {
@@ -1249,7 +1278,7 @@ impl Session {
             }
             _ => false,
         };
-        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key {
+        if st.borrow().draft && in_row && prev.is_some() && !delayed && non_key && self.no_save_action(st).is_none() {
             self.insert_at_second_control(st, setting_value)?;
             self.inserted_outside_view(st, idx)?;
         }

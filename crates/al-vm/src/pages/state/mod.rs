@@ -942,6 +942,18 @@ pub struct PageState {
     pub opened_by_test: bool,
     /// The built-in Edit or View action switched the page's mode since it opened (`switch_mode`).
     pub mode_switched_since_open: bool,
+    /// The mode the page opened in (`mode` follows the Edit and View actions): tells an OpenView page the Edit action turned
+    /// into an Edit page from one that opened for Edit (`pages/close_save_failed.rs`).
+    pub opened_in: PageMode,
+    /// The value of the SetValue that activates its control (set around `activate_for_set_value`, then `None`): the insert
+    /// of a new row that the activation would run reads it (`pages/close_save_failed.rs` `hits_probe_error_value`).
+    pub writing_value: Option<al_builtins::value::Value>,
+    /// The client's save at the `TestPage.Close()` of the test runs now (`Session::close_save_row`): the one site where the
+    /// no-save rule of `pages/close_save_failed.rs` skips a save. An explicit save from page code runs main's save.
+    pub client_close_save: bool,
+    /// The failure of the `New()` this page answered was the API denial of `pages/close_save_failed.rs` (`api_new_denied`),
+    /// not an error of main's own checks.
+    pub new_denied_by_rule: bool,
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,

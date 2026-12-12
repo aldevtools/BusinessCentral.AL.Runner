@@ -836,6 +836,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         extensions,
         ext_triggers,
         action_areas: _,
+        prompt_controls: _,
         big_integer_expressions: _,
         restricted_refusals: _,
     } = p;

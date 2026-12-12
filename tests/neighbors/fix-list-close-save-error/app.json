@@ -1,0 +1,15 @@
+{
+  "id": "6d2a9e41-7c3b-4f58-a1e2-51960c105e01",
+  "name": "Neighbors List Close Save Error",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 51960,
+      "to": 52199
+    }
+  ]
+}

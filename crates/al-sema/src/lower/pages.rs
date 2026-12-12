@@ -584,6 +584,7 @@ impl Lowerer<'_> {
             extensions,
             ext_triggers,
             action_areas: layout.action_areas.clone(),
+            prompt_controls: layout.prompt_controls.clone(),
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
         }
