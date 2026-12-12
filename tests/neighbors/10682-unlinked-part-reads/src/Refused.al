@@ -21,82 +21,6 @@ codeunit 80644 "NB NRH Refused Tests"
         NrxLog.Clear();
     end;
 
-    // A filter that leaves R2 only after the served open (measured: R2..R3): refused, not blank (review of PR 10724, HIGH 1).
-    [Test]
-    procedure Card_NoRow_ThenSetFilterOneRow()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.Filter.SetFilter("No.", 'R2');
-        CallLog := Log.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // First and then Next after the served open (measured: one of them): refused.
-    [Test]
-    procedure Card_NoRow_ThenFirstThenNext()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.First();
-        H.Lines.Next();
-        CallLog := Log.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // First after the served open of the Document host (measured on the Card host only): refused (review of PR 10724, HIGH 2).
-    [Test]
-    procedure Doc_NoRow_ThenFirst()
-    var
-        H: TestPage "NB NRH Doc Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.First();
-        CallLog := Log.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Error('not refused');
-    end;
-
     // Next after the served open of the stored part: refused.
     [Test]
     procedure Stored_NoRow_ThenNext()
@@ -117,56 +41,6 @@ codeunit 80644 "NB NRH Refused Tests"
         Cur := H.Lines.NoCtl.Value();
         H.Lines.Next();
         CallLog := Log.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // A filter that leaves R2 and R3 by another expression (measured: 'R2..R3'): refused (review of PR 10724, MED 1).
-    [Test]
-    procedure NrxCard_SetFilterR2OrR3()
-    var
-        H: TestPage "NB NRX Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        NrxLog.Clear();
-        H.OpenView();
-        Open := NrxLog.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.Filter.SetFilter("No.", 'R2|R3');
-        CallLog := NrxLog.Take();
-        After := H.Lines.NoCtl.Value();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // A filter on Name leaving R1 and R3 (measured: R2 and R3): the open reads, the filter is refused.
-    [Test]
-    procedure NrxCard_SetFilterNameOther()
-    var
-        H: TestPage "NB NRX Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        NrxLog.Clear();
-        H.OpenView();
-        Open := NrxLog.Take();
-        Cur := H.Lines.NoCtl.Value();
-        H.Lines.Filter.SetFilter(Name, 'alpha|charlie');
-        CallLog := NrxLog.Take();
         After := H.Lines.NoCtl.Value();
         H.Close();
         Error('not refused');
@@ -222,6 +96,99 @@ codeunit 80644 "NB NRH Refused Tests"
         Row.Insert();
         After := H.Lines.NoCtl.Value();
         H.Close();
+        Error('not refused');
+    end;
+
+    // The cell :436, then a write to the store and the host's Close: what Close reads after a write is not measured,
+    // refused.
+    [Test]
+    procedure Card_NoRow_WriteThenClose()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+        Row: Record "NB NRH Row";
+    begin
+        Initialize('none');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        Row."No." := 'W1';
+        Row.Insert();
+        if H.Caption() = '' then
+            Error('no caption');
+        CallText := H.HostNo.Value();
+        H.Close();
+        Error('not refused');
+    end;
+
+    // Close after a served First: what Close reads after a call is not measured (corpus PR 2179 NoRowHostCalls.al:1961 measures it after Next and the filter only, `R:R2;`), refused.
+    [Test]
+    procedure Card_NoRow_ThenFirstThenClose()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.First();
+        H.Close();
+        Error('not refused');
+    end;
+
+    // Close after a served filter: not measured, refused.
+    [Test]
+    procedure Card_NoRow_ThenSetFilterThenClose()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Close();
+        Error('not refused');
+    end;
+
+    // Close after the host's served filter: not measured, refused.
+    [Test]
+    procedure Card_NoRow_ThenHostFilterThenClose()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        H.Close();
+        Error('not refused');
+    end;
+
+    // OK after a served Next: not measured, refused.
+    [Test]
+    procedure Card_NoRow_ThenNextThenOK()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Next();
+        H.OK().Invoke();
         Error('not refused');
     end;
 }

@@ -179,7 +179,8 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=No;W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // The cell :594. Served.
+    // The cell :594 (NoRowHostNeighbors.al). Served. The test makes no Close after the call: what Close reads after a call
+    // is not measured (NB NRH Refused Tests).
     [Test]
     procedure Card_NoRow_ThenFirst()
     var
@@ -200,11 +201,11 @@ codeunit 80630 "NB NRH Tests"
         CallText += Format(H.Lines.First());
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
     end;
 
-    // The cell :618. Served.
+    // The cell :618. Served. The test makes no Close after the call: what Close reads after a call is not measured (NB NRH
+    // Refused Tests).
     [Test]
     procedure Card_NoRow_ThenNext()
     var
@@ -225,11 +226,11 @@ codeunit 80630 "NB NRH Tests"
         CallText += Format(H.Lines.Next());
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R2]');
     end;
 
-    // The cell :642. Served.
+    // The cell :642. Served. The test makes no Close after the call: what Close reads after a call is not measured (NB NRH
+    // Refused Tests).
     [Test]
     procedure Card_NoRow_ThenLast()
     var
@@ -250,11 +251,11 @@ codeunit 80630 "NB NRH Tests"
         CallText += Format(H.Lines.Last());
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R3]');
     end;
 
-    // The cell :569: the filter lands from - with no step back. Served.
+    // The cell :569: the filter lands from - with no step back. Served. The test makes no Close after the call: what Close
+    // reads after a call is not measured (NB NRH Refused Tests).
     [Test]
     procedure Card_NoRow_ThenSetFilter()
     var
@@ -275,7 +276,6 @@ codeunit 80630 "NB NRH Tests"
         H.Lines.Filter.SetFilter("No.", 'R2..R3');
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
     end;
 
@@ -329,9 +329,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
     end;
 
-    // The cell's host opened once only, with no open and close before (every cell opens and closes it first): main.
+    // The cell's host opened once only, with no open and close before: it reads as every open does (corpus PR 2179
+    // NoRowHostCalls.al:1887). Served.
     [Test]
-    procedure Card_NoRow_FirstOpen()
+    procedure Card_NoRow_FirstOpen_Reads()
     var
         H: TestPage "NB NRH Card Host No Row";
         Open: Text;
@@ -345,7 +346,7 @@ codeunit 80630 "NB NRH Tests"
         Open := Log.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
     // The cell's host opened for edit (the cells open it for view): main.
@@ -370,9 +371,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
-    // A Document host with an empty OnOpenPage (measured on a Card host only): main.
+    // A Document host with an empty OnOpenPage: the host is no deciding fact (corpus PR 2179 NoRowHostCalls.al:2015,
+    // :2271; PR 2151 NoRowHostNeighborsMore.al:1729). Served.
     [Test]
-    procedure DocOpen_NoRow()
+    procedure DocOpen_NoRow_Reads()
     var
         H: TestPage "NB NRH Doc Host Open";
         Open: Text;
@@ -389,7 +391,7 @@ codeunit 80630 "NB NRH Tests"
         Open := Log.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
     // The part's OnOpenPage does not call FindFirst, so Rec stands on R3: main.
@@ -414,9 +416,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // The store holds R1 only (the cells: R1, R2, R3 or none): main.
+    // The store holds R1 only, with this log (PR 2151 NoRowHostNeighborsMore.al:1784 with its own log; the log is no
+    // deciding fact for the stored part's rows). Served.
     [Test]
-    procedure Stored_NoRow_OneRow()
+    procedure Stored_NoRow_OneRow_Reads()
     var
         H: TestPage "NB NRH Card Host Stored";
         Open: Text;
@@ -433,7 +436,7 @@ codeunit 80630 "NB NRH Tests"
         Open := Log.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=0;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
     // The stored part without OnNewRecord: main.
@@ -502,9 +505,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // The filter as the second call on the part, after First: main.
+    // The filter as the second call on the part, after First, on the row host (PR 2151 NoRowHostNeighborsMore.al:1989,
+    // with its own log). Served.
     [Test]
-    procedure DocRow_FirstThenSetFilter()
+    procedure DocRow_FirstThenSetFilter_Reads()
     var
         H: TestPage "NB NRH Doc Host Row";
         Open: Text;
@@ -525,12 +529,13 @@ codeunit 80630 "NB NRH Tests"
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
     end;
 
-    // A filter that leaves R2 only (the cells: R2, R3): main.
+    // A filter that leaves R2 only, on the row host: the filter's value is no deciding fact (corpus PR 2179
+    // NoRowHostCalls.al:2705 on a host with no row). Served.
     [Test]
-    procedure DocRow_SetFilterOneRow()
+    procedure DocRow_SetFilterOneRow_Reads()
     var
         H: TestPage "NB NRH Doc Host Row";
         Open: Text;
@@ -550,12 +555,12 @@ codeunit 80630 "NB NRH Tests"
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=0;N:-1=0;] after=[R2]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=0;] after=[R2]');
     end;
 
-    // A filter on Name, not on the key field: main.
+    // A filter on Name, on the row host (PR 2151 NoRowHostNeighborsMore.al:2017). Served.
     [Test]
-    procedure DocRow_SetFilterOnName()
+    procedure DocRow_SetFilterOnName_Reads()
     var
         H: TestPage "NB NRH Doc Host Row";
         Open: Text;
@@ -575,7 +580,7 @@ codeunit 80630 "NB NRH Tests"
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
     end;
 
     // The part with an OnAfterGetCurrRecord: main.
@@ -603,9 +608,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:==Yes;R:R1;C:R1;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;F:==Yes;R:R2;C:R2;] after=[R2]');
     end;
 
-    // The Document host with a row opened once only: main.
+    // The Document host with a row opened once only: which open it is is no deciding fact (corpus PR 2179
+    // NoRowHostCalls.al:1887 - :2374). Served.
     [Test]
-    procedure DocRow_FirstOpen_SetFilter()
+    procedure DocRow_FirstOpen_SetFilter_Reads()
     var
         H: TestPage "NB NRH Doc Host Row";
         Open: Text;
@@ -622,7 +628,7 @@ codeunit 80630 "NB NRH Tests"
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:*=Yes;R:R2;N:1=1;R:R3;N:1=0;R:R2;N:-1=0;] after=[R2]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
     end;
 
     // PR 2151 (0b30e9ca) NoRowHostNeighborsMore.al:1612: the first open of the host and its part reads. Served.
@@ -667,9 +673,10 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
-    // The host's first open, its part opened before under another host (not measured): main.
+    // The host's first open, its part opened before under another host: which open it is is no deciding fact (corpus PR
+    // 2179 NoRowHostCalls.al:1887 - :2374). Served.
     [Test]
-    procedure NrxCard_PartOpenedBefore_NoRow()
+    procedure NrxCard_PartOpenedBefore_Reads()
     var
         H: TestPage "NB NRX Card Host Shared B";
         A: TestPage "NB NRX Card Host Shared A";
@@ -687,12 +694,12 @@ codeunit 80630 "NB NRH Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
-    // A Document host with no trigger, opened again (PR 2151 measures its first open only): main.
+    // A Document host with no trigger, opened again (corpus PR 2179 NoRowHostCalls.al:2030). Served.
     [Test]
-    procedure NrxDoc_Again_NoRow()
+    procedure NrxDoc_Again_Reads()
     var
         H: TestPage "NB NRX Doc Host No Row";
         Open: Text;
@@ -709,7 +716,7 @@ codeunit 80630 "NB NRH Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
     // The stored part with two rows (measured: none, one, three, sixty): main.
@@ -734,7 +741,8 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[W;] cur=[] call=[] calllog=[] after=[]');
     end;
 
-    // PR 2151 :1917: a filter on Name lands at the view's start. Served.
+    // PR 2151 :1917: a filter on Name lands at the view's start. Served. The test makes no Close after the call: what
+    // Close reads after a call is not measured (NB NRH Refused Tests).
     [Test]
     procedure NrxCard_SetFilterName_Reads()
     var
@@ -755,13 +763,13 @@ codeunit 80630 "NB NRH Tests"
         H.Lines.Filter.SetFilter(Name, 'bravo|charlie');
         CallLog := NrxLog.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
     end;
 
-    // The part with OnAfterGetCurrRecord on a Document host with no row (measured on the Card host): main.
+    // The part with OnAfterGetCurrRecord on a Document host with no row: the host is no deciding fact (PR 2151
+    // NoRowHostNeighborsMore.al:1941 on the Card host). Served.
     [Test]
-    procedure NrxDocCur_NoRow()
+    procedure NrxDocCur_NoRow_Reads()
     var
         H: TestPage "NB NRX Doc Host Cur No Row";
         Open: Text;
@@ -778,11 +786,12 @@ codeunit 80630 "NB NRH Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[C:;] cur=[] call=[] calllog=[] after=[]');
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:==Yes;R:R1;C:R1;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
     // The cell :436 and its First (:594), with a read of the host's own control before each part read: a read takes no
-    // step (review of PR 10724, HIGH 2). Served.
+    // step (review of PR 10724, HIGH 2). Served. The test makes no Close after the call: what Close reads after a call is
+    // not measured (NB NRH Refused Tests).
     [Test]
     procedure Card_NoRow_HostReadThenPartRead()
     var
@@ -806,7 +815,6 @@ codeunit 80630 "NB NRH Tests"
         CallText += Format(H.Lines.First());
         CallLog := Log.Take();
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
         if HostNo <> '' then
             Error('host shows [%1]', HostNo);
@@ -840,35 +848,6 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[NoYesYes] calllog=[] after=[R1]');
     end;
 
-    // The cell :436, then a write to the store and calls on the host that only read it, and Close (review of PR 10724,
-    // HIGH 1). Served.
-    [Test]
-    procedure Card_NoRow_WriteThenHostCalls()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-        Open: Text;
-        Cur: Text;
-        CallText: Text;
-        CallLog: Text;
-        After: Text;
-        Row: Record "NB NRH Row";
-    begin
-        Initialize('none');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        Open := Log.Take();
-        Cur := H.Lines.NoCtl.Value();
-        Row."No." := 'W1';
-        Row.Insert();
-        if H.Caption() = '' then
-            Error('no caption');
-        CallText := H.HostNo.Value();
-        H.Close();
-        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
-    end;
-
     // The cell :436, then calls on the host and the part that only read them: ShowMandatory, ValidationErrorCount,
     // HideValue, the filter's CurrentKey, the part control's Visible and Editable (review of PR 10724, round 3). Served.
     [Test]
@@ -896,7 +875,8 @@ codeunit 80630 "NB NRH Tests"
     end;
 
     // The cell :436, then a write to the store and reads of the part, which is over a temporary table the write cannot
-    // change (review of PR 10724, round 3). Served.
+    // change (review of PR 10724, round 3). Served. The test makes no Close after the call: what Close reads after a call
+    // is not measured (NB NRH Refused Tests).
     [Test]
     procedure Card_NoRow_WriteThenPartRead()
     var
@@ -919,7 +899,129 @@ codeunit 80630 "NB NRH Tests"
         Row.Insert();
         CallText := Format(H.Lines.NoCtl.Visible());
         After := H.Lines.NoCtl.Value();
-        H.Close();
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
+    end;
+
+    // A filter that leaves R2 only after the served open (corpus PR 2179 NoRowHostCalls.al:2705). Served.
+    [Test]
+    procedure Card_NoRow_ThenSetFilterOneRow_Reads()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2');
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=0;] after=[R2]');
+    end;
+
+    // First and then Next after the served open (corpus PR 2179 NoRowHostCalls.al:2944, the start of its sequence).
+    // Served.
+    [Test]
+    procedure Card_NoRow_ThenFirstThenNext_Reads()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.First();
+        H.Lines.Next();
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[R2]');
+    end;
+
+    // First after the served open of the Document host (corpus PR 2179 NoRowHostCalls.al:2991). Served.
+    [Test]
+    procedure Doc_NoRow_ThenFirst_Reads()
+    var
+        H: TestPage "NB NRH Doc Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.First();
+        CallLog := Log.Take();
+        After := H.Lines.NoCtl.Value();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[R1]');
+    end;
+
+    // A filter that leaves R2 and R3 by another expression (corpus PR 2179 NoRowHostCalls.al:2759). Served.
+    [Test]
+    procedure NrxCard_SetFilterR2OrR3_Reads()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter("No.", 'R2|R3');
+        CallLog := NrxLog.Take();
+        After := H.Lines.NoCtl.Value();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R2;N:1=1;R:R3;N:1=0;] after=[R2]');
+    end;
+
+    // A filter on Name leaving R1 and R3: the filter's field and value are no deciding fact (corpus PR 2179
+    // NoRowHostCalls.al:2651 - :2813; PR 2151 NoRowHostNeighborsMore.al:1917). Served.
+    [Test]
+    procedure NrxCard_SetFilterNameOther_Reads()
+    var
+        H: TestPage "NB NRX Card Host No Row";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        NrxLog.Clear();
+        H.OpenView();
+        Open := NrxLog.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Lines.Filter.SetFilter(Name, 'alpha|charlie');
+        CallLog := NrxLog.Take();
+        After := H.Lines.NoCtl.Value();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[F:-=Yes;R:R1;N:1=1;R:R3;N:1=0;] after=[R1]');
     end;
 }

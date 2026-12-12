@@ -10,23 +10,6 @@ codeunit 79679 "NB OFR Refused Tests"
         Log: Codeunit "NB OFR Log";
         Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
 
-    // A filter that leaves R3 only (measured: 'R2..R3' and 'R2').
-    [Test]
-    procedure Cell_ThenSetFilterOther()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Filter.SetFilter("No.", 'R3');
-        H.Close();
-        Error('not refused');
-    end;
-
     // Ascending(true) (measured: Ascending(false)).
     [Test]
     procedure Cell_ThenAscendingTrue()
@@ -80,9 +63,10 @@ codeunit 79679 "NB OFR Refused Tests"
         Error('not refused');
     end;
 
-    // The host's filter on Name (measured: on No.): refused (review of PR 10724, HIGH 3).
+    // The host's filter, then reads of the host only, then Close (it passes on main). The filter is served (corpus PR 2179
+    // NoRowHostCalls.al:2554), but what Close reads after it is not measured: refused.
     [Test]
-    procedure Cell_ThenHostFilterName()
+    procedure Cell_ThenHostFilter_HostReads()
     var
         H: TestPage "NB OFR Host No Row";
     begin
@@ -92,62 +76,9 @@ codeunit 79679 "NB OFR Refused Tests"
         H.Close();
         Log.Clear();
         H.OpenView();
-        H.Filter.SetFilter(Name, 'H');
-        H.Lines.First();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
         H.Close();
-        Error('not refused');
-    end;
-
-    // The host's filter on No. with another text (measured: 'H'): refused (HIGH 3).
-    [Test]
-    procedure Cell_ThenHostFilterOtherText()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Filter.SetFilter("No.", 'X');
-        H.Lines.First();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // The host's filter on No. cleared (measured: 'H'): refused (HIGH 3).
-    [Test]
-    procedure Cell_ThenHostFilterCleared()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Filter.SetFilter("No.", '');
-        H.Lines.First();
-        H.Close();
-        Error('not refused');
-    end;
-
-    // Next on the part after the served open.
-    [Test]
-    procedure Cell_ThenNext()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Lines.Next();
-        H.Close();
-        Error('not refused');
     end;
 }

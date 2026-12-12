@@ -1,6 +1,7 @@
-// The first open of a host and its part in this codeunit, where another test codeunit can open the host or the part too:
-// BC's test session may hold that other codeunit before this one, so the open is not known to be the first of the
-// session (review of al-runner PR 10724, HIGH 4). Not measured: main.
+// The first open of a host and its part in this codeunit, where another test codeunit can open the host or the part too.
+// Which open of the host it is, in which test codeunit, is no deciding fact: the part reads at every open (corpus PR 2179,
+// NoRowHostAcrossCodeunits.al:191 and :239; NoRowHostCalls.al:1887 - :2374). Served. The first Which of the read (=> or
+// =><) is the business of al-runner pull request 10506: it is written as *.
 
 page 80645 "NB NRX Part Elsewhere"
 {
@@ -97,9 +98,9 @@ codeunit 80648 "NB NRX Elsewhere Tests"
     var
         NrxLog: Codeunit "NB NRX Log";
 
-    // The first open of host A in this codeunit; the codeunit 80649 opens host A too. Main.
+    // The first open of host A in this codeunit; the codeunit 80649 opens host A too. Served.
     [Test]
-    procedure FirstOpen_HostElsewhere()
+    procedure FirstOpen_HostElsewhere_Reads()
     var
         H: TestPage "NB NRX Card Host Elsewhere A";
         Row: Record "NB NRH Row";
@@ -112,8 +113,9 @@ codeunit 80648 "NB NRX Elsewhere Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[] cur=[]' then
-            Error('got open=[%1] cur=[%2]; want open=[] cur=[]', Open, Cur);
+        Open := Open.Replace('F:=><=', 'F:*=').Replace('F:=>=', 'F:*=');
+        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1]' then
+            Error('got open=[%1] cur=[%2]; want the read', Open, Cur);
     end;
 }
 
@@ -125,9 +127,10 @@ codeunit 80649 "NB NRX Elsewhere Other Tests"
     var
         NrxLog: Codeunit "NB NRX Log";
 
-    // The first open of host B, which only this codeunit opens; its part is in host A, which the codeunit 80648 opens. Main.
+    // The first open of host B, which only this codeunit opens; its part is in host A, which the codeunit 80648 opens.
+    // Served.
     [Test]
-    procedure FirstOpen_PartElsewhere()
+    procedure FirstOpen_PartElsewhere_Reads()
     var
         H: TestPage "NB NRX Card Host Elsewhere B";
         Row: Record "NB NRH Row";
@@ -140,13 +143,14 @@ codeunit 80649 "NB NRX Elsewhere Other Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[] cur=[]' then
-            Error('got open=[%1] cur=[%2]; want open=[] cur=[]', Open, Cur);
+        Open := Open.Replace('F:=><=', 'F:*=').Replace('F:=>=', 'F:*=');
+        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1]' then
+            Error('got open=[%1] cur=[%2]; want the read', Open, Cur);
     end;
 
-    // Host A, its part opened before in this codeunit (runner session): main on every build.
+    // Host A, its part opened before in this codeunit. Served.
     [Test]
-    procedure HostAOpenedHereToo()
+    procedure HostAOpenedHereToo_Reads()
     var
         H: TestPage "NB NRX Card Host Elsewhere A";
         Row: Record "NB NRH Row";
@@ -159,7 +163,8 @@ codeunit 80649 "NB NRX Elsewhere Other Tests"
         Open := NrxLog.Take();
         Cur := H.Lines.NoCtl.Value();
         H.Close();
-        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[] cur=[]' then
-            Error('got open=[%1] cur=[%2]; want open=[] cur=[]', Open, Cur);
+        Open := Open.Replace('F:=><=', 'F:*=').Replace('F:=>=', 'F:*=');
+        if StrSubstNo('open=[%1] cur=[%2]', Open, Cur) <> 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1]' then
+            Error('got open=[%1] cur=[%2]; want the read', Open, Cur);
     end;
 }
