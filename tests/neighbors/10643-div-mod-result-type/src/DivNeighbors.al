@@ -207,6 +207,45 @@ codeunit 72999 "NB10643 Div Neighbors"
     end;
 
     [Test]
+    procedure Div_DecVarParam_Variant()
+    var
+        a: Decimal;
+        V: Variant;
+    begin
+        a := 7; VarParamDiv(a, V);
+        Expect('Decimal,3', Kind(V));
+    end;
+
+    local procedure VarParamDiv(var a: Decimal; var V: Variant)
+    var
+        b: Integer;
+    begin
+        b := 2; V := a div b;
+    end;
+
+    [Test]
+    procedure Div_DecArrayElement_Variant()
+    var
+        a: array[2] of Decimal;
+        b: Integer;
+        V: Variant;
+    begin
+        a[2] := 7; b := 2; V := a[2] div b;
+        Expect('Decimal,3', Kind(V));
+    end;
+
+    [Test]
+    procedure Mod_IntVar_DecFieldRight_Variant()
+    var
+        a: Integer;
+        b: Record "NB10643 Amount" temporary;
+        V: Variant;
+    begin
+        a := 7; b.Amount := 2; V := a mod b.Amount;
+        Expect('Decimal,1', Kind(V));
+    end;
+
+    [Test]
     procedure Div_DecVar_IntVar_GlobalVariant()
     var
         a: Decimal;
