@@ -26,7 +26,8 @@ pub(in crate::pages) enum NoSourceListEditable {
 /// The page argument as the call site declares it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum PageArg {
-    /// An Integer: a constant (`Page::"X"`, a number) or a variable declared Integer.
+    /// An Integer: a constant (`Page::"X"`, a number), a variable declared Integer or the result of a procedure of the
+    /// routine's object declared to return Integer.
     Integer,
     /// A page name, a Variant, an expression or a variable the routine does not declare.
     Other,
@@ -54,11 +55,13 @@ pub(crate) struct StaticRunArgs {
 
 impl StaticRunArgs {
     /// The declared arguments of a call of builtin `id` with `args` as written; `declared` is the declared type of a
-    /// variable of the routine. `None` for every builtin but the static `Page.Run` and `Page.RunModal`.
+    /// variable of the routine and `returns(object, routine)` the declared return type of a procedure. `None` for every
+    /// builtin but the static `Page.Run` and `Page.RunModal`.
     pub(crate) fn of_site<'t>(
         id: BuiltinId,
         args: &[ir::Arg],
         declared: impl Fn(&ir::Place) -> Option<&'t RtType>,
+        returns: impl Fn(usize, usize) -> Option<&'t RtType>,
     ) -> Option<StaticRunArgs> {
         if !al_builtins::pagebuiltins::is_static_run(id.name()) {
             return None;
@@ -70,6 +73,13 @@ impl StaticRunArgs {
         let page = match args.first() {
             Some(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(_)))) => PageArg::Integer,
             Some(a) if matches!(variable(a), Some(RtType::Integer)) => PageArg::Integer,
+            Some(ir::Arg::Value(ir::Expr::Call {
+                object,
+                routine,
+                instance: None,
+                try_call: false,
+                ..
+            })) if matches!(returns(*object, *routine), Some(RtType::Integer)) => PageArg::Integer,
             _ => PageArg::Other,
         };
         let record = match args.get(1) {

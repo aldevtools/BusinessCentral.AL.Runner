@@ -6,7 +6,7 @@ table 50901 "PRQ Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) 
 page 50902 "PRQ Unset" { PageType = List; ApplicationArea = All; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
 page 50903 "PRQ False" { PageType = List; ApplicationArea = All; UsageCategory = None; Editable = false; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
 
-// Finding 1: the page by name against by id, the read-only List, no record.
+// Finding 1: the page by id on the read-only List, no record (the by-name forms are in page-rec-panic-sourceless-lookup-list-name).
 codeunit 50910 "PRQ 50910"
 {
     Subtype = Test;
@@ -20,20 +20,6 @@ codeunit 50911 "PRQ 50911"
     [ModalPageHandler] procedure H(var P: TestPage "PRQ False") begin P.Cancel().Invoke(); end;
     [Test] [HandlerFunctions('H')]
     procedure False_Id_Cancel() var Act: Action; begin Act := Page.RunModal(Page::"PRQ False"); Error('MEASURED action=%1', Act); end;
-}
-codeunit 50912 "PRQ 50912"
-{
-    Subtype = Test;
-    [ModalPageHandler] procedure H(var P: TestPage "PRQ False") begin P.OK().Invoke(); end;
-    [Test] [HandlerFunctions('H')]
-    procedure False_Name_OK() var Act: Action; begin Act := Page.RunModal('PRQ.PRQ False'); Error('MEASURED action=%1', Act); end;
-}
-codeunit 50913 "PRQ 50913"
-{
-    Subtype = Test;
-    [ModalPageHandler] procedure H(var P: TestPage "PRQ False") begin P.Cancel().Invoke(); end;
-    [Test] [HandlerFunctions('H')]
-    procedure False_Name_Cancel() var Act: Action; begin Act := Page.RunModal('PRQ.PRQ False'); Error('MEASURED action=%1', Act); end;
 }
 codeunit 50914 "PRQ 50914"
 {

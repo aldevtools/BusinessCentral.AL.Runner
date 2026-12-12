@@ -11,10 +11,14 @@ namespace SLN;
 table 50900 "SL Row" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
 page 50901 "SL Unset" { PageType = List; ApplicationArea = All; UsageCategory = None; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
 page 50902 "SL False" { PageType = List; ApplicationArea = All; UsageCategory = None; Editable = false; layout { area(Content) { field(TxtF; Txt) { ApplicationArea = All; } } } var Txt: Text; }
+codeunit 50904 Helper { procedure IdOfFalse(): Integer begin exit(Page::"SL False"); end; }
 codeunit 50903 T
 {
     Subtype = Test;
-    var Mode: Text;
+    var Mode: Text; GId: Integer; Helper: Codeunit Helper;
+    [ModalPageHandler] procedure PT(var P: Page "SL Unset"; var Response: Action) begin Response := Action::LookupOK; end;
+    procedure IdOfF(): Integer begin exit(Page::"SL False"); end;
+    procedure IdOfU(): Integer begin exit(Page::"SL Unset"); end;
     [ModalPageHandler] procedure HF(var P: TestPage "SL False") begin if Mode = 'OK' then P.OK().Invoke(); if Mode = 'Cancel' then P.Cancel().Invoke(); end;
     [ModalPageHandler] procedure HU(var P: TestPage "SL Unset") begin P.OK().Invoke(); end;
     [PageHandler] procedure PU(var P: TestPage "SL Unset") begin end;
@@ -45,6 +49,27 @@ codeunit 50903 T
     procedure H4_Unset_VariantRecord_RunModal() var Row: Record "SL Row"; V: Variant; Act: Action; begin V := Row; Act := Page.RunModal(Page::"SL Unset", V); if Act <> Action::LookupOK then Error('action %1', Act); end;
     [Test] [HandlerFunctions('PU')]
     procedure H4_Unset_VariantRecord_Run() var Row: Record "SL Row"; V: Variant; begin V := Row; Page.Run(Page::"SL Unset", V); end;
+
+    // Round 3 (corpus "LT R3 Tests"): the page id as a literal, a variable or a function result is the constant's cell.
+    [Test] [HandlerFunctions('HF')]
+    procedure V1_False_LocalId_OK() var Act: Action; Id: Integer; begin Mode := 'OK'; Id := Page::"SL False"; Act := Page.RunModal(Id); if Act <> Action::LookupOK then Error('action %1', Act); end;
+    [Test] [HandlerFunctions('HF')]
+    procedure V2_False_GlobalId_Cancel() var Act: Action; begin Mode := 'Cancel'; GId := Page::"SL False"; Act := Page.RunModal(GId); if Act <> Action::LookupCancel then Error('action %1', Act); end;
+    [Test] [HandlerFunctions('HF')]
+    procedure V3_False_FuncId_OK() var Act: Action; begin Mode := 'OK'; Act := Page.RunModal(IdOfF()); if Act <> Action::LookupOK then Error('action %1', Act); end;
+    [Test] [HandlerFunctions('HF')]
+    procedure V4_False_LiteralId_OK() var Act: Action; begin Mode := 'OK'; Act := Page.RunModal(50902); if Act <> Action::LookupOK then Error('action %1', Act); end;
+    [Test]
+    procedure V5_Unset_FuncIdRec_Mismatch() var Row: Record "SL Row"; Act: Action; begin asserterror Act := Page.RunModal(IdOfU(), Row); if GetLastErrorCode() <> 'TableIdMismatch' then Error('code %1', GetLastErrorCode()); end;
+    // The mismatch comes before any handler is chosen, a Page-typed handler included; the handler does not run, and BC fails the
+    // test with the unexecuted-handler text (probe "LT R3 Tests"; the error itself is caught by asserterror).
+    [Test] [HandlerFunctions('PT')]
+    procedure V6_Unset_TypedHandlerRec_Mismatch() var Row: Record "SL Row"; Act: Action; begin asserterror Act := Page.RunModal(Page::"SL Unset", Row); if GetLastErrorCode() <> 'TableIdMismatch' then Error('code %1', GetLastErrorCode()); end;
+    // Not measured: an expression, or a function of a codeunit value, as the page id.
+    [Test] [HandlerFunctions('HF')]
+    procedure V7_False_ExprId_OK() var Act: Action; Id: Integer; begin Mode := 'OK'; Id := Page::"SL False"; Act := Page.RunModal(Id + 0); end;
+    [Test] [HandlerFunctions('HF')]
+    procedure V8_False_OtherCodeunitFuncId_OK() var Act: Action; begin Mode := 'OK'; Act := Page.RunModal(Helper.IdOfFalse()); end;
 }
 "#;
 
@@ -102,4 +127,36 @@ fn a_variant_that_holds_a_record_keeps_mains_answer() {
     for name in ["H4_Unset_VariantRecord_RunModal", "H4_Unset_VariantRecord_Run"] {
         assert_eq!(outcome(&got, name), Outcome::Pass, "{name}");
     }
+}
+
+#[test]
+fn the_page_id_as_a_variable_a_literal_or_a_function_result_is_served_like_the_constant() {
+    let got = outcomes_in(SRC, "T");
+    for name in [
+        "V1_False_LocalId_OK",
+        "V2_False_GlobalId_Cancel",
+        "V3_False_FuncId_OK",
+        "V4_False_LiteralId_OK",
+        "V5_Unset_FuncIdRec_Mismatch",
+    ] {
+        assert_eq!(outcome(&got, name), Outcome::Pass, "{name}");
+    }
+}
+
+#[test]
+fn an_expression_or_a_codeunit_function_as_the_page_id_is_refused() {
+    let got = outcomes_in(SRC, "T");
+    for name in ["V7_False_ExprId_OK", "V8_False_OtherCodeunitFuncId_OK"] {
+        refused_hand_back(&got, name);
+    }
+}
+
+#[test]
+fn the_mismatch_comes_before_a_page_typed_handler_that_then_does_not_run() {
+    let got = outcomes_in(SRC, "T");
+    let o = outcome(&got, "V6_Unset_TypedHandlerRec_Mismatch");
+    assert!(
+        matches!(&o, Outcome::Fail(m) if m.starts_with("The following UI handlers were not executed: PT")),
+        "{o:?}"
+    );
 }

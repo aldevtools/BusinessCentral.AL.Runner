@@ -438,11 +438,16 @@ impl<'a> Compiler<'a> {
         id: al_builtins::builtin_id::BuiltinId,
         args: &[ir::Arg],
     ) -> Option<crate::pages::StaticRunArgs> {
-        crate::pages::StaticRunArgs::of_site(id, args, |p| match p {
-            ir::Place::Local(i) => self.locals_ty.get(*i),
-            ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
-            _ => None,
-        })
+        crate::pages::StaticRunArgs::of_site(
+            id,
+            args,
+            |p| match p {
+                ir::Place::Local(i) => self.locals_ty.get(*i),
+                ir::Place::Global(i) => self.globals.get(*i).map(|g| &g.ty),
+                _ => None,
+            },
+            |o, r| self.program.objects[o].routines[r].ret.as_ref(),
+        )
     }
 
     fn single_write(

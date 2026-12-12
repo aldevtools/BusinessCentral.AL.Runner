@@ -99,11 +99,29 @@ fn the_declared_arguments_of_a_call_site() {
         ir::Place::Local(i) => locals.get(*i),
         _ => None,
     };
+    // Routine 0 of object 0 returns an Integer, routine 1 a Text, routine 2 nothing.
+    let rets = [Some(RtType::Integer), Some(RtType::Text(None)), None];
+    let returns = |o: usize, r: usize| {
+        if o == 0 {
+            rets.get(r).and_then(Option::as_ref)
+        } else {
+            None
+        }
+    };
+    let call = |object, routine, instance: Option<Box<ir::Expr>>, try_call| {
+        ir::Arg::Value(ir::Expr::Call {
+            object,
+            routine,
+            instance,
+            args: vec![],
+            try_call,
+        })
+    };
     let load = |i| ir::Arg::Value(ir::Expr::Load(ir::Place::Local(i)));
     let id = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(50)));
     let name = ir::Arg::Value(ir::Expr::Const(ir::Const::Text("N.P".into())));
     let of = |args: &[ir::Arg]| {
-        StaticRunArgs::of_site(ids::PAGE_RUNMODAL_3, args, declared).map(|a| (a.page, a.record, a.field))
+        StaticRunArgs::of_site(ids::PAGE_RUNMODAL_3, args, declared, returns).map(|a| (a.page, a.record, a.field))
     };
     assert_eq!(
         of(std::slice::from_ref(&id)),
@@ -117,10 +135,22 @@ fn the_declared_arguments_of_a_call_site() {
         of(&[id.clone(), ir::Arg::Ref(ir::Place::Local(1))]),
         Some((PageArg::Integer, RecordArg::RecordVariable, false))
     );
+    // A procedure of the routine's object that returns an Integer is a page id; anything else is another expression.
+    let integer_id = Some((PageArg::Integer, RecordArg::Absent, false));
+    let other_id = Some((PageArg::Other, RecordArg::Absent, false));
+    assert_eq!(of(&[call(0, 0, None, false)]), integer_id);
+    assert_eq!(of(&[call(0, 1, None, false)]), other_id);
+    assert_eq!(of(&[call(0, 2, None, false)]), other_id);
+    assert_eq!(of(&[call(1, 0, None, false)]), other_id);
+    assert_eq!(of(&[call(0, 0, None, true)]), other_id);
+    assert_eq!(
+        of(&[call(0, 0, Some(Box::new(ir::Expr::Load(ir::Place::Local(0)))), false)]),
+        other_id
+    );
     assert_eq!(of(&[name, load(2)]), Some((PageArg::Other, RecordArg::Other, false)));
     assert_eq!(
         of(&[load(2), ir::Arg::Ref(ir::Place::Global(0)), id.clone()]),
         Some((PageArg::Other, RecordArg::Other, true))
     );
-    assert_eq!(StaticRunArgs::of_site(ids::PAGE_RUN_1, &[id], declared), None);
+    assert_eq!(StaticRunArgs::of_site(ids::PAGE_RUN_1, &[id], declared, returns), None);
 }
