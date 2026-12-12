@@ -1,7 +1,7 @@
 //! What a part control's Editable and Enabled say about the fields and actions of its part (al-vm `pages/part_field_gate.rs`,
 //! al-runner issue 10709, review rounds 1 to 4 of al-runner PR 10732): the pinned cells pass clean, the cells of corpus PRs
-//! 2143, 2161 and 2166 pass flagged, a cell where BC is measured to differ from the runner's own answer is refused, and
-//! every other cell answers as before.
+//! 2143, 2161 and 2166 pass flagged, the cells the host's state decides answer through al-vm `pages/part_host_state.rs`
+//! (al-runner issue 10745), and every other cell answers as before.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -265,6 +265,15 @@ codeunit 51707 T
         Seed();
         P.OpenEdit(); P.GoToKey('H2');
         exit(P.Ed.Info.Editable());
+    end;
+
+    procedure GroupedEnabledView(): Boolean
+    var
+        P: TestPage "PG Grouped";
+    begin
+        Seed();
+        P.OpenView(); P.GoToKey('H1');
+        exit(P.Ed.Info.Enabled());
     end;
 
     procedure GroupedEnabled(): Boolean
@@ -653,16 +662,20 @@ fn the_literal_editable_false_answers_no_before_any_other_fact() {
     answers("SourcelessEmptyLiteral", false, false);
 }
 
-// A group of the host that says Editable = false: BC answers No for the part's fields (PartEditableMatrix.al
-// `GrpEdOff_Action`). Behind a part control that says No too: No. Behind one that says Yes the runner's own answer leaves the
-// group out: refused. A group's Editable does not decide Enabled() (`GrpEdOff_Action` `.N..` with Flag false).
+// A group of the host that says Editable = false: BC answers No for the part's fields, behind a part control that says No
+// and behind one that says Yes (PartEditableMatrix.al `GrpEdOff_Action`; PartUnderGroupNeighbours.al `OffCtlTrue`, corpus PR
+// 2207): the host's state answers first (assumption part-field-under-host-state). A group's Editable does not decide
+// Enabled() (`GrpEdOff_Action` `.N..` with Flag false): the part control decides, flagged.
 #[test]
-fn a_host_group_that_says_false_answers_no_or_is_refused() {
-    let (r, hits) = run_hits("GroupedFalse");
-    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(hits.contains(&Assumption::PartFieldUnderPartControlProperty));
-    refused("GroupedTrue", "inside a group of the host that says Editable = false");
+fn a_host_group_that_says_false_answers_no() {
+    for proc in ["GroupedFalse", "GroupedTrue"] {
+        let (r, hits) = run_hits(proc);
+        assert!(matches!(r, Ok(Value::Boolean(false))), "{proc}: {r:?}");
+        assert!(hits.contains(&Assumption::PartFieldUnderHostState), "{proc}");
+    }
     answers("GroupedEnabled", true, true);
+    // Opened for view the same (PartUnderGroupState.al Card_View, corpus PR 2163).
+    answers("GroupedEnabledView", true, true);
 }
 
 // PartEditableFlips.al: on its hosts one flip and two flips at once are measured; the part control decides as without them.
@@ -703,27 +716,33 @@ fn unmeasured_flips_answer_as_before() {
 }
 
 // PartEditableFlips.al `CardLnkCP_Base_EmptyPart`: every field of a CardPart that shows no row reads Editable() No, also
-// behind a part control that says Yes. The runner's own answer is Yes there: refused. A field that is read-only itself reads
-// No either way: flagged.
+// behind a part control that says Yes: the host's state answers first (CardPartNoRowNeighbours.al, corpus PR 2206; assumption
+// part-field-under-host-state).
 #[test]
-fn an_empty_card_part_refuses_where_its_own_answer_differs() {
-    refused("EmptyCardPart", "on a CardPart that shows no row");
-    answers("EmptyCardPartFalse", false, true);
+fn an_empty_card_part_reads_no() {
+    for proc in ["EmptyCardPart", "EmptyCardPartFalse"] {
+        let (r, hits) = run_hits(proc);
+        assert!(matches!(r, Ok(Value::Boolean(false))), "{proc}: {r:?}");
+        assert!(hits.contains(&Assumption::PartFieldUnderHostState), "{proc}");
+    }
 }
 
 // Review round 1, HIGH 6: on a page without a source table opened for view, a true Editable leaves the field's own answer,
-// Yes on BC (PartEditableMatrix.al `CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`) and No here: refused. A field that says
+// Yes on BC (PartEditableMatrix.al `CardNoSrcLP_ViewOnOpen` `EdVar` `Y...`): the field reads as with the part opened for edit
+// (PartFieldOpenViewNeighbours.al Card_OpenView, corpus PR 2205; assumption part-field-under-host-state). A field that says
 // Editable = false itself reads No there (`..N` in the same cell), its own answer: flagged. Review round 2, HIGH 1: a field
-// read-only through its part page answers as before (No, assumption part-field-under-true-part-expression). On a host with a
-// source table every part field reads No in view mode (`CardLnkLP_ViewOnOpen` `EdVar` `N...`), its own answer here too:
-// flagged.
+// read-only through its part page reads No, its own answer in edit mode too (PartFieldOpenViewNeighbours.al `Locked NYNN`). On
+// a host with a source table every part field reads No in view mode (`CardLnkLP_ViewOnOpen` `EdVar` `N...`), its own answer
+// here too: flagged.
 #[test]
-fn open_view_refuses_only_the_reads_whose_own_answer_differs() {
-    refused("SourcelessViewTrue", "without a source table opened for view");
+fn open_view_on_a_page_without_a_source_table_reads_the_fields_as_for_edit() {
+    let (r, hits) = run_hits("SourcelessViewTrue");
+    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
+    assert!(hits.contains(&Assumption::PartFieldUnderHostState));
     answers("SourcelessViewOwnReadOnly", false, true);
     let (r, hits) = run_hits("SourcelessViewPartPageReadOnly");
     assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
+    assert!(hits.contains(&Assumption::PartFieldUnderHostState));
     answers("SourceViewTrue", false, true);
 }
 
@@ -769,25 +788,25 @@ fn a_part_past_its_rows_answers_as_before() {
     refused("PartPastItsRows", "Editable expression that is false (not pinned)");
 }
 
-// Review round 4, HIGH 1: a group that says a literal true is a flip also beside a literal false, on the same group or on a
-// group around it. The probes measure a group with one false literal (PartEditableMatrix.al `GrpEdOff_Action`,
-// `GrpEnOff_Action`) and a group with a true literal (PartEditableFlips.al `GrpEdOn`), never both on one chain: two flips, as
-// before. A false part control expression is refused; a true one is taken as no property (assumption
-// part-field-under-true-part-expression).
+// Review round 4, HIGH 1: a group that says a literal true beside a literal false, on the same group or on a group around it.
+// For a field, the false group decides the property it says, through a true group around or inside it, and the other
+// property's true changes nothing (PartUnderGroupNeighbours.al `OffInnerOn`, `OnOuterOff`, `EnOff`, corpus PR 2207): No,
+// whatever the part control's expression (assumption part-field-under-host-state). An action of the part keeps its path: two
+// flips, as before, a false part control expression refused.
 #[test]
-fn a_true_group_beside_a_false_one_answers_as_before() {
-    for proc in ["MixedGroupEnabled", "MixedGroupAction", "NestedMixedGroupEnabled"] {
-        refused(
-            proc,
-            "Enabled() of a field on a part whose control has an Editable expression that is false",
-        );
+fn a_false_group_beside_a_true_one_decides_the_fields() {
+    for proc in [
+        "MixedGroupEnabled",
+        "NestedMixedGroupEnabled",
+        "ReverseMixedGroupEditable",
+        "ReverseMixedGroupEditableTrue",
+    ] {
+        let (r, hits) = run_hits(proc);
+        assert!(matches!(r, Ok(Value::Boolean(false))), "{proc}: {r:?}");
+        assert!(hits.contains(&Assumption::PartFieldUnderHostState), "{proc}");
     }
     refused(
-        "ReverseMixedGroupEditable",
-        "Editable() of a field on a part whose control has an Editable expression that is false",
+        "MixedGroupAction",
+        "Enabled() of a field on a part whose control has an Editable expression that is false",
     );
-    let (r, hits) = run_hits("ReverseMixedGroupEditableTrue");
-    assert!(matches!(r, Ok(Value::Boolean(true))), "{r:?}");
-    assert!(hits.contains(&Assumption::PartFieldUnderTruePartExpression));
-    assert!(!hits.contains(&Assumption::PartFieldUnderPartControlProperty));
 }
