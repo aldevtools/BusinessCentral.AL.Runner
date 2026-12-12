@@ -28,7 +28,8 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 pub(crate) enum TriggerKind {
     AfterGetCurrRecord,
     /// OnAfterGetRecord: a part's `CurrPage.Update` asked in its host's is counted for the host's Next
-    /// (`part_refill_from_host.rs` `note_part_update_after_refill`).
+    /// (`part_refill_from_host.rs` `note_part_update_after_refill`), and one asked at the host's open read is pinned
+    /// (`part_refill_at_open.rs`).
     AfterGetRecord,
     Action,
     /// OnOpenPage: a report's `UseRequestPage()` read there is pinned (`reports/running.rs`, `use_request_page_getter`).
@@ -229,8 +230,10 @@ impl Session {
             Some(t) if t.page == Rc::as_ptr(st) => t.kind,
             _ => TriggerKind::Other,
         };
-        if matches!(kind, TriggerKind::Other | TriggerKind::OpenPage)
-            || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
+        if matches!(
+            kind,
+            TriggerKind::Other | TriggerKind::OpenPage | TriggerKind::AfterGetRecord
+        ) || (kind == TriggerKind::AfterGetCurrRecord && st.borrow().modal)
         {
             return unsupported(
                 "a CurrPage.Close() that OnQueryClosePage refused, from a trigger other than an action or OnAfterGetCurrRecord at OpenView (not pinned)",

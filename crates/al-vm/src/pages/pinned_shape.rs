@@ -24,6 +24,7 @@
 //! `list_factbox_new_line.rs`.
 
 use super::*;
+use crate::pages::state::PreviousOnTopRow;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -363,6 +364,7 @@ impl Session {
         let nested = root.borrow().host.is_some();
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
+        let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
@@ -371,6 +373,7 @@ impl Session {
             r.tree_call_kinds.push(call);
         }
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
+            r.calls_after_open.mark_unmeasured();
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
@@ -380,6 +383,8 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
+        r.calls_after_open
+            .started(Self::after_open_call(part.is_some(), call), stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -400,11 +405,14 @@ impl Session {
             return;
         }
         let (root, _) = Self::tree_root(st);
+        let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        if result.is_err() || matches!(result, Ok(Value::Boolean(false))) {
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        if result.is_err() || no {
             r.tree_calls_eventful = true;
         }
         if result.is_err()
@@ -412,11 +420,18 @@ impl Session {
         {
             last.failed = true;
         }
-        if matches!(result, Ok(Value::Boolean(false)))
-            && let Some(last) = r.tree_calls.last_mut()
-        {
+        if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
         }
+    }
+
+    /// Page `st` holds the rows its Previous on the top row held stepped up to (`held_above.rs` `previous_on_top_row_held`).
+    fn stepped_up(st: &St) -> bool {
+        let held = st.borrow().window_held_above;
+        matches!(
+            held.and_then(|h| h.previous_on_top_row),
+            Some(PreviousOnTopRow::SteppedUp { .. })
+        )
     }
 
     /// The test's call on the host of `part` itself that runs now (`PageState::tree_call_running`); `None` when no call on the

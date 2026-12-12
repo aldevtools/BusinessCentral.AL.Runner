@@ -25,7 +25,10 @@
 //! again. After a refill the test's calls run as they do after the open read (the cells read nothing at value reads and
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
 //! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
-//! stands on (`read_refilled_parts_on_close`).
+//! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cell
+//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the host's OnAfterGetRecord,
+//! before the move reads its parts, as the read's asks and its write to the part's rows decide (probe PRs 2126 and 2146;
+//! `refill_part_after_host_read`).
 //!
 //! A part whose one page extension adds OnAfterGetRecord (and field controls over its own variables) refills the same way, its
 //! extension's trigger running after each read of the part (corpus PR 2038, merged as effc1f4, testpage/PnF06FindListMoves.al
@@ -47,7 +50,8 @@
 //! Entry points: `note_part_update_in_host_validate` and `note_part_update_after_refill` (by `pageops.rs`
 //! `ask_update_refresh`), `part_updates_in_validate`
 //! and `refill_parts_after_host_validate` (by `controls.rs` `refresh_after_validate`), `refill_part_after_host_next` (by
-//! `parts.rs` `refresh_parts_asked_by_host`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`),
+//! `parts.rs` `refresh_parts_asked_by_host`), `refill_part_after_host_read` (by `pages.rs` `page_trigger`),
+//! `end_host_move_refills` (by `pageops.rs` `page_method`), `read_refilled_parts_on_close` (by `open/close.rs` `close_with`),
 //! `read_refilled_parts_after_handler_error` (by `modal_handler_error.rs` `close_modal_after_handler_error`),
 //! `refuse_action_after_extension_refill` (by `actions.rs` `action_invoke`).
 
@@ -76,9 +80,10 @@ pub enum HostRefill {
     None,
     /// The part reads its window for the refill now.
     Reading,
-    /// The part was refilled after the OnValidate of a host control: its host's close reads the row it stands on
-    /// (`read_refilled_parts_on_close`). The part's `CurrPage.Update` asks since, in the test's call on the host that runs.
-    Done(AsksInHostCall),
+    /// The part was refilled (`refill_part`): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
+    /// after the calls of the test the refill's cells measured. Then the part's `CurrPage.Update` asks since, in the test's
+    /// call on the host that runs.
+    Done(RefillFrom, AsksInHostCall),
 }
 
 /// The `CurrPage.Update` asks of a refilled part during one test call on its host (`note_part_update_after_refill`): the host's
@@ -142,6 +147,40 @@ enum ReadsAt {
     AfterHandlerError,
 }
 
+/// What asked the refill that left a part `HostRefill::Done`: the cells of each measured other calls after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefillFrom {
+    /// The OnValidate of a host control, or the host's Next after it (this module).
+    Validate,
+    /// The host's OnAfterGetRecord at its open (`part_refill_at_open.rs`), on a cell whose host's moves after it no cell
+    /// measured.
+    Open,
+    /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
+    OpenHostMoves,
+    /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
+    /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
+    /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
+    HostMoveRunning,
+}
+
+/// What a host's OnAfterGetRecord did to the rows of a part's temporary table (`part_rows_since`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PartRows {
+    /// Nothing was written to it.
+    Kept,
+    /// It holds no row now (the cells' procedure: `Rec.DeleteAll()`).
+    Emptied,
+    /// Any other write, or rows the store does not measure.
+    Written,
+}
+
+impl HostRefill {
+    /// The host's read of the move running now served the part (`RefillFrom::HostMoveRunning`).
+    pub(super) fn refilled_in_running_move(self) -> bool {
+        matches!(self, HostRefill::Done(RefillFrom::HostMoveRunning, _))
+    }
+}
+
 impl Session {
     /// Part `st` asked for `CurrPage.Update(save)`: inside a control's OnValidate of its top-level host, the host's running
     /// OnValidate notes it.
@@ -167,7 +206,7 @@ impl Session {
     /// (the cells' `SetLength('G', Length)` there; a page extension of the host runs its OnAfterGetRecord inside the same trigger,
     /// `refill_part_after_host_next` leaves such a host to main's path). An ask outside a call on the host is not counted.
     pub(super) fn note_part_update_after_refill(&self, st: &St, save: bool) {
-        if !matches!(st.borrow().host_refill, HostRefill::Done(_)) || Self::running_host_call(st).is_none() {
+        if !matches!(st.borrow().host_refill, HostRefill::Done(..)) || Self::running_host_call(st).is_none() {
             return;
         }
         let (host, _) = Self::tree_root(st);
@@ -178,7 +217,7 @@ impl Session {
             .last()
             .is_some_and(|t| t.kind == TriggerKind::AfterGetRecord && std::ptr::eq(t.page, Rc::as_ptr(&host)));
         let mut s = st.borrow_mut();
-        if let HostRefill::Done(asks) = &mut s.host_refill {
+        if let HostRefill::Done(_, asks) = &mut s.host_refill {
             if asks.call != call {
                 *asks = AsksInHostCall {
                     call,
@@ -239,7 +278,7 @@ impl Session {
                 RefillPart::ExtensionReads => asks == [false] && self.extension_reads_host_route(host),
             };
         if served {
-            self.refill_part(&part, shape, ReadsAt::SetValue)?;
+            self.refill_shaped_part(&part, shape, ReadsAt::SetValue)?;
         }
         Ok(())
     }
@@ -426,13 +465,14 @@ impl Session {
                     .last()
                     .is_some_and(|c| c.part.is_none() && c.call == TestCall::Page(PageMethod::Next))
         };
-        // Outside the measured host Next, main's path answers for both part shapes (`sync_part` or the open read).
+        // Outside the measured host Next, main's path answers for both part shapes (`sync_part` or the open read). After the
+        // second read at the open, the host's read itself refills the part (`refill_part_after_host_read`).
         let Some(shape) = self.refill_part_shape(host, part_idx, part).filter(|_| measured) else {
             return Ok(false);
         };
         let asked = match shape {
-            // Main's rule for the part of corpus PR 2007: any refresh waiting after a refill.
-            RefillPart::Plain => matches!(part.borrow().host_refill, HostRefill::Done(_)),
+            // Main's rule for the part of corpus PR 2007: any refresh waiting after a refill by a host control's OnValidate.
+            RefillPart::Plain => matches!(part.borrow().host_refill, HostRefill::Done(RefillFrom::Validate, _)),
             // The host's own OnAfterGetRecord in this Next asked one `Update(false)` of the part (`SetLength('G', Length)` in
             // the cells, host 89336 with no OnAfterGetRecord of its extension) and nothing else asked; a refresh left waiting
             // from before the Next, `Update(true)`, a second ask or an ask of another trigger are not measured.
@@ -446,41 +486,185 @@ impl Session {
                     .ext_triggers
                     .iter()
                     .any(|(name, _, _)| name == "onaftergetrecord");
-                part.borrow().host_refill == HostRefill::Done(one_false) && !host_extension_reads
+                part.borrow().host_refill == HostRefill::Done(RefillFrom::Validate, one_false) && !host_extension_reads
             }
         };
         if !asked {
             return Ok(false);
         }
-        self.refill_part(part, shape, ReadsAt::HostNext)?;
+        self.refill_shaped_part(part, shape, ReadsAt::HostNext)?;
         Ok(true)
+    }
+
+    /// The host's OnAfterGetRecord, run by a move of the test after the second read at the open, asked the part's `Update`
+    /// again: the part reads the row it stands on, asks OnFindRecord(`=>`) and reads its window as after the open, before
+    /// anything else of the move (probe PR 2118 pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported
+    /// major: `OpenEdit_HostNextTwice_ThenClose` `Next` `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;` and again to C,
+    /// `OpenEdit_HostFirst_ThenClose`, `OpenEdit_HostLast_ThenClose`, `OpenEdit_HostGoToRecordSameRow_ThenClose`,
+    /// `OpenEdit_HostNextThenGoToRecord_ThenClose` `GoToRecord(A)` the same once; a GoToRecord to the next row reads the host
+    /// twice and the part after each, `OpenEdit_HostGoToRecordSecondRow_ThenClose`
+    /// `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`, and so does GoToKey, `OpenEdit_HostGoToKey_ThenClose`; a
+    /// GoToRecord to a row the table does not hold answers No after three, `OpenEdit_HostGoToRecordMissingRow_ThenClose`
+    /// `No|A|30|` and the same three times; Previous, First and Last after a Next once each,
+    /// `OpenEdit_HostNextThenPrevious_ThenClose`; Next on the last row answers No and reads nothing,
+    /// `OpenEdit_HostNextOnLastRow_ThenClose` `No|A|30|`; probe PR 2050 `OpenEdit_TwoHostRows_HostNextRefillsThePart`).
+    /// Only on the cell the moves were measured on and after the calls they made (`part_refill_at_open.rs`
+    /// `after_open_calls_measured`); otherwise main's path runs, and a close that then finds the part as a refill left it
+    /// refuses (`read_refilled_parts_on_close`).
+    /// `before`: `host_read_part_marks` taken before the host's OnAfterGetRecord ran.
+    pub(super) fn refill_part_after_host_read(&mut self, host: &St, before: &[(usize, u64)]) -> Result<(), Signal> {
+        let parts = Self::parts_served_by_host_moves(host);
+        let asked = host.borrow_mut().open_read_asks.take_from_host_move_read();
+        let moving = host.borrow().calls_after_open.last_is_host_move();
+        if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
+            return Ok(());
+        }
+        for (idx, part) in &parts {
+            let asks: Vec<bool> = (asked.iter())
+                .filter(|(p, _)| p == idx)
+                .map(|(_, save)| *save)
+                .collect();
+            // The asks of the move's own read, on the part as the cells left it: one `Update(false)`
+            // (`OpenEdit_HostNextTwice_ThenClose`); one, two or three `Update(false)` or `Update(true)`, with the
+            // part's rows emptied or kept and the part on its open row or moved by its Next, refill once per host read
+            // on each move the cells made (probe PR 2126 pages/parts/PartOpenReadsTwiceShapes.al
+            // `OpenEdit_TwoHostRows_HostNextAsksUpdateTrue`, `..AsksTwoUpdates`, `..KeepsRows` `Next`
+            // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;`, `close` `R30;`; probe PR 2146
+            // pages/parts/PartOpenReadsTwiceAfterCalls.al, the same on each supported major,
+            // `OpenEdit_<move>_Asks<asks>_ThenClose` and their `_KeepsRows` and `OpenEdit_PartNextThen<move>_` cells:
+            // `OpenEdit_HostGoToRecordSecondRow_AsksThreeUpdateTrue_ThenClose` `GoToRecord(B)`
+            // `Yes|B|30|U(G);R30;F(=>)=Y:30;W30;U(G);R30;F(=>)=Y:30;W30;`,
+            // `OpenEdit_PartNextThenHostNext_AsksTwoUpdateTrue_KeepsRows_ThenClose` `Next`
+            // `Yes|B|31|U(G);R31;F(=>)=Y:31;W31;`, `close` `R31;`). How many asks is no shape. Asks that mix
+            // `Update(true)` and `Update(false)` were not measured (no cell's procedure makes them): main's path runs,
+            // and the move's reads of its parts read the part as on main. With the rows kept the asks read as above on
+            // every host move the cells made (probe PR 2158 `OpenEdit_<move>_Asks{UpdateTrue,TwoUpdates}_KeepsRows_ThenClose`,
+            // the same on each supported major). With no ask, a read that kept the part's rows reads nothing of the part on
+            // each supported major and on every move, and the move's reads of its parts leave it alone too (probe PR 2146
+            // `OpenEdit_HostGoToRecordSecondRow_AsksNoUpdate_KeepsRows_ThenClose` `GoToRecord(B)` `Yes|B|30|U(G);U(G);`,
+            // `close` `R30;`; probe PR 2158 `OpenEdit_<move>_AsksNoUpdate_KeepsRows_ThenClose`, `OpenEdit_HostGoToKey_..`
+            // `GoToKey(B)` `Yes|B|30|U(G);U(G);`, `OpenEdit_HostGoToRecordSameRow_..` `GoToRecord(A)` `Yes|A|30|U(G);`,
+            // `OpenEdit_HostPrevious_..` `No|A|30|`); one that emptied them refills it or reads nothing as the major
+            // decides (`al_version::host_move_refills_emptied_part`, probe PR 2126 `..AsksNoUpdate`, probe PR 2146
+            // `OpenEdit_<move>_AsksNoUpdate_ThenClose`). Any other write to the part's rows (no cell's procedure makes
+            // one) was not measured either.
+            let rows = self.part_rows_since(part, before.iter().find(|(i, _)| i == idx).map(|(_, mark)| *mark));
+            let refills = match (&asks[..], rows) {
+                (_, PartRows::Written) => None,
+                ([], PartRows::Kept) => Some(false),
+                ([], PartRows::Emptied) => Some(self.emptied_part_refills()),
+                ([save, ..], _) if asks.iter().all(|s| s == save) && part.borrow().refresh.asked() => Some(true),
+                _ => None,
+            };
+            // The cells' part has no page extension: one with an extension's OnAfterGetRecord is not measured here.
+            let plain = self.refill_part_shape(host, *idx, part) == Some(RefillPart::Plain);
+            match refills {
+                Some(true) if plain => {
+                    self.refill_part(part, RefillFrom::HostMoveRunning)?;
+                }
+                Some(false) if plain => {
+                    part.borrow_mut().host_refill =
+                        HostRefill::Done(RefillFrom::HostMoveRunning, AsksInHostCall::default());
+                }
+                _ => host.borrow_mut().calls_after_open.mark_unmeasured(),
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a host move refills its part when the host's read asked no `Update` of it and emptied its rows, on this target's
+    /// major (`al_version::host_move_refills_emptied_part`); a major no run measured takes the nearest measured one's answer,
+    /// as a flagged pass.
+    fn emptied_part_refills(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        let major = target.map_or(29, |t| t.bc.major);
+        al_builtins::assumptions::inherited_in(target, al_version::host_move_refills_emptied_part(major))
+    }
+
+    /// The parts of top-level page `host` that its moves' reads serve (`refill_part_after_host_read`): refilled by the second
+    /// read at the open, on the cell whose host moves were measured.
+    fn parts_served_by_host_moves(host: &St) -> Vec<(usize, St)> {
+        let h = host.borrow();
+        if h.host.is_some() {
+            return Vec::new();
+        }
+        (h.parts.iter())
+            .filter(|(_, p)| {
+                matches!(
+                    p.borrow().host_refill,
+                    HostRefill::Done(RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning, _)
+                )
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Before the OnAfterGetRecord of `host` runs: the change counter of the store of each part its moves serve, for
+    /// `part_rows_since`. Empty for any other page.
+    pub(super) fn host_read_part_marks(&mut self, host: &St) -> Vec<(usize, u64)> {
+        (Self::parts_served_by_host_moves(host).iter())
+            .map(|(idx, part)| (*idx, self.store_changes(&self.page_rec(part))))
+            .collect()
+    }
+
+    /// What the host's read did to the rows of `part`'s temporary table since `before` (its store's change counter then).
+    fn part_rows_since(&mut self, part: &St, before: Option<u64>) -> PartRows {
+        let rec = self.page_rec(part);
+        let Some(before) = before else {
+            return PartRows::Written;
+        };
+        if self.store_changes(&rec) == before {
+            return PartRows::Kept;
+        }
+        let table = rec.borrow().table;
+        match self.store_for(&rec) {
+            Ok(store) if !store.has_rows(table) => PartRows::Emptied,
+            _ => PartRows::Written,
+        }
+    }
+
+    /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.
+    pub(super) fn end_host_move_refills(host: &St) {
+        for (_, part) in &host.borrow().parts {
+            let mut p = part.borrow_mut();
+            if p.host_refill.refilled_in_running_move() {
+                p.host_refill = HostRefill::Done(RefillFrom::OpenHostMoves, AsksInHostCall::default());
+            }
+        }
     }
 
     /// Part `part` reads the row it stands on, asks OnFindRecord(`=>`) and reads its window from the row found as its open read
     /// does; when `=>` finds nothing it asks `=><` as its open read does and reads from there
     /// (`..._FindForwardFindsNothing_FindsAsTheOpenRead` `R30;F(=>)=N:30;F(=><)=Y:21;R21;N(1)=1:31;...`); when that finds
-    /// nothing too, the part shows no row.
+    /// nothing too, the part shows no row. `from`: what asked the refill.
+    pub(super) fn refill_part(&mut self, part: &St, from: RefillFrom) -> Result<(), Signal> {
+        part.borrow_mut().refresh.cancel();
+        self.page_trigger(part, "onaftergetrecord", vec![])?;
+        self.refill_part_from_find(part, from)
+    }
+
+    /// `refill_part` asked by a host control's OnValidate or by the host's Next after it (`RefillFrom::Validate`), on a part of
+    /// shape `shape`, at `at`.
     /// A part with an extension's OnAfterGetRecord (`shape`) reads the same way, the extension's trigger after each read, also
     /// when `=>` finds nothing and `=><` finds a row (probe PR 2064 `WD_DayReadHost_RunModal_Refill_FindForwardFindsNothing_Ok`
     /// and `WD_DayReadHost_OpenEdit_Refill_FindForwardFindsNothing_Close`, probe PR 2117 `..._Trap_..._Close`) and when both
     /// find nothing (probe PR 2117 `..._NoFindFinds_*`).
-    fn refill_part(&mut self, part: &St, shape: RefillPart, at: ReadsAt) -> Result<(), Signal> {
-        assume(ENTRY);
+    fn refill_shaped_part(&mut self, part: &St, shape: RefillPart, at: ReadsAt) -> Result<(), Signal> {
         match shape {
-            RefillPart::Plain => self.refill_part_reads(part),
+            RefillPart::Plain => self.refill_part(part, RefillFrom::Validate),
             RefillPart::ExtensionReads => {
                 assume(EXTENSION_READS);
-                self.extension_reads_watched(part, at, |s| s.refill_part_reads(part))
+                self.extension_reads_watched(part, at, |s| s.refill_part(part, RefillFrom::Validate))
             }
         }
     }
 
-    /// The reads of `refill_part`.
-    fn refill_part_reads(&mut self, part: &St) -> Result<(), Signal> {
+    /// `refill_part` after its read of the row the part stands on: OnFindRecord(`=>`), and `=><` when that finds nothing,
+    /// then the window from the row found.
+    pub(super) fn refill_part_from_find(&mut self, part: &St, from: RefillFrom) -> Result<(), Signal> {
+        assume(ENTRY);
         part.borrow_mut().refresh.cancel();
-        self.page_trigger(part, "onaftergetrecord", vec![])?;
-        let found = self.nav_find(part, "=>")? || self.nav_find(part, "=><")?;
-        if !found {
+        if !self.nav_find(part, "=>")? && !self.nav_find(part, "=><")? {
             // Neither finds a row: the part shows none, and its host's close reads nothing
             // (`RunModal_FindFindsNothing_PartShowsNoRow` `||U(V/10):10;R30;F(=>)=N:30;F(=><)=N:30;`, `after` empty), with the
             // extension's OnAfterGetRecord after the read of the row it stood on (probe PR 2117
@@ -493,8 +677,9 @@ impl Session {
             p.window.clear();
             p.window_from_start = false;
             p.stale = false;
-            // Also after a refill before it (the host's Next, probe PR 2117
-            // `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_NoFindFinds_Close` `close` `XC;`).
+            // Also after a refill before it: the host's Next (probe PR 2117
+            // `WD_DayReadHost_OpenEdit_Refill_ThenHostNext_NoFindFinds_Close` `close` `XC;`), or the second read at the open
+            // (`part_refill_at_open.rs`); the close reads nothing.
             p.host_refill = HostRefill::None;
             return Ok(());
         }
@@ -511,7 +696,7 @@ impl Session {
         p.window_from_start = true;
         // An error of the part's triggers ends the refill: no read after it counts as the refill's.
         p.host_refill = if r.is_ok() {
-            HostRefill::Done(AsksInHostCall::default())
+            HostRefill::Done(from, AsksInHostCall::default())
         } else {
             HostRefill::None
         };
@@ -594,7 +779,7 @@ impl Session {
     pub(super) fn refuse_action_after_extension_refill(&self, host: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let refilled = host.borrow().parts.iter().any(|(_, part)| {
-            matches!(part.borrow().host_refill, HostRefill::Done(_)) && !page_of(&engine, part).extensions.is_empty()
+            matches!(part.borrow().host_refill, HostRefill::Done(..)) && !page_of(&engine, part).extensions.is_empty()
         });
         if refilled {
             return unsupported(
@@ -610,7 +795,9 @@ impl Session {
     /// `RunModal_LengthTenThenNext` `R41;`, `RunModal_LengthTenThenFirst` empty, `RunModal_NextTwiceAfterSet_MovesInTheRowsRead`
     /// `R51;`; corpus PR 1823 testpage/PnF06FindListMoves.al WD_DayHost_RunModal_PartOpen_CloseReadsTheRowItStandsOn `R30;`
     /// after the open read). Before the host's OnQueryClosePage and OnClosePage
-    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`).
+    /// (`RunModal_CloseHost_LengthTen_PartReadsBeforeTheCloseTriggers` `R31;Q;K;`). The parts the second read at the open refilled
+    /// (`part_refill_at_open.rs`) read here too. A top-level list that read nothing since its open stepped back reads the row it
+    /// stands on at its own close in `held_above_quiet_close.rs` (runner PR 10507): another page, another rule.
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
         self.read_refilled_parts(host, ReadsAt::CloseRead)
     }
@@ -633,8 +820,20 @@ impl Session {
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (_, part) in parts {
-            if !matches!(std::mem::take(&mut part.borrow_mut().host_refill), HostRefill::Done(_)) {
+            let HostRefill::Done(from, _) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
+            };
+            let extension_reads = !page_of(&self.engine(), &part).extensions.is_empty();
+            // After a modal handler's error a part without an extension keeps main's path: it reads nothing.
+            if at == ReadsAt::AfterHandlerError && !extension_reads {
+                continue;
+            }
+            // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5, and
+            // round 3: probe PR 2118).
+            if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
+                return unsupported(
+                    "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",
+                );
             }
             let stands_on = self.row_key(&self.page_rec(&part))?;
             if part
@@ -646,9 +845,9 @@ impl Session {
                 continue;
             }
             let read = |s: &mut Self| s.page_trigger(&part, "onaftergetrecord", vec![]).map(drop);
-            if !page_of(&self.engine(), &part).extensions.is_empty() {
+            if extension_reads {
                 self.extension_reads_watched(&part, at, read)?;
-            } else if at != ReadsAt::AfterHandlerError {
+            } else {
                 read(self)?;
             }
         }
