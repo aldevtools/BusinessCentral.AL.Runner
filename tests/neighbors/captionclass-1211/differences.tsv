@@ -1,0 +1,5 @@
+# key	entry
+NB Enum Tests::ThreeMembers_OpenEdit_ExistingRow_TextOfTheBlankMember	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_ExistingRow
+NB Enum Tests::ThreeMembers_OpenNewWithKey_AfterDescr_TheBlankMember	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRowAfterDescr
+NB Enum Tests::ThreeMembers_OpenNewWithKey_NewRow_TextOfTheBlankMember	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRow
+NB Enum Tests::TwoMembers_OpenNewWithKey_NewRow_TextOfTheBlankMember	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Two_NewHeader_NewRow

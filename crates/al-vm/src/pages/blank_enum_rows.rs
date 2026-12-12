@@ -14,12 +14,11 @@
 //! no control, field, table or extension trigger and no subscriber can run, so skipping the write skips no validation. Every
 //! other shape keeps the refusals of `controls.rs`.
 //!
-//! A text of one space, the Integer 0 or the member itself typed into an Enum control on the rows of
-//! a List or of a ListPart on a Card, where the enum has two members and the first has the caption '
-//! ' (al-runner issue 7380, corpus:"ENB Enum Blank List Tests"): it selects that member; on a new-row line
-//! that holds nothing typed the line stays unchanged. Only the pinned pages, control, enum and a
-//! table that runs no code for the field. Entry points: `blank_enum_list_rows_pinned` and
-//! `blank_enum_new_line_unchanged` (by `control_set_value_now` in `controls.rs`).
+//! The second file, corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al, BC 27, 28 and 29), widens it to an enum
+//! with three members and to a Card the test opened with OpenNew after it typed the header's key, for the text and the member
+//! (not the Integer 0): the cells of `new_cell_pinned`. Only the pinned pages, control, enum and a table that runs no code
+//! for the field. Entry points: `blank_enum_list_rows_pinned` and `blank_enum_new_line_unchanged` (by `control_set_value_now`
+//! in `controls.rs`).
 
 use super::pinned_shape::PinnedPart;
 use super::*;
@@ -41,12 +40,64 @@ const PART_PAGES: PinnedPart = PinnedPart {
     user_filter: false,
 };
 
+/// How the test opened the Card of a ListPart (`Session::host_open`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HostOpen {
+    Edit,
+    NewHeader,
+}
+
+/// Where the cursor of the part stands (the probe's positions).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LinePosition {
+    /// An existing row (the probe's E).
+    Existing,
+    /// The new-row line that holds nothing typed, after Last and Next (N).
+    NewClean,
+    /// The new-row line after another control of the line was set (D).
+    NewTyped,
+    /// No position the probe measured.
+    Other,
+}
+
+fn line_position(st: &St) -> LinePosition {
+    let s = st.borrow();
+    match (s.cursor, s.dirty) {
+        (Cursor::Row, false) => LinePosition::Existing,
+        (Cursor::NewLine, false) => LinePosition::NewClean,
+        (Cursor::NewLine, true) => LinePosition::NewTyped,
+        _ => LinePosition::Other,
+    }
+}
+
+/// The cells of corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al, BC 27, 28 and 29) the text and the member
+/// are typed in, by members of the enum, how the Card was opened and where the cursor stands:
+/// - three members: OpenEdit at the new-row line and at an existing row (`EnumBlankOpenNew_Three_OpenEdit_NewRow`,
+///   `EnumBlankOpenNew_Three_OpenEdit_ExistingRow`); OpenNew with the header's key typed at the new-row line, clean or after
+///   Descr was typed (`EnumBlankOpenNew_Three_NewHeader_NewRow`, `..._NewHeader_NewRowAfterDescr`);
+/// - two members: OpenNew with the key typed, clean and after Descr (`EnumBlankOpenNew_Two_NewHeader_NewRow`,
+///   `..._NewHeader_NewRowAfterDescr`).
+///
+/// The two-member OpenEdit cells are the first file's (`blank_enum_list_rows_pinned`). OpenNew with no header field typed
+/// (`..._NewBare_*`) is not served: it stores the host with its blank key, which `new_host_on_part_access` does not do for
+/// Last and Next of a part.
+fn new_cell_pinned(members: usize, open: HostOpen, line: LinePosition) -> bool {
+    use HostOpen::{Edit, NewHeader};
+    use LinePosition::{Existing, NewClean, NewTyped};
+    matches!(
+        (members, open, line),
+        (3, Edit, NewClean | Existing) | (3, NewHeader, NewClean | NewTyped) | (2, NewHeader, NewClean | NewTyped)
+    )
+}
+
 impl Session {
     /// Whether `arg` typed into control `idx` of `st`, over a field of Rec of Enum `enum_id`, is in the pinned cell, every fact
     /// required:
     /// - the input: a Text of one space (:299-:302 `TextInput := ' '`, :305 `Format` of the member, which is ' ' by :401), the
-    ///   Integer 0 (:316-:319) or the member itself (:322), none handed in through a Variant (`from_variant`);
-    /// - the enum: two members, ordinals 0 and 1; the caption of 0 is ' ' (one space), 1 has a caption that is not blank; no
+    ///   Integer 0 (:316-:319; the first file's cells only) or the member itself (:322), none handed in through a Variant
+    ///   (`from_variant`);
+    /// - the enum: two members (ordinals 0 and 1) or, in the cells of `new_cell_pinned`, three (0, 1 and 2); the caption of 0 is
+    ///   ' ' (one space), the others have a caption that is not blank; no
     ///   CaptionML; no enumextension extends it (:20-:26); the session language is 1033, the corpus run's default, so no
     ///   translation applies (the IR does not keep `Locked`, which only stops a translation);
     /// - the control: a field of Rec inside the repeater, declared by the page, whose only property is `ApplicationArea = All`
@@ -66,18 +117,17 @@ impl Session {
         arg: &Value,
         from_variant: bool,
     ) -> Result<bool, Signal> {
-        let input_ok = !from_variant
+        let text_or_member = !from_variant
             && match arg {
                 Value::Text(t) => t.as_str() == " ",
-                Value::Integer(n) => *n == 0,
                 Value::Enum(id, v) => *id == enum_id && *v == 0,
                 _ => false,
             };
-        if !input_ok
-            || !self.blank_enum_pinned(enum_id)
-            || !self.has_source(st)
-            || !self.blank_enum_control_pinned(st, idx)
-        {
+        let integer_zero = !from_variant && matches!(arg, Value::Integer(0));
+        let Some(members) = self.blank_enum_members(enum_id) else {
+            return Ok(false);
+        };
+        if !(text_or_member || integer_zero) || !self.has_source(st) || !self.blank_enum_control_pinned(st, idx) {
             return Ok(false);
         }
         let ir::Binding::Field(field) = page_of(&self.engine(), st).controls[idx].binding else {
@@ -89,7 +139,8 @@ impl Session {
             .clone();
         match page_type {
             Some(ir::PageType::List) => {
-                let list_ok = st.borrow().test_open_edit()
+                let list_ok = members == 2
+                    && st.borrow().test_open_edit()
                     && self.rec_view_is(st, 0)
                     && self.page_declares_within(st, &[], &[])
                     && self.controls_are_rec_fields(st, false);
@@ -97,34 +148,72 @@ impl Session {
             }
             Some(ir::PageType::Other(t)) if t == "listpart" => {
                 let (host, _) = Self::tree_root(st);
-                let host_ok = host.borrow().test_open_edit() && self.has_source(&host);
-                if !host_ok
+                if !self.has_source(&host)
                     || !self.part_pages_are(st, &PART_PAGES)?
                     || !self.page_property_true(st, "AutoSplitKey")
                     || !self.page_property_true(st, "DelayedInsert")
                 {
                     return Ok(false);
                 }
+                let Some(open) = self.host_open(&host)? else {
+                    return Ok(false);
+                };
+                // A ListPart on a Card opened with OpenEdit, a two-member enum, every position and every input (the first
+                // file); every other cell is the second file's, with the inputs it types (the text and the member).
+                let cell_ok = if members == 2 && open == HostOpen::Edit {
+                    true
+                } else {
+                    text_or_member && new_cell_pinned(members, open, line_position(st))
+                };
                 let host_table = self.table(&self.page_rec(&host))?.object as usize;
-                Ok(self.table_code_is(host_table, &[]) && self.table_runs_no_code_for(table, field))
+                Ok(cell_ok && self.table_code_is(host_table, &[]) && self.table_runs_no_code_for(table, field))
             }
             _ => Ok(false),
         }
     }
 
-    /// The enum facts of `blank_enum_list_rows_pinned`.
-    fn blank_enum_pinned(&self, enum_id: u32) -> bool {
+    /// How the test opened the Card that hosts the part, `None` when it opened it any other way: OpenEdit; OpenNew with the
+    /// header's key typed (the probe's `NewHeader`: No. set to H1).
+    fn host_open(&self, host: &St) -> Result<Option<HostOpen>, Signal> {
+        if host.borrow().test_open_edit() {
+            return Ok(Some(HostOpen::Edit));
+        }
+        let new_by_test = {
+            let h = host.borrow();
+            h.opened_new_by_test() && h.host.is_none() && !h.modal
+        };
+        if !new_by_test {
+            return Ok(None);
+        }
+        let rec = self.page_rec(host);
+        let t = self.table(&rec)?;
+        let mut blank = true;
+        for &i in &t.keys[0] {
+            blank &= crate::recmeta::is_blank(&rec.borrow().fields[i])?;
+        }
+        Ok((!blank).then_some(HostOpen::NewHeader))
+    }
+
+    /// The enum facts of `blank_enum_list_rows_pinned`: the number of members (2: ordinals 0 and 1; 3: ordinals 0, 1 and 2),
+    /// `None` for any other enum.
+    fn blank_enum_members(&self, enum_id: u32) -> Option<usize> {
         let engine = self.engine();
         let e = &engine.program.objects[enum_id as usize];
         let caption = |v: i32| e.enum_captions.iter().find(|(w, _)| *w == v).map(|(_, c)| c.as_str());
         let extended = engine.program.objects.enum_extended(enum_id as usize);
-        matches!(e.enum_values.as_slice(), [(0, _), (1, _)])
-            && caption(0) == Some(" ")
-            && caption(1).is_some_and(|c| !c.trim().is_empty())
-            && e.enum_captions.len() == 2
+        let members = match e.enum_values.as_slice() {
+            [(0, _), (1, _)] => 2,
+            [(0, _), (1, _), (2, _)] => 3,
+            _ => return None,
+        };
+        let others_shown = (1..members as i32).all(|v| caption(v).is_some_and(|c| !c.trim().is_empty()));
+        (caption(0) == Some(" ")
+            && others_shown
+            && e.enum_captions.len() == members
             && e.enum_captions_ml.is_empty()
             && !extended
-            && al_builtins::format::FormatCtx::language(self) == 1033
+            && al_builtins::format::FormatCtx::language(self) == 1033)
+            .then_some(members)
     }
 
     /// The control facts of `blank_enum_list_rows_pinned`.
