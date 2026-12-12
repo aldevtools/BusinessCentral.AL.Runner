@@ -123,7 +123,40 @@ fn a_de_de_session_reads_the_measured_date_time_and_datetime_forms() {
             "{text}"
         );
     }
-    for text in ["T", "W", "C12/31/24", "05/03/2024", "31.12.24", ""] {
+    // The dotted two-digit-year forms (measured 2026-12-12): the year pivots at 50, and the one-digit day, month and
+    // year cells read the same date. The dash (`01-10-22`) and slash (`01/10/22`) two-digit-year forms were measured
+    // accepted too but are not served, and a three-digit year (`01.10.022`) is not served.
+    for (text, y, m, d) in [
+        ("01.10.22", 2022, 10, 1),
+        ("1.10.22", 2022, 10, 1),
+        ("1.1.22", 2022, 1, 1),
+        ("01.1.22", 2022, 1, 1),
+        ("01.10.2", 2002, 10, 1),
+        ("1.10.2", 2002, 10, 1),
+        ("1.1.2", 2002, 1, 1),
+        ("01.1.2", 2002, 1, 1),
+        ("01.10.49", 2049, 10, 1),
+        ("01.10.50", 1950, 10, 1),
+        ("01.10.99", 1999, 10, 1),
+        ("01.10.00", 2000, 10, 1),
+    ] {
+        let want = crate::format::day_from_civil(y, m, d);
+        assert!(
+            matches!(de_read(&mut ctx, Value::Date(0, false), text), Ok((Value::Boolean(true), Value::Date(got, false))) if got == want),
+            "{text}"
+        );
+    }
+    // A dotted two-digit-year text with an invalid value carries the same measured German Date error as the four-digit
+    // form.
+    assert!(matches!(
+        de_read(&mut ctx, Value::Date(0, false), "31.02.22"),
+        Ok((Value::Boolean(false), _))
+    ));
+    assert_eq!(
+        crate::native::Ctx::last_error(&ctx).message,
+        "Das Format Date \u{201e}31.02.22\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
+    );
+    for text in ["T", "W", "C12/31/24", "05/03/2024", "01.10.022", "01-10-22", "01/10/22", ""] {
         assert!(
             matches!(
                 de_read(&mut ctx, Value::Date(0, false), text),

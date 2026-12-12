@@ -92,6 +92,21 @@ codeunit 50510 "NSCD Neighbors"
         if StrPos(GetLastErrorText(), '00.00.0000') = 0 then
             Error('the error text does not name the value: %1', GetLastErrorText());
     end;
+
+    [Test]
+    procedure Evaluate_Date_TwoDigitYear_De()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '01.10.22') then
+            Error('Evaluate returned false');
+        Check(Format(D), '01.10.22');
+        if not Evaluate(D, '01.10.50') then
+            Error('Evaluate returned false');
+        Check(Format(D), '01.10.50');
+        if Evaluate(D, '31.02.22') then
+            Error('Evaluate returned true for an invalid date');
+    end;
 }
 
 // A placeholder of an Integer is no measured kind: refused in a de-DE session.

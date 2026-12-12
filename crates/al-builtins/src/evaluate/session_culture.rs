@@ -165,11 +165,12 @@ pub(crate) fn de_decimal_value(text: &str) -> Option<Result<Decimal, ()>> {
 }
 
 /// The measured de-DE Date texts: `31.12.2024`, `31-12-2024`, `2024-12-31`, `12/31/2024` and `31/12/2024` for
-/// 2024-12-31. A slash date whose day and month are both at most 12 is ambiguous and refuses; so does every other
-/// form (the measured `T`, `W` and `C12/31/24` errors have no corpus-pinned German text).
+/// 2024-12-31, the dotted two-digit-year forms of `dotted_two_digit_year`. A slash date whose day and month are both at
+/// most 12 is ambiguous and refuses; so does every other form (the measured `T`, `W` and `C12/31/24` errors have no
+/// corpus-pinned German text).
 fn de_date(culture: &str, text: &str) -> Result<Parsed, Signal> {
     crate::assumptions::assume(crate::assumptions::Assumption::SessionCultureDeEvaluateTemporal);
-    let Some((y, m, d)) = date_parts(text) else {
+    let Some((y, m, d)) = date_parts(text).or_else(|| dotted_two_digit_year(text)) else {
         // A date-shaped and time-shaped text whose date part does not resolve raises the same German Date text with
         // the full input (measured 2026-12-09); a valid date with a time part stays refused (not measured).
         if let Some((date, time)) = text.split_once(' ')
@@ -247,6 +248,22 @@ fn date_parts(text: &str) -> Option<(i32, u32, u32)> {
 /// The measured date texts carry the year with four digits.
 fn year4(s: &str) -> bool {
     s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A measured dotted date with a one- or two-digit year (`01.10.22`, `1.10.22`, `1.1.22`, `01.10.2`): day, month and
+/// year with the year pivoting at 50 (`00` is 2000, `49` is 2049, `50` is 1950, `99` is 1999). A dotted date with an
+/// invalid value (`31.02.22`) is read by the caller as the measured error. Only the dotted form is served; the measured
+/// two-digit-year dash and slash forms (`01-10-22`, `01/10/22`) refuse, and so does a three-digit year (`01.10.022`).
+fn dotted_two_digit_year(text: &str) -> Option<(i32, u32, u32)> {
+    let [d, m, y]: [&str; 3] = text.split('.').collect::<Vec<_>>().try_into().ok()?;
+    let num = |s: &str| {
+        (!s.is_empty() && s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
+    let (d, m, y) = (num(d)?, num(m)?, num(y)?);
+    let year = (if y < 50 { 2000 + y } else { 1900 + y }) as i32;
+    Some((year, m, d))
 }
 
 /// A valid calendar date: the year with the four digits the measurement used, month 1 to 12, day within the month.
