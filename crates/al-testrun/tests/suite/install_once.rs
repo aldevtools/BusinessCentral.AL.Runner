@@ -271,7 +271,10 @@ fn shares_install_run(install: &str) {
     let rt = run_with(&src, "", &RunOptions::default());
     let got = failures(&rt);
     // The tests run after the refused routine and say so (ADR-083 decision 2) below their own failure text.
-    let own: Vec<(u32, &str)> = got.iter().map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default())).collect();
+    let own: Vec<(u32, &str)> = got
+        .iter()
+        .map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default()))
+        .collect();
     assert_eq!(own, vec![(60510, "x"), (60511, "x")], "{got:?}");
     assert_eq!(rt.phases.install_runs, 1, "{got:?}");
     assert_eq!(install_line(&rt), None, "the install code ran once");
@@ -299,7 +302,10 @@ fn a_refused_install_routine_after_a_caught_error_carries_the_caught_error() {
     );
     let rt = run_with(&src, "", &RunOptions::default());
     let got = failures(&rt);
-    let own: Vec<(u32, &str)> = got.iter().map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default())).collect();
+    let own: Vec<(u32, &str)> = got
+        .iter()
+        .map(|(c, m)| (*c, m.split('\n').next().unwrap_or_default()))
+        .collect();
     assert_eq!(
         own,
         vec![(60510, "last=[install-try-error]"), (60511, "last=[install-try-error]")],
