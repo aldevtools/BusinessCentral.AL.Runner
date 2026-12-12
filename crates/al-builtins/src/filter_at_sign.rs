@@ -131,8 +131,12 @@ pub fn calc_formula_at_sign_other_source(
         (OtherSourceAtSign::Error { .. }, 1033, _, _) => {}
         (OtherSourceAtSign::Error { .. }, 1031 | 1030, OtherSourceAtSignMethod::Count, "@") => {}
         _ => {
+            let what = match answer {
+                OtherSourceAtSign::Rows(_) => "the Date row answer",
+                OtherSourceAtSign::Error { .. } => "the error",
+            };
             return unsupported(format!(
-                "the error of a CalcFormula filter '{text}' in a session of language {language} (not measured)"
+                "{what} of a CalcFormula filter '{text}' in a session of language {language} (not measured)"
             ));
         }
     }

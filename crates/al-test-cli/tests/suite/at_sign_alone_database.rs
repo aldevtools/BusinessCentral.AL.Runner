@@ -194,9 +194,19 @@ fn at_sign_alone_types_cells() {
 #[test]
 fn at_sign_alone_other_source_neighbors() {
     let o = outcomes(SOURCES, "AN Source Neighbor Tests");
-    assert_eq!(o.len(), 6);
+    assert_eq!(o.len(), 7);
     for (name, r, marks) in &o {
         match name.as_str() {
+            "AtSignAlone_CountOverDateSource_Language1036" => {
+                assert!(
+                    matches!(r, Outcome::NotRun(w) if w.contains("the Date row answer of a CalcFormula filter '@' in a session of language 1036")),
+                    "{name}: {r:?}"
+                );
+                assert!(
+                    !marks.contains(&Assumption::AtSignAloneDatabaseBlank),
+                    "{name}: {marks:?}"
+                );
+            }
             "AtSignAlone_SumOverIntegerSource_Language1036" => {
                 assert!(
                     matches!(r, Outcome::NotRun(w) if w.contains("in a session of language 1036 (not measured)")),
