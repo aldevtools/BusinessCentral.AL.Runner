@@ -1,0 +1,7 @@
+# key	entry
+TS Tests A::Raise_FourEventsInOrder_FirstTest	PINNED tests/al-language-install-session/IsInstallSessionTests.al:167
+TS Tests A::Raise_FourEventsOnce_SecondTest	PINNED tests/al-language-install-session/IsInstallSessionTests.al:167
+TS Tests B::Raise_FourEventsInOrder_SecondCodeunit	PINNED tests/al-language-install-session/IsInstallSessionTests.al:167
+TS Tests Disabled::Raise_FourEventsInOrder_Disabled	PINNED tests/al-language-install-session/IsInstallSessionTests.al:167	27
+TS Tests Disabled::Raise_FourEventsInOrder_Disabled	ASSUMED hub-disabled-login-once (the flag main carries too; the four events: IsInstallSessionTests.al:167)	28
+TS Tests Disabled::Raise_FourEventsInOrder_Disabled	ASSUMED hub-disabled-login-once (the flag main carries too; the four events: IsInstallSessionTests.al:167)	29

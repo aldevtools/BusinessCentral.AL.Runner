@@ -12,8 +12,10 @@
 //!
 //! The runtime models the login in one of two ways ([`decide`]), before the first test, and what it writes stays in the
 //! session, committed:
-//! - **Raise**: the dependency apps' Company Triggers `OnCompanyOpenCompleted` subscribers run with the apps under test's
-//!   own (`install::test_session_company_open`): the real code of Microsoft's apps, which raises both events. Microsoft's
+//! - **Raise**: the dependency apps' Company Triggers `OnCompanyOpen` and `OnCompanyOpenCompleted` subscribers run with the
+//!   apps under test's own (`install::test_session_company_open`): the real code of Microsoft's apps, which raises
+//!   `OnAfterInitialization` from the first and `OnAfterLogin` from the second
+//!   (tests/al-language-install-session/IsInstallSessionTests.al:167, the four events before the first test). Microsoft's
 //!   code that cannot run here refuses the codeunit. Used for a test codeunit that can see what an app under test's login
 //!   subscriber leaves; when those subscribers read what the dependency apps' login code writes ([`reads_microsofts_login`]:
 //!   the checklist setup, `SystemInitialization.IsInProgress()`, a Guided Experience row other than through a call keyed
@@ -174,7 +176,7 @@ const RAISE_ONLY: &[&str] = &["onregistermanualsetup", "onregisterguidedexperien
 const KEYED_FACADES: &[(u32, &str)] = &[(1990, "Guided Experience"), (1992, "Checklist")];
 
 /// The id of System Application's "System Initialization Impl.", whose Company Triggers `OnCompanyOpenCompleted`
-/// subscriber `InitCompany` raises the login: the apps under test's own login subscribers run where it runs, among the
+/// subscriber `InitCompany` raises the login (its `OnCompanyOpen` subscriber `Init` raises `OnAfterInitialization`): the apps under test's own login subscribers run where it runs, among the
 /// `OnCompanyOpenCompleted` subscribers in codeunit id order, the order the Raise path runs them in
 /// (`install::test_session_company_open`).
 pub(crate) const LOGIN_RAISER: u32 = 151;

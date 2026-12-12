@@ -1446,8 +1446,8 @@ pub(crate) struct HeldMarks {
 /// does with the database writes of a subscriber is not pinned: the tables they wrote while they ran are returned, and a
 /// test that can read one is not run (`CompanyOpenWrites::refuses` before it starts, `CompanyOpenWrites::touched` after it
 /// ran; al-runner issues 5606, 5641). A subscriber that did not run to its end refuses the codeunit. The subscribers of
-/// dependency apps do not run here (A4 item 10 names the apps under test only), except the OnCompanyOpenCompleted ones
-/// when the session raises the login; otherwise the apps under test's own login subscribers run among them, watched
+/// dependency apps do not run here (A4 item 10 names the apps under test only), except the OnCompanyOpen and OnCompanyOpenCompleted
+/// ones when the session raises the login; otherwise the apps under test's own login subscribers run among them, watched
 /// under RequiredTestIsolation = Disabled (`disabled`) and in a session without a client (`login.rs`, al-runner issues
 /// 7343, 7717).
 ///
@@ -1494,9 +1494,10 @@ fn open_test_session_company(
     let engine = session.engine.clone();
     let objs = &lowered.program.objects;
     let mut wrote = CompanyOpenWrites::default();
-    // The login (`login.rs`, al-runner issue 7343): raised through the dependency apps' OnCompanyOpenCompleted
-    // subscribers, in codeunit id order with the apps under test's own, for a test codeunit that can see what the login
-    // leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
+    // The login (`login.rs`, al-runner issue 7343): raised through the dependency apps' OnCompanyOpen and
+    // OnCompanyOpenCompleted subscribers (codeunit 151 raises OnAfterInitialization from the first and OnAfterLogin from
+    // the second; corpus 600cb7324e tests/al-language-install-session/IsInstallSessionTests.al:167), in codeunit id order with the apps under test's own, for a test
+    // codeunit that can see what the login leaves; else the apps under test's own login subscribers run where the login is raised, watched in a session the
     // pin does not cover (`login::decide`).
     let watched = crate::login::watched(session, disabled);
     let mut decision = session.test_object.map_or(crate::login::Login::None, |t| {
@@ -1539,7 +1540,7 @@ fn open_test_session_company(
             .get(&(al_vm::events::COMPANY_TRIGGERS, event.to_string()))
             .into_iter()
             .flatten()
-            .filter(|s| !s.manual && (!lowered.dependency[s.object] || (raise && event == "oncompanyopencompleted")))
+            .filter(|s| !s.manual && (!lowered.dependency[s.object] || raise))
             .map(|s| (objs[s.object].id.unwrap_or(0), Some((s.object, s.routine))))
             .collect();
         if event == "oncompanyopencompleted" && !steps.is_empty() {
