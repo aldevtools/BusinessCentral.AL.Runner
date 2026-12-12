@@ -829,11 +829,15 @@ fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
         let same_env = |(extra, suites): &&mut (Vec<config::ExtraApp>, Vec<config::SuiteEntry>)| {
             *extra == suite.extra_apps
                 && suites.first().map_or(
-                    suite.extra_dirs.is_empty() && suite.server_settings.is_empty() && !suite.alone,
+                    suite.extra_dirs.is_empty()
+                        && suite.server_settings.is_empty()
+                        && !suite.alone
+                        && !suite.own_environment,
                     |s| {
                         s.extra_dirs == suite.extra_dirs
                             && s.server_settings == suite.server_settings
                             && s.alone == suite.alone
+                            && s.own_environment == suite.own_environment
                     },
                 )
         };
@@ -2787,6 +2791,32 @@ mod tests {
             .map(|(v, p)| (p.main, p.alone, v.suites.iter().map(|s| s.name.as_str()).collect()))
             .collect();
         assert_eq!(shape, [(true, false, vec!["plain"]), (false, true, vec!["a", "b"])]);
+    }
+
+    // The install-session suite's app subscribes to Company Triggers OnCompanyOpen of every session of its environment
+    // (corpus tests/al-language-install-session/IsInstallSession.al:82); the corpus CI installs it in the job
+    // "BC Install Session" only (corpus ci.yml, job test-install-session). A suite that says `own_environment` runs in a
+    // pass of its own, so its subscribers do not reach the main app's tests.
+    #[test]
+    fn an_own_environment_suite_runs_in_a_pass_of_its_own() {
+        let suite = |name: &str, own: bool| -> config::SuiteEntry {
+            let t = format!(
+                "[[version.suite]]\nname = \"{name}\"\napp = \"corpus/tests/x\"\noracle = \"o.xml\"\nbaseline = \"b.txt\"\nown_environment = {own}\n"
+            );
+            toml::from_str::<toml::Value>(&t).unwrap()["version"]["suite"][0]
+                .clone()
+                .try_into()
+                .unwrap()
+        };
+        let mut version: config::VersionEntry =
+            toml::from_str("major = 28\nbc_version = \"28.4\"\njunit = \"j.xml\"\nbaseline = \"b.txt\"").unwrap();
+        version.suites = vec![suite("install", true), suite("plain", false)];
+        let all = passes(&version);
+        let shape: Vec<(bool, Vec<&str>)> = all
+            .iter()
+            .map(|(v, p)| (p.main, v.suites.iter().map(|s| s.name.as_str()).collect()))
+            .collect();
+        assert_eq!(shape, [(true, vec!["plain"]), (false, vec!["install"])]);
     }
 
     /// ADR-065 amendment 1, item 2: a passing case of a suite's base list that the rename map sends to no oracle makes

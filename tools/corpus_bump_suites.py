@@ -55,9 +55,11 @@ ROLES = [
          'test-trywrite-allowed, `server_settings`).\nserver_settings = ["DisableWriteInsideTryFunctions=false"]\n'),
     # The Install Session job (corpus ci.yml job test-install-session, "BC Install Session <ver>", corpus PR 1704): it
     # publishes the apps of the main job, then the test app tests/al-language-install-session (it depends on the main
-    # app and XApp A). No runner, extra app or server setting: a plain suite of the main environment, like onprem.
+    # app and XApp A). Its company-open subscribers reach every session of the environment it is installed in, so the suite
+    # runs in a pass of its own (oracle.toml `own_environment`).
     Role("junit-al-language-install-session.xml", "tests/al-language-install-session", "junit-install-session.xml",
-         "install-session", _PLAIN),
+         "install-session", _PLAIN + "# The corpus job \"BC Install Session\" (corpus .github/workflows/ci.yml, job test-install-session) alone installs "
+         "this app; its subscribers reach every session.\nown_environment = true\n"),
     # The Login Session job (corpus ci.yml job test-login-session, "BC Login Session <ver>", corpus PR 1869). Its
     # fixture apps hold global OnAfterLogin and GetDatabaseTableTriggerSetup subscribers that change every session of
     # the job, so the suite runs in a pass of its own with them.

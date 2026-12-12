@@ -961,9 +961,19 @@ fn a_new_pin_adds_the_install_session_suite_and_moves_it_afterwards() {
         keys.sort();
         assert_eq!(
             keys,
-            ["app", "artifact_id", "baseline", "name", "oracle", "workflow_run"],
+            [
+                "app",
+                "artifact_id",
+                "baseline",
+                "name",
+                "oracle",
+                "own_environment",
+                "workflow_run"
+            ],
             "{toml}"
         );
+        // The job "BC Install Session" alone installs the app, whose subscribers reach every session of its environment.
+        assert_eq!(s["own_environment"].as_bool(), Some(true), "{toml}");
         assert!(
             root()
                 .join(format!("metrics/{major}/not-passing-install-session.txt"))

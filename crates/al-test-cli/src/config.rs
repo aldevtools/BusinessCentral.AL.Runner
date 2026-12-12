@@ -147,6 +147,12 @@ pub struct SuiteEntry {
     /// own that loads this suite's app only, without the main app and the other corpus apps (`main.rs` `passes`).
     #[serde(default)]
     pub alone: bool,
+    /// The corpus CI installs this suite's app in the job of this suite only (corpus `.github/workflows/ci.yml`, job
+    /// `test-install-session`), and the app subscribes to events of every session of its environment (Company Triggers
+    /// OnCompanyOpen, corpus tests/al-language-install-session/IsInstallSession.al:82): the suite runs in a pass of its own,
+    /// with the main app loaded and without the main app's tests (`main.rs` `passes`).
+    #[serde(default)]
+    pub own_environment: bool,
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
