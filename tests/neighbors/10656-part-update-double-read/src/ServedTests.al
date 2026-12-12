@@ -5204,4 +5204,78 @@ codeunit 70684 "NB10656 Served Tests"
         Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
         H.Close();
     end;
+
+    // Review round 7 of al-runner PR 10673 (HIGH 5): after the field cell's open, a SetValue of HostNo to the value it
+    // holds returns with no error, HostNo reads H, the field reads U with an empty log, the part stays on R1, and the next
+    // open reads the part twice (corpus PR 2157 HostFieldUpdatesPart_Reopen_HostSetValue_FieldRead).
+    [Test]
+    procedure Field_SetValueSame_SetterHostReadReopen()
+    var
+        H: TestPage "NB10656 Host Field";
+        SetOk: Boolean;
+        SetError: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        SetOk := TrySetHostNo(H, 'H');
+        SetError := GetLastErrorText();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.HostNo.Value() <> 'H' then
+            Error('host %1', H.HostNo.Value());
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+        // The setter's outcome last, so the read and the reopen above run whatever it was.
+        if not SetOk then
+            Error('setter %1', SetError);
+    end;
+
+    // The same with a value longer than the field (corpus PR 2157 HostFieldUpdatesPart_Reopen_HostSetValueTooLong_FieldRead:
+    // on BC the SetValue returns with no error and HostNo stays H). The runner fails the SetValue (al-runner issue 10754,
+    // main's setter): the read and the reopen are served, and the test fails at its last line until 10754 is fixed.
+    [Test]
+    procedure Field_SetValueTooLong_SetterHostReadReopen()
+    var
+        H: TestPage "NB10656 Host Field";
+        SetOk: Boolean;
+        SetError: Text;
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        H.OpenView();
+        SetOk := TrySetHostNo(H, 'ABCDEFGHIJK');
+        SetError := GetLastErrorText();
+        Log.Clear();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.HostNo.Value() <> 'H' then
+            Error('host %1', H.HostNo.Value());
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+        // The setter's outcome last, so the read and the reopen above run whatever it was.
+        if not SetOk then
+            Error('setter %1', SetError);
+    end;
+
+    [TryFunction]
+    local procedure TrySetHostNo(var H: TestPage "NB10656 Host Field"; Value: Text)
+    begin
+        H.HostNo.SetValue(Value);
+    end;
 }

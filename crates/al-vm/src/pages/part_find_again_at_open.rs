@@ -55,19 +55,21 @@
 //!   (`_Reopen_PartNextNo_FieldRead` :2879: Yes, Yes, No, R3), Visible and Editable of the part control
 //!   (`_Reopen_PartVisible_FieldRead` :2996, `_Reopen_PartEditable_FieldRead` :3033), a SetValue of HostNo to the value it
 //!   holds (`_Reopen_HostSetValue_FieldRead` :2920), to another (`_Reopen_HostSetValueOther_FieldRead` :3622) and to one
-//!   longer than the field (`_Reopen_HostSetValueTooLong_FieldRead` :3663), and in corpus PR 2191 (open, head c8244361)
-//!   to '' and to its full length (`_Reopen_HostSetValueEmpty_FieldRead` :5938, `_Reopen_HostSetValueMaxLength_FieldRead`
-//!   :5980; on BC each SetValue of this OpenView page returns with no error and leaves HostNo on H), after three rounds of
-//!   Visible of HostNo, the part's Next and Caption of PartUpdate (`_Reopen_ThreeRounds_FieldRead` :6022: Next Yes, Yes, No,
+//!   longer than the field (`_Reopen_HostSetValueTooLong_FieldRead` :3663), and in corpus PR 2191 (open, head 01535e62)
+//!   to '' and to its full length (`_Reopen_HostSetValueEmpty_FieldRead` :5954, `_Reopen_HostSetValueMaxLength_FieldRead`
+//!   :5996; on BC each SetValue of this OpenView page returns with no error and leaves HostNo on H), after three rounds of
+//!   Visible of HostNo, the part's Next and Caption of PartUpdate (`_Reopen_ThreeRounds_FieldRead` :6038: Next Yes, Yes, No,
 //!   R3), and after the test's writes `part_find_again_writes.rs` names;
 //! - the same `U` with an empty log after the part's Previous at R1 (`_Reopen_PartPrevious_FieldRead` :2803: No), the Edit
 //!   action (`_Reopen_EditAction_FieldRead` :2958, whose step runs the source again and reads the part) and an
 //!   Insert(true) into a table whose OnInsert sets a field (`_Reopen_TriggerTableInsert_FieldRead` :3204) or inserts a row
-//!   of the page's table (corpus PR 2191 `_Reopen_TriggerRowInsert_FieldRead` :5709). These stay
+//!   of the page's table (corpus PR 2191 `_Reopen_TriggerRowInsert_FieldRead` :5725). These stay
 //!   refused: at R1 the runner's Previous logs a `Next(-1)` BC does not read, the runner does not model what the Edit
-//!   action reruns, and a trigger's code is general. So does a SetValue that fails in the runner (the runner fails a value
-//!   longer than the field, which BC's OpenView page ignores; the runner keeps another value and refuses the page's save:
-//!   both main's, not this module's).
+//!   action reruns, and a trigger's code is general. So does a read after a SetValue that changed Rec in the runner
+//!   (`PageState::tree_write_changed_rec`): BC's OpenView page keeps H, the runner keeps another value and refuses the
+//!   page's save (al-runner issue 10754, main's setter). A SetValue that left Rec on H is served, also one the runner fails
+//!   (a value longer than the field, which BC's OpenView page ignores with no error: issue 10754 again); the read after it
+//!   finds what BC's does.
 //!
 //! The part filter's own read in those cells (`F:-=`, no `Next(-1)` after it) is not this module's: main reads it as it
 //! did. An `As*` read of these fields does not compile as a statement (AL0192) and fails on their Code and Text values,
@@ -241,7 +243,7 @@ impl Session {
     /// `HostFieldUpdatesPart_FirstOpenFieldRead_Reopen`: `U` each time, the log of each read empty, the part on R1, or on
     /// R2 after its filter, Next or a Previous after two moves, R3 after its Last). `None` for every other control. After any other call or write the
     /// read is refused: the open ran the source already, and main's path, which runs it at the read, would run it a second
-    /// time (the neighbors' `KeepTests.al`: a failed SetValue, the Edit action, a trigger write, the part's Previous answering
+    /// time (the neighbors' `KeepTests.al`: a SetValue that changed Rec, the Edit action, a trigger write, the part's Previous answering
     /// No, and the writes `part_find_again_writes.rs` does not take: RunTrigger true through a RecordRef or outside the
     /// two-field shape, a RecordRef Insert outside it, a Modify of the NotBlank shape, a NotBlank = false field).
     pub(super) fn field_value_run_at_open(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
@@ -513,7 +515,9 @@ impl Session {
 fn calls_since_open(s: &PageState, close: bool, names: &[String]) -> bool {
     let closing = |c: &TreeCall| close && c.part.is_none() && c.call == TestCall::Page(PageMethod::Close) && !c.failed;
     let name = |c: &TreeCall| c.control.and_then(|i| names.get(i)).map(String::as_str);
-    !s.tree_gap_not_plain && s.tree_call_set.iter().all(|c| measured_call(c, name(c)) || closing(c))
+    !s.tree_gap_not_plain
+        && !s.tree_write_changed_rec
+        && s.tree_call_set.iter().all(|c| measured_call(c, name(c)) || closing(c))
 }
 
 /// A call corpus PR 2157 makes on a host, or on its part, before a read of the field and in an earlier open, as it ended
@@ -525,8 +529,9 @@ fn calls_since_open(s: &PageState, close: bool, names: &[String]) -> bool {
 ///   `PartUpdate`, and `Editable` of `HostNo` (`_Visible_`, `_Enabled_`, `_Caption_`, `_Editable_`). The set holds each
 ///   running call as answered Yes, so a No answer of `Editable` is not told apart; on the pinned host, opened by OpenView
 ///   with no Edit action in this list, `HostNo` answers No, the cells' answer;
-/// - a SetValue (or the `Value` setter, the same TestField call) of `HostNo` that did not fail (`_HostSetValue_`,
-///   `_HostSetValueOther_`, `_HostSetValueTooLong_`: on BC none fails);
+/// - a SetValue (or the `Value` setter, the same TestField call) of `HostNo`, also one the runner fails (`_HostSetValue_`,
+///   `_HostSetValueOther_`, `_HostSetValueTooLong_`: on BC none fails and HostNo stays H); `calls_since_open` also asks
+///   that none changed Rec (`PageState::tree_write_changed_rec`);
 /// - the part's `Next` and `Last`, whatever they answer, its `Previous` answering Yes, and its filter (`_PartNext_`,
 ///   `_PartTwoNext_`, `_PartNextNo_`: the third answers No, `_PartNextPrevious_`, `_PartLastPrevious_`,
 ///   `_PartTwoNextPrevious_`, `_PartLast_`, `_PartFilter*_`, `_PartTwoFilters_`); `Visible` (Yes) and `Editable` (No) of
@@ -540,7 +545,9 @@ fn measured_call(c: &TreeCall, name: Option<&str>) -> bool {
         TestCall::Other(PageMethod::AssertEquals) => !c.failed || on_host,
         TestCall::Other(PageMethod::Visible | PageMethod::Enabled) => field && !c.no,
         TestCall::Other(PageMethod::Caption) => field,
-        TestCall::Other(PageMethod::Editable) | TestCall::Write(_) => field && name == Some("HostNo"),
+        TestCall::Other(PageMethod::Editable) => field && name == Some("HostNo"),
+        // A SetValue of HostNo, also one that failed, that left Rec as it was (`PageState::tree_write_changed_rec`).
+        TestCall::Write(_) => on_host && name == Some("HostNo"),
         TestCall::Page(PageMethod::Next | PageMethod::Last) => !on_host && !c.failed,
         TestCall::Page(PageMethod::Previous) => !on_host && !c.failed && !c.no,
         TestCall::Page(PageMethod::Visible | PageMethod::Editable) => !on_host && !c.failed,

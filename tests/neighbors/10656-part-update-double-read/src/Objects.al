@@ -826,3 +826,43 @@ codeunit 70683 "NB10656 Check"
             Error('open log %1, want %2', Have, Want);
     end;
 }
+
+// Review round 7 of al-runner PR 10673 (HIGH 1): a FlowField that counts a table of another shape than corpus PR 2157
+// table 68771 (key field only), and one that counts its own table. No cell measures either.
+table 70704 "NB10656 Flow Of Wide"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Others; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB10656 Other");
+        }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+table 70705 "NB10656 Flow Of Self"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Others; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB10656 Flow Of Self");
+        }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}

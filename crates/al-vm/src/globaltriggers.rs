@@ -53,6 +53,16 @@ impl GlobalSetup {
     pub(crate) fn answer(&self) -> [bool; 5] {
         [self.global_rename, self.insert, self.modify, self.delete, self.rename]
     }
+
+    /// Whether the setup turns on the events of `op` (a Rename's by either bit).
+    pub(crate) fn enables(&self, op: GlobalOp) -> bool {
+        match op {
+            GlobalOp::Insert => self.insert,
+            GlobalOp::Modify => self.modify,
+            GlobalOp::Delete => self.delete,
+            GlobalOp::Rename => self.rename || self.global_rename,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,12 +219,21 @@ impl Session {
         self.events
             .global_setups
             .get(&(t.object as usize))
-            .is_some_and(|s| !match op {
-                GlobalOp::Insert => s.insert,
-                GlobalOp::Modify => s.modify,
-                GlobalOp::Delete => s.delete,
-                GlobalOp::Rename => s.rename || s.global_rename,
-            })
+            .is_some_and(|s| !s.enables(op))
+    }
+
+    /// Whether the writes of `op` to table object `object` ran no code of a `Global Triggers` subscriber but the setup's
+    /// ask, and that ask wrote no global of any codeunit instance and read none of a marked single instance
+    /// ([`GlobalSetup::uses`]): no app subscribes to them, or the setup was asked and leaves `op` off. `false` when it was
+    /// not asked. For a gate that serves only writes whose subscriber code can reach no page (al-vm
+    /// `pages/part_find_again_writes.rs`).
+    pub(crate) fn global_code_quiet(&self, object: usize, op: GlobalOp) -> bool {
+        if !self.engine.events.has_global_triggers {
+            return true;
+        }
+        self.events.global_setups.get(&object).is_some_and(|s| {
+            !s.enables(op) && s.uses.read.is_empty() && !s.uses.wrote_global && !s.uses.wrote_not_single
+        })
     }
 
     /// Whether database events are on for `op` on table `t`.
@@ -222,13 +241,7 @@ impl Session {
         if !self.engine.events.has_global_triggers {
             return Ok(false);
         }
-        let s = self.global_setup(t)?;
-        Ok(match op {
-            GlobalOp::Insert => s.insert,
-            GlobalOp::Modify => s.modify,
-            GlobalOp::Delete => s.delete,
-            GlobalOp::Rename => s.rename || s.global_rename,
-        })
+        Ok(self.global_setup(t)?.enables(op))
     }
 
     /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
@@ -291,13 +304,7 @@ impl Session {
             GlobalOp::Insert => self.insert_setup(t, plain_insert)?,
             _ => self.global_setup(t)?,
         };
-        let any = match op {
-            GlobalOp::Insert => setup.insert,
-            GlobalOp::Modify => setup.modify,
-            GlobalOp::Delete => setup.delete,
-            GlobalOp::Rename => setup.rename || setup.global_rename,
-        };
-        if !any {
+        if !setup.enables(op) {
             return Ok(());
         }
         let key = self.engine.events.global_key;

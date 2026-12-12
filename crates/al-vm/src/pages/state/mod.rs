@@ -829,6 +829,12 @@ pub struct PageState {
     pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// A write of the test between two calls since the open was not a plain one (`Session::plain_writes_since`).
     pub tree_gap_not_plain: bool,
+    /// The page's Rec fields when the test's SetValue on one of the page's own controls that runs now started
+    /// (`pinned_shape.rs` `note_tree_call`).
+    pub tree_write_rec_before: Option<Vec<Value>>,
+    /// Since the open, a test's SetValue on one of the page's own controls changed its Rec, whether it ended with an error
+    /// or not (`pinned_shape.rs` `test_call_ended`).
+    pub tree_write_changed_rec: bool,
     /// Each distinct call the test client made on the page and on its direct parts since it opened, for any number of calls
     /// (`tree_calls` keeps only the first ones, in order), the running one included; a call that answered No or raised joins
     /// it as it ended too (`TreeCall::no`, `TreeCall::failed`; `pinned_shape.rs` `tree_call_set`).
@@ -1476,6 +1482,8 @@ impl PageState {
         self.tree_call_running = None;
         self.tree_gap = Default::default();
         self.tree_gap_not_plain = false;
+        self.tree_write_rec_before = None;
+        self.tree_write_changed_rec = false;
         self.tree_call_set = Vec::new();
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();

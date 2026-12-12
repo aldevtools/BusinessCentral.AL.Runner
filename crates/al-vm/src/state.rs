@@ -255,6 +255,8 @@ pub(crate) struct BulkEnd {
     pub(crate) entries: usize,
     /// The store's change counter when it ended.
     pub(crate) counter: u64,
+    /// It ended without an error.
+    pub(crate) ok: bool,
 }
 
 /// The Record buffer an Insert ran on (`RowVersionTx::insert_buffers`).
@@ -467,8 +469,8 @@ pub(crate) struct TxWrite {
     pub(crate) pk: Vec<Value>,
     pub(crate) before: u64,
     pub(crate) after: u64,
-    /// A ModifyAll or DeleteAll that ended: what it wrote (`Session::note_bulk_end`). `None` for other writes and for one that
-    /// stopped with an error.
+    /// A ModifyAll or DeleteAll that ended, with an error or without (`BulkEnd::ok`): what it wrote (`Session::note_bulk_end`).
+    /// `None` for other writes and for one whose end was not noted.
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,

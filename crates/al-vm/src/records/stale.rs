@@ -392,9 +392,10 @@ impl Session {
         })
     }
 
-    /// A ModifyAll or DeleteAll noted by `note_bulk_write` ended without an error: how many notes its rows added after it and the
-    /// store's change counter now (`TxWrite::bulk`, read by the stale-buffer rule). After a rollback inside it the note is gone.
-    pub(crate) fn note_bulk_end(&mut self, mark: Option<BulkMark>) {
+    /// A ModifyAll or DeleteAll noted by `note_bulk_write` ended, without an error when `ok`: how many notes its rows added after
+    /// it and the store's change counter now (`TxWrite::bulk`, read by the stale-buffer rule). After a rollback inside it the
+    /// note is gone.
+    pub(crate) fn note_bulk_end(&mut self, mark: Option<BulkMark>, ok: bool) {
         let Some(BulkMark { at, before }) = mark else {
             return;
         };
@@ -406,6 +407,7 @@ impl Session {
             w.bulk = Some(crate::state::BulkEnd {
                 entries: len - at - 1,
                 counter,
+                ok,
             });
             if counter != before {
                 let (table, company) = (w.table, w.company.clone());

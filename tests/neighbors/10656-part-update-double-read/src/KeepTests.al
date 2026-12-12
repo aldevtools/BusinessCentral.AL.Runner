@@ -372,23 +372,39 @@ codeunit 70665 "NB10656 Keep Set Value"
         Checker.Open(Have, Want);
     end;
 
-    // The field cell's open, a SetValue of HostNo longer than the field, then a read of the field. On BC the SetValue of an
-    // OpenView page does nothing (corpus PR 2157 HostFieldUpdatesPart_Reopen_HostSetValueTooLong_FieldRead); the runner
-    // fails it,
-    // and after a failed SetValue the read is refused.
+    // Review round 7 of al-runner PR 10673 (HIGH 5): the field cell's open, a SetValue of HostNo to another value, then a
+    // read of the field. On BC the SetValue of this OpenView page returns with no error and HostNo stays H (corpus PR 2157
+    // HostFieldUpdatesPart_Reopen_HostSetValueOther_FieldRead); the runner keeps K (al-runner issue 10754), so the read is
+    // refused (`PageState::tree_write_changed_rec`).
     [Test]
-    procedure Field_ReadAfterFailedSetValue_Refused()
+    procedure Field_SetValueOther_Refused()
     var
         H: TestPage "NB10656 Host Field";
+        SetOk: Boolean;
+        SetError: Text;
     begin
         Initialize(Mode::FirstRow);
         H.OpenView();
         H.Close();
         H.OpenView();
-        if TrySetHostNo(H, 'ABCDEFGHIJK') then;
+        SetOk := TrySetHostNo(H, 'K');
+        SetError := GetLastErrorText();
+        Log.Clear();
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
+        Check(Log.Dump(), '');
+        if H.HostNo.Value() <> 'H' then
+            Error('host %1', H.HostNo.Value());
+        if H.Lines.NoCtl.Value() <> 'R1' then
+            Error('part row %1', H.Lines.NoCtl.Value());
         H.Close();
+        Log.Clear();
+        H.OpenView();
+        Check(Log.Dump(), 'P:Update;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;');
+        H.Close();
+        // The setter's outcome last, so the read and the reopen above run whatever it was.
+        if not SetOk then
+            Error('setter %1', SetError);
     end;
 
     [TryFunction]
@@ -1004,6 +1020,233 @@ codeunit 70703 "NB10656 Keep NotBlank False"
         PropsFalse."No." := 'Y';
         PropsFalse.Name := 'N';
         PropsFalse.Insert();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70706 "NB10656 Keep Flow Of Wide"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The field cell's open, an Insert into a table whose FlowField counts a table of two fields (corpus PR 2157 68775
+    // counts 68771, which has its key field only), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterFlowOfWideInsert_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        FlowOfWide: Record "NB10656 Flow Of Wide";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        FlowOfWide.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        FlowOfWide.Init();
+        FlowOfWide."No." := 'Y';
+        FlowOfWide.Insert();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70707 "NB10656 Keep Flow Of Self"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The field cell's open, an Insert into a table whose FlowField counts its own table (no cell measures one), then a
+    // read of the field: refused, and classifying the table ends.
+    [Test]
+    procedure Field_ReadAfterFlowOfSelfInsert_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        FlowOfSelf: Record "NB10656 Flow Of Self";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        FlowOfSelf.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        FlowOfSelf.Init();
+        FlowOfSelf."No." := 'Y';
+        FlowOfSelf.Insert();
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70711 "NB10656 Keep Db Delete"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The field cell's open, then a Delete(false) of a table whose Global Triggers setup turns on OnDatabaseDelete (no
+    // database subscriber logs it), then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterDbDeleteOn_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        DbDelete: Record "NB10656 Db Delete";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        DbDelete.DeleteAll();
+        DbDelete.Init();
+        DbDelete."No." := 'Y';
+        DbDelete.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        DbDelete.Get('Y');
+        DbDelete.Delete(false);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70712 "NB10656 Keep Db Delete Log"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // The field cell's open, then a Delete(false) of a table whose OnDatabaseDelete subscriber writes the log, then a read
+    // of the field: refused.
+    [Test]
+    procedure Field_ReadAfterDbDeleteLogs_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        DbDeleteLog: Record "NB10656 Db Delete Log";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        DbDeleteLog.DeleteAll();
+        DbDeleteLog.Init();
+        DbDeleteLog."No." := 'Y';
+        DbDeleteLog.Insert();
+        H.OpenView();
+        H.HostNo.Value();
+        DbDeleteLog.Get('Y');
+        DbDeleteLog.Delete(false);
+        if H.PartUpdate.Value() <> 'U' then
+            Error('field %1', H.PartUpdate.Value());
+        H.Close();
+    end;
+}
+
+codeunit 70713 "NB10656 Keep Empty DeleteAll"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB10656 Log";
+        Mode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared;
+
+    local procedure Initialize(NewMode: Option FirstRow,SecondRow,NoFind,GetFirst,Filtered,OneRow,OneRowFirst,Reverse,FindMinus,FindSetFirst,LastBack,BySystemId,ReverseFindEq,CopyShared)
+    begin
+        Log.Clear();
+        Log.SetMode(NewMode);
+    end;
+
+    local procedure Check(Have: Text; Want: Text)
+    var
+        Checker: Codeunit "NB10656 Check";
+    begin
+        Checker.Open(Have, Want);
+    end;
+
+    // Review round 7 of al-runner PR 10673 (HIGH 3): the field cell's open, a DeleteAll of an empty table whose Name is
+    // NotBlank (no cell makes a DeleteAll there), which stamps no row, then a read of the field: refused.
+    [Test]
+    procedure Field_ReadAfterEmptyPropsDeleteAll_Refused()
+    var
+        H: TestPage "NB10656 Host Field";
+        Props: Record "NB10656 Other Props";
+    begin
+        Initialize(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Props.DeleteAll();
+        H.OpenView();
+        H.HostNo.Value();
+        Props.DeleteAll();
         if H.PartUpdate.Value() <> 'U' then
             Error('field %1', H.PartUpdate.Value());
         H.Close();

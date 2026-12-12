@@ -365,7 +365,11 @@ impl Session {
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
+        let rec_before = (part.is_none() && !nested && matches!(call, TestCall::Write(_)))
+            .then(|| self.rec_fields_if_open(&root))
+            .flatten();
         let mut r = root.borrow_mut();
+        r.tree_write_rec_before = rec_before;
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
         }
@@ -375,8 +379,13 @@ impl Session {
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
             r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
-            r.tree_gap_not_plain |= !r.tree_call_end.is_some_and(|end| self.plain_writes_since(end));
             r.tree_calls_unknown = true;
+        }
+        // The field host's gate (`part_find_again_writes.rs`) looks at every write noted or counted since the call before, also
+        // one that stamped no row (a ModifyAll or DeleteAll of no row, or one that failed) or that a rollback took back.
+        let gap = r.tree_call_end.is_some_and(|end| end.wrote_before(&self.call_end()));
+        if r.tree_calls_mark.is_some_and(|m| m != mark) || gap {
+            r.tree_gap_not_plain |= !r.tree_call_end.is_some_and(|end| self.plain_writes_since(end));
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
@@ -403,7 +412,13 @@ impl Session {
     pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let rec_before = root.borrow_mut().tree_write_rec_before.take();
+        let changed = rec_before.is_some_and(|before| {
+            self.rec_fields_if_open(&root)
+                .is_none_or(|now| !Self::same_values(&now, &before))
+        });
         let mut r = root.borrow_mut();
+        r.tree_write_changed_rec |= changed;
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         let running = r.tree_call_running.take();
@@ -421,6 +436,18 @@ impl Session {
             && !r.tree_call_set.contains(&ended)
         {
             r.tree_call_set.push(ended);
+        }
+    }
+
+    /// The fields of the Rec of page `st`; `None` for a page with no source table or no running instance (not open yet, or
+    /// closed by the call).
+    fn rec_fields_if_open(&self, st: &St) -> Option<Vec<Value>> {
+        let slot = self.engine.program.objects[st.borrow().object as usize].rec_slot?;
+        let inst = st.borrow().instance.clone()?;
+        let v = inst.borrow().globals[slot].clone();
+        match v {
+            Value::Record(r) => Some(r.borrow().fields.clone().into_vec()),
+            _ => None,
         }
     }
 

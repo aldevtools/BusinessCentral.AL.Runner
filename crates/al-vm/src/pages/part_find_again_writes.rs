@@ -23,23 +23,31 @@
 //! - 68775 (`Shape::Flow`, counting 68771): Insert (`_FlowFieldInsert_` :3328), Modify (:4374), Delete (:4418), DeleteAll
 //!   (:4462) and a RecordRef Modify that changes nothing (:4505).
 //!
-//! Measured by corpus PR 2191 (open, head c8244361; the same on BC 27.5, 28.5 and 29.0), the same file and cells:
+//! Measured by corpus PR 2191 (open, head 01535e62; the same on BC 27.5, 28.5 and 29.0), the same file and cells:
 //! - 68772 (`Shape::Wide`) with RunTrigger true: Insert, Modify, Delete, ModifyAll and DeleteAll (`_WideInsertRunTrigger_`
-//!   :5301 to `_WideDeleteAllRunTrigger_` :5478); a RecordRef Insert, Delete and DeleteAll (`_RecRefInsert_` :5568,
-//!   `_RecRefDelete_` :5616, `_RecRefDeleteAll_` :5663); ModifyAll and DeleteAll on three and fifty rows
-//!   (`_WideModifyAllThreeRows_` :5754 to `_WideDeleteAllFiftyRows_` :5892);
-//! - 68778, 68772's fields under another name and id (`Shape::Wide`): Insert (`_WideTwoInsert_` :6072);
-//! - 68776 (`Shape::WideNotBlank`): Insert (`_PropsInsert_` :5521).
+//!   :5317 to `_WideDeleteAllRunTrigger_` :5494); a RecordRef Insert, Delete and DeleteAll (`_RecRefInsert_` :5584,
+//!   `_RecRefDelete_` :5632, `_RecRefDeleteAll_` :5679); ModifyAll and DeleteAll on three and fifty rows
+//!   (`_WideModifyAllThreeRows_` :5770 to `_WideDeleteAllFiftyRows_` :5908);
+//! - 68778, 68772's fields under another name and id (`Shape::Wide`): Insert (`_WideTwoInsert_` :6088);
+//! - 68776 (`Shape::WideNotBlank`): Insert (`_PropsInsert_` :5537);
+//! - round 7 of the review (corpus PR 2191, head 01535e62): ModifyAll of Name and DeleteAll of 68770 and 68774, and
+//!   DeleteAll of 68771 and 68775, each on no row, one, two and ten rows, on one row of two through a filter and on one
+//!   row of two marked (`_PageTableModifyAllNoRow_` :6141 to `_FlowFieldDeleteAllMarked_` :7877), and ModifyAll and
+//!   DeleteAll of 68772 on one marked row of two (`_WideModifyAllMarked_` :7931, `_WideDeleteAllMarked_` :7985).
 //!
 //! The same holds after an Insert(true) into 68773, whose OnInsert sets Name (`_TriggerTableInsert_` :3204), and into 68777,
-//! whose OnInsert inserts a row of the hosts' table (corpus PR 2191 `_TriggerRowInsert_` :5709). Neither is served: a
+//! whose OnInsert inserts a row of the hosts' table (corpus PR 2191 `_TriggerRowInsert_` :5725). Neither is served: a
 //! trigger's code is general AL, which can reach the page (a TestPage kept in a SingleInstance codeunit, a Page.Run) in
 //! ways no cell measures.
 //!
 //! Every other write keeps the field's read refused and the next open on main's path: a table of another shape (another
 //! field, type, property, key, trigger, extension or subscriber), a write kind the cells do not make on that shape (with
-//! RunTrigger true, through a RecordRef), another company, a write that stopped with an error, or one with no entry in the
-//! write log (IsolatedStorage).
+//! RunTrigger true, through a RecordRef), another company, a write that stopped with an error (`BulkEnd::ok`), one that
+//! ran code of a `Global Triggers` subscriber (`Session::global_code_quiet`: the setup turned its event on, or the ask
+//! wrote a global), or one with no entry in the write log (IsolatedStorage). A ModifyAll of a key field fails on BC, its
+//! `asserterror` takes the database back, and the read and the reopen are unchanged (`_WideModifyAllKeyFails_` :8039,
+//! `_OtherInsertWideModifyAllKeyFails_` :8090); here a rollback that took back a write ends the write log the gap is read
+//! from, and the read stays refused (what the rollback leaves follows the tests before it, which no cell pins).
 
 use super::tree_gap::CallEnd;
 use super::*;
@@ -149,11 +157,21 @@ impl Session {
     }
 
     /// The facts of one write `w` the cells make: its kind, way and RunTrigger on its table's shape, the session's company,
-    /// and a bulk write that ended.
+    /// a bulk write that ended without an error, and no code of a `Global Triggers` subscriber the write ran
+    /// (`Session::global_code_quiet`; the cells' app has subscribers whose setup leaves their tables off).
     fn write_measured(&self, w: &TxWrite) -> bool {
-        let bulk = matches!(w.kind, TxWriteKind::ModifyAll | TxWriteKind::DeleteAll);
+        use crate::globaltriggers::GlobalOp;
+        let (bulk, op) = match w.kind {
+            TxWriteKind::Insert => (false, GlobalOp::Insert),
+            TxWriteKind::Modify => (false, GlobalOp::Modify),
+            TxWriteKind::Delete => (false, GlobalOp::Delete),
+            TxWriteKind::ModifyAll => (true, GlobalOp::Modify),
+            TxWriteKind::DeleteAll => (true, GlobalOp::Delete),
+            _ => return false,
+        };
         w.company.is_none()
-            && (!bulk || w.bulk.is_some())
+            && (!bulk || w.bulk.is_some_and(|b| b.ok))
+            && self.global_code_quiet(w.table as usize, op)
             && w.by.is_some_and(|b| {
                 self.shape_of(w.table as usize)
                     .is_some_and(|shape| kind_measured(w.kind, w.through_recordref, b.run_trigger, shape))
@@ -162,6 +180,11 @@ impl Session {
 
     /// The measured shape table `object` has, by equality on every fact `Shape` names; `None` for any other table.
     fn shape_of(&self, object: usize) -> Option<Shape> {
+        self.shape_among(object, &SHAPES)
+    }
+
+    /// The first of `shapes` table `object` has, by equality on every fact `Shape` names; `None` for any other table.
+    fn shape_among(&self, object: usize, shapes: &[Shape]) -> Option<Shape> {
         let engine = self.engine();
         let program = &engine.program;
         let o = &program.objects[object];
@@ -183,7 +206,7 @@ impl Session {
         if !bare {
             return None;
         }
-        SHAPES.into_iter().find(|&shape| {
+        shapes.iter().copied().find(|&shape| {
             let want = fields_of(shape);
             let len = if shape == Shape::Other { 1 } else { 2 };
             fields.len() == len
@@ -220,7 +243,9 @@ impl Session {
                             && !c.negate
                             && c.field.is_none()
                             && c.conds.is_empty()
-                            && self.shape_of(c.table) == Some(Shape::Other)
+                            // Only the key-only layout is tried: its one field is plain, so the check ends even when
+                            // the FlowField counts its own table.
+                            && self.shape_among(c.table, &[Shape::Other]).is_some()
                     })
             }
         }

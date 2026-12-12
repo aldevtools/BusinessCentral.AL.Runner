@@ -33,6 +33,16 @@ pub struct CallEnd {
     unmeasured: u64,
 }
 
+impl CallEnd {
+    /// Whether a write was noted in the write log or counted between this end and `now`, also one that stamped no row (a
+    /// ModifyAll or DeleteAll of no row, one that failed). A rollback that took back no write (an `asserterror` around a
+    /// call that failed) is none.
+    pub(super) fn wrote_before(&self, now: &CallEnd) -> bool {
+        let same_tx = self.log.parts().0 == now.log.parts().0;
+        self.noted != now.noted || self.unmeasured != now.unmeasured || (same_tx && self.log != now.log)
+    }
+}
+
 /// The writes the test made between the calls of a page tree (`PageState::tree_gap`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum TreeGap {
