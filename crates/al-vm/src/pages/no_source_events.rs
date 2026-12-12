@@ -70,6 +70,11 @@ const RAISED: [&str; 4] = [
     "onclosepageevent",
 ];
 
+/// Marks the answers served by corpus PR 2041 for a ConfirmationDialog over no table (`no_source_confirm_shape`).
+pub(in crate::pages) fn mark_no_source_confirm() {
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageNoSourceConfirmationDialogEvents);
+}
+
 impl Session {
     /// Whether `st` is a page over no table, not a request page (it has its own rules), of a page type in `types`.
     pub(in crate::pages) fn no_source_of(&self, st: &St, types: &[&str]) -> bool {
@@ -82,6 +87,20 @@ impl Session {
     /// A page over no table of a page type corpus:"LT PNS Events" pins for open and close.
     pub(in crate::pages) fn no_source_type_pinned(&self, st: &St) -> bool {
         self.no_source_of(st, &PINNED_TYPES)
+    }
+
+    /// A ConfirmationDialog over no table that the test's own OpenView or OpenNew opened (not modal, no host): its page
+    /// triggers and their events, the read of a field, an action in `area(Processing)` that is not on the page, and the close
+    /// are pinned by corpus PR 2041, corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and
+    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog (BC 27.5, 28.5 and 29.0 read the same as for a
+    /// StandardDialog). Every other way to open one (OpenEdit, RunModal, Page.Run, a part) is not measured and keeps main's
+    /// answer. The caller that changes an answer for it marks the assumption (`mark_no_source_confirm`).
+    pub(in crate::pages) fn no_source_confirm_shape(&self, st: &St) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_new()
+        };
+        opened && self.no_source_of(st, &["confirmationdialog"])
     }
 
     /// A page over no table on which an action runs OnAfterGetCurrRecord once after it (`ACTION_TYPES`).
@@ -162,12 +181,19 @@ impl Session {
     /// runs (corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenNew_StepLog `qg open;`); so do a List, a ListPlus, a CardPart
     /// and a ListPart, after OnOpenPage and OnOpenPageEvent (corpus:"LT PNS Events"/NoSourceCard_OpenNew_EventLog,
     /// corpus:"LT PNS Events"/NoSourceList_OpenNew_EventLog List, corpus:"LT PNS Events"/NoSourceListPlus_OpenNew_EventLog ListPlus, corpus:"LT PNS Events"/NoSourceCardPart_OpenNew_EventLog CardPart, corpus:"LT PNS Events"/NoSourceListPart_OpenNew_EventLog ListPart). A StandardDialog and a NavigatePage open as with OpenView (corpus:"LT PNS Events"/NoSourceStdDialog_OpenNew_EventLog,
-    /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A Worksheet fails before (`open_page_as`); another page type is not pinned.
+    /// corpus:"LT PNS Events"/NoSourceNavPage_OpenNew_EventLog). A ConfirmationDialog opens as with OpenView (corpus PR 2041,
+    /// corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenNew_EventLog, and SetValueTableRelationDialogs.al OpenConfirm_New and
+    /// OpenConfirm_NewHeld), so it carries the mark of `mark_no_source_confirm`. A Worksheet fails before
+    /// (`open_page_as`); another page type is not pinned.
     pub(in crate::pages) fn no_source_open_new(&self, st: &St) -> Result<NoSourceNew, Signal> {
         let object = st.borrow().object as usize;
         match self.engine.object_facts[object].page_type_lower() {
             "" | "card" | "list" | "listplus" | "cardpart" | "listpart" => Ok(NoSourceNew::Denied),
             "standarddialog" | "navigatepage" => Ok(NoSourceNew::AsView),
+            "confirmationdialog" => {
+                mark_no_source_confirm();
+                Ok(NoSourceNew::AsView)
+            }
             _ => unsupported("OpenNew of a page without a source table of this page type (not pinned)"),
         }
     }
@@ -214,6 +240,10 @@ impl Session {
         if PINNED_TYPES.contains(&kind) {
             return None;
         }
+        if self.no_source_confirm_shape(st) {
+            mark_no_source_confirm();
+            return None;
+        }
         Some(format!(
             "page event {ev} on a page without a source table (PageType {kind}): when the test client raises it there is not pinned"
         ))
@@ -243,7 +273,8 @@ impl Session {
         let object = st.borrow().object as usize;
         if self.has_source(st)
             || self.is_request_page(st)
-            || self.engine.object_facts[object].page_type_lower() != "standarddialog"
+            || !(self.engine.object_facts[object].page_type_lower() == "standarddialog"
+                || self.no_source_confirm_shape(st))
         {
             return false;
         }
@@ -256,9 +287,14 @@ impl Session {
         while let Some(p) = page.controls[root].parent {
             root = p;
         }
-        page.action_areas
+        let absent = page
+            .action_areas
             .iter()
-            .any(|a| a.name.eq_ignore_ascii_case("processing") && a.roots.contains(&root))
+            .any(|a| a.name.eq_ignore_ascii_case("processing") && a.roots.contains(&root));
+        if absent && self.no_source_confirm_shape(st) {
+            mark_no_source_confirm();
+        }
+        absent
     }
 
     /// `CurrPage.Close()` in OnOpenPage of a Card over no table that the test opened with OpenEdit does nothing: the open goes

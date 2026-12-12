@@ -103,6 +103,14 @@ enum HostBefore {
     /// Next, then First (FSP_CardWide_NextFirst; on the List host the FSP_List_NextFirstFirst*Rows cells of
     /// corpus-pr2005:"TP FSP First Stay Tests").
     NextFirst,
+    /// A GoToKey onto the row the host stood on, its first row, served by `host_moves_quiet_parts.rs`
+    /// (FSP_*_GoToKeyFirst `first log`).
+    GoToKey,
+    /// A Filter.SetFilter that left one row, served by `host_moves_quiet_parts.rs` (FSP_*_FilterFirst `first log`).
+    SetFilter,
+    /// A Filter.SetFilter, a First and a SetFilter that cleared the filter, both SetFilters served by
+    /// `host_moves_quiet_parts.rs` (FSP_*_FilterFirst `first2 log`).
+    SetFilterFirstSetFilter,
     /// Two Lasts (FSP_*_SingleRowLast `first log`).
     LastLast,
     /// One SetValue (FSP_Card_DirtyFirst, FSP_NoType_DirtyFirst, FSP_List_DirtyFirst, FSP_List_ViewDirtyFirst).
@@ -187,12 +195,22 @@ fn measured_stay(
         // (Next, First), FSP_List_SingleRowLast (Last, Last); on two and ten rows FSP_*_ActionFirstTwoRows,
         // FSP_*_NextPrevFirstTwoRows and their TenRows cells of corpus-pr2005:"TP FSP First Stay Tests", and Next, First on the List and
         // Card host on two, three and ten rows (corpus-pr2005:"TP FSP First Stay Tests"/FSP_List_NextFirstFirstThreeRows#'first2 log' and
-        // the FSP_*_NextFirstFirst*Rows cells beside it).
+        // the FSP_*_NextFirstFirst*Rows cells beside it). After a GoToKey onto the current row, FSP_List_GoToKeyFirst
+        // `first log` empty, FSP_Card_GoToKeyFirst `H.AGR1;H.AGCR1;`; after a SetFilter to one row and after the filter
+        // cleared, FSP_List_FilterFirst `first log`, `first2 log` empty, FSP_Card_FilterFirst `H.AGR2;H.AGCR2;`,
+        // `H.AGR1;H.AGCR1;`, the linked part on the row the clear left it on (`first2 linked` 12).
         (PageMethod::First, List | Card, View, Nothing)
             if matches!(
                 (host, before),
-                (_, HostBefore::Action | HostBefore::NextPrevious | HostBefore::NextFirst)
-                    | (List, HostBefore::LastLast)
+                (
+                    _,
+                    HostBefore::Action
+                        | HostBefore::NextPrevious
+                        | HostBefore::NextFirst
+                        | HostBefore::GoToKey
+                        | HostBefore::SetFilter
+                        | HostBefore::SetFilterFirstSetFilter
+                ) | (List, HostBefore::LastLast)
             ) =>
         {
             StayShape::Measured
@@ -316,14 +334,11 @@ fn after_one(before: HostBefore) -> bool {
 /// The host's calls before the running one (`pinned_shape::test_calls_but_reads`), the open aside; `after_stay` is
 /// `StayBefore::after_stay`.
 fn host_before(st: &St, after_stay: bool) -> HostBefore {
-    let Some(calls) = super::pinned_shape::test_calls_but_reads(&st.borrow()) else {
+    let Some(calls) = super::pinned_shape::test_moves(&st.borrow()) else {
         return HostBefore::Other;
     };
-    let calls: Vec<TestCall> = calls
-        .into_iter()
-        .filter(|c| !matches!(c, TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit)))
-        .collect();
-    use PageMethod::{First, Invoke, Last, Next, Previous};
+    let served = st.borrow().cells_calls_served;
+    use PageMethod::{First, GoToKey, Invoke, Last, Next, Previous, SetFilter};
     use TestCall::{Other, Page, Write};
     match calls[..] {
         [_] => HostBefore::NoCall,
@@ -334,6 +349,11 @@ fn host_before(st: &St, after_stay: bool) -> HostBefore {
         [Page(Next), Page(Previous), _] => HostBefore::NextPrevious,
         [Page(Next), Page(First), _] => HostBefore::NextFirst,
         [Page(Last), Page(Last), _] => HostBefore::LastLast,
+        // Only where `host_moves_quiet_parts.rs` served each GoToKey or SetFilter as the cells measure it, and this module the
+        // First between them (`PageState::cells_calls_served`).
+        [Page(GoToKey), _] if served == 1 => HostBefore::GoToKey,
+        [Other(SetFilter), _] if served == 1 => HostBefore::SetFilter,
+        [Other(SetFilter), Page(First), Other(SetFilter), _] if served == 3 => HostBefore::SetFilterFirstSetFilter,
         [Write(_), _] => HostBefore::SetValue,
         [Page(First), Write(_), _] if after_stay => HostBefore::FirstStayedSetValue,
         _ => HostBefore::Other,
@@ -471,8 +491,8 @@ impl Session {
     /// assumption: FSP_*_OpenViewFirst `first log`; FSP_ListInfo_First; FSP_CardLinked_First; FSP_ListWide_FirstStays,
     /// FSP_CardWide_FirstStays; FSP_*_EmptyFirst; the other cells by test in `measured_stay`), whether or not the part runs
     /// code. What the host did before does not matter: an action or a Next and Previous that came back (FSP_*_ActionFirst,
-    /// FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a GoToKey or a filter too on BC (FSP_*_GoToKeyFirst,
-    /// FSP_*_FilterFirst), though here those fail before the First, as on main (al-runner issue 10391). A page without a
+    /// FSP_*_NextPrevFirst, FSP_CardWide_NextFirst `first log`); a GoToKey or a filter too (FSP_*_GoToKeyFirst,
+    /// FSP_*_FilterFirst), where `host_moves_quiet_parts.rs` served each one (`host_before`). A page without a
     /// PageType gives the Card host's values (FSP_NoType_*).
     ///
     /// Returns whether the stay was served: a `Measured` stay over parts that show it (`parts_show_a_stay`), or an `Answer` stay
@@ -492,6 +512,14 @@ impl Session {
         match self.stay_shape(st, name, before, waiting)? {
             StayShape::Measured if self.parts_show_a_stay(st)? => {
                 assume(Assumption::FirstLastStayParts);
+                // The First after a served GoToKey or SetFilter: the second one is served only after it
+                // (`host_moves_quiet_parts.rs`).
+                if matches!(
+                    host_before(st, before.after_stay),
+                    HostBefore::GoToKey | HostBefore::SetFilter
+                ) {
+                    super::first_stay_cells::cells_call_served(st);
+                }
                 Ok(true)
             }
             // `stay_answer` gave the host BC's answer before the call; without it the host's move gave main's.
@@ -633,6 +661,14 @@ impl Session {
         // answered No, on the last row, is not measured (neighbors Report_List_SingleRowNextPrevFirst,
         // Report_List_SingleRowNextFirstFirst).
         if matches!(host_before, HostBefore::NextPrevious | HostBefore::NextFirst) && st.borrow().next_answered_no {
+            return Ok(StayShape::Unmeasured);
+        }
+        // After a served GoToKey or SetFilter, the host and its rows are still the cells' (`host_moves_quiet_parts.rs`).
+        if matches!(
+            host_before,
+            HostBefore::GoToKey | HostBefore::SetFilter | HostBefore::SetFilterFirstSetFilter
+        ) && !self.quiet_moves_still_measured(st)?
+        {
             return Ok(StayShape::Unmeasured);
         }
         // Every Last the probe measures as the first call stays on a host with one row (FSP_*_SingleRowLast): on more rows it
