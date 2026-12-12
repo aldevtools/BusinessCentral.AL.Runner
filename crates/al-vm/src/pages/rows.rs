@@ -2122,6 +2122,9 @@ impl Session {
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
+        if let Some(found) = self.part_go_to_key_held(st, &want)? {
+            return Ok(Value::Boolean(found));
+        }
         st.borrow_mut().go_to_want = Some(want.clone());
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
