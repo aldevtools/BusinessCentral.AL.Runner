@@ -84,4 +84,16 @@ codeunit 72996 "NB10643 Div Refused On Main"
         Expect('Integer,1', Kind(V));
     end;
 
+    // Round 2, HIGH 1: a Variant that holds the quotient (a Decimal now) as the Format length. BC's conversion of it is not
+    // measured, so the head refuses it; main took the length from the Integer the quotient was.
+    [Test]
+    procedure DivSink_Format_Length_Variant()
+    var
+        D: Decimal;
+        V: Variant;
+    begin
+        D := 6;
+        V := D div 2;
+        Expect('  5', Format(5, V));
+    end;
 }

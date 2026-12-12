@@ -284,6 +284,14 @@ fn format_record_id_no_table(args: &[Value]) -> Option<Value> {
 }
 
 pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    // A Decimal length or format number (a Variant that holds the quotient of `Dec div X`, which is a Decimal now) is not
+    // read by `int_arg`, and would be taken as 0 without an error: refused until BC's conversion of it is measured
+    // (al-runner issue 10643, review of pull request 10661, round 2 HIGH 1).
+    if args.iter().skip(1).take(2).any(|v| matches!(v, Value::Decimal(_))) {
+        return unsupported(
+            "a Decimal length or format number of Format (its conversion to an Integer is not measured)",
+        );
+    }
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let std = int_arg(args, 2).unwrap_or(0) as i32;
     // The text of a DotNet object is its ToString(); the length and the format number change
@@ -570,6 +578,28 @@ mod tests {
                 "{v:?}"
             );
         }
+    }
+
+    /// A Decimal length or format number of `Format#1` refuses (a Variant that holds the quotient of `Dec div X`, review of pull
+    /// request 10661, round 2 HIGH 1); an Integer one is applied.
+    #[test]
+    fn format_refuses_a_decimal_length_or_format_number() {
+        let mut ctx = TestCtx::default();
+        let dec = Value::Decimal(Decimal::from(3));
+        for args in [
+            vec![Value::Integer(5), dec.clone()],
+            vec![Value::Integer(5), Value::Integer(0), dec.clone()],
+        ] {
+            assert!(refused(call(&mut ctx, "System.Format#1", args.clone())), "{args:?}");
+        }
+        assert_eq!(
+            text(call(
+                &mut ctx,
+                "System.Format#1",
+                vec![Value::Integer(5), Value::Integer(3)]
+            )),
+            "  5"
+        );
     }
 
     /// Issue 8389: a Decimal field with places, in a standard format or a `<Standard Format,N>` string, takes no length: no

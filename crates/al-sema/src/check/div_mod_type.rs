@@ -114,32 +114,71 @@ pub(crate) fn typed_route(op: &str, l: &Ty, r: &Ty) -> bool {
         || enum_and_char_or_byte(r, l)
 }
 
-/// Whether the `div` expression `n` (`kids`: its two operands) is the shape two clean corpus cases pin by the `Format` text,
-/// so its lowering carries no mark: the only argument of `Format`, a Decimal local variable or Decimal literal (also negated)
-/// divided by an Integer or Decimal literal (corpus:"LT ScT Dec Arith"/Decimal_DivModTruncation `Format(D div 2)`,
-/// `Format(D div 0.5)`, ScT70058.al:197-203; corpus:"LT Binary Risky"/P195_Binary_DecimalDivMod, ExpressionBinaryRisky.al:20, `Format(D div 2)`,
-/// `Format(7.9 div 2)`, `Format(-7.9 div 2)`). The Variant, field, parameter and call result sinks keep the mark.
+/// The operands of the `div` shape two clean corpus cases pin by the `Format` text, as they read in the source: a Decimal
+/// local variable or a Decimal literal divided by a literal, as the only argument of `Format`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum FormatPinOperand<'a> {
+    /// A local variable of the routine's own `var` section (not a parameter, a return value or a global).
+    LocalVar,
+    /// A literal, with its source text (a sign included, white space left out).
+    Literal(&'a str),
+}
+
+/// Whether `lhs div rhs` as the only argument of `Format` is one of the four expressions the two clean corpus cases run:
+/// `D div 2` and `D div 0.5` with a local variable `D` (corpus:"LT ScT Dec Arith"/Decimal_DivModTruncation, ScT70058.al:197-203),
+/// `D div 2` with a local variable (corpus:"LT Binary Risky"/P195_Binary_DecimalDivMod, ExpressionBinaryRisky.al:20), and
+/// `7.9 div 2` and `-7.9 div 2` (the same case, :21-24). Every other divisor, a parameter, a return value and any other
+/// literal keeps the mark.
+pub(crate) fn format_text_pins(lhs: FormatPinOperand, rhs: &str) -> bool {
+    use FormatPinOperand::*;
+    match lhs {
+        LocalVar => matches!(rhs, "2" | "0.5"),
+        Literal(l) => matches!(l, "7.9" | "-7.9") && rhs == "2",
+    }
+}
+
+fn compact_text(n: &SyntaxNode) -> String {
+    n.text().to_string().chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 impl crate::lower::Lowerer<'_> {
-    /// Whether the builtin argument `a` is `Dec div X` with a Decimal operand (parentheses looked through): the expression whose
-    /// value main kept an Integer and the typed operators make a Decimal. Its Integer parameter converts it as a checked cast,
-    /// the way BC takes a Decimal argument for an Integer parameter (corpus:"COL List Index Types"/List_DecimalExpressionAsIndex),
-    /// so a reader of Integer kinds (`Format` length, `RecordRef.Field`, `CopyStream` count, ...) sees the value main gave.
-    pub(crate) fn is_decimal_div(&self, a: &SyntaxNode) -> bool {
-        use al_syntax::SyntaxKind::{BinExpr, ParenExpr};
-        let mut n = a.clone();
-        while n.kind() == ParenExpr && n.children().count() == 1 {
-            n = n.children().next().expect("one child");
+    /// Whether the expression `n` is Decimal and gets that value from `Dec div X` through Decimal-typed operands: the `div`
+    /// itself, parentheses, a sign, an operator, a conditional branch or the argument of a builtin that answers a Decimal
+    /// (`Abs`). Main kept such an expression an Integer, and the typed operators make it a Decimal. A builtin Integer
+    /// parameter converts it as a checked cast, the way BC takes a Decimal argument for an Integer parameter
+    /// (corpus:"COL List Index Types"/List_DecimalExpressionAsIndex), so a reader of Integer kinds (`Format` length,
+    /// `RecordRef.Field`, `CopyStream` count, ...) sees the value main gave.
+    pub(crate) fn carries_decimal_div(&self, n: &SyntaxNode) -> bool {
+        use al_syntax::SyntaxKind::{ArgList, BinExpr, CallExpr, ParenExpr, PrefixExpr, TernaryExpr};
+        if *self.ty_ref(n) != Ty::Decimal {
+            return false;
         }
         let kids: Vec<_> = n.children().collect();
-        n.kind() == BinExpr
-            && kids.len() == 2
-            && crate::lower::sig_tokens(&n)
-                .first()
-                .is_some_and(|t| t.text().eq_ignore_ascii_case("div"))
-            && (*self.ty_ref(&kids[0]) == Ty::Decimal || *self.ty_ref(&kids[1]) == Ty::Decimal)
-            && typed_route("div", self.ty_ref(&kids[0]), self.ty_ref(&kids[1]))
+        match n.kind() {
+            BinExpr if kids.len() == 2 => {
+                let is_div = crate::lower::sig_tokens(n)
+                    .first()
+                    .is_some_and(|t| t.text().eq_ignore_ascii_case("div"));
+                let (l, r) = (self.ty_ref(&kids[0]), self.ty_ref(&kids[1]));
+                (is_div && (*l == Ty::Decimal || *r == Ty::Decimal) && typed_route("div", l, r))
+                    || kids.iter().any(|k| self.carries_decimal_div(k))
+            }
+            ParenExpr | PrefixExpr => kids.iter().any(|k| self.carries_decimal_div(k)),
+            TernaryExpr => kids.iter().skip(1).any(|k| self.carries_decimal_div(k)),
+            CallExpr => {
+                matches!(self.res(n), Some(super::Res::Builtin(_)))
+                    && kids
+                        .iter()
+                        .filter(|k| k.kind() == ArgList)
+                        .any(|a| a.children().any(|k| self.carries_decimal_div(&k)))
+            }
+            _ => false,
+        }
     }
 
+    /// Whether the `div` expression `n` (`kids`: its two operands) is the shape two clean corpus cases pin by the `Format`
+    /// text (`format_text_pins`), so its lowering carries no mark. The Variant, field, parameter and call result sinks keep
+    /// the mark.
     pub(crate) fn div_pinned_by_format_text(&self, n: &SyntaxNode, op: &str, kids: &[SyntaxNode]) -> bool {
         use al_syntax::SyntaxKind::{ArgList, CallExpr, Literal, NameRef, PrefixExpr};
         let literal = |k: &SyntaxNode| match k.kind() {
@@ -147,19 +186,29 @@ impl crate::lower::Lowerer<'_> {
             PrefixExpr => k.children().count() == 1 && k.children().all(|c| c.kind() == Literal),
             _ => false,
         };
-        let local_var = |k: &SyntaxNode| k.kind() == NameRef && matches!(self.res(k), Some(super::Res::Local(_)));
+        let local_var = |k: &SyntaxNode| {
+            k.kind() == NameRef
+                && matches!(self.res(k), Some(super::Res::Local(name)) if self.is_local_var_section_name(name))
+        };
         let call = n
             .parent()
             .filter(|a| a.kind() == ArgList && a.children().count() == 1)
             .and_then(|a| a.parent())
             .filter(|c| c.kind() == CallExpr);
+        let lhs_text = kids.first().map(compact_text).unwrap_or_default();
+        let lhs = if kids.first().is_some_and(local_var) {
+            Some(FormatPinOperand::LocalVar)
+        } else if kids.first().is_some_and(literal) {
+            Some(FormatPinOperand::Literal(&lhs_text))
+        } else {
+            None
+        };
         op == "div"
             && kids.len() == 2
             && call.is_some_and(|c| matches!(self.res(&c), Some(super::Res::Builtin(id)) if id == "System.Format#1"))
             && *self.ty_ref(&kids[0]) == Ty::Decimal
-            && (local_var(&kids[0]) || literal(&kids[0]))
-            && matches!(self.ty_ref(&kids[1]), Ty::Integer | Ty::Decimal)
             && literal(&kids[1])
+            && lhs.is_some_and(|l| format_text_pins(l, &compact_text(&kids[1])))
     }
 }
 
@@ -252,6 +301,30 @@ mod tests {
             ("mod", en(), Ty::Integer),
         ] {
             assert!(!typed_route(op, &l, &r), "{l:?} {op} {r:?}");
+        }
+    }
+
+    #[test]
+    fn format_text_pins_only_the_four_corpus_expressions() {
+        use FormatPinOperand::*;
+        for (l, r) in [
+            (LocalVar, "2"),
+            (LocalVar, "0.5"),
+            (Literal("7.9"), "2"),
+            (Literal("-7.9"), "2"),
+        ] {
+            assert!(format_text_pins(l, r), "{l:?} div {r}");
+        }
+        for (l, r) in [
+            (LocalVar, "0"),
+            (LocalVar, "1"),
+            (LocalVar, "-2"),
+            (LocalVar, "3"),
+            (Literal("7.9"), "0.5"),
+            (Literal("8"), "2"),
+            (Literal("7.9"), "3"),
+        ] {
+            assert!(!format_text_pins(l, r), "{l:?} div {r}");
         }
     }
 }

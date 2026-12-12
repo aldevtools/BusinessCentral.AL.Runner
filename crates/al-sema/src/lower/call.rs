@@ -264,7 +264,7 @@ impl Lowerer<'_> {
     ///   `exit(L.Get(X))`, `L.Get(X)` as a statement or inside an expression).
     fn builtin_arg_slot(&self, id: &str, param: &str, receiver: Option<&SyntaxNode>, a: &SyntaxNode) -> Option<Ty> {
         match (param, receiver.map(|r| self.ty_of(r))) {
-            ("Integer", _) if self.is_decimal_div(a) => Some(Ty::Integer),
+            ("Integer", _) if self.carries_decimal_div(a) => Some(Ty::Integer),
             ("T", Some(Ty::List(el))) => Some(*el),
             ("TKey", Some(Ty::Dictionary(k, _))) => Some(*k),
             ("TValue", Some(Ty::Dictionary(_, v))) => Some(*v),
@@ -287,6 +287,11 @@ impl Lowerer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// Whether `name` is a variable of the routine's own `var` section: not a parameter, a return value or a global.
+    pub(crate) fn is_local_var_section_name(&self, name: &str) -> bool {
+        self.local_var_section_names.contains(name)
     }
 
     /// Keeps the names of the routine's local variables whose declaration writes `Char`, `Byte`, or `Option` with named
@@ -416,7 +421,7 @@ impl Lowerer<'_> {
         receiver: Option<&SyntaxNode>,
         value: Option<&SyntaxNode>,
     ) -> Option<&'static str> {
-        let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
+        let declared = |n: &String| self.is_local_var_section_name(n);
         let param = |n: &String, by_var: bool| {
             self.locals
                 .get(n)

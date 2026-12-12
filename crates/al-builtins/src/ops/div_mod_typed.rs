@@ -2,7 +2,7 @@
 //! refuses. Entry point: `div_mod_typed`.
 //!
 //! The rule, measured over every pair of Integer, BigInteger, Decimal, Char, Byte, Option, Enum and Duration operands and
-//! the literals `7`, `7L` and `7.0` on every measured major (corpus pull request `probe-10643-div-mod-type-matrix, pull request 2110`,
+//! the literals `7`, `7L` and `7.0` on every measured major (corpus pull request 2110, branch `probe-10643-div-mod-type-matrix`,
 //! tests/al-language/types/operators-expressions/div-mod-result-type/, assumption `div-mod-result-type`): Char, Byte, Option
 //! and Enum act as Integer.
 //! - `div`: Decimal if an operand is Decimal; else BigInteger if both are Durations; else Decimal if one is a Duration; else

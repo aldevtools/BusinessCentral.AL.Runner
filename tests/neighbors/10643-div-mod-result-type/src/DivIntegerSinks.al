@@ -121,6 +121,111 @@ codeunit 72995 "NB10643 Div Integer Sinks"
         Expect('2', Format(Twice(D div 4)));
     end;
 
+    // Round 2, HIGH 1: the quotient inside a larger expression that is the Integer argument.
+    [Test]
+    procedure DivSink_Format_Length_Sum()
+    var
+        D: Decimal;
+    begin
+        D := 4;
+        Expect('  5', Format(5, D div 2 + 1));
+    end;
+
+    [Test]
+    procedure DivSink_Format_Length_Product()
+    var
+        D: Decimal;
+    begin
+        D := 3;
+        Expect(' 5', Format(5, (D div 2) * 2));
+    end;
+
+    [Test]
+    procedure DivSink_Format_Length_Abs()
+    var
+        D: Decimal;
+    begin
+        D := 6;
+        Expect('  5', Format(5, Abs(D div 2)));
+    end;
+
+    [Test]
+    procedure DivSink_Format_Length_Conditional()
+    var
+        D: Decimal;
+    begin
+        D := 6;
+        Expect('  5', Format(5, true ? D div 2 : 1));
+    end;
+
+    [Test]
+    procedure DivSink_Format_Length_NegatedNegative()
+    var
+        D: Decimal;
+    begin
+        D := 6;
+        Expect('  5', Format(5, -(0 - D div 2)));
+    end;
+
+    [Test]
+    procedure DivSink_RecRef_Field_Sum()
+    var
+        R: RecordRef;
+        D: Decimal;
+    begin
+        D := 2;
+        R.Open(Database::"NB10643 Amount");
+        Expect('Amount', R.Field(D div 2 + 1).Name);
+    end;
+
+    // Round 2, HIGH 2: the unflagged Format shape is the four expressions of the two corpus cases; these keep the mark.
+    [Test]
+    procedure DivFormat_Parameter_By_Two()
+    begin
+        Expect('3', FormatHalf(7.9));
+    end;
+
+    local procedure FormatHalf(P: Decimal): Text
+    begin
+        exit(Format(P div 2));
+    end;
+
+    [Test]
+    procedure DivFormat_ReturnValue_By_Two()
+    begin
+        ReturnHalf();
+    end;
+
+    local procedure ReturnHalf() R: Decimal
+    begin
+        R := 7.9;
+        Expect('3', Format(R div 2));
+    end;
+
+    [Test]
+    procedure DivFormat_LocalVar_By_Three()
+    var
+        D: Decimal;
+    begin
+        D := 7.9;
+        Expect('2', Format(D div 3));
+    end;
+
+    [Test]
+    procedure DivFormat_LocalVar_By_MinusTwo()
+    var
+        D: Decimal;
+    begin
+        D := 7.9;
+        Expect('-3', Format(D div -2));
+    end;
+
+    [Test]
+    procedure DivFormat_Literal_By_Half()
+    begin
+        Expect('15', Format(7.9 div 0.5));
+    end;
+
     local procedure Twice(I: Integer): Integer
     begin
         exit(I * 2);
