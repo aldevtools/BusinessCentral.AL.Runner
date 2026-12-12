@@ -532,6 +532,25 @@ codeunit 79670 "NB OFR Tests"
         CheckCall(H.Lines.NoCtl.Value(), 'R1', '');
     end;
 
+    // The host's filter, then reads of the host only, then Close. The filter is served (corpus PR 2179 NoRowHostCalls.al:2554);
+    // what Close reads after it is not measured, so Close keeps main's path, which passes this test (rule 3).
+    [Test]
+    procedure Cell_ThenHostFilter_HostReads()
+    var
+        H: TestPage "NB OFR Host No Row";
+    begin
+        Log.Clear();
+        Log.SetMode(Mode::FirstRow);
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        if H.HostNo.Value() <> '' then
+            Error('host [%1]', H.HostNo.Value());
+        H.Close();
+    end;
+
     // PR 2151 (merged as 6bf578b) OpenFirstRowWhich.al:1458: First alone reads nothing. Served.
     [Test]
     procedure Cell_ThenFirst_Keeps()

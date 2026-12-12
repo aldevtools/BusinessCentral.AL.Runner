@@ -23,7 +23,7 @@
 //!   Assumption::UnlinkedPartFilterLandsAtStartMore. OpenFirstRowWhich.al, after PR 2072's open: the part's filter (:1293,
 //!   :1326), SetCurrentKey (:1359), Ascending(false) (:1392), the host's filter (:1425), each then First, and First
 //!   (:1458). Assumption::HostNoRowSelfFilledPartCalls.
-//! - Corpus PR 2179 (open, its round 3 asserted at 43fef357), NoRowHostCalls.al, the part 67229 (as 68773 with its own log
+//! - Corpus PR 2179 (merged as df927f4, not in the corpus pin yet), NoRowHostCalls.al, the part 67229 (as 68773 with its own log
 //!   67228) and the stored part 67230. The deciding facts: neither the host (Card, Document, ListPlus, each with no trigger
 //!   or an empty OnOpenPage) nor which open of it (a first, a second with or without the log cleared, a third, after an
 //!   earlier one that read or called the part or was an OpenEdit switched to view) changes the read (:1887 - :2374;
@@ -343,9 +343,9 @@ const INVOKE: PartStep = PartStep::Host(TestCall::Other(PageMethod::Invoke));
 
 /// The test's calls after a served open of a self-filled part on no row, each list in full: the calls the test made since
 /// the open, past those that only read, are the start of one of them (`PinnedEnd::part_steps`). The filters take any value
-/// (see the file header for the cells). The host's Close and OK only right after the open: what Close reads after a call
+/// (see the file header for the cells). The host's Close and OK right after the open or the host's filter: what Close reads after a call
 /// is measured once, and the runner does not read it (NoRowHostCalls.al:1961 `pre_close` `R:R2;` after Next and the part's
-/// filter; :1940 `''` after reads only), so a Close or OK after a call is refused (`OPEN_ENDS`).
+/// filter; :1940 `''` after reads only), so a Close or OK after a call on the part is refused (`OPEN_ENDS`).
 const THEN: &[&[PartStep]] = &[
     &[CLOSE],
     &[OK, INVOKE],
@@ -360,6 +360,13 @@ const THEN: &[&[PartStep]] = &[
     // The host's filter, a second one, First (NoRowHostCalls.al:2554, :2589, :2620; OpenFirstRowWhich.al:1425).
     &[HOST_SET_FILTER, HOST_SET_FILTER, FIRST],
     &[HOST_SET_FILTER, FIRST],
+    // The host's Close or OK after its filter keeps main's path: no code of the part runs. Main passes a test that reads
+    // only the host there, and no cell measures what BC's Close reads after the host's filter (rule 3: unmeasured keeps
+    // main; al-runner PR 10724 neighbor Cell_ThenHostFilter_HostReads).
+    &[HOST_SET_FILTER, HOST_SET_FILTER, CLOSE],
+    &[HOST_SET_FILTER, CLOSE],
+    &[HOST_SET_FILTER, HOST_SET_FILTER, OK, INVOKE],
+    &[HOST_SET_FILTER, OK, INVOKE],
     // Next, then the part's filter (NoRowHostCalls.al:2898, and the earlier open of :1961).
     &[NEXT, SET_FILTER],
     // Previous on the first row (NoRowHostCalls.al:2921): running, it has no answer yet.

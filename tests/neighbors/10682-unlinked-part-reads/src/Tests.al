@@ -204,6 +204,22 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[Yes] calllog=[] after=[R1]');
     end;
 
+    // Close after the host's served filter (corpus PR 2179 NoRowHostCalls.al:2554): what Close reads then is not measured,
+    // so it keeps main's path, which runs no code of the part (rule 3).
+    [Test]
+    procedure Card_NoRow_ThenHostFilterThenClose_KeepsMain()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Filter.SetFilter("No.", 'H');
+        H.Close();
+    end;
+
     // The cell :618. Served. The test makes no Close after the call: what Close reads after a call is not measured (NB NRH
     // Refused Tests).
     [Test]

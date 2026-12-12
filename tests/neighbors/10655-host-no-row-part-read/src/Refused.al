@@ -63,22 +63,4 @@ codeunit 79679 "NB OFR Refused Tests"
         Error('not refused');
     end;
 
-    // The host's filter, then reads of the host only, then Close (it passes on main). The filter is served (corpus PR 2179
-    // NoRowHostCalls.al:2554), but what Close reads after it is not measured: refused.
-    [Test]
-    procedure Cell_ThenHostFilter_HostReads()
-    var
-        H: TestPage "NB OFR Host No Row";
-    begin
-        Log.Clear();
-        Log.SetMode(Mode::FirstRow);
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Filter.SetFilter("No.", 'H');
-        if H.HostNo.Value() <> '' then
-            Error('host [%1]', H.HostNo.Value());
-        H.Close();
-    end;
 }

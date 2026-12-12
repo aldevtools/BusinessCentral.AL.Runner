@@ -160,22 +160,6 @@ codeunit 80644 "NB NRH Refused Tests"
         Error('not refused');
     end;
 
-    // Close after the host's served filter: not measured, refused.
-    [Test]
-    procedure Card_NoRow_ThenHostFilterThenClose()
-    var
-        H: TestPage "NB NRH Card Host No Row";
-    begin
-        Initialize('');
-        H.OpenView();
-        H.Close();
-        Log.Clear();
-        H.OpenView();
-        H.Filter.SetFilter("No.", 'H');
-        H.Close();
-        Error('not refused');
-    end;
-
     // OK after a served Next: not measured, refused.
     [Test]
     procedure Card_NoRow_ThenNextThenOK()
