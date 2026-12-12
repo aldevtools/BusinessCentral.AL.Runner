@@ -568,6 +568,15 @@ pub struct PageState {
     /// key ascending: the host's code set it (`open/part_rec_row.rs` `note_part_order_before_view`, read by
     /// `own_order_before`).
     pub part_order_set_before_view: bool,
+    /// The host's code set this key and direction on the part's Rec before its open, and the open reset Rec to the page's own
+    /// order (`open/part_rec_row.rs` `note_part_order_before_view`); given back by `note_part_rec_moved` when the OnOpenPage
+    /// moved nothing.
+    pub part_order_reset: Option<(usize, bool)>,
+    /// The host's read of the move running now asked this moved-Rec part's `Update`: it reads again once the move's reads of the
+    /// host's linked parts ended (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
+    pub moved_reread_pending: bool,
+    /// The OnValidate the test's SetValue of a served moved-Rec part runs, while it runs (`moved_rec_actions.rs`).
+    pub moved_rec_write: Option<super::part_refill_at_open::WriteCode>,
     /// With `part_rec_moved_by_onopenpage`: Rec as the part's OnOpenPage left it, when Rec was in the page's own order before
     /// it (`own_order_before`), so the key, order and marks Rec has are the ones the page or its OnOpenPage set
     /// (`note_part_rec_moved`); taken by its open read.

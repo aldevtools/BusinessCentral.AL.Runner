@@ -363,7 +363,11 @@ impl Session {
         let (root, part) = Self::tree_root(st);
         let nested = root.borrow().host.is_some();
         let plain_write = match call {
-            TestCall::Write(i) => self.plain_write(st, i),
+            TestCall::Write(i) => self.plain_write(st, i) || self.moved_rec_validated_write(st, i).is_some(),
+            _ => false,
+        };
+        let served_action = match (call, control) {
+            (TestCall::Other(PageMethod::Invoke), Some(i)) => self.moved_rec_action_served(st, i),
             _ => false,
         };
         let mark = self.write_mark();
@@ -388,7 +392,7 @@ impl Session {
             r.tree_calls_unknown = true;
         }
         r.calls_after_open.started(
-            Self::after_open_call(part.is_some(), call, control, plain_write),
+            Self::after_open_call(part.is_some(), call, control, plain_write, served_action),
             stepped_up,
         );
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
@@ -404,7 +408,9 @@ impl Session {
     }
 
     /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// `test_call`: the call is one the test client made (`note_test_call`), not a method the page's own code called on a
+    /// page (`CurrPage.Update` of a part's procedure inside an action): that one ends no call of the test.
+    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>, test_call: bool) {
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -412,7 +418,9 @@ impl Session {
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
-        (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        if test_call {
+            (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        }
         if result.is_err() || no {
             r.tree_calls_eventful = true;
         }

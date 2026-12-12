@@ -300,7 +300,7 @@ impl Session {
                         s.shown_client_call(method, &st, None, arg_false, |s| s.test_page_op_held(method, &st, args))
                     })
                 });
-                self.test_call_ended(&st, &moved);
+                self.test_call_ended(&st, &moved, method.recv() != PageRecv::Page);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -319,7 +319,7 @@ impl Session {
                         })
                     })
                 });
-                self.test_call_ended(&page, &result);
+                self.test_call_ended(&page, &result, true);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -657,6 +657,7 @@ impl Session {
                         false
                     }
                 };
+                self.reread_moved_rec_parts_pending(st)?;
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }

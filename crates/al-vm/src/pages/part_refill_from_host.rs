@@ -480,12 +480,24 @@ impl Session {
     pub(super) fn read_refilled_parts_on_close(&mut self, host: &St) -> Result<(), Signal> {
         let mut parts = host.borrow().parts.clone();
         // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
-        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`, the same on each
-        // supported major); no cell read two parts of another kind at the close.
+        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`; probe PR 2186
+        // pages/parts/PartOpenMovedRecPartCounts.al `OpenEdit_ListPlus_{3,4}ListParts_NoAsk_HostNext` `close` `S2;Q2;P2;` and
+        // `V2;S2;Q2;P2;`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_NoAsk_HostNext` `Q2;P2;`, the same on each supported
+        // major); the sets of parts of `moved_rec_parts.rs` only, and then only after nothing but one host Next.
         let refilled = |p: &St| match p.borrow().host_refill {
             HostRefill::Done(from) => Some(from),
             _ => None,
         };
+        let moved_rec_parts = parts
+            .iter()
+            .filter(|(_, p)| matches!(refilled(p), Some(RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)))
+            .count();
+        let multi_calls_measured = moved_rec_parts < 2
+            || host
+                .borrow()
+                .calls_after_open
+                .moves()
+                .is_some_and(|m| m.only_host_moves(0) || m.only_host_moves(1));
         if parts
             .iter()
             .filter_map(|(_, p)| refilled(p))
@@ -493,6 +505,15 @@ impl Session {
         {
             parts.reverse();
         }
+        // A Worksheet host with two such parts reads its own row after theirs at the close, and asks their Update again there
+        // (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close` `Q2;P2;U(G1);U(G2);`); it asks nothing
+        // when the host asks nothing (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs nothing).
+        let worksheet_reads_its_row = moved_rec_parts == 2
+            && multi_calls_measured
+            && matches!(
+                self.engine.object_facts[host.borrow().object as usize].page_type,
+                Some(al_ir::PageType::Worksheet)
+            );
         for (_, part) in parts {
             let HostRefill::Done(from) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
@@ -502,7 +523,7 @@ impl Session {
             // call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no refusal main did
             // not have).
             let moved_rec = matches!(from, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove);
-            if moved_rec && !Self::after_open_calls_measured(host, from) {
+            if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
                 continue;
             }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
@@ -520,6 +541,9 @@ impl Session {
                 continue;
             }
             self.page_trigger(&part, "onaftergetrecord", vec![])?;
+        }
+        if worksheet_reads_its_row {
+            self.page_trigger(host, "onaftergetrecord", vec![])?;
         }
         Ok(())
     }

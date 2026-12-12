@@ -31,6 +31,10 @@ pub enum AfterOpenCall {
     BuiltInInvoke,
     /// The OK action of the page itself invoked: it closes the page.
     HostOk,
+    /// A custom action of the page itself, in the state probe PR 2186 measured it in (`moved_rec_actions.rs`).
+    HostAction,
+    /// A custom action of a part, in the state probe PR 2186 measured it in (`moved_rec_actions.rs`).
+    PartAction,
     /// Any other call: a write, an action, a call no cell made.
     Other,
 }
@@ -57,13 +61,26 @@ pub struct Moves {
     pub host_key_no: u32,
     /// The page's OK ran, or runs now.
     pub host_ok: bool,
+    /// The custom actions of the page or of a part that did not raise, `HostAction` and `PartAction`.
+    pub actions: u32,
 }
 
 impl Moves {
+    /// Only the page's own moves, `n` of them, all landed: no part move or GoToKey, no value typed, no OK. The sets of parts probe
+    /// PR 2186 measured went through one host Next and nothing else (`moved_rec_parts.rs`).
+    pub fn only_host_moves(&self, n: u32) -> bool {
+        self.host == n && self.host_landed == n && self.part == 0 && self.without_no_writes_or_ok()
+    }
+
     /// No part move or GoToKey of the page that answered No, no value typed into the page or a part and no OK: only calls the
     /// cells of the second read at the open made (`part_refill_at_open.rs` `after_open_calls_measured`).
     pub fn without_no_writes_or_ok(&self) -> bool {
-        self.part_no == 0 && self.host_writes == 0 && self.part_writes == 0 && self.host_key_no == 0 && !self.host_ok
+        self.part_no == 0
+            && self.host_writes == 0
+            && self.part_writes == 0
+            && self.host_key_no == 0
+            && !self.host_ok
+            && self.actions == 0
     }
 }
 
@@ -97,6 +114,15 @@ impl CallsAfterOpen {
             _ => call,
         };
         if self.closed && call != AfterOpenCall::Read {
+            self.unmeasured = true;
+        }
+        // The cells of an action made it the only call before Close (probe PR 2186 `PartOpenMovedRecCodeCalls.al`
+        // `OpenEdit_HostAction_DoesNothing_ThenClose`): no move, write or action before it, and nothing after it but value reads
+        // and Close.
+        let action = matches!(call, AfterOpenCall::HostAction | AfterOpenCall::PartAction);
+        if (action && self.moves != Moves::default())
+            || (self.moves.actions > 0 && !matches!(call, AfterOpenCall::Read | AfterOpenCall::Close))
+        {
             self.unmeasured = true;
         }
         self.running = Some(call);
@@ -136,6 +162,7 @@ impl CallsAfterOpen {
                     self.moves.host_landed += 1;
                 }
             }
+            HostAction | PartAction => self.moves.actions += 1,
             Close => self.closed = true,
             HostOk => {
                 self.moves.host_ok = true;
@@ -187,7 +214,8 @@ impl CallsAfterOpen {
                 moves.part_keys += 1;
             }
             HostMove | HostGoToKey => moves.host += 1,
-            Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | Other => {}
+            Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | HostAction | PartAction
+            | Other => {}
         }
     }
 }

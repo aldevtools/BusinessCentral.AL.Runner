@@ -143,13 +143,72 @@ impl Session {
 
     /// Before part `st` applies its SubPageView and SourceTableView at its open: whether its Rec is in an order other than
     /// the primary key ascending, which only the host's code before the part's open can have set
-    /// (`PageState::part_order_set_before_view`).
+    /// (`PageState::part_order_set_before_view`). The order the host's code gives a ListPart or CardPart over a temporary
+    /// source without a link, on a ListPlus host the test's OpenEdit opened, whose own or extension's OnOpenPage runs, does not
+    /// reach that OnOpenPage: Rec starts it in the order of the part's SourceTableView, or the primary key ascending without
+    /// one. Probe PR 2186 pages/parts/PartOpenMovedRecOrderProvenance.al, the same on each supported major, Rec left on row 5 of
+    /// rows 1 to 7: `OpenEdit_HostSeqDesc_PartRestoresKey_NoView` and `OpenEdit_HostPkDesc_PartKeepsOrder_NoView` `open`
+    /// `5|K;S(No.,Yes);O5;E(No.,Yes);P5;P6;P7;P5;P4;P3;P2;P1;`, `OpenEdit_HostSeqDesc_PartKeepsOrder_ViewSeqDesc`
+    /// `5|K;S(Seq,No);O5;E(Seq,No);P5;P5;P4;P3;P2;P1;P5;P6;P7;`. Rec is reset to that order here (`part_order_reset`); when
+    /// the OnOpenPage then leaves it where it stood, Rec gets the host's order back (`note_part_rec_moved`: no cell
+    /// measured a part that does not move Rec). A host order that is MarkedOnly, an ad hoc sort, a field read descending or
+    /// a filter, any other part or host, keeps main's path (`part_order_set_before_view`).
     pub(in crate::pages) fn note_part_order_before_view(&self, st: &St, has_source: bool) {
         if !has_source || st.borrow().host.is_none() {
             return;
         }
-        let set = !Self::in_primary_key_ascending(&self.page_rec(st).borrow());
-        st.borrow_mut().part_order_set_before_view = set;
+        let order = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            let set = !Self::in_primary_key_ascending(&r);
+            let plain = r.filters.is_empty()
+                && r.marks.is_empty()
+                && !r.marked_only
+                && r.adhoc.is_none()
+                && r.field_descending == 0;
+            (set, plain.then_some((r.key, r.ascending)))
+        };
+        let reset = order.0 && order.1.is_some() && self.part_order_reset_measured(st);
+        {
+            let mut s = st.borrow_mut();
+            s.part_order_set_before_view = order.0 && !reset;
+            s.part_order_reset = order.1.filter(|_| reset);
+        }
+        if reset {
+            let rec = self.page_rec(st);
+            let mut r = rec.borrow_mut();
+            r.key = 0;
+            r.ascending = true;
+        }
+    }
+
+    /// The part `st` is a ListPart or CardPart over a temporary source without a link, with an OnOpenPage of its own or an
+    /// extension's, on a ListPlus host the test's OpenEdit opened: the shape probe PR 2186 measured the order set before the
+    /// open on (`note_part_order_before_view`).
+    fn part_order_reset_measured(&self, st: &St) -> bool {
+        let Some((host, control)) = (st.borrow().host.as_ref()).and_then(|(h, c)| h.upgrade().map(|h| (h, *c))) else {
+            return false;
+        };
+        let facts = &self.engine.object_facts;
+        let part_type = matches!(
+            &facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Other(t)) if t == "listpart" || t == "cardpart"
+        );
+        let unlinked = page_of(&self.engine(), &host).controls[control]
+            .part_link
+            .as_ref()
+            .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none());
+        let list_plus = matches!(
+            facts[host.borrow().object as usize].page_type,
+            Some(al_ir::PageType::ListPlus)
+        );
+        let open_edit = host.borrow().test_open_edit();
+        part_type
+            && unlinked
+            && list_plus
+            && open_edit
+            && self.page_rec(st).borrow().temporary
+            && self.declares_or_ext_declares(st, "onopenpage")
     }
 
     /// The part's OnOpenPage (its own, an extension's, or a subscriber of its event) moved Rec: another primary key, a row
@@ -171,8 +230,19 @@ impl Session {
             (Some(a), Some(b)) => Self::same_key(a, b),
             _ => false,
         };
-        st.borrow_mut().part_rec_moved_by_onopenpage =
-            !Self::same_key(&pk, &now_pk) || !same_read || (!on_row && now_on_row);
+        let moved = !Self::same_key(&pk, &now_pk) || !same_read || (!on_row && now_on_row);
+        st.borrow_mut().part_rec_moved_by_onopenpage = moved;
+        // A part that did not move Rec and left the order the open reset (`note_part_order_before_view`) as it was: the host's
+        // order is back, as on main.
+        let reset = st.borrow_mut().part_order_reset.take();
+        if let (false, Some((key, ascending))) = (moved, reset) {
+            let rec = self.page_rec(st);
+            let mut r = rec.borrow_mut();
+            if Self::in_primary_key_ascending(&r) {
+                r.key = key;
+                r.ascending = ascending;
+            }
+        }
         Ok(())
     }
 

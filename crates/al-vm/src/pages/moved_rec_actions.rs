@@ -1,0 +1,216 @@
+//! A custom action of a ListPlus host, or of its ListPart, while the part stands on the row its OnOpenPage left Rec on
+//! (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner issue 10534), as probe PR 2186
+//! (pages/parts/PartOpenMovedRecCodeCalls.al, codeunit 97619 "LT PE Call Tests", the same on 27.5, 28.5 and 29.0) measured it,
+//! the action the first call after the open:
+//! - the host's action reads the row the part stands on first (`P2;`, the read its open left for later), runs, then the part
+//!   reads its window again as it opened, ending on the read its next call or the close makes (`OpenEdit_HostAction_DoesNothing_
+//!   ThenClose` `action` `P2;A;P2;...;P21;P2;P1;`, `close` `P2;`);
+//! - the part's own action: the row read first, the part's own read before its action, the action, the row, then the window
+//!   (`OpenEdit_PartAction_DoesNothing_ThenClose` `partaction` `P2;P2;B;P2;P2;...;P21;P2;P1;`, `close` `P2;`);
+//! - when the part's `Update` is asked by the host's OnAfterGetRecord or by the action, the part reads its row again before
+//!   its window (`OpenEdit_HostActionAsksPart_ThenClose` `P2;A;U(Z);P2;P2;...;P21;P2;P1;`, `OpenEdit_HostReadAsks_HostAction_
+//!   ThenClose` `P2;U(G);A;U(G);P2;U(G);P2;...;P21;P2;P1;`).
+//!
+//! Served for a host and part `moved_rec_action_served` names: one ListPart over a temporary source without a link on a ListPlus
+//! host the test's OpenEdit opened, only value reads before the action. Under assumption `plain-part-get-later-row`; any other
+//! host, part or call takes main's path.
+
+use super::part_refill_at_open::WriteCode;
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::{PageMethod, PageOp};
+
+impl Session {
+    /// The host and its part that page `st` (the host with one part, or that part) belongs to when the part is one of the
+    /// shape this module serves: one ListPart over a temporary source without a link, on a ListPlus host the test's OpenEdit
+    /// opened, standing on the row its OnOpenPage left Rec on and not moved since, with only value reads before.
+    fn moved_rec_served_part(&self, st: &St) -> Option<(St, St)> {
+        let engine = self.engine();
+        let (host, part) = match st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) {
+            Some(host) => (host, st.clone()),
+            None => {
+                let parts = &st.borrow().parts;
+                let [(_, part)] = parts.as_slice() else {
+                    return None;
+                };
+                (st.clone(), part.clone())
+            }
+        };
+        let (list_plus, edit, no_hidden, top, no_other_calls) = {
+            let h = host.borrow();
+            (
+                self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::ListPlus),
+                h.test_open_edit(),
+                h.hidden_parts.is_empty() && h.parts.len() == 1,
+                h.host.is_none(),
+                h.calls_after_open.moves().is_some_and(|m| m.only_host_moves(0)),
+            )
+        };
+        let list_part = matches!(
+            &self.engine.object_facts[part.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Other(t)) if t == "listpart"
+        );
+        let unlinked = host.borrow().parts.first().is_some_and(|(i, _)| {
+            page_of(&engine, &host).controls[*i]
+                .part_link
+                .as_ref()
+                .is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
+        });
+        (list_plus
+            && edit
+            && no_hidden
+            && top
+            && no_other_calls
+            && list_part
+            && unlinked
+            && self.page_rec(&part).borrow().temporary
+            && self.moved_rec_part_moves_measured(&part))
+        .then_some((host, part))
+    }
+
+    /// The part an action `idx` of page `st` (the host, or a part) is measured on: `Some((host, part))`.
+    fn moved_rec_action_part(&self, st: &St, idx: usize) -> Option<(St, St)> {
+        let engine = self.engine();
+        let c = &page_of(&engine, st).controls[idx];
+        if c.trigger("onaction").is_none()
+            || c.run_object.is_some()
+            || !c.ext_triggers.is_empty()
+            || c.owner.is_some()
+            || !self.unextended_unsubscribed(st)
+        {
+            return None;
+        }
+        self.moved_rec_served_part(st)
+    }
+
+    /// A value typed into control `idx` of part `st` whose OnValidate holds nothing or `CurrPage.Update(false)` alone, and
+    /// otherwise runs no code (`write_code`): the part reads its row at once, and with the Update its window again too (probe PR
+    /// 2186 `OpenEdit_PartFieldEmptyOnValidate_ThenClose` `setvalue` `A|2|P2;`, `close` empty;
+    /// `OpenEdit_PartFieldOnValidateUpdates_ThenClose` `setvalue` `A|2|P2;P2;...;P21;P2;P1;`, `close` `P2;`; no OnValidate:
+    /// `OpenEdit_PartFieldNoOnValidate_ThenClose` reads nothing, `close` `P2;`).
+    pub(super) fn moved_rec_validated_write(&self, st: &St, idx: usize) -> Option<WriteCode> {
+        if st.borrow().host.is_none() || self.moved_rec_served_part(st).is_none() {
+            return None;
+        }
+        self.write_code(st, idx)
+            .filter(|c| matches!(c, WriteCode::Empty | WriteCode::UpdateFalse))
+    }
+
+    /// The write the test's call is, when it is a validated write of a served part (`moved_rec_validated_write`), told before the call
+    /// runs: the call's own end changes what the part is measured on.
+    pub(super) fn moved_rec_write_before(
+        &self,
+        st: &St,
+        method: PageOp,
+        target: &ControlTarget,
+        args: usize,
+    ) -> Option<WriteCode> {
+        match target {
+            ControlTarget::Control(i)
+                if method.method() == PageMethod::SetValue || (method.method() == PageMethod::Value && args > 0) =>
+            {
+                self.moved_rec_validated_write(st, *i)
+            }
+            _ => None,
+        }
+    }
+
+    /// The test's SetValue on a part control ended: a part whose OnValidate is empty reads its row (`moved_rec_validated_write`).
+    pub(super) fn moved_rec_after_validated_write(&mut self, st: &St, code: Option<WriteCode>) -> Result<(), Signal> {
+        if code == Some(WriteCode::Empty) {
+            assume(Assumption::PlainPartGetLaterRow);
+            self.read_deferred_row(st)?;
+        }
+        Ok(())
+    }
+
+    /// The part `st` asked `CurrPage.Update(false)` from its control's OnValidate that the test's SetValue runs and its refresh comes
+    /// (`parts.rs` `part_update_host_unchanged`): the row, then the window as at the open. True when it did.
+    pub(super) fn moved_rec_validate_update(&mut self, st: &St) -> Result<bool, Signal> {
+        if st.borrow().moved_rec_write != Some(WriteCode::UpdateFalse) {
+            return Ok(false);
+        }
+        assume(Assumption::PlainPartGetLaterRow);
+        self.page_trigger(st, "onaftergetrecord", vec![])?;
+        self.reread_moved_rec_part(st)?;
+        Ok(true)
+    }
+
+    /// Whether the test's call of action `idx` of `st` is one probe PR 2186 measured (`after_open_call`).
+    pub(super) fn moved_rec_action_served(&self, st: &St, idx: usize) -> bool {
+        self.moved_rec_action_part(st, idx).is_some()
+    }
+
+    /// The part reads the row it stands on when it read another one last (the read its open left for later), as at the close
+    /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`).
+    fn read_deferred_row(&mut self, part: &St) -> Result<(), Signal> {
+        let stands_on = self.row_key(&self.page_rec(part))?;
+        if part
+            .borrow()
+            .agr_row
+            .as_ref()
+            .is_some_and(|k| !Self::same_key(k, &stands_on))
+        {
+            self.page_trigger(part, "onaftergetrecord", vec![])?;
+        }
+        Ok(())
+    }
+
+    /// Before action `idx` of `st` runs: the part reads the row its open left for later.
+    pub(super) fn moved_rec_before_action(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        let Some((_, part)) = self.moved_rec_action_part(st, idx) else {
+            return Ok(());
+        };
+        assume(Assumption::PlainPartGetLaterRow);
+        self.read_deferred_row(&part)
+    }
+
+    /// The host's action `idx` ran and its refresh comes (`run_refresh`): the part reads its window again as it opened, after
+    /// the read of its row when its `Update` was asked. True when it did, so the host's refresh reads no part of its own.
+    pub(super) fn moved_rec_after_host_action(&mut self, host: &St) -> Result<bool, Signal> {
+        let (top, running) = (host.borrow().host.is_none(), host.borrow().running_action);
+        let Some(idx) = running.filter(|_| top) else {
+            return Ok(false);
+        };
+        let Some((_, part)) = self.moved_rec_action_part(host, idx) else {
+            return Ok(false);
+        };
+        if !self.moved_rec_part_kept(&part)? {
+            return Ok(false);
+        }
+        self.reread_after_action(&part)?;
+        Ok(true)
+    }
+
+    /// The part's action `idx` ran: the part reads its window again as it opened (`moved_rec_after_host_action`).
+    pub(super) fn moved_rec_after_part_action(&mut self, part: &St, idx: usize) -> Result<(), Signal> {
+        let Some((_, p)) = self.moved_rec_action_part(part, idx) else {
+            return Ok(());
+        };
+        if self.moved_rec_part_kept(&p)? {
+            self.reread_after_action(&p)?;
+        }
+        Ok(())
+    }
+
+    fn reread_after_action(&mut self, part: &St) -> Result<(), Signal> {
+        assume(Assumption::PlainPartGetLaterRow);
+        self.reread_moved_rec_part(part)
+    }
+
+    /// The host's refresh after its action `idx` reads its own row (`run_refresh`): a part whose `Update` was asked reads its row
+    /// before that read (`OpenEdit_HostReadAsks_HostAction_ThenClose` `P2;U(G);A;U(G);P2;U(G);P2;...`).
+    pub(super) fn moved_rec_row_before_host_refresh(&mut self, host: &St) -> Result<(), Signal> {
+        let (top, running) = (host.borrow().host.is_none(), host.borrow().running_action);
+        let Some(idx) = running.filter(|_| top) else {
+            return Ok(());
+        };
+        match self.moved_rec_action_part(host, idx) {
+            Some((_, part)) if part.borrow().refresh.asked() && self.moved_rec_part_kept(&part)? => {
+                assume(Assumption::PlainPartGetLaterRow);
+                self.page_trigger(&part, "onaftergetrecord", vec![]).map(|_| ())
+            }
+            _ => Ok(()),
+        }
+    }
+}

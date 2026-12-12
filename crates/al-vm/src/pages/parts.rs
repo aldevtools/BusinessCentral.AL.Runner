@@ -1383,7 +1383,11 @@ impl Session {
             c.field_captions_settled = false;
             c.field_captions_fill_first = true;
         }
-        let loaded = self.load_first_row(child, mode, from_row);
+        let loaded = if self.moved_rec_linked_return(host, control, child) {
+            self.load_moved_rec_linked_return(child)
+        } else {
+            self.load_first_row(child, mode, from_row)
+        };
         {
             let mut c = child.borrow_mut();
             c.field_captions_settled = true;
@@ -1931,7 +1935,7 @@ impl Session {
             if self.part_refresh_find_forward(host, c, st)? {
                 return Ok(true);
             }
-            if !self.part_keeps_later_row(st)? {
+            if !self.moved_rec_validate_update(st)? && !self.part_keeps_later_row(st)? {
                 self.sync_part(host, c, st)?;
             }
             return Ok(true);

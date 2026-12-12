@@ -344,6 +344,8 @@ impl Session {
             s.onopenpage_kept_rec = false;
             s.part_rec_moved_by_onopenpage = false;
             s.part_view_set_by_onopenpage = None;
+            s.part_order_reset = None;
+            s.moved_reread_pending = false;
             s.part_opened_on_moved_rec = None;
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
