@@ -1,0 +1,9 @@
+# key	entry
+# Served shapes carry the id; the shapes next to them keep main's answer and do not differ.
+NB TV Tests::Card_MultiLineVar_Unchanged	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::Card_PlainRecField_Crlf	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::Card_PlainVar_Crlf	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::Card_RichContentVar_Unchanged	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::Card_SetValue_ValueAfterIsCollapsed	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::List_PlainRecField_Crlf	ASSUMED testpage-value-line-breaks corpus PR 2116
+NB TV Tests::List_PlainVar_Crlf	ASSUMED testpage-value-line-breaks corpus PR 2116

@@ -903,20 +903,7 @@ impl Session {
         // ExtendedDatatype = Ratio shows a percentage: zero is `0%` (corpus:"LT P119 Fields Tests"/P119_FieldState); another
         // value is not pinned.
         {
-            let ext = self
-                .control_field(st, idx)
-                .and_then(|fl| {
-                    fl.properties
-                        .iter()
-                        .find(|(k, _)| k.eq_ignore_ascii_case("ExtendedDatatype"))
-                        .map(|(_, v)| v.clone())
-                })
-                .or_else(
-                    || match page_of(&self.engine(), st).controls[idx].prop("extendeddatatype") {
-                        Some(ir::PropVal::Lit(l)) => Some(l.clone()),
-                        _ => None,
-                    },
-                );
+            let ext = self.control_extended_datatype(st, idx);
             // ExtendedDatatype = Masked shows ten bullets for any text that is not empty, whatever its length, on a field (Text or
             // Code, the property on the page or on the table field) and on a page variable; the empty text shows empty
             // (corpus:"LT Y72 Masked Short Text" header, Masked_LengthSweep_Field, Masked_PageVariable_Short;
@@ -941,6 +928,23 @@ impl Session {
         // service image: corpus:"LT P82 TestField" `dt-value`, pages/parts/
         // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Values; the older pin with a narrow no-break space is gone).
         Ok(text)
+    }
+
+    /// The literal `ExtendedDatatype` of control `idx`: the table field's property, else the control's own.
+    pub(super) fn control_extended_datatype(&self, st: &St, idx: usize) -> Option<String> {
+        self.control_field(st, idx)
+            .and_then(|fl| {
+                fl.properties
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("ExtendedDatatype"))
+                    .map(|(_, v)| v.clone())
+            })
+            .or_else(
+                || match page_of(&self.engine(), st).controls[idx].prop("extendeddatatype") {
+                    Some(ir::PropVal::Lit(l)) => Some(l.clone()),
+                    _ => None,
+                },
+            )
     }
 
     /// The type of the value a control holds.
