@@ -1,5 +1,5 @@
 # key	entry
-# By-value copy under ReadIsolation ReadCommitted: main refused at the copy first read of its view (corpus PR PROBE_PR_PENDING, JobShape_*).
+# By-value copy under ReadIsolation ReadCommitted: main refused at the copy first read of its view (corpus PR 2154 (open, at 6ca747f0), JobShape_*).
 NB BV T50010::RC_ReadCommitted_Group0Filter	ASSUMED by-value-read-committed-view (probe JobShape_DeclaredKey_ReadIsolation_Run)
 NB BV T50011::RC_ReadCommitted_AdHocKeyOtherField	ASSUMED by-value-read-committed-view (key not read: the copy has the primary key; JobShape_RowVersionKey_ReadIsolation_Run measures an ad hoc key)
 NB BV T50012::RC_ReadCommitted_DeclaredKey_SecondHop	ASSUMED by-value-read-committed-view (JobShape_DeclaredKey_ReadIsolation_Run, second hop of the copy)

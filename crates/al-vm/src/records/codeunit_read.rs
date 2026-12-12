@@ -21,7 +21,7 @@ impl Session {
     /// `A_Validate_Proc_Group0FindFirst` (:697) with `FindFirst`, both in the test codeunit's own method. A `Next` statement
     /// that moved to a row (`Next` returns 1) right after the mark of a `FindFirst` (`before`: the mark before the method
     /// ran, which the method ended) makes it [`ReadStep::FindFirstNext`], the `FindFirst(); Next();` of the cells
-    /// `OwnTrigger_TableProcedure_Filters1` and `_Filters3` (corpus PR PROBE_PR_PENDING,
+    /// `OwnTrigger_TableProcedure_Filters1` and `_Filters3` (corpus PR 2154 (open, at 6ca747f0),
     /// record/filters/ByValueRecordViewOwnTrigger.al:764-794); a second `Next` and a `Get` then `Next` are not measured.
     pub(crate) fn note_codeunit_read(&self, method: RecordOp, rec: &Rec, r: &Result<Value, Signal>, before: ReadStep) {
         let step = match (method, r) {

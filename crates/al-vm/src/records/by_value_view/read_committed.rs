@@ -3,7 +3,7 @@
 //! measured. Entry: [`read_committed_view`], asked by `Session::by_value_view` after the arm of [`measured_view`]; the copy's
 //! `RecordState::read_isolation_unpinned` makes its ReadIsolation getter refuse (`recmeta.rs`).
 //!
-//! The probe is the four `JobShape_*` tests of corpus PR PROBE_PR_PENDING, record/filters/ByValueRecordViewOwnTrigger.al
+//! The probe is the four `JobShape_*` tests of corpus PR 2154 (open, at 6ca747f0), record/filters/ByValueRecordViewOwnTrigger.al
 //! (`BVN Job Shape Tests`): a record with `ReadIsolation(IsolationLevel::ReadCommitted)`, a declared key or SystemRowVersion
 //! as the key and one filter in group 0, handed to `Codeunit.Run(Row)` or to a procedure with a `var` record, which walks it
 //! with `FindSet` / `Next` and hands each row by value to a procedure of its own codeunit; `Entry(Row)` reads the copy's view

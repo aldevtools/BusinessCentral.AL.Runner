@@ -469,7 +469,7 @@ impl Session {
 
     /// The name `get_filters` prints before the filter `f` of `rec`: the field's caption, and for the one filter of a record
     /// on SystemRowVersion `timestamp` (assumption `row-version-filter-timestamp`: probe `JobShape_RowVersionKey_NoReadIsolation_Run`
-    /// of corpus PR PROBE_PR_PENDING, record/filters/ByValueRecordViewOwnTrigger.al, `Row.SetFilter(SystemRowVersion, '>%1&<=%2', 0,
+    /// of corpus PR 2154 (open, at 6ca747f0), record/filters/ByValueRecordViewOwnTrigger.al, `Row.SetFilter(SystemRowVersion, '>%1&<=%2', 0,
     /// 9223372036854775807L)` then `Row.GetFilters()` prints `timestamp: >0&<=9223372036854775807`). Every fact by equality:
     /// the record method GetFilters (`record`), the only filter of the record, in filter group 0, on the field
     /// SystemRowVersion. RecordRef.GetFilters, a second filter or another group keep the field's caption.

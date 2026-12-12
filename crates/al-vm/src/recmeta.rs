@@ -2856,7 +2856,7 @@ impl Session {
     }
 
     /// The key on SystemRowVersion alone reads `timestamp` (assumption `row-version-current-key-timestamp`, probe
-    /// `JobShape_RowVersionKey_*Run` of corpus PR PROBE_PR_PENDING, `Row.SetCurrentKey(SystemRowVersion)` then
+    /// `JobShape_RowVersionKey_*Run` of corpus PR 2154 (open, at 6ca747f0), `Row.SetCurrentKey(SystemRowVersion)` then
     /// `Row.CurrentKey()` is `timestamp`): the one field of the key, by id; a RecordRef keeps the field's name.
     fn row_version_key_name(&self, t: &TableDef, key: usize) -> Option<Value> {
         let [p] = t.keys[key][..] else { return None };
