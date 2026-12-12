@@ -501,7 +501,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
 - `consistent_marks.rs` (+ its folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
-- `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
+- `ui.rs` (+ ui/unexecuted): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: Dialogs in a clientless session.
 - `variant_copy.rs`: A temporary record going from a Variant into a Variant. Entry: `source_of`.
