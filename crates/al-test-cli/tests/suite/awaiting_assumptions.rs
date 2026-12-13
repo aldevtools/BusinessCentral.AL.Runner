@@ -1,45 +1,131 @@
 //! `--awaiting-assumptions`: an assumption that waits for a corpus pin fails the check once the pin is in the
-//! pinned corpus. The first test is the check itself over the real registry and the pinned corpus (cheap while no
-//! awaited case has landed: nothing is compiled); the others inject an entry through `AL_AWAITING_EXTRA`. An awaited
+//! pinned corpus. These tests are the mechanics, on entries injected through `AL_AWAITING_EXTRA` (which replaces the
+//! registry); the check over the real registry and pin is `tests/awaiting_registry.rs`. An awaited
 //! case is a pending citation (`corpus-pr<N>:"<codeunit>"[/<test>]`) or `must-not-compile:<stem>`, found by name at
-//! the pin, wherever its file sits.
+//! the pin, wherever its file sits. The tests that run a codeunit use a small fixture root of their own
+//! (`tests/fixtures/awaiting-root`), so they do not depend on what the corpus holds at a pin; the others read the real
+//! corpus for its names and must-not-compile cases.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The repository, or the checkout named by `AL_AWAITING_ROOT` (to time the suite at another corpus pin, for
+/// example a bump's worktree).
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
+    std::env::var_os("AL_AWAITING_ROOT").map_or_else(
+        || {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .canonicalize()
+                .unwrap()
+        },
+        PathBuf::from,
+    )
 }
 
-/// A small test codeunit (60184) that needs no Microsoft app, and one that does not exist, as awaited cases.
+/// A small test codeunit (60184) that needs no Microsoft app, and one that does not exist, as awaited cases. Names
+/// only: the tests that run a codeunit use `FX_PRESENT` of the fixture root.
 const PRESENT: &str = concat!("corpus", r#"-pr1:"Test Duration Contracts""#);
 const MISSING: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
 /// The file of `PRESENT`, for the precondition only.
 const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 
-fn cli(args: &[&str], extra: Option<&str>) -> (i32, String, String) {
-    cli_pending(args, extra, None)
+/// The fixture root (`tests/fixtures/awaiting-root`): a test codeunit that runs on the platform layer only (two
+/// tests), one that needs Base Application and so does not run under `--no-deps` (three tests), and a codeunit of a
+/// suite recorded on BC 28 only (two tests).
+const FX_PRESENT: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Tests""#);
+const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
+const FX_BC28_ONLY: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Isolation""#);
+
+/// A copy of the fixture root in a temporary folder, its `corpus` a git checkout whose commit is the oracle's pin.
+struct Fixture {
+    dir: tempfile::TempDir,
 }
 
-/// `cli` with `metrics/awaiting-pending.txt` replaced by `pending` (`AL_AWAITING_PENDING_FILE`).
-fn cli_pending(args: &[&str], extra: Option<&str>, pending: Option<&Path>) -> (i32, String, String) {
+impl Fixture {
+    fn new() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/awaiting-root");
+        copy_tree(&from, dir.path());
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir.path().join("corpus"))
+                .args(["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "fixture"]);
+        let commit = git(&["rev-parse", "HEAD"]);
+        let toml = dir.path().join("oracle/oracle.toml");
+        let text = std::fs::read_to_string(&toml)
+            .unwrap()
+            .replace("FIXTURE_COMMIT", commit.trim());
+        std::fs::write(toml, text).unwrap();
+        Fixture { dir }
+    }
+
+    fn root(&self) -> &Path {
+        self.dir.path()
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            std::fs::create_dir_all(&target).unwrap();
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn cli(args: &[&str], extra: Option<&str>) -> (i32, String, String) {
+    cli_pending(&root(), args, extra, None)
+}
+
+/// `cli` on the fixture root `fx`.
+fn cli_fx(fx: &Fixture, args: &[&str], extra: Option<&str>) -> (i32, String, String) {
+    cli_pending(fx.root(), args, extra, None)
+}
+
+/// `cli` with `metrics/awaiting-pending.txt` replaced by `pending` (`AL_AWAITING_PENDING_FILE`); with `None`, by a
+/// file that lists no id at this pin, because the real file lists the real registry's pending ids, which an injecting
+/// call does not have (they would be stale lines).
+fn cli_pending(root: &Path, args: &[&str], extra: Option<&str>, pending: Option<&Path>) -> (i32, String, String) {
+    let empty = tempfile::tempdir().unwrap();
+    let pending = pending.map_or_else(
+        || {
+            let file = empty.path().join("awaiting-pending.txt");
+            std::fs::write(&file, format!("corpus {}\n", pin(root))).unwrap();
+            file
+        },
+        Path::to_path_buf,
+    );
     assert!(
-        root().join("corpus").join(PRESENT_FILE).exists(),
-        "corpus submodule not checked out: run `git submodule update --init`"
+        root.join("corpus").join("tests/al-language").is_dir(),
+        "corpus not checked out: run `git submodule update --init`"
     );
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
-    cmd.arg("--root").arg(root()).arg("--no-deps").args(args);
+    cmd.arg("--root").arg(root).arg("--no-deps").args(args);
     match extra {
         Some(e) => cmd.env("AL_AWAITING_EXTRA", e),
         None => cmd.env_remove("AL_AWAITING_EXTRA"),
     };
-    match pending {
-        Some(p) => cmd.env("AL_AWAITING_PENDING_FILE", p),
-        None => cmd.env_remove("AL_AWAITING_PENDING_FILE"),
-    };
+    cmd.env("AL_AWAITING_PENDING_FILE", pending);
     let out = cmd.output().unwrap();
     (
         out.status.code().unwrap_or(-1),
@@ -48,17 +134,32 @@ fn cli_pending(args: &[&str], extra: Option<&str>, pending: Option<&Path>) -> (i
     )
 }
 
-/// The check over the real registry: no assumption may outlive the corpus pin that replaces it.
+/// The mechanics below run on injected entries only: `AL_AWAITING_EXTRA` replaces the registry, so a call costs the
+/// same at every corpus pin and the real registry's landed entries are not run again per test. The check over the real
+/// registry is `tests/awaiting_registry.rs`, once, against the release binary.
 #[test]
-fn no_assumption_outlives_its_corpus_pin() {
-    let (code, out, err) = cli(&["--awaiting-assumptions"], None);
+fn injected_entries_replace_the_registry() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{MISSING}");
+    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("awaiting assumptions: 1, none with its corpus pin landed"),
+        "{out}{err}"
+    );
+    // An empty value injects none.
+    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(""));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("awaiting assumptions: 0, none with its corpus pin landed"),
+        "{out}{err}"
+    );
 }
 
 #[test]
 fn a_landed_pin_that_passes_says_remove_the_assumption() {
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{PRESENT}");
-    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(&extra));
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2026-10-20): the pin landed: remove the assumption and cite the pin"),
@@ -71,7 +172,7 @@ fn a_landed_pin_that_passes_says_remove_the_assumption() {
         ),
         "{out}{err}"
     );
-    let cite = concat!("  edit: cite `", "corpus", r#":"Test Duration Contracts"` where"#);
+    let cite = concat!("  edit: cite `", "corpus", r#":"Awaiting Fixture Tests"` where"#);
     assert!(out.contains(cite), "{out}{err}");
 }
 
@@ -79,8 +180,9 @@ fn a_landed_pin_that_passes_says_remove_the_assumption() {
 /// check prints why and fails.
 #[test]
 fn a_removal_the_tool_cannot_do_alone_fails_with_its_reasons() {
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{PRESENT}");
-    let (code, out, err) = cli(&["--awaiting-assumptions", "--apply-removals"], Some(&extra));
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions", "--apply-removals"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("  the bump tool cannot remove it by itself; apply the edits by hand:"),
@@ -93,16 +195,15 @@ fn a_removal_the_tool_cannot_do_alone_fails_with_its_reasons() {
         "{out}{err}"
     );
     assert!(!out.contains("  applied: "), "{out}{err}");
-    let entry = root().join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
+    let entry = fx
+        .root()
+        .join("crates/al-builtins/src/assumptions/code-coverage-snapshot-while-logging.rs");
     assert!(entry.is_file(), "the entry file was deleted");
 }
 
-/// A test codeunit that needs Microsoft's apps, so `--no-deps` does not run it.
-const NOT_RUN: &str = concat!("corpus", r#"-pr1:"LT U Moved Tests""#);
-
-/// The corpus pin of `oracle/oracle.toml`.
-fn pin() -> String {
-    let toml = std::fs::read_to_string(root().join("oracle/oracle.toml")).unwrap();
+/// The corpus pin of `oracle/oracle.toml` of the root.
+fn pin(root: &Path) -> String {
+    let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
     let line = toml.lines().find(|l| l.starts_with("corpus_commit")).unwrap();
     line.split('"').nth(1).unwrap().to_string()
 }
@@ -111,17 +212,23 @@ fn pin() -> String {
 /// while `metrics/awaiting-pending.txt` does not list the entry, and only a new pin adds it.
 #[test]
 fn awaited_tests_not_run_are_serving_pending_and_only_a_bump_lists_them() {
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{NOT_RUN}");
+    let fx = Fixture::new();
+    let root = fx.root();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{FX_NOT_RUN}");
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("awaiting-pending.txt");
-    std::fs::write(&file, format!("corpus {}\n", pin())).unwrap();
-    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], Some(&extra), Some(&file));
+    std::fs::write(&file, format!("corpus {}\n", pin(root))).unwrap();
+    let (code, out, err) = cli_pending(root, &["--awaiting-assumptions"], Some(&extra), Some(&file));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("serving pending: 3 awaited test(s) do not run yet"),
         "{out}{err}"
     );
-    let line = concat!("\npending-serve record: ", "corpus", r#":"LT U Moved Tests"/"#);
+    let line = concat!(
+        "\npending-serve record: ",
+        "corpus",
+        r#":"Awaiting Fixture Needs App"/"#
+    );
     assert!(out.contains(line), "{out}{err}");
     assert!(
         out.contains("does not list it: only a corpus bump adds an entry"),
@@ -129,7 +236,7 @@ fn awaited_tests_not_run_are_serving_pending_and_only_a_bump_lists_them() {
     );
     // At the same pin the update may not add it.
     let update = ["--awaiting-assumptions", "--update-awaiting-pending"];
-    let (code, out, err) = cli_pending(&update, Some(&extra), Some(&file));
+    let (code, out, err) = cli_pending(root, &update, Some(&extra), Some(&file));
     assert_ne!(code, 0, "{out}{err}");
     assert!(
         err.contains("the corpus pin did not move, so no entry may be added"),
@@ -137,15 +244,20 @@ fn awaited_tests_not_run_are_serving_pending_and_only_a_bump_lists_them() {
     );
     // At a new pin (a bump) it adds it, and the check then passes.
     std::fs::write(&file, "corpus 0000000\n").unwrap();
-    let (code, out, err) = cli_pending(&update, Some(&extra), Some(&file));
+    let (code, out, err) = cli_pending(root, &update, Some(&extra), Some(&file));
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
-        format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin())
+        format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin(root))
     );
-    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], Some(&extra), Some(&file));
+    let (code, out, err) = cli_pending(root, &["--awaiting-assumptions"], Some(&extra), Some(&file));
     assert_eq!(code, 0, "{out}{err}");
-    let (code, out, err) = cli_pending(&["--awaiting-assumptions", "--summary"], Some(&extra), Some(&file));
+    let (code, out, err) = cli_pending(
+        root,
+        &["--awaiting-assumptions", "--summary"],
+        Some(&extra),
+        Some(&file),
+    );
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("since 2020-01-02, pin landed, serving pending)"),
@@ -187,15 +299,16 @@ fn the_summary_is_one_line_oldest_first() {
 /// is there (al-runner issue 5788, whose pin adds tests to an existing isolation probe file).
 #[test]
 fn an_awaited_test_of_a_present_file_waits_until_the_test_is_there() {
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}/Duration_NoSuchAwaitedTest");
-    let (code, out, err) = cli(&["--awaiting-assumptions", "--summary"], Some(&extra));
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{FX_PRESENT}/Fixture_NoSuchAwaitedTest");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions", "--summary"], Some(&extra));
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("code-coverage-snapshot-while-logging (al-runner #5806, since 2020-01-02, waiting)"),
         "{out}{err}"
     );
-    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{PRESENT}/duration_oneDayIs86400000Ms");
-    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(&extra));
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{FX_PRESENT}/fixture_passes");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2020-01-02): the pin landed: remove the assumption and cite the pin"),
@@ -271,17 +384,15 @@ fn a_landed_must_not_compile_case_is_compiled_for_its_verdict() {
 /// PR 9637, HIGH 1).
 #[test]
 fn a_pin_recorded_on_another_version_is_checked_there() {
-    let extra = concat!(
-        "code-coverage-snapshot-while-logging;5806;2020-01-02;corpus",
-        r#"-pr1:"Isol Probe Fixture""#
-    );
-    let (code, out, err) = cli(&["--awaiting-assumptions"], Some(extra));
+    let fx = Fixture::new();
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2020-01-02;{FX_BC28_ONLY}");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
         out.contains("assumption `code-coverage-snapshot-while-logging` (al-runner #5806, waiting since 2020-01-02): "),
         "{out}{err}"
     );
-    assert!(out.contains("11 awaited test(s) pass as on real BC"), "{out}{err}");
+    assert!(out.contains("2 awaited test(s) pass as on real BC"), "{out}{err}");
     assert!(
         !err.contains("`code-coverage-snapshot-while-logging` (al-runner #5806): the pin landed"),
         "{out}{err}"
@@ -294,13 +405,18 @@ fn a_pin_recorded_on_another_version_is_checked_there() {
 fn a_partial_version_selection_leaves_the_pending_file_alone() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("awaiting-pending.txt");
-    let listed = format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin());
+    let listed = format!("corpus {}\ncode-coverage-snapshot-while-logging\n", pin(&root()));
     std::fs::write(&file, &listed).unwrap();
     // Neighbor: with every version the listed id that is not pending is a stale line.
-    let (code, out, err) = cli_pending(&["--awaiting-assumptions"], None, Some(&file));
+    let (code, out, err) = cli_pending(&root(), &["--awaiting-assumptions"], Some(""), Some(&file));
     assert_eq!(code, 1, "{out}{err}");
     // Only BC 29 ran: the id may be pending on BC 28 only, so the file is not judged.
-    let (code, out, err) = cli_pending(&["--awaiting-assumptions", "--bc-version", "29"], None, Some(&file));
+    let (code, out, err) = cli_pending(
+        &root(),
+        &["--awaiting-assumptions", "--bc-version", "29"],
+        Some(""),
+        Some(&file),
+    );
     assert_eq!(code, 0, "{out}{err}");
     // The rewrite is refused, and the file stays as it was.
     let update = [
@@ -309,7 +425,7 @@ fn a_partial_version_selection_leaves_the_pending_file_alone() {
         "--bc-version",
         "29",
     ];
-    let (code, out, err) = cli_pending(&update, None, Some(&file));
+    let (code, out, err) = cli_pending(&root(), &update, Some(""), Some(&file));
     assert_ne!(code, 0, "{out}{err}");
     assert!(
         err.contains("--update-awaiting-pending needs every configured BC version"),
