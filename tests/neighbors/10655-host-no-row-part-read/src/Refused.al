@@ -136,8 +136,8 @@ codeunit 79679 "NB OFR Refused Tests"
     end;
 
     // An earlier open in OneRow is not served: main logs nothing there where BC reads the part. A later FirstRow open of the
-    // same log would serve a log that lacks those entries, so it is refused, with or without the log cleared between, until
-    // corpus PR 2187 measures this part's histories (hard rule 4).
+    // same log would serve a log that lacks those entries (BC's holds both opens, corpus PR 2187 NoRowHostPartLogs.al:1522),
+    // so it is refused, with or without the log cleared between (hard rule 4).
     [Test]
     procedure Cell_ModeChangedBetween()
     var

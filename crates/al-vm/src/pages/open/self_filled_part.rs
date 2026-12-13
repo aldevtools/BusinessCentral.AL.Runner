@@ -3,9 +3,12 @@
 //! stands on a row: corpus PR 2072 (merged into corpus master as e5f2752, not in the pin),
 //! tests/al-language/pages/onopenpage-moves-rec/OpenFirstRowWhich.al:989 HostNoRow_OpenView_PartFirstRow (`open`
 //! `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`), the same on BC 27.5, 28.5 and 29.0. Which host
-//! of `HOSTS` it is, and which open of the host, change nothing (corpus PR 2179, merged as df927f4, not in the pin:
-//! NoRowHostCalls.al:1887 - :2374). Until those files are in the corpus pin the shape runs under
-//! Assumption::HostNoRowSelfFilledPartReads.
+//! of `HOSTS` it is, and which open of the host, change nothing: corpus PR 2187 (green, not merged),
+//! NoRowHostPartLogs.al:1450 - :1795 measures this part and log on the first, second (log kept or taken) and third open, on a
+//! Card, Document, ListPlus and empty-OnOpenPage Card host, and reads them exactly as the part 67229 of corpus PR 2179 in every
+//! cell (:1814 - :2176), so the part's code decides nothing there; PR 2179 (merged as df927f4, not in the pin:
+//! NoRowHostCalls.al:1887 - :2374) measures the other histories on its part. Until those files are in the corpus pin the
+//! shape runs under Assumption::HostNoRowSelfFilledPartReads.
 //!
 //! Served: the cell's part, table and whole log codeunit line for line (`pinned_body.rs`), the log in the cell's mode, on a
 //! host of `HOSTS`, at any OpenView of the test, the part landing as the host opens. Every other part of a Document, Card
@@ -31,7 +34,8 @@ const NOT_SERVED_AFTER: &str = "a test call after the read of a self-filled part
 
 /// The refusal of a served open after an open of the same log's part that was not served (`self_filled_part_reads`).
 const UNSERVED_BEFORE: &str = "a self-filled part read on a host that shows no row after an earlier open of it that was not \
-                               served is not measured (corpus PR 2187)";
+                               served is not measured: the log lacks that open's entries (corpus PR 2187, \
+                               NoRowHostPartLogs.al:1522)";
 
 /// The host's `Filter.SetFilter`.
 const HOST_SET_FILTER: PartStep = PartStep::Host(TestCall::Other(PageMethod::SetFilter));
@@ -132,7 +136,8 @@ macro_rules! host_lines {
 /// of the three with an empty OnOpenPage. Which of them the host is changes nothing (corpus PR 2179, merged as
 /// df927f4, not in the pin: NoRowHostCalls.al:1887 Card, :2015 Document, :2143 ListPlus, :2271
 /// Card with an empty OnOpenPage, each `open` `F:=>=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;`, `current` `R1`;
-/// corpus PR 2151, NoRowHostNeighborsMore.al:1729 Document and :1747 ListPlus with an empty OnOpenPage).
+/// corpus PR 2151, NoRowHostNeighborsMore.al:1729 Document and :1747 ListPlus with an empty OnOpenPage). This part on the Card,
+/// Document, ListPlus and empty-OnOpenPage Card hosts: corpus PR 2187, NoRowHostPartLogs.al:1450, :1541, :1632, :1723.
 const HOSTS: &[Host] = &[
     Host {
         page_type: ir::PageType::Card,
@@ -251,7 +256,8 @@ impl Session {
     ///   (`part_steps`): the part lands as the host opens. Which open of the host it is changes nothing: a first open, each
     ///   open of OpenView, Close, OpenView with or without the log cleared between, a third open, an open after an earlier
     ///   one that read the part, called it or was an OpenEdit switched to view all read the same (corpus PR 2179,
-    ///   NoRowHostCalls.al:1887, :1902, :1919, :1940, :1961, :1990; OpenFirstRowWhich.al:989 for this part).
+    ///   NoRowHostCalls.al:1887, :1902, :1919, :1940, :1961, :1990; for this part OpenFirstRowWhich.al:989 and corpus PR 2187,
+    ///   NoRowHostPartLogs.al:1450 first, :1465 second with the log kept, :1482 with it taken, :1501 third).
     /// - The host is one of `HOSTS` and the part (layout and triggers, and globals and procedures), the part's table and
     ///   the whole log codeunit the part's triggers call read line for line as the cell's (`PART`, `PART_CODE`, `TABLE`,
     ///   `LOG`, under any object names), with the structure of `pages`, and nothing subscribes to the table or the log.
@@ -290,8 +296,9 @@ impl Session {
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
         };
         if !route || !self.log_in_first_row(log) || !primary_ascending || !self.on_first_row_of_view(&rec)? {
-            // Main's landing logs nothing where BC reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2179
-            // NoRowHostCalls.al:2533 on its part 67229): the log now lacks those entries.
+            // Main's landing logs nothing where BC reads the part (in OneRow `F:=>=Yes;R:R1;N:1=0;N:-1=0;`, corpus PR 2187
+            // NoRowHostPartLogs.al:1522 for this part, PR 2179 NoRowHostCalls.al:2533 for its part 67229): the log now lacks
+            // those entries.
             let mark = (log, self.pages.test_methods_started);
             self.pages.self_filled_unserved.retain(|&(_, t)| t == mark.1);
             if !self.pages.self_filled_unserved.contains(&mark) {
@@ -300,9 +307,10 @@ impl Session {
             return Ok(false);
         }
         // A served open after such an open in the same test method would read into a log that lacks the earlier open's
-        // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): refused until corpus
-        // PR 2187 measures this part's histories (hard rule 4; review of al-runner PR 10669 round 5, HIGH 1). An open in an
-        // earlier test method is not counted: each test starts its log as its own (the cells and the neighbors clear it).
+        // entries, cleared since or not (nothing tells a Clear apart from a log that was already empty): BC's log holds both
+        // opens (corpus PR 2187, NoRowHostPartLogs.al:1522 `log` `F:=>=Yes;R:R1;N:1=0;N:-1=0;` then the full read), so it is
+        // refused (hard rule 4; review of al-runner PR 10669 round 5, HIGH 1). An open in an earlier test method is not
+        // counted: each test starts its log as its own (the cells and the neighbors clear it).
         let test = self.pages.test_methods_started;
         self.pages.self_filled_unserved.retain(|&(_, t)| t == test);
         if self.pages.self_filled_unserved.contains(&(log, test)) {
