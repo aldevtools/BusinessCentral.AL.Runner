@@ -187,7 +187,7 @@ impl Session {
     }
 
     /// `Editable(false)` on the Page variable before a `Page.Run` that a `TestPage.Trap()` catches: the trapped page opens
-    /// read-only, as it does through a PageHandler (corpus:"LT PTR Tests"/Src_Trap `NNN`, /NoSrc_Trap `NN`; /Src_Handler `NNN`
+    /// read-only, as it does through a PageHandler (corpus-pr2209:"LT PTR Tests"/Src_Trap `NNN`, /NoSrc_Trap `NN`; /Src_Handler `NNN`
     /// is the handler route, /Src_Trap_NoEditableCall `YYY` the control). Measured on a Card whose controls are fields in
     /// groups, with and without a source table, on the first run of the variable; `Editable(true)`, a second run, a part, an action and every other page type stay as they were.
     fn adopt_editable_preset(&self, from: &St, to: &St) {
