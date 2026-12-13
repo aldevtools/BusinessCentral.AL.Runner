@@ -248,6 +248,26 @@ page 80607 "NB NRH Card Host Stored"
     }
 }
 
+// The stored part on a Document host with no row and no trigger: corpus PR 2179 measures the stored part on the Card host
+// only (NoRowHostCalls.al:2399), and that the host does not decide the read of its self-filled part (:1887 - :2374).
+page 80650 "NB NRH Doc Host Stored"
+{
+    PageType = Document;
+    SourceTable = "NB NRH Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNo; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB NRH Stored Part") { ApplicationArea = All; }
+        }
+    }
+}
+
 // A Card host with no row whose only trigger is an empty OnOpenPage.
 page 80608 "NB NRH Card Host Open"
 {

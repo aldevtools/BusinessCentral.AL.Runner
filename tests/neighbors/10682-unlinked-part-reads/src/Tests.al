@@ -157,6 +157,30 @@ codeunit 80630 "NB NRH Tests"
         Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
     end;
 
+    // The cell :491 on a Document host: the stored part reads its rows from =><, as on the Card host. Served: the host does
+    // not decide the read (corpus PR 2179 NoRowHostCalls.al:1887 - :2374), unmeasured for the stored part (al-runner PR 10724
+    // Self-review (a)).
+    [Test]
+    procedure Stored_DocNoRow_Rows()
+    var
+        H: TestPage "NB NRH Doc Host Stored";
+        Open: Text;
+        Cur: Text;
+        CallText: Text;
+        CallLog: Text;
+        After: Text;
+    begin
+        Initialize('R1R3');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Open := Log.Take();
+        Cur := H.Lines.NoCtl.Value();
+        H.Close();
+        Check(Open, Cur, CallText, CallLog, After, 'open=[F:*=Yes;R:R1;N:1=1;R:R2;N:1=1;R:R3;N:1=0;R:R1;N:-1=0;] cur=[R1] call=[] calllog=[] after=[]');
+    end;
+
     // The cell :511: =>< finds nothing, then OnNewRecord. Served.
     [Test]
     procedure Stored_NoRow_Empty()
