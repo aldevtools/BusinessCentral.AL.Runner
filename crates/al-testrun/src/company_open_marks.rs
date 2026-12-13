@@ -13,8 +13,8 @@
 //! mark, as before.
 
 use crate::install::{CompanyOpenWrites, HeldMarks};
-use al_builtins::assumptions::{HitBits, add_hit_bits};
 use crate::stability::MethodOrder;
+use al_builtins::assumptions::{HitBits, add_hit_bits};
 use al_sema::lower::Lowered;
 use al_vm::{Engine, LeftStamp, Session};
 use std::collections::BTreeSet;
@@ -128,7 +128,10 @@ impl OtherOpens {
         let Some(facts) = session.engine.install_facts.get() else {
             return;
         };
-        let mut seen = facts.opened_by_others.lock().expect("the install run follows on one thread");
+        let mut seen = facts
+            .opened_by_others
+            .lock()
+            .expect("the install run follows on one thread");
         seen.changed.entry(app).or_default().extend(changed);
         if !ran {
             seen.unfollowed.insert(app);

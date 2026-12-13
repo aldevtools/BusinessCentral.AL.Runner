@@ -179,7 +179,15 @@ fn record_step(l: &al_sema::lower::Lowered, session: &mut Session, step: &str, r
 }
 
 fn seen(session: &Session) -> al_vm::OpenedByOthers {
-    (session.engine.install_facts.get().unwrap().opened_by_others.lock().unwrap()).clone()
+    (session
+        .engine
+        .install_facts
+        .get()
+        .unwrap()
+        .opened_by_others
+        .lock()
+        .unwrap())
+    .clone()
 }
 
 /// What another app's subscriber changed in the install session of an app is what it marks there: the tables it wrote.
