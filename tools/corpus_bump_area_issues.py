@@ -81,10 +81,27 @@ def body(area, rows, pin, kept=(), kind=SERVE):
             "`metrics/awaiting-pending.txt`.",
             "",
         ]
-    lines += [f"- {cases} (assumption `{aid}`)" for cases, aid in rows]
-    lines += list(kept)
-    lines += ["", "The corpus bump updates this list at each new pin.", "", FOOTER, ""]
-    return "\n".join(lines)
+    tail = list(kept) + ["", "The corpus bump updates this list at each new pin.", "", FOOTER, ""]
+    room = BODY_LIMIT - len("\n".join(lines + tail)) - sum(len(f"- (assumption `{aid}`)") + 1 for _, aid in rows)
+    lines += [f"- {fit(cases, room // len(rows))} (assumption `{aid}`)" for cases, aid in rows]
+    return "\n".join(lines + tail)
+
+
+# GitHub refuses an issue body over 65536 characters; the margin is for the "more" notes.
+BODY_LIMIT = 60000
+
+
+def fit(cases, room):
+    """`cases` (a ", "-joined list of backticked cases) cut to `room` characters at a case boundary, with the number
+    left out; the first case always stays."""
+    if len(cases) <= room:
+        return cases
+    parts = cases.split("`, `")
+    keep, used = 1, len(parts[0])
+    while keep < len(parts) and used + len(parts[keep]) + 4 <= room - 80:
+        used += len(parts[keep]) + 4
+        keep += 1
+    return "`, `".join(parts[:keep]) + f"`, and {len(parts) - keep} more (run `al-test-cli --awaiting-assumptions` for all)"
 
 
 ROW = re.compile(r"^- .*\(assumption `([^`]+)`\)\s*$")

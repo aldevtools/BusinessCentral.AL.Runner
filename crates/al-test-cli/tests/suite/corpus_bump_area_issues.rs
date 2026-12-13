@@ -367,3 +367,24 @@ pending-serve streams: \"B\"/Two (assumption `b`)\n";
         calls(dir.path())
     );
 }
+
+/// GitHub refuses an issue body over 65536 characters (the table-objects area of the 2026-12-13 bump had 119 cases
+/// times three BC versions): the body keeps every id and every row, and cuts the cases of a row that does not fit.
+#[test]
+fn a_body_over_the_github_limit_keeps_every_row_and_id_and_cuts_the_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let cases: Vec<String> = (0..1500)
+        .map(|i| format!("corpus:\"BIG Tests\"/Case_{i:04}_WithALongName_ToFillTheBody on BC 27.5"))
+        .collect();
+    let text = format!(
+        "pending-serve streams: {} (assumption `a`)\npending-serve streams: \"STR Z\"/Four (assumption `c`)\n",
+        cases.join(", ")
+    );
+    let (code, out) = run_on(dir.path(), &["--pin", PIN], &text);
+    assert_eq!(code, 0, "{out}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(bodies.len() < 65536, "{}", bodies.len());
+    assert!(bodies.contains("(assumption `a`)") && bodies.contains("(assumption `c`)"));
+    assert!(bodies.contains("`\"STR Z\"/Four`") || bodies.contains("STR Z"), "short row kept whole");
+    assert!(bodies.contains("more"), "the cut names how many cases it left out");
+}

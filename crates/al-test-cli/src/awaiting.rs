@@ -979,6 +979,9 @@ mod tests {
         // Marks the run did not record: the case counts as run through, so it blocks.
         let unrecorded = AwaitedCase { marks: None, ..plain };
         assert!(verdict("a", &keys, &[unrecorded], &[]).blocks());
+        // Marks that name the assumption among others (an incomplete list for the case) block too.
+        let among = case(1, Outcome::Fail("e".into()), false, &["z", "a"]);
+        assert!(verdict("a", &keys, &[among], &[]).blocks());
     }
 
     /// A case real BC skipped on a version (oracle/27/junit.xml:18671, codeunit 97185 on BC 27.5) is no oracle case
