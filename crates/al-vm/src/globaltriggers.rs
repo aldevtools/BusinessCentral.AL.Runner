@@ -111,13 +111,7 @@ impl Session {
         let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
-                // What the ask read of the held login is the answer's: a take of it carries it ([`Session::reads_again`]).
-                // The runner's own steps (a test codeunit's OnRun asks first) use the answer to run triggers no test reads
-                // (LgnDisabledLoginWrites.al, the OnRun of TestArithmeticContracts.al: ALTFixtureCleanup deletes); where the
-                // asker is a test's own code, it takes the answer and carries them.
-                if self.runner_steps == 0 {
-                    al_builtins::assumptions::add_hit_bits(held.marks());
-                }
+                self.carry_ask_marks(&held);
                 let setup = GlobalSetup { uses, held, ..setup };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
@@ -126,6 +120,16 @@ impl Session {
                 self.events.global_setups.remove(&table);
                 Err(e)
             }
+        }
+    }
+
+    /// What the ask read of the held login is the answer's: a take of it carries it ([`Session::reads_again`]). The runner's
+    /// own steps (a test codeunit's OnRun asks first) use the answer to run triggers no test reads (LgnDisabledLoginWrites.al,
+    /// the OnRun of TestArithmeticContracts.al: ALTFixtureCleanup deletes); where the asker is a test's own code, it takes the
+    /// answer and carries them.
+    pub(crate) fn carry_ask_marks(&self, held: &crate::held_login::AskReads) {
+        if self.runner_steps == 0 {
+            al_builtins::assumptions::add_hit_bits(held.marks());
         }
     }
 

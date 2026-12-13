@@ -206,4 +206,13 @@ mod tests {
         b.application_areas = "#Basic".into();
         assert_ne!(a.left_lines_but_singles(), b.left_lines_but_singles());
     }
+
+    // The rows a login's full Get read are keyed by the commit count; a login commits when it ends, so a held login and a
+    // fresh one never agree on them, and they are not compared: with them the whole hub would count as differing.
+    #[test]
+    fn the_rows_a_full_get_read_are_not_compared() {
+        let (mut a, mut b) = (session(), session());
+        b.full_get_rows.insert((1, 2, 3, 4));
+        assert_eq!(a.left_lines_but_singles(), b.left_lines_but_singles());
+    }
 }
