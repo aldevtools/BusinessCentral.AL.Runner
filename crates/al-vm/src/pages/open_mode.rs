@@ -135,8 +135,7 @@ impl Session {
     /// Whether a page that says `ModifyAllowed = false` reads its field controls as not editable on the row it shows now. A stored
     /// row does (corpus:"LT P113 ModifyAllowed"/P113_MA_CardEditable: the page is editable, its controls are not). The new row
     /// of a Card, Document or List that the test started with `TestPage.OpenNew` does as well, and so does the new row `New()` starts on
-    /// a Card the test opened with OpenEdit (assumption new-row-modify-allowed-false-fields-read-only, corpus-pr2212:"LT ONX Tests"/
-    /// OpenNew_ModOffCard_TwoRows, OpenNew_ModOffDoc_TwoRows, OpenNew_ModOffList_TwoRows, OpenNew_ExtModOffCard_TwoRows, OpenNew_ModOffCard_Empty,
+    /// a Card the test opened with OpenEdit (assumption new-row-modify-allowed-false-fields-read-only, corpus-pr2212:"LT ONX Tests"/OpenNew_ModOffCard_TwoRows, OpenNew_ModOffDoc_TwoRows, OpenNew_ModOffList_TwoRows, OpenNew_ExtModOffCard_TwoRows, OpenNew_ModOffCard_Empty,
     /// OpenEdit_ModOffCard_New). Any other new row (a new line of a List, a page a handler answers) is editable, as it was.
     pub(super) fn modify_locks_fields(&self, st: &St) -> Result<bool, Signal> {
         let engine = self.engine();
