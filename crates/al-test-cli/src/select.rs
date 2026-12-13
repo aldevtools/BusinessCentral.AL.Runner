@@ -64,6 +64,14 @@ impl Selection {
         cases.iter().filter(|c| self.matches(&c.id, index)).cloned().collect()
     }
 
+    /// The oracle cases the selection does not pick (all of them when it is not active).
+    pub fn without(&self, cases: Vec<OracleCase>, index: &CorpusIndex) -> Vec<OracleCase> {
+        if !self.is_active() {
+            return cases;
+        }
+        cases.into_iter().filter(|c| !self.matches(&c.id, index)).collect()
+    }
+
     /// A description for messages: `--codeunit 5 --area record`.
     pub fn describe(&self) -> String {
         let mut parts = Vec::new();
@@ -142,5 +150,22 @@ mod tests {
             }),
             [1, 3]
         );
+    }
+
+    #[test]
+    fn the_cases_without_a_selection_are_the_ones_it_does_not_pick() {
+        let ix = index();
+        let cases: Vec<OracleCase> = [case(1, "A"), case(2, "B"), case(3, "C")]
+            .into_iter()
+            .map(|id| OracleCase { id, bc_failed: false })
+            .collect();
+        let s = Selection {
+            files: vec!["record/TestB.al".into()],
+            ..Selection::default()
+        };
+        let kept: Vec<u32> = s.without(cases.clone(), &ix).iter().map(|c| c.id.codeunit).collect();
+        assert_eq!(kept, [1, 3]);
+        let none = Selection::default();
+        assert_eq!(none.without(cases, &ix).len(), 3, "an inactive selection drops nothing");
     }
 }

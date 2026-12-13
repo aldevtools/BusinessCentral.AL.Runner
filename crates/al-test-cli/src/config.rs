@@ -153,6 +153,12 @@ pub struct SuiteEntry {
     /// with the main app loaded and without the main app's tests (`main.rs` `passes`).
     #[serde(default)]
     pub own_environment: bool,
+    /// Test files of this suite's app (path suffixes) whose cases the report does not compare with the oracle: the file
+    /// says in its header that its tests fail on purpose and assert nothing (their failure text carries readings), and that
+    /// they only share the id range of the suite's fixture (corpus tests/al-language-isolation-probe/src/DiscoveryOnRunProbe.al:1-17).
+    /// Read once, where the suite's oracle is loaded (`main.rs`, `Selection::without`).
+    #[serde(default)]
+    pub readings_only_files: Vec<String>,
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
@@ -457,6 +463,32 @@ alone = true
                 .versions
                 .iter()
                 .any(|v| v.suites.iter().any(|s| s.alone))
+        );
+    }
+
+    // The isolation probe app holds DiscoveryOnRunProbe.al, whose tests fail on purpose and only read (its header): the suite names
+    // the file, and a suite that names none keeps every case.
+    #[test]
+    fn a_suite_names_the_files_whose_cases_only_carry_readings() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+readings_only_files = ["src/DiscoveryOnRunProbe.al"]
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert_eq!(v.suites[0].readings_only_files, ["src/DiscoveryOnRunProbe.al"]);
+        assert!(
+            OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .all(|v| v.suites.iter().all(|s| s.readings_only_files.is_empty()))
         );
     }
 

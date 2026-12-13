@@ -203,6 +203,8 @@ workflow_run = 48342560972
 artifact_id = 16320308151
 oracle = "28/xunit-isolation-function.xml"
 baseline = "metrics/28/not-passing-isolation-function.txt"
+# DiscoveryOnRunProbe.al fails on purpose and asserts nothing (its header); the runtime refuses it, so its cases are not compared.
+readings_only_files = ["src/DiscoveryOnRunProbe.al"]
 # The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
 alone = true
 
@@ -219,6 +221,8 @@ workflow_run = 48342560972
 artifact_id = 16320308151
 oracle = "28/xunit-isolation-codeunit.xml"
 baseline = "metrics/28/not-passing-isolation-codeunit.txt"
+# DiscoveryOnRunProbe.al fails on purpose and asserts nothing (its header); the runtime refuses it, so its cases are not compared.
+readings_only_files = ["src/DiscoveryOnRunProbe.al"]
 # The job publishes this app only (corpus PR 2034, nightly-windows.yml job isolation-probe).
 alone = true
 

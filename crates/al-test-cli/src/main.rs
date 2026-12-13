@@ -1509,6 +1509,11 @@ fn run_version_inner(
         }
         let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
+        let readings_only = select::Selection {
+            files: suite.readings_only_files.clone(),
+            ..Default::default()
+        };
+        let cases = readings_only.without(cases, &suite_index);
         suite_data.push((cases, suite_index));
     }
     // The cases this run is about: everything, the selection, or the one `--explain` names.
