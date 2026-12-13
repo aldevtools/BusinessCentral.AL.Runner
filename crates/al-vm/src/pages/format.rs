@@ -1658,13 +1658,8 @@ impl Session {
         {
             return Ok(false);
         }
-        // ModifyAllowed = false makes the fields of a stored row read-only (corpus:"LT P113 ModifyAllowed":
-        // P113_MA_CardEditable: the page is editable, its controls are not; a new row, which can be inserted, is).
-        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && flag_denied(&engine, st.borrow().object as usize, "ModifyAllowed")?
-        {
+        // ModifyAllowed = false makes the fields of a row read-only (`modify_locks_fields`).
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_)) && self.modify_locks_fields(st)? {
             return Ok(false);
         }
         // A field whose source table field says `Editable = false` and whose control declares no Editable of its

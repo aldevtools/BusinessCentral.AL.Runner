@@ -13,7 +13,10 @@ impl Session {
         // OpenNew of a Worksheet fails with NotSupportedPageViewMode (corpus pages/extensions/
         // corpus:"LT BL Implicit Creation"/Worksheet_OpenNew), before OnInit or OnOpenPage run (corpus:"LT Y8 OpenNew Page Types"/Y8_OpenNew_Worksheet_Triggers,
         // `log=` empty for a worksheet that declares both).
-        let mode = self.open_new_mode(st, mode);
+        let mode = match self.open_on(st, OpenRoute::TestOpenNew, mode) {
+            OpenOn::FirstRow(first_row) => first_row,
+            OpenOn::AsAsked | OpenOn::InsertDenied => mode,
+        };
         if mode == PageMode::New {
             let object = st.borrow().object as usize;
             let engine = self.engine();
@@ -925,6 +928,13 @@ impl Session {
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
             self.no_source_open_current_record_event(st)?;
             return Ok(());
+        }
+        // The page that cannot insert fails its OpenNew here, after OnInit and OnOpenPage (`open_mode`).
+        if mode == PageMode::New
+            && st.borrow().test_opened_new
+            && self.open_on(st, OpenRoute::TestOpenNew, mode) == OpenOn::InsertDenied
+        {
+            return Err(self.insert_denied_open_error(st)?);
         }
         if let Some(with_record) = (mode == PageMode::New)
             .then(|| self.open_new_on_onopenpage_row(st))
