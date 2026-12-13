@@ -302,10 +302,21 @@ impl ReachIndex {
                 Step::Write(Some(t), _) => out.push(*t),
                 // A persistent write always comes with its `Write` step.
                 Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
-                Step::Write(None, _) | Step::Run(_) | Step::Unknown(_) => return None,
+                Step::Write(None, _) | Step::Run(_) | Step::Unknown(_) | Step::Refused(_) => return None,
             }
         }
         Some(out)
+    }
+
+    /// Whether routine `r` of `o` does something in its own body whose write target its static calls do not name: it runs
+    /// an object, writes a table not known statically (a `RecordRef`, an xmlport, media, `DataTransfer`) or runs the triggers
+    /// of one, or has a part it cannot say anything of (an object that is not compiled, a run by an id known only at run
+    /// time). A refused statement or routine is not one: what the rest of its body names is its reach, as for install code
+    /// that could not run (`install::written_over`). `true` for a routine the index does not know of.
+    pub(crate) fn writes_unresolved(&self, events: &al_vm::events::Registry, lowered: &Lowered, o: usize, r: usize) -> bool {
+        self.summary(events, lowered, o, r).is_none_or(|s| {
+            (s.steps.iter()).any(|step| matches!(step, Step::Write(None, _) | Step::Run(_) | Step::Unknown(_)))
+        })
     }
 
     /// How many routines have a recorded [`Summary`].
@@ -1083,7 +1094,7 @@ impl<'a> Walk<'a> {
         for step in &s.steps {
             match step {
                 Step::Push(a, b) => self.stack.extend_from_slice(&s.pushes[*a as usize..*b as usize]),
-                Step::Unknown(why) => {
+                Step::Unknown(why) | Step::Refused(why) => {
                     if self.out.unknown.is_none() {
                         self.out.unknown = Some(why.to_string());
                     }
@@ -1125,6 +1136,9 @@ enum Step {
     /// Part of the reach is not known, for this reason (cut to 160 characters). Only the routine's first is kept: once
     /// it is taken the walk's reason is set.
     Unknown(Box<str>),
+    /// A refused routine or construct (`Lowered::unsupported`, `Expr::Refused`): as [`Step::Unknown`] for a walk, but its
+    /// own writes are what the rest of its body names ([`ReachIndex::writes_unresolved`]).
+    Refused(Box<str>),
     /// [`Walk::events`].
     Events(usize),
     /// [`Walk::table_ops`].
@@ -1151,6 +1165,7 @@ struct Rec<'a> {
     out: ReachFacts,
     summary: Summary,
     unknown: bool,
+    refused: bool,
     /// The addresses of the member expressions [`Rec::unrun_members`] found in a body that never runs.
     unrun: HashSet<usize>,
 }
@@ -1164,6 +1179,7 @@ impl Rec<'_> {
             out: ReachFacts::default(),
             summary: Summary::default(),
             unknown: false,
+            refused: false,
             unrun: HashSet::new(),
         };
         rec.routine(o, r);
@@ -1187,7 +1203,7 @@ impl Rec<'_> {
     /// A step that depends on the walk. One the routine already took is left out: what a walk entered stays entered,
     /// so taking it again changes nothing (a routine names the tables of its object's globals once per slot).
     fn step(&mut self, step: Step) {
-        if matches!(step, Step::Push(..) | Step::Unknown(_)) || !self.summary.steps.contains(&step) {
+        if matches!(step, Step::Push(..) | Step::Unknown(_) | Step::Refused(_)) || !self.summary.steps.contains(&step) {
             self.summary.steps.push(step);
         }
     }
@@ -1209,6 +1225,15 @@ impl Rec<'_> {
         if !self.unknown {
             self.unknown = true;
             self.step(Step::Unknown(why().chars().take(160).collect::<String>().into()));
+        }
+    }
+
+    /// A refused routine or construct: unknown to a walk, kept apart from [`Rec::unknown`] for
+    /// [`ReachIndex::writes_unresolved`].
+    fn refused(&mut self, why: impl FnOnce() -> String) {
+        if !self.refused {
+            self.refused = true;
+            self.step(Step::Refused(why().chars().take(160).collect::<String>().into()));
         }
     }
 
@@ -1254,7 +1279,7 @@ impl Rec<'_> {
         // The routine that writes an expression-bound page control is optional (`blocked_site`).
         if !rt.name.starts_with("__sourceset_") {
             if let Some(reason) = lowered.unsupported[o][r].first() {
-                self.unknown(|| format!("{}.{}: {reason}", obj.name, rt.name));
+                self.refused(|| format!("{}.{}: {reason}", obj.name, rt.name));
             }
         }
         // The event this routine publishes, when it is a publisher.
@@ -1594,7 +1619,7 @@ impl Rec<'_> {
             }
             Expr::Refused(why) => {
                 let at = format!("{}.{}", objs[o].name, objs[o].routines[r].name);
-                self.unknown(|| format!("{at}: {why}"));
+                self.refused(|| format!("{at}: {why}"));
             }
             Expr::BaseInstance => {}
             Expr::Builtin { id, receiver, args, .. } => {
@@ -2234,6 +2259,7 @@ mod tests {
             out: ReachFacts::default(),
             summary: Summary::default(),
             unknown: false,
+            refused: false,
             unrun: HashSet::new(),
         };
         // The foreach is in `T`, or in `P` when the user is a parameter.
