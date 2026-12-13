@@ -134,11 +134,20 @@ impl al_builtins::format::FormatCtx for Session {
         if let Some((_, c)) = o.enum_captions.iter().find(|(v, _)| *v == value) {
             return c.clone();
         }
-        o.enum_values
+        self.enum_member_name(id, value)
+    }
+}
+
+impl Session {
+    /// The name the member of enum `id` with ordinal `value` is declared with, not its caption; the ordinal when no member
+    /// has it (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`).
+    pub(crate) fn enum_member_name(&self, id: u32, value: i32) -> String {
+        self.note_enum(id);
+        self.engine.program.objects[id as usize]
+            .enum_values
             .iter()
             .find(|(v, _)| *v == value)
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| value.to_string())
+            .map_or_else(|| value.to_string(), |(_, n)| n.clone())
     }
 }
 

@@ -291,7 +291,7 @@ impl Session {
     }
 
     pub(crate) fn render(&self, v: &Value) -> Rendered {
-        use al_builtins::format::format_value;
+        use al_builtins::format::{enum_member_text, format_value};
         let text = |v: &Value, standard: i32| match format_value(v, 0, standard, self) {
             Ok(t) => Rendered::Text(t),
             Err(_) => Rendered::Unrendered(format!("{} has no format here yet", v.describe_kind())),
@@ -307,7 +307,9 @@ impl Session {
             Value::Text(t) | Value::Code(t) => Rendered::Text(t.to_string()),
             Value::Date(..) | Value::Time(_) | Value::DateTime(_) | Value::Duration(_) | Value::Guid(_) => text(v, 9),
             Value::DateFormula(s) => Rendered::Text(s.clone()),
-            Value::Option(..) | Value::Enum(..) => text(v, 0),
+            Value::Option(..) => text(v, 0),
+            // The name, as an Option's, and not the caption `Format` gives (ADR-030 decision 4).
+            Value::Enum(id, o) => Rendered::Text(enum_member_text(self.enum_member_name(*id, *o), *o)),
             Value::Record(rc) => {
                 let Ok(st) = rc.try_borrow() else {
                     return Rendered::Unrendered("a record in use".into());
