@@ -5,7 +5,8 @@
 //! (after OnOpenPage), `open_new_record_modify_locked` (Editable() of the new record's fields).
 //!
 //! Measured by corpus PR 2208 (`pages/opennew-findrecord/OpenNewReadOnlyCard.al`, "LT ONR Tests") and its neighbourhood,
-//! corpus PR 2212 (`pages/properties/OpenNewReadOnlyNeighbours.al`, "LT ONX Tests"), the same on BC 27.5, 28.5 and 29.0.
+//! corpus PR 2212 (`pages/properties/OpenNewReadOnlyNeighbours.al`, "LT ONX Tests"), the same on BC 27.5, 28.5 and 29.0;
+//! both merged into corpus master (73a8248, 20f7dd5f), not yet in the corpus pin.
 //! Until both are in the corpus pin, every shape below but the two the pinned corpus has runs through the assumption
 //! `open-new-page-properties`:
 //! - **Editable = false** opens the first row as OpenView does: Card, Document and List (`OpenNew_RoCard_TwoRows`,
