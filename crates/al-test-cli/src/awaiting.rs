@@ -318,6 +318,8 @@ pub struct AwaitedCase {
     pub outcome: Outcome,
     /// Real BC failed the case on purpose: the runtime must fail it too.
     pub bc_failed: bool,
+    /// Real BC skipped the case on this version (the CI run never ran it): the oracle measured nothing there.
+    pub bc_skipped: bool,
     /// The assumption ids the case ran through.
     pub marks: Vec<&'static str>,
     /// The corpus area folder of its codeunit (`CorpusIndex::area_of`): the area issue of a pending case (ADR-081).
@@ -444,9 +446,11 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
         Landed::Case(k) => k.codeunit == cu && k.name.eq_ignore_ascii_case(name),
         Landed::MustNotCompile(_) | Landed::Nothing => false,
     };
+    // A case real BC skipped on a version is no oracle case there (like one the oracle lacks): the runtime is compared
+    // on the versions whose oracle has a result (oracle/27/junit.xml:18671 skipped codeunit 97185 on BC 27.5).
     let mine: Vec<&AwaitedCase> = cases
         .iter()
-        .filter(|c| keys.iter().any(|k| names(k, c.codeunit, &c.name)))
+        .filter(|c| !c.bc_skipped && keys.iter().any(|k| names(k, c.codeunit, &c.name)))
         .collect();
     let compiled: Vec<&AwaitedCompile> = compiles
         .iter()
@@ -715,6 +719,7 @@ mod tests {
             name: "T".into(),
             outcome,
             bc_failed,
+            bc_skipped: false,
             marks: marks.to_vec(),
             area: format!("area{codeunit}"),
         }
@@ -931,6 +936,39 @@ mod tests {
         // The pass-loss table of the same bump reads the id back (`--pass-loss-awaiting`, ADR-081 decision 1).
         let out = format!("other line\n{m}\nassumption `b`: the pin landed\n");
         assert_eq!(contradicted(&out), BTreeSet::from(["a".to_string()]));
+    }
+
+    /// A case real BC skipped on a version (oracle/27/junit.xml:18671, codeunit 97185 on BC 27.5) is no oracle case
+    /// there: it neither blocks nor counts. The versions whose oracle has a result decide; a case skipped everywhere
+    /// is a case without an oracle.
+    #[test]
+    fn a_case_real_bc_skipped_is_not_measured_on_that_version() {
+        let keys = [Landed::Codeunit(1)];
+        let skipped = |v: &str| AwaitedCase {
+            bc_version: v.into(),
+            bc_skipped: true,
+            ..case(1, Outcome::Pass, true, &[])
+        };
+        let on = |v: &str, c: AwaitedCase| AwaitedCase {
+            bc_version: v.into(),
+            ..c
+        };
+        let pass29 = on("29.1", case(1, Outcome::Pass, false, &[]));
+        let v = verdict("a", &keys, &[skipped("27.5"), pass29.clone()], &[]);
+        assert_eq!(v, Verdict::Remove { total: 1, through: 0 });
+        // Where the oracle has a result, a wrong value still blocks.
+        let fail28 = on("28.5", case(1, Outcome::Fail("e".into()), false, &[]));
+        assert!(matches!(
+            verdict("a", &keys, &[skipped("27.5"), fail28], &[]),
+            Verdict::Block { .. }
+        ));
+        // A real failure of the oracle is not a skip: the runtime passing it still blocks.
+        let failed27 = on("27.5", case(1, Outcome::Pass, true, &[]));
+        assert!(matches!(verdict("a", &keys, &[failed27], &[]), Verdict::Block { .. }));
+        assert!(matches!(
+            verdict("a", &keys, &[skipped("27.5")], &[]),
+            Verdict::NoOracleCase { .. }
+        ));
     }
 
     /// ADR-081: awaited tests the runtime does not run yet do not block; they are listed per area (the corpus area

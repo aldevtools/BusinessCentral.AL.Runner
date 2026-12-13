@@ -176,6 +176,41 @@ fn injected_entries_replace_the_registry() {
     );
 }
 
+/// Marks `Fixture_AlsoPasses` in the oracle of BC `major` of the fixture as `result` (a JUnit child element).
+fn mark_oracle_case(fx: &Fixture, major: u32, result: &str) {
+    let path = fx.root().join(format!("oracle/{major}/junit.xml"));
+    let xml = std::fs::read_to_string(&path).unwrap();
+    let from = r#"<testcase classname="Codeunit 50100" name="Fixture_AlsoPasses" time="0.1" />"#;
+    assert!(xml.contains(from));
+    let to =
+        format!(r#"<testcase classname="Codeunit 50100" name="Fixture_AlsoPasses" time="0.1"><{result} /></testcase>"#);
+    std::fs::write(path, xml.replace(from, &to)).unwrap();
+}
+
+/// A test that real BC skipped on a version (oracle/27/junit.xml:18671: the BC 27.5 CI never ran codeunit 97185) is not
+/// measured there: the runtime passing it is no contradiction, and the versions whose oracle has a result decide. Where
+/// the oracle has a failure the same pass still contradicts the assumption.
+#[test]
+fn a_test_real_bc_skipped_is_not_measured_on_that_version() {
+    let extra = format!("code-coverage-snapshot-while-logging;5806;2026-10-20;{FX_PRESENT}");
+    let fx = Fixture::new();
+    mark_oracle_case(&fx, 27, "skipped");
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(!out.contains("contradicts"), "{out}{err}");
+    assert!(out.contains("the pin landed: remove the assumption"), "{out}{err}");
+    // Neighbor: an oracle failure on BC 27.5 (not a skip) is a result, and the runtime passing the test contradicts it.
+    let fx = Fixture::new();
+    mark_oracle_case(&fx, 27, r#"failure message="x""#);
+    let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("Awaited test(s) that end otherwise than on real BC: ")
+            && out.contains("Fixture_AlsoPasses on BC 27.5"),
+        "{out}{err}"
+    );
+}
+
 /// ADR-081 decision 3 (amended 2026-12-13): a landed entry whose tests pass and whose removal the tool cannot do
 /// alone (no `awaited_cover_gates`) does not fail the check: the check prints the edits and a `pending-remove` line per
 /// area, and `--update-awaiting-pending` lists it in `metrics/awaiting-pending-removal.txt` with the area and the pin.
