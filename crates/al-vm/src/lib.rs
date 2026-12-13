@@ -173,6 +173,7 @@ pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
 pub use report_render::WORD_HTML_NEEDS;
+mod keyref_active;
 pub(crate) mod missing_object;
 mod report_save;
 mod reports;
