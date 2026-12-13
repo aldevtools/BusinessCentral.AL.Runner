@@ -1,8 +1,8 @@
 //! `FieldRef.Value(X)` and `FieldRef.Value := X` with `X` an Integer on a Date field (issue 9264, assumption
 //! `fieldref-value-integer-into-date`), served by the facts at the write: `X` a local variable or by-value parameter of
-//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field outside the primary key of a
-//! non-temporary record of the session's company, the write run directly in a used TryFunction or as the one statement of
-//! an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
+//! static type Integer or Variant holding the Integer 0, 1 or 31, a Normal Date field in no key or alone in a
+//! plain secondary key, of a non-temporary record of the session's company, the write run directly in a used TryFunction or
+//! as the one statement of an `asserterror`, from BC 28 in an en-US session. Corpus PR 1979 (FvcIntegerIntoDateRecordStates.al:152-374) measured
 //! the Integer 1 in nine record states and corpus PR 2084 six RecordRef states in a used TryFunction, corpus PR 1629
 //! (FvcTemporalIntoNumberPlaces.al:832-938)
 //! 0, 1 and 31, typed and in a Variant, in a used TryFunction, and corpus PR 1984 (FvcIntegerIntoDateAssertError.al:68-293)
@@ -354,7 +354,46 @@ codeunit 50773 AssertT
         exit(GetLastErrorText());
     end;
 }
+// One Date field per key position. Corpus PR 2219 measured `Alone` (FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681).
+table 50731 KeyPositionRow
+{
+    fields
+    {
+        field(1; K; Integer) { } field(2; Alone; Date) { } field(3; None; Date) { } field(4; N; Integer) { }
+        field(5; First; Date) { } field(6; Second; Date) { } field(7; Both; Date) { } field(8; Off; Date) { }
+        field(9; Sums; Date) { } field(10; InExtKey; Date) { }
+    }
+    keys
+    {
+        key(PK; K) { } key(S; Alone) { } key(A; First, N) { } key(B; N, Second) { } key(C; Both) { } key(D; Both, K) { }
+        key(E; Off) { Enabled = false; } key(F; Sums) { SumIndexFields = N; }
+    }
+}
+tableextension 50732 KeyPositionExt extends KeyPositionRow
+{
+    keys { key(G; InExtKey) { } }
+}
 codeunit 50770 C {
+    // The typed Integer 1 into the Date field `FieldNo` of KeyPositionRow, reached by `Route`, with current key `Key` (0: as
+    // the Open left it).
+    procedure KeyPosition(Route: Text; FieldNo: Integer; Key: Integer): Text
+    var RR: RecordRef; FR: FieldRef; KR: KeyRef;
+    begin
+        RR.Open(Database::KeyPositionRow);
+        if Key <> 0 then
+            RR.CurrentKeyIndex(Key);
+        case Route of
+            'field': FR := RR.Field(FieldNo);
+            'keyindex': FR := RR.KeyIndex(2).FieldIndex(1);
+            'keyref':
+                begin
+                    KR := RR.KeyIndex(2);
+                    FR := KR.FieldIndex(1);
+                end;
+        end;
+        ClearLastError();
+        exit(Outcome(TryInt(FR, 'assign', 1)));
+    end;
     var GRow: Record IntoDateRow; GFR: FieldRef; GSrc: FieldRef; GSrcRR: RecordRef; GV: Variant; GI: Integer; GRR: RecordRef;
     local procedure Outcome(Ok: Boolean): Text
     begin
@@ -1351,8 +1390,8 @@ const MEASURED_STATES: [&str; 15] = [
 /// Date field in the primary key. Each keeps main's refusal.
 const REFUSED_STATES: [&str; 3] = ["temporary", "gettable_temporary", "date_key"];
 
-/// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field outside
-/// the key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
+/// Record states and steps no cell measured, on a non-temporary record of the session's company with the Date field in
+/// no key: the gate reads none of them, so each is served by the facts at the write (the entry's list of them).
 const SERVED_STATES: [&str; 41] = [
     "open_company",
     "reopen_otherfield",
@@ -1396,6 +1435,43 @@ const SERVED_STATES: [&str; 41] = [
     "fieldref_copy",
     "fieldref_in_variant",
 ];
+
+fn key_position(route: &str, field: i32, current: i32) -> Result<Value, al_builtins::native::Signal> {
+    let args = vec![
+        Value::Text(route.into()),
+        Value::Integer(field),
+        Value::Integer(current),
+    ];
+    al_testkit::run_with(SRC, "C", "KeyPosition", args).map(|r| r.0)
+}
+
+/// A Date field alone in a plain secondary key is served by the three routes of corpus PR 2219
+/// (FvcIntegerIntoSecondaryKeyDate.al:117-1183 at 810bc681), as the one in no key is; every other key position, and another
+/// current key, refuses.
+#[test]
+fn a_date_field_is_served_in_no_key_or_alone_in_a_plain_secondary_key_only() {
+    let mut wrong = Vec::new();
+    for (route, field, current) in [
+        ("field", 2, 0),
+        ("keyindex", 2, 0),
+        ("keyref", 2, 0),
+        ("field", 2, 1),
+        ("field", 3, 0),
+        ("field", 3, 2),
+    ] {
+        wrong.extend(
+            served_1(|| key_position(route, field, current)).map(|w| format!("served {route} {field} {current}: {w}")),
+        );
+    }
+    // First and second in a key of two fields, in two keys, Enabled = false, another property, an extension's key; then the
+    // plain secondary key while it, or another one, is the current key.
+    for (field, current) in [(5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0), (2, 2), (2, 3)] {
+        wrong.extend(
+            refused(|| key_position("field", field, current)).map(|w| format!("refused {field} {current}: {w}")),
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
 
 /// The steps between the Open and the write that corpus PR 2021 measures (FvcIntegerIntoDateSteps.al:65-430 at
 /// 9cc33b52, run 47785122705): a Commit, a Close and an Open again, a second RecordRef opened on the same table, the

@@ -121,8 +121,9 @@ impl Session {
     ) -> al_builtins::fieldref_variant_cells::FieldWrite {
         use al_builtins::fieldref_variant_cells::{FieldWrite, WriteFrame};
         let r = rec.borrow();
-        let in_key = t.keys.first().is_some_and(|k| k.contains(&pos));
-        let field = (t.fields[pos].stored, in_key, r.temporary, r.company.is_none()) == (true, false, false, true);
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let position = schema.is_some_and(|s| measured_key_position(t, s, pos, r.key));
+        let field = (t.fields[pos].stored, position, r.temporary, r.company.is_none()) == (true, true, false, true);
         let frame = match (self.own_used_try_alone(), self.own_lone_assert_alone()) {
             (true, false) => Some(WriteFrame::UsedTry),
             (false, true) => Some(WriteFrame::AssertError),
@@ -174,6 +175,22 @@ impl Session {
         (self.frames.iter().zip(&self.call_stack))
             .filter(|(o, c)| self.engine.routine_facts(**o, c.routine).is_try)
             .count()
+    }
+}
+
+/// Whether the Date field `i` of `t` is in a key position a cell has, `current` the record's current key: in no key (corpus
+/// PRs 1979, 2084, 1629, 1984 and 2021; the record's state is no fact there), or in one key, a plain secondary key of its own
+/// (`decimal_column::plain_secondary_key_on`), while the current key is the primary key, as after the cells' `RR.Open`. Corpus
+/// PR 2219 measured that key (`key(S; D2)`, FvcIntegerIntoSecondaryKeyDate.al:40-56 at 810bc681) by `RR.Field(2)`
+/// (:117-463), `RR.KeyIndex(2).FieldIndex(1)` (:465-811) and a KeyRef variable's `FieldIndex(1)` (:813-1183). No cell has a
+/// field of the primary key, of a key of several fields or of two keys, a key with properties (`Enabled = false` among them),
+/// a key of a table extension, or another current key (SetCurrentKey, CurrentKeyIndex).
+fn measured_key_position(t: &TableDef, schema: &al_ir::Table, i: usize, current: usize) -> bool {
+    let mut holding = (0..schema.keys.len()).filter(|&k| schema.keys[k].contains(&i));
+    match (holding.next(), holding.next()) {
+        (None, _) => true,
+        (Some(k), None) => current == 0 && crate::decimal_column::plain_secondary_key_on(t, schema, k, i),
+        _ => false,
     }
 }
 
