@@ -15,8 +15,8 @@ use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::{
-    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
-    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
+    insight, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -319,6 +319,9 @@ fn awaiting_assumptions(
     let pending_path =
         std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
     let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
+    let removal_path = std::env::var_os("AL_AWAITING_REMOVAL_FILE")
+        .map_or_else(|| root.join(awaiting_pending_removal::PATH), PathBuf::from);
+    let removal_file = awaiting_pending_removal::Removals::parse(&read(&removal_path)?)?;
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
         let mut lacking = std::collections::BTreeMap::new();
@@ -369,6 +372,15 @@ fn awaiting_assumptions(
             &cfg.corpus_commit,
             &BTreeSet::new(),
         )?;
+        let failed = failed
+            | removal_list(
+                args,
+                complete,
+                &removal_path,
+                &removal_file,
+                &cfg.corpus_commit,
+                &awaiting_pending_removal::Now::new(),
+            )?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
@@ -398,6 +410,7 @@ fn awaiting_assumptions(
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
     let mut pending = BTreeSet::new();
+    let mut removals = awaiting_pending_removal::Now::new();
     for (e, keys, compiles) in &landed {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
@@ -407,8 +420,8 @@ fn awaiting_assumptions(
                 println!("{m}");
                 pending.insert(e.id.to_string());
             }
-            awaiting::Verdict::Remove { .. } => {
-                failed |= remove(args, root, e, &m)?;
+            awaiting::Verdict::Remove { areas, .. } => {
+                failed |= remove(args, root, e, &m, areas, &mut removals)?;
                 continue;
             }
             _ => println!("{m}"),
@@ -423,13 +436,31 @@ fn awaiting_assumptions(
         &cfg.corpus_commit,
         &pending,
     )?;
+    failed |= removal_list(
+        args,
+        complete,
+        &removal_path,
+        &removal_file,
+        &cfg.corpus_commit,
+        &removals,
+    )?;
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
-/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
-/// the edits and why the tool does not apply them. Whether the check fails.
-fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`, `areas` of its cases): with
+/// `--apply-removals` and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
+/// per file. A removal the tool cannot apply changes no test result, so it prints the edits, why the tool does not, and
+/// a `pending-remove <area>` line per area, adds the entry to `removals` (`awaiting_pending_removal.rs`) and does not
+/// fail (owner, 2026-12-13). An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
+/// Whether the check fails.
+fn remove(
+    args: &Args,
+    root: &Path,
+    e: &al_test_cli::awaiting::Entry,
+    m: &str,
+    areas: &BTreeSet<String>,
+    removals: &mut awaiting_pending_removal::Now,
+) -> Result<bool, String> {
     let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
@@ -454,16 +485,48 @@ fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -
             }
             match plan {
                 awaiting_remove::Plan::Auto(_) => {
-                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                    println!("  the bump tool removes it by itself: run with --apply-removals");
+                    Ok(true)
                 }
                 awaiting_remove::Plan::Manual(why) => {
                     println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
                     why.iter().for_each(|w| println!("  cannot: {w}"));
+                    print!("{}", al_test_cli::awaiting::pending_remove_lines(e, areas));
+                    removals.insert(e.id.to_string(), areas.clone());
+                    Ok(false)
                 }
             }
-            Ok(true)
         }
     }
+}
+
+/// ADR-081 decision 3 (owner, 2026-12-13): `metrics/awaiting-pending-removal.txt` against the manual removals of this run
+/// (`removals`) at corpus pin `pin`. With `--update-awaiting-pending` it rewrites the file; else it prints each problem
+/// (a stale line). Whether the check fails. Only when `complete`, as `pending_ratchet`.
+fn removal_list(
+    args: &Args,
+    complete: bool,
+    path: &Path,
+    file: &awaiting_pending_removal::Removals,
+    pin: &str,
+    removals: &awaiting_pending_removal::Now,
+) -> Result<bool, String> {
+    if !complete {
+        return Ok(false);
+    }
+    if args.update_awaiting_pending {
+        let new = awaiting_pending_removal::update(file, pin, removals);
+        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!(
+            "{}: {} pending removal(s) at corpus pin {pin}",
+            path.display(),
+            removals.len()
+        );
+        return Ok(false);
+    }
+    let problems = awaiting_pending_removal::check(file, removals);
+    problems.iter().for_each(|p| println!("{p}"));
+    Ok(!problems.is_empty())
 }
 
 /// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
@@ -1969,7 +2032,7 @@ fn run_version_inner(
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,
                     marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
-                    area: cu.area.clone(),
+                    area: al_test_cli::awaiting::area_label(&cu.area),
                 });
             }
         };

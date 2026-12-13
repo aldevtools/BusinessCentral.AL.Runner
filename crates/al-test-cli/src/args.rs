@@ -140,7 +140,8 @@ pub struct Args {
     /// `--summary` (with `--awaiting-assumptions`): one line, the oldest entry first.
     pub summary: bool,
     /// `--update-awaiting-pending` (with `--awaiting-assumptions`): rewrite `metrics/awaiting-pending.txt`; it adds an
-    /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`).
+    /// id only at a new corpus pin (ADR-081, `awaiting_pending.rs`), and `metrics/awaiting-pending-removal.txt`
+    /// (`awaiting_pending_removal.rs`).
     pub update_awaiting_pending: bool,
     /// `--apply-removals` (with `--awaiting-assumptions`): remove each landed entry whose removal plan is automatic
     /// (ADR-081 decision 3, `awaiting_remove::plan`).

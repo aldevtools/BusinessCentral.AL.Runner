@@ -14,7 +14,7 @@
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
 #       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
-#       metrics/awaiting-pending.txt, removing the entries whose removal is automatic; the workflow opens and updates
+#       metrics/awaiting-pending.txt and metrics/awaiting-pending-removal.txt, removing the entries whose removal is automatic; the workflow opens and updates
 #       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
 #       (tools/corpus_bump_report.py) and commits with `commit`. What needs judgment does not stop it: the
@@ -120,7 +120,7 @@ print(sum(1 for _ in ET.parse(src).iter("testcase")))' "$1"
 # The paths a bump may change, and why any other is refused.
 allowed() {
   case "$1" in
-    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt | metrics/awaiting-pending.txt) return 0 ;;
+    corpus | oracle/* | "$harness" | metrics/*/not-passing*.txt | metrics/awaiting-pending.txt | metrics/awaiting-pending-removal.txt) return 0 ;;
   esac
   removed "$1"
 }
@@ -156,6 +156,8 @@ commit_bump() { # repository, commit, run
       metrics/*/not-passing*.txt) ;;
       # ADR-081: the serving-pending list; --update-awaiting-pending adds an id only at a new pin.
       metrics/awaiting-pending.txt) ;;
+      # ADR-081 decision 3 (owner, 2026-12-13): the landed assumptions the tool cannot remove; the bump lists them.
+      metrics/awaiting-pending-removal.txt) ;;
       # A strict-list line of a case the corpus rename map renamed moves to the new key (ADR-065 amendment 1); a line
       # added to that list makes --list-changes below exit 3.
       metrics/*/strict-order-not-run.txt) ;;
@@ -218,7 +220,7 @@ commit_bump() { # repository, commit, run
   git -C "$r" add -- corpus oracle
   git -C "$r" add -A -- 'metrics/*/not-passing*.txt' 2>/dev/null || true
   git -C "$r" add -A -- 'metrics/*/strict-order-not-run.txt' 2>/dev/null || true
-  git -C "$r" add -A -- metrics/awaiting-pending.txt 2>/dev/null || true
+  git -C "$r" add -A -- metrics/awaiting-pending.txt metrics/awaiting-pending-removal.txt 2>/dev/null || true
   # ADR-081 decision 3: the files of the assumptions the awaiting check removed by itself.
   if removed docs/probes-needed.md; then
     git -C "$r" add -A -- docs/probes-needed.md $(sed -n 's/^  applied: //p' "$out/awaiting.txt")

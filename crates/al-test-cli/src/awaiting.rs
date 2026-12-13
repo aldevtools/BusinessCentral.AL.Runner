@@ -13,7 +13,10 @@
 //! when an awaited test ends otherwise than on real BC or a must-not-compile case gets other codes on any version;
 //! PENDING-SERVE when some awaited tests do not run yet (listed per area, the entry stays, `awaiting_pending.rs` keeps
 //! its id); REMOVE, "the pin landed: remove the assumption", when all pass (`awaiting_remove.rs` prints the edits).
-//! BLOCK and REMOVE fail the check. Some present
+//! Only BLOCK (and `NoCases`) fails the check (owner, 2026-12-13): a REMOVE the bump tool cannot apply changes no test
+//! result, so it goes to `metrics/awaiting-pending-removal.txt` (`awaiting_pending_removal.rs`) with a `pending-remove`
+//! line per area and the check prints its edits; a REMOVE it can apply is applied under `--apply-removals` (without the
+//! flag the run is a dry run that names it and fails). Some present
 //! is a warning, and so are landed test codeunits, tests or must-not-compile cases that no oracle or case header of the
 //! selected versions covers (the entry stays). `--summary` prints one line for a
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
@@ -60,7 +63,7 @@ pub fn entries() -> Vec<Entry> {
 
 /// The entries to check: [`entries`] (the registry), or when `injected` is set (the value of `AL_AWAITING_EXTRA`, for
 /// the tests of this check) only its entries, `id;issue,issue;since;case,case` joined by `|`; an empty value injects
-/// none. The registry stays out of an injecting test: its landed entries would run on every call, and its result
+/// none. A fifth field `cover-gates` sets `awaited_cover_gates` (an automatic removal). The registry stays out of an injecting test: its landed entries would run on every call, and its result
 /// would change with every corpus pin.
 pub fn entries_or_injected(injected: Option<&str>) -> Result<Vec<Entry>, String> {
     let Some(extra) = injected else {
@@ -68,9 +71,12 @@ pub fn entries_or_injected(injected: Option<&str>) -> Result<Vec<Entry>, String>
     };
     let mut v = Vec::new();
     for e in extra.split('|').filter(|e| !e.is_empty()) {
-        let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;case,case`");
-        let [id, issues, since, cases] = e.split(';').collect::<Vec<_>>()[..] else {
-            return Err(bad());
+        let bad = || format!("AL_AWAITING_EXTRA: `{e}` is not `id;issue,issue;since;case,case[;cover-gates]`");
+        let fields = e.split(';').collect::<Vec<_>>();
+        let (id, issues, since, cases, gates) = match fields[..] {
+            [id, issues, since, cases] => (id, issues, since, cases, ""),
+            [id, issues, since, cases, gates @ "cover-gates"] => (id, issues, since, cases, gates),
+            _ => return Err(bad()),
         };
         let issues: Vec<u32> = issues
             .split(',')
@@ -88,7 +94,7 @@ pub fn entries_or_injected(injected: Option<&str>) -> Result<Vec<Entry>, String>
                 cases: Box::leak(cases.into_boxed_slice()),
                 since: Box::leak(since.to_string().into_boxed_str()),
             },
-            cover_gates: false,
+            cover_gates: !gates.is_empty(),
         });
     }
     Ok(sorted(v))
@@ -354,7 +360,12 @@ pub fn compiled(
 pub enum Verdict {
     /// Every awaited case ends as on real BC: delete the entry and cite the pin. `through` of `total` cases (by
     /// codeunit and test name, over every version and suite) still ran through the assumption.
-    Remove { total: usize, through: usize },
+    /// `areas` are the corpus areas of the cases (`pending-remove` lines when the tool cannot apply the removal).
+    Remove {
+        total: usize,
+        through: usize,
+        areas: BTreeSet<String>,
+    },
     /// BLOCK (ADR-081 decision 1a): awaited cases the runtime ends otherwise than real BC; the assumption is wrong.
     Block { cases: Vec<String> },
     /// PENDING-SERVE (ADR-081 decision 2): awaited cases the runtime does not run yet, by the area of their codeunit
@@ -370,14 +381,24 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// Whether the verdict fails the check (ADR-081): a wrong value, a pin to apply (`Remove`) or an entry whose cases
-    /// run nothing. `PendingServe` and `NoOracleCase` keep the entry and do not fail.
+    /// Whether the verdict fails the check (ADR-081, amended 2026-12-13): a wrong value or an entry whose cases run
+    /// nothing. `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
+    /// or, as a dry run, fails. `PendingServe` and `NoOracleCase` keep the entry and do not fail.
     pub fn blocks(&self) -> bool {
         match self {
-            Verdict::Remove { .. } | Verdict::Block { .. } | Verdict::NoCases => true,
-            Verdict::PendingServe { .. } | Verdict::NoOracleCase { .. } => false,
+            Verdict::Block { .. } | Verdict::NoCases => true,
+            Verdict::Remove { .. } | Verdict::PendingServe { .. } | Verdict::NoOracleCase { .. } => false,
         }
     }
+}
+
+/// The area of a test codeunit that lies in the root of its app (`CorpusIndex::area_of` gives it an empty name): the
+/// area lines and the list of `awaiting_pending_removal.rs` hold one word per area.
+pub const ROOT_AREA: &str = "(root)";
+
+/// The area name of an `AwaitedCase`: the corpus area folder, or [`ROOT_AREA`].
+pub fn area_label(area: &str) -> String {
+    if area.is_empty() { ROOT_AREA.into() } else { area.into() }
 }
 
 /// The area of a pending must-not-compile case.
@@ -489,9 +510,14 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     let total: BTreeSet<_> = mine.iter().map(key).collect();
     let through: BTreeSet<_> = mine.iter().filter(|c| c.marks.contains(&id)).map(key).collect();
     let stems: BTreeSet<&str> = compiled.iter().map(|c| c.stem.as_str()).collect();
+    let mut areas: BTreeSet<String> = mine.iter().map(|c| c.area.clone()).collect();
+    if !stems.is_empty() {
+        areas.insert(MUST_NOT_COMPILE_AREA.to_string());
+    }
     Verdict::Remove {
         total: total.len() + stems.len(),
         through: through.len(),
+        areas,
     }
 }
 
@@ -505,6 +531,24 @@ fn issues(w: &Awaiting) -> String {
 
 /// The first word of each per-area line of a `Verdict::PendingServe` message (`tools/corpus_bump.sh` collects them).
 pub const PENDING_SERVE: &str = "pending-serve";
+/// The first word of each per-area line of a removal the tool cannot apply (`tools/corpus_bump_area_issues.py` reads
+/// them like the `pending-serve` lines).
+pub const PENDING_REMOVE: &str = "pending-remove";
+
+/// The `pending-remove <area>: <awaited cases> (assumption `<id>`)` line of each of `areas`.
+pub fn pending_remove_lines(e: &Entry, areas: &BTreeSet<String>) -> String {
+    areas
+        .iter()
+        .map(|a| {
+            format!(
+                "{PENDING_REMOVE} {a}: {} (assumption `{}`)\n",
+                e.awaiting.cases.join(", "),
+                e.id
+            )
+        })
+        .collect()
+}
+
 /// The first word of the line a BLOCK message ends with, `contradicted-by-pin <id>`: the assumptions the pin shows
 /// wrong, read back by [`contradicted`].
 const CONTRADICTED: &str = "contradicted-by-pin";
@@ -530,7 +574,7 @@ pub fn message(e: &Entry, v: &Verdict, bc_versions: &str) -> String {
     );
     let files = e.awaiting.cases.join(", ");
     match v {
-        Verdict::Remove { total, through } => format!(
+        Verdict::Remove { total, through, .. } => format!(
             "{head}: the pin landed: remove the assumption and cite the pin ({files}). {total} awaited test(s) pass as on real BC, {through} of them still run through the assumption."
         ),
         Verdict::Block { cases } => format!(
@@ -646,6 +690,20 @@ mod tests {
             id,
             awaiting: Awaiting { since, ..A },
             cover_gates: false,
+        }
+    }
+
+    #[test]
+    fn a_codeunit_in_the_app_root_has_a_one_word_area() {
+        assert_eq!(area_label(""), ROOT_AREA);
+        assert_eq!(area_label("record"), "record");
+    }
+
+    fn remove(total: usize, through: usize, areas: &[&str]) -> Verdict {
+        Verdict::Remove {
+            total,
+            through,
+            areas: areas.iter().map(|a| a.to_string()).collect(),
         }
     }
 
@@ -817,8 +875,24 @@ mod tests {
             case(3, Outcome::Fail("e".into()), false, &[]),
         ];
         let v = verdict("a", &keys, &cases, &[]);
-        assert_eq!(v, Verdict::Remove { total: 2, through: 1 });
-        assert!(v.blocks());
+        assert_eq!(
+            v,
+            Verdict::Remove {
+                total: 2,
+                through: 1,
+                areas: BTreeSet::from(["area1".to_string(), "area2".to_string()])
+            }
+        );
+        // Only a wrong value fails the check; a removal waits for `main.rs` `remove` (owner, 2026-12-13).
+        assert!(!v.blocks());
+        let e = entry("a", "2026-10-24");
+        assert_eq!(
+            pending_remove_lines(&e, &BTreeSet::from(["area1".to_string(), "area2".to_string()])),
+            format!(
+                "pending-remove area1: {0} (assumption `a`)\npending-remove area2: {0} (assumption `a`)\n",
+                e.awaiting.cases.join(", ")
+            )
+        );
         let m = message(&entry("a", "2026-10-24"), &v, "29.1");
         assert!(
             m.contains("the pin landed: remove the assumption and cite the pin"),
@@ -946,7 +1020,7 @@ mod tests {
     fn a_landed_must_not_compile_case_gets_a_verdict_from_its_compile() {
         let keys = [Landed::MustNotCompile("0001-x".into())];
         let v = |m: mnc::Verdict| verdict("a", &keys, &[], &[compile("0001-x", m)]);
-        assert_eq!(v(mnc::Verdict::Match), Verdict::Remove { total: 1, through: 0 });
+        assert_eq!(v(mnc::Verdict::Match), remove(1, 0, &["must-not-compile"]));
         assert_eq!(
             v(mnc::Verdict::Mismatch("expected [AL0161], got []".into())),
             Verdict::Block {
@@ -980,10 +1054,7 @@ mod tests {
             compile("0001-x", mnc::Verdict::Match),
             compile("0001-x", mnc::Verdict::Match),
         ];
-        assert_eq!(
-            verdict("a", &keys, &[], &both),
-            Verdict::Remove { total: 1, through: 0 }
-        );
+        assert_eq!(verdict("a", &keys, &[], &both), remove(1, 0, &["must-not-compile"]));
     }
 
     /// An entry that mixes a test codeunit and a must-not-compile case needs both to agree with real BC.
@@ -993,7 +1064,7 @@ mod tests {
         let pass = [case(1, Outcome::Pass, false, &["a"])];
         assert_eq!(
             verdict("a", &keys, &pass, &[compile("0001-x", mnc::Verdict::Match)]),
-            Verdict::Remove { total: 2, through: 1 }
+            remove(2, 1, &["area1", "must-not-compile"])
         );
         assert!(matches!(
             verdict("a", &keys, &pass, &[compile("0001-x", mnc::Verdict::Mismatch("m".into()))]),

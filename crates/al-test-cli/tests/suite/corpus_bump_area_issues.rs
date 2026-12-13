@@ -19,12 +19,20 @@ pending-serve streams: \"STR Z\"/Four (assumption `c`)\n";
 /// A fake `gh` that logs each call and its stdin, and lists three open issues: the streams area, a title that only
 /// starts like one, and the pages area. `issue view N` prints the file `view-N` of the directory.
 fn fake_gh(dir: &Path) -> PathBuf {
+    fake_gh_listing(
+        dir,
+        r#"[{"number": 42, "title": "Serve the awaited corpus tests of area streams (ADR-081)"}, {"number": 43, "title": "Serve the awaited corpus tests of area streams (ADR-081) old"}, {"number": 44, "title": "Serve the awaited corpus tests of area pages (ADR-081)"}]"#,
+    )
+}
+
+/// `fake_gh` with `listing` (JSON) as the open issues; `issue create` prints the URL of issue 77.
+fn fake_gh_listing(dir: &Path, listing: &str) -> PathBuf {
     let gh = dir.join("gh");
     let d = dir.display();
     std::fs::write(
         &gh,
         format!(
-            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '[{{\"number\": 42, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081)\"}}, {{\"number\": 43, \"title\": \"Serve the awaited corpus tests of area streams (ADR-081) old\"}}, {{\"number\": 44, \"title\": \"Serve the awaited corpus tests of area pages (ADR-081)\"}}]';;\n  *\"issue view\"*) cat {d}/view-$3;;\n  *) cat >> {d}/bodies;;\nesac\n"
+            "#!/bin/sh\necho \"$*\" >> {d}/calls\ncase \"$*\" in\n  *\"issue list\"*) echo '{listing}';;\n  *\"issue view\"*) cat {d}/view-$3;;\n  *\"issue create\"*) cat >> {d}/bodies; echo https://github.com/x/y/issues/77;;\n  *) cat >> {d}/bodies;;\nesac\n"
         ),
     )
     .unwrap();
@@ -107,6 +115,64 @@ fn an_open_issue_of_the_area_is_updated_and_a_new_area_gets_one_and_none_is_clos
     assert!(out.contains("updated: streams #42"), "{out}");
     assert!(!out.contains("closed"), "{out}");
     assert!(bodies.contains("at corpus pin 0123456789ab"), "{bodies}");
+}
+
+/// ADR-081 decision 3 (owner, 2026-12-13): a `pending-remove` line gets its own issue per area, found by its title,
+/// with the removal text; `--link LIST` writes the issue number into the lines of the area, and nothing is closed.
+#[test]
+fn a_pending_removal_gets_its_own_area_issue_and_is_linked_in_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = "pending-serve streams: \"STR X\"/One (assumption `a`)\n\
+pending-remove streams: \"STR R\"/Two (assumption `r`)\n\
+pending-remove (root): \"ROOT\" (assumption `q`)\n";
+    let gh = fake_gh_listing(
+        dir.path(),
+        r#"[{"number": 42, "title": "Serve the awaited corpus tests of area streams (ADR-081)"}, {"number": 45, "title": "Remove the landed assumptions of area streams (ADR-081)"}]"#,
+    );
+    std::fs::write(dir.path().join("view-42"), "{\"body\": \"\"}").unwrap();
+    std::fs::write(dir.path().join("view-45"), "{\"body\": \"\"}").unwrap();
+    let list = dir.path().join("list.txt");
+    std::fs::write(&list, "# c\nq (root) old -\nr streams old -\nr zzz old 3\n").unwrap();
+    let input = dir.path().join("out.txt");
+    std::fs::write(&input, out).unwrap();
+    let run = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .args(["--link"])
+        .arg(&list)
+        .args(["--pin", PIN])
+        .arg(&input)
+        .env("CORPUS_BUMP_GH", &gh)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(run.status.code(), Some(0), "{text}");
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+    assert!(
+        calls.contains("issue edit 42 ") && calls.contains("issue edit 45 "),
+        "the serve and the removal issue of an area are separate: {calls}"
+    );
+    assert!(
+        calls.contains("--title Remove the landed assumptions of area (root) (ADR-081) --body-file -"),
+        "{calls}"
+    );
+    assert!(!calls.contains("issue close"), "{calls}");
+    let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
+    assert!(
+        bodies.contains("the bump tool cannot remove their assumptions by itself"),
+        "{bodies}"
+    );
+    assert!(bodies.contains("- `\"STR R\"/Two` (assumption `r`)"), "{bodies}");
+    assert!(text.contains(&format!("linked: {}", list.display())), "{text}");
+    // streams -> 45 (found by title), (root) -> 77 (opened); a line of another area keeps its number.
+    assert_eq!(
+        std::fs::read_to_string(&list).unwrap(),
+        "# c\nq (root) old 77\nr streams old 45\nr zzz old 3\n"
+    );
 }
 
 #[test]
@@ -218,6 +284,39 @@ fn an_issue_closes_only_when_every_id_of_its_body_is_gone_from_the_registry() {
     assert!(
         out.contains("closed: pages #44") && !out.contains("closed: streams"),
         "{out}"
+    );
+}
+
+/// The issue of a pending removal closes by the same rule: only when every id of its body is gone from the registry
+/// of main (the pull request that removes the assumptions), never by the bump step.
+#[test]
+fn a_removal_issue_closes_when_all_its_assumptions_are_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let gh = fake_gh_listing(
+        dir.path(),
+        r#"[{"number": 45, "title": "Remove the landed assumptions of area streams (ADR-081)"}, {"number": 46, "title": "Remove the landed assumptions of area pages (ADR-081)"}]"#,
+    );
+    std::fs::write(
+        dir.path().join("view-45"),
+        r#"{"body": "- `a` (assumption `gone`)\n- `b` (assumption `still-there`)"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("view-46"), r#"{"body": "- `c` (assumption `gone`)"}"#).unwrap();
+    let registry = dir.path().join("registry.txt");
+    std::fs::write(&registry, REGISTRY).unwrap();
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(script())
+        .arg("--close-served")
+        .arg(&registry)
+        .env("CORPUS_BUMP_GH", gh)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("closed: pages #46") && !text.contains("closed: streams"),
+        "{text}"
     );
 }
 

@@ -127,9 +127,16 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     let w = code(&workflow());
     let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
-    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    let issues = at(
+        r#"python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending-removal.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#,
+    );
     assert!(at("gh pr create") < issues, "{w}");
     assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    // The issue numbers are linked in the removal list and committed to the branch after the pull request opened.
+    assert!(
+        issues < at("Link the area issues of the pending removals (ADR-081)"),
+        "{w}"
+    );
     let bot = read("tools/corpus_bump_bot.sh");
     assert!(
         !bot.contains("corpus_bump_area_issues.py"),
