@@ -535,8 +535,9 @@ impl BaselineRun {
 /// The platform table Media Resources holds 46 rows there (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes
 /// QX_MediaResources_FreshTenantCodes); al-vm records.rs refuses every read of it, not only Count and IsEmpty.
 /// The platform table Data Sensitivity holds rows there too (onprem permissions/SystemTableReadsNarrowSetOnPrem.al:105
-/// corpus:"LT SR System Reads OnPrem"/SR_Rows `t159_data_sensitivity_rows` `LT SR ok Yes`); which rows is not pinned, so a Count or an
-/// IsEmpty other than the pinned shape (al-vm `demo_pinned_is_empty`) is refused.
+/// corpus:"LT SR System Reads OnPrem"/SR_Rows `t159_data_sensitivity_rows` `LT SR ok Yes`); which rows is not pinned: only the unfiltered
+/// IsEmpty (al-vm `demo_pinned_is_empty`) answers from it, a Count or another IsEmpty keeps the store's answer
+/// (al-vm `DEMO_KEEPS_STORE_ANSWER`).
 /// Object indexes of the dependency tables 17, 50, 79, 98, 2000000159 and 2000000182.
 pub fn demo_row_tables(lowered: &Lowered) -> std::collections::HashSet<usize> {
     let objs = &lowered.program.objects;

@@ -12,3 +12,4 @@ NBB Tests::Field0_TemporaryRecordRef_SQLTimestampTable	PINNED corpus:"LT QR Temp
 NBB Tests::Field0_PersistentRecordRef	PINNED corpus:"LT FTS Timestamp Tests"/Field0_AroundModify
 NBB Tests::DataSensitivity_IsEmpty	PINNED corpus:"LT SR System Reads"/SR_Rows
 NBB Tests::DataSensitivity_Count	PINNED corpus:"LT SR System Reads"/SR_Rows
+NBB Tests::DataSensitivity_IsEmpty_Filtered_KeepsMains	PINNED corpus:"LT SR System Reads"/SR_Rows (this shape is not measured: head keeps the answer of main, the row differs only by the flag main gets from a refusal earlier in the run)

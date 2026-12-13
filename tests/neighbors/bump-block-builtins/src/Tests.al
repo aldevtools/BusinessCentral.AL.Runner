@@ -161,6 +161,15 @@ codeunit 63200 "NBB Tests"
     end;
 
     [Test]
+    procedure DataSensitivity_IsEmpty_Filtered_KeepsMains()
+    var
+        DS: Record "Data Sensitivity";
+    begin
+        DS.SetRange("Table No", 18);
+        DS.IsEmpty();
+    end;
+
+    [Test]
     procedure DataSensitivity_Count()
     var
         DS: Record "Data Sensitivity";
