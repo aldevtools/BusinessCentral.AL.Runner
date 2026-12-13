@@ -79,7 +79,7 @@ also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name
   character of its text field, and `Validate` of a field of one, called as a statement. Read from the shape of the
   statement when the captured form of a routine is compiled, beside the locals it writes. Every other write of a field
   (a method of the record, a whole record, an element of an array of records, a `var` argument, `Clear`, `Evaluate`, a
-  `FieldRef`) names no field. A global record and the `Rec` of a trigger are not captured at all (decision 4).
+  `FieldRef`, the variable of a `for`) names no field. A global record and the `Rec` of a trigger are not captured at all (decision 4).
 - **Which value.** The one the field has after the statement, rendered as decision 4 says: after `Validate` what the
   triggers left, not the argument. A FlowField or FlowFilter gives what the record variable holds; nothing is calculated.
 - **No content.** A Blob, Media or MediaSet field gives a marker, not its content and not its id. A field the record does

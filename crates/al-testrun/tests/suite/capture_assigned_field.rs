@@ -212,6 +212,12 @@ fn a_whole_record_and_a_var_argument_name_no_field() {
     assert!(s.iter().filter(|v| v.0 == "R").count() >= 5, "{s:?}");
 }
 
+/// A `for` over a field writes it, but is no assignment statement: the record of each pass is the loop's, as before.
+#[test]
+fn a_field_as_the_variable_of_a_for_names_no_field() {
+    assert_eq!(fields("for R.Qty := 1 to 2 do ;"), vec![None, None]);
+}
+
 #[test]
 fn a_field_ref_assignment_names_no_field() {
     let s = seen(&records(
