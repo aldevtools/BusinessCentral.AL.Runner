@@ -2,7 +2,7 @@
 //! rows rest on an assumption gives its marks to the tests that see what the step wrote, not to every test. The corpus pins the
 //! run of the step, not which test carries the mark, so these tests drive `Followed` on a session by hand.
 use super::*;
-use crate::company_open_marks::Followed;
+use crate::company_open_marks::{Followed, OtherOpens};
 use crate::install::CompanyOpenWrites;
 use al_builtins::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
 use al_vm::InstallFacts;
@@ -144,4 +144,79 @@ fn state_a_read_cannot_be_followed_to_marks_every_test() {
     let (_, _, wrote, global) = after_step("ReadMarkedSetsLanguage");
     assert_eq!(global, HitBits::EMPTY.with(MARK));
     assert!(wrote.company_open_marks.is_none());
+}
+
+/// The install session's subscribers of other apps (`OtherOpens`): a session whose installing app is `installing` (the
+/// program's objects belong to app 0), the facts marking table `Marked` statically.
+fn install_session(installing: u32) -> (al_sema::lower::Lowered, Session) {
+    let (l, mut engine) = super::tests::engine_for(SRC);
+    let facts = InstallFacts {
+        assumed: [(object(&l, "Marked"), [MARK].into())].into(),
+        ..Default::default()
+    };
+    assert!(
+        std::sync::Arc::get_mut(&mut engine)
+            .unwrap()
+            .install_facts
+            .set(facts)
+            .is_ok()
+    );
+    let mut session = Session::new(engine);
+    session.set_installing_app(Some(installing));
+    (l, session)
+}
+
+/// Runs routine `step` of `Step` as a subscriber of the install session and records it as `ran` says.
+fn record_step(l: &al_sema::lower::Lowered, session: &mut Session, step: &str, ran: bool) {
+    let o = object(l, "Step");
+    let watch = OtherOpens::watch(l, session, o);
+    let r = (l.program.objects[o].routines.iter())
+        .position(|r| r.name == step)
+        .expect(step);
+    let inst = session.instance(o);
+    assert!(session.call(o, r, inst, Vec::new()).is_ok(), "{step}");
+    OtherOpens::record(session, watch, ran);
+}
+
+fn seen(session: &Session) -> al_vm::OpenedByOthers {
+    (session.engine.install_facts.get().unwrap().opened_by_others.lock().unwrap()).clone()
+}
+
+/// What another app's subscriber changed in the install session of an app is what it marks there: the tables it wrote.
+#[test]
+fn a_subscriber_of_another_app_is_followed_to_the_tables_it_changed() {
+    let (l, mut session) = install_session(1);
+    record_step(&l, &mut session, "WritesWithoutReadingMarked", true);
+    let seen = seen(&session);
+    assert_eq!(seen.followed(1), Some(&[object(&l, "Written") as u32].into()));
+    assert_eq!(seen.followed(2), None, "another installing app saw no subscriber run");
+}
+
+/// The installing app's own subscriber is pinned: nothing follows it.
+#[test]
+fn the_installing_apps_own_subscriber_is_not_followed() {
+    let (l, mut session) = install_session(0);
+    record_step(&l, &mut session, "WritesWithoutReadingMarked", true);
+    assert_eq!(seen(&session).followed(0), None);
+}
+
+/// A subscriber that did not run to its end: what the app's subscribers wrote cannot be followed.
+#[test]
+fn a_subscriber_that_did_not_run_to_its_end_cannot_be_followed() {
+    let (l, mut session) = install_session(1);
+    record_step(&l, &mut session, "WritesWithoutReadingMarked", false);
+    assert_eq!(seen(&session).followed(1), None);
+}
+
+/// Before the install run ended the marks are the static ones; after it, the ones it followed. Other assumptions stay.
+#[test]
+fn the_followed_marks_replace_the_static_ones_once_the_install_run_ended() {
+    let (l, session) = install_session(1);
+    let (marked, written) = (object(&l, "Marked") as u32, object(&l, "Written") as u32);
+    let facts = session.engine.install_facts.get().unwrap();
+    assert_eq!(facts.assumed_for(marked).collect::<Vec<_>>(), [MARK]);
+    assert_eq!(facts.assumed_for(written).count(), 0);
+    facts.company_triggers_marks.set([written].into()).unwrap();
+    assert_eq!(facts.assumed_for(marked).count(), 0, "the subscribers did not write it");
+    assert_eq!(facts.assumed_for(written).collect::<Vec<_>>(), [MARK]);
 }

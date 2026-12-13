@@ -1256,6 +1256,10 @@ impl CorpusRuntime {
             if baseline_engine.is_some() {
                 engine = spare_engine.take().unwrap_or_else(|| sibling_of(&engine, opts));
             }
+            // The tests' engine works out the install facts itself: it takes the marks the install code followed.
+            if let Some(marks) = &b.company_triggers_marks {
+                crate::company_open_marks::OtherOpens::restore(&engine, lowered, opts.perturb.install_order, marks);
+            }
             if let Some(e) = Arc::get_mut(&mut engine) {
                 e.unseeded = unseeded;
             }

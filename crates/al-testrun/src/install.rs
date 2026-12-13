@@ -298,6 +298,9 @@ pub fn facts_of(
     let add = |map: &mut std::collections::HashMap<usize, String>, t: u32, why: String| {
         map.entry(t as usize).or_insert(why);
     };
+    if !dependency {
+        assume_under_test_company_triggers(lowered, events, order, None, &mut out);
+    }
     {
         let view = InstallView::new(lowered, order);
         for app in plan(lowered, events, dependency, &view) {
@@ -305,10 +308,6 @@ pub fn facts_of(
             for part in [Part::Company, Part::Database] {
                 let routines = app.part(part);
                 let closures: Vec<Closure> = routines.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
-                if !dependency && part == Part::Company {
-                    let other = |o: usize| installed(lowered, &view, o, app.app) && objs[o].app as usize != app.app;
-                    assume_other_company_triggers(lowered, events, &closures, other, &mut out);
-                }
                 if routines.len() < 2 {
                     continue;
                 }
@@ -397,11 +396,15 @@ pub fn facts_of(
 /// `install-company-triggers-all-apps`. What they write, and what a per-company routine that reads it or shares a
 /// SingleInstance codeunit with them writes ([`relying_on`]), relies on it: a test that touches such a table is a flagged
 /// pass. When one of them cannot run there, the routines do not run.
+///
+/// `followed`: the tables those subscribers changed in the install run (`company_open_marks::OtherOpens`), once it ended
+/// and could follow them; else the tables their code can write.
 fn assume_other_company_triggers(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     closures: &[Closure],
     other_installed: impl Fn(usize) -> bool,
+    followed: Option<&BTreeSet<u32>>,
     out: &mut InstallFacts,
 ) {
     if closures.is_empty() {
@@ -411,7 +414,10 @@ fn assume_other_company_triggers(
         .into_iter()
         .map(|(o, r)| closure(lowered, o, r))
         .collect();
-    let written: BTreeSet<u32> = others.iter().flat_map(|c| c.written.iter().copied()).collect();
+    let written: BTreeSet<u32> = match followed {
+        Some(tables) => tables.clone(),
+        None => others.iter().flat_map(|c| c.written.iter().copied()).collect(),
+    };
     let singles: BTreeSet<usize> = others.iter().flat_map(|c| c.singles.iter().copied()).collect();
     for t in relying_on(lowered, &written, &singles, closures)
         .into_iter()
@@ -419,6 +425,25 @@ fn assume_other_company_triggers(
     {
         (out.assumed.entry(t as usize).or_default())
             .insert(al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps);
+    }
+}
+
+/// [`assume_other_company_triggers`] for the apps under test: installed before one are the dependency apps and the apps under
+/// test before it. `observed`: what the install run saw ([`company_open_marks::OtherOpens::finish`]).
+fn assume_under_test_company_triggers(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    order: MethodOrder,
+    observed: Option<&al_vm::OpenedByOthers>,
+    out: &mut InstallFacts,
+) {
+    let objs = &lowered.program.objects;
+    let view = InstallView::new(lowered, order);
+    for app in plan(lowered, events, false, &view) {
+        let closures: Vec<Closure> = app.company.iter().map(|&(o, r)| closure(lowered, o, r)).collect();
+        let other = |o: usize| installed(lowered, &view, o, app.app) && objs[o].app as usize != app.app;
+        let followed = observed.and_then(|o| o.followed(app.app as u32));
+        assume_other_company_triggers(lowered, events, &closures, other, followed, out);
     }
 }
 
@@ -449,6 +474,7 @@ fn assume_partner_dependency_company_triggers(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     order: MethodOrder,
+    observed: Option<&al_vm::OpenedByOthers>,
     out: &mut InstallFacts,
 ) {
     let objs = &lowered.program.objects;
@@ -464,7 +490,8 @@ fn assume_partner_dependency_company_triggers(
             lowered.dependency[o]
                 && (toolkit.contains(&of) || application.contains(&of) || view.needs(app.app as u32, of))
         };
-        assume_other_company_triggers(lowered, events, &closures, other, out);
+        let followed = observed.and_then(|o| o.followed(app.app as u32));
+        assume_other_company_triggers(lowered, events, &closures, other, followed, out);
     }
 }
 
@@ -525,7 +552,7 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
     engine.install_facts.get_or_init(|| {
         let mut f = facts(lowered, &engine.events, order);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
-        assume_partner_dependency_company_triggers(lowered, &engine.events, order, &mut f);
+        assume_partner_dependency_company_triggers(lowered, &engine.events, order, None, &mut f);
         assume_implied_install_order(engine, lowered, order, &mut f);
         if engine.test_data.is_none() {
             refuse_company_open_elsewhere(lowered, &engine.events, order, &mut f);
@@ -535,6 +562,21 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         }
         f
     })
+}
+
+/// The tables `install-company-triggers-all-apps` marks once the install run ended: where it followed the Company Triggers
+/// subscribers of the other apps, what they changed and what the per-company routines that read it or share its
+/// SingleInstance codeunits write; else [`facts`]' static set (`company_open_marks::OtherOpens::finish`).
+pub(crate) fn company_triggers_marks(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    order: MethodOrder,
+    observed: &al_vm::OpenedByOthers,
+) -> BTreeSet<u32> {
+    let mut out = InstallFacts::default();
+    assume_under_test_company_triggers(lowered, events, order, Some(observed), &mut out);
+    assume_partner_dependency_company_triggers(lowered, events, order, Some(observed), &mut out);
+    out.assumed.keys().map(|&t| t as u32).collect()
 }
 
 fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: MethodOrder, f: &InstallFacts) {
@@ -1378,7 +1420,12 @@ fn run_open(
     for slot in order {
         let initialization = matches!(slot, Opens::Initialization);
         let ran = match *slot {
-            Opens::Subscriber(o, r) => run_install_code(lowered, session, (o, r), true)?,
+            Opens::Subscriber(o, r) => {
+                let watch = crate::company_open_marks::OtherOpens::watch(lowered, session, o);
+                let ran = run_install_code(lowered, session, (o, r), true);
+                crate::company_open_marks::OtherOpens::record(session, watch, matches!(ran, Ok(true)));
+                ran?
+            }
             Opens::Initialization | Opens::Login => {
                 for e in events
                     .iter()

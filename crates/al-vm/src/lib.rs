@@ -376,6 +376,45 @@ pub struct InstallFacts {
     /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
     /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
     pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
+    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
+    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
+    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
+    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
+    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
+    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
+}
+
+/// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
+/// installing app (index in `Program::apps`), in every install session of the run.
+#[derive(Debug, Default, Clone)]
+pub struct OpenedByOthers {
+    pub changed: std::collections::BTreeMap<u32, std::collections::BTreeSet<u32>>,
+    /// Installing apps where a subscriber of another app did not run to its end: its writes cannot be followed.
+    pub unfollowed: std::collections::BTreeSet<u32>,
+}
+
+impl OpenedByOthers {
+    /// What the other apps' subscribers changed in the install sessions of `app`; `None` when the run did not see one run
+    /// there, or one of them did not run to its end.
+    pub fn followed(&self, app: u32) -> Option<&std::collections::BTreeSet<u32>> {
+        match self.unfollowed.contains(&app) {
+            true => None,
+            false => self.changed.get(&app),
+        }
+    }
+}
+
+impl InstallFacts {
+    /// The assumptions the install rows of table `object` rely on (`assumed`). `install-company-triggers-all-apps` follows
+    /// what the install run saw the subscribers write once it ended (`company_triggers_marks`).
+    pub fn assumed_for(&self, object: u32) -> impl Iterator<Item = al_builtins::assumptions::Assumption> + '_ {
+        use al_builtins::assumptions::Assumption::InstallCompanyTriggersAllApps as Triggers;
+        let followed = self.company_triggers_marks.get();
+        let all = self.assumed.get(&(object as usize)).into_iter().flatten().copied();
+        let others = all.filter(move |&a| followed.is_none() || a != Triggers);
+        let own = followed.is_some_and(|m| m.contains(&object)).then_some(Triggers);
+        others.chain(own)
+    }
 }
 
 /// The codeunit objects with one id, first in program order.
@@ -1965,6 +2004,11 @@ impl Session {
     /// The apps not installed yet ([`Session::set_apps_not_installed`]).
     pub fn apps_not_installed(&self) -> Option<&std::collections::BTreeSet<u32>> {
         self.events.not_installed_apps.as_ref()
+    }
+
+    /// The app whose install session runs ([`Session::set_installing_app`]).
+    pub fn installing_app(&self) -> Option<u32> {
+        self.events.event_stats.install_view.borrow().installing
     }
 
     /// The app (index in `Program::apps`) whose install code runs: its own row of "NAV App Installed App" does not exist yet.

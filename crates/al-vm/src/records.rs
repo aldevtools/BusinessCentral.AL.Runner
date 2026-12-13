@@ -672,7 +672,7 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        for &a in facts.assumed.get(&(object as usize)).into_iter().flatten() {
+        for a in facts.assumed_for(object) {
             match self.opening_company {
                 true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
                 false => al_builtins::assumptions::assume(a),
