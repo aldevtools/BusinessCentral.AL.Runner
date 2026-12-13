@@ -80,8 +80,8 @@ also carries that field (`al_vm::AssignedField`), on the wire `field` `{id, name
   statement when the captured form of a routine is compiled, beside the locals it writes. Every other write of a field
   (a method of the record, a whole record, an element of an array of records, a `var` argument, `Clear`, `Evaluate`, a
   `FieldRef`, the variable of a `for`) names no field. A global record and the `Rec` of a trigger are not captured at all (decision 4).
-- **Which value.** The one the field has after the statement, rendered as decision 4 says: after `Validate` what the
-  triggers left, not the argument. A FlowField or FlowFilter gives what the record variable holds; nothing is calculated.
+- **Which value.** The one the field has after the statement, rendered as `value` is for a variable of the field's type:
+  after `Validate` what the triggers left, not the argument. A FlowField or FlowFilter gives what the record variable holds; nothing is calculated.
 - **No content.** A Blob, Media or MediaSet field gives a marker, not its content and not its id. A field the record does
   not hold after the statement (partial records: a read would load it) is left out: the capture loads nothing.
 - **Cost.** Nothing with capture off: the field is worked out only for the captured form. On, one more value is rendered
