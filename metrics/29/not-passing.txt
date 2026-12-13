@@ -1611,7 +1611,6 @@
 79650 Ap07_ShowMandatory_OpenEdit
 79650 Ap07_ShowMandatory_OpenNew
 79650 Ap07_ShowMandatory_OpenView
-79650 Ap08_ModifyAllowedFalse_NewRow
 79650 Ap12_PageVar_SetRecordTemp_KeyAfter
 79650 Ap12_PageVar_SetRecordTemp_KeyBetween
 79650 Ap12_PageVar_SetRecordTemp_KeyEqual

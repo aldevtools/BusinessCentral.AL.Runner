@@ -354,13 +354,12 @@ fn empty_modal_worksheet_facts_outside_the_pin_keep_mains_refusal() {
     }
 }
 
-/// A Document that does not insert as you go (InsertAllowed = false, DelayedInsert = true) or is not a Document never takes
-/// the new path: main's outcome stays (the control's Modify finds no row).
+/// A Document that does not insert as you go (DelayedInsert = true) or is not a Document never takes the new path: main's
+/// outcome stays (the control's Modify finds no row).
 #[test]
 fn new_document_outside_the_gate_keeps_mains_outcome() {
     let pinned = new_document("", "", "", "", "");
     for shape in [
-        pinned.replace("UsageCategory = None;", "UsageCategory = None; InsertAllowed = false;"),
         pinned.replace("UsageCategory = None;", "UsageCategory = None; DelayedInsert = true;"),
         pinned.replace("PageType = Document;", "PageType = Card;"),
     ] {
@@ -370,6 +369,20 @@ fn new_document_outside_the_gate_keeps_mains_outcome() {
             "{shape}: {outcomes:?}"
         );
     }
+}
+
+/// A Document that says InsertAllowed = false denies the OpenNew itself (`pages/open_new_props.rs`; corpus PR 2212
+/// `OpenNew_InsOffDoc_TwoRows`, through the assumption `open-new-page-properties`), so the test never reaches the control.
+#[test]
+fn new_document_insert_allowed_false_denies_the_open() {
+    let shape = new_document("", "", "", "", "")
+        .replace("UsageCategory = None;", "UsageCategory = None; InsertAllowed = false;");
+    let outcomes = run_with_deps(&[], &shape);
+    assert!(
+        matches!(&outcomes[0].1, Outcome::Fail(why)
+            if why.contains("Sorry, the current permissions prevented the action. (Page 69501 Doc Insert:")),
+        "{shape}: {outcomes:?}"
+    );
 }
 
 /// A Document like the pinned one with `controls` in its General group, `page_code` on the page and `fields` added to the

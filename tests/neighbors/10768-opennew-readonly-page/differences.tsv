@@ -1,0 +1,13 @@
+# key	entry
+NB ONP Tests::RoCard_OpenNew	ASSUMED open-new-page-properties (corpus PR 2208 OpenNew_RoCard_TwoRows)
+NB ONP Tests::RoDoc_OpenNew	ASSUMED open-new-page-properties (corpus PR 2208 OpenNew_RoDoc_TwoRows)
+NB ONP Tests::RoList_OpenNew	ASSUMED open-new-page-properties (corpus PR 2208 OpenNew_RoList_TwoRows)
+NB ONP Tests::ExtRoCard_OpenNew	ASSUMED open-new-page-properties (corpus PR 2212 OpenNew_ExtRoCard_TwoRows)
+NB ONP Tests::RoInsOffCard_OpenNew	ASSUMED open-new-page-properties (corpus PR 2212 OpenNew_RoInsOffCard_TwoRows)
+NB ONP Tests::RoCard_OpenNew_SetValue	ASSUMED open-new-page-properties (corpus PR 2212 OpenNew_RoCard_SetValue)
+NB ONP Array Tests::RoArrayCard_OpenNew	ASSUMED array-element-control-editable,open-new-page-properties (OpenNew as OpenView: corpus PR 2212 OpenView_RoTrigCard_TwoRows next to OpenNew_RoTrigCard_TwoRows; the element by OpenView of a read-only Card: corpus PR 2144 OpenView_ReadOnlyCardHost_OwnCells)
+NB ONP Tests::InsOffCard_OpenNew	ASSUMED open-new-page-properties (corpus PR 2208 OpenNew_InsOffCard_TwoRows)
+NB ONP Tests::ModOffCard_OpenNew	PINNED corpus:"LT AP TestPage Tests"/Ap08_ModifyAllowedFalse_NewRow
+NB ONP Tests::ModOffList_OpenNew	ASSUMED open-new-page-properties (corpus PR 2212 OpenNew_ModOffList_TwoRows)
+NB ONP Tests::ModOffDoc_OpenNew	ASSUMED open-new-page-properties (corpus PR 2212 OpenNew_ModOffDoc_TwoRows)
+NB ONP Tests::ModOffCard_OpenEdit_New	ASSUMED open-new-page-properties (corpus PR 2212 OpenEdit_ModOffCard_New)

@@ -3,11 +3,12 @@
 //! Card that says `Editable = false` (measured there, but the plain-variable path answers otherwise), a page whose code set
 //! `CurrPage.Editable` other than in OnOpenPage (OnInit, a part's OnInit, OnAfterGetCurrRecord, an action), a page or a
 //! part's host that a page extension extends, a part whose part control says `Visible = true` (only a Visible expression
-//! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, OpenNew of a Card that
-//! says `Editable = false`, a part on a host with a SourceTable, with a SubPageLink, inside a group or in `area(FactBoxes)`,
-//! and a new line reached by a move or a filter after an earlier `New()` or over an empty table. The measured Card answers
-//! Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`), and so do the new line of an empty table at the open and
-//! the line `New()` started (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`, `OpenEdit_InsertList_NewLine`).
+//! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, a part on a host with a
+//! SourceTable, with a SubPageLink, inside a group or in `area(FactBoxes)`, and a new line reached by a move or a filter
+//! after an earlier `New()` or over an empty table. The measured Card answers Yes, as its plain twin does (PR 2144
+//! `OpenEdit_CardOwnCells`), and so do the new line of an empty table at the open and the line `New()` started
+//! (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`, `OpenEdit_InsertList_NewLine`). OpenNew of a Card
+//! that says `Editable = false` opens as OpenView (al-vm pages/open_new_props.rs), so its element reads as under OpenView.
 
 use al_builtins::native::Signal;
 use al_testkit::{run_in, text};
@@ -414,9 +415,12 @@ fn an_element_on_a_new_line_reached_by_next_is_refused() {
     assert!(refusal("NextOntoNewLine").contains("element of a page array"));
 }
 
+/// OpenNew of a Card that says `Editable = false` opens as OpenView does (corpus PR 2208 `OpenNew_RoCard_Empty`, PR 2212
+/// `OpenNew_RoTrigCard_TwoRows` next to `OpenView_RoTrigCard_TwoRows`), so the element reads No as under OpenView of a
+/// read-only Card (PR 2144 `OpenView_ReadOnlyCardHost_OwnCells`).
 #[test]
-fn an_element_on_open_new_of_a_read_only_card_is_refused() {
-    assert!(refusal("ReadOnlyOpenNew").contains("element of a page array"));
+fn an_element_on_open_new_of_a_read_only_card_reads_as_open_view() {
+    assert_eq!(text(run_in(SRC, "C", "ReadOnlyOpenNew")), "No");
 }
 
 #[test]

@@ -926,6 +926,10 @@ impl Session {
             self.no_source_open_current_record_event(st)?;
             return Ok(());
         }
+        // OpenNew of a page that says InsertAllowed = false fails here, after OnOpenPage (`open_new_props.rs`).
+        if mode == PageMode::New {
+            self.refuse_open_new_insert_denied(st)?;
+        }
         if let Some(with_record) = (mode == PageMode::New)
             .then(|| self.open_new_on_onopenpage_row(st))
             .transpose()?

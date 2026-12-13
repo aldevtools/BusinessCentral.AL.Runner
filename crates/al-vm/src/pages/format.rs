@@ -1659,11 +1659,15 @@ impl Session {
             return Ok(false);
         }
         // ModifyAllowed = false makes the fields of a stored row read-only (corpus:"LT P113 ModifyAllowed":
-        // P113_MA_CardEditable: the page is editable, its controls are not; a new row, which can be inserted, is).
+        // P113_MA_CardEditable: the page is editable, its controls are not), and those of the new record the test's OpenNew or
+        // a New() after OpenEdit started (`open_new_record_modify_locked`; a List's new record is its new line). Other new rows
+        // keep the fields editable.
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && flag_denied(&engine, st.borrow().object as usize, "ModifyAllowed")?
+            && if st.borrow().draft {
+                self.open_new_record_modify_locked(st)
+            } else {
+                st.borrow().cursor == Cursor::Row && flag_denied(&engine, st.borrow().object as usize, "ModifyAllowed")?
+            }
         {
             return Ok(false);
         }
