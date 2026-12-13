@@ -1045,8 +1045,12 @@ pub struct PageState {
     /// corpus:"LT DL Tests" R7031_*): only Close and Visible() or Editable() of its parts are pinned afterwards.
     pub part_insert_swallowed: bool,
     /// The save of this host's edit that the first call on a part without a link made failed and was swallowed
-    /// (`part_save_swallowed.rs` `swallow_part_call_save`); `Some(true)` after a TestField error, which Close tries again.
-    pub part_save_swallowed: Option<bool>,
+    /// (`part_save_swallowed.rs` `swallow_part_call_save`), and which failure it was.
+    pub part_save_swallowed: Option<SwallowedSave>,
+    /// The save of this host's edit that the first call on a part without a link makes is running
+    /// (`unlinked_part_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
+    /// (`draft.rs`).
+    pub part_call_saving: bool,
     /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
     /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
     pub new_row_stored_by_part_access: bool,
@@ -1763,4 +1767,18 @@ pub enum LiteralClassesAtOpen {
     /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
     /// caption context (`caption_context_revision`: language, bindings) is still this one.
     Resolved { revision: u64 },
+}
+
+/// The failure of the save that the first call on a part without a link made, which BC swallowed (`part_save_swallowed.rs`):
+/// the cells of corpus PR 2213 measure different later calls for each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwallowedSave {
+    /// `Error('literal')` (code Dialog) of triggers that wrote nothing and changed no field of the record: the "LT NTC Fail
+    /// Tests" cells measure the host's moves, a SetValue and a second call on the part after it.
+    PlainError,
+    /// Any other measured error, or that `Error()` after the triggers wrote or changed a field: only reads of the host's fields
+    /// and Close are measured.
+    Other,
+    /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
+    TestField,
 }

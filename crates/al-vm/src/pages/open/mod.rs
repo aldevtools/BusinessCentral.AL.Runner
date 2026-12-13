@@ -16,6 +16,7 @@ mod modal_card_find;
 mod or_group;
 mod page_open;
 mod part_links;
+pub(in crate::pages) use part_links::part_call_after_link_validate_failed;
 mod part_rec_row;
 mod plain_first;
 mod query_close_unhandled;

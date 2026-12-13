@@ -221,6 +221,157 @@ table 51506 "NB UPS Validated Fail Host"
     end;
 }
 
+table 51512 "NB UPS FieldError Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        FieldError(Code2);
+    end;
+}
+
+table 51513 "NB UPS NotFound Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB UPS Log";
+        Mark: Record "NB UPS Mark";
+    begin
+        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Mark.Get(99);
+    end;
+}
+
+table 51514 "NB UPS ErrorInfo Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB UPS Log";
+        Info: ErrorInfo;
+    begin
+        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Info.Message := 'NB UPS modify failed';
+        Error(Info);
+    end;
+}
+
+table 51516 "NB UPS Overflow Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Code2 := PadStr('', 21, 'X');
+    end;
+}
+
+table 51515 "NB UPS Exists Host"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Code2; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('H.OnInsert:' + "No." + '/' + Name + '/' + Code2);
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB UPS Log";
+        Mark: Record "NB UPS Mark";
+    begin
+        Log.Add('H.OnModify:' + "No." + '/' + Name + '/' + Code2);
+        Mark.Id := 1;
+        Mark.Insert();
+        Mark.Insert();
+    end;
+}
+
 table 51507 "NB UPS Line"
 {
     fields
@@ -310,6 +461,21 @@ page 51511 "NB UPS Traced Lines"
     begin
         Log.Add('L.OnOpenPage');
     end;
+}
+
+page 51541 "NB UPS Line Card Part"
+{
+    PageType = CardPart;
+    SourceTable = "NB UPS Line";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+        }
+    }
 }
 
 page 51520 "NB UPS Card"
@@ -659,6 +825,182 @@ page 51535 "NB UPS FailDocument"
     }
 }
 
+page 51536 "NB UPS FieldError"
+{
+    PageType = Card;
+    SourceTable = "NB UPS FieldError Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51537 "NB UPS NotFound"
+{
+    PageType = Card;
+    SourceTable = "NB UPS NotFound Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51538 "NB UPS ErrorInfo"
+{
+    PageType = Card;
+    SourceTable = "NB UPS ErrorInfo Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51540 "NB UPS Overflow"
+{
+    PageType = Card;
+    SourceTable = "NB UPS Overflow Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51542 "NB UPS FailModifyRecord"
+{
+    PageType = Card;
+    SourceTable = "NB UPS Fail Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NB UPS Log";
+    begin
+        Log.Add('P.OnModifyRecord');
+        exit(true);
+    end;
+}
+
+page 51543 "NB UPS FailCardPart"
+{
+    PageType = Card;
+    SourceTable = "NB UPS Fail Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Line Card Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51544 "NB UPS FailView"
+{
+    PageType = Card;
+    SourceTable = "NB UPS Fail Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; SubPageView = where("Line No." = filter(<> 0)); }
+        }
+    }
+}
+
+page 51539 "NB UPS Exists"
+{
+    PageType = Card;
+    SourceTable = "NB UPS Exists Host";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Code2; Rec.Code2) { ApplicationArea = All; }
+            }
+            part(Lines; "NB UPS Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 51550 "NB UPS Tests"
 {
     Subtype = Test;
@@ -693,6 +1035,11 @@ codeunit 51550 "NB UPS Tests"
         Result.Add(51504);
         Result.Add(51505);
         Result.Add(51506);
+        Result.Add(51512);
+        Result.Add(51513);
+        Result.Add(51514);
+        Result.Add(51516);
+        Result.Add(51515);
     end;
 
     local procedure AddHost()
@@ -703,6 +1050,25 @@ codeunit 51550 "NB UPS Tests"
         Host.Name := 'Stored';
         Host.Insert();
         Log.Take();
+    end;
+
+    local procedure AddRow(TableNo: Integer)
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(TableNo);
+        Ref.Field(1).Value := 'H1';
+        Ref.Insert();
+        Ref.Close();
+        Log.Take();
+    end;
+
+    local procedure AddLine()
+    var
+        Line: Record "NB UPS Line";
+    begin
+        Line."Line No." := 1;
+        Line.Insert();
     end;
 
     local procedure Marks(): Text
@@ -960,7 +1326,7 @@ codeunit 51550 "NB UPS Tests"
     end;
 
     [Test]
-    procedure Swallowed_Card_TestFieldClose()
+    procedure Swallowed_Card_TestFieldOpen()
     var
         P: TestPage "NB UPS TestField";
         R: Text;
@@ -972,8 +1338,7 @@ codeunit 51550 "NB UPS Tests"
         ClearLastError();
         R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
         R += ' last ' + GetLastErrorText() + '/' + GetLastErrorCode();
-        P.Close();
-        R += ' close ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
         Error('trace: %1', R);
     end;
 
@@ -1065,7 +1430,7 @@ codeunit 51550 "NB UPS Tests"
     end;
 
     [Test]
-    procedure Refused_Card_OtherErrorCode()
+    procedure Swallowed_Card_DivZero()
     var
         P: TestPage "NB UPS Divide";
         R: Text;
@@ -1076,11 +1441,65 @@ codeunit 51550 "NB UPS Tests"
         R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Divide Host");
         ClearLastError();
         R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Divide Host");
+        R += ' last ' + GetLastErrorText() + '/' + GetLastErrorCode();
         Error('trace: %1', R);
     end;
 
     [Test]
-    procedure Refused_Card_ThenNext()
+    procedure Swallowed_Card_FieldError()
+    var
+        P: TestPage "NB UPS FieldError";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS FieldError Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS FieldError Host");
+        R += ' last ' + GetLastErrorText() + '/' + GetLastErrorCode();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_NotFound()
+    var
+        P: TestPage "NB UPS NotFound";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS NotFound Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS NotFound Host");
+        R += ' last ' + GetLastErrorText() + '/' + GetLastErrorCode();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS NotFound Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ErrorInfo()
+    var
+        P: TestPage "NB UPS ErrorInfo";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS ErrorInfo Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS ErrorInfo Host");
+        R += ' last ' + GetLastErrorText() + '/' + GetLastErrorCode();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS ErrorInfo Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenNext()
     var
         P: TestPage "NB UPS Fail";
         R: Text;
@@ -1091,7 +1510,324 @@ codeunit 51550 "NB UPS Tests"
         R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
         ClearLastError();
         R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
-        P.Next();
+        R += ' next ' + Format(P.Next()) + Log.Take();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenPrevious()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        R += ' previous ' + Format(P.Previous()) + Log.Take();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenFirst()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        R += ' first ' + Format(P.First()) + Log.Take();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenLast()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        R += ' last ' + Format(P.Last()) + Log.Take();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenNew()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        P.New();
+        R += ' new ' + Log.Take();
+        R += ' shown ' + P."No.".Value() + '/' + P.Name.Value() + '/' + P.Code2.Value();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Swallowed_Card_ThenTypedValidated()
+    var
+        P: TestPage "NB UPS ValidatedFail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Validated Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Validated Fail Host");
+        asserterror P.Name.SetValue('N2');
+        R += ' validated ' + GetLastErrorText() + '/' + GetLastErrorCode() + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS Validated Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_OtherErrorCode()
+    var
+        P: TestPage "NB UPS Overflow";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Overflow Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Overflow Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_OpenEditStoredFail()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        AddRow(Database::"NB UPS Fail Host");
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_PartLastFail()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Last()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_HostModifyRecordFail()
+    var
+        P: TestPage "NB UPS FailModifyRecord";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_CardPartFail()
+    var
+        P: TestPage "NB UPS FailCardPart";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_PartRowFail()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        AddLine();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_SubPageViewFail()
+    var
+        P: TestPage "NB UPS FailView";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_CodeTypedFail()
+    var
+        P: TestPage "NB UPS Fail";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Code2.SetValue('C1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Fail Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_DivZeroThenNext()
+    var
+        P: TestPage "NB UPS Divide";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Divide Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Divide Host");
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_ErrorInfoThenNext()
+    var
+        P: TestPage "NB UPS ErrorInfo";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS ErrorInfo Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS ErrorInfo Host");
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_WritingThenNext()
+    var
+        P: TestPage "NB UPS Writing";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Writing Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Writing Host");
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_ChangingThenNext()
+    var
+        P: TestPage "NB UPS Changing";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Changing Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Changing Host");
+        R += ' next ' + Format(P.Next());
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_ExistsPending()
+    var
+        P: TestPage "NB UPS Exists";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Exists Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Exists Host");
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Refused_Card_TestFieldClose()
+    var
+        P: TestPage "NB UPS TestField";
+        R: Text;
+    begin
+        Initialize();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
+        ClearLastError();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
+        P.Close();
+        R += ' close ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
         Error('trace: %1', R);
     end;
 
@@ -1108,22 +1844,6 @@ codeunit 51550 "NB UPS Tests"
         ClearLastError();
         R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS TestField Host");
         R += ' again ' + Format(P.Lines.Visible());
-        Error('trace: %1', R);
-    end;
-
-    [Test]
-    procedure Refused_Card_ThenTypedValidated()
-    var
-        P: TestPage "NB UPS ValidatedFail";
-        R: Text;
-    begin
-        Initialize();
-        P.OpenNew();
-        P.Name.SetValue('N1');
-        R := 'typed ' + Log.Take() + Rows(Database::"NB UPS Validated Fail Host");
-        ClearLastError();
-        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows(Database::"NB UPS Validated Fail Host");
-        P.Name.SetValue('N2');
         Error('trace: %1', R);
     end;
 }

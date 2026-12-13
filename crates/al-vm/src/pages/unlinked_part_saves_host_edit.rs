@@ -20,7 +20,9 @@
 //! extension or subscriber, a table extension or subscriber of the host table, a filtered or marked host, a modal or lookup
 //! page, and any other call.
 //!
-//! A save at the call that fails is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`). Entry point:
+//! A save at the call that fails is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`) on the route and edit
+//! the Fail_* cells measure (`failing_save_measured`), and refused on any other; one that leaves a duplicate Insert's error
+//! waiting is refused. Entry point:
 //! `save_host_edit_at_unlinked_part_call`, called by `first_part_access` (`parts.rs`). The insert of a host nothing was
 //! typed into, at a part's first call, is another rule (`new_host_on_part_access`).
 
@@ -50,14 +52,79 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSavesHostEdit);
         let before = self.page_rec(host).borrow().fields.clone();
+        let failure_measured = self.failing_save_measured(host, child, m, target)?;
         let used = self.ret_used;
+        let pending = self.tx.open.deferred_insert.is_some();
+        let writes = self.write_mark();
+        host.borrow_mut().part_call_saving = true;
         let r = self.save_row(host);
+        host.borrow_mut().part_call_saving = false;
         self.ret_used = used;
         match r {
+            // A duplicate Insert of the triggers, whose error waits for the next read (`records.rs`): corpus PR 2213 holds
+            // that cell (Held_Fail_*_Exists, the error reached the test where no TryFunction caught it).
+            Ok(()) if !pending && self.tx.open.deferred_insert.is_some() => unsupported(
+                "a duplicate Insert whose error waits, in the save at the first call on a part without a link (not pinned)",
+            ),
             Ok(()) => Ok(true),
-            Err(Signal::Error(e)) => self.swallow_part_call_save(host, *e, &before).map(|()| true),
+            Err(Signal::Error(_)) if !failure_measured => unsupported(
+                "a failing save at the first call on a part without a link, on a route or an edit no cell measures (not pinned)",
+            ),
+            Err(Signal::Error(e)) => {
+                let wrote = self.write_mark() != writes;
+                self.swallow_part_call_save(host, *e, &before, wrote).map(|()| true)
+            }
             Err(e) => Err(e),
         }
+    }
+
+    /// Whether a failing save of `host`'s edit at call `m` on `target` of part `child` is a shape the Fail_* cells of corpus
+    /// PR 2213 measure (part_save_swallowed.rs): the first call is Visible() or Editable() of the part; the host page declares
+    /// no trigger; the part is a ListPart without a SubPageView whose table holds no row; the test opened the host with
+    /// OpenNew and called no New(), the SetValue inserted the row, and the edit differs from the stored row in one Text
+    /// field outside the primary key (`P.Name.SetValue('N1')`).
+    fn failing_save_measured(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+    ) -> Result<bool, Signal> {
+        let first_call = target.is_none() && matches!(m, PageMethod::Visible | PageMethod::Editable);
+        let list_part = {
+            let engine = self.engine();
+            let view = child
+                .borrow()
+                .host
+                .as_ref()
+                .map(|(_, i)| *i)
+                .and_then(|i| plain_unlinked_part(&page_of(&engine, host).controls[i]).map(|(_, view)| view));
+            matches!(&engine.object_facts[child.borrow().object as usize].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
+                && view == Some(false)
+        };
+        if !first_call
+            || !list_part
+            || HOST_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(host, t))
+            || !self.source_table_empty(child)
+            || host.borrow().mode != PageMode::New
+            || !host.borrow().draft_from_open
+        {
+            return Ok(false);
+        }
+        let hrec = self.page_rec(host);
+        let Some(stored) = self.stored_row(&hrec)? else {
+            return Ok(false);
+        };
+        let t = self.table(&hrec)?;
+        let fields = hrec.borrow().fields.to_vec();
+        let mut changed =
+            (0..fields.len().min(stored.len())).filter(|&i| !Self::same_values(&fields[i..=i], &stored[i..=i]));
+        Ok(match (changed.next(), changed.next()) {
+            (Some(i), None) => {
+                matches!(t.fields.get(i).map(|f| &f.ty), Some(RtType::Text(_))) && !t.keys[0].contains(&i)
+            }
+            _ => false,
+        })
     }
 
     /// Whether `m` on `target` of part `child` is a first call corpus PR 2213 measures saving the edit of `host`, every

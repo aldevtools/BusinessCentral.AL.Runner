@@ -166,7 +166,7 @@ impl Session {
 
     /// The page's source table, not temporary, holds no row at all, whatever the page's filters (the `*Empty` cells empty the
     /// table); a filter that leaves no row of a table that has some is not measured.
-    fn source_table_empty(&self, st: &St) -> bool {
+    pub(super) fn source_table_empty(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         if rec.borrow().temporary {
             return false;

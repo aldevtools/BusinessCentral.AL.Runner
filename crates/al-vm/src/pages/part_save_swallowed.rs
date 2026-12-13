@@ -26,20 +26,37 @@
 //! `read` = `true`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false (Veto_*,
 //! `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
 //!
-//! The save of a host's edit at the first call on a part without a link (`unlinked_part_saves_host_edit.rs`) that fails with
-//! an `Error()` (code Dialog) or a TestField error, through assumption `unlinked-part-call-save-failure-swallowed` (corpus PR
-//! 2213, pages/parts/NewHostTypedPartCallShapes.al, codeunit 59350 "LT NTC Tests", Fail_{ListPlus,Card,Document}_*; corpus PR
-//! 2142 NewHostTypedAfterPartRead.al TypedFail_*): the call answers `true`; GetLastErrorText and GetLastErrorCode read the
-//! error (`read_error|text` = `LT NTC OnModify failed`, `read_error|code` = `Dialog`; Fail_*_TestField its text and
-//! `TestField`); the stored row stays as it was; the page shows the record as before the save, so a field the trigger set
-//! before its error is not shown (Fail_*_Changing `read_shown` = `/N1//0`); a row the trigger wrote before the error stays
-//! (Fail_*_Writing `marks` = `1|1`). After an Error() nothing tries again: a second Visible() or Editable() of the part and a
-//! SetValue of a host field run nothing, and Close runs nothing and stores nothing, even after that SetValue
-//! (Fail_*_PartVisibleTwice, Fail_*_ThenPartEditable, Fail_*_ThenTypedAgain: `again_log` = `[]`, `close_log` = `[]`). After a
-//! TestField error Close runs the save again, whose TestField error does not reach the test either, and stores nothing
-//! (Fail_*_TestField `close_log` = `[H.OnModify:/N1//0;]`, `close_rows` = `1|///0`; `close_after_swallowed_part_save`). Any
-//! other error code, any other call afterwards (`refuse_after_swallowed_part_save`) and a save at that Close that ends
-//! otherwise are refused.
+//! The save of a host's edit at the first call on a part without a link (`unlinked_part_saves_host_edit.rs`) that fails at
+//! Visible() or Editable() of a plain ListPart with no row, on a host page without a trigger, on the row OpenNew started and
+//! its SetValue inserted, with one Text field typed (`failing_save_measured`; every other call, page shape, route and edit
+//! is refused),
+//! through assumption `unlinked-part-call-save-failure-swallowed` (corpus PR 2213, pages/parts/NewHostTypedPartCallShapes.al,
+//! Fail_{ListPlus,Card,Document}_*; corpus PR 2142 NewHostTypedAfterPartRead.al TypedFail_*), the same on each supported
+//! major: an `Error()` or `Error(ErrorInfo)` (code Dialog; Fail_*_PartVisible_LastError, Fail_*_ErrorInfo), a TestField error
+//! (Fail_*_TestField_Open), a division by zero (`AL:DivideByZero`, Fail_*_DivZero), FieldError (`NCLCSRTS:TableErrorStr`,
+//! Fail_*_FieldError) and a Get of a missing row (`DB:RecordNotFound`, Fail_*_NotFound). The call answers `true`;
+//! GetLastErrorText and GetLastErrorCode read the error; the stored row stays as it was; the page shows the record as before
+//! the save, so a field the trigger set before its error is not shown (Fail_*_Changing `read_shown` = `/N1//0`); a row the
+//! trigger wrote before the error stays (Fail_*_Writing `marks` = `1|1`).
+//!
+//! After any of them but TestField, Close runs nothing and stores nothing (`close_log` = `[]`). Only after an
+//! `Error('literal')` of triggers that wrote nothing and changed no field (`SwallowedSave::PlainError`, the host of
+//! "LT NTC Fail Tests") are later calls measured, and nothing tries again (`again_log` = `[]`): a second Visible() or
+//! Editable() of the part (Fail_*_PartVisibleTwice, Fail_*_ThenPartEditable), a SetValue of a host field with no validate
+//! trigger (Fail_*_ThenTypedAgain), and the host's Next(), Previous() and Last(), which answer false, First(), which
+//! answers true, and New(), none of which moves the page off the record it shows (`read_shown` = `/N1//0`; Fail_*_ThenNext,
+//! Fail_*_ThenPrevious, Fail_*_ThenFirst, Fail_*_ThenLast, Fail_*_ThenNew; `host_move_after_swallowed_part_save`). A SetValue
+//! of a field with OnValidate raises TestValidation, "This field cannot be validated since the key fields are not valid.",
+//! with the Refresh hint on a Card and a Document host, and runs nothing (Fail_*_ThenTypedValidated). After the other codes,
+//! Error(ErrorInfo), and an `Error()` after the triggers wrote (Fail_*_Writing) or changed a field (Fail_*_Changing), only
+//! reads of the host's fields and Close are measured.
+//!
+//! After a TestField error only reads of the host's fields are measured, and a Card left open does not close at the end of
+//! the test, which passes (Fail_*_TestField_Open; `test_end.rs`). Close after it and a second call on the part are not:
+//! corpus PR 2213 holds those cells (Held_Fail_*_TestField ended the BC session where the test runner isolates codeunits;
+//! Held_Fail_*_TestField_ThenPartVisible failed with a TestField error no TryFunction caught). An Insert of an existing row
+//! in the save (Held_Fail_*_Exists, an error BC defers) has no cell either (`unlinked_part_saves_host_edit.rs`). Any other
+//! error code, any other call afterwards (`refuse_after_swallowed_part_save`) and Close after a TestField error are refused.
 
 use super::*;
 use al_builtins::native::AlError;
@@ -96,16 +113,30 @@ impl Session {
     }
 
     /// The save of `host`'s edit that the first call on a part without a link made failed with `e`; `before` holds the page
-    /// record's fields before the save. An Error() (code Dialog) or a TestField error is swallowed (module header): the page
-    /// shows `before` again, `e` is the last error, and the host remembers the swallow (`part_save_swallowed`), with its edit
-    /// still to save after a TestField error. Any other code is refused.
-    pub(super) fn swallow_part_call_save(&mut self, host: &St, e: AlError, before: &[Value]) -> Result<(), Signal> {
-        let test_field = match e.code.as_str() {
-            "Dialog" => false,
-            "TestField" => true,
+    /// record's fields before the save, `wrote` whether its triggers wrote to the database. The codes of the module header
+    /// are swallowed: the page shows `before` again, `e` is the last error, and the host remembers which failure it swallowed
+    /// (`part_save_swallowed`; after a TestField error the edit stays unsaved). Any other code is refused.
+    pub(super) fn swallow_part_call_save(
+        &mut self,
+        host: &St,
+        e: AlError,
+        before: &[Value],
+        wrote: bool,
+    ) -> Result<(), Signal> {
+        let kind = match e.code.as_str() {
+            // The "LT NTC Fail Tests" host: `Error('LT NTC OnModify failed')` alone in OnModify.
+            "Dialog"
+                if e.exception == al_builtins::native::ExceptionKind::Dialog
+                    && !wrote
+                    && Self::same_values(&self.page_rec(host).borrow().fields, before) =>
+            {
+                SwallowedSave::PlainError
+            }
+            "Dialog" | "AL:DivideByZero" | "NCLCSRTS:TableErrorStr" | "DB:RecordNotFound" => SwallowedSave::Other,
+            "TestField" => SwallowedSave::TestField,
             code => {
                 return unsupported(format!(
-                    "an error with the code {code} in the save of a host's edit that the first call on a part without a link made (only Dialog and TestField are pinned)"
+                    "an error with the code {code} in the save of a host's edit that the first call on a part without a link made (not pinned)"
                 ));
             }
         };
@@ -113,45 +144,52 @@ impl Session {
         self.page_rec(host).borrow_mut().fields = before.to_vec().into();
         {
             let mut h = host.borrow_mut();
-            h.dirty = test_field;
-            h.part_save_swallowed = Some(test_field);
+            h.dirty = kind == SwallowedSave::TestField;
+            h.part_save_swallowed = Some(kind);
         }
         self.last_error = e;
         Ok(())
     }
 
-    /// TestPage.Close() of `st` after the swallowed save of a part call (`swallow_part_call_save`): after an Error() nothing is
-    /// saved, after a TestField error the save runs again and its TestField error is swallowed too, the page showing its
-    /// record as before (module header). The close then goes on with nothing left to save. A save at the Close that succeeds
-    /// or fails otherwise is refused.
+    /// TestPage.Close() of `st` after the swallowed save of a part call (`swallow_part_call_save`): it saves nothing (module
+    /// header). After a TestField error it is refused: corpus PR 2213 holds that cell.
     pub(super) fn close_after_swallowed_part_save(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(test_field) = st.borrow().part_save_swallowed else {
-            return Ok(());
-        };
-        if test_field {
-            let before = self.page_rec(st).borrow().fields.clone();
-            let used = self.ret_used;
-            let r = self.save_row(st);
-            self.ret_used = used;
-            match r {
-                Err(Signal::Error(e)) if e.code == "TestField" => self.page_rec(st).borrow_mut().fields = before,
-                Ok(()) | Err(Signal::Error(_)) => {
-                    return unsupported(
-                        "a TestPage.Close() whose save, after a TestField error a part call swallowed, does not fail with TestField again (not pinned)",
-                    );
-                }
-                Err(e) => return Err(e),
+        match st.borrow().part_save_swallowed {
+            None => return Ok(()),
+            Some(SwallowedSave::TestField) => {
+                return unsupported(
+                    "TestPage.Close() after a TestField error that the save at the first call on a part without a link swallowed (not pinned)",
+                );
             }
+            Some(_) => {}
         }
         st.borrow_mut().dirty = false;
         Ok(())
     }
 
+    /// The answer of the host's Next(), Previous(), First(), Last() or New() `m` on `st` after a swallowed plain `Error()`
+    /// (`SwallowedSave::PlainError`): none moves the page or runs a trigger; Next, Previous and Last answer false, First true
+    /// (module header). `None`: another call, or another state.
+    pub(super) fn host_move_after_swallowed_part_save(&self, st: &St, m: PageMethod) -> Option<Value> {
+        if st.borrow().host.is_some() || st.borrow().part_save_swallowed != Some(SwallowedSave::PlainError) {
+            return None;
+        }
+        let answer = match m {
+            PageMethod::Next | PageMethod::Previous | PageMethod::Last => Value::Boolean(false),
+            PageMethod::First => Value::Boolean(true),
+            PageMethod::New => Value::Null,
+            _ => return None,
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
+        Some(answer)
+    }
+
     /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call of its host
-    /// (`swallow_part_call_save`): only the calls corpus PR 2213 measures afterwards pass. On the host: Close, a field read
-    /// of a control (`read_shown`) and, after an Error(), a SetValue of a control that runs no validate trigger
-    /// (Fail_*_ThenTypedAgain); on the part, after an Error(): Visible() and Editable() of the part (Fail_*_PartVisibleTwice,
-    /// Fail_*_ThenPartEditable).
+    /// (`swallow_part_call_save`): only the calls corpus PR 2213 measures afterwards pass (module header). On the host:
+    /// Close and a field read of a control (`read_shown`) after any of them, and after a plain `Error()`
+    /// (`SwallowedSave::PlainError`) the moves of `host_move_after_swallowed_part_save` and a SetValue of a control, which
+    /// raises TestValidation when the control or its field has a validate trigger; on the part, after a plain `Error()`:
+    /// Visible() and Editable().
     pub(super) fn refuse_after_swallowed_part_save(
         &self,
         st: &St,
@@ -159,20 +197,40 @@ impl Session {
         target: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        let Some(test_field) = host
+        let Some(kind) = host
             .as_ref()
             .map_or_else(|| st.borrow(), |h| h.borrow())
             .part_save_swallowed
         else {
             return Ok(());
         };
+        let plain = kind == SwallowedSave::PlainError;
         let allowed = match (host.is_some(), target) {
-            (false, None) => m == PageMethod::Close,
-            (false, Some(ControlTarget::Control(idx))) => {
-                m == PageMethod::Value
-                    || (m == PageMethod::SetValue && !test_field && self.control_runs_no_validate(st, *idx))
+            (false, None) => {
+                m == PageMethod::Close
+                    || (plain
+                        && matches!(
+                            m,
+                            PageMethod::Next
+                                | PageMethod::Previous
+                                | PageMethod::First
+                                | PageMethod::Last
+                                | PageMethod::New
+                        ))
             }
-            (true, None) => !test_field && matches!(m, PageMethod::Visible | PageMethod::Editable),
+            (false, Some(ControlTarget::Control(idx))) if m == PageMethod::SetValue && plain => {
+                if self.control_runs_no_validate(st, *idx) {
+                    return Ok(());
+                }
+                // Fail_*_ThenTypedValidated: no hint on the ListPlus host, the hint on the Card and the Document host.
+                let engine = self.engine();
+                let name = page_of(&engine, st).controls[*idx].name.clone();
+                let list_plus =
+                    engine.object_facts[st.borrow().object as usize].page_type == Some(ir::PageType::ListPlus);
+                return Err(super::dirty_step::key_fields_not_valid(&name, !list_plus));
+            }
+            (false, Some(ControlTarget::Control(_))) => m == PageMethod::Value,
+            (true, None) => plain && matches!(m, PageMethod::Visible | PageMethod::Editable),
             (_, Some(_)) => false,
         };
         if allowed {

@@ -1,8 +1,9 @@
 //! The first call on a part without a link saves the host's unsaved edit, and a failing save there is swallowed (al-runner
 //! issues 10511 and 10725; corpus PRs 2053, 2142 and 2213, through assumptions `unlinked-part-call-saves-host-edit` and
 //! `unlinked-part-call-save-failure-swallowed`, al-vm pages/unlinked_part_saves_host_edit.rs). Here: the save on a
-//! Document and a Card host, the swallowed failure with its last error and the Close after it, and a call after the
-//! swallow that no cell measures, which is refused.
+//! Document and a Card host, the swallowed failure with its last error and the Close after it, the host's moves after the
+//! swallow, and what no cell measures, which is refused: a failing save on another route, a move after an error other than
+//! a plain Error(), and Close after a swallowed TestField error.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -22,6 +23,20 @@ table 50851 "THV Failing Host"
     fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } }
     keys { key(PK; "No.") { Clustered = true; } }
     trigger OnModify() begin Error('THV modify failed'); end;
+}
+
+table 50859 "THV TestField Host"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } field(3; Code2; Code[20]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnModify() begin TestField(Code2); end;
+}
+
+table 50861 "THV DivZero Host"
+{
+    fields { field(1; "No."; Code[20]) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; "No.") { Clustered = true; } }
+    trigger OnModify() var Zero: Integer; R: Integer; begin R := 1 div Zero; end;
 }
 
 table 50852 "THV Line"
@@ -105,6 +120,40 @@ page 50857 "THV Failing Document"
     }
 }
 
+page 50860 "THV TestField Document"
+{
+    PageType = Document; SourceTable = "THV TestField Host"; UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "THV Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50862 "THV DivZero Document"
+{
+    PageType = Document; SourceTable = "THV DivZero Host"; UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "THV Lines") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 50858 C
 {
     var Log: Codeunit "THV Log";
@@ -155,13 +204,43 @@ codeunit 50858 C
         exit(R + ' close');
     end;
 
-    procedure FailingDocumentThenNext(): Text
+    procedure FailingDocumentThenMoves(): Text
     var P: TestPage "THV Failing Document";
     begin
         P.OpenNew();
         P.Name.SetValue('N1');
         P.Lines.Visible();
+        exit(Format(P.Next()) + Format(P.Previous()) + Format(P.Last()) + Format(P.First()) + ' ' + P.Name.Value());
+    end;
+
+    procedure FailingDocumentOpenEditStored(): Text
+    var P: TestPage "THV Failing Document"; H: Record "THV Failing Host";
+    begin
+        H."No." := 'H1';
+        H.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        P.Lines.Visible();
+        exit('no error');
+    end;
+
+    procedure DivZeroDocumentThenNext(): Text
+    var P: TestPage "THV DivZero Document";
+    begin
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        P.Lines.Visible();
         P.Next();
+        exit('no error');
+    end;
+
+    procedure TestFieldDocumentThenClose(): Text
+    var P: TestPage "THV TestField Document";
+    begin
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        P.Lines.Visible();
+        P.Close();
         exit('no error');
     end;
 }
@@ -206,11 +285,43 @@ fn a_failing_save_at_the_part_call_is_swallowed() {
     );
 }
 
-/// No cell measures Next() after the swallowed save: refused.
+/// NewHostTypedPartCallShapes.al Fail_Document_ThenNext, _ThenPrevious, _ThenLast and _ThenFirst (corpus PR 2213): after
+/// the swallowed save the host's Next(), Previous() and Last() answer false, First() true, and the page keeps the record.
 #[test]
-fn a_call_after_the_swallowed_save_that_no_cell_measures_is_refused() {
-    match run("FailingDocumentThenNext") {
-        (Err(Signal::Unsupported(why)), _) => assert!(why.contains("whose save at the first call on a part"), "{why}"),
+fn the_host_moves_after_the_swallowed_save_answer_without_moving() {
+    let (out, hits) = run("FailingDocumentThenMoves");
+    assert_eq!(out.expect("runs"), "NoNoNoYes N1");
+    assert!(
+        hits.contains(&Assumption::UnlinkedPartCallSaveFailureSwallowed),
+        "{hits:?}"
+    );
+}
+
+/// The Fail_* cells of corpus PR 2213 measure a failing save only on the row OpenNew started and its SetValue inserted:
+/// one on a stored row the test opened with OpenEdit is refused.
+#[test]
+fn a_failing_save_on_a_route_no_cell_measures_is_refused() {
+    match run("FailingDocumentOpenEditStored") {
+        (Err(Signal::Unsupported(why)), _) => assert!(why.contains("on a route or an edit no cell measures"), "{why}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// After a swallowed division by zero only field reads and Close are measured (NewHostTypedPartCallShapes.al
+/// Fail_*_DivZero, corpus PR 2213); the moves only after a plain Error(): Next() is refused.
+#[test]
+fn a_move_after_a_swallowed_error_other_than_a_plain_error_is_refused() {
+    match run("DivZeroDocumentThenNext") {
+        (Err(Signal::Unsupported(why)), _) => assert!(why.contains("TestPage.Next on a host"), "{why}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// No cell measures Close() after a swallowed TestField error (corpus PR 2213 holds Held_Fail_*_TestField): refused.
+#[test]
+fn close_after_a_swallowed_test_field_error_is_refused() {
+    match run("TestFieldDocumentThenClose") {
+        (Err(Signal::Unsupported(why)), _) => assert!(why.contains("after a TestField error"), "{why}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

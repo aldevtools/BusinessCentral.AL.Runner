@@ -362,14 +362,11 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
+        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+            return Ok(v);
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
-            if name == PageMethod::Last {
-                return Ok(Value::Boolean(false));
-            }
-            return unsupported(format!(
-                "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-            ));
+            return super::open::part_call_after_link_validate_failed(name);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
