@@ -385,6 +385,9 @@ fn a_body_over_the_github_limit_keeps_every_row_and_id_and_cuts_the_cases() {
     let bodies = std::fs::read_to_string(dir.path().join("bodies")).unwrap();
     assert!(bodies.len() < 65536, "{}", bodies.len());
     assert!(bodies.contains("(assumption `a`)") && bodies.contains("(assumption `c`)"));
-    assert!(bodies.contains("`\"STR Z\"/Four`") || bodies.contains("STR Z"), "short row kept whole");
+    assert!(
+        bodies.contains("`\"STR Z\"/Four`") || bodies.contains("STR Z"),
+        "short row kept whole"
+    );
     assert!(bodies.contains("more"), "the cut names how many cases it left out");
 }
