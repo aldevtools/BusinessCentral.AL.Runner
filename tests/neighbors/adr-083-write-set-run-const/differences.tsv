@@ -1,0 +1,4 @@
+# key	entry
+WRN Tests::ReadsNoTable	ASSUMED ran-after-refused-step (a reach that can write any table marks every table)
+WRN Tests::ReadsOther	ASSUMED ran-after-refused-step (as above)
+WRN Tests::ReadsWrite	ASSUMED ran-after-refused-step (as above)

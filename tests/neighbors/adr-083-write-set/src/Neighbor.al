@@ -80,6 +80,28 @@ table 59711 "WS Other Row"
     keys { key(PK; K) { Clustered = true; } }
 }
 
+table 59727 "WS Truncated Row"
+{
+    fields { field(1; K; Code[20]) { } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+codeunit 59728 "WS Truncate Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Stop: Record "WS Stop Row" temporary;
+        W: Record "WS Truncated Row";
+    begin
+        // The install code stops here (a filter in group 1 on a temporary record is not run); what follows is never run,
+        // only its static reach says what it would have written.
+        Stop.FilterGroup(1); Stop.SetRange(K, 'A'); Stop.FilterGroup(0);
+        W.Truncate();
+    end;
+}
+
 codeunit 59712 "WS Helper"
 {
     procedure Go()
@@ -369,6 +391,14 @@ codeunit 59726 "WS Tests"
     procedure ReadsRefused()
     var
         R: Record "WS Refused Row";
+    begin
+        if R.Get('A') then;
+    end;
+
+    [Test]
+    procedure ReadsTruncated()
+    var
+        R: Record "WS Truncated Row";
     begin
         if R.Get('A') then;
     end;

@@ -1,0 +1,3 @@
+# key	entry
+WU Tests::ReadsNoTable	ASSUMED ran-after-refused-step (a codeunit run by a run-time id can write any table)
+WU Tests::ReadsOther	ASSUMED ran-after-refused-step (as above)
