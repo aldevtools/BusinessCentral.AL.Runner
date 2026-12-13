@@ -143,6 +143,12 @@ impl Session {
         if cursor != Cursor::Row || draft || dirty {
             return Ok(None);
         }
+        // A part opened on the row its OnOpenPage left Rec on and standing there still is on its first row for main (main reads it
+        // from row 1): its host's Update takes main's path, no refusal and no keep (review of runner PR 10543, round 8c; the shape the
+        // cells of probe PR 2201 pages/parts/PartOpenMovedRecWalksUpdate.al measure is served before, `moved_rec_update_in_action_served`).
+        if self.moved_rec_part_kept(child)? {
+            return Ok(None);
+        }
         let rec = self.page_rec(child);
         let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
         let table = self.table(&rec)?;
@@ -200,7 +206,7 @@ impl Session {
     /// `CurrPage.Update` inside a host action while a part stands on a later row: BC reads the part before the action runs,
     /// which is known only by looking into the action (WF3_*_Action `Part.AGR(2);Host.AGR;Double.A;...`). Refused.
     pub(super) fn refuse_update_in_action(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().running_action.is_none() {
+        if st.borrow().running_action.is_none() || self.moved_rec_update_in_action_served(st) {
             return Ok(());
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();

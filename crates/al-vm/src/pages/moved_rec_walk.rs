@@ -1,10 +1,11 @@
 //! A move of a plain list whose open read held more rows than a window, on the row its OnOpenPage left Rec on
 //! (`move_after_long_moved_rec_open`, called by `rows.rs`): First or Last with rows left unread behind the edge walk on from it.
-//! The First and Last of a part opened on that row (probe PRs 2164, 2173 and 2186) read the row it stands on first and walk
-//! up to the counts probe PR 2186 measured; a list's walk is main's.
+//! The First and Last of a part opened on that row (probe PRs 2164, 2173, 2186 and 2201) read the row it stands on first and walk
+//! on to the first or last row of the view; a list's walk is main's.
 
 use super::*;
 use crate::pages::state::UnreadEdges;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -40,16 +41,17 @@ impl Session {
         let part = matches!(how, PageMethod::First | PageMethod::Last)
             && Self::in_primary_key_ascending(&self.page_rec(st).borrow())
             && self.moved_rec_part_moves_measured(st);
-        // That part walks the rows left unread past its window, up to 21 above and up to 22 below the rows it holds (probe PR 2186
-        // pages/parts/PartOpenMovedRecMoveCounts.al, the same on each supported major, 0 to 21 unread rows: `OpenEdit_ListPart_Last_Unread21Below`
-        // `last` `Yes|43|P2;P21;...;P43;`, `OpenEdit_ListPart_First_Unread21Above` `first` `Yes|1|P42;P22;...;P1;`, `close` empty); more
-        // rows are not measured, and a list's walk stops at 20 (main).
-        let walk_limit = |up: bool| match (part, up) {
-            (false, _) => Self::WINDOW,
-            (true, true) => Self::WINDOW + 1,
-            (true, false) => Self::WINDOW + 2,
-        };
+        // That part walks every row left unread past its window, up to the first or the last of the view, one at a time (probe PR 2186
+        // pages/parts/PartOpenMovedRecMoveCounts.al, 0 to 21 unread rows: `OpenEdit_ListPart_Last_Unread21Below` `last` `Yes|43|P2;P21;...;P43;`,
+        // `OpenEdit_ListPart_First_Unread21Above` `first` `Yes|1|P42;P22;...;P1;`, `close` empty; probe PR 2201
+        // pages/parts/PartOpenMovedRecWalksUpdate.al, the same on each supported major, 22, 40 and 100 unread rows:
+        // `OpenEdit_ListPart_Last_Unread100Below` `last` `Yes|122|P2;P21;...;P122;`, `OpenEdit_ListPart_First_Unread100Above` `first`
+        // `Yes|1|P121;P101;...;P1;`, `close` empty). The walk is linear in the rows, so no count is a shape. A list's walk stops at 20 (main).
+        let walk_limit = (!part).then_some(Self::WINDOW);
         let walk = |s: &mut Self, up: bool| -> Result<bool, Signal> {
+            if part {
+                assume(Assumption::PlainPartGetLaterRow);
+            }
             let before = s.xrec_before_move(st);
             if part && st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
                 s.populate_current(st)?;
@@ -60,12 +62,10 @@ impl Session {
             s.populate_current(st)?;
             let mut new_rows = Vec::new();
             while s.nav_next(st, if up { -1 } else { 1 })? {
-                if new_rows.len() == walk_limit(up) {
-                    return unsupported(if part {
-                        "First or Last on a list that opened on a moved Rec, past the rows measured of a second block (not pinned)"
-                    } else {
-                        "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)"
-                    });
+                if walk_limit == Some(new_rows.len()) {
+                    return unsupported(
+                        "First or Last on a list that opened on a moved Rec, past a second block of 20 rows (not pinned)",
+                    );
                 }
                 let key = s.row_key(&rec)?;
                 let stored = rec.borrow().fields.to_vec();

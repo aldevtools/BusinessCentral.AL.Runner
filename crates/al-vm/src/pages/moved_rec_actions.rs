@@ -29,6 +29,15 @@ const ACTION_BODIES: &[&str] = &[
     "begin «V».Add('«a»'); end",
 ];
 
+/// The bodies of a host's action that asks its own page's `CurrPage.Update` after the log (probe PR 2201
+/// pages/parts/PartOpenMovedRecWalksUpdate.al, codeunit "LT PL Walk Update Tests", the same on 27.5, 28.5 and 29.0:
+/// `OpenEdit_G1_HostAction_UpdateFalse`, `OpenEdit_G2_HostAction_UpdateTrue`, `OpenEdit_G3_HostAction_UpdateNoArgument`).
+const HOST_UPDATE_BODIES: &[&str] = &[
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(false); end",
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(true); end",
+    "var «V»: Codeunit \"«W»\"; begin «V».Add('«a»'); CurrPage.Update(); end",
+];
+
 /// The procedures those bodies call.
 const ACTION_CALLEES: &[&str] = &[
     "\"«W»\".Add: begin Entries := (Entries + (Entry + ';')); end",
@@ -125,7 +134,9 @@ impl Session {
             return false;
         };
         let mut names = Names::default();
-        ACTION_BODIES.iter().any(|w| names.line_is(&text, w))
+        let host_update = st.borrow().host.is_none();
+        (ACTION_BODIES.iter().any(|w| names.line_is(&text, w))
+            || (host_update && HOST_UPDATE_BODIES.iter().any(|w| names.line_is(&text, w))))
             && callees_with_calls_are(&engine, &callees, ACTION_CALLEES, &mut names)
     }
 
@@ -183,6 +194,14 @@ impl Session {
         self.page_trigger(st, "onaftergetrecord", vec![])?;
         self.reread_moved_rec_part(st)?;
         Ok(true)
+    }
+
+    /// The host action that runs now calls `CurrPage.Update` on a served part (`moved_rec_action_part`: its body is one of the
+    /// `HOST_UPDATE_BODIES` the cells of probe PR 2201 measured): the part reads as after the action alone, so that Update is not
+    /// refused (`refuse_update_in_action`).
+    pub(super) fn moved_rec_update_in_action_served(&self, st: &St) -> bool {
+        let running = st.borrow().running_action;
+        running.is_some_and(|idx| self.moved_rec_action_part(st, idx).is_some())
     }
 
     /// Whether the test's call of action `idx` of `st` is one probe PR 2186 measured (`after_open_call`).
