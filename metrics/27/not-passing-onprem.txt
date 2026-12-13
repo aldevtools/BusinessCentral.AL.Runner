@@ -156,7 +156,6 @@
 98003 SR_Denied_IsEmpty
 98003 SR_Rows
 98005 SV_SameValues_NarrowAndGranted
-98012 UsLogo_Jpeg_AppE
 98032 HSF_Html_BLOBExportToServerFile_RoundTrip
 98032 HSF_Html_ByHandWithFile_RoundTrip
 98032 HSF_Html_ExportWithoutEncoding_SameBytes
@@ -189,15 +188,6 @@
 98064 CellD_HandlerSetNothing
 98064 HandlerAddedResponseHeader
 98064 HandlerReadsItsOwnResponse
-98084 UsLogo_GuidedExperienceIcon_Jpeg16x8_AppH
-98084 UsLogo_GuidedExperienceIcon_Jpeg400x300_AppJ
-98084 UsLogo_GuidedExperienceIcon_Jpeg535x534_AppG
-98084 UsLogo_GuidedExperienceIcon_Jpeg8x8_AppE
-98084 UsLogo_GuidedExperienceIcon_JpegProgressive535x534_AppK
-98084 UsLogo_Jpeg16x8_AppH
-98084 UsLogo_Jpeg400x300_AppJ
-98084 UsLogo_Jpeg535x534_AppG
-98084 UsLogo_JpegProgressive535x534_AppK
 98102 Instance_SecondUse
 98102 Instance_Xml
 98102 QV_Preview_SaveAsXml_StaticAndInstance
