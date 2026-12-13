@@ -17,7 +17,7 @@ pub(crate) fn read_tree(
     prefixed_root: Option<(&str, &str)>,
 ) -> Result<crate::xmlport::Elem, crate::xmlport::ReadFailure> {
     use crate::xmlport::{Elem, Node, ReadFailure};
-    fn convert(h: &Handle) -> Result<Elem, String> {
+    fn convert(h: &Handle, inherit: bool) -> Result<Elem, String> {
         let (prefix, local, ns, attrs) = with(h, |d| match d {
             XData::Element {
                 prefix,
@@ -31,14 +31,16 @@ pub(crate) fn read_tree(
         // A prefixed element keeps its prefix in its name (`p:Name`); the port checks the prefix against its own
         // `Namespaces`. A default namespace is carried over only on the element that declares it, as its `xmlns` attribute
         // (the port names or skips that element: corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); an element that
-        // inherits one is not.
+        // inherits one is not: refused, except for a read of the root of a `Prefixed` port (`prefixed_root`), which reads
+        // the element as one in no namespace (al-vm xmlports/prefixed_import.rs `default_ns_measured` lets only the
+        // measured shapes through, and `walk_tree` returns main's answer for the rest).
         let declares_default = attrs.iter().any(|a| {
             with(
                 a,
                 |d| matches!(d, XData::Attribute { prefix, local, .. } if prefix.is_empty() && local == "xmlns"),
             )
         });
-        if prefix.is_empty() != ns.is_empty() && !(prefix.is_empty() && declares_default) {
+        if prefix.is_empty() != ns.is_empty() && !(prefix.is_empty() && (declares_default || inherit)) {
             return Err("namespaces in an XmlPort document".into());
         }
         let mut out = Elem::new(&if prefix.is_empty() {
@@ -87,7 +89,7 @@ pub(crate) fn read_tree(
                 XData::CData(t) => K::Text(t.clone(), true),
                 _ => K::Skip,
             }) {
-                K::Element => out.children.push(Node::Elem(convert(&c)?)),
+                K::Element => out.children.push(Node::Elem(convert(&c, inherit)?)),
                 K::Text(t, cdata) => {
                     out.text_source = out.text_source.with(cdata);
                     out.children.push(Node::Text(t));
@@ -116,7 +118,7 @@ pub(crate) fn read_tree(
     if !ns.is_empty() && prefixed_root != Some((prefix.as_str(), ns.as_str())) {
         return Err(ReadFailure::RootInNamespace { prefix, local, ns });
     }
-    convert(&root).map_err(ReadFailure::Unsupported)
+    convert(&root, prefixed_root.is_some()).map_err(ReadFailure::Unsupported)
 }
 
 /// The element tree of a document for an import into a port whose elements are all in namespace `want`

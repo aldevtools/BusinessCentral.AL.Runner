@@ -2104,7 +2104,6 @@
 74134 P134_TestFilter_Date_RegionAndIsoSpellings
 74141 PYB_OpenNew_NoThenType_Steps
 74141 PYB_OpenNew_TypeA_ThenNo_Steps
-74153 Document_Structure_Errors
 74153 Document_WrongChild_And_Incomplete
 74153 Error_After_GoodRecords
 74153 Error_Forms_Asserterror_And_Variable

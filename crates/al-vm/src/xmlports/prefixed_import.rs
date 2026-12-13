@@ -293,6 +293,8 @@ pub(super) struct Naming {
     /// The port's prefixes and their namespaces: a child written `p:Name` is shown as `Name` in that namespace (`Prefixed`,
     /// `FieldsOnly`).
     child_ns: Vec<(String, String)>,
+    /// The port is a `Prefixed` layout, where an element in a port namespace by default is found by no node.
+    prefixed: bool,
 }
 
 impl Naming {
@@ -309,18 +311,26 @@ impl Naming {
                     .and_then(|p| xp.namespaces.iter().find(|(q, _)| q == p))
                     .map(|(_, u)| u.clone()),
                 child_ns: xp.namespaces.clone(),
+                prefixed: true,
             },
             // XpPrefixedImport.al:447 `doc 8`, XpPrefixedImportWhole.al:1444 FieldsOnly_ChildNaming_Positions: `The element
             // 'Items' has invalid child element 'Item' in namespace 'urn:xp'. List of possible elements expected: 'Item'.`
             Some(Layout::FieldsOnly { prefix, uri }) => Naming {
                 parent_ns: None,
                 child_ns: vec![(prefix.to_string(), uri.to_string())],
+                prefixed: false,
             },
             _ => Naming {
                 parent_ns: None,
                 child_ns: Vec::new(),
+                prefixed: false,
             },
         }
+    }
+
+    /// Whether `ns` is a namespace of a `Prefixed` port.
+    pub(super) fn is_port_uri(&self, ns: &str) -> bool {
+        self.prefixed && self.child_ns.iter().any(|(_, u)| u == ns)
     }
 
     /// The ` in namespace 'uri'` ending of an expected element in the parent's namespace.
@@ -445,17 +455,97 @@ fn lax_tree(xp: &ir::XmlPort, top: usize, text: &str) -> Option<Elem> {
     Some(renamed(&tree, prefix))
 }
 
+/// Where an element stands in the document: its `depth` below the root, its `index` among the elements of its parent, the
+/// `index` of that parent, and whether that parent holds the port's field elements, each once, in order (`row_complete`).
+#[derive(Clone, Copy)]
+struct At {
+    depth: usize,
+    index: usize,
+    parent_index: usize,
+    row_complete: bool,
+}
+
+/// Whether the elements of `row` are the port's field elements, each once, in the port's order, with nothing below them:
+/// a prefix or none (the default namespace) is ignored.
+fn holds_the_fields(xp: &ir::XmlPort, row: &Elem) -> bool {
+    let local = |n: &str| n.split_once(':').map_or(n.to_string(), |(_, l)| l.to_string());
+    let fields = xp
+        .nodes
+        .iter()
+        .filter(|n| n.parent == Some(1) && n.kind == ir::XmlNodeKind::Field);
+    row.elements().all(|c| c.elements().next().is_none())
+        && row
+            .elements()
+            .map(|c| local(&c.name))
+            .eq(fields.map(|f| f.xml_name.clone()))
+}
+
+/// Whether element `e` (at `at`) of a `Prefixed` port with three field elements, written without a prefix and with a
+/// default namespace, is a shape BC answers (`Sequence::accept` raises it):
+/// - the table element in the table element's uri, holding the three field elements, plain or all with a prefix
+///   (XpPrefixedImportWhole.al:1203 `default namespace on the item`, `default namespace on the item, p fields`; :1383
+///   `good row then item with default namespace urn:xp and plain children`);
+/// - the table element in a namespace the port does not have, empty and after a row (:1383 `good row then item with
+///   default namespace urn:z`);
+/// - the second field element of the first row, which holds the three field elements, in the table element's uri (:1203
+///   `default namespace on a field`).
+///
+/// Any other default namespace below the root keeps main's answer.
+fn default_ns_measured(xp: &ir::XmlPort, e: &Elem, at: At) -> bool {
+    let At {
+        depth,
+        index,
+        parent_index,
+        row_complete,
+    } = at;
+    let Some(table) = xp.nodes.get(1) else {
+        return false;
+    };
+    let Some((_, uri)) = table
+        .ns_prefix
+        .as_deref()
+        .and_then(|p| xp.namespaces.iter().find(|(q, _)| q == p))
+    else {
+        return false;
+    };
+    let fields = xp
+        .nodes
+        .iter()
+        .filter(|n| n.parent == Some(1) && n.kind == ir::XmlNodeKind::Field);
+    let (second, three) = (fields.clone().nth(1), fields.count() == 3);
+    let ns = e.attr("xmlns").unwrap_or_default();
+    // The measured elements carry the declaration only.
+    if !three || ns.is_empty() || e.attrs.len() != 1 {
+        return false;
+    }
+    match depth {
+        1 if e.name == table.xml_name => {
+            let foreign = !xp.namespaces.iter().any(|(_, u)| u == ns);
+            let uniform = e.elements().all(|c| !c.name.contains(':')) || e.elements().all(|c| c.name.contains(':'));
+            (ns == uri && holds_the_fields(xp, e) && uniform) || (foreign && index >= 1 && e.children.is_empty())
+        }
+        2 => {
+            parent_index == 0 && row_complete && index == 1 && ns == uri && second.is_some_and(|f| f.xml_name == e.name)
+        }
+        _ => false,
+    }
+}
+
 /// The tree `Decision::Walk` reads for `root`, `None` for a document the probe does not measure. A prefix is resolved by
-/// the declarations in scope; a default namespace below the root other than an empty one on a prefixed element
-/// (XpPrefixedImportWhole.al:1203 `empty default namespace on the item`) is not modelled (`default namespace on the item`
-/// fails with an XmlPortMetadata error). An attribute prefixed into a namespace of the port is named with the port's prefix
+/// the declarations in scope; a default namespace below the root other than an empty one on a prefixed element is
+/// served for the shapes of `default_ns_measured` only. An attribute prefixed into a namespace of the port is named with the port's prefix
 /// of that namespace; it is measured on a row only (`undeclared_attribute`).
 fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
-    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], depth: usize) -> Option<Elem> {
+    fn resolve(xp: &ir::XmlPort, e: &Elem, scope: &[(String, String)], at: At) -> Option<Elem> {
+        let At { depth, index, .. } = at;
         let mut scope = scope.to_vec();
+        let mut default_ns = None;
         for (name, value) in &e.attrs {
             match name.strip_prefix("xmlns:") {
                 Some(p) => scope.insert(0, (p.to_string(), value.clone())),
+                None if name == "xmlns" && !e.name.contains(':') && default_ns_measured(xp, e, at) => {
+                    default_ns = Some(value.clone());
+                }
                 None if name == "xmlns" && (depth == 0 || !value.is_empty() || !e.name.contains(':')) => return None,
                 None => {}
             }
@@ -509,20 +599,40 @@ fn walk_tree(xp: &ir::XmlPort, root: &Elem) -> Option<Elem> {
                 None => out.attrs.push((n.clone(), v.clone())),
             }
         }
-        if let Some(ns) = foreign {
+        if let Some(ns) = foreign.or(default_ns) {
             out.attrs.push(("xmlns".into(), ns));
         }
         out.self_closed = e.self_closed;
         out.text_source = e.text_source;
+        let mut elements = 0;
         for c in &e.children {
             out.children.push(match c {
-                Node::Elem(c) => Node::Elem(resolve(xp, c, &scope, depth + 1)?),
+                Node::Elem(c) => {
+                    elements += 1;
+                    let child = At {
+                        depth: depth + 1,
+                        index: elements - 1,
+                        parent_index: index,
+                        row_complete: depth == 1 && holds_the_fields(xp, e),
+                    };
+                    Node::Elem(resolve(xp, c, &scope, child)?)
+                }
                 Node::Text(t) => Node::Text(t.clone()),
             });
         }
         Some(out)
     }
-    resolve(xp, root, &[], 0)
+    resolve(
+        xp,
+        root,
+        &[],
+        At {
+            depth: 0,
+            index: 0,
+            parent_index: 0,
+            row_complete: false,
+        },
+    )
 }
 
 /// The tree of a document for a `FieldsOnly` port whose rows declare a prefix again (XpPrefixedImportWhole.al:1444

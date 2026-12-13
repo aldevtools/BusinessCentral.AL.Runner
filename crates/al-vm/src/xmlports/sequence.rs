@@ -162,6 +162,9 @@ impl Sequence {
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
         let name = ce.name.as_str();
         if let Some(ns) = ce.attr("xmlns").filter(|ns| !ns.is_empty()) {
+            if let Some(e) = self.default_ns_in_port_uri(schema, ce, ns) {
+                return Err(e);
+            }
             // A UseLax port skips an element of another namespace wherever it stands (Lax_Nested_2 `lax other ns between
             // children`, `lax other ns in child before field`; corpus:"LT Y XmlPort Tests"/UseLax_Import_AcceptsUnknownElements); the
             // element after it can no longer repeat the one before it.
@@ -187,6 +190,34 @@ impl Sequence {
             "The element '{}' has invalid child element '{shown_name}'.",
             self.parent
         ))?))
+    }
+
+    /// The error of an unprefixed element `ce` that declares the default namespace `ns` of a `Prefixed` port (the elements
+    /// `prefixed_import::default_ns_measured` lets through): the schema accepts it, the port does not find its node. A
+    /// table element first in the document: `The Element <Item> is expected by Min Occurs value: Once. Element received:
+    /// <Item>.` (XpPrefixedImportWhole.al:1203 `default namespace on the item`); a field element after the first:
+    /// the same (`default namespace on a field`); a table element after a row: `The Element <Item> is unexpected.`
+    /// (:1383 `good row then item with default namespace urn:xp and plain children`). `None` for any other namespace.
+    fn default_ns_in_port_uri(&self, schema: &Schema, ce: &Elem, ns: &str) -> Option<Signal> {
+        if !self.naming.is_port_uri(ns) {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportPrefixedImport);
+        let name = &ce.name;
+        let table = self
+            .decl
+            .get(self.pos)
+            .is_some_and(|&d| schema.node(d).kind == ir::XmlNodeKind::Table);
+        Some(match table && self.seen >= 1 {
+            true => xerr(
+                format!("The Element <{name}> is unexpected."),
+                "XmlPortUnexpectedElement",
+            ),
+            false => xerr(
+                format!("The Element <{name}> is expected by Min Occurs value: Once. Element received: <{name}>."),
+                "XmlPortMetadata",
+            ),
+        })
     }
 
     /// The schema node of the sequence named `name`, `None` when none may come here.
