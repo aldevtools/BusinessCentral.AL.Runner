@@ -94,7 +94,7 @@ const PROTOCOL_VERSION: u32 = 2;
 /// `absoluteCompilationErrorFiles`: `file` in `compilationErrors` is absolute (issue 10251);
 /// `compileErrorsBeforeNoTest`: exit 6 is decided after the setup and the compile, so a setup error or exit 3 wins over it
 /// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
-/// of `execute` (issue 9985).
+/// of `execute` (issue 9985); `profileRecordOperations`: `alRunner.recordOperations` in the files of `profile` (issue 10781).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -106,6 +106,7 @@ const CAPABILITIES: &[&str] = &[
     "absoluteCompilationErrorFiles",
     "compileErrorsBeforeNoTest",
     "testLineFrames",
+    "profileRecordOperations",
 ];
 
 fn out(v: &Value) {

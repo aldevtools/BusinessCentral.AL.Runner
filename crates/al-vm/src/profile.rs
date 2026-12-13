@@ -104,6 +104,8 @@ pub struct ProfileTree {
     pub samples: u64,
     /// The time from `start_profiler` to `take_profile`.
     pub wall_ns: u64,
+    /// The record operations by statement and shape (`profile_ops.rs`).
+    pub ops: Vec<crate::profile_ops::OpStat>,
 }
 
 /// The record methods that are a database round trip on BC: the ones the profile counts.
@@ -215,6 +217,7 @@ pub(crate) struct Profiler {
     started: Instant,
     last_sample: Instant,
     samples: u64,
+    pub(crate) ops: crate::profile_ops::Ops,
 }
 
 /// What [`Profiler::db_begin`] notes before a record operation.
@@ -243,6 +246,7 @@ impl Profiler {
             started: now,
             last_sample: now,
             samples: 0,
+            ops: Default::default(),
         }
     }
 
@@ -361,7 +365,8 @@ impl Profiler {
         }
     }
 
-    pub(crate) fn db_end(&mut self, mark: DbMark, op: RecordOp, table: u32, temporary: bool) {
+    /// Books the operation and returns the time it took (exact or sampled).
+    pub(crate) fn db_end(&mut self, mark: DbMark, op: RecordOp, table: u32, temporary: bool) -> u64 {
         let node = self.top() as usize;
         let sampled = match &self.tick {
             Some(t) if t.load(Relaxed) && t.swap(false, Relaxed) => Some(self.since_last_sample()),
@@ -378,9 +383,20 @@ impl Profiler {
             d.samples += 1;
             d.ns += ns;
         }
+        own.unwrap_or(0) + sampled.unwrap_or(0)
     }
 
-    fn into_tree(mut self, table_name: impl Fn(u32) -> String) -> ProfileTree {
+    /// The frame of the node at call depth `depth` (1 = the routine under the root) and the one on top.
+    pub(crate) fn frames(&self, depth: usize) -> (Option<ProfFrame>, Option<ProfFrame>) {
+        let frame = |e: &Entry| self.nodes[e.node as usize].frame;
+        (self.stack.get(depth).and_then(frame), self.stack.last().and_then(frame))
+    }
+
+    fn into_tree(
+        mut self,
+        table_name: impl Fn(u32) -> String,
+        resolve_ops: impl FnOnce(crate::profile_ops::Ops) -> Vec<crate::profile_ops::OpStat>,
+    ) -> ProfileTree {
         // Calls still open (the tree is taken inside a routine) end now.
         while self.stack.len() > 1 {
             self.leave();
@@ -438,6 +454,7 @@ impl Profiler {
             sampling,
             samples: self.samples,
             wall_ns: self.started.elapsed().as_nanos() as u64,
+            ops: resolve_ops(self.ops),
         }
     }
 }
@@ -489,12 +506,15 @@ impl Session {
     pub fn take_profile(&mut self) -> Option<ProfileTree> {
         let p = self.coverage.profiler.take()?;
         let tables = self.engine.tables.clone();
-        Some(p.into_tree(|t| {
-            tables
-                .get(t as usize)
-                .and_then(Option::as_ref)
-                .map_or_else(|| format!("table #{t}"), |d| d.name.clone())
-        }))
+        Some(p.into_tree(
+            |t| {
+                tables
+                    .get(t as usize)
+                    .and_then(Option::as_ref)
+                    .map_or_else(|| format!("table #{t}"), |d| d.name.clone())
+            },
+            |ops| self.resolve_ops(ops),
+        ))
     }
 
     /// A frame was pushed (`Session::call`, an event publisher).
@@ -550,7 +570,25 @@ impl Session {
         let mark = self.coverage.profiler.as_deref().map(Profiler::db_begin);
         let r = self.record_op_unprofiled(method, rec, args);
         if let (Some(p), Some(mark)) = (self.coverage.profiler.as_deref_mut(), mark) {
-            p.db_end(mark, method, table, temporary);
+            let ns = p.db_end(mark, method, table, temporary);
+            let (test, frame) = p.frames(1);
+            if let Some(frame) = frame {
+                let pos = self.call_stack.last().map_or(al_ir::NO_POS, |f| f.pos);
+                p.note_op(
+                    crate::profile_ops::Site {
+                        frame,
+                        pos,
+                        test,
+                        op: method,
+                        table,
+                        temporary,
+                    },
+                    &rec.borrow(),
+                    args,
+                    ns,
+                    &r,
+                );
+            }
         }
         r
     }
@@ -581,7 +619,7 @@ mod tests {
         });
         p.leave();
         p.leave();
-        let t = p.into_tree(|_| String::new());
+        let t = p.into_tree(|_| String::new(), |_| Vec::new());
         assert_eq!(t.nodes.len(), 2);
         assert_eq!(t.nodes[1].calls, 1);
         assert_eq!(t.nodes[0].total_ns, t.nodes[1].total_ns);

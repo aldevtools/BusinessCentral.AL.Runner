@@ -202,3 +202,51 @@ fn the_old_al_profile_variable_still_writes_its_text_and_a_profile() {
     assert!(t.starts_with("samples "), "{t}");
     assert_loadable(&read(&d.path().join("profile.txt.alcpuprofile")));
 }
+
+/// Al-runner issue 10781: `alRunner.recordOperations` names the statement of each record operation, beside a call
+/// tree that keeps its shape.
+#[test]
+fn profile_lists_the_record_operations_with_the_statement_that_made_them() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = app(d.path());
+    let out = d.path().join("out");
+    let o = run(&dir, &["--profile", out.to_str().unwrap()], &[]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let v = read(&out.join("50691-Prof Tests.alcpuprofile"));
+    assert_loadable(&v);
+    let ops = v["alRunner"]["recordOperations"].as_array().unwrap();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    let o = &ops[0];
+    let (line, text_) = SRC
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("r.Insert();"))
+        .unwrap();
+    assert_eq!(o["line"], line);
+    assert_eq!(o["column"], text_.find("r.Insert").unwrap());
+    let file = o["file"].as_str().unwrap();
+    assert!(
+        Path::new(file).is_absolute() && file.ends_with("/prof/src/Tests.al") && !file.contains('\\'),
+        "{file}"
+    );
+    assert_eq!(o["routine"], "Work");
+    assert_eq!(o["objectType"], "CodeUnit");
+    assert_eq!(o["objectId"], 50691);
+    assert_eq!(o["test"], "Work", "the name of `alRunner.codeunits[].tests`");
+    assert_eq!(o["testCodeunit"], 50691);
+    assert_eq!(o["operation"], "Insert");
+    assert_eq!(o["tableId"], 50690);
+    assert_eq!(o["tableName"], "Prof Row");
+    assert_eq!(o["temporary"], false);
+    assert_eq!(o["count"], 200);
+    assert_eq!(o["rows"], 200);
+    assert_eq!(o["runTrigger"], false);
+    assert_eq!(o["key"][0]["name"], "Id");
+    assert!(o["loadFields"].is_null(), "no SetLoadFields: all fields");
+    assert_eq!(o["readIsolation"], "Default");
+    assert_eq!(
+        node(&v, "Database (in memory)")["callFrame"]["url"],
+        "",
+        "the tree keeps its shape"
+    );
+}

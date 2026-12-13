@@ -52,6 +52,7 @@ fn profile(codeunit: u32, n: usize, mode: Mode) -> CodeunitProfile {
         samples: n as u64,
         nodes,
         tests: vec![("TestA".into(), Duration::from_millis(1))],
+        ops: vec![],
     }
 }
 

@@ -109,8 +109,16 @@ pub fn begin(r: &Request) {
 /// hard memory limit (`--max-memory`, or the cgroup's `memory.max`; ADR-066 amendment 10, decision 6): it stops before
 /// the resident memory passes the limit, keeps the files it completed and says what it left out.
 pub fn end(r: &Request, apps: &[PathBuf], max_memory: Option<u64>) {
-    let Some(c) = profiling::finish() else { return };
+    let Some(mut c) = profiling::finish() else { return };
     let roots = app_roots(apps);
+    profiling::record_ops::set_absolute(&mut c, &|app, file| {
+        let dir = roots
+            .iter()
+            .find(|(id, _)| id.eq_ignore_ascii_case(&app.id))?
+            .1
+            .as_path();
+        Some(dir.join(file.replace('\\', "/")).to_string_lossy().replace('\\', "/"))
+    });
     let url_of = |n: &Node| -> Option<String> {
         let dir = roots
             .iter()
