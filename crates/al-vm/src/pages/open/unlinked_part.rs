@@ -38,9 +38,10 @@
 //!   (:1450 - :1795 against :1814 - :2176), so the part's code is no deciding fact (Assumption::NoRowHostUnlinkedPartAnyOpen
 //!   for both); a OneRow open logs before a later FirstRow open of the same log (:1522), so that open is refused after an
 //!   unserved one (`UNSERVED_BEFORE`).
-//! - Corpus PR 2182 (green on every BC version of its CI, not merged yet), NoRowHostClose.al, the parts 84182 (as 67229) and 84183
-//!   (as 67230) with their log 84181: after a served open and the calls of `NCL_THEN` (`NCL_STORED_THEN`), the host's Close
-//!   or OK, and the end of the test that leaves the host open, run the part's OnAfterGetRecord on the row it stands on
+//! - Corpus PR 2182 (green on every BC version of its CI at 97aaec94, whose lines are cited; not merged yet), NoRowHostClose.al, the
+//!   parts 84182 (as 67229) and 84183 (as 67230) with their log 84181: after a served open and the calls of `NCL_THEN`
+//!   (`NCL_STORED_THEN`), the host's Close or OK, and the end of the test that leaves the host open, run the part's
+//!   OnAfterGetRecord on the row it stands on
 //!   exactly when OnAfterGetRecord ran for another row last (`unlinked_parts_read_at_end`). Previous right after the open
 //!   answers No and reads nothing (also NoRowHostCalls.al:2921). Assumption::NoRowHostUnlinkedPartClose.
 //!
