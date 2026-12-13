@@ -1,0 +1,17 @@
+# key	entry
+NB UPS Tests::Refused_Card_OtherErrorCode	REFUSED an error with the code AL:DivideByZero in the save of a host's edit that the fir
+NB UPS Tests::Refused_Card_TestFieldThenPartVisible	REFUSED TestPage.Visible on a host (or its part) whose save at the first call on a part
+NB UPS Tests::Refused_Card_ThenNext	REFUSED TestPage.Next on a host (or its part) whose save at the first call on a part wit
+NB UPS Tests::Refused_Card_ThenTypedValidated	REFUSED TestPage.SetValue on a host (or its part) whose save at the first call on a part
+NB UPS Tests::Served_Card_CodeTyped	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_CodeTyped)
+NB UPS Tests::Served_Card_OpenEditStored_PartEditable	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_OpenEdit_Stored and Save_Card_PartEditable)
+NB UPS Tests::Served_Card_PartLast	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Card_PartLast)
+NB UPS Tests::Served_Document_ColumnEditable	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_Document_ColumnEditable)
+NB UPS Tests::Served_ListPlus_ColumnValue	ASSUMED unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Save_ListPlus_ColumnValue)
+NB UPS Tests::Swallowed_Card_ChangingShown	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_Changing)
+NB UPS Tests::Swallowed_Card_LastError	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_PartVisible_LastError)
+NB UPS Tests::Swallowed_Card_TestFieldClose	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_TestField)
+NB UPS Tests::Swallowed_Card_ThenTypedAgain	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_ThenTypedAgain)
+NB UPS Tests::Swallowed_Card_WritingKeepsRow	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Card_Writing)
+NB UPS Tests::Swallowed_Document_ThenEditable	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_Document_ThenPartEditable)
+NB UPS Tests::Swallowed_ListPlus_LastError	ASSUMED unlinked-part-call-save-failure-swallowed,unlinked-part-call-saves-host-edit (corpus PR 2213, NewHostTypedPartCallShapes.al Fail_ListPlus_PartVisible_LastError)

@@ -350,6 +350,7 @@ impl Session {
     /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
         self.refuse_after_part_insert(st, Some(name), false)?;
+        self.refuse_after_swallowed_part_save(st, name, None)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"

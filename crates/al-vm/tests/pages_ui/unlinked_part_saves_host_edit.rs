@@ -1,7 +1,8 @@
-//! The first `Visible()` of a part without a link saves the typed edit of a host the test opened with OpenNew (al-runner
-//! issue 10511; corpus PR 2053, pages/parts/TypedHostPartReadSaves.al, through assumption
-//! `typed-new-host-unlinked-part-visible-saves`, al-vm pages/typed_new_host_part_visible.rs). Here: the served shape, a Card
-//! host, which keeps main's behavior (the edit is saved at Close), and a save at the part call that fails, which is refused.
+//! The first call on a part without a link saves the host's unsaved edit, and a failing save there is swallowed (al-runner
+//! issues 10511 and 10725; corpus PRs 2053, 2142 and 2213, through assumptions `unlinked-part-call-saves-host-edit` and
+//! `unlinked-part-call-save-failure-swallowed`, al-vm pages/unlinked_part_saves_host_edit.rs). Here: the save on a
+//! Document and a Card host, the swallowed failure with its last error and the Close after it, and a call after the
+//! swallow that no cell measures, which is refused.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -144,53 +145,72 @@ codeunit 50858 C
     end;
 
     procedure FailingDocumentPartVisible(): Text
+    var P: TestPage "THV Failing Document"; R: Text;
+    begin
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        ClearLastError();
+        R := Format(P.Lines.Visible()) + ' ' + GetLastErrorText() + '/' + GetLastErrorCode() + ' ' + P.Name.Value();
+        P.Close();
+        exit(R + ' close');
+    end;
+
+    procedure FailingDocumentThenNext(): Text
     var P: TestPage "THV Failing Document";
     begin
         P.OpenNew();
         P.Name.SetValue('N1');
         P.Lines.Visible();
+        P.Next();
         exit('no error');
     end;
 }
 
 "#;
 
-/// Runs `routine` of codeunit C: its result, and whether the pass ran through the assumption.
-fn run(routine: &str) -> (Result<String, Signal>, bool) {
+/// Runs `routine` of codeunit C: its result, and the assumptions the pass ran through.
+fn run(routine: &str) -> (Result<String, Signal>, Vec<Assumption>) {
     assumptions::clear_hits();
     let out = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));
-    let hits = assumptions::take_hits();
-    (out, hits.contains(&Assumption::TypedNewHostUnlinkedPartVisibleSaves))
+    (out, assumptions::take_hits())
 }
 
 /// TypedHostPartReadSaves.al:215 TypedHost_Document_PartVisible_SavesTheEdit (corpus PR 2053): the SetValue inserts the
 /// host with the name blank, the part's first Visible() runs OnModify and stores the name, Close saves nothing more.
 #[test]
 fn the_first_visible_of_an_unlinked_part_saves_the_typed_edit() {
-    let (out, flagged) = run("DocumentPartVisible");
+    let (out, hits) = run("DocumentPartVisible");
     assert_eq!(out.expect("runs"), "[I:/;]1|/ read [M:/N1;]1|/N1 close []1|/N1");
+    assert!(hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
+}
+
+/// NewHostTypedAfterPartRead.al TypedSave_Card_PartVisible (corpus PR 2142) and NewHostTypedPartCallShapes.al
+/// Save_Card_PartVisible (corpus PR 2213): the same save on a Card host.
+#[test]
+fn a_card_host_saves_at_the_part_call_too() {
+    let (out, hits) = run("CardPartVisible");
+    assert_eq!(out.expect("runs"), "[I:/;]1|/ read [M:/N1;]1|/N1 close []1|/N1");
+    assert!(hits.contains(&Assumption::UnlinkedPartCallSavesHostEdit), "{hits:?}");
+}
+
+/// NewHostTypedPartCallShapes.al Fail_Document_PartVisible_LastError and Fail_Document_PartVisibleTwice (corpus PR 2213):
+/// the failing save is swallowed, the call answers true, the last error holds the error, the page shows the typed value and
+/// Close runs nothing.
+#[test]
+fn a_failing_save_at_the_part_call_is_swallowed() {
+    let (out, hits) = run("FailingDocumentPartVisible");
+    assert_eq!(out.expect("runs"), "Yes THV modify failed/Dialog N1 close");
     assert!(
-        flagged,
-        "the pass runs through typed-new-host-unlinked-part-visible-saves"
+        hits.contains(&Assumption::UnlinkedPartCallSaveFailureSwallowed),
+        "{hits:?}"
     );
 }
 
-/// A Card host is not measured (issue 10511, "Not measured"): main's behavior, the edit saved at Close, and no flag.
+/// No cell measures Next() after the swallowed save: refused.
 #[test]
-fn a_card_host_keeps_the_save_at_close() {
-    let (out, flagged) = run("CardPartVisible");
-    assert_eq!(out.expect("runs"), "[I:/;]1|/ read []1|/ close [M:/N1;]1|/N1");
-    assert!(!flagged);
-}
-
-/// A save at the part call that fails is not measured: refused.
-#[test]
-fn a_failing_save_at_the_part_call_is_refused() {
-    match run("FailingDocumentPartVisible") {
-        (Err(Signal::Unsupported(why)), _) => assert!(
-            why.contains("a failed save of a typed new host at the first Visible() of a part without a link"),
-            "{why}"
-        ),
+fn a_call_after_the_swallowed_save_that_no_cell_measures_is_refused() {
+    match run("FailingDocumentThenNext") {
+        (Err(Signal::Unsupported(why)), _) => assert!(why.contains("whose save at the first call on a part"), "{why}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

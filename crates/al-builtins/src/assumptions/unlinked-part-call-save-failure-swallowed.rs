@@ -1,0 +1,11 @@
+UnlinkedPartCallSaveFailureSwallowed => {
+    id: "unlinked-part-call-save-failure-swallowed",
+    assumed: "When the save that the first call on a part without a link makes (assumption unlinked-part-call-saves-host-edit) fails with an Error() (code Dialog) or a TestField error, the error does not reach the test: the call answers as it would have, GetLastErrorText and GetLastErrorCode read the error, the stored row stays as it was, the page shows the record as it was before the save (a field the trigger set before the error is not shown), and a row the trigger wrote before the error stays (al-vm pages/part_save_swallowed.rs `swallow_part_call_save`). After an Error(): a later Visible() or Editable() of the part, a field read of the host and a SetValue of a host field without a validate trigger run nothing, and Close runs nothing and stores nothing. After a TestField error: a field read of the host runs nothing, and Close runs the save again, whose TestField error does not reach the test either, and stores nothing. Refused: any other error code, any other call after the swallowed save, and a save at that Close that succeeds or fails otherwise.",
+    tests: "No Microsoft test. Al-runner issue 10725.",
+    probe: "Corpus PRs 2142 and 2213 (aldevtools/BusinessCentral.AL.Language.Tests). 2142: tests/al-language/pages/parts/NewHostTypedAfterPartRead.al, codeunit 78384 \"LT NTS Tests\", TypedFail_{ListPlus,Card,Document}_PartVisible and _ThenClose. 2213: NewHostTypedPartCallShapes.al, codeunit 59350 \"LT NTC Tests\", the Fail_* cells on ListPlus, Card and Document: `read` = `true`, `read_error|text` = `LT NTC OnModify failed` and `read_error|code` = `Dialog` (TestField: its text and `TestField`), `read_shown` = `/N1//0`, the rows unchanged; a second Visible(), an Editable() and a new SetValue run nothing (`again_log` = `[]`), `close_log` = `[]`, except Fail_*_TestField: `close_log` = `[H.OnModify:/N1//0;]` and the rows unchanged; Fail_*_Writing `marks` = `1|1`; Fail_*_Changing `read_shown` = `/N1//0`. The same on each supported major (run 49141564975).",
+    awaiting: Awaiting {
+        issues: &[10725],
+        cases: &[r#"corpus-pr2142:"LT NTS Tests""#, r#"corpus-pr2213:"LT NTC Tests""#],
+        since: "2026-12-13",
+    },
+}
