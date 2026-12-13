@@ -368,13 +368,18 @@ impl Session {
             return true;
         }
         let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
-        parts.iter().any(|p| {
+        let measured = parts.iter().any(|p| {
             Self::part_steps_past_reads(p).is_some_and(|steps| {
                 steps
                     .split_last()
                     .is_some_and(|(_, before)| end.part_steps.iter().any(|measured| measured.starts_with(before)))
             })
-        })
+        });
+        // The Close or OK takes a step: it runs under the steps' assumption, as a call of the lists does (`steps_measured`).
+        if measured && let Some(a) = end.steps_assumption {
+            al_builtins::assumptions::assume(a);
+        }
+        measured
     }
 
     /// Whether the test's call on `host` itself is let through by `end.part_steps`, as one of its parts sees it.

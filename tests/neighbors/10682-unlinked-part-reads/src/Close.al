@@ -216,7 +216,7 @@ codeunit 80628 "NB NCL Tests"
             Error('got %1; want %2', Got, Want);
     end;
 
-    // Next, then Close: OnAfterGetRecord ran for R1 last, the part stands on R2 (:2487 `R:R2;`).
+    // Next, then Close: OnAfterGetRecord ran for R1 last, the part stands on R2 (:2489 `R:R2;`).
     [Test]
     procedure Card_NoRow_ThenNextThenClose_Reads()
     var
@@ -233,7 +233,7 @@ codeunit 80628 "NB NCL Tests"
         Check(Got + Log.Take(), 'Yes||R:R2;');
     end;
 
-    // The part's filter, a second one that clears it, First, then the OK action (:1781 with OK, :2703: `R:R1;`).
+    // The part's filter, a second one that clears it, First, then the OK action (:1783 with OK, :2705: `R:R1;`).
     [Test]
     procedure Card_NoRow_ThenFilterClearedFirstThenOK_Reads()
     var
@@ -252,7 +252,7 @@ codeunit 80628 "NB NCL Tests"
         Check(Got + Log.Take(), 'Yes|R1|R:R1;');
     end;
 
-    // The part's filter, then Last: the part stands on the row it read last (:4127 `''`).
+    // The part's filter, then Last: the part stands on the row it read last (:4129 `''`).
     [Test]
     procedure Card_NoRow_ThenFilterLastThenClose_ReadsNothing()
     var
@@ -270,7 +270,7 @@ codeunit 80628 "NB NCL Tests"
         Check(Got + Log.Take(), 'Yes|R3|');
     end;
 
-    // Previous right after the open, on the first row: No, and it reads nothing; Close reads nothing (:1897).
+    // Previous right after the open, on the first row: No, and it reads nothing; Close reads nothing (:1899).
     [Test]
     procedure Card_NoRow_PreviousAtOpen_ReadsNothing()
     var
@@ -303,7 +303,7 @@ codeunit 80628 "NB NCL Tests"
         Check(Format(H.Lines.Previous()) + '|' + NrhLog.Take() + '|' + H.Lines.NoCtl.Value(), 'No||R1');
     end;
 
-    // The stored part over R1, R2, R3: Last, then Close (:3848 `R:R3;`).
+    // The stored part over R1, R2, R3: Last, then Close (:3850 `R:R3;`).
     [Test]
     procedure Stored_NoRow_ThenLastThenClose_Reads()
     var
@@ -321,8 +321,8 @@ codeunit 80628 "NB NCL Tests"
     end;
 }
 
-// The end of the test that leaves the host open after the part's filter (:4206 A1, read by :4222 B1, which carries no
-// assumption id of its own and so no entry here) and after no call, read by the next test (:4245 B2).
+// The end of the test that leaves the host open after the part's filter (:4208 A1, read by :4224 B1, which carries no
+// assumption id of its own and so no entry here) and after no call, read by the next test (:4247 B2).
 codeunit 80629 "NB NCL Scope Tests"
 {
     Subtype = Test;

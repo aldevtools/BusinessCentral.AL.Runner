@@ -244,8 +244,54 @@ codeunit 80630 "NB NRH Tests"
         H.Close();
     end;
 
-    // The cell :618. Served. The test makes no Close after the call: what Close reads after a call is not measured (NB NRH
-    // Refused Tests).
+    // Close after a served First, after a served filter, OK after a served Next: what BC's Close reads after a call is
+    // measured on the parts of corpus PR 2182 only (NoRowHostCalls.al:1961 after Next and the filter, `R:R2;`). Here it
+    // keeps main's path, which runs no code of the part, until it is measured on this part (owner's decision of 2026-12-13,
+    // al-runner PR 10724: no new refusal of a shape main runs).
+    [Test]
+    procedure Card_NoRow_ThenFirstThenClose_KeepsMain()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.First();
+        H.Close();
+    end;
+
+    [Test]
+    procedure Card_NoRow_ThenSetFilterThenClose_KeepsMain()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Filter.SetFilter("No.", 'R2..R3');
+        H.Close();
+    end;
+
+    [Test]
+    procedure Card_NoRow_ThenNextThenOK_KeepsMain()
+    var
+        H: TestPage "NB NRH Card Host No Row";
+    begin
+        Initialize('');
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        H.Lines.Next();
+        H.OK().Invoke();
+    end;
+
+    // The cell :618. Served. The test makes no Close after the call: what Close reads after a call is not measured here
+    // (Card_NoRow_ThenNextThenOK_KeepsMain).
     [Test]
     procedure Card_NoRow_ThenNext()
     var
