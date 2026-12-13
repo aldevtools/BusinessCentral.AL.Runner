@@ -20,13 +20,14 @@ fn require_corpus() {
     );
 }
 
-/// Runs the CLI over the corpus on its own: without the Microsoft apps, which would make
-/// each run in this unoptimised test build take minutes (the release CI step runs with
-/// them). No list check unless the test brings a list: the real lists assume
-/// those apps.
+/// Runs the CLI over the corpus with the app layers (not `--no-deps`): the main corpus app subscribes to the company open
+/// and calls "System Initialization" (corpus tests/al-language/events/platform-triggers/SiInitEventObjects.al, codeunit
+/// "LT IE9 Static Subs"), which a `--no-deps` run cannot give (ADR-084), so it would refuse every main test. The tests
+/// that check the no-deps layering itself pass `--no-deps` in their own fixtures. No list check unless the test brings
+/// a list: the real lists assume the dependency apps.
 fn cli(args: &[&str]) -> (i32, String, String) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
-    cmd.arg("--root").arg(root()).arg("--no-deps");
+    cmd.arg("--root").arg(root());
     if !args.contains(&"--baseline") {
         cmd.arg("--no-ratchet");
     }
@@ -44,7 +45,7 @@ fn cli(args: &[&str]) -> (i32, String, String) {
 const SMALL_CU: &str = "60184";
 
 /// A test codeunit of the OnPrem app (`corpus/tests/al-language-onprem`), whose cases need the
-/// Microsoft apps and are refused in these `--no-deps` runs.
+/// Microsoft apps; the harness runs with the app layers now, so they run (their lists are the ones to check).
 const ONPREM_CU: &str = "61200";
 
 /// The one run over every oracle version that most tests below read their numbers from, so
@@ -1678,11 +1679,11 @@ fn the_isolation_control_fails_what_bc_fails() {
     assert_eq!(control["bc_failed_reproduced"], 18);
 }
 
-// BC 27 and 29 have no isolation oracle (the probe only ran in the BC 28.4 nightly). The testlibraries suite runs in
-// a pass of its own (`extra_apps`), and its report joins the version's, as does the TryWrites suite (its own pass, server
-// settings).
+// BC 27 and 29 have no isolation oracle (the probe only ran in the BC 28.4 nightly). The install-session suite
+// (`own_environment`), the testlibraries suite (`extra_apps`), the TryWrites suite (server settings), the login-session
+// and the implied-app suites (`extra_dirs`) each run in a pass of their own, and their reports join the version's.
 #[test]
-fn a_version_without_an_isolation_oracle_lists_only_the_onprem_testlibraries_and_trywrite_apps() {
+fn a_version_without_an_isolation_oracle_lists_the_onprem_and_own_pass_suites_only() {
     let r = all_versions().json("27");
     let names: Vec<_> = r["suites"]
         .as_array()
@@ -1692,12 +1693,20 @@ fn a_version_without_an_isolation_oracle_lists_only_the_onprem_testlibraries_and
         .collect();
     assert_eq!(
         names,
-        vec!["onprem", "onprem-dotnet", "testlibraries", "trywrite-allowed"]
+        vec![
+            "onprem",
+            "onprem-dotnet",
+            "install-session",
+            "testlibraries",
+            "trywrite-allowed",
+            "login-session",
+            "implied-app"
+        ]
     );
 }
 
 // `--baseline FILE` is the main app's list alone. The extra apps keep their own files in
-// `oracle.toml`, which may need the dependency apps this `--no-deps` run does not load.
+// `oracle.toml`, which may need the dependency apps.
 #[test]
 fn an_explicit_baseline_does_not_ratchet_the_extra_apps() {
     require_corpus();
@@ -1824,7 +1833,7 @@ fn outcomes_do_not_depend_on_threads_or_home() {
         let out = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
             .arg("--root")
             .arg(root())
-            .args(["--no-deps", "--no-ratchet", "--bc-version", "27", "--junit"])
+            .args(["--no-ratchet", "--bc-version", "27", "--junit"])
             .arg(&junit)
             .env("HOME", home)
             .env_remove("XDG_CACHE_HOME")
@@ -1840,8 +1849,8 @@ fn outcomes_do_not_depend_on_threads_or_home() {
     let b = run(&artifacts_home, "1", "run-b");
     assert_eq!(
         a.len(),
-        5,
-        "the main app, the two OnPrem suites, the testlibraries suite and the TryWrites suite: {:?}",
+        8,
+        "the main app, the two OnPrem suites, and the install-session, testlibraries, TryWrites, login-session and implied-app suites: {:?}",
         a.iter().map(|f| &f.0).collect::<Vec<_>>()
     );
     assert_eq!(
