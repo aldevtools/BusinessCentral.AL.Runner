@@ -1501,13 +1501,7 @@ impl Session {
                 }
                 let r = rec.borrow();
                 Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => {
-                        if self.current_key_disabled(&bt, &rec, r.key) {
-                            -1
-                        } else {
-                            r.key as i32 + 1
-                        }
-                    }
+                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
                     Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
                     _ => -1,
                 }))

@@ -139,4 +139,13 @@ impl Session {
     pub(crate) fn current_key_disabled(&self, bt: &TableDef, rec: &Rec, k: usize) -> bool {
         k < bt.keys.len() && !self.key_enabled(bt, k, rec.borrow().temporary, &KeyUse::CurrentKeyIndex)
     }
+
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: its number, or -1 when it is disabled.
+    pub(crate) fn current_key_number(&self, bt: &TableDef, rec: &Rec, k: usize) -> i32 {
+        if self.current_key_disabled(bt, rec, k) {
+            -1
+        } else {
+            k as i32 + 1
+        }
+    }
 }
