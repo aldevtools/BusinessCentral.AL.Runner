@@ -1,3 +1,7 @@
 # key	entry
 NM Tests::GuardedExit_OtherCompany	ASSUMED login-own-registration-reads-alone (the session login of the test runs the subscriber; the served part is IsInstallSessionTests.al:65, :89)
 NM Tests::SoapExit_OtherCompany	ASSUMED login-own-registration-reads-alone (same)
+NM Tests::Unguarded_OtherCompany	ASSUMED login-own-registration-reads-alone (same)
+NM Tests::GuardAfterWrite_OtherCompany	ASSUMED login-own-registration-reads-alone (same)
+NM Tests::WebExit_OtherCompany	PINNED corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode (the install session raises OnAfterInitialization and OnAfterLogin in every company, IsInstallSessionTests.al:65, :89; the test inserts an AutoIncrement row and reads none the subscriber wrote)
+NM Tests::GuardWithWriteInBranch_OtherCompany	PINNED corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode (same; the test inserts an AutoIncrement row and reads none the subscriber wrote)
