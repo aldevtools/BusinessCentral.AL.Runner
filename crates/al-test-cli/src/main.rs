@@ -2874,6 +2874,7 @@ mod tests {
                 name: "A".into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }];
         let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {
