@@ -155,7 +155,21 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
 /// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
 /// it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
-    (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
+    (leg == 0 && has_handlers(lowered, oi) && !after_disabled_measured(lowered, oi))
+        .then(|| HANDLERS_UNPINNED.to_string())
+}
+
+/// Whether codeunit `oi`, with handlers, is the shape corpus PR 1657 measured after a hub codeunit with RequiredTestIsolation =
+/// Disabled (the caller knows the writer is one): a MessageHandler test codeunit with TestPermissions = Disabled runs under
+/// runner 130450 after it and reads the rows it committed (corpus:"LGN RS Runner Handler"/RS_RunH_Session
+/// 'hub snapshot found' Yes, corpus:"LGN RS After Writers Handler"/RS_ReadH_Rows 'LOGIN rows of the hub session' 1). A codeunit with handlers
+/// and another TestPermissions stays unpinned (main's refusal).
+pub(super) fn after_disabled_measured(lowered: &Lowered, oi: usize) -> bool {
+    has_handlers(lowered, oi)
+        && lowered.program.objects[oi]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
 }
 
 const HANDLERS_UNPINNED: &str = "an earlier codeunit with RequiredTestIsolation = Disabled wrote a table this test reads, \

@@ -145,7 +145,7 @@ fn stop_reason(r: &UnitResult) -> String {
 /// RequiredTestIsolation = Disabled that are not run (`Link::Refused`), at their place in the hub leg of their suite.
 pub(super) fn groups(
     units: &[Unit],
-    handlers: &dyn Fn(usize) -> bool,
+    handlers: &dyn Fn(usize, bool) -> bool,
     place: &dyn Fn(usize, u32) -> u32,
     suites: Option<&crate::test_suites::TestSuites>,
     refused: &[(usize, u32, usize, String)],
@@ -202,7 +202,7 @@ pub(super) fn groups(
     out.into_iter()
         .map(|mut g| {
             g.hub.sort_by_key(|(p, _)| *p);
-            let writers: Vec<(u64, u32)> = g
+            let writers: Vec<(u64, u32, bool)> = g
                 .hub
                 .iter()
                 .filter(|(_, item)| match &item.3 {
@@ -210,15 +210,22 @@ pub(super) fn groups(
                     Link::Refused(..) => true,
                     Link::Discovery(_) => false,
                 })
-                .map(|(p, item)| (*p, item.2))
+                .map(|(p, item)| {
+                    let disabled = match &item.3 {
+                        Link::Run(k) => units[*k].isolation == TestIsolation::Disabled,
+                        _ => true,
+                    };
+                    (*p, item.2, disabled)
+                })
                 .collect();
             let mut unpinned = Unpinned::new();
             for (p, item) in g.rest.iter().filter(|_| !writers.is_empty()) {
                 if let Link::Run(k) = item.3 {
+                    // A codeunit with handlers comes after every writer unless it is the shape measured after a Disabled one.
                     let w: Vec<u32> = writers
                         .iter()
-                        .filter(|(wp, _)| wp > p || handlers(units[k].oi))
-                        .map(|(_, id)| *id)
+                        .filter(|(wp, _, disabled)| wp > p || handlers(units[k].oi, *disabled))
+                        .map(|(_, id, _)| *id)
                         .collect();
                     if !w.is_empty() {
                         unpinned.insert(item.2, w);
@@ -268,7 +275,11 @@ impl StrictRun<'_> {
         report: &mut ChainReport,
     ) {
         let lowered = self.walk.lowered;
-        let handlers = |oi: usize| super::carry_after::has_handlers(lowered, oi);
+        // A codeunit with handlers whose place against a writer is not pinned: not the shape measured after a Disabled writer.
+        let handlers = |oi: usize, writer_disabled: bool| {
+            super::carry_after::has_handlers(lowered, oi)
+                && !(writer_disabled && super::carry_after::after_disabled_measured(lowered, oi))
+        };
         let mut groups = groups(self.walk.units, &handlers, self.place, self.suites, self.refused);
         for (g, _) in &mut groups {
             if let Some(d) = g.first().and_then(|f| self.discovery.iter().find(|d| d.0 == f.0)) {
