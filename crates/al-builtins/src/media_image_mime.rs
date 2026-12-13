@@ -1,6 +1,6 @@
 //! The picture check of `Media.ImportStream` and `MediaSet.ImportStream` with three arguments (al-runner issue 10777).
 //!
-//! On BC 27 and 28 a MIME type that is one of the picture types makes BC load the bytes as a picture, and bytes that are none
+//! On major 27 and 28 a MIME type that is one of the picture types makes BC load the bytes as a picture, and bytes that are none
 //! raise "The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG." (code
 //! `ImageLoadError:Argument`) before any media, Tenant Media row or set is made. The bytes decide, not the type
 //! (corpus:"LT MV Import Mime" of open corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al,
