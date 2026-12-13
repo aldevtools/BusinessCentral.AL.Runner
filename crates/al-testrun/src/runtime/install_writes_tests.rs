@@ -71,7 +71,13 @@ fn a_write_in_a_called_codeunit_flags_its_readers() {
 fn a_recordref_on_a_run_time_table_id_flags_every_table() {
     let body = "Id := Database::\"Write Row\"; RR.Open(Id); RR.Insert();";
     let r = run(&app("RR: RecordRef; Id: Integer;", body, ""));
-    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+    assert_eq!(
+        flagged(&r),
+        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
+        "{:?} {:?}",
+        r.o,
+        r.h
+    );
 }
 
 // A RecordRef opened on a constant table id names its table (main's resolution, `baseline::tables_changed_or_loaded`): only
@@ -88,8 +94,18 @@ fn a_recordref_on_a_constant_table_id_flags_only_its_table() {
 fn load_package_data_names_its_table_only_when_the_id_is_constant() {
     let r = run(&app("", "NavApp.LoadPackageData(Database::\"Write Row\");", ""));
     assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
-    let r = run(&app("Id: Integer;", "Id := Database::\"Write Row\"; NavApp.LoadPackageData(Id);", ""));
-    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+    let r = run(&app(
+        "Id: Integer;",
+        "Id := Database::\"Write Row\"; NavApp.LoadPackageData(Id);",
+        "",
+    ));
+    assert_eq!(
+        flagged(&r),
+        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
+        "{:?} {:?}",
+        r.o,
+        r.h
+    );
 }
 
 // A codeunit run by a constant id is not among the calls the analysis follows (`Lowered::calls_into`), so what its OnRun
@@ -98,14 +114,30 @@ fn load_package_data_names_its_table_only_when_the_id_is_constant() {
 fn a_codeunit_run_by_a_constant_id_flags_every_table() {
     let helper = "codeunit 60986 Helper { trigger OnRun() var W: Record \"Write Row\"; begin W.Code := 'A'; if W.Insert() then; end; }";
     let r = run(&app("", "Codeunit.Run(Codeunit::Helper);", helper));
-    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+    assert_eq!(
+        flagged(&r),
+        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
+        "{:?} {:?}",
+        r.o,
+        r.h
+    );
 }
 
 // A codeunit run by an id known only at run time is a call the analysis cannot resolve: every table is flagged.
 #[test]
 fn a_codeunit_run_by_a_run_time_id_flags_every_table() {
-    let r = run(&app("Id: Integer;", "Id := Codeunit::Helper; Codeunit.Run(Id);", HELPER_NOTHING));
-    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+    let r = run(&app(
+        "Id: Integer;",
+        "Id := Codeunit::Helper; Codeunit.Run(Id);",
+        HELPER_NOTHING,
+    ));
+    assert_eq!(
+        flagged(&r),
+        ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"],
+        "{:?} {:?}",
+        r.o,
+        r.h
+    );
 }
 
 const HELPER_NOTHING: &str = "codeunit 60986 Helper { trigger OnRun() begin end; }";
@@ -124,14 +156,22 @@ fn raised(subscriber_body: &str) -> String {
 // The routine raises an event whose subscriber writes a table: that table is flagged.
 #[test]
 fn a_write_in_a_subscriber_of_an_event_the_routine_raises_flags_its_readers() {
-    let r = run(&app("P: Codeunit Publisher;", "P.Raise();", &raised("W.Code := 'A'; if W.Insert() then;")));
+    let r = run(&app(
+        "P: Codeunit Publisher;",
+        "P.Raise();",
+        &raised("W.Code := 'A'; if W.Insert() then;"),
+    ));
     assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
 }
 
 // A subscriber that only reads writes nothing: its tables stay clean.
 #[test]
 fn a_subscriber_that_only_reads_leaves_its_readers_clean() {
-    let r = run(&app("P: Codeunit Publisher;", "P.Raise();", &raised("if R.Get('A') then;")));
+    let r = run(&app(
+        "P: Codeunit Publisher;",
+        "P.Raise();",
+        &raised("if R.Get('A') then;"),
+    ));
     assert_eq!(flagged(&r), Vec::<&str>::new(), "{:?} {:?}", r.o, r.h);
 }
 

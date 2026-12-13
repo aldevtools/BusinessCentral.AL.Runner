@@ -318,7 +318,13 @@ impl ReachIndex {
     /// names their tables, every table for a run-time id), nor is a refused statement or routine (`Step::Unnamed`: what the
     /// rest of its body names is its reach), for install code that could not run (`install::written_over`). `true` for a
     /// routine the index does not know of.
-    pub(crate) fn writes_unresolved(&self, events: &al_vm::events::Registry, lowered: &Lowered, o: usize, r: usize) -> bool {
+    pub(crate) fn writes_unresolved(
+        &self,
+        events: &al_vm::events::Registry,
+        lowered: &Lowered,
+        o: usize,
+        r: usize,
+    ) -> bool {
         self.summary(events, lowered, o, r).is_none_or(|s| {
             (s.steps.iter()).any(|step| matches!(step, Step::Write(None, _) | Step::Run(_) | Step::Unknown(_)))
         })
@@ -1800,7 +1806,9 @@ impl Rec<'_> {
             }
             // `NavApp.LoadPackageData` with a constant table id loads that table, which `baseline::tables_changed_or_loaded`
             // names (al-runner issue 7359).
-            Class::WritesAnyTable if method == "LoadPackageData" && const_arg(0).is_some() => self.step(Step::NamedWrite),
+            Class::WritesAnyTable if method == "LoadPackageData" && const_arg(0).is_some() => {
+                self.step(Step::NamedWrite)
+            }
             Class::WritesAnyTable => self.note_table_write(None),
             Class::ImportsFile => {
                 self.out.state_reads |= FILES;

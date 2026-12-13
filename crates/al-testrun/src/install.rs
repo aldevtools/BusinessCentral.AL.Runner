@@ -2353,7 +2353,13 @@ fn table_triggers(lowered: &Lowered, t: usize) -> Vec<(usize, usize)> {
     let objs = &lowered.program.objects;
     let id = objs.heads()[t].id;
     (0..objs.len())
-        .filter(|&o| o == t || (objs.heads()[o].kind == al_ir::ObjKind::TableExtension && objs.heads()[o].extends_id == id))
-        .flat_map(|o| (0..objs[o].routines.len()).filter(move |&r| objs[o].routines[r].is_trigger).map(move |r| (o, r)))
+        .filter(|&o| {
+            o == t || (objs.heads()[o].kind == al_ir::ObjKind::TableExtension && objs.heads()[o].extends_id == id)
+        })
+        .flat_map(|o| {
+            (0..objs[o].routines.len())
+                .filter(move |&r| objs[o].routines[r].is_trigger)
+                .map(move |r| (o, r))
+        })
         .collect()
 }
