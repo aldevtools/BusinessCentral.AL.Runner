@@ -5,7 +5,7 @@ use super::capture::{VALUES, run};
 use al_vm::Rendered;
 
 /// `EC Shade`: a member with a Caption and one without, a name that needs quotes, one that holds a quote, the blank name
-/// with a Caption, and the members of an extension. `EC Bare`: the blank name and the empty name without a Caption.
+/// with a Caption, and the members of an extension. `EC Bare`: the blank name, and the empty name without and with a Caption.
 const OBJECTS: &str = r#"
 enum 50100 "EC Shade"
 {
@@ -21,7 +21,7 @@ enumextension 50101 "EC Shade Ext" extends "EC Shade"
     value(50; Added) { Caption = 'From the extension'; }
     value(51; Bare) { }
 }
-enum 50102 "EC Bare" { value(0; " ") { } value(1; "") { } value(2; Full) { } }
+enum 50102 "EC Bare" { value(0; " ") { } value(1; "") { } value(2; Full) { } value(3; "") { Caption = 'Captioned'; } }
 table 50100 "EC Row"
 {
     fields
@@ -90,14 +90,20 @@ fn an_enum_field_shows_the_name_and_the_key_of_the_record_stays_the_ordinal() {
 }
 
 /// `value(1; "")` has no name to show: the number, as `Format` gives it (corpus:"LT OB Enum"/EnumBlank_MQ_Format).
+/// A Caption on such a member is not shown either, though `Format` gives it.
 #[test]
 fn the_blank_name_is_a_space_and_the_empty_name_is_the_number() {
     assert_eq!(
         seen(
             "B: Enum \"EC Bare\";",
-            "B := B::\" \"; B := Enum::\"EC Bare\".FromInteger(1); B := B::Full;",
+            "B := B::\" \"; B := Enum::\"EC Bare\".FromInteger(1); B := B::Full; B := Enum::\"EC Bare\".FromInteger(3);",
         ),
-        vec![(text(" "), None), (text("1"), None), (text("Full"), None)]
+        vec![
+            (text(" "), None),
+            (text("1"), None),
+            (text("Full"), None),
+            (text("3"), None)
+        ]
     );
 }
 
