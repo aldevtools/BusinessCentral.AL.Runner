@@ -141,6 +141,18 @@ codeunit 97538 "AN Source Neighbor Tests"
         GlobalLanguage(1033);
     end;
 
+    // Language 1036 is not measured; the Date row answer of a count (AtSignAloneTypes.al:651) is refused there, not run.
+    [Test]
+    procedure AtSignAlone_CountOverDateSource_Language1036()
+    var
+        Host: Record "AN Source Host";
+    begin
+        NewHost(Host);
+        GlobalLanguage(1036);
+        Host.CalcFields("Count Day At");
+        GlobalLanguage(1033);
+    end;
+
     // No cell measures a DateFormula source field; the lowering refuses the FlowField.
     [Test]
     procedure AtSignAlone_SumOverDateFormulaSource()
