@@ -458,7 +458,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
 - `records/` (50 files): `Record.*` on the store; `xrec_operation.rs`: xRec shapes of corpus PR 1864 and 1876. Entry: `Session::gettable_xrec_copy`. Other files: see the directory.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
-- `keyref_active.rs`: `KeyRef.Active()` of a key with `Enabled = false` (corpus PR 2220). Entry: `Session::keyref_active`.
+- `key_enabled.rs`: whether a key declared `Enabled = false` counts as disabled, for `KeyRef.Active()` (corpus PR 2220, 2224) and the unique check of a write (corpus PR 2226). Entry: `Session::key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_option_text.rs`: A member text given to FieldRef.Validate of an Option or Enum field. Entry: `fieldref_option_text`.

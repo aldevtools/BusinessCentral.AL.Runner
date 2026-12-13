@@ -68,10 +68,10 @@ codeunit 71110 "Chk KeyRef Active"
     end;
 
     [Test]
-    procedure DisabledKeyWithSumIndex_MainsAnswer()
+    procedure DisabledKeyWithSumIndex_IsNotActive()
     begin
-        if not ActiveOf(5, false) then
-            Error('disabled key with SumIndexFields not active (main)');
+        if ActiveOf(5, false) then
+            Error('disabled key with SumIndexFields active');
     end;
 
     [Test]

@@ -10,6 +10,7 @@
 
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
+use crate::key_enabled::KeyUse;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::KeyReader;
 use crate::unopened_refs::record_not_open;
@@ -1479,7 +1480,10 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
-                    if i < 1 || i > count {
+                    let disabled = i >= 1
+                        && (i as usize) <= base
+                        && !self.key_enabled(&bt, i as usize - 1, rec.borrow().temporary, &KeyUse::CurrentKeyIndex);
+                    if i < 1 || i > count || disabled {
                         return Err(Signal::Error(Box::new(AlError {
                             message: format!("The {} table does not have an active key at index {i}.", t.name),
                             code: "DB:KeyNotFound".into(),
@@ -1499,7 +1503,9 @@ impl Session {
                     return Ok(Value::Integer(i as i32));
                 }
                 let r = rec.borrow();
+                let disabled = r.key < base && !self.key_enabled(&bt, r.key, r.temporary, &KeyUse::CurrentKeyIndex);
                 Ok(Value::Integer(match &r.adhoc {
+                    _ if disabled => -1,
                     _ if r.key < base => r.key as i32 + 1,
                     Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
                     _ => -1,
@@ -1670,8 +1676,13 @@ impl Session {
         };
         let t = self.table(&rec)?;
         match method {
-            // A key with Enabled = false is not active (`keyref_active.rs`); every other key is.
-            "Active" => Ok(Value::Boolean(self.keyref_active(&t, k))),
+            // A key with Enabled = false is not active (`key_enabled.rs`); every other key is.
+            "Active" => Ok(Value::Boolean(self.key_enabled(
+                &t,
+                k,
+                rec.borrow().temporary,
+                &KeyUse::Active,
+            ))),
             "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
