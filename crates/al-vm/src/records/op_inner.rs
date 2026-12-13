@@ -37,6 +37,11 @@ impl Session {
         )
     }
 
+    /// Whether `t` is a demo table whose Count and other IsEmpty keep the store's answer ([`DEMO_KEEPS_STORE_ANSWER`]).
+    fn demo_keeps_store_answer(&self, t: &TableDef) -> bool {
+        self.table_id(t).is_some_and(|id| DEMO_KEEPS_STORE_ANSWER.contains(&id))
+    }
+
     /// The `IsEmpty` of G/L Entry the corpus pins in the corpus database's company (`demo_tables` is filled only without
     /// --test-data and --company-data): "G/L entries exist" is Yes at the start of a test, before any test code ran
     /// (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart expected, BC 27.5, 28.5, 29.0),
@@ -192,9 +197,7 @@ impl Session {
                     )))
                 && !self.demo_written.contains(t.object)
                 && !self.demo_pinned_is_empty(method, &t, rec)
-                && !self
-                    .table_id(&t)
-                    .is_some_and(|id| DEMO_KEEPS_STORE_ANSWER.contains(&id))
+                && !self.demo_keeps_store_answer(&t)
             {
                 return unsupported(format!(
                     "{} on {} before the test wrote to it: the corpus database holds demo rows there that the runtime does not have (ADR-047 rejected)",
