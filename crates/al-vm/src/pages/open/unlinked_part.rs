@@ -33,6 +33,11 @@
 //!   'R2|R3', 'R2..', and '' after 'R2..R3'); SetCurrentKey or Ascending(false) then Last (:2844, :2871); Next, Previous
 //!   (:2898, :2921); First, Next, Last, Previous, GoToKey, the filter and First in a row, on every host (:2944 - :3132,
 //!   :3364 - :3536). Assumption::NoRowHostUnlinkedPartCalls.
+//! - Corpus PR 2187 (green on every BC version of its CI, not merged yet), NoRowHostPartLogs.al: PR 2072's part (as 84117
+//!   with its log 84116) reads exactly as PR 2179's (as 84120 with its log 84119) on each of PR 2179's opens and hosts
+//!   (:1450 - :1795 against :1814 - :2176), so the part's code is no deciding fact (Assumption::NoRowHostUnlinkedPartAnyOpen
+//!   for both); a OneRow open logs before a later FirstRow open of the same log (:1522), so that open is refused after an
+//!   unserved one (`UNSERVED_BEFORE`).
 //! - Corpus PR 2182 (green on every BC version of its CI, not merged yet), NoRowHostClose.al, the parts 84182 (as 67229) and 84183
 //!   (as 67230) with their log 84181: after a served open and the calls of `NCL_THEN` (`NCL_STORED_THEN`), the host's Close
 //!   or OK, and the end of the test that leaves the host open, run the part's OnAfterGetRecord on the row it stands on
@@ -491,7 +496,8 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
 
 /// The refusal of a served open after an unserved open of the same log's part in the test method (`served`).
 const UNSERVED_BEFORE: &str = "an unlinked part read on a host that shows no row after an earlier open of it that was not \
-                               served is not measured (corpus PR 2187)";
+                               served is not measured: the log lacks that open's entries (corpus PR 2187, \
+                               NoRowHostPartLogs.al:1522)";
 
 const R1_R3: &[&str] = &["R1", "R2", "R3"];
 const R3_R1: &[&str] = &["R3", "R2", "R1"];
@@ -951,9 +957,10 @@ impl Session {
                 };
                 // A served open after an unserved one of the same log in the same test method would read into a log that
                 // lacks that open's entries, cleared since or not (nothing tells a Clear apart from a log that was already
-                // empty): refused until corpus PR 2187 measures the histories of the 2072 part (hard rule 4; review of
-                // al-runner PR 10669 round 5, HIGH 1). An open in an earlier test method is not counted: each test starts
-                // its log as its own (the cells and the neighbors clear it).
+                // empty): BC's log holds both opens (corpus PR 2187, NoRowHostPartLogs.al:1522: the OneRow open logs
+                // F:=>=Yes;R:R1;N:1=0;N:-1=0; before the FirstRow open's full read), so the served read is refused (hard
+                // rule 4; review of al-runner PR 10669 round 5). An open in an earlier test method is not counted: each
+                // test starts its log as its own (the cells and the neighbors clear it).
                 if landing == Landing::Open && no_row {
                     let test = self.pages.test_methods_started;
                     self.pages.unlinked_part_unserved.retain(|&(_, t)| t == test);

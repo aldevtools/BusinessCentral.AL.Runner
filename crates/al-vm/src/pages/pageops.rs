@@ -688,6 +688,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
+        Self::end_host_move_refills(st);
         Ok(r)
     }
     /// The save of `CurrPage.Update(true)`, `CurrPage.Update()` and `CurrPage.SaveRecord()` on an open page.
@@ -698,6 +699,7 @@ impl Session {
         st.borrow_mut().refresh.ask_by_update(save);
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_part_update_in_host_open_read(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
@@ -979,11 +981,7 @@ impl Session {
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
                         None => {
-                            let engine = self.engine();
-                            let object = st.borrow().object as usize;
-                            let own = !engine.program.objects[object].properties.iter().any(|(k, v)| {
-                                k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false")
-                            });
+                            let own = !self.says_editable_false(st);
                             Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
                         }
                     };
@@ -1006,8 +1004,12 @@ impl Session {
                                 }
                                 s.editable_off = true;
                             }
-                        } else if st.borrow().running_action.is_some() {
-                            st.borrow_mut().editable_set_later = Some(on);
+                        } else {
+                            let mut s = st.borrow_mut();
+                            s.editable_set_after_open = true;
+                            if s.running_action.is_some() {
+                                s.editable_set_later = Some(on);
+                            }
                         }
                         Ok(Value::Null)
                     }

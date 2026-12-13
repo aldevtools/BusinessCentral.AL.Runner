@@ -183,6 +183,11 @@ impl Lowerer<'_> {
     pub(crate) fn field_ref(&self, table: usize, id: u32) -> usize {
         self.field_refs.borrow_mut().intern(table, id)
     }
+
+    /// `slot` is a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
+    pub(crate) fn is_var_section_slot(&self, slot: usize) -> bool {
+        slot >= self.var_params.len() && Some(slot) != self.named_ret
+    }
 }
 
 impl Lowered {
