@@ -302,7 +302,9 @@ impl ReachIndex {
                 Step::Write(Some(t), _) => out.push(*t),
                 // A persistent write always comes with its `Write` step.
                 Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
-                Step::Write(None, _) | Step::Run(_) | Step::Unknown(_) | Step::Refused(_) => return None,
+                Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::NamedTriggers(_) => {
+                    return None;
+                }
             }
         }
         Some(out)
@@ -1094,7 +1096,7 @@ impl<'a> Walk<'a> {
         for step in &s.steps {
             match step {
                 Step::Push(a, b) => self.stack.extend_from_slice(&s.pushes[*a as usize..*b as usize]),
-                Step::Unknown(why) | Step::Refused(why) => {
+                Step::Unknown(why) | Step::NamedTriggers(why) => {
                     if self.out.unknown.is_none() {
                         self.out.unknown = Some(why.to_string());
                     }
@@ -1106,6 +1108,7 @@ impl<'a> Walk<'a> {
                 Step::TableOps(t, ops) => self.table_ops(*t, *ops),
                 Step::Run(x) => self.run_object(*x),
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
+                Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
             }
         }
@@ -1136,9 +1139,13 @@ enum Step {
     /// Part of the reach is not known, for this reason (cut to 160 characters). Only the routine's first is kept: once
     /// it is taken the walk's reason is set.
     Unknown(Box<str>),
-    /// A refused routine or construct (`Lowered::unsupported`, `Expr::Refused`): as [`Step::Unknown`] for a walk, but its
-    /// own writes are what the rest of its body names ([`ReachIndex::writes_unresolved`]).
-    Refused(Box<str>),
+    /// A write through a `RecordRef` or a `NavApp.LoadPackageData` with a constant table id: as [`Step::Write`] of no table
+    /// for a walk. The tables it writes are named by `baseline::tables_changed_or_loaded` (a constant id) or by every table
+    /// (a run-time id there), so [`ReachIndex::writes_unresolved`] leaves it to that.
+    NamedWrite,
+    /// The triggers a `RecordRef` write runs: as [`Step::Unknown`] for a walk. `install::written_over` runs the triggers of the
+    /// tables the write names, so [`ReachIndex::writes_unresolved`] leaves it to that.
+    NamedTriggers(Box<str>),
     /// [`Walk::events`].
     Events(usize),
     /// [`Walk::table_ops`].
@@ -1165,7 +1172,6 @@ struct Rec<'a> {
     out: ReachFacts,
     summary: Summary,
     unknown: bool,
-    refused: bool,
     /// The addresses of the member expressions [`Rec::unrun_members`] found in a body that never runs.
     unrun: HashSet<usize>,
 }
@@ -1179,7 +1185,6 @@ impl Rec<'_> {
             out: ReachFacts::default(),
             summary: Summary::default(),
             unknown: false,
-            refused: false,
             unrun: HashSet::new(),
         };
         rec.routine(o, r);
@@ -1203,7 +1208,7 @@ impl Rec<'_> {
     /// A step that depends on the walk. One the routine already took is left out: what a walk entered stays entered,
     /// so taking it again changes nothing (a routine names the tables of its object's globals once per slot).
     fn step(&mut self, step: Step) {
-        if matches!(step, Step::Push(..) | Step::Unknown(_) | Step::Refused(_)) || !self.summary.steps.contains(&step) {
+        if matches!(step, Step::Push(..) | Step::Unknown(_)) || !self.summary.steps.contains(&step) {
             self.summary.steps.push(step);
         }
     }
@@ -1228,12 +1233,12 @@ impl Rec<'_> {
         }
     }
 
-    /// A refused routine or construct: unknown to a walk, kept apart from [`Rec::unknown`] for
-    /// [`ReachIndex::writes_unresolved`].
+    // TEMPORARY (measurement of ADR-083 variant B; deleted before commit).
     fn refused(&mut self, why: impl FnOnce() -> String) {
-        if !self.refused {
-            self.refused = true;
-            self.step(Step::Refused(why().chars().take(160).collect::<String>().into()));
+        if std::env::var_os("AL_W083_REFUSED_NOT_UNKNOWN").is_some() {
+            self.step(Step::NamedTriggers(why().chars().take(160).collect::<String>().into()));
+        } else {
+            self.unknown(why);
         }
     }
 
@@ -1763,18 +1768,19 @@ impl Rec<'_> {
             Class::RecordTruncate => self.note_table_write(self.record_table(o, r, receiver).0),
             Class::RecordRefTruncate => {
                 self.out.reads_any = true;
-                self.note_table_write(None);
+                self.step(Step::NamedWrite);
             }
             Class::RecordRefOp(op) => {
                 self.out.reads_any = true;
                 if op != 0 && op != ops::VALIDATE {
-                    self.note_table_write(None);
+                    self.step(Step::NamedWrite);
                 }
                 if op & ops::KEEPS != 0 && receiver.is_some_and(|p| self.opens_rows(o, r, p)) {
                     self.note_persistent_write(None);
                 }
                 if op != 0 && ops::runs_triggers(method, args) {
-                    self.unknown(|| format!("{name} runs the triggers of a table that is not known"));
+                    let why = format!("{name} runs the triggers of a table that is not known");
+                    self.step(Step::NamedTriggers(why.chars().take(160).collect::<String>().into()));
                 }
             }
             Class::ReadsAny => self.out.reads_any = true,
@@ -1792,6 +1798,9 @@ impl Rec<'_> {
                 self.out.reads_any |= recordref;
                 self.platform_table(al_vm::RECORD_LINK);
             }
+            // `NavApp.LoadPackageData` with a constant table id loads that table, which `baseline::tables_changed_or_loaded`
+            // names (al-runner issue 7359).
+            Class::WritesAnyTable if method == "LoadPackageData" && const_arg(0).is_some() => self.step(Step::NamedWrite),
             Class::WritesAnyTable => self.note_table_write(None),
             Class::ImportsFile => {
                 self.out.state_reads |= FILES;
@@ -2259,7 +2268,6 @@ mod tests {
             out: ReachFacts::default(),
             summary: Summary::default(),
             unknown: false,
-            refused: false,
             unrun: HashSet::new(),
         };
         // The foreach is in `T`, or in `P` when the user is a parameter.

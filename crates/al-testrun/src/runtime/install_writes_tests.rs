@@ -74,6 +74,24 @@ fn a_recordref_on_a_run_time_table_id_flags_every_table() {
     assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
 }
 
+// A RecordRef opened on a constant table id names its table (main's resolution, `baseline::tables_changed_or_loaded`): only
+// that table is flagged.
+#[test]
+fn a_recordref_on_a_constant_table_id_flags_only_its_table() {
+    let body = "RR.Open(Database::\"Write Row\"); RR.Insert();";
+    let r = run(&app("RR: RecordRef;", body, ""));
+    assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
+}
+
+// `NavApp.LoadPackageData` with a constant table id loads that table; with an id known only at run time it can load any.
+#[test]
+fn load_package_data_names_its_table_only_when_the_id_is_constant() {
+    let r = run(&app("", "NavApp.LoadPackageData(Database::\"Write Row\");", ""));
+    assert_eq!(flagged(&r), ["ReadsWriteRow"], "{:?} {:?}", r.o, r.h);
+    let r = run(&app("Id: Integer;", "Id := Database::\"Write Row\"; NavApp.LoadPackageData(Id);", ""));
+    assert_eq!(flagged(&r), ["ReadsReadRow", "ReadsWriteRow", "ReadsOtherRow"], "{:?} {:?}", r.o, r.h);
+}
+
 // A codeunit run by an id known only at run time is a call the analysis cannot resolve: every table is flagged.
 #[test]
 fn a_codeunit_run_by_a_run_time_id_flags_every_table() {

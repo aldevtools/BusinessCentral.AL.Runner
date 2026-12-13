@@ -579,7 +579,7 @@ struct RecRefWrites {
     /// assignment to a RecordRef variable such as `R := RecId.GetRecord()` or `R := FieldRef.Record()`), and every write
     /// whose RecordRef is not a local variable of the reach (a parameter of the root, a global, a returned value).
     any_table: bool,
-    /// An Insert, Modify, Rename, ModifyAll, Delete or DeleteAll on a RecordRef.
+    /// An Insert, Modify, Rename, ModifyAll, Delete, DeleteAll or Truncate on a RecordRef.
     writes: bool,
 }
 
@@ -661,7 +661,7 @@ pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &
 /// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
 pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
     matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
-        || (deletes && matches!(method, "Delete" | "DeleteAll"))
+        || (deletes && matches!(method, "Delete" | "DeleteAll" | "Truncate"))
 }
 
 /// The walk of [`tables_written_in`] over one routine body.
@@ -718,7 +718,7 @@ impl WriteWalk<'_> {
                 }
             }
             "Get" | "GetTableVariant" => self.recref.any_table = true,
-            "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" => {
+            "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" | "Truncate" => {
                 self.recref.writes = true;
                 let local = match receiver {
                     Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => *i >= self.root_params,
