@@ -212,6 +212,8 @@ type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
+mod array_element_editable;
+use array_element_editable::{ArrayElementEditable, NewLineEntry};
 mod auto_format_writer_cell;
 mod background;
 mod builtin_mode_action;
@@ -363,6 +365,7 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
+mod part_field_gate;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_host_update;
