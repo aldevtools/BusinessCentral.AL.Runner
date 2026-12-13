@@ -1,1 +1,9 @@
 # key	entry
+# The two ReportPreview rows run on BC 27 and 28 only; the three CardPart rows on BC 29 only. A BC 29 CardPart cuegroup field evaluates its Visible for the row the page stands on, whatever the expression (the owner's rule of 2026-12-03: an expression kind is not a shape); the corpus measures `>` and `=`, the other kinds ride the same cause.
+BBP Tests::CardPart_CuegroupCompare_TrueRow	PINNED corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers	29
+BBP Tests::CardPart_CuegroupNegated_TrueRow	PINNED corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers a Visible of `not (...)`, same cause (per row), another expression kind	29
+BBP Tests::CardPart_CuegroupBoolean_TrueRow	PINNED corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers a Visible of a Boolean field, same cause (per row), another expression kind	29
+BBP Tests::ReportPreview_OpenEdit	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId	27
+BBP Tests::ReportPreview_OpenEdit	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId	28
+BBP Tests::ReportPreview_OpenEdit_PageWithTrigger	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId the error comes from the page kind, no trigger of the page runs first	27
+BBP Tests::ReportPreview_OpenEdit_PageWithTrigger	PINNED corpus:"LT GFI Kinds Tests"/ReportPreview_GetFieldMissingId the error comes from the page kind, no trigger of the page runs first	28

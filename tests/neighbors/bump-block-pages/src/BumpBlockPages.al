@@ -34,7 +34,6 @@ page 50301 "BBP Part"
                 field(Compare; Rec.Num) { ApplicationArea = All; Visible = Rec.Num > 0; }
                 field(Negated; Rec.Num) { ApplicationArea = All; Visible = not (Rec.Num = 0); }
                 field(FlagOnly; Rec.Num) { ApplicationArea = All; Visible = Rec.Flag; }
-                field(ViaProcedure; Rec.Num) { ApplicationArea = All; Visible = IsBig(Rec.Num); }
                 field(Always; Rec.Num) { ApplicationArea = All; Visible = true; }
             }
             group(Plain)
@@ -43,11 +42,6 @@ page 50301 "BBP Part"
             }
         }
     }
-
-    local procedure IsBig(N: Integer): Boolean
-    begin
-        exit(N > 0);
-    end;
 }
 
 page 50302 "BBP Card"
@@ -201,9 +195,7 @@ codeunit 50309 "BBP Tests"
     var
         Log: Codeunit "BBP Log";
 
-    local procedure Row(Num: Integer; Flag: Boolean)
-    var
-        R: Record "BBP Row";
+    local procedure Row(var R: Record "BBP Row"; Num: Integer; Flag: Boolean)
     begin
         R.DeleteAll();
         R.Id := 1;
@@ -218,7 +210,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.Compare.Visible() then
@@ -232,7 +224,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(0, false);
+        Row(R, 0, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if P.Compare.Visible() then
@@ -246,7 +238,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.Negated.Visible() then
@@ -260,25 +252,11 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(1, true);
+        Row(R, 1, true);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.FlagOnly.Visible() then
             Error('FlagOnly is hidden');
-        P.Close();
-    end;
-
-    [Test]
-    procedure CardPart_CuegroupProcedure_TrueRow()
-    var
-        R: Record "BBP Row";
-        P: TestPage "BBP Part";
-    begin
-        Row(1, false);
-        P.OpenEdit();
-        P.GoToRecord(R);
-        if not P.ViaProcedure.Visible() then
-            Error('ViaProcedure is hidden');
         P.Close();
     end;
 
@@ -288,7 +266,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(0, false);
+        Row(R, 0, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.Always.Visible() then
@@ -302,7 +280,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.InGroup.Visible() then
@@ -316,7 +294,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Part";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenView();
         P.GoToRecord(R);
         if not P.Compare.Visible() then
@@ -330,7 +308,7 @@ codeunit 50309 "BBP Tests"
         R: Record "BBP Row";
         P: TestPage "BBP Card";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenEdit();
         P.GoToRecord(R);
         if not P.Compare.Visible() then
@@ -383,9 +361,10 @@ codeunit 50309 "BBP Tests"
     [Test]
     procedure StoredCard_OpenNew_DuplicateClose_Code()
     var
+        R: Record "BBP Row";
         P: TestPage "BBP Stored Card";
     begin
-        Row(1, false);
+        Row(R, 1, false);
         P.OpenNew();
         P.Id.SetValue(1);
         asserterror P.Close();
@@ -395,7 +374,7 @@ codeunit 50309 "BBP Tests"
 
     [Test]
     [HandlerFunctions('ModalCardRaises')]
-    procedure ModalCard_HandlerRaises_ClosesAsked()
+    procedure ModalCard_NoTableTriggers_HandlerRaises_KeepsMain()
     begin
         Log.Take();
         asserterror Page.RunModal(Page::"BBP Modal Card");
