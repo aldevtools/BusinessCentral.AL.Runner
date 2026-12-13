@@ -1,0 +1,23 @@
+# key	entry
+NB10777 Mime::R_MediaSet_Text_ImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_MediaSet_Text_ImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_MediaSet_ValidWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_MediaSet_ValidWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_RandomBytes_ImageJpeg	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_RandomBytes_ImageJpeg	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_SvgBytes_ImageGif	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_SvgBytes_ImageGif	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_Text_ImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_Text_ImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_Text_ImageTiff	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_Text_ImageTiff	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_Text_ImageXIcon	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_Text_ImageXIcon	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_Text_UpperCaseImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_Text_UpperCaseImagePng	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_ThreeJpegBytes_ImageJpeg	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_ThreeJpegBytes_ImageJpeg	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_TruncatedWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_TruncatedWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	28
+NB10777 Mime::R_Media_ValidWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	27
+NB10777 Mime::R_Media_ValidWebp_ImageWebp	ASSUMED media-image-mime-validated (corpus PR 2216)	28
