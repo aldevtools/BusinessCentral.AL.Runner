@@ -245,7 +245,7 @@ impl Session {
 
     /// The Media values (field position, id) the rows of the view of the DeleteAll of `rec` hold, whose Tenant Media rows the
     /// bulk delete lets go of: `DeleteAll()` and `DeleteAll(true)` of rows with a Media and a MediaSet leave no Tenant Media row
-    /// of the media and one of the two items of the set (corpus:"LT RPU Tests"/DeleteAll_MediaRows_TenantMedia, corpus
+    /// of the media and one of the two items of the set (corpus:"REC RPU Probe"/DeleteAll_MediaRows_TenantMedia, corpus
     /// `tests/al-language/record/crud/RecordPathsUnpinned.al:328`: `0/1`; a Delete of each row leaves none, `0/0`). Which item
     /// stays is not measured (probe issue "which MediaSet item remains after DeleteAll"): rows holding a MediaSet refuse. A
     /// temporary record holds no Tenant Media.
