@@ -12,6 +12,8 @@ use al_data::TableDef;
 
 use crate::Session;
 
+type Rec = std::rc::Rc<std::cell::RefCell<al_builtins::value::RecordState>>;
+
 /// Who asks whether a key is enabled.
 pub(crate) enum KeyUse<'a> {
     /// `KeyRef.Active()` (`refs.rs`, `keyref_op`).
@@ -130,5 +132,11 @@ impl Session {
             });
         }
         !measured
+    }
+
+    /// Whether `RecordRef.CurrentKeyIndex` treats key `k` of the base table `bt` of `rec` as disabled: it cannot be selected and
+    /// reads -1 (`KeyUse::CurrentKeyIndex`). False for a position that is no declared key.
+    pub(crate) fn current_key_disabled(&self, bt: &TableDef, rec: &Rec, k: usize) -> bool {
+        k < bt.keys.len() && !self.key_enabled(bt, k, rec.borrow().temporary, &KeyUse::CurrentKeyIndex)
     }
 }

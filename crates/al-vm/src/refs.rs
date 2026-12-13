@@ -1480,10 +1480,7 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = key_count(&bt) as i64;
-                    let disabled = i >= 1
-                        && (i as usize) <= base
-                        && !self.key_enabled(&bt, i as usize - 1, rec.borrow().temporary, &KeyUse::CurrentKeyIndex);
-                    if i < 1 || i > count || disabled {
+                    if i < 1 || i > count || self.current_key_disabled(&bt, rec, (i - 1) as usize) {
                         return Err(Signal::Error(Box::new(AlError {
                             message: format!("The {} table does not have an active key at index {i}.", t.name),
                             code: "DB:KeyNotFound".into(),
@@ -1503,10 +1500,14 @@ impl Session {
                     return Ok(Value::Integer(i as i32));
                 }
                 let r = rec.borrow();
-                let disabled = r.key < base && !self.key_enabled(&bt, r.key, r.temporary, &KeyUse::CurrentKeyIndex);
                 Ok(Value::Integer(match &r.adhoc {
-                    _ if disabled => -1,
-                    _ if r.key < base => r.key as i32 + 1,
+                    _ if r.key < base => {
+                        if self.current_key_disabled(&bt, rec, r.key) {
+                            -1
+                        } else {
+                            r.key as i32 + 1
+                        }
+                    }
                     Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => base as i32 + 1,
                     _ => -1,
                 }))
