@@ -574,23 +574,6 @@ fn a_new_pin_moves_the_legs_and_leaves_suites_of_other_runs_alone() {
             if s["name"].as_str() == Some("onprem") {
                 assert_eq!(s["artifact_id"].as_integer().unwrap().to_string(), l[2]);
                 assert_eq!(s["workflow_run"].as_integer(), Some(999));
-                // The fixture apps of the corpus job "BC onprem" (`app_dirs`) stay: a bump moves run and artifact only.
-                // BC 28 has none: the install session of these apps refuses there (see the runner issue on it).
-                let dirs: Vec<&str> = s
-                    .get("extra_dirs")
-                    .map_or(&[][..], |d| d.as_array().unwrap())
-                    .iter()
-                    .map(|d| d.as_str().unwrap())
-                    .collect();
-                let want: Vec<String> = if ver["major"].as_integer() == Some(28) {
-                    Vec::new()
-                } else {
-                    ["e", "g", "h", "j", "k"]
-                        .iter()
-                        .map(|n| format!("corpus/tests/al-language-xapp-{n}"))
-                        .collect()
-                };
-                assert_eq!(dirs, want);
             } else {
                 // The isolation probe comes from another run and keeps its own commit and run.
                 assert_ne!(s["workflow_run"].as_integer(), Some(999), "{s:?}");

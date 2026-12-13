@@ -93,15 +93,23 @@ pub fn not_full_corpus_env(var: impl Fn(&str) -> bool) -> Option<String> {
     WORK_ENV.iter().find(|v| var(v)).map(|v| format!("{v} set"))
 }
 
-/// The name of a pass in the file: `main`, or the extra apps its environment installs, or the server settings it runs with.
-pub fn pass_name(main: bool, extra_apps: &[String], server_settings: &[String]) -> String {
+/// The name of a pass in the file: `main`, or the extra apps its environment installs, the extra corpus folders it
+/// publishes (their base names) and the server settings it runs with.
+pub fn pass_name(main: bool, extra_apps: &[String], extra_dirs: &[String], server_settings: &[String]) -> String {
     if main {
         return "main".into();
     }
-    // A pass with only extra corpus folders keeps the name it has always had (`extra apps: `).
     let mut name = format!("extra apps: {}", extra_apps.join(", "));
+    // Two passes that differ only in their folders must not share a key: the later one would overwrite the earlier.
+    if !extra_dirs.is_empty() {
+        let bases: Vec<&str> = extra_dirs
+            .iter()
+            .map(|d| d.rsplit(['/', '\\']).next().unwrap_or(d))
+            .collect();
+        name = format!("{name}; dirs: {}", bases.join(", "));
+    }
     if !server_settings.is_empty() {
-        name = if extra_apps.is_empty() {
+        name = if extra_apps.is_empty() && extra_dirs.is_empty() {
             format!("server settings: {}", server_settings.join(", "))
         } else {
             format!("{name}; server settings: {}", server_settings.join(", "))
@@ -321,14 +329,30 @@ mod tests {
     }
 
     #[test]
+    fn passes_that_differ_only_in_their_extra_folders_get_different_names() {
+        let dirs = |names: &[&str]| -> Vec<String> { names.iter().map(|n| format!("corpus/tests/{n}")).collect() };
+        let a = pass_name(false, &[], &dirs(&["al-language-login-a"]), &[]);
+        let b = pass_name(false, &[], &dirs(&["al-language-implied-a", "al-language-implied-b"]), &[]);
+        assert_ne!(a, b);
+        assert_eq!(a, "extra apps: ; dirs: al-language-login-a");
+        assert_eq!(b, "extra apps: ; dirs: al-language-implied-a, al-language-implied-b");
+        // No folders: the name it has always had.
+        assert_eq!(pass_name(false, &[], &[], &[]), "extra apps: ");
+        assert_eq!(
+            pass_name(false, &[], &dirs(&["x"]), &["S=1".into()]),
+            "extra apps: ; dirs: x; server settings: S=1"
+        );
+    }
+
+    #[test]
     fn the_file_adds_a_total_over_the_passes_and_reads_back_what_it_writes() {
         let a: Counts = [("tests_run".to_string(), 10)].into();
         let b: Counts = [("tests_run".to_string(), 4), ("compiles".to_string(), 1)].into();
         let w = WorkFile::of(
             Some("29.1.1.0".into()),
             &[
-                (pass_name(true, &[], &[]), a),
-                (pass_name(false, &["T".into(), "U".into()], &[]), b),
+                (pass_name(true, &[], &[], &[]), a),
+                (pass_name(false, &["T".into(), "U".into()], &[], &[]), b),
             ],
         );
         assert_eq!(w.passes[TOTAL]["tests_run"], 14);
