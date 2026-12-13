@@ -725,7 +725,7 @@ impl Lowerer<'_> {
     /// A literal as an expression: the Date literals of the first two days raise (see below), every other literal is a constant.
     fn literal_expr(&self, n: &SyntaxNode) -> L<ir::Expr> {
         let c = self.constant(n)?;
-        // The Date literals 00010101D and 00010102D raise when evaluated (corpus-pr2002, assumption
+        // The Date literals 00010101D and 00010102D raise when evaluated (corpus PR 2002, assumption
         // `date-literal-first-two-days`), in the positions it measures.
         if let ir::Const::Date(day) = c
             && al_builtins::datefns::literal_day_invalid(day)
