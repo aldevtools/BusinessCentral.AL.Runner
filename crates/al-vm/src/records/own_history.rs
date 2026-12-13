@@ -273,8 +273,8 @@ impl Session {
     /// What a Modify of the variable `rec` starts from, read as it begins (`OwnHistory` is ended then): the step its buffer
     /// stands for, or a Get of a row another variable inserted in the open transaction (`OwnStep::Got`), and the facts the
     /// Modify must leave as they were but the one row it writes. `None`: no step a cell measured a Modify from.
-    pub(super) fn own_modify_start(&self, rec: &Rec) -> Option<ModifyStart> {
-        if self.through_recordref {
+    pub(super) fn own_modify_start(&self, rec: &Rec, method: RecordOp) -> Option<ModifyStart> {
+        if method != RecordOp::Modify || self.through_recordref {
             return None;
         }
         let from = self
@@ -296,7 +296,8 @@ impl Session {
     /// the Modify and its write (`before_write`: the counter just before the write; an OnModify trigger that wrote through a
     /// copy sharing the temporary table moved it). (The store counters are stamps of the whole process, so they are compared for
     /// equality only, never counted.)
-    pub(super) fn note_own_history_modify(&mut self, rec: &Rec, t: &TableDef, start: ModifyStart, before_write: u64) {
+    pub(super) fn note_own_history_modify(&mut self, rec: &Rec, t: &TableDef, start: Option<(ModifyStart, u64)>) {
+        let Some((start, before_write)) = start else { return };
         let (counter, db_counter) = (self.store_changes(rec), self.db_changes(rec));
         let key = t.primary_key(&rec.borrow().fields);
         let one_row = if rec.borrow().temporary {

@@ -128,9 +128,7 @@ impl Session {
         self.refuse_moved_table(&t, method)?;
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
-        let own_modify = (method == RecordOp::Modify)
-            .then(|| self.own_modify_start(rec))
-            .flatten();
+        let own_modify = self.own_modify_start(rec, method);
         Self::end_own_history(method, rec);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
@@ -931,9 +929,7 @@ impl Session {
                         self.note_modify(rec, &t, &pk, before, (run, changed));
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
-                        if let Some((start, before_write)) = own_modify {
-                            self.note_own_history_modify(rec, &t, start, before_write);
-                        }
+                        self.note_own_history_modify(rec, &t, own_modify);
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);
                             self.set_own_modify_origin(rec, version_before);
