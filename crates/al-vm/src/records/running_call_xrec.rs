@@ -79,6 +79,24 @@ pub(super) enum ValidateState {
     /// A temporary record whose own Insert stored another row, re-filled with another key since (corpus PR 2196,
     /// `Tmp_*_SameVariableInsertedOtherRow`).
     TemporaryRefilled,
+    /// The states of corpus PR 2197 (`own_history.rs`, `OwnStep`): after the record's own Insert and a Commit.
+    OwnInsertCommitted,
+    /// The same, with another variable's Modify of the row after the Commit.
+    OwnInsertCommittedOtherModified,
+    /// After the record's own Insert and its own Modify.
+    OwnInsertModified,
+    /// After the record's own Insert, its own Modify and a Commit.
+    OwnInsertModifiedCommitted,
+    /// After the record's own Insert, a Commit and its own Modify.
+    OwnInsertCommittedModified,
+    /// After a Get of a row another variable inserted in the open transaction and the record's own Modify.
+    GetModified,
+    /// A Get after a Commit of the row the Commit made durable (inserted by the variable or by another one).
+    GetCommitted,
+    /// A temporary record after its own Insert and its own Modify.
+    TemporaryModified,
+    /// A temporary record after its own Insert and a Commit.
+    TemporaryCommitted,
 }
 
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
@@ -1206,7 +1224,7 @@ impl Session {
 
     /// The buffer `AfterGet` (corpus:"XTC XRec Through Cu Tests"/AfterGet): not temporary, a Get of the row the
     /// open transaction inserted and wrote nothing to since (`write_notes::inserted_unwritten`).
-    fn buffer_after_get(&self, r: &RecordState) -> bool {
+    pub(super) fn buffer_after_get(&self, r: &RecordState) -> bool {
         self.read_of_unwritten_insert(r, AFTER_GET)
     }
 
@@ -1284,7 +1302,10 @@ impl Session {
     /// its own Insert, on the variable's history of its writes (`own_history.rs`); `None` for any other buffer. Read by
     /// `validate_event_xrec`.
     pub(super) fn measured_validate_state(&self, rc: &Rec, xrec: &Rec) -> Option<ValidateState> {
-        use al_builtins::value::OwnStep::{Insert, Surrounded};
+        use al_builtins::value::OwnStep::{
+            Committed, CommittedModified, CommittedOtherModified, Emptied, GotModified, Insert, Modified,
+            ModifiedCommitted, Surrounded,
+        };
         use al_builtins::value::ReadBy::{AlFindFirst, NoRead};
         let r = rc.borrow();
         // A whole record written into the buffer (RecordRef.SetTable, TransferFields, Page.GetRecord) is no cell's step: its
@@ -1297,7 +1318,9 @@ impl Session {
             let inserted = Self::origin_facts(&r) == Some((true, false, false, false, false, NoRead));
             return match (inserted, own) {
                 (true, Some(Insert)) => Some(ValidateState::Temporary),
-                (true, Some(Surrounded)) => Some(ValidateState::TemporarySurrounded),
+                (true, Some(Surrounded | Emptied)) => Some(ValidateState::TemporarySurrounded),
+                (true, Some(Modified)) => Some(ValidateState::TemporaryModified),
+                (true, Some(Committed)) => Some(ValidateState::TemporaryCommitted),
                 (true, None) if self.own_insert_refilled(rc) => Some(ValidateState::TemporaryRefilled),
                 (false, _) if self.never_read_record(&r, true) && self.temp_store_unwritten(rc) => {
                     Some(ValidateState::TemporaryFresh)
@@ -1312,11 +1335,24 @@ impl Session {
             }
             match own {
                 Some(Insert) => Some(ValidateState::OwnInsert),
-                Some(Surrounded) => Some(ValidateState::OwnInsertSurrounded),
-                None => None,
+                Some(Surrounded | Emptied) => Some(ValidateState::OwnInsertSurrounded),
+                Some(Committed) => Some(ValidateState::OwnInsertCommitted),
+                Some(CommittedOtherModified) => Some(ValidateState::OwnInsertCommittedOtherModified),
+                _ => None,
+            }
+        } else if let Some(step) = own {
+            // The buffers after the variable's own Modify (`own_step` read that the buffer holds that Modify's version).
+            match step {
+                Modified => Some(ValidateState::OwnInsertModified),
+                ModifiedCommitted => Some(ValidateState::OwnInsertModifiedCommitted),
+                CommittedModified => Some(ValidateState::OwnInsertCommittedModified),
+                GotModified => Some(ValidateState::GetModified),
+                _ => None,
             }
         } else if self.buffer_after_get(&r) {
             Some(ValidateState::Get)
+        } else if self.buffer_after_get_of_committed_row(&r) {
+            Some(ValidateState::GetCommitted)
         } else if self.read_of_unwritten_insert(&r, (true, true, false, false, false, AlFindFirst)) {
             Some(ValidateState::FindFirst)
         } else if self.buffer_of_test_page(&r) {
@@ -1332,6 +1368,27 @@ impl Session {
         } else {
             None
         }
+    }
+
+    /// The buffer of a Get of a committed row (corpus PR 2197, `Db_*_InsertCommitThenGet` and `Db_*_CommittedRowThenGet`): not
+    /// temporary, read by Get after the last Commit, which was a `Commit` statement, of a row that the transaction it ended
+    /// inserted (and wrote nothing to afterwards), with nothing written since.
+    fn buffer_after_get_of_committed_row(&self, r: &RecordState) -> bool {
+        use al_builtins::value::ReadBy::Get;
+        let Some(t) = self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()) else {
+            return false;
+        };
+        let inserted_by_the_commit = self.tx.last_commit.as_ref().is_some_and(|c| {
+            c.ended == self.tx.ended
+                && c.statement
+                && super::write_notes::inserted_unwritten(&c.writes, t.object, &r.company, &t.primary_key(&r.fields))
+        });
+        !r.temporary
+            && Self::origin_facts(r) == Some((false, false, false, false, false, Get))
+            && r.row_origin.is_some_and(|o| o.commits == self.commits)
+            && inserted_by_the_commit
+            && self.tx.open.writes.is_empty()
+            && self.stale_writes_noted()
     }
 }
 

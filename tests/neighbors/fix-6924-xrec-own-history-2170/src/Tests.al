@@ -104,32 +104,8 @@ codeunit 56506 "NR6 Tests"
 
     // Neighbors no cell measures: refused as on main.
 
-    // A Commit between the Insert and the Validate (stated as not measured in the probe's header).
-    [Test]
-    procedure Refused_CommitBetweenInsertAndValidate()
-    var
-        R: Record "NR6 Row";
-    begin
-        H.Clean();
-        H.Put(R, 'A');
-        Commit();
-        Check(R);
-        H.Refused();
-    end;
-
-    // A Modify of the record itself before the Validate (the same).
-    [Test]
-    procedure Refused_ModifyOfTheRecordBeforeValidate()
-    var
-        R: Record "NR6 Row";
-    begin
-        H.Clean();
-        H.Put(R, 'A');
-        R.Plain := 'p';
-        R.Modify();
-        Check(R);
-        H.Refused();
-    end;
+    // A Commit between the Insert and the Validate, and a Modify of the record itself, are measured by corpus PR 2197
+    // (neighbor app fix-6924-xrec-own-history-commit-modify).
 
     // The cells write another table by Insert and Modify only: other kinds are no cell.
     [Test]

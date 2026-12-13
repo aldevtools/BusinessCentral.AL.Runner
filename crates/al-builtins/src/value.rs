@@ -962,16 +962,72 @@ impl Clone for OwnHistory {
     }
 }
 
-/// The sequences of own writes the cells measured. More follow as one variant each, with their cells.
+/// The sequences of own writes the cells measured (corpus PR 1870, PR 2170 and PR 2197). A step stands for the buffer of the
+/// variable after exactly those events, and the events that move a step to the next are the ones a cell measured, each from
+/// the state it was measured in ([`OwnStep::after_commit`], [`OwnStep::after_modify`]): any other event ends the history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnStep {
     /// The row's Insert into a table that held no row (a temporary table also never written to), and nothing wrote to the
     /// store since (corpus PR 1870).
     Insert,
     /// The row's Insert with the other writes of corpus PR 2170 around it (`record/validate/XRecOwnHistoryStates.al`): into a
-    /// table that held the rows of another variable, or an empty table that rows were written to and removed from, or a
-    /// write to another table since.
+    /// table that held the rows of another variable, or a write to another table since.
     Surrounded,
+    /// The row's Insert into a table that rows were written to and removed from (corpus PR 2170: the cells' `DeleteAll` of rows
+    /// before the Insert). The same cells as `Surrounded`, and the one `Surrounded` the cells of corpus PR 2197 continue from.
+    Emptied,
+    /// After `Insert` or `Emptied`, the variable's own Modify of the row (`record/validate/XRecOwnHistoryCommitModify.al`,
+    /// corpus PR 2197).
+    Modified,
+    /// After `Insert` or `Emptied`, a `Commit` statement.
+    Committed,
+    /// After `Modified`, a `Commit` statement.
+    ModifiedCommitted,
+    /// After `Committed`, the variable's own Modify of the row.
+    CommittedModified,
+    /// After `Committed`, another variable's Modify of the same row, and nothing else written (the variable is stale).
+    CommittedOtherModified,
+    /// The buffer a Get read of a row another variable inserted in the open transaction, nothing written to the row since. It is
+    /// never the history of a write: only the step a Modify of the variable starts from.
+    Got,
+    /// After `Got`, the variable's own Modify of the row.
+    GotModified,
+}
+
+impl OwnStep {
+    /// The step after a `Commit` statement ended the transaction, from the states a cell measured it in.
+    pub fn after_commit(self) -> Option<OwnStep> {
+        match self {
+            OwnStep::Insert | OwnStep::Emptied => Some(OwnStep::Committed),
+            OwnStep::Modified => Some(OwnStep::ModifiedCommitted),
+            _ => None,
+        }
+    }
+
+    /// The step after the variable's own Modify of its row, from the states a cell measured it in.
+    pub fn after_modify(self) -> Option<OwnStep> {
+        match self {
+            OwnStep::Insert | OwnStep::Emptied => Some(OwnStep::Modified),
+            OwnStep::Committed => Some(OwnStep::CommittedModified),
+            OwnStep::Got => Some(OwnStep::GotModified),
+            _ => None,
+        }
+    }
+
+    /// The write or read that gave the buffer its row version in this step: the Insert, the Modify, or the Get.
+    pub fn version_how(self) -> VersionHow {
+        match self {
+            OwnStep::Insert
+            | OwnStep::Surrounded
+            | OwnStep::Emptied
+            | OwnStep::Committed
+            | OwnStep::CommittedOtherModified => VersionHow::OwnInsert,
+            OwnStep::Modified | OwnStep::ModifiedCommitted | OwnStep::CommittedModified | OwnStep::GotModified => {
+                VersionHow::OwnModify
+            }
+            OwnStep::Got => VersionHow::Get,
+        }
+    }
 }
 
 /// See [`OwnHistory`].
