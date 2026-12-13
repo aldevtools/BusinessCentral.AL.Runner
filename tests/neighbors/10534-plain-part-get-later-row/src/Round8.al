@@ -5511,60 +5511,7 @@ codeunit 70700 "NB534E Round8 Tests"
     end;
 }
 
-// The refused test runs in a codeunit of its own: a refusal makes the tests after it of the same codeunit ran-after-refused-step.
-codeunit 70701 "NB534E Round8 Limit Tests"
-{
-    Subtype = Test;
 
-    var
-        Observer: Codeunit "NB534L Check";
-
-    // Host rows A, B and C; the parts' setup; an empty log.
-    local procedure InitA(Rows: Integer; Target: Integer; AskKind: Integer)
-    var
-        HostRow: Record "NB534A Host Row";
-        Walker: Codeunit "NB534A Walker";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.Setup(Rows, Target, AskKind);
-        Walker.Take();
-    end;
-
-    local procedure Cleanup()
-    var
-        HostRow: Record "NB534A Host Row";
-    begin
-        HostRow.DeleteAll();
-    end;
-
-    // HIGH 3: the part left on row 2 of rows 1 to 44 (22 rows unread past its window; probe PR 2186 measured up to 21): its Last, then Close.
-    [Test]
-    procedure OpenEdit_ListPart_Last_Unread22_ThenClose()
-    var
-        Walker: Codeunit "NB534A Walker";
-        Host: TestPage "NB534A List Host";
-    begin
-        Observer.Start();
-        Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('last', '(not measured)');
-        Observer.Expect('close', '(not measured)');
-        InitA(44, 2, 0);
-        Host.OpenEdit();
-        Host.Close();
-        Walker.Take();
-        Host.OpenEdit();
-        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
-        Observer.Observe('last', Format(Host.Lines.Last()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
-        Host.Close();
-        Observer.Observe('close', Walker.Take());
-        Cleanup();
-        Observer.Finish();
-    end;
-}
-
-// The refused test runs in a codeunit of its own: a refusal makes the tests after it of the same codeunit ran-after-refused-step.
 codeunit 70702 "NB534E Round8 Upd1 Tests"
 {
     Subtype = Test;
@@ -5592,7 +5539,7 @@ codeunit 70702 "NB534E Round8 Upd1 Tests"
         HostRow.DeleteAll();
     end;
 
-    // HIGH 3: the host's action UpdateTrue (the cells measured a body that logs, and one that logs and asks the part's Update(false)): main.
+    // HIGH 3: the host's action UpdateTrue, a body of the call alone (the cells of probe PR 2201 measured a body that logs and then calls it): main.
     [Test]
     procedure OpenEdit_BodyHost_UpdateTrue_ThenClose()
     var
@@ -5601,8 +5548,8 @@ codeunit 70702 "NB534E Round8 Upd1 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('action', '?');
-        Observer.Expect('close', '?');
+        Observer.Expect('action', '1|P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('close', '');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -5618,7 +5565,6 @@ codeunit 70702 "NB534E Round8 Upd1 Tests"
     end;
 }
 
-// The refused test runs in a codeunit of its own: a refusal makes the tests after it of the same codeunit ran-after-refused-step.
 codeunit 70703 "NB534E Round8 Upd2 Tests"
 {
     Subtype = Test;
@@ -5646,7 +5592,7 @@ codeunit 70703 "NB534E Round8 Upd2 Tests"
         HostRow.DeleteAll();
     end;
 
-    // HIGH 3: the host's action UpdateFalse (the cells measured a body that logs, and one that logs and asks the part's Update(false)): main.
+    // HIGH 3: the host's action UpdateFalse, a body of the call alone (the cells of probe PR 2201 measured a body that logs and then calls it): main.
     [Test]
     procedure OpenEdit_BodyHost_UpdateFalse_ThenClose()
     var
@@ -5655,8 +5601,8 @@ codeunit 70703 "NB534E Round8 Upd2 Tests"
     begin
         Observer.Start();
         Observer.Expect('open', '2|O2;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P21;P2;P1;');
-        Observer.Expect('action', '?');
-        Observer.Expect('close', '?');
+        Observer.Expect('action', '1|P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;P1;');
+        Observer.Expect('close', '');
         InitA(30, 2, 0);
         Host.OpenEdit();
         Host.Close();
@@ -5665,59 +5611,6 @@ codeunit 70703 "NB534E Round8 Upd2 Tests"
         Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.UpdateFalse.Invoke();
         Observer.Observe('action', Host.Lines."No.".Value() + '|' + Walker.Take());
-        Host.Close();
-        Observer.Observe('close', Walker.Take());
-        Cleanup();
-        Observer.Finish();
-    end;
-}
-
-// The refused test runs in a codeunit of its own: a refusal makes the tests after it of the same codeunit ran-after-refused-step.
-codeunit 70704 "NB534E Round8 Above Tests"
-{
-    Subtype = Test;
-
-    var
-        Observer: Codeunit "NB534L Check";
-
-    // Host rows A, B and C; the parts' setup; an empty log.
-    local procedure InitA(Rows: Integer; Target: Integer; AskKind: Integer)
-    var
-        HostRow: Record "NB534A Host Row";
-        Walker: Codeunit "NB534A Walker";
-    begin
-        HostRow.DeleteAll();
-        HostRow.Code := 'A';
-        HostRow.Insert();
-        Walker.Setup(Rows, Target, AskKind);
-        Walker.Take();
-    end;
-
-    local procedure Cleanup()
-    var
-        HostRow: Record "NB534A Host Row";
-    begin
-        HostRow.DeleteAll();
-    end;
-
-    // HIGH 6: the part left on row 43 of rows 1 to 48, its First (22 rows unread above its window; probe PR 2186 measured up to 21).
-    [Test]
-    procedure OpenEdit_ListPart_First_Unread22Above()
-    var
-        Walker: Codeunit "NB534A Walker";
-        Host: TestPage "NB534A List Host";
-    begin
-        Observer.Start();
-        Observer.Expect('open', '43|O43;P43;P44;P45;P46;P47;P48;P43;P42;P41;P40;P39;P38;P37;P36;P35;P34;P33;P32;P31;P30;P29;P28;P27;P26;P25;P24;P23;');
-        Observer.Expect('first', '?');
-        Observer.Expect('close', '?');
-        InitA(48, 43, 0);
-        Host.OpenEdit();
-        Host.Close();
-        Walker.Take();
-        Host.OpenEdit();
-        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
-        Observer.Observe('first', Format(Host.Lines.First()) + '|' + Host.Lines."No.".Value() + '|' + Walker.Take());
         Host.Close();
         Observer.Observe('close', Walker.Take());
         Cleanup();

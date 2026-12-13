@@ -249,7 +249,6 @@ NB534E Round8 Tests::OpenEdit_CodeCardHost_NoView_SeqDesc	ASSUMED plain-part-get
 NB534S Round7 Tests::OpenEdit_CodeViewListPart_HostSetsSecondKeyDesc_GetRow5	ASSUMED plain-part-get-later-row (probe PR 2186 OpenEdit_HostSeqDesc_PartKeepsOrder_ViewSeqDesc: the host's order is reset to the SourceTableView's before the part opens)
 NB534E Round8 Tests::OpenEdit_LinkedAskListHost_HostNextThenPrevious_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2186 OpenEdit_LinkedAsk_HostNextThenPrevious_ThenClose)
 NB534E Round8 Tests::OpenEdit_LinkedAskListHost_HostNextThenFirst_ThenClose	ASSUMED plain-part-get-later-row (probe PR 2186 OpenEdit_LinkedAsk_HostNextThenFirst_ThenClose)
-NB534E Round8 Limit Tests::OpenEdit_ListPart_Last_Unread22_ThenClose	REFUSED First or Last on a list that opened on a moved Rec, past the rows measured of a second block
 NB534E Round8 Tests::OpenEdit_LinkedListHost_NoAsk_HostNextThenPrevious_ThenClose	ASSUMED plain-part-get-later-row (the host asks nothing: the open as probe PR 2119 OpenEdit_ListPlus_LinkedStoredPartGetDay2, the moves as main)
 NB534E Round8 Tests::OpenEdit_LinkedAskDocHost_HostNextThenPrevious_ThenClose	ASSUMED plain-part-get-later-row (a Document host: the open as probe PR 2119 OpenEdit_Document_LinkedStoredPartGetDay2, the moves as main)
 NB534E Round8 Tests::OpenEdit_LinkedAskListHost_HostNextPreviousNext_ThenClose	ASSUMED plain-part-get-later-row (the Next and Previous as probe PR 2186 OpenEdit_LinkedAsk_HostNextThenPrevious_ThenClose, the third move as main)
@@ -336,6 +335,20 @@ NB534E Round8 Tests::OpenEdit_UpdateActionHost_PartActionUpdateTrue_ThenClose	AS
 NB534E Round8 Tests::OpenEdit_ValidateHost_Rows10_Row2_PartEmptyOnValidate_ThenClose	ASSUMED plain-part-get-later-row (the open as probe PR 2186 measured; the action, the Cancel or the typed value as main: the order, the position or the body is none of the cells')
 NB534E Round8 Tests::OpenEdit_ValidateHost_Rows30_Row3_PartEmptyOnValidate_ThenClose	ASSUMED plain-part-get-later-row (the open as probe PR 2186 measured; the action, the Cancel or the typed value as main: the order, the position or the body is none of the cells')
 NB534E Round8 Tests::OpenEdit_ValidateHost_Rows60_Row25_PartEmptyOnValidate_ThenClose	ASSUMED plain-part-get-later-row (the open as probe PR 2186 measured; the action, the Cancel or the typed value as main: the order, the position or the body is none of the cells')
-NB534E Round8 Above Tests::OpenEdit_ListPart_First_Unread22Above	REFUSED First or Last on a list that opened on a moved Rec, past the rows measured of a second block
-NB534E Round8 Upd1 Tests::OpenEdit_BodyHost_UpdateTrue_ThenClose	REFUSED CurrPage.Update in a host action while a part stands on a row other than its first
-NB534E Round8 Upd2 Tests::OpenEdit_BodyHost_UpdateFalse_ThenClose	REFUSED CurrPage.Update in a host action while a part stands on a row other than its first
+NB534E Round8 Upd1 Tests::OpenEdit_BodyHost_UpdateTrue_ThenClose	ASSUMED plain-part-get-later-row (the open as probe PR 2186 measured; the action, the Cancel or the typed value as main: the order, the position or the body is none of the cells')
+NB534E Round8 Upd2 Tests::OpenEdit_BodyHost_UpdateFalse_ThenClose	ASSUMED plain-part-get-later-row (the open as probe PR 2186 measured; the action, the Cancel or the typed value as main: the order, the position or the body is none of the cells')
+# The cells of probe PR 2201 (pages/parts/PartOpenMovedRecWalksUpdate.al, not yet merged or pinned), copied cell for cell: main reads the part from row 1 at the open. The two controls (G4, G5: a part that stays on row 1) pass the same on main and on the head.
+NB534F Walk Last22 Tests::OpenEdit_ListPart_Last_Unread22Below	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_Last_Unread22Below, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Last40 Tests::OpenEdit_ListPart_Last_Unread40Below	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_Last_Unread40Below, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Last100 Tests::OpenEdit_ListPart_Last_Unread100Below	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_Last_Unread100Below, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_ListPart_First_Unread22Above	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_First_Unread22Above, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_ListPart_First_Unread40Above	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_First_Unread40Above, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_ListPart_First_Unread100Above	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_ListPart_First_Unread100Above, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_G1_HostAction_UpdateFalse	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_G1_HostAction_UpdateFalse, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_G2_HostAction_UpdateTrue	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_G2_HostAction_UpdateTrue, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_G3_HostAction_UpdateNoArgument	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_G3_HostAction_UpdateNoArgument, the same on 27.5, 28.5 and 29.0)
+NB534F Walk Update Tests::OpenEdit_G6_AskingHost_UpdateFalse	ASSUMED plain-part-get-later-row (the cell of probe PR 2201 OpenEdit_G6_AskingHost_UpdateFalse, the same on 27.5, 28.5 and 29.0)
+NB534F Order Last Tests::OpenEdit_OrderPart_Last_Unread22Below	REFUSED First or Last on a list that opened on a moved Rec, past a second block of 20 rows
+NB534F Moved Part Update Tests::OpenEdit_MovedByTest_HostAction_UpdateFalse	REFUSED CurrPage.Update in a host action while a part stands on a row other than its first
+NB534F Body Update Tests::OpenEdit_BodyHost_UpdateThenLog	ASSUMED plain-part-get-later-row (the open as probe PR 2201 measured; the action's body is none of the three the cells measured, it takes main's path)
+NB534F Body Update Tests::OpenEdit_BodyHost_LogUpdateTwice	ASSUMED plain-part-get-later-row (the open as probe PR 2201 measured; the action's body is none of the three the cells measured, it takes main's path)
