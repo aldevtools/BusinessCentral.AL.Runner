@@ -1447,6 +1447,34 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
+/// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
+/// run gave each (`--awaiting-assumptions`).
+fn awaited_cases(
+    bc_version: &str,
+    cases: &[oracle::OracleCase],
+    ix: &corpus::CorpusIndex,
+    outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
+    marks: &dyn Fn(&al_testrun::CaseId) -> Vec<&'static str>,
+) -> Vec<al_test_cli::awaiting::AwaitedCase> {
+    cases
+        .iter()
+        .filter_map(|c| {
+            let cu = ix.codeunits.get(&c.id.codeunit)?;
+            Some(al_test_cli::awaiting::AwaitedCase {
+                bc_version: bc_version.to_string(),
+                codeunit: c.id.codeunit,
+                codeunit_name: cu.name.clone(),
+                name: c.id.name.clone(),
+                outcome: outcome(&c.id),
+                bc_failed: c.bc_failed,
+                bc_skipped: c.bc_skipped,
+                marks: Some(marks(&c.id)),
+                area: al_test_cli::awaiting::area_label(&cu.area),
+            })
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_version_inner(
     args: &Args,
@@ -2020,22 +2048,13 @@ fn run_version_inner(
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
         let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
-            for c in cases {
-                let Some(cu) = ix.codeunits.get(&c.id.codeunit) else {
-                    continue;
-                };
-                out.push(al_test_cli::awaiting::AwaitedCase {
-                    bc_version: version.bc_version.clone(),
-                    codeunit: c.id.codeunit,
-                    codeunit_name: cu.name.clone(),
-                    name: c.id.name.clone(),
-                    outcome: rt.outcome_in(suite, &c.id),
-                    bc_failed: c.bc_failed,
-                    bc_skipped: c.bc_skipped,
-                    marks: Some(rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect()),
-                    area: al_test_cli::awaiting::area_label(&cu.area),
-                });
-            }
+            out.extend(awaited_cases(
+                &version.bc_version,
+                cases,
+                ix,
+                &|c| rt.outcome_in(suite, c),
+                &|c| rt.assumptions_in(suite, c).iter().map(|a| a.info().id).collect(),
+            ));
         };
         take(&cases, index, "");
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
