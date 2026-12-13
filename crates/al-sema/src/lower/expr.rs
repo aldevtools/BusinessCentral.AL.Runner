@@ -878,7 +878,23 @@ impl Lowerer<'_> {
             _ => n.children().collect(),
         };
         match n.kind() {
-            Literal => Ok(ir::Expr::Const(self.constant(n)?)),
+            Literal => {
+                let c = self.constant(n)?;
+                // The Date literals 00010101D and 00010102D raise when evaluated (corpus-pr2002, assumption
+                // `date-literal-first-two-days`), in the positions it measures.
+                if let ir::Const::Date(day) = c
+                    && al_builtins::datefns::literal_day_invalid(day)
+                    && date_literal_position_measured(n)
+                {
+                    self.assume(al_builtins::assumptions::Assumption::DateLiteralFirstTwoDays);
+                    let (message, code) = al_builtins::native::DATE_INVALID;
+                    return Ok(ir::Expr::Fail {
+                        message: message.into(),
+                        code: code.into(),
+                    });
+                }
+                Ok(ir::Expr::Const(c))
+            }
             // `this` in a codeunit is the running instance (corpus:"Probe Event Order Tests":
             // `BindSubscription(this)`).
             NameRef if crate::check::is_this_keyword(n) && self.ws.objects[self.oi].kind == ObjKind::Codeunit => {
@@ -1551,6 +1567,27 @@ fn textconst_read(texts: &[(String, String)]) -> L<ir::Expr> {
             .collect(),
         ret_used: true,
     })
+}
+
+/// The positions where corpus PR 2002 measures that a Date literal of the first two days raises: the right side of `:=` and an
+/// argument of a call other than `Format`. Every other position (an operand, a comparison) keeps its pinned answer: the
+/// literal is a constant there and the operation raises (corpus:"LT DtT Arithmetic", "LT P93 Date" ...).
+fn date_literal_position_measured(literal: &SyntaxNode) -> bool {
+    let Some(parent) = literal.parent() else { return false };
+    match parent.kind() {
+        SyntaxKind::AssignStmt => {
+            sig_tokens(&parent).iter().any(|t| t.kind() == SyntaxKind::Assign)
+                && parent.children().nth(1).as_ref() == Some(literal)
+        }
+        SyntaxKind::ArgList => parent
+            .parent()
+            .filter(|call| call.kind() == SyntaxKind::CallExpr)
+            .and_then(|call| call.children().next())
+            .is_some_and(|callee| {
+                !(callee.kind() == SyntaxKind::NameRef && callee.text_string().trim().eq_ignore_ascii_case("format"))
+            }),
+        _ => false,
+    }
 }
 
 /// `Text[i]` read: a position outside a text literal raises the .NET error, where a variable reads the character 0 past its end

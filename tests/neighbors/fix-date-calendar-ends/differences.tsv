@@ -1,0 +1,11 @@
+# key	entry
+DCE Served::Literal_00010101D_Assign	ASSUMED date-literal-first-two-days (corpus PR 2002, LowerEnd_Base00010101_EachStep; issue 10798)
+DCE Served::Literal_00010102D_Assign	ASSUMED date-literal-first-two-days (corpus PR 2002, LowerEnd_Base00010102_EachStep; issue 10798)
+DCE Served::Formula_Day_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_PastLastDay; issue 8084)
+DCE Served::Formula_Week_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_PastLastDay; issue 8084)
+DCE Served::Formula_Month_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_PastLastDay; issue 8084)
+DCE Served::Formula_Quarter_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_PastLastDay; issue 8084)
+DCE Served::Formula_EndOfMonthPlusDay_PastLastDay	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_PastLastDay; issue 8084)
+DCE Served::Formula_Month_FromMidDecember_Past	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_FromMidDecember9999; issue 8084)
+DCE Served::Formula_Quarter_FromMidDecember_Past	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, DateFormula_FromMidDecember9999; issue 8084)
+DCE Served::Formula_MinusDay_From00010102	ASSUMED calcdate-formula-calendar-ends (corpus PR 2002, LowerEnd_Base00010102_EachStep; issue 8084)

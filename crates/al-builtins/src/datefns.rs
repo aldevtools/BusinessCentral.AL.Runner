@@ -19,6 +19,8 @@ mod brackets;
 mod numbers;
 mod range;
 
+pub use range::literal_day_invalid;
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.DMY2Date#1", dmy2date),
     ("System.CreateDateTime#1", create_datetime),
