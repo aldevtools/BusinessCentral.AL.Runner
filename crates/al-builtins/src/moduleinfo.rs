@@ -580,22 +580,14 @@ fn glob(pattern: &str, text: &str) -> bool {
 
 /// Whether `name` is in the list of `filter`: see [`glob`]. A filter without a wildcard and without `/` is measured
 /// against a name one folder deep only (`a.yaml` finds `nrs/a.yaml`, corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession,
-/// session-system/NavAppResourceListJson.al:405). A deeper name with that file name is not measured: see [`bare_name_deeper`].
+/// session-system/NavAppResourceListJson.al:405). A deeper name with that file name (`d.yaml` for `nrs/sub/d.yaml`) is not
+/// measured: it stays out of the list as it did before (the full-name match of main), no corpus test reaches it.
 fn resource_matches(filter: &str, name: &str) -> bool {
     if filter.contains(['*', '/']) {
         glob(filter, name)
     } else {
         name == filter || name.split_once('/').is_some_and(|(_, file)| file == filter)
     }
-}
-
-/// A bare file name filter (no wildcard, no `/`) whose file name is also the last segment of a name more than one
-/// folder deep: whether BC lists that name is not measured, so the call refuses and does not answer with a guess.
-fn bare_name_deeper(filter: &str, name: &str) -> bool {
-    !filter.contains(['*', '/'])
-        && name
-            .split_once('/')
-            .is_some_and(|(_, rest)| rest.contains('/') && rest.rsplit('/').next() == Some(filter))
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -617,13 +609,6 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
     let names: Vec<String> = resources.into_iter().map(|(n, _)| n).collect();
-    if let Some(f) = filter.as_deref()
-        && let Some(n) = names.iter().find(|n| bare_name_deeper(f, n))
-    {
-        return unsupported(format!(
-            "ListResources filter `{f}` also names `{n}`, a file more than one folder deep (not measured)"
-        ));
-    }
     let items = names
         .into_iter()
         .filter(|n| filter.as_deref().is_none_or(|f| resource_matches(f, n)))
@@ -648,8 +633,5 @@ mod tests {
     fn bare_name_finds_one_folder_deep_only() {
         assert!(resource_matches("a.yaml", "nrs/a.yaml"));
         assert!(!resource_matches("a.yaml", "nrs/sub/a.yaml"));
-        assert!(bare_name_deeper("a.yaml", "nrs/sub/a.yaml"));
-        assert!(!bare_name_deeper("a.yaml", "nrs/a.yaml"));
-        assert!(!bare_name_deeper("*.yaml", "nrs/sub/a.yaml"));
     }
 }

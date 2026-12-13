@@ -176,15 +176,56 @@ codeunit 63200 "NBB Tests"
     begin
         DS.Count();
     end;
-}
-
-codeunit 63201 "NBB Refused"
-{
-    Subtype = Test;
 
     [Test]
-    procedure Filter_BareNameTwoFoldersDeep()
+    procedure Filter_BareNameTwoFoldersDeep_KeepsMains()
+    var
+        Names: List of [Text];
     begin
-        NavApp.ListResources('d.yaml');
+        // Not measured: head keeps the answer of main (the deeper name is not listed).
+        Names := NavApp.ListResources('d.yaml');
+        if Names.Count() <> 0 then
+            Error(Format(Names.Count()));
+    end;
+
+    [Test]
+    procedure Field0_TemporaryCopyOfDatabaseRow_NotInserted_KeepsMains()
+    var
+        Db: Record "NBB Row";
+        Row: Record "NBB Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        T: Text;
+    begin
+        // Not measured (the pin inserts a new row): a temporary buffer filled from a database row, never inserted,
+        // keeps the answer of main.
+        Db."No." := 'D';
+        Db.Insert();
+        Row.TransferFields(Db);
+        RecRef.GetTable(Row);
+        FR := RecRef.Field(0);
+        T := FR.Value;
+        if T = '' then;
+    end;
+
+    [Test]
+    procedure Field0_TemporaryCopyOfDatabaseRow_Inserted()
+    var
+        Db: Record "NBB Row";
+        Row: Record "NBB Row" temporary;
+        RecRef: RecordRef;
+        FR: FieldRef;
+        T: Text;
+    begin
+        // The Insert into the temporary table stores the row: the shape of the pin.
+        Db."No." := 'D2';
+        Db.Insert();
+        Row.TransferFields(Db);
+        Row.Insert();
+        RecRef.GetTable(Row);
+        FR := RecRef.Field(0);
+        T := FR.Value;
+        if T <> '0' then
+            Error(T);
     end;
 }

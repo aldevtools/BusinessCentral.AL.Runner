@@ -1705,6 +1705,27 @@ impl Session {
         r
     }
 
+    /// Whether `rec` is a temporary record of a table without an SQLTimestamp field whose buffer holds the row version of the
+    /// row stored in the temporary table under its key: the row an Insert stored, read back or still in the buffer.
+    fn holds_inserted_temp_row_version(
+        &mut self,
+        rec: &Rec,
+        t: &al_data::TableDef,
+        pos: usize,
+    ) -> Result<bool, Signal> {
+        if !rec.borrow().temporary || !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
+            return Ok(false);
+        }
+        let cx = self.cx_for(rec, t)?;
+        let fields = rec.borrow().fields.to_vec();
+        let pk = t.primary_key(&fields);
+        let stored = self
+            .store_for(rec)?
+            .get(&cx, t, &pk)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        Ok(stored.is_some_and(|row| ops::compare(&row[pos], &fields[pos]).ok() == Some(std::cmp::Ordering::Equal)))
+    }
+
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
     fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
         let field = &t.fields[pos];
@@ -1714,13 +1735,11 @@ impl Session {
             return unsupported(why.to_string());
         }
         self.relation_field_no_fieldref_value(rec, pos)?;
-        // Field 0 of a row of a temporary RecordRef reads 0, after Insert and FindFirst too, in a Code, a Text and a BigInteger
-        // (corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:280-289).
-        // A table with an SQLTimestamp field keeps the buffer's value (`temp_never_stamps`), as before.
-        if field.id == SYSTEM_ROW_VERSION_ID
-            && rec.borrow().temporary
-            && self.engine.table_facts[t.object as usize].sql_timestamp.is_empty()
-        {
+        // Field 0 of a row inserted into a temporary RecordRef reads 0, after the Insert and a FindFirst too, in a Code, a Text and a
+        // BigInteger (corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary, recordref-fieldref/fieldref-value-convert/FvcTimestampField.al:280-289).
+        // Only a buffer that holds the stored temporary row's version is that shape; a temporary buffer copied from a database row
+        // and not inserted keeps its value, as does a table with an SQLTimestamp field (`temp_never_stamps`).
+        if field.id == SYSTEM_ROW_VERSION_ID && self.holds_inserted_temp_row_version(rec, t, pos)? {
             return Ok(Value::BigInteger(0));
         }
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).

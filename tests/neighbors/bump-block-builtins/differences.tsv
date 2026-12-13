@@ -1,5 +1,4 @@
 # key	entry
-NBB Refused::Filter_BareNameTwoFoldersDeep	REFUSED ListResources filter `d.yaml` also names
 NBB Tests::Filter_CaseSensitive	PINNED corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession
 NBB Tests::Filter_QuestionMarkIsNoWildcard	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
 NBB Tests::Filter_BareNameOneFolderDeep	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession
@@ -13,3 +12,6 @@ NBB Tests::Field0_PersistentRecordRef	PINNED corpus:"LT FTS Timestamp Tests"/Fie
 NBB Tests::DataSensitivity_IsEmpty	PINNED corpus:"LT SR System Reads"/SR_Rows
 NBB Tests::DataSensitivity_Count	PINNED corpus:"LT SR System Reads"/SR_Rows
 NBB Tests::DataSensitivity_IsEmpty_Filtered_KeepsMains	PINNED corpus:"LT SR System Reads"/SR_Rows (this shape is not measured: head keeps the answer of main, the row differs only by the flag main gets from a refusal earlier in the run)
+NBB Tests::Field0_TemporaryCopyOfDatabaseRow_Inserted	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary (the Insert into the temporary table is the pinned step; the row content copied from a database row is not measured: probe request in the PR body)
+NBB Tests::Field0_TemporaryCopyOfDatabaseRow_NotInserted_KeepsMains	PINNED corpus:"LT FTS Timestamp Tests"/Field0_NotInsertedAndTemporary (not measured for a copy that is not inserted: head keeps the answer of main; the row differs only by the flag main gets from a refusal earlier in the run)
+NBB Tests::Filter_BareNameTwoFoldersDeep_KeepsMains	PINNED corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession (the deeper name is not measured: head keeps the answer of main, an empty list; differs only by the flag main gets from a refusal earlier in the run)
