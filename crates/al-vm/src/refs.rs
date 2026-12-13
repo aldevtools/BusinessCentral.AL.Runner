@@ -1717,13 +1717,15 @@ impl Session {
             return Ok(false);
         }
         let cx = self.cx_for(rec, t)?;
-        let fields = rec.borrow().fields.to_vec();
-        let pk = t.primary_key(&fields);
+        let (pk, buffer) = {
+            let r = rec.borrow();
+            (t.primary_key(&r.fields), r.fields[pos].clone())
+        };
         let stored = self
             .store_for(rec)?
             .get(&cx, t, &pk)
             .map_err(|e| Signal::unsupported(format!("{e}")))?;
-        Ok(stored.is_some_and(|row| ops::compare(&row[pos], &fields[pos]).ok() == Some(std::cmp::Ordering::Equal)))
+        Ok(stored.is_some_and(|row| ops::compare(&row[pos], &buffer).ok() == Some(std::cmp::Ordering::Equal)))
     }
 
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).

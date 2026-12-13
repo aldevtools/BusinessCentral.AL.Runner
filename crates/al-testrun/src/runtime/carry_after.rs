@@ -195,12 +195,11 @@ fn names_test_runner(text: &str) -> bool {
     lower.match_indices("test").any(|(at, _)| {
         let mut words = lower[at..].split_whitespace();
         let tail: Vec<&str> = words.by_ref().take(4).collect();
-        let name_ends = |w: &str, ends: &str| w.starts_with(ends);
         tail.len() == 4
             && tail[0] == "test"
             && tail[1] == "runner"
             && tail[2] == "-"
-            && (name_ends(tail[3], "mgt.") || name_ends(tail[3], "isol."))
+            && (tail[3].starts_with("mgt.") || tail[3].starts_with("isol."))
     })
 }
 
