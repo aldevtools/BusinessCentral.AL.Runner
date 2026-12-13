@@ -1,1 +1,4 @@
-Chk KeyRef Active::DisabledKey_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2220)
+Chk KeyRef Active::DisabledExtensionKey_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2224)
+Chk KeyRef Active::DisabledKey_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2224)
+Chk KeyRef Active::DisabledKey_TemporaryRecordRef_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2224)
+Chk KeyRef Active::DisabledTwoFieldKey_IsNotActive	ASSUMED keyref-active-disabled-key (corpus PR 2224)

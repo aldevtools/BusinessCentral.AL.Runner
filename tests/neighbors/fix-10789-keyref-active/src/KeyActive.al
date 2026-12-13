@@ -61,10 +61,10 @@ codeunit 71110 "Chk KeyRef Active"
     end;
 
     [Test]
-    procedure DisabledTwoFieldKey_MainsAnswer()
+    procedure DisabledTwoFieldKey_IsNotActive()
     begin
-        if not ActiveOf(4, false) then
-            Error('two field disabled key not active (main)');
+        if ActiveOf(4, false) then
+            Error('two field disabled key active');
     end;
 
     [Test]
@@ -82,10 +82,10 @@ codeunit 71110 "Chk KeyRef Active"
     end;
 
     [Test]
-    procedure DisabledExtensionKey_MainsAnswer()
+    procedure DisabledExtensionKey_IsNotActive()
     begin
-        if not ActiveOf(7, false) then
-            Error('disabled extension key not active (main)');
+        if ActiveOf(7, false) then
+            Error('disabled extension key active');
     end;
 
     [Test]
@@ -103,10 +103,10 @@ codeunit 71110 "Chk KeyRef Active"
     end;
 
     [Test]
-    procedure DisabledKey_TemporaryRecordRef_MainsAnswer()
+    procedure DisabledKey_TemporaryRecordRef_IsNotActive()
     begin
-        if not ActiveOf(3, true) then
-            Error('disabled key of a temporary RecordRef not active (main)');
+        if ActiveOf(3, true) then
+            Error('disabled key of a temporary RecordRef active');
     end;
 
     [Test]
@@ -121,5 +121,42 @@ codeunit 71110 "Chk KeyRef Active"
             Error('FieldCount');
         if RR.KeyIndex(3).FieldIndex(1).Name() <> 'Off' then
             Error('FieldIndex');
+    end;
+}
+
+tableextension 71111 "Chk Dep Row Ext" extends "Chk Dep Row"
+{
+    fields
+    {
+        field(3; ExtDepOff; Integer) { }
+    }
+    keys
+    {
+        key(ExtDepOffKey; ExtDepOff) { Enabled = false; }
+    }
+}
+
+codeunit 71111 "Chk KeyRef Active Dep"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure DependencyTableDisabledKey_MainsAnswer()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk Dep Row");
+        if not RR.KeyIndex(2).Active() then
+            Error('disabled key of a dependency table not active (main)');
+    end;
+
+    [Test]
+    procedure ExtensionOfDependencyTable_MainsAnswer()
+    var
+        RR: RecordRef;
+    begin
+        RR.Open(Database::"Chk Dep Row");
+        if not RR.KeyIndex(3).Active() then
+            Error('disabled key of an extension of a dependency table not active (main)');
     end;
 }

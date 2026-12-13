@@ -1671,10 +1671,7 @@ impl Session {
         let t = self.table(&rec)?;
         match method {
             // A key with Enabled = false is not active (`keyref_active.rs`); every other key is.
-            "Active" => {
-                let temporary = rec.borrow().temporary;
-                Ok(Value::Boolean(self.keyref_active(&t, k, temporary)))
-            }
+            "Active" => Ok(Value::Boolean(self.keyref_active(&t, k))),
             "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
