@@ -14,8 +14,14 @@ table 56750 "XCM Row"
     trigger OnModify()
     var
         Side: Record "XCM Other";
+        Twin: Record "XCM Row" temporary;
         Log: Codeunit "XCM Log";
     begin
+        if Log.Mode() = 'modify-writes-twin' then begin
+            Twin.Copy(Rec, true);
+            Twin.Code := 'T9';
+            Twin.Insert();
+        end;
         if Log.Mode() = 'modify-writes-other' then begin
             Side.Code := 'O9';
             Side.Insert();

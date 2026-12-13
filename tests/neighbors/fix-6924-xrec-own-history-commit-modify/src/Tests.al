@@ -384,6 +384,20 @@ codeunit 56756 "XCM Tests"
         H.Refused();
     end;
 
+    // The OnModify trigger of the Modify(true) of a temporary record inserts a row through a copy that shares its table: a second write.
+    [Test]
+    procedure Refused_TemporaryModifyTriggerWritesThroughSharedCopy()
+    var
+        T: Record "XCM Row" temporary;
+    begin
+        H.Put(T, 'A');
+        T.Name := 'm1';
+        Log.Reset('modify-writes-twin');
+        T.Modify(true);
+        Check(T);
+        H.Refused();
+    end;
+
     // Another variable inserted a row and committed: the variable reads it with Get and modifies it (the Modify is measured after a Get of an uncommitted row only).
     [Test]
     procedure Refused_CommittedRowThenGetThenModify()

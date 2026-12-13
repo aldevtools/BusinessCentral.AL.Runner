@@ -22,3 +22,6 @@ NXR Tests::State_Plain_Temporary	ASSUMED ran-after-refused-step,xrec-validate-ev
 NXR Tests::State_ExtPlain_Temporary_AfterDeleteAllThenInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:1062, three majors agree; issue 6924)
 NXR Tests::State_ExtTrig_Temporary_AfterDeleteAllThenInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:1086, three majors agree; issue 6924)
 NXR Tests::State_Plain_Temporary_AfterDeleteAllThenInsert	ASSUMED ran-after-refused-step,xrec-own-history-states (corpus PR 2170 XRecOwnHistoryStates.al:1110, three majors agree; issue 6924)
+NXR Tests::State_ExtPlain_Temporary_AfterModify	ASSUMED ran-after-refused-step,xrec-own-history-commit-modify (corpus PR 2197 XRecOwnHistoryCommitModify.al:896, three majors agree; issue 6924)
+NXR Tests::State_ExtTrig_Temporary_AfterModify	ASSUMED ran-after-refused-step,xrec-own-history-commit-modify (corpus PR 2197 XRecOwnHistoryCommitModify.al:917, three majors agree; issue 6924)
+NXR Tests::State_Plain_Temporary_AfterModify	ASSUMED ran-after-refused-step,xrec-own-history-commit-modify (corpus PR 2197 XRecOwnHistoryCommitModify.al:938, three majors agree; issue 6924)

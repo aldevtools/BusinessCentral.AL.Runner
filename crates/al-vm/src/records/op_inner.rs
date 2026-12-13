@@ -920,6 +920,7 @@ impl Session {
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();
+                let own_before_write = self.store_changes(rec);
                 let store = self.store_for(rec)?;
                 store.mark_next_write(mark);
                 match store
@@ -931,7 +932,7 @@ impl Session {
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if let Some(start) = own_modify {
-                            self.note_own_history_modify(rec, &t, start);
+                            self.note_own_history_modify(rec, &t, start, own_before_write);
                         }
                         if !rec.borrow().temporary {
                             self.note_own_modify(&t, rec);

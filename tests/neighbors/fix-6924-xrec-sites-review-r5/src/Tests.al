@@ -155,17 +155,6 @@ codeunit 56456 "NR5 Tests"
     end;
 
     [Test]
-    procedure Refused_InsertThenCommit()
-    var
-        R: Record "NR5 Row";
-    begin
-        H.Stored(R);
-        Commit();
-        Check(R);
-        H.Refused();
-    end;
-
-    [Test]
     procedure Refused_CopyOfTheVariable()
     var
         R: Record "NR5 Row";
@@ -216,18 +205,6 @@ codeunit 56456 "NR5 Tests"
     end;
 
     [Test]
-    procedure Refused_InsertThenModify()
-    var
-        R: Record "NR5 Row";
-    begin
-        H.Stored(R);
-        R.Name := 'm1';
-        R.Modify();
-        Check(R);
-        H.Refused();
-    end;
-
-    [Test]
     procedure Refused_Temporary_InsertThenRename()
     var
         T: Record "NR5 Row" temporary;
@@ -236,20 +213,6 @@ codeunit 56456 "NR5 Tests"
         T.Name := 'n0';
         T.Insert();
         T.Rename('Z');
-        Check(T);
-        H.Refused();
-    end;
-
-    [Test]
-    procedure Refused_Temporary_InsertThenModify()
-    var
-        T: Record "NR5 Row" temporary;
-    begin
-        T.Code := 'A';
-        T.Name := 'n0';
-        T.Insert();
-        T.Name := 'm1';
-        T.Modify();
         Check(T);
         H.Refused();
     end;

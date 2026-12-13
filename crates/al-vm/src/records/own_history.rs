@@ -292,13 +292,15 @@ impl Session {
     /// The Modify of `rec` that began at `start` wrote its row: the variable's history of it goes on with the next step, when the
     /// Modify wrote that one row and nothing else, in the same transaction. A database Modify is the one new note of the open
     /// transaction's writes (a Record write of that key, with no write after it: no trigger or subscriber wrote); a temporary
-    /// one moved the counter of its own store and none of the database's. (The store counters are stamps of the whole process,
-    /// so they are compared for equality only, never counted.)
-    pub(super) fn note_own_history_modify(&mut self, rec: &Rec, t: &TableDef, start: ModifyStart) {
+    /// one moved the counter of its own store and none of the database's, and nothing wrote to that store between the start of
+    /// the Modify and its write (`before_write`: the counter just before the write; an OnModify trigger that wrote through a
+    /// copy sharing the temporary table moved it). (The store counters are stamps of the whole process, so they are compared for
+    /// equality only, never counted.)
+    pub(super) fn note_own_history_modify(&mut self, rec: &Rec, t: &TableDef, start: ModifyStart, before_write: u64) {
         let (counter, db_counter) = (self.store_changes(rec), self.db_changes(rec));
         let key = t.primary_key(&rec.borrow().fields);
         let one_row = if rec.borrow().temporary {
-            db_counter == start.db_counter && counter != start.counter
+            db_counter == start.db_counter && before_write == start.counter && counter != before_write
         } else {
             self.stale_writes_noted()
                 && matches!(
