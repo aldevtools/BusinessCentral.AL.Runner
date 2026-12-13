@@ -123,6 +123,22 @@ How it is built, by the same pattern as the serving-pending list:
   hand bump, a "Left for a person" item of the bot). A bump that leaves the list alone is invisible in the history, so
   it does not break a run of growth.
 
+### Amendment 1, point 2 (owner, 2026-12-13): which failures block
+
+Decision 1 blocks on an awaited test that ends otherwise than on real BC. Two cases showed that a test can fail or pass
+there without contradicting the assumption. The check now reads them so:
+
+- **BLOCK only when the failing test ran through the assumption.** `AwaitedCase.marks` holds the ids the run recorded
+  for the test. A failing test blocks when its marks contain the id of the entry. A failing test whose marks lack the id
+  failed for another reason (for example no Cronus rows in the corpus run, ADR-047): the verdict is PENDING-SERVE
+  ("fails without running through the assumption"), listed per area like a test not run. A test whose marks were not
+  recorded (refused before marks were recorded, an older report format) counts as run through and blocks.
+- **A reclassified test must not be a pass on main.** A test that moves from BLOCK to PENDING-SERVE fails or is not run
+  at the new pin. When it passed on main it is a lost pass, and the lost-pass gate (decision 4) handles it as before.
+- **A case real BC skipped on a version is not measured there.** The oracle `<skipped/>` (for example codeunit 97185 on
+  BC 27.5, `oracle/27/junit.xml:18671`, corpus issue aldevtools/BusinessCentral.AL.Language.Tests#2221) is no oracle case
+  on that version: it neither blocks nor counts there. On the versions where real BC ran the test it counts as before.
+
 ## What it replaces in CLAUDE.md
 
 Hard rule 3, bullet "When a corpus bump pins the probe, delete the assumption and cite the pin. If the probe
@@ -156,6 +172,9 @@ The owner changes `CLAUDE.md` himself; the pull request that implements this ADR
   `a_lost_pass_line_in_a_pin_moving_pull_request_fails`: PR CI fails on exit 6.
 - `crates/al-test-cli/tests/suite/awaiting_assumptions.rs`: the check over the real registry and injected entries;
   amendment 1: `a_removal_the_tool_cannot_do_alone_is_listed_and_does_not_fail`,
-  `an_automatic_removal_is_applied_and_not_listed`.
+  `an_automatic_removal_is_applied_and_not_listed`; amendment 1, point 2:
+  `a_test_real_bc_skipped_is_not_measured_on_that_version`; `awaiting.rs` unit tests
+  `a_failure_that_never_ran_through_the_assumption_is_not_a_block` and
+  `a_case_real_bc_skipped_is_not_measured_on_that_version`.
 - `crates/al-test-cli/src/awaiting_pending_removal.rs` unit tests: the list; `tools/tests/test_pending_removal.py`: the
   count and the two-bumps rule; `tests/suite/corpus_bump_area_issues.rs`: the removal issues, the links, the close.

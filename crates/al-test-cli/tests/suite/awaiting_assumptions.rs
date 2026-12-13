@@ -196,7 +196,7 @@ fn a_test_real_bc_skipped_is_not_measured_on_that_version() {
     let fx = Fixture::new();
     mark_oracle_case(&fx, 27, "skipped");
     let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 0, "{out}{err}");
     assert!(!out.contains("contradicts"), "{out}{err}");
     assert!(out.contains("the pin landed: remove the assumption"), "{out}{err}");
     // Neighbor: an oracle failure on BC 27.5 (not a skip) is a result, and the runtime passing the test contradicts it.

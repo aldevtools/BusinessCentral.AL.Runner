@@ -320,8 +320,8 @@ pub struct AwaitedCase {
     pub bc_failed: bool,
     /// Real BC skipped the case on this version (the CI run never ran it): the oracle measured nothing there.
     pub bc_skipped: bool,
-    /// The assumption ids the case ran through.
-    pub marks: Vec<&'static str>,
+    /// The assumption ids the case ran through; `None` when the run recorded no marks for it.
+    pub marks: Option<Vec<&'static str>>,
     /// The corpus area folder of its codeunit (`CorpusIndex::area_of`): the area issue of a pending case (ADR-081).
     pub area: String,
 }
@@ -355,6 +355,14 @@ pub fn compiled(
             })
         })
         .collect()
+}
+
+/// Whether the case ran through assumption `id`: only then can its failure show the assumption wrong. A case that
+/// fails without touching it (setup data the corpus run lacks, such as the Cronus rows of XRecSitesAssignTests.al,
+/// ADR-047) is a plain failing new case. A case whose marks were not recorded counts as run through (ADR-081
+/// amendment 1, point 2).
+fn ran_through(c: &AwaitedCase, id: &str) -> bool {
+    c.marks.as_ref().is_none_or(|m| m.contains(&id))
 }
 
 /// What the pinned corpus says about a landed entry.
@@ -474,7 +482,7 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
         .iter()
         .filter(|c| match c.outcome {
             Outcome::Pass => c.bc_failed,
-            Outcome::Fail(_) => !c.bc_failed,
+            Outcome::Fail(_) => !c.bc_failed && ran_through(c, id),
             Outcome::NotRun(_) | Outcome::Skipped(_) => false,
         })
         .map(|c| label(c))
@@ -489,6 +497,16 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     let mut by_area: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for c in mine.iter().filter(|c| matches!(c.outcome, Outcome::NotRun(_))) {
         by_area.entry(c.area.clone()).or_default().push(label(c));
+    }
+    // A failure that never ran through the assumption is listed like a test not run.
+    for c in mine
+        .iter()
+        .filter(|c| matches!(c.outcome, Outcome::Fail(_)) && !c.bc_failed && !ran_through(c, id))
+    {
+        by_area
+            .entry(c.area.clone())
+            .or_default()
+            .push(format!("{} (fails without running through the assumption)", label(c)));
     }
     for c in &compiled {
         if let mnc::Verdict::NotChecked(why) = &c.verdict {
@@ -512,7 +530,11 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     // A case is counted once, whatever number of versions and suites ran it.
     let key = |c: &&AwaitedCase| (c.codeunit, c.name.to_lowercase());
     let total: BTreeSet<_> = mine.iter().map(key).collect();
-    let through: BTreeSet<_> = mine.iter().filter(|c| c.marks.contains(&id)).map(key).collect();
+    let through: BTreeSet<_> = mine
+        .iter()
+        .filter(|c| c.marks.as_ref().is_some_and(|m| m.contains(&id)))
+        .map(key)
+        .collect();
     let stems: BTreeSet<&str> = compiled.iter().map(|c| c.stem.as_str()).collect();
     let mut areas: BTreeSet<String> = mine.iter().map(|c| c.area.clone()).collect();
     if !stems.is_empty() {
@@ -720,7 +742,7 @@ mod tests {
             outcome,
             bc_failed,
             bc_skipped: false,
-            marks: marks.to_vec(),
+            marks: Some(marks.to_vec()),
             area: format!("area{codeunit}"),
         }
     }
@@ -938,6 +960,27 @@ mod tests {
         assert_eq!(contradicted(&out), BTreeSet::from(["a".to_string()]));
     }
 
+    /// A failing awaited test whose marks lack the assumption failed for another reason (no Cronus rows in the corpus
+    /// run): it is a failing new case, listed per area, not a contradiction.
+    #[test]
+    fn a_failure_that_never_ran_through_the_assumption_is_not_a_block() {
+        let keys = [Landed::Codeunit(1)];
+        let plain = case(
+            1,
+            Outcome::Fail("There is no Vendor within the filter".into()),
+            false,
+            &[],
+        );
+        let v = verdict("a", &keys, std::slice::from_ref(&plain), &[]);
+        assert!(!v.blocks(), "{v:?}");
+        assert!(matches!(v, Verdict::PendingServe { .. }));
+        let through = case(1, Outcome::Fail("e".into()), false, &["a"]);
+        assert!(verdict("a", &keys, &[through], &[]).blocks());
+        // Marks the run did not record: the case counts as run through, so it blocks.
+        let unrecorded = AwaitedCase { marks: None, ..plain };
+        assert!(verdict("a", &keys, &[unrecorded], &[]).blocks());
+    }
+
     /// A case real BC skipped on a version (oracle/27/junit.xml:18671, codeunit 97185 on BC 27.5) is no oracle case
     /// there: it neither blocks nor counts. The versions whose oracle has a result decide; a case skipped everywhere
     /// is a case without an oracle.
@@ -955,9 +998,19 @@ mod tests {
         };
         let pass29 = on("29.1", case(1, Outcome::Pass, false, &[]));
         let v = verdict("a", &keys, &[skipped("27.5"), pass29.clone()], &[]);
-        assert_eq!(v, Verdict::Remove { total: 1, through: 0 });
+        assert!(
+            matches!(
+                v,
+                Verdict::Remove {
+                    total: 1,
+                    through: 0,
+                    ..
+                }
+            ),
+            "{v:?}"
+        );
         // Where the oracle has a result, a wrong value still blocks.
-        let fail28 = on("28.5", case(1, Outcome::Fail("e".into()), false, &[]));
+        let fail28 = on("28.5", case(1, Outcome::Fail("e".into()), false, &["a"]));
         assert!(matches!(
             verdict("a", &keys, &[skipped("27.5"), fail28], &[]),
             Verdict::Block { .. }
@@ -1019,7 +1072,7 @@ mod tests {
         let keys = [Landed::Codeunit(1), Landed::Codeunit(2)];
         let cases = [
             case(1, Outcome::NotRun("r".into()), false, &[]),
-            case(2, Outcome::Fail("e".into()), false, &[]),
+            case(2, Outcome::Fail("e".into()), false, &["a"]),
         ];
         assert!(matches!(verdict("a", &keys, &cases, &[]), Verdict::Block { .. }));
     }
@@ -1115,7 +1168,7 @@ mod tests {
     #[test]
     fn a_case_of_another_versions_oracle_decides() {
         let keys = [Landed::Codeunit(1)];
-        let mut c = case(1, Outcome::Fail("e".into()), false, &[]);
+        let mut c = case(1, Outcome::Fail("e".into()), false, &["a"]);
         c.bc_version = "28.5".into();
         assert_eq!(
             verdict("a", &keys, &[c], &[]),

@@ -2032,7 +2032,7 @@ fn run_version_inner(
                     outcome: rt.outcome_in(suite, &c.id),
                     bc_failed: c.bc_failed,
                     bc_skipped: c.bc_skipped,
-                    marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
+                    marks: Some(rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect()),
                     area: al_test_cli::awaiting::area_label(&cu.area),
                 });
             }
