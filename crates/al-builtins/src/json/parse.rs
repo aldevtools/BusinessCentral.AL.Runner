@@ -53,6 +53,8 @@ pub(super) enum Reader {
     ReadFromText,
     /// `ReadFrom` with an InStream argument.
     ReadFromStream,
+    /// The text of a package resource read by `NavApp.GetResourceAsJson` ([`read_resource_object`]).
+    Resource,
     /// `Evaluate`, the runtime's own reads.
     Other,
 }
@@ -439,7 +441,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
 pub fn object_from_text(text: &str) -> Result<Option<Value>, Signal> {
     match read_object(text)? {
         ObjectRead::Object(v) => Ok(Some(v)),
-        ObjectRead::OtherKind | ObjectRead::NotJson => Ok(None),
+        ObjectRead::Array | ObjectRead::Number | ObjectRead::OtherKind | ObjectRead::NotJson => Ok(None),
     }
 }
 
@@ -447,21 +449,40 @@ pub fn object_from_text(text: &str) -> Result<Option<Value>, Signal> {
 pub(crate) enum ObjectRead {
     /// A JSON object, as a `JsonObject` value.
     Object(Value),
-    /// Valid JSON of another kind (an array or a value).
+    /// Valid JSON of the kind of an array.
+    Array,
+    /// Valid JSON of the kind of a number.
+    Number,
+    /// Valid JSON of another kind (a string, a boolean, `null`).
     OtherKind,
     /// No JSON at all.
     NotJson,
 }
 
-pub(crate) fn read_object(text: &str) -> Result<ObjectRead, Signal> {
-    let Some(h) = parse(text)? else {
-        return Ok(ObjectRead::NotJson);
+fn read_object(text: &str) -> Result<ObjectRead, Signal> {
+    Ok(object_read(parse(text)?))
+}
+
+/// The text of a package resource as `NavApp.GetResourceAsJson` reads it: a key repeated right after itself keeps the
+/// later value at its first position (corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession `json(nrs/dup.json)`);
+/// no other shape outside strict JSON is tolerated.
+pub(crate) fn read_resource_object(text: &str) -> Result<ObjectRead, Signal> {
+    Ok(object_read(parse_by(text, Reader::Resource, Some(ReadInto::Object))?))
+}
+
+fn object_read(parsed: Option<Handle>) -> ObjectRead {
+    let Some(h) = parsed else {
+        return ObjectRead::NotJson;
     };
-    if with_node(&h, |n| matches!(n, JsonNode::Object(_))) {
-        Ok(ObjectRead::Object(Value::Library("JsonObject".into(), h)))
-    } else {
-        Ok(ObjectRead::OtherKind)
-    }
+    with_node(&h, |n| match n {
+        JsonNode::Object(_) => None,
+        JsonNode::Array(_) => Some(ObjectRead::Array),
+        JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Raw(_)) => {
+            Some(ObjectRead::Number)
+        }
+        JsonNode::Scalar(_) => Some(ObjectRead::OtherKind),
+    })
+    .unwrap_or_else(|| ObjectRead::Object(Value::Library("JsonObject".into(), h)))
 }
 
 /// The error the statement form of `ReadFrom` raises for a text that is no JSON at all

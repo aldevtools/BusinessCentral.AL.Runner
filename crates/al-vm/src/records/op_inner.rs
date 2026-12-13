@@ -7,6 +7,10 @@ use super::*;
 use crate::decimal_column::Write as ColWrite;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
+/// The demo tables whose `IsEmpty` is pinned as not empty, in the shape of [`Session::demo_pinned_is_empty`]: G/L Entry
+/// and Data Sensitivity (2000000159).
+const PINNED_DEMO_IS_EMPTY: [u32; 2] = [17, 2_000_000_159];
+
 impl Session {
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
@@ -29,7 +33,10 @@ impl Session {
 
     /// The `IsEmpty` of G/L Entry the corpus pins in the corpus database's company (`demo_tables` is filled only without
     /// --test-data and --company-data): "G/L entries exist" is Yes at the start of a test, before any test code ran
-    /// (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart expected, BC 27.5, 28.5, 29.0). `IsEmpty` depends only on the
+    /// (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart expected, BC 27.5, 28.5, 29.0),
+    /// and of the platform table Data Sensitivity, which a fresh tenant fills: `not IsEmpty()` is Yes at the start of a test
+    /// under the test's own `tabledata "Data Sensitivity" = R` (onprem permissions/SystemTableReadsNarrowSetOnPrem.al:105
+    /// corpus:"LT SR System Reads OnPrem"/SR_Rows, `t159_data_sensitivity_rows`, BC 27.5, 28.5, 29.0). `IsEmpty` depends only on the
     /// stored rows. It answers only while no code wrote G/L Entry into the store's data since the corpus database
     /// (`MemStore::was_written`, marked below and carried with the rows by every copy of the store: a baseline, its bytes,
     /// a snapshot, and undone with them by a rollback; so install code of the shared install step, an earlier codeunit or
@@ -40,12 +47,12 @@ impl Session {
     /// ChangeCompany), no filter in any filter group, not MarkedOnly, outside install code. Count, Find and every other
     /// shape keep the demo-row refusal. The demo-row check skips its refusal for it, and the `IsEmpty` arm answers it after
     /// every step a database read takes (transaction start, deferred inserts, row versions).
-    fn demo_gl_entry_is_empty(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> bool {
+    fn demo_pinned_is_empty(&self, method: RecordOp, t: &TableDef, rec: &Rec) -> bool {
         if !(method == RecordOp::IsEmpty
             && self.engine.demo_tables.contains(&(t.object as usize))
             && !self.demo_written.contains(t.object)
             && !self.store.was_written(t.object)
-            && self.table_id(t) == Some(17))
+            && self.table_id(t).is_some_and(|id| PINNED_DEMO_IS_EMPTY.contains(&id)))
         {
             return false;
         }
@@ -152,12 +159,12 @@ impl Session {
         // corpus:"LT Company Information Values"/QG_CompanyInformation_CorpusRow, corpus:"LT Company Information Values"/QG_AccountingPeriod_CorpusRows) and holds G/L entries
         // (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' read, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart#'G/L entries exist' `G/L entries exist` Yes); the runtime has
         // only what install code wrote (ADR-047 rejected). A test that writes its own rows is answered, and so is the
-        // pinned `IsEmpty` of G/L Entry (`demo_gl_entry_is_empty`). Media Resources holds
+        // pinned `IsEmpty` of G/L Entry (`demo_pinned_is_empty`). Media Resources holds
         // 46 rows there (metadata/platform-tables/PtCloudTables.al:269 QX_MediaResources_FreshTenantCodes, read with FindSet),
         // so every read of it is refused before the session wrote to it.
         if !rec.borrow().temporary && self.engine.demo_tables.contains(&(t.object as usize)) {
             if method.writes() {
-                if self.table_id(&t) == Some(17) {
+                if self.table_id(&t).is_some_and(|id| PINNED_DEMO_IS_EMPTY.contains(&id)) {
                     self.store.note_written(t.object);
                 }
                 if !self.install_scope {
@@ -178,7 +185,7 @@ impl Session {
                             | RecordOp::CalcSums
                     )))
                 && !self.demo_written.contains(t.object)
-                && !self.demo_gl_entry_is_empty(method, &t, rec)
+                && !self.demo_pinned_is_empty(method, &t, rec)
             {
                 return unsupported(format!(
                     "{} on {} before the test wrote to it: the corpus database holds demo rows there that the runtime does not have (ADR-047 rejected)",
@@ -1355,7 +1362,7 @@ impl Session {
                 }
                 Ok(Value::Integer(if steps < 0 { -moved } else { moved }))
             }
-            RecordOp::IsEmpty if self.demo_gl_entry_is_empty(method, &t, rec) => Ok(Value::Boolean(false)),
+            RecordOp::IsEmpty if self.demo_pinned_is_empty(method, &t, rec) => Ok(Value::Boolean(false)),
             RecordOp::Count | RecordOp::IsEmpty => {
                 let (filters, flow_field_filters) = self.split_filters_read(rec, self.measured_decimal_read(rec))?;
                 let n = if flow_field_filters.is_empty() && !rec.borrow().marked_only {

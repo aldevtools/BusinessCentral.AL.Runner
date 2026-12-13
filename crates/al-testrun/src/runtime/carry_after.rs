@@ -13,7 +13,7 @@
 //! A codeunit that comes after a carry-chain member, one rule for the walk (`chain_walk.rs`) and the re-run after the
 //! parallel part (`corpus.rs`): `After` (whether a run read what the carry left, `read`; the refusal when that is not
 //! known or not followed, `refusal`, and for a codeunit outside the chain `outside_refusal`, with handlers after a hub
-//! member, `handlers_unpinned`), `leak` (the tables to watch, `Unit::leak`), `has_handlers`, and `place_unpinned`: the
+//! member, `handlers_unpinned`), `leak` (the tables to watch, `Unit::leak`), `runs_classic` (`classic_why`), and `place_unpinned`: the
 //! refusal text of a runner 130450 codeunit of the `--strict-order` walk that read what a hub-leg writer of unknown
 //! place left, naming that writer (`strict_walk.rs` `Unpinned`, `HubLeft`). Entry points: `After::new`,
 //! `place_unpinned`.
@@ -151,24 +151,62 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
     carry.map(|c| Arc::new(c.tables.clone()))
 }
 
-/// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub (`leg` 0): BC's CI
-/// runs a codeunit with handlers through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so whether
-/// it runs before or after the member is not pinned.
+/// Why a codeunit outside the chain that BC's CI runs under runner 130450 is refused after a member on the TestRunnerHub
+/// (`leg` 0): the CI runs it through another runner than the TestRunnerHub (the file header of corpus:"LT QU Codeunit A"), so
+/// whether it runs before or after the member is not pinned.
 fn handlers_unpinned(lowered: &Lowered, oi: usize, leg: u8) -> Option<String> {
-    (leg == 0 && has_handlers(lowered, oi)).then(|| HANDLERS_UNPINNED.to_string())
+    let why = classic_why(lowered, oi).filter(|_| leg == 0)?;
+    Some(format!(
+        "an earlier codeunit with RequiredTestIsolation = Disabled wrote a table this test reads, \
+         and whether BC runs this codeunit, which {why}, before or after it is not pinned"
+    ))
 }
 
-const HANDLERS_UNPINNED: &str = "an earlier codeunit with RequiredTestIsolation = Disabled wrote a table this test reads, \
-     and whether BC runs this codeunit, which has handlers, before or after it is not pinned";
+/// Why BC's CI runs codeunit `oi` under runner 130450 and not on the TestRunnerHub, in the words of the refusal texts:
+/// a method with handler functions (the file header of corpus:"LT QU Codeunit A"), or a test method that names one of
+/// Microsoft's test runner codeunits, as the expected text of an error that only a run under it produces (rule (f) of
+/// bc-linux `scripts/classify-handler-codeunits.py`; corpus:"RecRef Get Caller Classic", whose header tells it,
+/// RecordRefGetCallerName.al:22, and corpus:"MOC Missing Caller Tests", MissingObjectCaller.al:14). `None`: the hub runs it.
+pub(super) fn classic_why(lowered: &Lowered, oi: usize) -> Option<&'static str> {
+    let routines = &lowered.program.objects[oi].routines;
+    let has_attr = |r: &al_ir::Routine, name: &str| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name));
+    if routines.iter().any(|r| has_attr(r, "HandlerFunctions")) {
+        return Some("has handlers");
+    }
+    routines
+        .iter()
+        .filter(|r| has_attr(r, "Test"))
+        .any(|r| {
+            let mut named = false;
+            al_ir::types::for_each_expr_post(&r.body, &mut |e| {
+                if let al_ir::Expr::Const(al_ir::Const::Text(t)) = e {
+                    named |= names_test_runner(t);
+                }
+            });
+            named
+        })
+        .then_some("names a test runner codeunit")
+}
 
-/// Whether codeunit `oi` has a method with handler functions: BC's CI runs it under runner 130450, not on the
-/// TestRunnerHub (the file header of corpus:"LT QU Codeunit A").
-pub(super) fn has_handlers(lowered: &Lowered, oi: usize) -> bool {
-    lowered.program.objects[oi].routines.iter().any(|r| {
-        r.attributes
-            .iter()
-            .any(|a| a.name.eq_ignore_ascii_case("HandlerFunctions"))
+/// Whether `text` holds the name of a Microsoft test runner codeunit: `Test Runner - Mgt.` or `Test Runner - Isol.` (any
+/// case, any run of blanks between the words), as the bc-linux classifier reads a test method's body.
+fn names_test_runner(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.match_indices("test").any(|(at, _)| {
+        let mut words = lower[at..].split_whitespace();
+        let tail: Vec<&str> = words.by_ref().take(4).collect();
+        let name_ends = |w: &str, ends: &str| w.starts_with(ends);
+        tail.len() == 4
+            && tail[0] == "test"
+            && tail[1] == "runner"
+            && tail[2] == "-"
+            && (name_ends(tail[3], "mgt.") || name_ends(tail[3], "isol."))
     })
+}
+
+/// Whether codeunit `oi` runs under runner 130450 in BC's CI ([`classic_why`]).
+pub(super) fn runs_classic(lowered: &Lowered, oi: usize) -> bool {
+    classic_why(lowered, oi).is_some()
 }
 
 /// The sequential strict walk (`strict_walk.rs` `Unpinned`): codeunit `oi` runs under runner 130450, hub-leg codeunit
@@ -176,10 +214,10 @@ pub(super) fn has_handlers(lowered: &Lowered, oi: usize) -> bool {
 /// issue #1559).
 pub(super) fn place_unpinned(lowered: &Lowered, oi: usize, writer: usize) -> String {
     let name = &lowered.program.objects[writer].name;
-    if has_handlers(lowered, oi) {
+    if let Some(why) = classic_why(lowered, oi) {
         format!(
             "\"{name}\", a codeunit on the TestRunnerHub, wrote a table this test reads, and whether BC runs this codeunit, \
-             which has handlers, before or after it is not pinned"
+             which {why}, before or after it is not pinned"
         )
     } else {
         format!(

@@ -538,39 +538,53 @@ fn get_resource_as_text(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
 }
 
 fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+    use crate::json::ObjectRead;
     let name = name_arg(a)?;
     let bytes = resource(c, &name)?;
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
-    match crate::json::read_object(&text)? {
-        crate::json::ObjectRead::Object(v) => {
+    match crate::json::read_resource_object(&text)? {
+        ObjectRead::Object(v) => {
             crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
             Ok(v)
         }
-        // An ASCII text that is no JSON at all fails as ReadFrom does (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson
-        // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes (a byte order
-        // mark, a non-ASCII character) are not pinned.
-        crate::json::ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
-        crate::json::ObjectRead::NotJson => unsupported(format!(
+        // A text that is no JSON, a JSON array or a number, and a file that starts with a byte order mark (also read as
+        // UTF8) raise `The data does not represent a valid JSON token.` (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson,
+        // corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession: `nrs/a.yaml`, `nrs/arr.json`, `nrs/scalar.json`, `nrs/bom.json`).
+        ObjectRead::Array | ObjectRead::Number => Err(crate::json::invalid_json()),
+        ObjectRead::NotJson if bytes.is_ascii() || text.starts_with('\u{FEFF}') => Err(crate::json::invalid_json()),
+        ObjectRead::NotJson => unsupported(format!(
             "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
         )),
-        crate::json::ObjectRead::OtherKind => unsupported(format!(
-            "resource `{name}` is JSON but not a JSON object (error text not pinned)"
+        ObjectRead::OtherKind => unsupported(format!(
+            "resource `{name}` is JSON but not a JSON object, an array or a number (error text not pinned)"
         )),
     }
 }
 
-/// `*` and `?` wildcards; the filter language is the documented one, the corpus only calls it
-/// (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds, corpus:"Test Misc Complete"/NavApp_ListResources_WithFilter_Succeeds).
+/// The filter of `NavApp.ListResources(Filter)`, matched against the full name with its subfolder path
+/// (corpus:"LT NRS Resource Tests"/ListResources_GlobalFilters_TestSession, corpus:"LT NRS Resource Tests"/ListResources_PathFilters_TestSession,
+/// session-system/NavAppResourceListJson.al:379-412): case-sensitive (`*.YAML` finds only `nrs/Upper.YAML`,
+/// `NRS/*` and `nrs/A.yaml` find nothing), `*` is the only wildcard and also matches `/`, `?` and `\` stand for themselves
+/// (`nrs/?.yaml` finds nothing). A filter without a wildcard and without `/` names a file: `a.yaml` finds `nrs/a.yaml`
+/// (`list(a.yaml)`). `""` and `*` are the list of no filter.
 fn glob(pattern: &str, text: &str) -> bool {
     fn go(p: &[char], t: &[char]) -> bool {
         match p.split_first() {
             None => t.is_empty(),
             Some(('*', rest)) => (0..=t.len()).any(|i| go(rest, &t[i..])),
-            Some(('?', rest)) => !t.is_empty() && go(rest, &t[1..]),
-            Some((c, rest)) => t.first().is_some_and(|x| x.eq_ignore_ascii_case(c)) && go(rest, &t[1..]),
+            Some((c, rest)) => t.first() == Some(c) && go(rest, &t[1..]),
         }
     }
     go(&pattern.chars().collect::<Vec<_>>(), &text.chars().collect::<Vec<_>>())
+}
+
+/// Whether `name` is in the list of `filter`: see [`glob`].
+fn resource_matches(filter: &str, name: &str) -> bool {
+    if filter.contains(['*', '/']) {
+        glob(filter, name)
+    } else {
+        name == filter || name.rsplit_once('/').is_some_and(|(_, file)| file == filter)
+    }
 }
 
 fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -584,16 +598,17 @@ fn list_resources(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Ou
                 .ok_or_else(|| Signal::Unsupported("a resource filter that is not text".into()))?,
         ),
     };
+    // No filter, `""` and `*` are the same list in the same order (corpus:"LT NRS Resource Tests"/ListResources_Order_TestSession).
+    let filter = filter.filter(|f| !matches!(f.as_str(), "" | "*"));
     if filter.is_none() {
-        // Every name of the package with its folder path; the pinned corpus asserts only that the call succeeds
-        // (corpus:"Test Misc Complete"/NavApp_ListResources_NoFilter_Succeeds). A filtered call keeps its unmarked
-        // path; its match rule is al-runner issue 9823.
+        // Every name of the package with its folder path (corpus:"LT NRS Resource Tests"/ListResources_All_TestSession); the
+        // order of the package is not the order BC gives (not stable there, so no test asserts it).
         crate::assumptions::assume(crate::assumptions::Assumption::ListResourcesNamesOrder);
     }
     let items = resources
         .into_iter()
         .map(|(n, _)| n)
-        .filter(|n| filter.as_deref().is_none_or(|f| glob(f, n)))
+        .filter(|n| filter.as_deref().is_none_or(|f| resource_matches(f, n)))
         .map(|s| Value::Text(s.into()))
         .collect();
     Ok(Value::List(Rc::new(RefCell::new(items))))

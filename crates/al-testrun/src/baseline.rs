@@ -534,7 +534,10 @@ impl BaselineRun {
 /// whose Company Information says Demo Company = Yes, corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart); the runtime's has none.
 /// The platform table Media Resources holds 46 rows there (corpus:"LT PT Cloud Tables"/QX_MediaResources_FreshTenantCodes
 /// QX_MediaResources_FreshTenantCodes); al-vm records.rs refuses every read of it, not only Count and IsEmpty.
-/// Object indexes of the dependency tables 17, 50, 79, 98 and 2000000182.
+/// The platform table Data Sensitivity holds rows there too (onprem permissions/SystemTableReadsNarrowSetOnPrem.al:105
+/// corpus:"LT SR System Reads OnPrem"/SR_Rows `t159_data_sensitivity_rows` `LT SR ok Yes`); which rows is not pinned, so a Count or an
+/// IsEmpty other than the pinned shape (al-vm `demo_pinned_is_empty`) is refused.
+/// Object indexes of the dependency tables 17, 50, 79, 98, 2000000159 and 2000000182.
 pub fn demo_row_tables(lowered: &Lowered) -> std::collections::HashSet<usize> {
     let objs = &lowered.program.objects;
     (0..objs.len())
@@ -547,6 +550,7 @@ pub fn demo_row_tables(lowered: &Lowered) -> std::collections::HashSet<usize> {
                         | (Some(50), "Accounting Period")
                         | (Some(79), "Company Information")
                         | (Some(98), "General Ledger Setup")
+                        | (Some(2_000_000_159), "Data Sensitivity")
                         | (Some(2_000_000_182), "Media Resources")
                 )
         })
