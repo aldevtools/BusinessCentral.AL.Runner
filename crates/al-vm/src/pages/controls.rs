@@ -1266,8 +1266,7 @@ impl Session {
     /// The built-in Edit or View action switches the open page to `mode`; the parts follow the host (corpus
     /// corpus:"CER Tests": Part_HostOpenEdit_ThenViewAction).
     pub(super) fn switch_mode(&mut self, st: &St, mode: PageMode) -> Result<Value, Signal> {
-        st.borrow_mut().mode = mode;
-        st.borrow_mut().mode_switched_since_open = true;
+        st.borrow_mut().switch_mode_to(mode);
         self.set_part_modes(st, mode);
         Ok(Value::Null)
     }
@@ -1752,8 +1751,8 @@ impl Session {
                     Some(_) => unsupported(format!("TestField.{m} of a computed property")),
                 }
             }
-            // A field of a part also answers what its part control says (see `part_field_gate`).
-            PageMethod::Editable => match self.part_field_gate(st, idx, true)? {
+            // A field of a part also answers what the FactBoxes area and its part control say (see `factbox_part_editable`).
+            PageMethod::Editable => match self.part_field_editable(st, idx)? {
                 Some(b) => Ok(Value::Boolean(b)),
                 None if self.read_only_expression_control(st, idx) => Ok(Value::Boolean(false)),
                 None => Ok(Value::Boolean(self.control_editable(st, idx)?)),
