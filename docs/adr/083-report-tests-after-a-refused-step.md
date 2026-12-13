@@ -336,7 +336,12 @@ marks the tables it can **write**, not the tables it touches:
    method on something that is not a variable (a returned record, an array element) and an import (xmlport, media,
    `DataTransfer`). Measured 2026-12-13: marking every table for them refused the whole BC 27 testlibraries pass (53 of
    53 tests not run; the install code of the Y88 fixture loads package data by a table id passed as a parameter).
-   Which tables these writes reach is not measured; a probe is the way to narrow it.
+   Which tables these writes reach is not measured; a probe is the way to narrow it. This is the second kept-main
+   case, next to the refused statement of point 3. Owner approved 2026-12-13. Reason: it is no weaker than main, and
+   flagging every table refuses that pass (53 tests to 0). Measured 2026-12-13 on the corpus
+   bump pin: of the install routines analysed (17 on BC 27 and 28, 20 on BC 29), one has such a write in its reach, the same
+   one on all three (`LT Y88 Pkg Install`, `LoadPackageData` with a table id passed as a parameter); no other kind occurs
+   in an install routine (al-runner issue 10786).
 3. A refused statement or routine of the reach (an unimplemented builtin, a lowering refusal) is not such a write:
    the rest of its body names its reach, as on main. This is a deviation from "every unknown marks every table", measured
    on 2026-12-13: with the refused statement counted as unknown, an install routine of the corpus apps that stops on a
