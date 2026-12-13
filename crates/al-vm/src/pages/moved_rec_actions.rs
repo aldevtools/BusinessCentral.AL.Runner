@@ -10,6 +10,8 @@
 //! - when the part's `Update` is asked by the host's OnAfterGetRecord or by the action, the part reads its row again before
 //!   its window (`OpenEdit_HostActionAsksPart_ThenClose` `P2;A;U(Z);P2;P2;...;P21;P2;P1;`, `OpenEdit_HostReadAsks_HostAction_
 //!   ThenClose` `P2;U(G);A;U(G);P2;U(G);P2;...;P21;P2;P1;`).
+//! - a host action that logs and then calls `CurrPage.Update(false)`, `(true)` or `()` reads as the action that does not (probe PR 2201
+//!   pages/parts/PartOpenMovedRecWalksUpdate.al `OpenEdit_G1_HostAction_UpdateFalse` `action` `2|P2;A;P2;...;P21;P2;P1;`, `close` `P2;`).
 //!
 //! Served for a host and part `moved_rec_action_served` names: one ListPart over a temporary source without a link on a ListPlus
 //! host the test's OpenEdit opened, only value reads before the action. Under assumption `plain-part-get-later-row`; any other
